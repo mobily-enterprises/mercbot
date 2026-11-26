@@ -176,8 +176,8 @@ watch(() => props.slug, () => {
     <header class="app-bot-chat__head">
       <MercbotAvatar :bot="bot" :size="28" :state="status ? 'working' : 'idle'" />
       <div class="app-bot-chat__title">
-        <span class="text-subtitle-1 font-weight-medium">{{ bot.name }}</span>
-        <span class="text-caption text-medium-emphasis">Sees what's on your screen as you write. Only you see this chat.</span>
+        <span class="font-weight-medium">{{ bot.name }}</span>
+        <span class="text-medium-emphasis">Sees what's on your screen as you write. Only you see this chat.</span>
       </div>
       <v-btn icon="$close" variant="text" size="small" :aria-label="`Close the chat with ${bot.name}`" @click="emit('close')" />
     </header>
