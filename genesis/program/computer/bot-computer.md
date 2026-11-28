@@ -396,7 +396,13 @@ commands once per tab and none per navigation. The chain ends with `endSignIn`, 
 started, or when the bot opens an address itself (`browse`, `fill` reopening its page); it lives in
 the owner's memory with the browser, so a computer that sleeps or moves starts without one. The
 page work itself (waiting for a page to settle, what covers it, a direct click, a login's fields and
-typing into them) is in `webPage.js`. What `browse` reads of a page includes the HTTP status its
+typing into them) is in `webPage.js`. `browse` answers once the page is usable, never waiting for a load event a heavy
+site may never fire (D-154, `webPage.js` `openOn`, `OPEN_LIMITS`): the site has 20 seconds to start sending it; it's
+open at its DOMContentLoaded, or before that once a new document's text has stayed the same for a second (scripts
+holding up the rest); then it has up to 8 seconds to finish loading or to stop changing. Reading it has 15 seconds and
+its screenshot 10 (one that doesn't come in time is left out), so a page comes back well inside the bot's two minutes
+for a step, and the computer's one-at-a-time queue never waits behind one that hangs; a site that refuses or sends
+nothing, or a page that stops answering, is an error that says so. What `browse` reads of a page includes the HTTP status its
 document answered with, from Navigation Timing (`responseStatus`) after any redirects: a missing
 page's 404, a redirected address's page's own 200, the same when the open page is read again
 without reloading, and null when the browser doesn't say. The stand-in computers' pages answer 200.

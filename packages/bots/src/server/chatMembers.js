@@ -44,6 +44,8 @@ const ARCHIVED_LINE = Object.freeze({
 export function createChatMembers({ records, notices, computer, systemContext, pauseWork, forget }) {
   const { chats, messages } = records;
   const { homeOf, personOf } = createCallerReaders();
+  // The bots' runs, to show which bots are working in a chat and on what step, to a page opened while they work.
+  const runs = records.agent.createRuns();
 
   /** Everyone named hears that a chat changed (`change`), on any server; a failure leaves it to their next read. */
   const tell = (people, chatId, change) => notices.publishEach("bots", people, { type: "chat", chatId: String(chatId), change })
@@ -122,7 +124,9 @@ export function createChatMembers({ records, notices, computer, systemContext, p
 
   /**
    * Chats as the page shows them, with their people, bots, latest message and the caller's place: four reads for any
-   * number of chats, and one more for the names of the other people of chats between two people.
+   * number of chats, one more for the names of the other people of chats between two people, and one or two for the
+   * bots working there now, each with the step its status line says (`working`: `{ status, at }`, null when it isn't),
+   * so a page opened while a bot works shows it as the pages open since it started do (R9).
    * @param {object[]} rows chat rows, each with its `place` when the caller is in it
    */
   async function viewsOf(rows, options) {
@@ -133,6 +137,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
       messages.latestPerConversation(ids, options),
       otherPeople(rows, options)
     ]);
+    const working = await runs.working([...bots.values()].flat().map((bot) => bot.chat_bot_id));
     const latestOf = new Map(latest.map((row) => [String(row.conversation_id), row]));
     return rows.map((row) => {
       const last = latestOf.get(String(row.id));
@@ -159,7 +164,8 @@ export function createChatMembers({ records, notices, computer, systemContext, p
           color: bot.color,
           shape: cloudShape(bot.shape),
           archived: Boolean(bot.archived_at),
-          waitingTask: bot.waiting_task
+          waitingTask: bot.waiting_task,
+          working: working.get(String(bot.chat_bot_id)) ?? null
         })),
         place: row.place ? placeOf(row.place) : null,
         latest: last ? { ...toMessage(last), preview: previewOf(last) } : null

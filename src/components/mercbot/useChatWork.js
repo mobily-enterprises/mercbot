@@ -13,8 +13,16 @@ export function useChatWork({ store }) {
   const speakersByChat = ref({});
   const moodByChat = ref({});
   const moodTimers = new Map();
+  // When the server's status line started saying what each chat's line shows (stepLine.js `at`): a chat read that answers
+  // older words than an event already brought leaves the line as it is.
+  const saidAt = new Map();
 
-  function setWork(chatId, status) {
+  /**
+   * The chat's status line. `at` is when the server's line started saying it (a working event's, a chat read's), for a
+   * status the server named; the page's own wording has none.
+   */
+  function setWork(chatId, status, at = null) {
+    if (at) saidAt.set(chatId, at);
     workByChat.value = { ...workByChat.value, [chatId]: status };
     if (status) store.updateChat({ id: chatId, preview: status });
   }
@@ -28,11 +36,18 @@ export function useChatWork({ store }) {
     moodTimers.set(chatId, setTimeout(() => (rest.length ? playMood(chatId, rest) : playMood(chatId, [["idle", Infinity]])), first[1]));
   }
 
+  // When this page last heard each bot stop in each chat ("<chatId> <botId>", performance.now()): a chat read sent
+  // before then may still show it working, and is older news.
+  const stoppedAt = new Map();
+
   /** A bot started or finished working in a chat (the "working" event): the bots shown working there. */
   function botWorking(chatId, botId, working) {
     const now = new Set(speakersByChat.value[chatId] || []);
     if (working) now.add(String(botId));
-    else now.delete(String(botId));
+    else {
+      now.delete(String(botId));
+      stoppedAt.set(`${chatId} ${botId}`, performance.now());
+    }
     speakersByChat.value = { ...speakersByChat.value, [chatId]: [...now] };
   }
 
@@ -115,19 +130,60 @@ export function useChatWork({ store }) {
     }
   }
 
-  // Status phrases change as the work goes on: thinking, then what it's doing, then writing.
+  // The bot's reaction to the message. The status line says the step its run is on, as the server tells every page of
+  // the chat (the "working" events, chatFromServer), never words a model guessed for this page alone.
   async function describeWork(chatId, messageId) {
     try {
       const result = await chatsApi.activity(chatId, messageId);
       for (const message of result.messages) store.replaceMessage(chatId, message);
-      if (!workByChat.value[chatId]) return;
-      if (result.status) setWork(chatId, result.status);
-      await sleep(2500);
-      if (workByChat.value[chatId]) setWork(chatId, "Writing a reply");
     } catch {
-      // The status line keeps its general wording.
+      // No reaction.
     }
   }
 
-  return { workByChat, speakersByChat, moodByChat, setWork, playMood, botWorking, replyNews, workStarted, requestReply, describeWork };
+  /**
+   * The bots working in chats as the server read them (ChatView's bots' `working`): a page opened, or a chat read again,
+   * while a bot works shows it and its step as the pages open since it started do (R9). What events brought since the
+   * read was sent stays: a step older than one heard, and a bot heard stopping after `sentAt` (the read's
+   * performance.now() when it was sent; 0 for the page's first list, read before it listened). With `whole`, the read
+   * is the server's whole word on these chats (the page's first list, a reconnect's): a bot it doesn't name stops
+   * showing as working there, as one whose end this page didn't hear.
+   * @param {Array<{ id: string, bots?: Array<{ botId: string, working?: { status: string | null, at: string | null } | null }> }>} chats
+   * @param {{ whole?: boolean, sentAt?: number }} [options]
+   */
+  function chatFromServer(chats, { whole = false, sentAt = 0 } = {}) {
+    for (const chat of chats) {
+      const chatId = String(chat.id);
+      const working = (chat.bots || []).filter((bot) => bot.working && !(stoppedAt.get(`${chatId} ${bot.botId}`) >= sentAt));
+      if (whole) {
+        for (const botId of speakersByChat.value[chatId] || []) {
+          if (!working.some((bot) => String(bot.botId) === botId)) botWorking(chatId, botId, false);
+        }
+        if (!working.length && workByChat.value[chatId]) {
+          setWork(chatId, "");
+          playMood(chatId, [["idle", Infinity]]);
+        }
+      }
+      if (!working.length) continue;
+      for (const bot of working) botWorking(chatId, bot.botId, true);
+      if (!["attention", "thinking", "working"].includes(moodByChat.value[chatId])) playMood(chatId, [["working", Infinity]]);
+      const newest = working.filter((bot) => bot.working.status && bot.working.at).sort((a, b) => (a.working.at < b.working.at ? 1 : -1))[0];
+      if (newest && !(saidAt.get(chatId) >= newest.working.at)) setWork(chatId, newest.working.status, newest.working.at);
+      else if (!workByChat.value[chatId]) setWork(chatId, "Thinking it over");
+    }
+  }
+
+  return {
+    workByChat,
+    speakersByChat,
+    moodByChat,
+    setWork,
+    playMood,
+    botWorking,
+    replyNews,
+    workStarted,
+    requestReply,
+    describeWork,
+    chatFromServer
+  };
 }

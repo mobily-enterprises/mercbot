@@ -222,7 +222,7 @@ export function buildSignInCodeTools({
     signingIn = true;
     try {
       const page = await inTime(computer.startSignIn(String(computerId), address), "Opening the sign-in");
-      screenshots.push({ name: page.screenshot, caption: page.title || page.url });
+      if (page.screenshot) screenshots.push({ name: page.screenshot, caption: page.title || page.url });
       return {
         url: page.url,
         title: page.title,

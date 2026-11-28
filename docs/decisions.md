@@ -4269,8 +4269,9 @@ whose one-bot judge it removes.
   Off: only when called.", the same switch, the same people change it (D-115). Only what On does, and its default,
   change.
 - **On, every live bot reads every person's message.** In a chat with several people, a bot the message calls (its
-  name as a word, an @-mention, a reply to one of its messages, @everyone) answers it as always and can't pass. Every
-  other live bot comes after it in the chat's order (`addressedBots` marks it `mayPass`; `speakInTurn` runs them one
+  name as a word, an @-mention, a reply to one of its messages, @everyone) answers it as always and can't pass, and so
+  does the bot a person is carrying on a conversation with (D-156). Every other live bot comes after it in the chat's
+  order (`addressedBots` marks it `mayPass`; `speakInTurn` runs them one
   after another, so each reads what the ones before it said) and first decides for itself whether it has something
   useful to say: an answer, a correction, or something that settles one of its own open questions, above all when the
   message answers a question it asked or carries on what it was doing with its writer. Otherwise it passes: people
@@ -5234,3 +5235,94 @@ Proved by `tests/server/computerHold.test.js` (held through half an hour, asleep
 55th minute; awake while the warning turn runs; an answered hand-over gives no warning; another bot's wake waits for
 the hour), `tests/server/holdEnding.integration.js` (the turn, its prompt and its tools; none once answered) and
 `tests/server/handoverHold.test.js` (the reply check and the rule).
+
+## D-154 — A page the bot opens comes back once it's usable, not when it finishes loading (2026-11-29)
+
+*Amends D14's web work: `open_web_page` reads a page as soon as it can be read.*
+
+On heavy sites (Facebook) `open_web_page` took the step's whole two minutes and failed, and the opens after it timed
+out too. Nothing in opening a page was bounded but the navigation itself: a page that never fires its load event or
+never goes quiet waited out the settle (15 and 5 seconds), and reading it (its title, its text, what covers it, its
+screenshot) could wait for Puppeteer's three-minute protocol timeout, longer than the step's two minutes, while the
+computer's one-at-a-time queue held every later step behind it.
+
+- **Open once usable** (`webPage.js` `openOn`, `OPEN_LIMITS`): the site has 20 seconds to start sending the page;
+  it's open at its DOMContentLoaded, or before that once a new document's text has stayed the same for a second (a
+  page whose scripts hold up the rest); then it has up to 8 seconds to finish loading with its network quiet, or to
+  stop changing (`readable`), whichever comes first.
+- **Each part has its own limit**: reading the page 15 seconds, its screenshot 10 (one that doesn't come in time is
+  left out of the reply's pictures); the bot's tab coming to the front 15.
+- **A real failure still says so**: a site that refuses the connection ("Couldn't open that page:
+  net::ERR_CONNECTION_REFUSED at …"), one that sends nothing within the 20 seconds ("The site didn't answer within 20
+  seconds."), and a page that stops answering ("The page stopped answering before it could be read.").
+- **Unchanged**: `use_web_page` and `fill` still wait for a page to settle (`settled`) after acting, as a click made
+  before a site's scripts run is lost; waking a computer still has its own limit (`WAKE_MS`, 150 seconds), which a cold
+  wake can still take past the step's two minutes.
+
+Proved by `tests/e2e/page-status.spec.ts` on a plain Chromium and a stand-in site: a page that never fires its load
+event and one whose scripts never let it finish come back within 10 seconds with what they show (20 and over 30
+seconds before), a refused connection and a page that stops answering are errors that say so (the latter within 40
+seconds; before, a protocol error).
+
+## D-155 — The status line says the step the bot's run is on, on every page of the chat (2026-11-29)
+
+*Amends R9 and D-112's status line. The owner: "it just HAS to write what he's doing, and ALL tabs and ALL users in
+the channel MUST see it!!!"*
+
+The status line said a model's guess at the work (`describeActivity`, one AI call per message on the asker's page),
+then "Writing a reply" after two and a half seconds, however long the bot then worked; a page that didn't ask showed
+"Thinking it over"; and a page opened mid-run, or back from a lost connection, showed no bot working at all, as only
+live events said so.
+
+- **The words come from the run's steps, in code** (`stepLine.js`): "Thinking it over…" as a turn starts; each tool
+  says its step before it runs, from the tool and what it works on ("Opening facebook.com…", "Working on
+  facebook.com…", "Reading report.pdf…", a family's words or the tool's own name in words otherwise), never from what
+  the model wrote for it; a step still going after 20 seconds says how long it has waited, every 10 seconds, then each
+  minute ("Still waiting for facebook.com to open (1 min)…"); a finished step says what comes next ("Reading the
+  page…"); the reply written, "Writing the reply…". Steps side by side: the oldest. No model call says the step.
+- **Once per change, to everyone in the chat**: a `working` event with `status` and `at` to the chat's people (each
+  of their pages hears it, D-15), and the words kept on the seat's run (`agent_runs.doing`, `doing_at`, migration
+  `20261209120000_run_steps_shown.cjs`) while the turn holds it; the reply's posting clears them, and a turn that's
+  over says nothing more.
+- **Every page rebuilds it from the server**: a chat as every route answers it has each bot's `working` (`{ status,
+  at }` of a run still beating that has said something; null otherwise, so a bot deciding whether to join in shows
+  nothing, D-129). The page's first list, a chat read again and a reconnect's list set the line from it, never over a
+  newer step or a stop the page heard after the read was sent; the reconnect's list also stops a bot whose end the page
+  missed.
+- **The activity call stays for the bot's reaction to the message** only; the page doesn't show its words.
+- **Not kept: a routine's or an Apps task's step**, whose run isn't the seat's: those pages show it live only.
+
+Proved by `tests/server/stepLine.test.js` (the words, the waits, side by side, nothing after the turn, a failure
+logged), `tests/server/stepStatus.integration.js` (a turn walking Thinking, Opening facebook.com, its waits to a minute,
+Reading the page and Writing the reply, each told once to both people of the room and no one else, read by a page
+opened meanwhile from the chat and the list, and gone with the reply), `tests/client/chatWorking.vitest.js` (two
+people with two tabs each, one opened mid-run, following every step and clearing together; a reconnect catching up on
+a step and on an end; a stale read changing nothing) and `tests/e2e/working-steps.spec.ts` (a room opened mid-run by
+someone who didn't ask shows the step, then the next as it changes, with screenshots).
+
+## D-156 — A person carrying on with a bot is answered by it, decided in code (2026-11-29)
+
+*Amends D-129 and R3. The owner: "I am in a room, I am talking to a bot, and after the third reply, it stops
+answering… I am the human and I am obviously engaged". And: "You might end up in a room with 4 bots, all answering —
+and sometimes to each other."*
+
+In a room of two people with join-in on, the owner talked with one bot without naming it: three replies, then nothing.
+The bot's one-word decision (D-129) had answered PASS to a question meant for it.
+
+- **The bot a person is talking with answers, without deciding** (`addressedBots.js` `talkingWith`, `addressedBots`): a
+  person's message that calls no bot and doesn't turn to another person (names or @-mentions one, or replies to a
+  person's message) goes, as if called (it can't pass), to the one bot whose reply to that person is the latest, when
+  no other person has written since and no message of theirs since turned to someone else. One read of the chat's 12
+  text messages before the message; a bot's reply to a bot, a hand-back line, a routine's and a discussion's don't
+  count as answering the person, and a reply to someone else's message ends it.
+- **At most one bot, and only for a person's message.** Every other bot in the room decides as before (D-129); a
+  bot's message never carries a conversation on, so bots answer each other by mention alone, within BOT_TALK_LIMIT
+  (D-124). The rule adds no reply anywhere else; it changes one bot's "decide" to "answer".
+- **Off, alone, or with @everyone, as before**; a failed decision is logged, as before, and never silences the bot the
+  person is talking with, which doesn't decide.
+
+Proved by `tests/server/joinInChats.integration.js`: the room's case (a fourth unnamed message in a row, with a
+decision that passes on everything, answered); after another person spoke, or a message turning to them by name,
+@-mention or reply, both bots decide; a failed decision is logged and the conversation still answered; in a room of
+four bots only the one that last answered the person answers, the other three decide, and one that joins in becomes
+the one; a bot's message never carries it on, and the back-and-forth limit still stops two bots.

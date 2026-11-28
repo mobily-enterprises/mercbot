@@ -9,7 +9,7 @@ import { connectTestDb, expect, openShell, seedChat, shell, test, type Page } fr
 // second person, Ben Rossi (who never opens a page here), and two bots, Chef and Shopper:
 // - Chat details shows "Bots join in when useful", a switch for the chat's maker (this chat is made with it off); on,
 //   each bot reads every message in turn: a question nobody calls a bot for gets Chef's answer, and Shopper, reading it,
-//   passes; chatter gets no answer, and a call to Chef after it gets Chef's.
+//   passes; chatter to Ben gets no answer, and a call to Chef after it gets Chef's.
 // - Discuss with the bots, from the composer's +, puts a card in the chat that says what it may cost; Start runs round 1,
 //   the card waits for One more round or Wrap up, and Wrap up has one bot sum it up and ends it.
 // Screenshots light, dark and phone (390 by 844): the switch in Chat details, the chat with Chef joining in, and the
@@ -115,8 +115,9 @@ test("Chat details' switch lets bots join in when useful: one bot answers a ques
     expect(await botMessages(knex, chat.id, home.shopper)).toBe(0);
     const asked = await lastSaid();
 
-    // Chatter: every bot reads it and passes, so it's left to the people; Chef, called after it, answers the call.
-    await say(page, "Thanks, see you there.");
+    // Chatter to Ben: every bot reads it and passes, so it's left to the people (D-156: one that names no one would be
+    // Chef's, which answered this person last); Chef, called after it, answers the call.
+    await say(page, "Thanks Ben, see you there.");
     await expect.poll(lastSaid).not.toBe(asked);
     const chatter = await lastSaid();
     await say(page, "Chef, tell me which aisle has the paint.");

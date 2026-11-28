@@ -10,7 +10,10 @@ import { BROWSER_ICON, startDesktop } from "./desktop.js";
 import { canConnect, openOnScreen, sleep, startProcess } from "./helperProcess.js";
 import { createStagehandModel } from "./stagehandModel.js";
 import { BROWSER_START_MS, STEP_MS, WAKE_MS, launchWithRetry, retryable, within } from "./wakeLimits.js";
-import { clickDirectly, covering, fingerprint, isOnSite, loginFields, readPage, settled, siteName, typeValues } from "./webPage.js";
+import {
+  OPEN_LIMITS, bounded, clickDirectly, covering, fingerprint, isOnSite, loginFields, openOn, readPage, readable, settled, siteName,
+  typeValues
+} from "./webPage.js";
 
 // Stagehand and Puppeteer, with the AI SDK Stagehand brings, are a large share of the code a server
 // would load at start, and only a bot's computer uses them, so they load when the first one starts.
@@ -530,12 +533,20 @@ export function createComputerManager({
   const act = (computerId, instruction) => queued(computerId, () => actOnPage(computerId, instruction));
   const fill = (computerId, values) => queued(computerId, () => fillOnPage(computerId, values));
 
-  /** What the bot reads of a page, with a screenshot. */
-  const readWithScreenshot = async (computer, page) => ({ ...(await readPage(page)), screenshot: await saveScreenshot(computer, page) });
+  /**
+   * What the bot reads of a page, with a screenshot, each within its limit (OPEN_LIMITS): a page that stops answering is
+   * an error that says so, and one whose screenshot doesn't come is read without one.
+   */
+  async function readWithScreenshot(computer, page) {
+    const read = await bounded(readPage(page), OPEN_LIMITS.read, "The page stopped answering before it could be read.");
+    const screenshot = await bounded(saveScreenshot(computer, page), OPEN_LIMITS.screenshot, "").catch(() => null);
+    return { ...read, screenshot };
+  }
 
   /**
    * An address opened in the bot's tab, which ends a sign-in's chain (D-77). With `signIn`, it's the first page of a
-   * sign-in the person asked for: its chain starts there, on the page the address led to.
+   * sign-in the person asked for: its chain starts there, on the page the address led to. The page is read once it's
+   * usable (webPage.js openOn), not when a heavy site finally loads.
    */
   async function openPage(computerId, url, { signIn = false } = {}) {
     const computer = await wake(computerId);
@@ -544,16 +555,17 @@ export function createComputerManager({
     // Re-reading the page that's already open mustn't reload it (it may hold the person's work).
     const front = frontPage(computer);
     if (!signIn && front.url() === target) {
-      await settled(front);
+      await readable(front);
       return readWithScreenshot(computer, front);
     }
     if (signIn || computer.page.url() !== target) {
       computer.chain.end();
-      await computer.page.goto(target, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await openOn(computer.page, target);
+    } else {
+      await readable(computer.page);
     }
-    await toBotTab(computer);
+    await bounded(toBotTab(computer), OPEN_LIMITS.read, "The bot's tab didn't come to the front.");
     if (signIn) computer.chain.start(computer.page, target);
-    await settled(computer.page);
     return readWithScreenshot(computer, computer.page);
   }
 

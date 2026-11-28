@@ -8,6 +8,7 @@ import { generateReply } from "../../packages/bots/src/server/botAgent.js";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { seedChat, seedMessages } from "../support/chatFixtures.mjs";
 import { FREE_RECORDER, botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { BOT_TALK_LIMIT } from "../../packages/bots/src/server/botTalk.js";
 import { memberOptions } from "../support/botRecords.mjs";
 
 // Bots join in when useful (D-115, D-129), against the disposable test database, each test in a home of its own. In a
@@ -123,7 +124,7 @@ async function setup(context, { realTurns = false } = {}) {
   return { ...kit, meter, model, calls, steer, turns, news, homeId, pat, kim, lee, studio, chorus, owner, as, chatOf, send, ask, say, reply, botTexts, writtenBy };
 }
 
-test("on, an answer that names no bot reaches the bot whose question it answers, which reads it and carries on", async (context) => {
+test("on, another person's answer that names no bot reaches the bot whose question it answers, which reads it and carries on", async (context) => {
   const { pat, kim, calls, steer, turns, chatOf, say } = await setup(context);
   const chat = await chatOf([pat, kim]);
   steer.reply = async (bot) => (bot.name === "Studio" ? "Question 4 of 6. What must never appear on the poster? Tell me which of those is wrong." : "Chorus here.");
@@ -134,18 +135,150 @@ test("on, an answer that names no bot reaches the bot whose question it answers,
   ]);
   assert.deepEqual(turns.map((turn) => [turn.bot, turn.mayPass]), [["Studio", false]], "Studio, called by name, answers and can't pass");
 
+  // Kim answers it: Studio answered Pat, not Kim, so Studio decides on it (Pat carrying on is answered without deciding).
   steer.reply = async (bot) => `Question 5 of 6, from ${bot.name}.`;
-  const answered = await say(chat, pat, "There is no real requirement about this one");
+  const answered = await say(chat, kim, "There is no real requirement about this one");
   assert.deepEqual(answered, ["Question 5 of 6, from Studio."], "Studio carries on its questionnaire without being named");
   assert.deepEqual(turns.slice(1).map((turn) => [turn.bot, turn.mayPass]), [["Studio", true]], "in a turn that may still pass");
   assert.match(turns[1].prompt, /^\(Nobody called you by name in it: you read it and chose to reply\..*reply with exactly PASS\.\)$/su);
-  assert.equal(turns[1].who.userId, pat, "for Pat, who wrote it");
+  assert.equal(turns[1].who.userId, kim, "for Kim, who wrote it");
 
   const decided = calls.decisions.filter((decision) => decision.bot === "Studio").at(-1);
   assert.deepEqual(decided.tools, [], "it decided with no tools");
   assert.match(decided.user, /\[Studio \(you\)\]: Question 4 of 6\. What must never appear on the poster\?/u, "reading its own question");
-  assert.match(decided.user, />> \[Pat\]: There is no real requirement about this one$/u, "and the message it decides on, last");
+  assert.match(decided.user, />> \[Kim\]: There is no real requirement about this one$/u, "and the message it decides on, last");
   assert.equal(calls.judged.length, 0, "no judge");
+});
+
+test("on, a person carrying on with the bot that last answered them is answered by it, decided in code, however many messages in a row", async (context) => {
+  const { pat, kim, calls, steer, turns, chatOf, send, say } = await setup(context);
+  const chat = await chatOf([pat, kim]);
+  // A decision that passes on everything, as the room's model did: the bot Pat talks with answers her all the same.
+  steer.decide = () => "PASS";
+  steer.reply = async (bot) => `${bot.name}: noted.`;
+  assert.deepEqual(await say(chat, pat, "Chorus, help me plan the festival poster"), ["Chorus: noted."]);
+  // Two messages in a row, then the page asks for the reply.
+  await send(chat, pat, "The festival is in June");
+  assert.deepEqual(await say(chat, pat, "and it's outdoors"), ["Chorus: noted."]);
+  assert.deepEqual(await say(chat, pat, "Use the green from last year"), ["Chorus: noted."]);
+  assert.deepEqual(await say(chat, pat, "Are you allowed to do all of this for me? Don't do it, I am just asking"), ["Chorus: noted."],
+    "her fourth unnamed message in a row is answered");
+  assert.deepEqual(turns.map((turn) => [turn.bot, turn.mayPass, turn.who.userId, turn.prompt]), Array(4).fill(["Chorus", false, pat, ""]),
+    "Chorus answers each, in a turn that can't pass, as when it's called");
+  assert.deepEqual(calls.decisions.map((decision) => decision.bot), ["Studio", "Studio", "Studio", "Studio"],
+    "Studio decides on each, as before; Chorus never decides");
+});
+
+test("on, a message after another person spoke, or one turning to someone else, still goes to the decision", async (context) => {
+  const { knex, pat, kim, studio, calls, steer, turns, chatOf, say } = await setup(context);
+  const chat = await chatOf([pat, kim]);
+  steer.decide = () => "PASS";
+  const turnsSince = (from) => turns.slice(from).map((turn) => [turn.bot, turn.mayPass]);
+  const decidedSince = (from) => calls.decisions.slice(from).map((decision) => decision.bot);
+  assert.deepEqual(await say(chat, pat, "Chorus, help me plan the poster"), ["Chorus here."]);
+
+  let [at, decided] = [turns.length, calls.decisions.length];
+  assert.deepEqual(await say(chat, kim, "Looks good to me"), [], "Chorus answered Pat, not Kim");
+  assert.deepEqual([turnsSince(at), decidedSince(decided)], [[], ["Studio", "Chorus"]], "both bots decide on Kim's");
+  [at, decided] = [turns.length, calls.decisions.length];
+  assert.deepEqual(await say(chat, pat, "Shall we start?"), [], "Kim spoke since Chorus answered Pat");
+  assert.deepEqual([turnsSince(at), decidedSince(decided)], [[], ["Studio", "Chorus"]]);
+
+  assert.deepEqual(await say(chat, pat, "Chorus, go on then"), ["Chorus here."]);
+  const kimSaid = await knex("messages").where({ conversation_id: chat, author_user_id: kim }).first();
+  for (const [text, extra, why] of [
+    ["Kim, what do you think?", {}, "naming Kim"],
+    ["What do you think, kim?", {}, "naming Kim, in any case"],
+    [`<@person:${kim}> what do you think?`, {}, "@-mentioning Kim"],
+    ["What do you think?", { replyTo: { id: String(kimSaid.id) } }, "replying to Kim's message"]
+  ]) {
+    [at, decided] = [turns.length, calls.decisions.length];
+    assert.deepEqual(await say(chat, pat, text, extra), [], why);
+    assert.deepEqual([turnsSince(at), decidedSince(decided)], [[], ["Studio", "Chorus"]], `${why}: both decide`);
+  }
+  // Having turned to Kim, an unnamed message isn't Chorus's to answer either.
+  [at, decided] = [turns.length, calls.decisions.length];
+  assert.deepEqual(await say(chat, pat, "Anyway"), []);
+  assert.deepEqual([turnsSince(at), decidedSince(decided)], [[], ["Studio", "Chorus"]], "after turning to Kim");
+
+  // Naming another bot calls that one; the bot she talked with decides.
+  assert.deepEqual(await say(chat, pat, "Chorus, one more thing"), ["Chorus here."]);
+  [at, decided] = [turns.length, calls.decisions.length];
+  assert.deepEqual(await say(chat, pat, "Studio, what do you think?"), ["Studio here."]);
+  assert.deepEqual([turnsSince(at), decidedSince(decided)], [[["Studio", false]], ["Chorus"]]);
+  assert.equal(String((await knex("messages").where({ conversation_id: chat, role: "bot" }).orderBy("id", "desc").first()).author_bot_id), studio);
+});
+
+test("on, a failed decision is logged, and never silences the bot a person is carrying on with", async (context) => {
+  const warn = context.mock.method(console, "warn", () => {});
+  const { pat, kim, studio, calls, steer, turns, chatOf, say } = await setup(context);
+  const chat = await chatOf([pat, kim]);
+  steer.decide = () => new Error("The provider is down");
+  assert.deepEqual(await say(chat, pat, "Chorus, plan the poster"), ["Chorus here."]);
+  assert.deepEqual(await say(chat, pat, "Make it green"), ["Chorus here."], "Chorus answers, whatever the decisions do");
+  assert.deepEqual(turns.map((turn) => [turn.bot, turn.mayPass]), [["Chorus", false], ["Chorus", false]]);
+  assert.deepEqual(calls.decisions.map((decision) => decision.bot), ["Studio", "Studio"]);
+  const lines = warn.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.includes("stayed quiet"));
+  assert.deepEqual(lines, Array(2).fill(`Bot ${studio} stayed quiet in chat ${chat}: its decision failed: The provider is down`));
+});
+
+test("on, in a room of four bots, carrying on picks only the one bot that last answered the person; the other three decide as before", async (context) => {
+  const { knex, homeId, pat, kim, studio, chorus, calls, steer, turns, send, ask, say } = await setup(context);
+  const [atlas, bramble] = await botsOf({ knex }, homeId, pat, ["Atlas", "Bramble"]);
+  const { id: chat } = await seedChat(knex, { homeId, people: [pat, kim], bots: [studio, chorus, atlas, bramble], botsJoinIn: true });
+  steer.decide = () => "PASS";
+  const turnsSince = (from) => turns.slice(from).map((turn) => [turn.bot, turn.mayPass]);
+  const decidedSince = (from) => calls.decisions.slice(from).map((decision) => decision.bot);
+  assert.deepEqual(await say(chat, pat, "Atlas, draft the programme"), ["Atlas here."]);
+
+  let [at, decided] = [turns.length, calls.decisions.length];
+  const asked = await send(chat, pat, "Put the concerts first");
+  assert.deepEqual(await ask(chat, pat, asked.id), ["Atlas here."], "Atlas alone, and no other reply");
+  assert.deepEqual(turnsSince(at), [["Atlas", false]]);
+  assert.deepEqual(decidedSince(decided), ["Studio", "Chorus", "Bramble"], "the other three decide, in the chat's order");
+
+  // One that decides to join in still does, beside it; then it's the one that last answered Pat.
+  steer.decide = (bot) => (bot === "Bramble" ? "REPLY" : "PASS");
+  [at, decided] = [turns.length, calls.decisions.length];
+  assert.deepEqual(await say(chat, pat, "And the food stalls?"), ["Atlas here.", "Bramble here."]);
+  assert.deepEqual(turnsSince(at), [["Atlas", false], ["Bramble", true]]);
+  assert.deepEqual(decidedSince(decided), ["Studio", "Chorus", "Bramble"]);
+  steer.decide = () => "PASS";
+  [at, decided] = [turns.length, calls.decisions.length];
+  assert.deepEqual(await say(chat, pat, "Thanks, go on"), ["Bramble here."], "only the latest to answer her");
+  assert.deepEqual(turnsSince(at), [["Bramble", false]]);
+  assert.deepEqual(decidedSince(decided), ["Studio", "Chorus", "Atlas"]);
+});
+
+test("on, a bot's message never carries a conversation on: bots answer each other only by mention, within the back-and-forth limit", async (context) => {
+  const { knex, pat, kim, chorus, studio, steer, turns, chatOf, send, ask, say } = await setup(context);
+  const chat = await chatOf([pat, kim]);
+  steer.decide = () => "PASS";
+  const botsSince = (from) => turns.slice(from).map((turn) => [turn.bot, turn.mayPass]);
+  assert.deepEqual(await say(chat, pat, "Studio, plan the picnic"), ["Studio here."]);
+
+  // Pat carries on with Studio, whose reply asks Chorus; Chorus answers it, and nothing answers Chorus, which names no one.
+  steer.reply = async (bot) => (bot.name === "Studio" ? "@Chorus, which drinks?" : "Lemonade.");
+  let at = turns.length;
+  assert.deepEqual(await say(chat, pat, "Who brings the drinks?"), [`<@bot:${chorus}>, which drinks?`, "Lemonade."]);
+  assert.deepEqual(botsSince(at), [["Studio", false], ["Chorus", true]], "Chorus answers Studio's mention as before, and may pass");
+
+  // Pat's next is Studio's again: the bot that last answered her, not Chorus, which answered a bot.
+  steer.reply = async (bot) => `${bot.name} here.`;
+  at = turns.length;
+  assert.deepEqual(await say(chat, pat, "Fine"), ["Studio here."]);
+  assert.deepEqual(botsSince(at), [["Studio", false]]);
+
+  // Bots asking each other stop at the limit, as before: 5 replies between them, then the plain line, once.
+  steer.reply = async (bot) => (bot.name === "Studio" ? "@Chorus, what about drinks?" : "Lemonade. @Studio, shall we add cake?");
+  at = turns.length;
+  const asked = await send(chat, pat, "Anything else?");
+  await ask(chat, pat, asked.id);
+  assert.deepEqual(botsSince(at).map(([bot]) => bot), ["Studio", "Chorus", "Studio", "Chorus", "Studio", "Chorus"]);
+  const lines = await knex("messages").where({ conversation_id: chat, role: "bot", kind: "text" }).andWhere("id", ">", asked.id).orderBy("id");
+  assert.equal(lines.filter((line) => line.body.answersBot).length, BOT_TALK_LIMIT);
+  assert.deepEqual([String(lines.at(-1).author_bot_id), lines.at(-1).body.text], [studio, "We need you to go on: shall we add cake?"]);
+  assert.equal(lines.filter((line) => line.body.handBack).length, 1, "said once, and nothing answers it");
 });
 
 test("on, every bot reads a message in turn, after the ones before it spoke; one with nothing to add passes, and nothing of it shows", async (context) => {
@@ -159,11 +292,12 @@ test("on, every bot reads a message in turn, after the ones before it spoke; one
   assert.deepEqual(await writtenBy(chat, chorus), [], "nothing of Chorus in the chat");
   assert.ok(!news.some((event) => event.type === "working" && event.botId === chorus), "nor was Chorus shown working");
 
-  // A bot that chose to reply and then, in its turn, finds nothing to add passes there: nothing is posted either.
+  // A bot that chose to reply and then, in its turn, finds nothing to add passes there: nothing is posted either. Kim
+  // carries on with Studio, which answered her, so Studio answers without deciding.
   steer.decide = () => "REPLY";
   steer.reply = async (bot) => (bot.name === "Chorus" ? "PASS" : "Studio here again.");
   assert.deepEqual(await say(chat, kim, "Thanks, and which font?"), ["Studio here again."]);
-  assert.deepEqual(turns.slice(1).map((turn) => [turn.bot, turn.mayPass]), [["Studio", true], ["Chorus", true]]);
+  assert.deepEqual(turns.slice(1).map((turn) => [turn.bot, turn.mayPass]), [["Studio", false], ["Chorus", true]]);
   assert.deepEqual(await writtenBy(chat, chorus), [], "Chorus' PASS posted nothing");
 });
 

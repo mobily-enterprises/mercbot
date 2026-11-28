@@ -2,13 +2,15 @@
  * Teach a task: the recorded demonstration as plain lines for the model, and a one-line
  * summary of what the bot saw.
  */
-const hostOf = (url) => {
+/** An address's host without "www." ("facebook.com/business" too, as a bot may write it), or "" for one that isn't. */
+export function hostOf(url) {
+  const given = String(url ?? "").trim();
   try {
-    return new URL(url).hostname.replace(/^www\./u, "");
+    return new URL(/^[a-z][a-z0-9+.-]*:/iu.test(given) ? given : `https://${given}`).hostname.replace(/^www\./u, "");
   } catch {
     return "";
   }
-};
+}
 
 export function demoLines(events = []) {
   return events.map((event) => {

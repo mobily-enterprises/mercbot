@@ -6,7 +6,7 @@ import { BotsError } from "./botsError.js";
 import { messageBody, toMessage } from "./botRows.js";
 import { answerAsBot } from "./botWriting.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
-import { addressedBots } from "./botReplies.js";
+import { addressedBots } from "./addressedBots.js";
 import { isDirect } from "./records/chatRepository.js";
 
 const QUICK_REACTIONS = new Set(["👍", "👎", "❤️", "😂", "🎉", "🙌", "👀", "🔥", "🙏", "😮", "😢", "✅"]);

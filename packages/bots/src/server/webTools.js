@@ -82,7 +82,8 @@ export function buildWebTools({
           text: untrusted(page.text)
         };
       }
-      screenshots.push({ name: page.screenshot, caption: page.title || page.url });
+      // A heavy page may be read without its screenshot, which didn't come in time.
+      if (page.screenshot) screenshots.push({ name: page.screenshot, caption: page.title || page.url });
       return { url: page.url, title: page.title, text: untrusted(page.text), ...coveredBy(page) };
     } catch (error) {
       return { error: `Couldn't open that page: ${error.message}` };

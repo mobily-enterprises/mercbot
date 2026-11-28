@@ -6,7 +6,14 @@ import { agentResources } from "@jskit-ai/agent-runtime/server";
 // declares them system tables: only their owner's system context reaches them, never a request's.
 const AGENT_TABLES = agentResources({
   columns: {
-    runs: { bot_id: { type: "id", required: true }, user_id: { type: "id", required: true } },
+    // The step the run is on, as its status line says it (stepLine.js), and when it started saying so: every page of the
+    // chat shows it, also one opened while the run works.
+    runs: {
+      bot_id: { type: "id", required: true },
+      user_id: { type: "id", required: true },
+      doing: { type: "string", noTrim: true, nullable: true },
+      doing_at: { type: "dateTime", nullable: true }
+    },
     goals: {
       workspace_id: { type: "id", required: true },
       bot_id: { type: "id", required: true },
@@ -17,6 +24,9 @@ const AGENT_TABLES = agentResources({
 
 /** The agent tables in an owns list: runs, goals, summaries, the summary queue and commands. */
 export const AGENT_TABLE_RESOURCES = Object.freeze(Object.values(AGENT_TABLES));
+
+/** What a run whose reply is posted keeps of its turn: nothing to carry on, and no step to show. */
+const SETTLED = Object.freeze({ steps: null, input: null, doing: null, doing_at: null });
 
 /**
  * agent-runtime's runs (createRuns) whose claim first looks: a run there and still beating answers busy without an
@@ -37,14 +47,44 @@ export function lookingRuns(runs, agentRuns, options) {
     const { records: stale } = await agentRuns.query({ filters, fields: ["id"], page: { size: 1 } }, options);
     return !stale.length;
   }
+  /**
+   * Which of the seats `conversationIds` (chat_bots ids, from chats the caller may open) have a turn under way that's
+   * still beating, each with the step it's on: `{ status, at }`. A run shows from its turn's first words (stepLine.js)
+   * until its reply is posted (settle): not while a bot decides whether to join in (D-129), which shows nothing. One
+   * read, and a second only when one is found, for any number of seats.
+   * @param {string[]} conversationIds
+   * @returns {Promise<Map<string, { status: string | null, at: string | null }>>}
+   */
+  async function working(conversationIds) {
+    const ids = [...new Set(conversationIds.map(String))];
+    if (!ids.length) return new Map();
+    const read = await agentRuns.queryAll({ filters: { id: ids }, fields: ["id", "doing", "doing_at"] }, options);
+    // readable-check: allow narrow-in-query - every row: one run at most per seat shown, and agent-runtime's runs have no filter for a step said
+    const found = read.filter((run) => run.doing);
+    if (!found.length) return new Map();
+    const stale = await agentRuns.queryAll({
+      filters: { id: found.map((run) => String(run.id)), staleFor: Number(runs.limits.staleSeconds) },
+      fields: ["id"]
+    }, options);
+    const gone = new Set(stale.map((run) => String(run.id)));
+    return new Map(found.filter((run) => !gone.has(String(run.id))).map((run) => [
+      String(run.id),
+      { status: run.doing, at: run.doing_at ? new Date(run.doing_at).toISOString() : null }
+    ]));
+  }
   /** The runs' own system context in a caller's transaction (txOptions), which the handle joins. */
   const joined = (txOptions) => ({ ...txOptions, context: options.context, missing: "skip" });
   /**
    * In the transaction that posts a person's reply (txOptions): its run's steps and input go, so a run whose reply was
-   * posted is never carried on again, even when its server stops before freeing it just after (release).
+   * posted is never carried on again, even when its server stops before freeing it just after (release), and its step,
+   * so a page opened meanwhile shows the reply and no bot working.
    */
   async function settle(conversationId, txOptions) {
-    await agentRuns.patch(String(conversationId), { steps: null, input: null }, joined(txOptions));
+    await agentRuns.patch(String(conversationId), SETTLED, joined(txOptions));
+  }
+  /** The step a run that isn't a person's reply is on (a goal round's, a request's), as its status line says it. */
+  async function show(conversationId, words, at) {
+    await agentRuns.patch(String(conversationId), { doing: words, doing_at: at }, { ...options, missing: "skip" });
   }
   /**
    * A person's reply's hold on its run, from just after its claim (botReplies.js runReply): the run is the reply's while
@@ -71,10 +111,12 @@ export function lookingRuns(runs, agentRuns, options) {
       beat: () => whileHeld((txOptions) => agentRuns.patch(id, { heartbeat_at: now() }, joined(txOptions))),
       /** Its steps so far, and what started it. */
       save: (steps, input) => whileHeld((txOptions) => agentRuns.patch(id, { steps, input, heartbeat_at: now() }, joined(txOptions))),
-      /** In the transaction that posts its reply (txOptions): its steps and input go, as settle's do. */
+      /** The step it's on, as its status line says it, since `at`. */
+      show: (words, at) => whileHeld((txOptions) => agentRuns.patch(id, { doing: words, doing_at: at }, joined(txOptions))),
+      /** In the transaction that posts its reply (txOptions): its steps, input and step go, as settle's do. */
       settle: async (txOptions) => {
         if (!(await holds(txOptions))) return false;
-        await agentRuns.patch(id, { steps: null, input: null }, joined(txOptions));
+        await agentRuns.patch(id, SETTLED, joined(txOptions));
         return true;
       },
       release: () => whileHeld((txOptions) => agentRuns.delete(id, joined(txOptions))),
@@ -89,6 +131,8 @@ export function lookingRuns(runs, agentRuns, options) {
     ...runs,
     claim: async (conversationId, owner) => !(await running(conversationId)) && runs.claim(conversationId, owner),
     settle,
+    show,
+    working,
     hold
   });
 }

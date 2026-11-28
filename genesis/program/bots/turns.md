@@ -9,7 +9,9 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - Main: `packages/bots/src/server/chatTurns.js`
 - `packages/bots/src/server/botChat.js`
 - `packages/bots/src/server/botReplies.js`
+- `packages/bots/src/server/addressedBots.js`
 - `packages/bots/src/server/replyHandover.js`
+- `packages/bots/src/server/stepLine.js`
 - `packages/bots/src/server/botTalk.js`
 - `packages/bots/src/server/chatSeats.js`
 - `packages/bots/src/server/botHistory.js`
@@ -90,8 +92,8 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
   theirs. It moves the welcome chat's steps on (`genesis/program/bots/onboarding.md`), resumes a goal a bot paused to
   wait for them, for the bots the message is for, marks the chat unread for its other people and tells open pages.
   Answers `{ messages, chat }`.
-- `POST …/messages/:messageId/activity`: a few words for the status line and the reaction of the first bot the message
-  is for (neither when no bot is, or the model doesn't answer). `PUT …/messages/:messageId/reaction {emoji}`: one
+- `POST …/messages/:messageId/activity`: the reaction of the first bot the message is for (none when no bot is, or the
+  model doesn't answer), with a few words the page no longer shows: the status line says the run's own step (D-155). `PUT …/messages/:messageId/reaction {emoji}`: one
   reaction per person or bot on a message (`body.reactions`, keyed `user:ID` or `bot:ID`), a person's on a bot's or
   another person's text message, never their own, Mercbot's lines or a card such as a discussion or a bot's question
   (400 `bots_reaction_not_allowed`, as the page offers React on text messages alone, `messageAuthors.js` `mayReact`),
@@ -100,7 +102,7 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
 - `POST …/bots/:botId/voice-call {seconds}`: a "Voice conversation" event line with its length, by one of the chat's
   people for one of its bots (404 `bots_bot_not_in_chat`); the page offers a voice call only in a direct chat.
 
-**Who speaks (R3, `addressedBots` in `botReplies.js`).** With one person in the chat, every live bot answers in
+**Who speaks (R3, `addressedBots` in `addressedBots.js`).** With one person in the chat, every live bot answers in
 order, or only those @-mentioned. With several people, a bot answers only when named as a word, @-mentioned, replied
 to (`replyTo` its message) or called with `<@everyone>`; with the chat's bots joining in, every other live bot reads
 it too and replies only when it has something useful to say (below). After a card is
@@ -132,6 +134,12 @@ that exactly `PASS` stays quiet (`joiningIn.js` `UNCALLED`, `generateReply`'s `f
 message the chat has moved past or a paused home ends `runReply` there, with nothing posted or shown (`working` is never
 sent), and the bot is free as after a reply (a call that came meanwhile is answered). Off, alone in the chat, or for `<@everyone>`, nothing
 decides: only the bots called answer, as before. The inbox (D-48) stays for the bots a message calls.
+A person carrying on with a bot is answered by it without deciding (D-156, `addressedBots.js` `talkingWith`): a person's
+message that calls no bot and doesn't turn to another person (names or @-mentions one, or replies to a person's
+message) goes, as if called, to the one bot whose reply to that person is the latest, when no other person has written
+since and no message of theirs since turned to someone else (one read of the chat's 12 text messages before it; a bot's
+reply to a bot, a hand-back line, a routine's and a discussion's don't count). Every other bot decides as above, and a
+bot's message never carries a conversation on: bots answer each other by mention alone, within the limit (D-124).
 
 **Discuss (D-115, `discussions.js`, `MercbotDiscussionCard.vue`).** In a chat with two or more live bots, `POST
 …/chats/:chatId/discussions {question}` (one of its people; at most 500 characters) writes a `discussion` card by
@@ -338,12 +346,30 @@ only. A button's hand-off to a bot (Apps) runs in the presser's direct chat with
 are `genesis/program/bots/routines.md`.
 
 **Bot events** (`GET /api/w/:workspaceSlug/bot-events`, server-sent, from any server through PostgreSQL `NOTIFY`, `@local/notices` topic
-`bots`): `messages` and `working` (`{ chatId, botId, working, status }`) for a chat's people, `chat` (members, title,
+`bots`): `messages` and `working` (`{ chatId, botId, working, status, at }`) for a chat's people, `chat` (members, title,
 archive, deletion), `bot` (the home's bots changed), `computer` (who has a bot's computer in a chat) and
 `home-changed`. The stream ends with its page, so no subscription or keep-alive outlives it. Pages then read that chat
 again and catch up on its messages only if they're loaded (`useChatEvents.js`, `useChatMessages.js`), and put the
 "new" divider above the first message after the person's read point for that visit; the status line and moods are
 per chat and per working bot (`useChatWork.js`).
+
+**The status line says the run's step (R9, D-155, `stepLine.js`).** Every turn (`replyTurn`) has a line: "Thinking it
+over…" as it starts; each of its tools, wrapped, says its step before it runs, in words made from the tool and what it
+works on (`stepWords`: "Opening facebook.com…" from `openWebPage`'s address, the page's site for `useWebPage`, a file's
+name for `readFile`, a family's words or the tool's own name in words for the rest, never what the model wrote for it,
+which may hold a password); a step still going after 20 seconds says how long it has waited, every 10 seconds, then
+each minute ("Still waiting for facebook.com to open (1 min)…"); a finished step says what comes after it ("Reading the
+page…"); the reply written, "Writing the reply…" until it's posted (not for a PASS). Side by side, the line follows the
+oldest step. Each change is said once, in order, a `working` event with `status` and `at` (when the line started
+saying it) to everyone in the chat (`chatSeats.js` `doing`), and kept on the seat's run while the turn holds it
+(`agent_runs.doing`, `doing_at`, through the reply's hold, so a run another server took over keeps nothing of this
+one); the posting transaction clears it (`settle`), and once the turn is over nothing more is said. A failure to say
+it is logged, never the turn's. A chat as every route answers it has each bot's `working` (`{ status, at }`, null when
+it isn't): a run that still beats and has said something, so a bot deciding whether to join in (D-129) shows nothing.
+The page shows the newest step it heard; its first list, a chat read and a reconnect's list rebuild it from the server
+(`useChatWork.js` `chatFromServer`), skipping a step older than one heard and a bot heard stopping after the read was
+sent, and a reconnect's list, the server's whole word, stops a bot whose end the page missed. A routine's or an Apps
+task's run shows its steps live, but isn't kept: a page opened during one shows it from its next step.
 
 **For a copy built on Mercbot:** `bots.answerOnce(botId, { question, purpose }, options)` gives one answer the
 person's bot writes in its own voice, kept nowhere (refused work throws the refusal, D-73; any other failure answers
@@ -363,6 +389,10 @@ chat (`chatId`).
 - `tests/server/modelInputPaths.test.js`
 - `tests/server/speakingUsage.integration.js`
 - `tests/server/joinInChats.integration.js`
+- `tests/server/stepLine.test.js`
+- `tests/server/stepStatus.integration.js`
+- `tests/client/chatWorking.vitest.js`
+- `tests/e2e/working-steps.spec.ts`
 - `tests/server/discuss.integration.js`
 - `tests/server/botsTogether.test.js`
 - `tests/e2e/chats-together.spec.ts`

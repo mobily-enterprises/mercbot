@@ -126,7 +126,9 @@ export function createReplyHandover({ records, systemContext, seats, chatHistory
         refused.abort(new RunTakenOver(what));
         throw refused.signal.reason;
       },
-      settle: own.settle
+      settle: own.settle,
+      // The step its status line says (stepLine.js), kept only while it holds the run.
+      show: own.show
     };
     return { own, lease, replyRun };
   }

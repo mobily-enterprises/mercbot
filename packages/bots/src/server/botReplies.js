@@ -8,42 +8,17 @@ import { settledWithin } from "./backgroundWork.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { RUN_LEASE, RunTakenOver } from "./runLease.js";
 import { createReplyHandover } from "./replyHandover.js";
-import { escape, mentionMarkers, mentionsIn, peopleNamed, withMentions } from "./mentions.js";
+import { mentionMarkers, peopleNamed, withMentions } from "./mentions.js";
+import { addressedBots, addressedFor } from "./addressedBots.js";
 import { briefAnswerer, mentionedNext, pastTalkLimit } from "./botTalk.js";
 import { replyPrompt } from "./replyPrompts.js";
+import { createStepLine, showOnRun } from "./stepLine.js";
 import { CHECKS, CLAIM_CHECKS, CUT_CHECK, claimsFiles, FILES_CHECK, ONLY_WHAT_WAS_ASKED, turnAbout, withoutRepeat } from "./replyChecks.js";
 
 // Cards a person answers: only the one the bot worked for may (R4), and right after one is answered its bot speaks.
 const CARD_KINDS = new Set(["choice", "handover", "draft", "secure_form", "connect"]);
 // A card's status once its person answered it.
 const SETTLED = new Set(["done", "skipped", "submitted", "closed", "connected", "sent", "send", "discarded"]);
-
-/** A bot's name as a word in a person's message (R3), in any case. */
-const namedAsWord = (text, name) => new RegExp(`(?<![\\p{L}\\p{N}_])${escape(name)}(?![\\p{L}\\p{N}_])`, "iu").test(text);
-
-/**
- * The bots a person's message is for (R3). With one person in the chat: every bot, in order, or only those
- * @-mentioned. With several: a bot named as a word, @-mentioned, replied to, or everyone (<@everyone>); with the chat's
- * bots joining in (`joinIn`, D-115, D-129), every other live bot too, in order, marked `mayPass`: it decides whether to
- * reply. Archived bots never speak. `bots` are records.chats.bots rows.
- * @param {{ body?: { text?: string, replyTo?: { botId?: string } } } | null} message
- * @param {{ people: object[], bots: object[], joinIn?: boolean }} present
- */
-export function addressedBots(message, { people, bots, joinIn = false }) {
-  const live = bots.filter((bot) => !bot.archived_at);
-  const text = String(message?.body?.text || "");
-  if (text.includes("<@everyone>")) return live;
-  const mentioned = new Set(mentionsIn(text));
-  if (people.length <= 1) {
-    const named = live.filter((bot) => mentioned.has(String(bot.bot_id)));
-    return named.length ? named : live;
-  }
-  const words = text.replace(/<@[^>]+>/gu, " ");
-  const repliedTo = message?.body?.replyTo?.botId ? String(message.body.replyTo.botId) : null;
-  const called = live.filter((bot) =>
-    mentioned.has(String(bot.bot_id)) || String(bot.bot_id) === repliedTo || namedAsWord(words, bot.name));
-  return joinIn ? live.map((bot) => (called.includes(bot) ? bot : { ...bot, mayPass: true })) : called;
-}
 
 /** Messages read from storage as every route gives them to the page (toMessage): who said each, and never a reply's
  * transcript or what started it. */
@@ -217,6 +192,8 @@ export function createBotReplies({
         await tell(seat.chat_id, { type: "messages" }, call);
       }
     }, call);
+    const line = createStepLine(showOnRun({ seats, runs: chatHistory.runs, seat, replyRun, routineRun, call }));
+    const shownTools = line.wrap(run.tools);
     const bot = { ...seat, isBuilder, template, additions: seat.additions || "", knowledge: known, app };
     const { summary, history } = briefOnly
       ? { summary: "", history: [] }
@@ -295,6 +272,7 @@ export function createBotReplies({
         }
       : undefined;
     try {
+      await line.start();
       const turnedOff = toolSwitches?.turnedOff || [];
       const state = await turns.currentState(seat, history, { timeZone, language, turnedOff, known, present, remembers, builder }, call);
       const seen = await turns.withPictures(seat, history);
@@ -314,7 +292,7 @@ export function createBotReplies({
       } = await reply(
         bot,
         resumed.length ? [...seen, sofar] : seen,
-        decided ? {} : run.tools,
+        decided ? {} : shownTools,
         state,
         resumed.length ? CHECKS.resumed : prompt,
         {
@@ -329,6 +307,7 @@ export function createBotReplies({
       ));
       // A follow-up with nothing to add stays quiet (R3): nothing is posted, and nothing it made is shown.
       if (passed) return [];
+      await line.writing();
       // Out of steps or time with the job not done: it carries on by itself in goal rounds
       // (D-48), never waiting for the person to say "carry on". A goal round's own goal goes on.
       if (unfinished && checkpointed && !(await goals.openGoal(seat.chat_bot_id))) {
@@ -345,7 +324,8 @@ export function createBotReplies({
       const again = async (check) => {
         const steps = withoutClosingWords(transcript);
         const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: replyText, transcript: steps, ...(prompt ? { trigger: prompt } : {}) } };
-        const next = await reply(bot, [...seen, sofar], run.tools, state, `${check}\n\n${ONLY_WHAT_WAS_ASKED}`, { summary, signal: stopping });
+        const next = await reply(bot, [...seen, sofar], shownTools, state, `${check}\n\n${ONLY_WHAT_WAS_ASKED}`, { summary, signal: stopping });
+        await line.writing();
         return { ...next, transcript: [...steps, ...next.transcript] };
       };
       // Cut off by the provider: written again, whole, once. Then each claim its tools don't back sends it back once.
@@ -401,6 +381,7 @@ export function createBotReplies({
       }
       await run.finish();
     } finally {
+      await line.stop();
       await run.close();
     }
     // The card and the waiting state are written together, so they can't disagree (D-14).
@@ -639,7 +620,7 @@ export function createBotReplies({
     const latest = await records.turns.latestMessage(seat.chat_id, { role: "user", kind: "text", ...newerThan(answered) }, call);
     if (!latest) return;
     const present = await presentIn(records, seat.chat_id, seat.chat?.bots_join_in, call);
-    const entry = addressedBots(latest, present).find((bot) => String(bot.bot_id) === seat.id);
+    const entry = (await addressedFor(records.turns, seat.chat_id, latest, present, call)).find((bot) => String(bot.bot_id) === seat.id);
     if (!entry) return;
     if ((await answeredBy(records.turns, seat.chat_id, Number(latest.id), [seat.id], call)).size) return;
     // A chat or bot archived meanwhile (D-101, D-108) leaves it unanswered: nothing runs where nobody may write.
@@ -706,7 +687,7 @@ async function whoSpeaks(turns, chatId, { afterCard = false }, present, call) {
   }
   if (!latestText) return { bots: [], asked: 0, askerId: null, cardId: 0 };
   const asked = Number(latestText.id);
-  return { bots: addressedBots(latestText, present), asked, askerId: String(latestText.authorUserId), cardId: 0 };
+  return { bots: await addressedFor(turns, chatId, latestText, present, call), asked, askerId: String(latestText.authorUserId), cardId: 0 };
 }
 
 /**

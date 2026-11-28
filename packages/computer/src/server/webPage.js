@@ -39,6 +39,103 @@ export async function settled(page) {
 }
 
 /**
+ * How long opening a page to read it may take. A heavy site (Facebook) can be read long before it loads, and may never
+ * reach its load event or go quiet, so a page is read once it's usable: the site has `answer` to start sending it; it's
+ * open at its DOMContentLoaded, or earlier once a new document's text has stayed the same for `steady` (one whose
+ * scripts hold up the rest); then it has up to `settle` to finish loading, or to stop changing. Reading it, and its
+ * screenshot, each have their own limit. So a page comes back well inside the bot's two minutes for a step, and the
+ * computer's queue never waits behind one that hangs.
+ */
+export const OPEN_LIMITS = Object.freeze({ answer: 20000, steady: 1000, settle: 8000, read: 15000, screenshot: 10000 });
+const LOOK_MS = 2000;
+
+/**
+ * `work`, or `message`'s error once `ms` have passed. The work itself may still finish later: nothing waits for it.
+ * @template T
+ * @param {Promise<T>} work
+ * @param {number} ms
+ * @param {string} message
+ * @returns {Promise<T>}
+ */
+export function bounded(work, ms, message) {
+  let timer = null;
+  work.catch(() => {});
+  const limit = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), Math.max(0, ms));
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
+/** Which document the page shows (each has its own time origin), or null when it doesn't answer. */
+const documentOf = (page) => bounded(page.evaluate(() => performance.timeOrigin), LOOK_MS, "").catch(() => null);
+
+/**
+ * Whether the page's text stayed the same for `OPEN_LIMITS.steady` before `until`: its document's, other than
+ * `besides` (the one shown before an address was opened), and only once it has text or has been parsed.
+ */
+async function steadyText(page, { until, besides = null, stopped }) {
+  let size = null;
+  let since = 0;
+  while (Date.now() < until && !stopped()) {
+    const seen = await bounded(page.evaluate(() => ({
+      origin: performance.timeOrigin,
+      size: document.body?.innerText.length ?? 0,
+      parsed: document.readyState !== "loading"
+    })), LOOK_MS, "").catch(() => null);
+    const counts = seen && seen.origin !== besides && (seen.parsed || seen.size > 0);
+    if (!counts || seen.size !== size) {
+      size = counts ? seen.size : null;
+      since = Date.now();
+    } else if (Date.now() - since >= OPEN_LIMITS.steady) {
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return false;
+}
+
+/**
+ * A page that's open, given up to `OPEN_LIMITS.settle` to finish: loaded with its network quiet for half a second, or
+ * with its text no longer changing, whichever comes first, as a site that keeps loading never does the first.
+ * @param {import("puppeteer-core").Page} page
+ */
+export async function readable(page) {
+  const until = Date.now() + OPEN_LIMITS.settle;
+  const stop = new AbortController();
+  const loaded = page.waitForFunction(() => document.readyState === "complete", { timeout: OPEN_LIMITS.settle, signal: stop.signal })
+    .then(() => page.waitForNetworkIdle({ idleTime: 500, timeout: Math.max(1, until - Date.now()), signal: stop.signal }));
+  const steady = steadyText(page, { until, stopped: () => stop.signal.aborted }).then((still) => {
+    if (!still) throw new Error("The page kept changing.");
+  });
+  await Promise.any([loaded, steady]).catch(() => {});
+  stop.abort();
+}
+
+/**
+ * Opens `url` in `page` and answers once it's usable (OPEN_LIMITS): never waiting for a load event a heavy site may never
+ * fire. A site that sends nothing within the limit, or that fails (refused, not found), is an error that says so.
+ * @param {import("puppeteer-core").Page} page
+ * @param {string} url
+ */
+export async function openOn(page, url) {
+  const besides = await documentOf(page);
+  const stop = new AbortController();
+  const navigation = page.goto(url, { waitUntil: "domcontentloaded", timeout: OPEN_LIMITS.answer, signal: stop.signal });
+  navigation.catch(() => {});
+  // A page whose scripts hold up its DOMContentLoaded is read once its text stops changing.
+  const partial = steadyText(page, { until: Date.now() + OPEN_LIMITS.answer, besides, stopped: () => stop.signal.aborted })
+    .then((steady) => (steady ? "partial" : navigation.then(() => "parsed")));
+  try {
+    if ((await Promise.race([navigation.then(() => "parsed"), partial])) === "parsed") await readable(page);
+  } catch (error) {
+    if (error?.name === "TimeoutError") throw new Error(`The site didn't answer within ${OPEN_LIMITS.answer / 1000} seconds.`);
+    throw error;
+  } finally {
+    stop.abort();
+  }
+}
+
+/**
  * What's actually in front of the page: a dialog or overlay covering the middle of the screen,
  * such as a cookie banner. The page's text still holds what's behind it, so the bot is told,
  * with the cover's own words, or the address of a frame it can't read.

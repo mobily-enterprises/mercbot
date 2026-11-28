@@ -31,10 +31,14 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
     onDropped(chatId);
   }
 
-  // A chat read again: its row as the server answers it, or off the list once the person can't open it (404).
+  // A chat read again: its row as the server answers it, with its working bots' steps, or off the list once the person
+  // can't open it (404).
   async function readChat(chatId) {
     try {
-      store.updateChat((await chatsApi.get(chatId)).chat);
+      const sentAt = performance.now();
+      const { chat } = await chatsApi.get(chatId);
+      store.updateChat(chat);
+      work.chatFromServer([chat], { sentAt });
     } catch (error) {
       if (error?.status === 404) drop(chatId);
     }
@@ -42,8 +46,10 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
 
   // The whole list read again, once.
   async function readList() {
+    const sentAt = performance.now();
     const { chats, startedAt } = await chatsApi.list({ hidden: true, archived: true });
     store.mergeChats(chats, startedAt);
+    work.chatFromServer(chats, { sentAt });
   }
 
   // A chat's new messages: read only what changed, if it's loaded here; the row again. A chat the list doesn't have
@@ -55,27 +61,30 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
 
   // After a reconnect, anything missed meanwhile: the list, each loaded chat from its cursor, and the team (D-19).
   async function catchUpAll() {
+    const sentAt = performance.now();
     const [{ chats, startedAt }] = await Promise.all([
       chatsApi.list({ hidden: true, archived: true }),
       ...Object.keys(store.messagesByChat.value).map(store.catchUp),
       team.load()
     ]);
     store.mergeChats(chats, startedAt);
+    // The server's whole word on which bots work where, and on what step: a bot whose end this page didn't hear stops.
+    work.chatFromServer(chats, { whole: true, sentAt });
     onRooms();
   }
 
   function onWorking(event) {
-    const { chatId, botId, working, status } = JSON.parse(event.data);
+    const { chatId, botId, working, status, at = null } = JSON.parse(event.data);
     if (working) work.workStarted(chatId);
     work.botWorking(chatId, botId, working);
     const alreadyWorking = ["attention", "thinking", "working"].includes(work.moodByChat.value[chatId]);
     if (!working && !(work.speakersByChat.value[chatId] || []).length) work.playMood(chatId, [["happy", 5000], ["settled", 3000]]);
     else if (working && !alreadyWorking) work.playMood(chatId, [["attention", 500], ["thinking", 1500], ["working", Infinity]]);
-    // Background work such as learning a taught task names its steps on the status line. Everyone in the chat sees a
-    // bot working (R9): a page that didn't ask shows the asker's general wording, until the last working bot stops;
-    // the asker's own wording, and a status a bot named, stay as they are.
+    // The step a working bot is on (stepLine.js), or background work's own words such as learning a taught task: every
+    // page of everyone in the chat shows it (R9). Until the bot names its first step, a page shows general wording,
+    // until the last working bot stops.
     const stillWorking = (work.speakersByChat.value[chatId] || []).length > 0;
-    if (status && working) work.setWork(chatId, status);
+    if (status && working) work.setWork(chatId, status, at);
     else if (working && !work.workByChat.value[chatId]) work.setWork(chatId, "Thinking it over");
     else if (!working && !stillWorking) work.setWork(chatId, "");
     if (!working) work.replyNews(chatId);

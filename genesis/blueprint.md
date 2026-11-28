@@ -88,7 +88,8 @@ drafts, right-click menus and drag and drop; and the
 chat with a header showing its members and whether it is Public or Private, a
 composer that says who can read it, and its details. Chats persist. Anything
 the person types gets a reply from the chat's bots: a status line
-describes the work, then the whole reply arrives as rich text. People can react,
+says, on every page of everyone in the chat, the step the bot is on ("Opening
+facebook.com…"), then the whole reply arrives as rich text. People can react,
 reply to and copy messages, attach files, quote selected text, and find text in
 a chat. Bots make and edit documents, spreadsheets, presentations and PDFs with
 office apps that run out of sight; each file they save arrives as a card in the

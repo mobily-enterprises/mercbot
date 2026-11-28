@@ -87,12 +87,14 @@ with highlights, an add-to-chat pill for selections, and a microphone error
 popover. Scrolled up, the chat stays where it is as messages arrive: the
 round scroll-down button turns into an "N new messages" pill counting what came after the
 last message the reader had (not their own messages or time stamps); the pill goes down to
-the newest, its × dismisses it, and sending always goes down. While a bot works, a status line describes the work and the bot's
+the newest, its × dismisses it, and sending always goes down. While a bot works, a status line says the step its run is on
+("Opening facebook.com…", "Still waiting for facebook.com to open (1 min)…", "Reading the page…", "Writing the reply…",
+D-155) on every page of everyone in the chat, also one opened mid-run, and the bot's
 avatar changes expression (attention, thinking, working, concentrating, happy). In a chat with several people, where
 a bot may stay quiet (R3, D-129), the sender's page shows a bot working only once the server says it started
 (`useChatWork.js` `requestReply` `untilStarted`, `workStarted`). Everyone else in the chat sees it too (`working`
-events, `useChatEvents.js` `onWorking`): "Thinking it over" with the working bots' faces until the last of them stops,
-leaving the asker's own wording and a status a bot names as they are. Under the composer a line says who can read the chat
+events, `useChatEvents.js` `onWorking`; `useChatWork.js` `chatFromServer` for a page opened, or back, mid-run): the
+step with the working bots' faces until the last of them stops, "Thinking it over" until the first step is named. Under the composer a line says who can read the chat
 (`chatView.js` `readersLine`): "Everyone in <home> can read this · Chef remembers it" in a Public chat, naming its
 bots, which remember it (D-113; "Chef, Ada and 2 more remember it" past three, no second part with no bots; "Everyone
 can read this" on a phone), "Only <names> can read this" in a Private one ("Only this chat's members

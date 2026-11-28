@@ -65,7 +65,7 @@
  *   lastActivityAt: string, people: Array<{ userId: string, name: string }>,
  *   bots: Array<{
  *     chatBotId: string, botId: string, name: string, color: string, shape: string, archived: boolean,
- *     waitingTask: string | null
+ *     waitingTask: string | null, working: { status: string | null, at: string | null } | null
  *   }>,
  *   place: {
  *     readUpTo: string | null, unread: boolean, mentioned: boolean, pinPosition: number | null,

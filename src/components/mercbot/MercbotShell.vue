@@ -142,6 +142,8 @@ const store = useChatMessages({ chats, currentChatId });
 const { messagesByChat, olderByChat, markSeen } = store;
 const work = useChatWork({ store });
 const { workByChat, speakersByChat, moodByChat } = work;
+// Bots already working when the page opened show it, and their step, as on the pages open since they started (R9).
+work.chatFromServer(chats.value, { whole: true });
 
 const openable = (id) => (id ? chats.value.find((chat) => chat.id === id) || null : null);
 const firstOpenable = () => visualOrder.value.find(openable) || "";
@@ -186,7 +188,9 @@ followOpenChat(currentChatId);
 watch(addressedChatId, async (chatId) => {
   if (!chatId || openable(chatId)) return;
   try {
-    store.updateChat((await chatsApi.get(chatId)).chat);
+    const { chat } = await chatsApi.get(chatId);
+    store.updateChat(chat);
+    work.chatFromServer([chat]);
   } catch (error) {
     reportFailure(error?.status === 404 ? "That chat isn't there, or it's private." : "That chat didn't open. Try again.", error);
     router.replace({ query: firstChatQuery() });

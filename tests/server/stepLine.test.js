@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { moduleClock } from "../support/moduleClock.mjs";
+import { LINE_WORDS, createStepLine, stepWords, waitedFor } from "../../packages/bots/src/server/stepLine.js";
+
+// A bot's status line (R9) says the step its run is on in words made from the step itself, the tool and what it works
+// on, never from a model: each change told once, in order; a long step says how long it has waited; nothing is said
+// once the turn is over. stepLine.js's clock is moved by the test.
+
+/** A line whose `show` records what it said, and resolves each saying when the test lets it (`release`), or at once. */
+function recorded(context, { held = false } = {}) {
+  const clock = moduleClock(context, "stepLine.js");
+  const said = [];
+  const waiting = [];
+  const line = createStepLine((words) => {
+    said.push(words);
+    return held ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve();
+  });
+  return { clock, said, waiting, line };
+}
+
+/** Every promise already settled has run its callbacks. */
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+/** A tool that runs until the test ends it (`finish`), as a page that takes long to open does. */
+function slowTool() {
+  const calls = [];
+  return {
+    calls,
+    tool: { description: "slow", execute: (input) => new Promise((resolve) => calls.push({ input, finish: resolve })) }
+  };
+}
+
+test("each tool's step names what it works on, from its input, and what comes after it", () => {
+  assert.deepEqual(stepWords("openWebPage", { url: "https://www.facebook.com/groups/festival" }), {
+    doing: "Opening facebook.com…",
+    waiting: "Still waiting for facebook.com to open",
+    after: "Reading the page…"
+  });
+  assert.equal(stepWords("openWebPage", { url: "not an address at all" }).doing, "Opening a page…");
+  assert.equal(stepWords("startSignIn", { address: "accounts.google.com/signin" }).doing, "Opening the sign-in on accounts.google.com…");
+  assert.equal(stepWords("useWebPage", { instruction: "Type hunter2 in the password box" }, { site: "facebook.com" }).doing, "Working on facebook.com…",
+    "the page's site, never the instruction, which may hold a password");
+  assert.equal(stepWords("useWebPage", { instruction: "Click Next" }).doing, "Working on the page…");
+  assert.equal(stepWords("signInWithSavedLogin", { site: "https://www.github.com/login" }).doing, "Signing in to github.com…");
+  assert.equal(stepWords("readFile", { path: "/home/bot/files/report.pdf" }).doing, "Reading report.pdf…");
+  assert.equal(stepWords("runCommand", { command: "rm -rf /tmp/secret" }).doing, "Running a command…", "never the command itself");
+  assert.equal(stepWords("sednaAssign", {}).doing, "Working in Sedna…");
+  assert.equal(stepWords("lookUpTrains", {}).doing, "Using look up trains…");
+  assert.deepEqual(stepWords("runCommand", {}), { doing: "Running a command…", waiting: "Still running a command", after: "Reading what the command said…" });
+});
+
+test("a long step says how long it has waited: in tens of seconds from 20, then in minutes", () => {
+  assert.deepEqual([19999, 20000, 29999, 30000, 59999, 60000, 119999, 120000].map(waitedFor), ["10 s", "20 s", "20 s", "30 s", "50 s", "1 min", "1 min", "2 min"]);
+});
+
+test("a turn's line walks its steps: thinking, the step, how long it has waited, what comes after, and the reply", async (context) => {
+  const { clock, said, line } = recorded(context);
+  const { calls, tool } = slowTool();
+  const tools = line.wrap({ openWebPage: tool });
+  await line.start();
+  const opened = tools.openWebPage.execute({ url: "https://facebook.com/" });
+  await flush();
+  assert.deepEqual(said, [LINE_WORDS.thinking, "Opening facebook.com…"]);
+  assert.equal(calls.length, 1, "the tool itself runs once its step is told");
+
+  await clock.advance(10000);
+  assert.deepEqual(said.slice(2), [], "nothing new to say in the first 20 seconds");
+  await clock.advance(10000);
+  await clock.advance(40000);
+  await clock.advance(60000);
+  assert.deepEqual(said.slice(2), [
+    "Still waiting for facebook.com to open (20 s)…",
+    "Still waiting for facebook.com to open (30 s)…",
+    "Still waiting for facebook.com to open (40 s)…",
+    "Still waiting for facebook.com to open (50 s)…",
+    "Still waiting for facebook.com to open (1 min)…",
+    "Still waiting for facebook.com to open (2 min)…"
+  ], "every 10 seconds while it changes, and once a minute after that");
+
+  calls[0].finish({ title: "Facebook" });
+  assert.deepEqual(await opened, { title: "Facebook" }, "the tool's own answer");
+  await line.writing();
+  await line.stop();
+  assert.deepEqual(said.slice(8), ["Reading the page…", "Writing the reply…"]);
+  assert.equal(clock.pending.size, 0, "its clock stopped with the step");
+});
+
+test("with steps side by side, the line follows the oldest; each saying is told once, in order, before its step runs", async (context) => {
+  const { said, waiting, line } = recorded(context, { held: true });
+  const first = slowTool();
+  const second = slowTool();
+  const tools = line.wrap({ openWebPage: first.tool, readFile: second.tool });
+  const startedFirst = tools.openWebPage.execute({ url: "https://example.org/a" });
+  await flush();
+  assert.deepEqual([said, first.calls.length], [["Opening example.org…"], 0], "its words are being told, and the step waits for them");
+  const startedSecond = tools.readFile.execute({ path: "notes.txt" });
+  await flush();
+  waiting.shift()();
+  await flush();
+  assert.deepEqual(said, ["Opening example.org…"], "the second step, under the first, says nothing new");
+  assert.deepEqual([first.calls.length, second.calls.length], [1, 1]);
+
+  first.calls[0].finish("a");
+  await flush();
+  assert.deepEqual(said, ["Opening example.org…", "Reading notes.txt…"], "the first done, the line follows the one still going");
+  waiting.shift()();
+  second.calls[0].finish("b");
+  await flush();
+  waiting.shift()();
+  assert.deepEqual(await Promise.all([startedFirst, startedSecond]), ["a", "b"]);
+  assert.deepEqual(said, ["Opening example.org…", "Reading notes.txt…", LINE_WORDS.next]);
+  assert.equal(waiting.length, 0, "each told once");
+});
+
+test("once the turn is over, a step it gave up on says nothing when it ends, and its clock is gone", async (context) => {
+  const { clock, said, line } = recorded(context);
+  const { calls, tool } = slowTool();
+  const tools = line.wrap({ openWebPage: tool });
+  const abandoned = tools.openWebPage.execute({ url: "https://facebook.com/" });
+  await flush();
+  await line.stop();
+  await clock.advance(60000);
+  calls[0].finish("late");
+  assert.equal(await abandoned, "late");
+  await line.writing();
+  assert.deepEqual(said, ["Opening facebook.com…"], "no wait, no after-words, no reply line once it's over");
+  assert.equal(clock.pending.size, 0);
+});
+
+test("a saying that fails is logged, and the turn and the next sayings go on", async (context) => {
+  moduleClock(context, "stepLine.js");
+  const warn = context.mock.method(console, "warn", () => {});
+  const said = [];
+  const line = createStepLine(async (words) => {
+    said.push(words);
+    if (said.length === 1) throw new Error("The database is away");
+  });
+  await line.start();
+  await line.writing();
+  assert.deepEqual(said, [LINE_WORDS.thinking, LINE_WORDS.writing]);
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), ["A bot's status line wasn't told: The database is away"]);
+});

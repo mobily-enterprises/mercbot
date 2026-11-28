@@ -1,0 +1,218 @@
+// The status line of a bot's turn (R9): what it's doing right now, in plain words, on every page of its chat. The words
+// come from the run's own steps, the tool each one runs and what it works on ("Opening facebook.com…"), never from the
+// model describing its work. A step still going after 20 seconds says how long it has waited, every 10 seconds and then
+// every minute ("Still waiting for facebook.com to open (1 min)…"); when it ends, the line says what the bot does with
+// what it brought ("Reading the page…"); and once the bot has written its words, "Writing the reply…" until it's posted.
+import { hostOf } from "./teaching.js";
+
+/** The line's words outside a tool's step. */
+export const LINE_WORDS = Object.freeze({
+  thinking: "Thinking it over…",
+  writing: "Writing the reply…",
+  next: "Thinking about what it found…"
+});
+
+const WAITED_MS = 20000;
+const TICK_MS = 10000;
+
+
+/** The last part of a file's path, or "" for none. */
+const fileName = (path) => String(path || "").split("/").filter(Boolean).at(-1) || "";
+
+/** "Opening facebook.com…" → "opening facebook.com": a step's words inside a longer line. */
+const inLine = (words) => words.replace(/…$/u, "").replace(/^\p{Lu}(?!\p{Lu})/u, (letter) => letter.toLowerCase());
+
+/**
+ * What a tool's step says: `doing` while it runs, `waiting` once it has run long (with how long after it), and `after`
+ * when it's done. Each tool's words name what it works on where that's in its input and safe to show (a page's site, a
+ * file's name, a site signed in to), never what the model wrote for it (an instruction on a page may hold a password).
+ * @param {string} tool the tool's key, as the turn's tools name it (openWebPage)
+ * @param {object} input what the step was called with
+ * @param {{ site: string }} seen what the turn's earlier steps worked on: the site its last page was on
+ * @returns {{ doing: string, waiting: string, after: string }}
+ */
+export function stepWords(tool, input, seen = { site: "" }) {
+  const site = hostOf(input?.url) || "";
+  const on = seen.site || "the page";
+  const words = (doing, { waiting = `Still ${inLine(doing)}`, after = LINE_WORDS.next } = {}) => ({ doing, waiting, after });
+  switch (tool) {
+    case "openWebPage":
+      return site
+        ? words(`Opening ${site}…`, { waiting: `Still waiting for ${site} to open`, after: "Reading the page…" })
+        : words("Opening a page…", { waiting: "Still waiting for the page to open", after: "Reading the page…" });
+    case "startSignIn":
+      return words(`Opening the sign-in${hostOf(input?.address) ? ` on ${hostOf(input.address)}` : ""}…`, { after: "Reading the page…" });
+    case "useWebPage":
+      return words(`Working on ${on}…`, { after: "Looking at the page…" });
+    case "signInWithSavedLogin":
+      return words(`Signing in${hostOf(input?.site) ? ` to ${hostOf(input.site)}` : ""}…`, { after: "Looking at the page…" });
+    case "fillSignInCode":
+      return words("Typing in the sign-in code…", { after: "Looking at the page…" });
+    case "askForLogin":
+    case "askForHelp":
+      return words("Asking you for a hand with its screen…");
+    case "runCommand":
+      return words("Running a command…", { after: "Reading what the command said…" });
+    case "checkCommand":
+    case "readCommandOutput":
+      return words("Checking on its command…", { after: "Reading what the command said…" });
+    case "readFile":
+      return words(fileName(input?.path) ? `Reading ${fileName(input.path)}…` : "Reading a file…");
+    case "makePicture":
+      return words("Drawing a picture…");
+    case "makeChart":
+      return words("Making a chart…");
+    case "searchEmail":
+      return words("Searching the email…");
+    case "readEmail":
+      return words("Reading an email…");
+    case "sendDraft":
+      return words("Sending the email…");
+    default:
+      return words(familyWords(tool));
+  }
+}
+
+/** A tool with no words of its own: its family's, else its own name in words ("sednaAssign": "Using sedna assign…"). */
+function familyWords(tool) {
+  const name = String(tool);
+  const families = [
+    [/^(sedna)/u, "Working in Sedna…"],
+    [/^drive|Drive/u, "Working in Google Drive…"],
+    [/Calendar|^calendar/u, "Working on the calendar…"],
+    [/^github/u, "Looking at GitHub…"],
+    [/Email$|^mail|Draft$/u, "Working on the email…"],
+    [/File|Files$|^savePage$|^keepPageCopy$/u, "Working on its files…"],
+    [/Bot$|^answer(Request|Invitation)$/u, "Talking with another bot…"],
+    [/Skill$/u, "Looking at its skills…"],
+    [/^use(App)$|^app/u, "Working in an app…"],
+    [/^ask/u, "Asking you something…"]
+  ];
+  const family = families.find(([pattern]) => pattern.test(name));
+  if (family) return family[1];
+  const spaced = name.replace(/([a-z0-9])([A-Z])/gu, "$1 $2").replace(/_/gu, " ").toLowerCase().trim();
+  return `Using ${spaced || "a tool"}…`;
+}
+
+/** How long a step has waited: "20 s" to "50 s" in tens, then whole minutes. */
+export function waitedFor(ms) {
+  const seconds = Math.floor(ms / 1000);
+  return seconds < 60 ? `${Math.floor(seconds / 10) * 10} s` : `${Math.floor(seconds / 60)} min`;
+}
+
+/**
+ * One turn's status line. `show(words)` tells the chat and keeps the words on the run, once per change and in order; a
+ * failure to tell is logged, never the turn's. `start()` says the bot is thinking, as its turn starts; `wrap(tools)`
+ * gives the turn's tools, each of which shows its step; with several running at once (a model can call tools side by
+ * side), the line follows the one started first, which on a computer that opens one page at a time is the one under
+ * way. `writing()` says the reply is written; `stop()` ends the line with the turn: nothing it says after (a step the
+ * turn gave up on that ends later) reaches the chat, whose pages then hear the bot stop.
+ * @param {(words: string) => Promise<unknown>} show
+ */
+export function createStepLine(show) {
+  const running = [];
+  const seen = { site: "" };
+  let shown = "";
+  let telling = Promise.resolve();
+  let clock = null;
+  let stopped = false;
+
+  function say(words) {
+    if (stopped || !words || words === shown) return telling;
+    shown = words;
+    telling = telling.then(() => show(words)).catch((error) => console.warn(`A bot's status line wasn't told: ${error?.message || error}`));
+    return telling;
+  }
+
+  /** The words of the step under way, with how long it has waited once it's long. */
+  function current() {
+    const [step] = running;
+    const waited = performance.now() - step.since;
+    return waited >= WAITED_MS ? `${step.waiting} (${waitedFor(waited)})…` : step.doing;
+  }
+
+  function tick() {
+    if (running.length) say(current());
+  }
+
+  async function begin(tool, input) {
+    const step = { ...stepWords(tool, input, seen), since: performance.now() };
+    if (tool === "openWebPage" || tool === "startSignIn") seen.site = hostOf(input?.url ?? input?.address) || seen.site;
+    running.push(step);
+    if (!stopped) clock ??= setInterval(tick, TICK_MS);
+    await say(current());
+    return step;
+  }
+
+  async function end(step) {
+    running.splice(running.indexOf(step), 1);
+    if (running.length) return say(current());
+    clearInterval(clock);
+    clock = null;
+    return say(step.after);
+  }
+
+  /** The turn's tools, each showing its step on the line while it runs. */
+  function wrap(tools) {
+    const shownTools = {};
+    for (const [key, tool] of Object.entries(tools)) {
+      shownTools[key] = {
+        ...tool,
+        execute: async (input, options) => {
+          const step = await begin(key, input);
+          try {
+            return await tool.execute(input, options);
+          } finally {
+            await end(step);
+          }
+        }
+      };
+    }
+    return shownTools;
+  }
+
+  /** The turn starts: the bot is thinking. */
+  function start() {
+    return say(LINE_WORDS.thinking);
+  }
+
+  /** The reply is written: the line says so until it's posted. */
+  function writing() {
+    return say(LINE_WORDS.writing);
+  }
+
+  /** The turn is over: the line says nothing more, and its clock stops, once what it was telling is told. */
+  function stop() {
+    stopped = true;
+    clearInterval(clock);
+    clock = null;
+    return telling;
+  }
+
+  return Object.freeze({
+    start,
+    wrap,
+    writing,
+    stop
+  });
+}
+
+/**
+ * A turn's `show` (createStepLine): its words kept on the seat's run, when the turn holds it (a person's reply through its
+ * hold, so one another server took over keeps nothing), then told to everyone in the chat, every page of each (R9).
+ * @param {object} turn
+ * @param {import("./chatSeats.js").ChatSeats} turn.seats
+ * @param {{ show: (conversationId: string, words: string, at: string) => Promise<unknown> }} turn.runs the chat's runs
+ * @param {object} turn.seat
+ * @param {{ show: (words: string, at: string) => Promise<unknown> } | null} turn.replyRun a person's reply's hold
+ * @param {boolean} turn.routineRun a routine's turn, which doesn't hold its seat's run
+ * @param {object} turn.call
+ */
+export function showOnRun({ seats, runs, seat, replyRun, routineRun, call }) {
+  const holdsRun = Boolean(seat.chat_bot_id) && !routineRun;
+  return async (words) => {
+    const at = new Date().toISOString();
+    if (holdsRun) await (replyRun ? replyRun.show(words, at) : runs.show(seat.chat_bot_id, words, at));
+    await seats.doing(seat, words, at, call);
+  };
+}
