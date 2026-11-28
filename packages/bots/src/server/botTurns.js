@@ -305,6 +305,7 @@ export function createBotTurns({
    * any chat, its computer the chat's (D14). A request's bot that isn't in the asking chat (O22) has no seat until its
    * computer is first used: `join` seats it then and answers its chat_bots id. A turn that `remembers` searches and
    * reads its other chats (recall, read_chat), and one that `tells` (the person's own) may ask to tell everyone (D-113).
+   * One that doesn't `handsOver` has no ask_for_help (D-153).
    */
   async function turnTools(
     seat,
@@ -321,12 +322,15 @@ export function createBotTurns({
       goalOperations = null,
       inbox = null,
       remembers = false,
-      tells = false
+      tells = false,
+      handsOver = true
     },
     call
   ) {
     // Actions switched off for an app in Connect apps: the home's (plugin_actions_off).
     const toolSwitches = await integrations.toolSwitches(call);
+    // A held computer's warning turn (D-153) can't hand its screen over again, which would hold it for another hour.
+    const switches = handsOver ? toolSwitches : { ...toolSwitches, removed: [...toolSwitches.removed, "ask_for_help"] };
     /** The home's Builder gets the Apps tools and, in its instructions, what scripts can do. */
     const builder = await apps.apps.builder(call);
     const isBuilder = builder?.id === String(seat.id);
@@ -357,7 +361,7 @@ export function createBotTurns({
       builderId: builder?.id ?? null,
       integrations,
       place: place || filePlace(seat),
-      toolSwitches,
+      toolSwitches: switches,
       settleDraft: (messageId, input) => cards.settleDraft(seat.chat_id, messageId, input, call),
       // Requests between bots (D-46): the one this bot is working on here, and the one it asked
       // and owes an answer to. A turn the runner started for a bot is viaBot.

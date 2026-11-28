@@ -235,6 +235,7 @@ export function createBotsService({
     startResumer: turns.startResumer,
     resumeStalled: turns.resumeStalled,
     handOverReplies: turns.handOverReplies,
+    holdEnding: turns.holdEnding,
     connectFollowUps: turns.connectFollowUps,
     runRoutine: turns.runRoutine,
     runAppTask: turns.runAppTask,

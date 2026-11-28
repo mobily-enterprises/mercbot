@@ -4,6 +4,7 @@ import { mkdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
+import { createComputerHolds } from "./computerHolds.js";
 import { createRecorder } from "./recorder.js";
 import { BROWSER_ICON, startDesktop } from "./desktop.js";
 import { canConnect, openOnScreen, sleep, startProcess } from "./helperProcess.js";
@@ -155,6 +156,8 @@ async function tabOpened(computer, page, target) {
  * @param {string} [dependencies.dataDir]
  * @param {number} [dependencies.maxAwake]
  * @param {number} [dependencies.idleMs]
+ * @param {{ ms: number, warningMs: number }} [dependencies.holdLimits] A hand-over's hold: an hour at most, its bot told 5 minutes before it ends (D-153).
+ * @param {(computerId: string) => Promise<unknown>} [dependencies.holdEnding] Told so (computerHolds.js), once per hold.
  * @param {(computer: object) => Promise<{ cdpUrl: string, extensionCdpUrl: string, saved: { cookies: object[], url: string } }>}
  *   [dependencies.startBrowser] Starts the computer's desktop and Chrome, up to where Chrome answers (startDesktopBrowser).
  *   A test passes a plain Chromium of its own instead (D-54).
@@ -178,18 +181,21 @@ export function createComputerManager({
   dataDir = path.resolve(process.cwd(), env.MERCBOT_DATA_DIR || ".data"),
   maxAwake = Number(env.MERCBOT_MAX_COMPUTERS) || 3,
   idleMs = 5 * 60 * 1000,
+  holdLimits = { ms: 60 * 60 * 1000, warningMs: 5 * 60 * 1000 },
+  holdEnding = async () => true,
   startBrowser = null,
   libraries = loadBrowserLibraries,
   clock = Date.now,
   noted
 }) {
   const computers = new Map();
+  const holds = createComputerHolds({ ...holdLimits, holdEnding });
   let stopping = false;
 
   function entry(computerId) {
     const key = String(computerId);
     if (!computers.has(key)) {
-      computers.set(key, { computerId: key, state: "asleep", url: "", viewers: 0, lastUsed: 0, held: false, error: "" });
+      computers.set(key, { computerId: key, state: "asleep", url: "", viewers: 0, lastUsed: 0, heldUntil: 0, error: "" });
     }
     return computers.get(key);
   }
@@ -210,11 +216,11 @@ export function createComputerManager({
   }
 
   /**
-   * A computer in the middle of a bot's work (a step running, or one in the last minute) is busy
-   * too, so another bot's wake never closes it mid-task.
+   * A computer in the middle of a bot's work (a step running, or one in the last minute) is busy too, so another bot's
+   * wake never closes it mid-task; so is one held for a hand-over, or whose bot is told that hold is ending (D-153).
    */
   function busy(computer) {
-    return computer.held || computer.viewers > 0 || Boolean(computer.recorder?.active) || coding.running(computer) ||
+    return holds.holds(computer) || computer.viewers > 0 || Boolean(computer.recorder?.active) || coding.running(computer) ||
       computer.working > 0 || Date.now() - computer.lastUsed < 60000;
   }
 
@@ -498,6 +504,7 @@ export function createComputerManager({
 
   const idleTimer = setInterval(() => {
     for (const computer of computers.values()) {
+      holds.warnIfEnding(computer);
       const idle = Date.now() - computer.lastUsed > idleMs;
       if (computer.state === "awake" && idle && !busy(computer)) putToSleep(computer.computerId);
     }
@@ -687,11 +694,8 @@ export function createComputerManager({
     return computer.recorder?.stop() || null;
   }
 
-  function hold(computerId, held) {
-    const computer = entry(computerId);
-    computer.held = Boolean(held);
-    computer.lastUsed = Date.now();
-  }
+  /** Held for a hand-over (D-14), for an hour at most (D-153); not held, it sleeps when idle again. */
+  const hold = (computerId, held) => holds.hold(entry(computerId), held);
 
   /** One of the bot's files in its app, on the desktop, for the person to work on (D-23). */
   async function open(computerId, virtualPath) {

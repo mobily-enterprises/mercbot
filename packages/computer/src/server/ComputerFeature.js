@@ -149,7 +149,9 @@ const ComputerFeature = defineFeature({
       startRecording: computers.startRecording,
       stopRecording: computers.stopRecording,
       code: computers.code,
-      onCodingEnd: computers.onCodingEnd
+      onCodingEnd: computers.onCodingEnd,
+      // A held computer's bot is told its hold ends soon (D-153).
+      onHoldEnding: computers.onHoldEnding
     });
     registerRoutes(http, { computer, files, records, streams, meter });
     return { computer };
