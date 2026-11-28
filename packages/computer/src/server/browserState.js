@@ -4,11 +4,15 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promise
 import path from "node:path";
 import { sealBytes, unsealBytes, vaultKey } from "@local/account/vault-crypto";
 
+// What a saved profile leaves out: lock files, caches, and Chrome's service workers whole. Their registrations
+// (`Database`) kept without their scripts (`ScriptCache`) left Stagehand's extension worker registered with no script on
+// 28 Nov, which Chrome never started again (`DidStartWorkerFail ... 5`); with neither kept, Chrome registers the
+// extension's worker again as it starts, and a website's on its next visit.
 const SKIP = [
   "./Singleton*", "./Crashpad", "./BrowserMetrics*", "./GrShaderCache", "./GraphiteDawnCache", "./ShaderCache",
   "./GPUPersistentCache", "./component_crx_cache", "./optimization_guide_model_store", "./Safe Browsing",
   "./segmentation_platform", "./Default/Cache", "./Default/Code Cache", "./Default/GPUCache", "./Default/DawnGraphiteCache",
-  "./Default/DawnWebGPUCache", "./Default/Service Worker/CacheStorage", "./Default/Service Worker/ScriptCache"
+  "./Default/DawnWebGPUCache", "./Default/Service Worker"
 ];
 const MARKER = ".mercbot-saved-at";
 const COOKIES = "cookies.sealed";
@@ -35,10 +39,10 @@ function run(command, args, input) {
  * A bot computer's browser, saved and brought back. Without the vault key nothing is saved.
  *
  * A bot's browser state outside the machine (D-19). Workers are disposable, so a computer's
- * profile (its sign-ins and site data) is archived without caches, sealed with the vault key and
- * kept whenever the computer sleeps or its server shuts down. While it's awake its cookies are
- * snapshotted too when they change, so even a machine that dies without warning loses at most a
- * few seconds of sign-ins. Waking on any server restores the newest of both.
+ * profile (its sign-ins and site data) is archived without caches or service workers (`SKIP`),
+ * sealed with the vault key and kept whenever the computer sleeps or its server shuts down. While
+ * it's awake its cookies are snapshotted too when they change, so even a machine that dies without
+ * warning loses at most a few seconds of sign-ins. Waking on any server restores the newest of both.
  *
  * The sealed bytes are files in the computer's folder on the shared volume (`folderOf`, D-50);
  * PostgreSQL keeps only which profile file is current, its sha256 and size, and the cookies'

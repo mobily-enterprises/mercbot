@@ -141,7 +141,12 @@ never lose their website sign-ins when a machine goes.
   kept in PostgreSQL whenever its computer sleeps or its server shuts down. While
   awake, its cookies are snapshotted every 30 seconds. Waking on any machine restores
   the newest of both and reopens the last page. *Since D-50 they're files on the
-  shared volume, not database rows.*
+  shared volume, not database rows.* *Since 2026-11-28 Chrome's service workers are
+  left out whole (`Default/Service Worker`), not only their scripts and caches: a
+  profile that kept their registrations told Chrome that Stagehand's extension worker
+  was installed while its script was gone, and Chrome never started it (bot 14's wake
+  that day failed its five connect tries). Without the folder, Chrome registers the
+  extension's worker again as it starts, and a website's on its next visit.*
 - On SIGTERM a server drains: requests in progress finish, routine runs and
   background work get up to 20 seconds, every computer is saved, and live streams
   and screens close so pages reconnect to another server. *Since 2026-11-13 live

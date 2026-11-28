@@ -265,7 +265,9 @@ Disposable machines (D-19): each bot's browser is kept off the machine, as seale
 folder. `bot_browser_state` holds only which profile file is current, its sha256 and size, the
 cookies file's sha256, when each was saved, and the address.
 - **Saving:** when a computer sleeps or its server shuts down, Chrome is closed and
-  the profile is archived (tar with zstd, caches and lock files left out), sealed
+  the profile is archived (tar with zstd, caches and lock files left out, and Chrome's service workers whole,
+  `Default/Service Worker`: their registrations kept without their scripts left Stagehand's extension worker registered
+  with no script on 28 Nov, which Chrome never started again; with neither kept, it registers the worker again as it starts), sealed
   with the vault key and written under a new name (`profile-<time>-<random>.sealed`); the row is
   updated, and only then is the previous file removed. While it's awake, its cookies are read
   from Chrome every 30 seconds and saved, sealed, to `cookies.sealed` (written whole, then renamed
