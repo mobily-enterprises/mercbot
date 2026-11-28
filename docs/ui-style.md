@@ -192,6 +192,10 @@ before signing in) are a page design of their own, and may differ from the app i
 - **Display sizes:** headlines and a wordmark from 24 to 70px, beside the scale of section 2 for everything else.
 - **Two page breakpoints:** `@media (max-width: 899px)` for a narrow window and the phone's `(max-width: 599px)`.
 
+The invitation to install Mercbot on a phone (`MercbotInstallSection.vue`, D-157), at the top of the home page and of
+the shell, is drawn as such a page's section wherever it shows: its one action is the pill at 48px high, half that
+round, 15px/600, across the section (at most 420px).
+
 Everything else holds as in the app: roles only, 400 and 600 weights, the two shadows, the radii of section 4, the
 pill for filled buttons and the `secondary` focus ring.
 
