@@ -38,6 +38,15 @@ export const CHAT_SEARCH = Object.freeze({
   app: isSet("appId"),
   // Archived chats, or those that aren't.
   archived: isSet("archivedAt"),
+  // The chats archived at this moment: those an app's removal put away, which come back with it (D-149).
+  archivedAtExactly: Object.freeze({ type: "dateTime", actualField: "archivedAt", filterOperator: "=" }),
+  // An app's chats: its Builder's (appId) and each person's with its bot (botAppId).
+  ofApp: Object.freeze({
+    type: "string",
+    applyFilter(query, appId, { column }) {
+      query.where((either) => either.where(column("appId"), appId).orWhere(column("botAppId"), appId));
+    }
+  }),
   // A direct chat (one person's with one bot), or any other.
   direct: isSet("directBotId"),
   // A chat between two people, or any other.

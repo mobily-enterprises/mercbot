@@ -49,7 +49,8 @@ Records are by field name: links are the linked record's id, ` +
 - await chat.tell(personId, text) → { told: true } (buttons and jobs): the app's bot (its own, else the home's main one) ` +
   `tells that person of the home text (1 to 2,000 characters) in their own chat with it inside the app, which they can ` +
   `answer there ("Your course is ready", "Lesson 4 is ready"); at most 20 a day to one person from one app; never for a ` +
-  `public app's visitors. A job names whose record it's about (the record's person field, or whose) as personId. A test ` +
+  `public app's visitors; a draft's preview only says what it would tell. A job names whose record it's about (the ` +
+  `record's person field, or whose) as personId. A test ` +
   `gives it as chat: { tell: answer }.
 - await docs.pdf({ template, record: { table, id }, into: "a file field" | { table, id, field }, name }) → { file: { name, ` +
   `size } }: the record as a PDF in a file field (buttons and jobs, 3 a run). The template is HTML (up to 20,000 ` +
@@ -64,7 +65,8 @@ Records are by field name: links are the linked record's id, ` +
   `(recordFiles: { "book.txt": { table, id, field } }) and the app's own files (its definition's computer.files), read-only. ` +
   `seconds: a button's 1 to 20, a job's 1 to 300 (default 10); output is what it printed (long output cut in the middle); ` +
   `bring: ["out.json"] reads small text files back into files; keep: { "model.json": { table, id, field } } puts a file it ` +
-  `wrote on a record's file field. A button runs 3 a run, a job 10. Read records first, run, then write. A test gives it as ` +
+  `wrote on a record's file field. A button runs 3 a run, a job 10. Never for a public app's visitors: an app whose ` +
+  `definition has a computer can't be public. Read records first, run, then write. A test gives it as ` +
   `computer: { run: answer }.
 - A personal table (marked each person's own) needs nothing from you: a button's or screen's script reaches only the ` +
   `pressing person's records and what it adds is theirs; a job reaches everyone's. A job adding to a personal table sets whose ` +

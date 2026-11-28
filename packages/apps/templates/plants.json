@@ -9,6 +9,7 @@
     "personal"
   ],
   "description": "Your plants and how often each needs water; today's list shows who's thirsty, and Watered plans the next.",
+  "bot": "plant-care",
   "tables": [
     {
       "key": "plants",

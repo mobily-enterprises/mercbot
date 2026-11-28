@@ -32,6 +32,7 @@
     "onedrive",
     "google-calendar"
   ],
+  "appTemplate": "home_maintenance",
   "tables": [
     "organisations",
     "contacts",

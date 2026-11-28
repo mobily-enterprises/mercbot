@@ -35,5 +35,6 @@
     "google-drive",
     "onedrive",
     "google-contacts"
-  ]
+  ],
+  "appTemplate": "meetings"
 }

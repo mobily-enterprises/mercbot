@@ -10,6 +10,7 @@
     "personal"
   ],
   "description": "Every subscription and what it really costs a month, with the ones renewing in the next fortnight.",
+  "bot": "household-bills-tracker",
   "tables": [
     {
       "key": "subscriptions",

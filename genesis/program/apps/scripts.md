@@ -47,7 +47,10 @@ everything they read or write goes through the data gate, audited as the script.
   `job` (settings `{ every, at, day, days, dayOfMonth, timeZone }`, `every` 15min, hour, day, week or month
   (`scriptSchedule.js`, described in words by `shared/schedules.js` `jobSchedule`), or `{ watch: { table, on, condition } }`,
   given up to 100 changes a run with how many more; claimed
-  once across servers by the watches loop; a job's own writes don't set it off again).
+  once across servers by the watches loop; a job's own writes don't set it off again). A removed app's jobs and rules
+  don't run (D-149): the timetable and watch claims and the rules a save runs read only `appLive` scripts
+  (`platformTables.js`, through the apps' join source), and bringing the app back starts its jobs from then on
+  (`jobsRestarter`: each timetable's next slot from now, each watch from the change horizon).
 - Sandbox: fresh QuickJS runtime per run in pooled worker threads (2 warm, 4 top-level runs per
   server; runs started while another script's call is answered skip the queue); 1 s of the
   script's own running time, 32 MB, 256 KB stack, worker heap 64 MB, wall watchdog 30 s (rules
@@ -106,6 +109,11 @@ everything they read or write goes through the data gate, audited as the script.
 - **Watching jobs on personal tables (D-146):** a job's changes are matched as everyone (`matchChanges` `everyone`), so
   each person's change sets it off.
 - `notify.member` and `notify.email` for jobs are sending.md's.
+- `chat.tell(personId, text)` (D-147, buttons and jobs): the app's bot says `text` (1 to 2,000 characters) in that
+  person's own chat with it, made if needed (the bots' `mercbot.app-connected` `tellPerson`), unread for them; at most 20
+  a day to one person from one app (`app_send_counts`, `tell:<person>`), someone of the home only, never on a public
+  app's visitor's run, only pretended in a draft's preview, and in the app's activity. Unlike `notify.member` it needs no
+  switch from the owners.
 
 ## Proved by
 
@@ -122,3 +130,6 @@ everything they read or write goes through the data gate, audited as the script.
 - `tests/server/appsPersonalTables.integration.js`
 - `tests/server/appsLlmCourse.integration.js`
 - `tests/server/appsLearnToProgram.integration.js`
+- `tests/server/appsTell.integration.js`
+- `tests/server/appTellChats.integration.js`
+- `tests/server/appsRemovedApps.integration.js`

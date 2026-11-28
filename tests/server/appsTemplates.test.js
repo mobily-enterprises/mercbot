@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
+import { evaluateFormula } from "../../packages/apps/src/shared/formulas.js";
+import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.js";
 import { __testables, templateSummaries } from "../../packages/apps/src/server/templates.js";
 import { CATALOG, needsOf } from "../../packages/apps/src/server/tableCatalog.js";
 import { readFileSync, readdirSync } from "node:fs";
@@ -65,13 +67,69 @@ test("each template is a valid app on its own tables", () => {
         }
       }
     }
-    // The bot it comes with (D-144) is one of the bot library's templates, which names this app as its own.
+    // The bot it comes with (D-144, D-148) is one of the bot library's templates, whose own app (the one adding the bot
+    // offers) is one of the apps that come with it, so either side offers the other.
     if (template.bot) {
       const bot = JSON.parse(readFileSync(new URL(`../../bot-templates/${template.bot}.json`, import.meta.url), "utf8"));
-      assert.equal(bot.appTemplate, template.key, `${template.key}: its bot ${template.bot} pairs back`);
+      const comingWith = TEMPLATES.filter((other) => other.bot === template.bot).map((other) => other.key);
+      assert.ok(comingWith.includes(bot.appTemplate), `${template.key}: its bot ${template.bot} names ${bot.appTemplate}, not one of ${comingWith.join(", ")}`);
     }
     assert.ok(template.name && template.description && template.icon && /^#[0-9A-F]{6}$/iu.test(template.color), `${template.key}: name, description, icon and colour`);
   }
+});
+
+// Templates come with their natural bot from the library (D-148, the owner, 28 Nov): each one whose work a library bot
+// does, and only those; several may share one bot, which a home then has once.
+test("each template that has a natural bot in the library comes with it", () => {
+  const paired = Object.fromEntries(TEMPLATES.filter((template) => template.bot).map((template) => [template.key, template.bot]));
+  assert.deepEqual(paired, {
+    appointments: "appointment-bookings",
+    bookings: "appointment-bookings",
+    budget: "money-check-in",
+    chores: "family-chores-rota",
+    contact_form: "website-enquiries",
+    content_calendar: "social-post-calendar",
+    contracts: "supplier-contract-tracker",
+    crm: "customer-follow-up",
+    family_calendar: "kids-activities-planner",
+    habits: "habit-tracker",
+    hiring: "recruiting-coordinator",
+    home_maintenance: "home-maintenance-log",
+    household_bills: "household-bills-tracker",
+    invoices: "receipts-and-invoices",
+    job_applications: "job-search-helper",
+    learn_to_program: "coach",
+    leave: "time-off-tracker",
+    meal_planner: "weekly-meal-planner",
+    meetings: "meeting-recap-writer",
+    onboarding: "new-starter-onboarding",
+    plants: "plant-care",
+    quotes: "quote-writer",
+    recipes: "weekly-meal-planner",
+    school: "school-admin-helper",
+    shopping_list: "weekly-meal-planner",
+    stock: "shop-stock-keeper",
+    study: "learner",
+    subscriptions: "household-bills-tracker"
+  });
+});
+
+// An app that follows its template takes the bot the template comes with (D-148): the bot is part of the version, as
+// scripts are, so a template that gains one has a new version; one without a bot keeps the version it had.
+test("a template's version changes when it comes with a bot, and stays the same without one", () => {
+  const { templateVersionOf } = __testables;
+  const budget = TEMPLATES.find((template) => template.key === "budget");
+  const { bot: _bot, ...before } = budget;
+  assert.notEqual(templateVersionOf(budget), templateVersionOf(before));
+  assert.equal(templateVersionOf({ ...budget, bot: "money-check-in" }), templateVersionOf(budget));
+  const journal = TEMPLATES.find((template) => template.key === "journal");
+  assert.equal(templateVersionOf(journal), templateVersionOf({ ...journal, bot: undefined }));
+});
+
+// The Templates tab, and a copy's first-run screens, learn the bot each template comes with (D-148).
+test("each template's summary names the bot it comes with, or none", () => {
+  const byKey = Object.fromEntries(templateSummaries().map((entry) => [entry.key, entry]));
+  assert.deepEqual([byKey.meal_planner.bot, byKey.recipes.bot, byKey.journal.bot], ["weekly-meal-planner", "weekly-meal-planner", null]);
 });
 
 // The Templates tab learns each template's picture, kinds of use and what its screens do (D-141).
@@ -98,4 +156,15 @@ test("the courses brief their bot, and the most-used templates suggest questions
   for (const key of ["shopping_list", "budget", "household_bills", "crm", "helpdesk", "recipes", "chores", "workouts"]) {
     assert.ok(named(key).suggestions?.[named(key).home]?.length, `${key}: questions on its first screen`);
   }
+});
+
+// Study's bookshelf says where each book is: a book whose file is in but not read yet says so, never that it waits for one.
+test("Study tells a book waiting for its file from one whose file is being opened", () => {
+  const study = TEMPLATES.find((template) => template.key === "study");
+  const functions = withNamedFormulas(study.definition.formulas, null);
+  const state = (status, file) => evaluateFormula({}, `=book_state("${status}", 0.0, 0.0, "${file}")`, {}, functions);
+  assert.equal(state("Waiting", ""), "⏳ Waiting for its file");
+  assert.equal(state("Waiting", "vet-nursing.pdf"), "📖 Opening its file…");
+  assert.equal(state("", "vet-nursing.pdf"), "📖 Opening its file…");
+  assert.equal(state("Problem", "vet-nursing.pdf"), "😕 Problem");
 });

@@ -58,7 +58,13 @@ async function mountedDrive(context, driveKey, { keySeconds } = {}) {
     if (request.url.startsWith("/api/files/drive-token")) answers.push(reply.statusCode);
   });
   const mounts = createRemoteMounts({
-    env: { ...testServerEnv(), MERCBOT_TEST_GOOGLE_DRIVE_URL: drive.url, MERCBOT_TEST_GOOGLE_DRIVE_PROXY: drive.proxy, MERCBOT_TEST_GOOGLE_DRIVE_CA: drive.caFile },
+    // A test copy (APP_ENV=test, D-87): the stand-in Drive is reached only outside staging and production.
+    env: {
+      ...testServerEnv({ APP_ENV: "test" }),
+      MERCBOT_TEST_GOOGLE_DRIVE_URL: drive.url,
+      MERCBOT_TEST_GOOGLE_DRIVE_PROXY: drive.proxy,
+      MERCBOT_TEST_GOOGLE_DRIVE_CA: drive.caFile
+    },
     dataDir,
     driveKey: (...args) => driveKey(drive, ...args),
     keySeconds

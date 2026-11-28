@@ -85,7 +85,7 @@ describe("One bot", () => {
     await made.createBot({ name: "Chef", shape: "cloud", color: "#1E86FC", template: { library: "meal-planner" }, app: { key: "meals", name: "Meals" } });
     expect(calls).toEqual([
       ["POST", "/api/w/casa/bots", { name: "Chef", shape: "cloud", color: "#1E86FC", template: { library: "meal-planner" } }],
-      ["POST", "/api/w/casa/apps-templates/meals/install", { sample: false }]
+      ["POST", "/api/w/casa/apps-templates/meals/install", { sample: false, again: false, fresh: false }]
     ]);
     expect([done.updated, done.opened, made.newBotOpen.value, made.creating.value]).toEqual([["12"], ["12"], false, false]);
     expect(done.notes).toEqual(["The Meals app is set up as a draft in Apps for you to review and publish."]);
@@ -116,7 +116,7 @@ describe("Add N bots", () => {
     await made.addTeam({ teamId: "shop", templates: ["shop-stock-keeper", "review-replies"], apps: [{ key: "stock", name: "Stock" }] });
     expect(calls).toEqual([
       ["POST", "/api/w/casa/teams/shop", { templates: ["shop-stock-keeper", "review-replies"] }],
-      ["POST", "/api/w/casa/apps-templates/stock/install", { sample: false }]
+      ["POST", "/api/w/casa/apps-templates/stock/install", { sample: false, again: false, fresh: false }]
     ]);
     expect([done.updated, done.opened, made.newBotOpen.value]).toEqual([["1", "8", "9"], [], false]);
     expect(done.notes).toEqual([

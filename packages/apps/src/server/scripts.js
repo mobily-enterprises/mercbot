@@ -83,6 +83,25 @@ async function wholeRun(gate, ctx, start) {
 }
 
 /**
+ * A removed app's jobs start again as it's brought back (D-149), from then on: each timetable's next slot from now, and
+ * each watch from the change horizon, so neither catches up on what it missed. In the caller's transaction.
+ * @param {string} appId
+ * @param {object} txOptions
+ */
+export const jobsRestarter = (appScripts) => async function startAgain(appId, txOptions) {
+  const filters = { appId: String(appId), kind: "job", draft: false };
+  const jobs = await appScripts.queryAll({ filters }, { ...passedOn(txOptions), fields: ["settings"] });
+  const horizon = jobs.some((job) => job.settings?.watch) ? await appScripts.changeHorizon(txOptions) : null;
+  // readable-check: allow per-row-query - every row: each job its own next slot, and an app has a handful of jobs
+  for (const job of jobs) {
+    const changes = job.settings?.watch
+      ? { cursor: horizon }
+      : job.settings?.every ? { nextRunAt: nextSlot(job.settings).toISOString() } : null;
+    if (changes) await appScripts.patch(String(job.id), changes, { ...passedOn(txOptions), returning: "none" });
+  }
+};
+
+/**
  * A home's scripts: rules on saving, buttons' and screens' scripts, formula functions and
  * timetabled or watching jobs, each run in the script pool (see above). Every method takes the
  * call's options last; the jobs run in each home's system context.
@@ -307,14 +326,14 @@ export function createScripts({
   }
 
   /**
-   * Every script of the home, or only those of one `kind` (the home's recurring tasks read its jobs, D-132), for the
-   * Apps home's Scripts tab, in its apps' name order.
+   * Every script of the home's apps but removed ones (D-149), or only those of one `kind` (the home's recurring tasks read
+   * its jobs, D-132), for the Apps home's Scripts tab, in its apps' name order.
    * @param {{ kind?: string | null }} where
    */
   async function overview({ kind = null } = {}, options) {
     const rows = await appScripts.queryAll({ filters: { draft: false, ...(kind ? { kind } : {}) }, sort: ["key"] }, passedOn(options));
     const appIds = [...new Set(rows.map((row) => row.appId))];
-    const owners = appIds.length ? await appRows.queryAll({ filters: { id: appIds }, sort: ["name"] }, passedOn(options)) : [];
+    const owners = appIds.length ? await appRows.queryAll({ filters: { id: appIds, retired: false }, sort: ["name"] }, passedOn(options)) : [];
     const order = new Map(owners.map((app, index) => [app.id, index]));
     const ownerOf = new Map(owners.map((app) => [app.id, app]));
     const last = await repository.latestRuns(rows.map((row) => row.id), 1, passedOn(options));
@@ -533,7 +552,7 @@ export function createScripts({
    * Every enabled rule of the home for this table and action, in key order: the live rules; in a draft's preview, its
    * app's draft's rules in place of that app's live ones (D-139).
    */
-  const rulesFor = (ctx, table, action) => apps.scriptDrafts.rules(ctx, { kind: "rule", enabled: true, ruleTable: table.id, ruleOn: action });
+  const rulesFor = (ctx, table, action) => apps.scriptDrafts.rules(ctx, { kind: "rule", enabled: true, ruleTable: table.id, ruleOn: action, appLive: true });
 
   async function applyRules(rules, ctx, table, action, values, previous, clean, runs = null) {
     let next = values;
@@ -605,7 +624,7 @@ export function createScripts({
   async function claimTimetable() {
     return appScripts.withTransaction({ context: systemContext("due scripts") }, async (txOptions) => {
       const [row] = await appScripts.claim(
-        { filters: { kind: "job", enabled: true, due: true }, sort: ["nextRunAt"], take: 1 },
+        { filters: { kind: "job", enabled: true, due: true, appLive: true }, sort: ["nextRunAt"], take: 1 },
         { ...txOptions, fields: SCRIPT_FIELDS }
       );
       if (!row) return null;
@@ -625,7 +644,7 @@ export function createScripts({
       const candidates = await repository.watchingScriptsWithNews(horizon, txOptions);
       const [row] = candidates.length
         ? await appScripts.claim(
-          { filters: { id: candidates, kind: "job", enabled: true }, sort: ["id"], take: 1 },
+          { filters: { id: candidates, kind: "job", enabled: true, appLive: true }, sort: ["id"], take: 1 },
           { ...txOptions, fields: SCRIPT_FIELDS }
         )
         : [];

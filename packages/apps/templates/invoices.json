@@ -8,6 +8,7 @@
     "business"
   ],
   "description": "Invoices with their lines and totals, from draft to sent to paid, with the overdue ones flagged.",
+  "bot": "receipts-and-invoices",
   "uses": [
     "contacts",
     "organisations"

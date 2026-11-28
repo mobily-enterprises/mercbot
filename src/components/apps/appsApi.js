@@ -65,6 +65,8 @@ export const appsApi = {
   versions: (slug, before) => request(`${app(slug)}/versions${queryString({ before })}`),
   restore: (slug, versionId) => post(`${app(slug)}/restore`, { versionId }),
   retireView: (slug) => post(`${app(slug)}/retire`),
+  // Owners and admins remove an app (D-149); the Removed list holds removed apps and retired views ({ views, apps }).
+  removeApp: (slug) => post(`${app(slug)}/remove`),
   retiredViews: () => request("/retired"),
   bringBack: (slug) => post(`/retired/${encodeURIComponent(slug)}/bring-back`),
   updateCopy: (slug, screen) => post(`${app(slug)}/copies/${encodeURIComponent(screen)}/update`),

@@ -63,6 +63,16 @@ direct chat names a bot or a person, never both, has no title, and is Private (`
 an app's chat (`app_id`, one per app) and the everyone chat (one per home) are Public. A **room** is any chat that
 isn't a direct chat.
 
+**A person's chat with an app's bot** (D-147, `records/appBotChats.js`): `conversations.bot_app_id` with its maker
+`made_by` (`migrations/20261208120000_app_bot_chats.cjs`, unique per home, app and person), Private, the person and the
+app's bot its members, named after the app, made the first time the person opens it from the app (`appBotChat`, made
+once) or an app's script tells them something. It isn't a room: the sidebar lists it under the app (shell-navigation's
+Apps section). When the app's bot changes, the new one joins and the old one stays until someone removes it;
+`appBotChat` answers whether the bot joined it now (`joined`: "made", "seated" or null), so the app's own bot
+introduces itself once (D-148). An app's removal puts its chats away, its Builder's and every person's with its bot,
+archived at the moment it was removed (`putAwayAppChats`, the home's system context, a chat archived before left as it
+was), and bringing it back brings back those (`bringBackAppChats`, by that moment, D-149).
+
 **Who can open a chat** is decided in one place, the row policies (`records/rowPolicies.js`): everyone in the home
 opens a Public chat, now and later; a Private chat is opened only by its people. Everything keyed to a chat (its
 messages, members, routines, requests, follow-ups, and the computers, files, commands, watches and app jobs of its bots)
@@ -278,3 +288,4 @@ owners and admins can change this."
 - `tests/server/continueWithOthers.integration.js`
 - `tests/client/personMentions.vitest.js`
 - `tests/e2e/people-in-chats.spec.ts`
+- `tests/server/appBotChats.integration.js`

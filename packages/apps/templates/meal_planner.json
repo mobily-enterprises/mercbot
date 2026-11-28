@@ -9,6 +9,7 @@
     "personal"
   ],
   "description": "Plan the week's meals on a calendar; what each needs goes onto the home's one shopping list, ticked off in the shop.",
+  "bot": "weekly-meal-planner",
   "tables": [
     {
       "key": "meals",

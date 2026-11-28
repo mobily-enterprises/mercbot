@@ -94,6 +94,39 @@ test("a person's chat with an app's bot is theirs alone, made once, with the app
   assert.deepEqual(await members(first.id), { people: [pat], bots: [coach, otto] });
 });
 
+// The app's own bot introduces itself as it joins a person's chat (D-148): the chat says whether its bot joined it now,
+// on a chat made now or a chat it joined, and never once it's there.
+test("a person's chat with an app's bot says whether the bot joined it now: made, seated, or already there", async (context) => {
+  const { kit, pat, kim, coach, otto, as } = await setup(context);
+  const open = (person, botId) => kit.records.chats.appBotChat({ appId: "a_bills", botId, title: "Household bills" }, as(person));
+  const made = await open(pat, otto);
+  assert.equal(made.joined, "made");
+  assert.equal((await open(pat, otto)).joined, null, "found again, its bot there");
+  const seated = await open(pat, coach);
+  assert.deepEqual([seated.id, seated.joined], [made.id, "seated"], "the app's new bot joins the same chat");
+  assert.equal((await open(pat, coach)).joined, null);
+  assert.equal((await open(kim, coach)).joined, "made", "Kim's own chat, made now");
+});
+
+// Removing an app (D-149) puts its chats away, everyone's, and bringing it back brings back those it put away: its
+// Builder's chat and each person's chat with its bot are archived, not deleted; one archived before stays archived.
+test("an app's chats are put away with it, everyone's, and come back with it, but one archived before stays archived", async (context) => {
+  const { kit, pat, kim, coach, as } = await setup(context);
+  const open = (person, appId) => kit.records.chats.appBotChat({ appId, botId: coach, title: "Learn to program" }, as(person));
+  const [pats, kims, others] = [await open(pat, "a_learn"), await open(kim, "a_learn"), await open(pat, "a_other")];
+  const builders = await kit.records.chats.appChat({ appId: "a_learn", botId: coach, title: "Learn to program" }, as(pat));
+  await kit.records.chats.archive(kims.id, as(kim));
+  const archived = async () => Object.fromEntries((await kit.knex("conversations").whereIn("id", [pats.id, kims.id, others.id, builders.id]).select("id", "archived_at"))
+    .map((row) => [String(row.id), row.archived_at ? row.archived_at.toISOString() : null]));
+  const kimsBefore = (await archived())[kims.id];
+
+  const at = "2026-11-28T10:00:00.000Z";
+  await kit.records.chats.putAwayAppChats({ appId: "a_learn", at }, as(pat));
+  assert.deepEqual(await archived(), { [pats.id]: at, [kims.id]: kimsBefore, [others.id]: null, [builders.id]: at });
+  await kit.records.chats.bringBackAppChats({ appId: "a_learn", at }, as(pat));
+  assert.deepEqual(await archived(), { [pats.id]: null, [kims.id]: kimsBefore, [others.id]: null, [builders.id]: null });
+});
+
 test("an app chat's turns send the app's guide and brief in the same system part every turn, and what's on screen in the person's message", async (context) => {
   const { kit, pat, coach, as, ask, brief } = await setup(context);
   const chat = await kit.records.chats.appBotChat({ appId: "a_learn", botId: coach, title: "Learn to program" }, as(pat));

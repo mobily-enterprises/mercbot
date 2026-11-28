@@ -31,5 +31,6 @@
   "apps": [
     "google-calendar",
     "outlook"
-  ]
+  ],
+  "appTemplate": "meal_planner"
 }

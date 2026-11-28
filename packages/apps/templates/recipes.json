@@ -9,6 +9,7 @@
     "personal"
   ],
   "description": "The family's recipes with photos, ingredients, method and ratings, searchable and sorted by course.",
+  "bot": "weekly-meal-planner",
   "tables": [
     {
       "key": "recipes",

@@ -33,6 +33,7 @@
     "google-drive",
     "onedrive"
   ],
+  "appTemplate": "job_applications",
   "tables": [
     "organisations",
     "contacts",

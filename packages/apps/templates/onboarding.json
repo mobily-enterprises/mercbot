@@ -9,6 +9,7 @@
     "business"
   ],
   "description": "Each new starter's checklist, from before day one to the end of the first month, and who does each step.",
+  "bot": "new-starter-onboarding",
   "uses": [
     "departments"
   ],

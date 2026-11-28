@@ -98,6 +98,12 @@ function summary(event) {
   if (c.createdApp) return `created the app ${c.createdApp.name}`;
   if (c.publishedVersion) return `published version ${c.publishedVersion.number}${c.publishedVersion.summary ? `: ${c.publishedVersion.summary}` : ""}`;
   if (c.builder) return `made ${c.builder.name} the Builder`;
+  // An app that takes the bot its template now comes with (D-148), and apps removed and brought back (D-149), views too.
+  if (c.appBot) return `gave ${c.appBot.app} its bot: ${c.appBot.app} now comes with ${c.appBot.bot}`;
+  if (c.removedApp) return `removed the app ${c.removedApp.name}`;
+  if (c.broughtBackApp) return `brought back the app ${c.broughtBackApp.name}${c.broughtBackApp.was ? ` (it was ${c.broughtBackApp.was})` : ""}`;
+  if (c.retiredView) return `retired the view ${c.retiredView.name}`;
+  if (c.broughtBackView) return `brought back the view ${c.broughtBackView.name}${c.broughtBackView.was ? ` (it was ${c.broughtBackView.was})` : ""}`;
   // Sending without a button press (D-137): switched on or off, and each send.
   if (c.sending) return `set what ${c.sending.name} sends by itself: ${[c.sending.notify && "notices", c.sending.email && "email"].filter(Boolean).join(" and ") || "nothing"}`;
   if (c.sent) return c.sent.kind === "email" ? `${c.sent.logged ? "logged (not sent, in this copy) " : "sent "}the email "${c.sent.subject}" from ${c.sent.app}` : `notified ${c.sent.to} ${c.sent.to === 1 ? "person" : "people"} from ${c.sent.app}`;

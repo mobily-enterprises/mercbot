@@ -34,6 +34,7 @@
     "onedrive",
     "google-calendar"
   ],
+  "appTemplate": "contracts",
   "tables": [
     "organisations",
     {

@@ -79,3 +79,27 @@ test("only the home's owners and admins choose the Builder; everyone reads which
   assert.equal(owner.status, 200);
   assert.deepEqual(chosen, ["8"]);
 });
+
+// Removing an app is the owners' and admins' (D-149): a member's request is refused with why, and changes nothing; an
+// owner's goes through. The removal's own rules are proved in appsRemoval.integration.js.
+test("only the home's owners and admins remove an app; a member is told why", async () => {
+  const { createAppRemoval } = await import("../../packages/apps/src/server/appRemoval.js");
+  const found = [];
+  const apps = { find: async (slug) => (found.push(slug), { id: "a1", slug, name: "Notes", kind: "app" }), notAView: () => {} };
+  const withTransaction = async () => {};
+  const appRemoval = createAppRemoval({ resources: { apps: { withTransaction }, appJobs: {}, appScripts: {}, auditEvents: {} }, systemContext: () => null, records: {}, apps });
+  const handlers = new Map();
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { appRemoval }, notices: {}, streams: new Set() });
+  async function call(permissions) {
+    const answered = {};
+    const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
+    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, params: { slug: "notes" }, callOptions: async () => ({}) };
+    await handlers.get("POST /api/w/:workspaceSlug/apps/:slug/remove")(request, reply);
+    return answered;
+  }
+  const member = await call([]);
+  assert.deepEqual([member.status, member.body.code, member.body.error ?? member.body.message], [403, "apps_remove_forbidden", "Only the home's owners and admins can remove an app."]);
+  assert.deepEqual(found, [], "a member's request reads nothing");
+  const owner = await call(["workspace.settings.update"]);
+  assert.deepEqual([owner.status, owner.body], [200, { removed: "notes" }]);
+});

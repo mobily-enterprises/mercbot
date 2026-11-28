@@ -32,6 +32,7 @@
     "outlook",
     "gmail"
   ],
+  "appTemplate": "family_calendar",
   "tables": [
     "organisations",
     "places",

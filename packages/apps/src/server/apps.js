@@ -98,6 +98,30 @@ const nextNumberOf = (appVersions) => async (appId, txOptions) => {
 };
 
 /**
+ * A person's pinned apps in the home (theirs only: pins are the person's own rows there), the home's live ones of those
+ * asked for, at most 8; their pins of removed apps stay after them, to come back with those apps (D-149).
+ */
+const pinsSetter = (appRows, appPins) => async function setPins(appIds = [], options) {
+  const asked = [...new Set(Array.isArray(appIds) ? appIds : [])].filter((id) => typeof id === "string");
+  // Of the apps asked for, the home's live ones.
+  const known = new Set(asked.length
+    ? (await appRows.queryAll({ filters: { id: asked, retired: false }, fields: ["slug"] }, passedOn(options))).map((app) => app.id)
+    : []);
+  const wanted = asked.filter((id) => known.has(id)).slice(0, 8);
+  await appPins.withTransaction(options, async (txOptions) => {
+    // The person's pins of removed apps stay, after these, to come back with them (D-149).
+    const pinned = (await appPins.queryAll({ sort: ["position"] }, passedOn(txOptions))).map((pin) => pin.appId);
+    const removed = pinned.length ? await appRows.queryAll({ filters: { id: pinned, retired: true }, fields: ["slug"] }, passedOn(txOptions)) : [];
+    const gone = new Set(removed.map((app) => app.id));
+    const kept = pinned.filter((id) => gone.has(id));
+    await appPins.deleteWhere({}, { ...txOptions, all: true });
+    const rows = [...wanted, ...kept].map((appId, position) => ({ appId, position }));
+    if (rows.length) await appPins.createMany(rows, { ...txOptions, returning: "none" });
+  });
+  return wanted;
+};
+
+/**
  * The home's apps made from ready-made templates, by template key, each key's apps oldest first ({ slug, name, ... }),
  * or (`key`) only that template's: a template makes one app in a home, and more only as copies asked for (D-141).
  */
@@ -158,11 +182,11 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   }
 
   /**
-   * The home's app at this public address (its slug) while it is public, else null. Whether it is live and what
-   * visitors reach of it is for whoever serves its visitors to check.
+   * The home's app at this public address (its slug) while it is public and not removed (D-149), else null. Whether it
+   * is live and what visitors reach of it is for whoever serves its visitors to check.
    */
   async function findPublic(slug, options) {
-    const { records } = await appRows.query({ filters: { slug: String(slug) }, page: { size: 1 } }, passedOn(options));
+    const { records } = await appRows.query({ filters: { slug: String(slug), retired: false }, page: { size: 1 } }, passedOn(options));
     return records[0]?.publicAt ? records[0] : null;
   }
 
@@ -173,7 +197,9 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   async function list({ withPins = true, kind = null } = {}, options) {
     const found = await appRows.queryAll({ filters: { retired: false, ...(kind ? { kind } : {}) }, sort: ["name"] }, passedOn(options));
     const pins = withPins ? await appPins.queryAll({ sort: ["position"] }, passedOn(options)) : [];
-    return { apps: found.map(toApp), pins: pins.map((pin) => pin.appId) };
+    // A removed app's pin is kept for when it's brought back (D-149), and isn't one meanwhile.
+    const listed = new Set(found.map((app) => app.id));
+    return { apps: found.map(toApp), pins: pins.map((pin) => pin.appId).filter((id) => listed.has(id)) };
   }
 
   /** One app or view of the home by id, retired or not (`kind` narrows it), for the bots' chats and settings. */
@@ -221,10 +247,17 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     }));
   }
 
-  /** Notes the ready-made template an app was made or last updated from, and that template's version (D-130). */
-  async function markTemplate(appId, { key, version, botId, copy }, options) {
+  /**
+   * Notes the ready-made template an app was made or last updated from, and that template's version (D-130), and the
+   * bot it comes with; `cameWith` ({ actor, app, bot }), an app that takes its bot on an update, says so in the home's
+   * Activity (D-148).
+   */
+  async function markTemplate(appId, { key, version, botId, copy, cameWith = null }, options) {
     const extra = { ...(botId ? { botId: String(botId) } : {}), ...(copy ? { templateCopy: copy } : {}) };
     await appRows.patch(String(appId), { templateKey: key, templateVersion: version, ...extra }, { ...passedOn(options), returning: "none" });
+    if (!cameWith) return;
+    const appBot = { app: cameWith.app, bot: cameWith.bot.name, botId: String(cameWith.bot.id) };
+    await audit({ actor: cameWith.actor, via: { kind: "app", appId: String(appId) }, action: "app", changes: { appBot } }, passedOn(options));
   }
 
   /** The home's bots that a button can hand a task to, in id order. */
@@ -429,20 +462,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     return { versions: listed, more: page.hasMore };
   }
 
-  /** A person's pinned apps in the home (theirs only: pins are the person's own rows there). */
-  async function setPins(appIds = [], options) {
-    const asked = [...new Set(Array.isArray(appIds) ? appIds : [])].filter((id) => typeof id === "string");
-    // Of the apps asked for, the home's live ones.
-    const known = new Set(asked.length
-      ? (await appRows.queryAll({ filters: { id: asked, retired: false }, fields: ["slug"] }, passedOn(options))).map((app) => app.id)
-      : []);
-    const wanted = asked.filter((id) => known.has(id)).slice(0, 8);
-    await appPins.withTransaction(options, async (txOptions) => {
-      await appPins.deleteWhere({}, { ...txOptions, all: true });
-      if (wanted.length) await appPins.createMany(wanted.map((appId, position) => ({ appId, position })), { ...txOptions, returning: "none" });
-    });
-    return wanted;
-  }
+  const setPins = pinsSetter(appRows, appPins);
 
   /**
    * The Builder is one bot of the home at a time (D-35): the one an owner or admin chose, else the home's main bot, its

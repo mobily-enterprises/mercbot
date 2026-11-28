@@ -49,7 +49,9 @@ async function courseChat(context, key, answer) {
   // The person's chat with the app's bot is the bots' real one, made as them.
   const as = () => memberOptions({ userId: home.userId, homeId: home.workspaceId });
   const chats = { ...membersOn(knex), appBotChat: (input) => kit.records.chats.appBotChat(input, as()) };
-  const records = { ...bots, directory: { ...bots.directory, homeBotFaces: faces }, chats };
+  // And its messages: the app's own bot introduces itself as it joins the chat (D-148).
+  const messages = { append: (chatId, list) => kit.records.messages.append(chatId, list, as()) };
+  const records = { ...bots, directory: { ...bots.directory, homeBotFaces: faces }, chats, messages };
   home = await appsHome(kit.cleanup, { slug: `apps-${key}`, knex, records, extras: { inputs: { "mercbot.app-connected": { ...NO_CONNECTED_APPS, appBot } } } });
   made.main = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
   const actor = { type: "person", id: home.userId, name: "Pat" };

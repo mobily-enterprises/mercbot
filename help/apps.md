@@ -39,11 +39,11 @@ See [Your data: tables, fields and records](/help/apps-data) and [Versions, acti
 
 ## Where to find Apps
 
-**Apps** is a button at the top of the sidebar, beside **Search** and **Files**. Beside it you'll see any apps you've pinned, each with its icon, so you can open them in one click. You can pin up to eight; your pins are your own.
+**Apps** is a button at the top of the sidebar, beside **Search** and **Files**. The apps you've pinned are listed in the sidebar's own **Apps** section, above **People**, each with its picture and name, so you can open them in one click; the apps whose bot you've talked to are listed there too. You can pin up to eight; your pins are your own.
 
 Opening Apps shows these tabs:
 
-- **Apps**: a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. The **⋮** menu on a tile pins it to the sidebar or previews its draft.
+- **Apps**: a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. The **⋮** menu on a tile pins it to the sidebar or previews its draft, and for owners and admins has **Remove app**.
 - **Data**: every table in the home.
 - **Activity**: every change to the home's data and apps.
 - **Templates**: ready-made apps to start from.
@@ -55,6 +55,23 @@ The **New app** button opens your chat with the Builder, the one **Message** ope
 ### Closing an app
 
 The **X** at the top left of an app closes it in one click, whichever of its screens and records you're on, and takes you out of Apps too, back to where you were before you opened Apps or the app: the same room or chat, Files, or Mercbot. Apps has the same **X**. Point at the X to see where it goes: **Back to** and the chat's title (**Back to chat** when the chat has no title), **Back to Files**, or **Back to Mercbot** when you opened the app from a link. **Ctrl+[** does the same. Moving between an app's screens doesn't add to your browser's history, so your browser's Back button never steps through them: from where the X took you, Back goes at most to Apps.
+
+## Ask the app's bot
+
+Every app has a bot you can talk to from inside it: the bot the app came with (Study's **Learner**, Learn to program's **Coach**, Household bills' **Billfold**), or else your home's main bot. **Ask** and the bot's name, in the app's top bar, opens your private chat with it beside the app, or over the whole screen on a phone. It's Private: only you and the bot are in it, and everyone in the home has their own.
+
+- **It knows the app.** Mercbot writes each app's guide by itself whenever the app is saved and published: its screens, buttons, tables, fields and scripts. The app can also give its bot a few plain sentences about how to help (a course's bot gives hints before answers).
+- **It sees what you see.** Each message you send from the chat takes what's on your screen with it: the screen, the record open, and what's typed in each box, saved or not, such as the code in a lesson's answer box. A quiet line over the message box says what it will see, by name, never the text itself. A field an app marks as private is left out.
+- **It works as you.** It reads and changes the app's records as you can, and sees only your own records in tables that are each person's own.
+- **Questions to start with.** The screen's suggested questions show as chips while the message box is empty.
+
+The app can also message you there, such as when your course is ready, and the chat's dot says when there's something new. Your app chats are also in the sidebar's **Apps** section, and open the app with its chat.
+
+## Removing an app
+
+Owners and admins can remove an app they no longer use: **Remove app** in its tile's **⋮** menu, or at the end of its details. Mercbot asks first. A removed app leaves Apps and the sidebar, its jobs and rules stop, its public page goes offline, and its chats, everyone's chat with its bot and its Builder chat, are put away. Its tables and records stay exactly where they are, since other apps may use them too.
+
+To bring it back, open **Apps**, choose **Removed** and press **Bring back**. It comes back as it was: in Apps and in everyone's pins, its public page and chats back, and its jobs running again from then on, without catching up on what they missed. If another app has its name by then, it comes back as "Notes (2)". Retired views are listed under **Removed** too, and anyone in the home can bring a view back.
 
 ## Apps and Connect apps
 

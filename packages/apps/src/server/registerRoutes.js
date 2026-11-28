@@ -6,7 +6,7 @@ import { homeOf } from "@local/homes/server/homeOf";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { fieldByNames, isCalculated } from "../shared/calculated.js";
 import { scopeStyle } from "./appStyle.js";
-import { templateSummaries } from "./templates.js";
+import { templateNeedsAi, templateSummaries } from "./templates.js";
 import { withTemplateState } from "./templateFollow.js";
 import { CATALOG, needsOf } from "./tableCatalog.js";
 import { GateError } from "./validate.js";
@@ -74,7 +74,7 @@ const screenTables = (tables) =>
  */
 export function registerRoutes(http, { appsRuntime, notices, streams, uploads }) {
   const { registry, gate, apps, icons, practices, views, runtime, scripts, watches, homePeople, recordUploads } = appsRuntime;
-  const { starterApps, followTemplates, appBots } = appsRuntime;
+  const { starterApps, followTemplates, appBots, appRemoval } = appsRuntime;
   const router = http.router;
   const home = Object.freeze({ auth: "required", contextPolicy: "required", visibility: checkRouteVisibility("workspace_user") });
   /** Routes for one app answer "not found" when the home has no such app. */
@@ -145,6 +145,10 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
       bot: app.kind === "view" ? null : await appBots.botFor(app, ctx.options),
       // The person's chat with it, whose news the button shows: { chatId, unread }, or null before they have one.
       botChat: app.kind === "view" ? null : await appBots.chatNews(app, ctx.options),
+      // Whether this person may remove it (D-149), or switch on the AI it needs: the home's owners and admins.
+      canManage: ctx.canManage,
+      // Its template needs AI and it isn't switched on (D-136): the app says so, so it never fails at its work unexplained.
+      needsAi: app.kind !== "view" && templateNeedsAi(app.templateKey) && !(app.connectedAccess || []).includes("ai"),
       ...(app.kind === "view" ? await views.details(app, ctx.options) : {})
     };
   }));
@@ -218,9 +222,20 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
   }));
   // Views (D-55): anyone in the home retires one and brings it back (D-62, D-66).
   router.register("POST", `${base}/:slug/retire`, home, appRoute((request, ctx) => views.retire(ctx, request.params.slug, ctx.options)));
+  // Apps: the home's owners and admins remove one and bring it back (D-149); its records stay.
+  router.register("POST", `${base}/:slug/remove`, home, handle((request, ctx) => appRemoval.remove(ctx, request.params.slug, ctx.options)));
   // Retired views aren't found by appRoute, so these look them up themselves.
-  router.register("GET", `${base}/retired`, home, handle((_request, ctx) => views.retired(ctx.options).then((list) => ({ views: list }))));
-  router.register("POST", `${base}/retired/:slug/bring-back`, home, handle((request, ctx) => views.bringBack(ctx, request.params.slug, ctx.options)));
+  // The Removed list: retired views and removed apps, each brought back by its own rule.
+  router.register("GET", `${base}/retired`, home, handle(async (_request, ctx) => ({
+    views: await views.retired(ctx.options),
+    apps: await appRemoval.removed(ctx.options),
+    canManage: ctx.canManage
+  })));
+  router.register("POST", `${base}/retired/:slug/bring-back`, home, handle(async (request, ctx) => (
+    (await appRemoval.removedApp(request.params.slug, ctx.options))
+      ? appRemoval.bringBack(ctx, request.params.slug, ctx.options)
+      : views.bringBack(ctx, request.params.slug, ctx.options)
+  )));
   // An app's copy of a view takes the newer version, in the app's draft.
   router.register(
     "POST",
@@ -465,8 +480,10 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
       throw forbidden("Only the home's owners and admins can install a template; or ask the Builder.", "apps_template_install_forbidden");
     }
     // The runtime's install, as the Builder's and the starter apps' are: it makes the shared tables a template uses (D-130).
+    // An owner or admin installing it switches on the AI it needs (D-136).
     const { sample, again, fresh } = body(request);
-    return appsRuntime.installTemplate(ctx, request.params.key, { sample: sample === true, again: again === true, fresh: fresh === true });
+    const settings = { sample: sample === true, again: again === true, fresh: fresh === true, allowAi: true };
+    return appsRuntime.installTemplate(ctx, request.params.key, settings);
   }));
 
   // The home's look for its apps, and an app's own colour and density.

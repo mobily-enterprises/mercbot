@@ -8,7 +8,7 @@ import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 
 // A live app's form with a file or picture field (D-130): a file chosen goes onto the record at once, and Remove takes it
 // away, each by the field's name, since an app's tables (the server's screenTables) come without field ids.
-const calls = vi.hoisted(() => ({ api: [], fileFields: {}, uploading: null }));
+const calls = vi.hoisted(() => ({ api: [], fileFields: {}, uploading: null, form: null }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   appsApi: {
     attachFile: async (...args) => {
@@ -34,9 +34,19 @@ vi.mock("../../src/components/apps/RecordFileField.vue", async () => {
     })
   };
 });
+// A form's button: what the form gives the buttons in it.
 vi.mock("../../src/components/apps/AppNode.vue", async () => {
-  const { defineComponent } = await import("vue");
-  return { default: defineComponent({ name: "AppNode", setup: () => () => null }) };
+  const { defineComponent, inject } = await import("vue");
+  const { APP_FORM_KEY } = await import("../../src/components/apps/screenKeys.js");
+  return {
+    default: defineComponent({
+      name: "AppNode",
+      setup() {
+        calls.form = inject(APP_FORM_KEY, null);
+        return () => null;
+      }
+    })
+  };
 });
 
 const { default: AppForm } = await import("../../src/components/apps/AppForm.vue");
@@ -106,5 +116,47 @@ describe("a form's own name for a field", () => {
     expect(named).toContain("Poster name");
     expect(named).not.toContain(">Title<");
     expect(await render(["title"])).toContain("Title");
+  });
+});
+
+// A form adding a record makes it first and puts its file on after (D-130): meanwhile its buttons wait and its field
+// still shows the file going up, so pressing again can't add a second record without its file.
+describe("a form adding a record with a file", () => {
+  it("keeps its buttons waiting, and the file in its field, until the file is up", async () => {
+    let finish;
+    const upload = new Promise((resolve) => { finish = resolve; });
+    const runs = [];
+    const adding = {
+      ...runtime,
+      filesOnNew: true,
+      run: async (steps, options) => {
+        runs.push([steps, options.formValues]);
+        return { created: [{ table: "graphics", id: "9", files: ["picture"] }] };
+      },
+      attachNew: (made, field, file) => {
+        calls.api.push(["attachNew", made.id, field, file.name]);
+        return upload;
+      }
+    };
+    calls.api = [];
+    const app = createSSRApp({ render: () => h(AppForm, { node: { type: "form", table: "graphics", fields: ["title", "picture"], buttons: [{ type: "button", label: "Add" }] }, path: "content/0" }) });
+    app.provide(APP_SCREEN_KEY, adding);
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    await renderToString(app);
+    const form = calls.form;
+    const picture = calls.fileFields.picture;
+    picture["onUpdate:chosen"]({ name: "vet-nursing.pdf" });
+    expect(form.busy.value).toBe(false);
+
+    const adds = form.submit("content/0/buttons/0/do");
+    await vi.waitFor(() => expect(calls.api).toEqual([["attachNew", "9", "picture", "vet-nursing.pdf"]]));
+    expect(form.busy.value).toBe(true);
+    // Pressed again while the file goes up: nothing more is added.
+    await form.submit("content/0/buttons/0/do");
+    expect(runs).toHaveLength(1);
+
+    finish();
+    await adds;
+    expect(form.busy.value).toBe(false);
   });
 });

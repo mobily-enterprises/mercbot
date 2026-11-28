@@ -3,6 +3,7 @@ import { createAppIcon } from "./appIcon.js";
 import { createTemplateFollow } from "./templateFollow.js";
 import { createApps } from "./apps.js";
 import { createAppBots } from "./appBots.js";
+import { createAppRemoval } from "./appRemoval.js";
 import { createAppsRepository } from "./appsRepository.js";
 import { createDataGate } from "./dataGate.js";
 import { createHomeZone } from "./homeZone.js";
@@ -103,10 +104,12 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const runtime = zoned(createRuntime({ apps, gate, scripts, practices }), ["query", "action", "linkChoices", "move"]);
   const trial = createTrial({ apps, runtime, scripts });
   const views = createViews({ resources, records, systemContext, registry, apps, runtime });
+  // Removing an app and bringing it back (D-149), as views are retired.
+  const appRemoval = createAppRemoval({ resources, systemContext, records, apps });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records });
   const catalog = createTableCatalog({ registry, gate });
   const installTemplateFor = (ctx, key, options) =>
-    installTemplate({ registry, apps, gate, catalog, scripts, connected }, ctx, key, options);
+    installTemplate({ registry, apps, gate, catalog, scripts, connected, connectedAccess }, ctx, key, options);
   // The home's apps made from templates and whether each is up to date; one brought up to date as a draft (D-130).
   const templateStatusFor = (options) => templateStatus({ apps }, options);
   const updateFromTemplateFor = (ctx, slugOrId) => updateFromTemplate({ registry, apps, catalog, scripts, connected }, ctx, slugOrId);
@@ -127,6 +130,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     icons,
     practices,
     views,
+    appRemoval,
     runtime,
     trial,
     watches,

@@ -28,6 +28,11 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `src/components/apps/MercbotAppsEntry.vue`
 - `src/components/apps/MercbotAppsSection.vue`
 - `src/components/mercbot/MercbotSettingsMainBot.vue`
+- `packages/apps/src/server/appRemoval.js`
+- `src/components/apps/appRemoval.js`
+- `packages/apps/src/server/appBots.js`
+- `packages/apps/src/shared/appGuide.js`
+- `packages/apps/src/shared/botBrief.js`
 
 ## Public contract
 
@@ -80,6 +85,26 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   whether the app has its own data, a fresh copy's ("its tables end in “copy 2”"), or shares it, and with which apps
   (`otherApps`, by address when two share a name).
 
+- **Every app has a bot to talk to (D-147):** its own (`apps.bot_id`, D-144) while it's in the home and not archived,
+  else the home's main bot (`appBots.js` `appBotOf`). Each version keeps its **app guide** (`app_versions.guide`,
+  `shared/appGuide.js`: plain labelled text from the app itself, no AI, no clock, sorted keys, at most 40,000
+  characters), written as a draft is saved and again as it's published; a version without one gets it the first time its
+  bot needs it. The definition's `brief` (at most 1,000 characters) and `suggestions` (`{ "<screen>": [...] }`, at most
+  4 a screen of 80 characters) are checked on save (`shared/botBrief.js`); an app without a brief gets one from its name
+  and template's description. `appBots.forTurn` answers the bot's turn the app's name, live guide and brief, which go in
+  the cached system part (bots/turns, D-147); `POST …/apps/:slug/bot-chat` makes the person's chat with it (bots/chats.md)
+  and the app's own bot introduces itself as it joins (D-148); `GET …/apps/:slug` answers `bot` and `botChat`
+  (`{ chatId, unread }`).
+- **Removing an app (D-149, `appRemoval.js`):** owners and admins only (403 `apps_remove_forbidden`), `POST
+  …/apps/:slug/remove`; `apps.retired_at` set, its queued AI work failed ("Its app was removed before this ran."), its
+  chats archived at that moment (`records.chats.putAwayAppChats`), audited (`removedApp`). Every read of the apps leaves
+  it out (`retired: false`), and so do the scripts' claims and rules (`appLive`, scripts.md) and `findPublic`. The
+  Removed list (`GET …/apps/retired`: `{ views, apps, canManage }`) and `POST …/apps/retired/:slug/bring-back` bring it
+  back: its name, or the next free one (`views.js` `freeName`), its jobs from then on (`scripts.js` `jobsRestarter`),
+  the chats its removal archived (`bringBackAppChats`), audited (`broughtBackApp`). A person's pins of a removed app are
+  kept (`setPins`) and listed again once it's back. `GET …/apps/:slug` answers `canManage`, which shows Remove app at the
+  end of its details; a tile's menu has it too, both after a confirmation (`appRemoval.js` `removeQuestion`).
+
 ## Proved by
 
 - `tests/server/appsRules.test.js`
@@ -89,3 +114,8 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `tests/server/appsRemoval.integration.js`
 - `tests/server/appsIcons.integration.js`
 - `tests/client/appIconChoices.vitest.js`
+- `tests/server/appsRemovedApps.integration.js`
+- `tests/server/appsMemberRoutes.test.js`
+- `tests/client/appRemoval.vitest.js`
+- `tests/server/appGuide.test.js`
+- `tests/server/appsBotGuide.integration.js`

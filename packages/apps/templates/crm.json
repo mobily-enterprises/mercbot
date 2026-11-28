@@ -9,6 +9,7 @@
     "business"
   ],
   "description": "Your pipeline on the home's contacts: each contact's stage, value and next step, and the deals you're working on.",
+  "bot": "customer-follow-up",
   "uses": [
     "contacts",
     "organisations",

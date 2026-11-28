@@ -28,6 +28,7 @@
     }
   ],
   "apps": [],
+  "appTemplate": "plants",
   "tables": [
     "places",
     {

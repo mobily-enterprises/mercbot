@@ -160,6 +160,10 @@ Some things need to go out without anyone pressing a button: a reminder the day 
 
 Each has a daily limit for the app (50 unless you choose another, up to 500), and a public form emails any one address at most 3 times a day, so nobody can use your form to flood someone's inbox. Until it's switched on, the app sends nothing. Every send is in the app's activity. In a draft's preview, nothing is sent: the preview says what would have been. On a copy of Mercbot that isn't live, emails are only logged, never sent.
 
+### Telling someone in their chat with the app
+
+A button's or a job's script can also tell one person something in their private chat with the app's bot, such as "Lesson 4 is ready" or "Your course is written". It arrives as the bot's message, unread, and they can answer it there as in any chat. Nobody has to switch this on: it stays inside that person's own chat with the app. A message is up to 2,000 characters, and one app tells one person at most 20 times a day. It only ever goes to someone in the home, never from a public page's visitor, and a draft's preview only says what it would tell.
+
 ### Documents
 
 A button's or a job's script can turn a record into a PDF and keep it in one of the record's file fields, such as an invoice with its lines, ready to download or attach to an email draft. The Builder writes the page: the record's values, shown as the app shows them, and a table of its line items. Up to 3 documents a run. In a draft's preview, nothing is made. Documents need the server's office apps; where they aren't installed, the button says so.
@@ -177,7 +181,7 @@ This is the same as a bot's work for that person: it goes through the home's usa
 
 ### Running code on the bot's computer
 
-A button's or a job's script can run a **program**: a Python or JavaScript program, or any command, on the computer of the app's bot (its own bot when it came with one, else the home's main bot). This is how a course checks a learner's answer against its tests, or trains a small model on a book. Each run starts in a fresh, sealed-off folder with only what the script gives it: its own files, records' files it names, and the app's own files (such as test runners), which the program can read but never change. It has no internet and sees none of the home's files, chats or bots' files. Afterwards the script reads what it printed and whether it succeeded, can read back small files it wrote, and can keep a file it wrote on a record, such as a trained model.
+A button's or a job's script can run a **program**: a Python or JavaScript program, or any command, on the computer of the app's bot (its own bot when it came with one, else the home's main bot). This is how a course checks a learner's answer against its tests, or trains a small model on a book. Each run starts in a fresh, sealed-off folder with only what the script gives it: its own files, records' files it names, and the app's own files (such as test runners), which the program can read but never change. It's offline unless the app is set to reach the internet (the Builder sets that for an app that needs it), and it sees none of the home's files, chats or bots' files. Afterwards the script reads what it printed and whether it succeeded, can read back small files it wrote, and can keep a file it wrote on a record, such as a trained model.
 
 A button's program runs for up to 20 seconds, a job's for up to 5 minutes; one that takes longer is stopped and the script is told. Its computing time counts in the home's usage like a bot's commands. Programs are for the home's people: a public app can't run them. A server without the bots' command line can't run programs, and says so.
 

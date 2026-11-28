@@ -9,6 +9,7 @@
     "personal"
   ],
   "description": "Rent, energy, phone and insurance: what each costs, when it's due, and a Paid button that moves it on.",
+  "bot": "household-bills-tracker",
   "uses": [
     "organisations"
   ],

@@ -8,6 +8,7 @@
     "personal"
   ],
   "description": "The habits you're building: tick one off each day and watch the weeks fill up.",
+  "bot": "habit-tracker",
   "tables": [
     {
       "key": "habits",

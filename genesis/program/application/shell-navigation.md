@@ -107,12 +107,12 @@ render across compact, medium, and expanded layouts.
   (`nav/history`); skipping Apps too waits for JSKIT's `leave()` (D-106, Later).
 - The Follow System / Light / Dark theme preference applies at startup and
   tracks live system changes.
-- The sidebar (`MercbotSidebar.vue`) is dense (D-117). Its top row is the home switcher, then icon buttons Search,
-  Files and Apps (with the person's pinned apps), each labelled with a tooltip (`MercbotFilesEntry.vue` and
-  `MercbotAppsEntry.vue` `icon`). Below it (`MercbotChatList.vue`, `chatDirectory.js` `buildSidebarModel`): the chats the
+- The sidebar (`MercbotSidebar.vue`) is dense (D-117). Its top row is the home switcher, which takes the room left, then
+  icon buttons Search, Files and Apps, each labelled with a tooltip (`MercbotFilesEntry.vue` and `MercbotAppsEntry.vue`
+  `icon`, the Apps link alone, D-151). Below it (`MercbotChatList.vue`, `chatDirectory.js` `buildSidebarModel`): the chats the
   person pinned ("Pinned chats", any chat but the everyone chat, D-135), each a chip of one line as tall as a row (its
   24 px face with its unread, "@" or waiting mark, its globe or lock and name, cut short), one across the list or two to
-  a line (`tileLayout`), hovering or selected in `secondary-container`, its latest message in a card on hover; then three
+  a line (`tileLayout`), hovering or selected in `secondary-container`, its latest message in a card on hover; then the
   sections, each with a small header whose title
   folds and unfolds it (`foldSection`, saved on the device for each home, `shellPreferences.folded`) and a + icon button:
   - **Rooms** (+ "New room"; "+ New room" at its foot while there are none but the everyone chat): the home's everyone
@@ -122,6 +122,11 @@ render across compact, medium, and expanded layouts.
     latest activity; then the home's Public rooms they aren't in (`chatsApi.publicRooms`, every page read), faded, with
     "You're not in it yet: writing there joins you." in their tooltip: shown when there are three or fewer, else under
     "N more public rooms" (and "Show fewer").
+  - **Apps** (D-151, between Rooms and People, only while there's something in it; `MercbotChatList.vue`'s slot, which
+    the sidebar fills with `MercbotAppsEntry` `list`): the person's pinned apps in their order, then the apps whose bot
+    they've talked to, newest chat first (`usePinnedApps.js` `sidebarApps`, D-147), one `MercbotSidebarRow` an app with
+    its `AppTile` and name, its chat's last words and unread mark, selected while it's open; a row opens the app, with
+    its chat (`?chat=1`) when the chat is why it's listed or has news. A removed app isn't listed (D-149).
   - **People** (+ only when a copy built on Mercbot gives one, `extensions.js` `peopleActions`): the home's other people
     by name, each opening the person's private chat with them (`chatsApi.personDirect`, made on first use). Shown while
     the home has someone else, or while the copy's + lets the person invite. The shell asks the +'s `visible` once as
@@ -250,6 +255,8 @@ the home's common knowledge (N) →". Each opens Settings at its section (`open-
 with `section`, `useSidebarCommands.js`). A main bot chosen there reads the home's bots again (`bots-changed`), so the
 sidebar's order and each card's chip follow at once. A bot's Files tab lists this chat's folder and the bot's own; the home's
 folder is a "Home files →" link to the Files page, and Move to… still offers it.
+- Every menu (`v-menu`) has Mercbot's look, `content-class="mb-popover"` (`docs/ui-style.md`), and lint refuses one
+  without it (`eslint.config.mjs`' `vue/no-restricted-syntax`, D-150).
 
 ## Proved by
 

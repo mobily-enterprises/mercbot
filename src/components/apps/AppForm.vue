@@ -181,15 +181,21 @@ const forms = runtime.forms;
 forms?.set(props.path, onScreen);
 onBeforeUnmount(() => forms?.delete(props.path));
 
-// After a create form's button succeeds, it's empty again for the next one.
+// After a create form's button succeeds, it's empty again for the next one. Its buttons wait while a file goes up: the
+// record is made first and its file put on after, so pressing again then would make another record without it.
+const fileGoingUp = computed(() => Boolean(attaching.field));
 provide(APP_FORM_KEY, {
+  busy: fileGoingUp,
   submit: async (steps) => {
+    if (fileGoingUp.value) return;
     const result = await runtime.run(steps, { formValues: storedValues() });
     if (!result || !creating.value) return;
     // The record this form's button made, and the files chosen for it, each put on once it exists.
     const made = (result.created || []).find((entry) => entry.table === table.value?.key && entry.files);
     const chosen = Object.entries(pending).filter(([field, file]) => file && made?.files.includes(field));
     reset(null);
+    // Each file stays in its field while it goes up, so the form shows what it's still adding.
+    for (const [field, file] of chosen) pending[field] = file;
     for (const [field, file] of chosen) {
       attaching.field = field;
       attaching.percent = null;
@@ -200,6 +206,7 @@ provide(APP_FORM_KEY, {
         attaching.problem = `Saved, but this file didn't upload: ${errorText(error, "please try again from the record.")}`;
       } finally {
         attaching.field = "";
+        delete pending[field];
       }
     }
     if (chosen.length) await runtime.reloadChanged([table.value.id]);

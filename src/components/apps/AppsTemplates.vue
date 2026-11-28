@@ -78,11 +78,13 @@ function installCopy() {
 async function install(template, sample, copy = {}) {
   installing.value = template.key;
   try {
-    const { app, errors, skipped } = await appsApi.installTemplate(template.key, sample, copy);
-    // The draft opens at once; its frame shows this note (it travels in the history state).
+    const { app, errors, skipped, aiOn } = await appsApi.installTemplate(template.key, sample, copy);
+    // The draft opens at once; its frame shows this note (it travels in the history state). What it needs is said, unless
+    // the install switched it on (its AI, D-136).
+    const needs = aiOn ? " AI is switched on for it." : template.needs ? ` ${template.needs}` : "";
     const notice = errors.length
       ? { text: `${app.name} was added, but its draft needs the Builder: ${errors[0].message}`, color: "error" }
-      : { text: `${app.name} is ready as a draft.${template.needs ? ` ${template.needs}` : ""} Preview it, then publish.${skipped ? ` ${skipped} sample record${skipped === 1 ? "" : "s"} didn't fit your existing tables and were left out.` : ""}` };
+      : { text: `${app.name} is ready as a draft.${needs} Preview it, then publish.${skipped ? ` ${skipped} sample record${skipped === 1 ? "" : "s"} didn't fit your existing tables and were left out.` : ""}` };
     router.push({ path: paths.page(`/apps/${app.slug}`), query: { version: "draft" }, state: { notice } });
   } catch (error) {
     emit("notify", errorText(error, "That template couldn't be installed."), "error");

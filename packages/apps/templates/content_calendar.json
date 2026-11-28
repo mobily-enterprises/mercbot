@@ -9,6 +9,7 @@
     "business"
   ],
   "description": "Posts, newsletters and blog pieces on a calendar and a board, from idea to published, with their pictures.",
+  "bot": "social-post-calendar",
   "uses": [
     "graphics"
   ],

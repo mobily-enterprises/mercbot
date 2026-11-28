@@ -8,6 +8,7 @@
     "family"
   ],
   "description": "Homework, trips, forms to sign, payments and clubs for each child, on a calendar and a to-do list.",
+  "bot": "school-admin-helper",
   "tables": [
     {
       "key": "school_items",

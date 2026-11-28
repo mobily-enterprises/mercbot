@@ -11,6 +11,19 @@ const names = (apps) => [...new Set(apps.map((app) => app.name))].join(", ");
 const sameParams = (a, b) => JSON.stringify(Object.keys(a || {}).sort()) === JSON.stringify(Object.keys(b || {}).sort());
 
 /**
+ * A name for a view or app brought back (D-62, D-149): its own, or the next free one when another live app or view has
+ * it, "Deals (2)", so two never look alike.
+ * @param {string} name
+ * @param {string[]} taken the live apps' and views' names
+ */
+export function freeName(name, taken) {
+  const names = new Set(taken.map((entry) => entry.toLowerCase()));
+  let free = name;
+  for (let n = 2; names.has(free.toLowerCase()); n += 1) free = `${name.slice(0, 72)} (${n})`;
+  return free;
+}
+
+/**
  * Views (D-55): a one-screen, read-only app any bot saves at once, kept as an `apps` row. Each save is
  * the next live version. Everyone in the home and every bot sees every view (D-66); people restore,
  * retire and bring it back through the routes, and nothing is ever deleted (D-62). An app shares a
@@ -197,9 +210,7 @@ export function createViews({ resources, records, systemContext, registry, apps,
     return appRows.withTransaction(options, async (txOptions) => {
       await appRows.lockWhere({ retired: false }, { ...txOptions, fields: ["id"] });
       const live = await appRows.queryAll({ filters: { retired: false } }, { ...txOptions, fields: ["name"] });
-      const taken = new Set(live.map((app) => app.name.toLowerCase()));
-      let name = row.name;
-      for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${row.name.slice(0, 72)} (${n})`;
+      const name = freeName(row.name, live.map((app) => app.name));
       await appRows.patch(row.id, { retiredAt: null, name }, { ...txOptions, returning: "none" });
       await auditEvents.create({
         actor: person.actor,

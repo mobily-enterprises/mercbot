@@ -9,6 +9,7 @@
     "business"
   ],
   "description": "Supplier, customer and software contracts: what they're worth, when they end and when to give notice.",
+  "bot": "supplier-contract-tracker",
   "uses": [
     "organisations"
   ],

@@ -159,7 +159,7 @@ const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/
         :color="node.emphasis === 'primary' ? 'primary' : undefined"
         :variant="node.emphasis === 'primary' ? 'flat' : 'text'"
         :prepend-icon="ICON_PATHS[node.icon]"
-        :disabled="value(node.disabled) === true || runtime.busy.value"
+        :disabled="value(node.disabled) === true || runtime.busy.value || form.busy.value"
         @click.stop="pressButton()"
       >
         {{ value(node.label) }}

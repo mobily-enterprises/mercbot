@@ -4,6 +4,7 @@ import { z } from "zod";
 import { FIELD_TYPES } from "@local/apps/server/registry";
 import { APP_ICON_NAMES } from "@local/apps/shared";
 import { SCRIPT_GUIDE, writeScript } from "./scriptWriter.js";
+import { LIBRARY } from "./templates.js";
 
 // The home's Builder's own apps tools (D-35, D-48), beyond the records and watches every bot has:
 // it makes tables, fields, apps and scripts; its app changes are drafts a person previews and
@@ -123,14 +124,17 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
   }
   /**
    * The ready-made templates, short: by kind of use (audience) and words searched for, each its key, name, purpose, kinds
-   * of use and what it needs switched on (D-141), so 60 of them stay a short answer.
+   * of use, what it needs switched on (D-141) and the library bot it comes with, by name (D-148), so 60 of them stay a
+   * short answer.
    */
   async function templateList({ audience, search } = {}) {
     const words = String(search || "").toLowerCase().split(/\s+/u).filter(Boolean);
     const templates = apps.templateSummaries()
       .filter((entry) => !audience || entry.audiences.includes(audience))
       .filter((entry) => words.every((word) => `${entry.name} ${entry.description} ${entry.tables.join(" ")}`.toLowerCase().includes(word)))
-      .map(({ key, name, description, audiences, needs }) => ({ key, name, description, audiences, ...(needs ? { needs } : {}) }));
+      .map(({ key, name, description, audiences, needs, bot }) => ({
+        key, name, description, audiences, ...(needs ? { needs } : {}), ...(bot ? { comesWith: LIBRARY.get(bot)?.name ?? bot } : {})
+      }));
     return { templates };
   }
   async function templateInstall({ key, sample, again, fresh }) {

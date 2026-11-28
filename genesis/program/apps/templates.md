@@ -85,9 +85,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   shared tables; Shopping list, Packing list, Wish list and Meal planner on `list_items` (data.md), each filtering on
   its `kind`. Contacts and To-dos are every home's starter apps (data.md).
 - `templateSummaries` answers each template's `icon` (its glyph), `audiences`, `abilities` (lines, board, calendar,
-  timeline, public, sends, from its definition) and `needs`; the Templates tab filters by kind of use and searches
+  timeline, public, sends, from its definition), `needs` and `bot` (the library bot it comes with, or null, D-148); the Templates tab filters by kind of use and searches
   (`templateFilter.js`), both kept in the address; the Builder's `template_list` filters by `audience` and `search`
-  and answers `{ key, name, description, audiences, needs }`.
+  and answers `{ key, name, description, audiences, needs, comesWith }` (`comesWith`: its bot's library name).
 - A template's `scripts` are saved into the new app's draft before its definition, as the person installing it, their
   tests run (D-139), errors under `scripts.<key>`; on update too. Roll-up fields are added once every table exists.
   Invoices, quotes, orders, supplier orders and work orders bring a rule keeping each line's amount (quantity ×
@@ -99,10 +99,13 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   their quizzes, and buttons) and its own `style`, and needs AI. Its Learn form offers only books whose contents are
   written (a link's `choices`, D-144), a book is put away with its parts by a job, and its course page counts lessons as
   they're written with a rough time left (`time_left`, a formula function).
-- **The bot it comes with (D-144):** a template may name one of the bot library's templates (`"bot": "learner"`), which
-  names it back (`appTemplate`); installing asks the bots for the home's bot on it, made once (`mercbot.app-connected`
-  `appBot`), and the app remembers it (`apps.bot_id`, `migrations/20261207140000_apps_bot.cjs`). Study comes with
-  Learner. Each person's answers and progress are theirs (`study_progress`, `study_answers`, personal tables, D-145); its
+- **The bot it comes with (D-144, D-148):** a template may name one of the bot library's templates (`"bot": "learner"`);
+  every template whose work a library bot naturally does names it (D-148 lists the 28 and those left without), and
+  several may share one (Meal planner, Shopping list and Family recipes: Pantry). A library bot's `appTemplate`, the app
+  Add bots offers with it, is one of the apps that come with it (`appsTemplates.test.js` holds it to that). Installing
+  asks the bots for the home's bot on it, a working one first, made only when the home has none (`mercbot.app-connected`
+  `appBot`), so a home has one Pantry however many of its apps it has; the app remembers it (`apps.bot_id`,
+  `migrations/20261207140000_apps_bot.cjs`). Study comes with Learner. Each person's answers and progress are theirs (`study_progress`, `study_answers`, personal tables, D-145); its
   button scripts never say whose, and its jobs put away everyone's progress in a lesson written again or put away.
 - **Courses checked on the computer (D-146):** a template's definition may bring files for its scripts' programs
   (`computer.files`, read-only in `/work`, scripts.md). Learn to program (`prog_*`, with its bot Coach) has Coach plan
@@ -113,10 +116,14 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   library, and a model trained on their book on the computer, kept on their record, that answers in their chat. Their
   attempts, progress, answers, work, learners and messages are each person's own.
 - An installed app remembers its template and version (`apps.template_key`, `template_version`:
-  `templateVersionOf`, a hash of its screens and tables, and of its scripts when it has some). `templateStatus` lists the home's apps made from templates
+  `templateVersionOf`, a hash of its screens and tables, of its scripts when it has some, and of its bot when it comes
+  with one, D-148). `templateStatus` lists the home's apps made from templates
   as up to date, "an update is ready" or "can't tell" (made before apps remembered: matched by name);
   `updateFromTemplate` makes or completes its tables and saves the template's screens as the app's draft, answering
-  the screens it had (D-130). The Builder's `template_check` and `template_update` call them.
+  the screens it had (D-130), and gives an app without a bot its template's (`appBot`), saying so once in the app's
+  Activity (`apps.markTemplate`'s `cameWith`, `changes.appBot`: "Budget now comes with Nest Egg", D-148). The Builder's
+  `template_check` and `template_update` call them. An app's own bot introduces itself as it joins a person's chat with
+  the app (`appBots.botIntroduction`, D-148).
 - A template makes one app in a home, more only as copies asked for (D-141): installing one the home has an app from
   (`apps.template_key`, not retired; `apps.templateApps`) is refused, 409 `apps_template_installed` naming that app's
   slug, unless `again` (the route's body, the Builder's `template_install`), which names the copy "<template> copy N"
@@ -155,3 +162,4 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsLearnToProgram.integration.js`
 - `tests/server/appsLlmCourse.integration.js`
 - `tests/server/teams.integration.js`
+- `tests/server/appsTemplateBots.integration.js`

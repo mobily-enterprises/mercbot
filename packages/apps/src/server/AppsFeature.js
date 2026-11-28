@@ -95,6 +95,9 @@ const AppsFeature = defineFeature({
         icons: apps.icons,
         practices: apps.practices,
         views: apps.views,
+        // Removing an app and bringing it back (D-149): remove(person, slug, options), removed(options) and
+        // bringBack(person, slug, options), `person` the caller's { actor, canManage }.
+        appRemoval: apps.appRemoval,
         runtime: apps.runtime,
         trial: apps.trial,
         watches: apps.watches,

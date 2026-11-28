@@ -109,7 +109,10 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
   // Found by kind of use and words, each short (D-141).
   const family = (await run(builder.templateList, { audience: "family", search: "shopping" })).templates;
   assert.deepEqual(family.map((entry) => entry.key).sort(), ["meal_planner", "shopping_list"]);
-  assert.deepEqual(Object.keys(family[0]).sort(), ["audiences", "description", "key", "name"]);
+  assert.deepEqual(Object.keys(family[0]).sort(), ["audiences", "comesWith", "description", "key", "name"]);
+  // And the bot each comes with, by its library name (D-148), for the Builder to say.
+  assert.deepEqual(family.map((entry) => entry.comesWith), ["Pantry", "Pantry"]);
+  assert.equal((await run(builder.templateList, { search: "journal" })).templates[0].comesWith, undefined, "none for one that comes with no bot");
   assert.match((await run(builder.templateList, { search: "urgent gmail" })).templates[0].needs, /Gmail/u, "what a template needs");
   const installed = await run(builder.templateInstall, { key: "hiring" });
   assert.deepEqual([installed.status, installed.slug], ["draft saved", "hiring-pipeline"]);

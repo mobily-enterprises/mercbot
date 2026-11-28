@@ -15,17 +15,25 @@ const TEMPLATES = readdirSync(folder)
 const templateNamed = (key) => TEMPLATES.find((template) => template.key === key) || null;
 
 /** A template's version: a short hash of what an app gets from it, its screens and the tables they need (D-130). */
-// Scripts join the hash only when a template has some, so every template without them keeps its version.
+// Scripts join the hash only when a template has some, and the bot it comes with only when it has one (D-148), so a
+// template that gains a bot has a new version, which the apps following it take with the bot, and every template
+// without them keeps its version.
 const templateVersionOf = (template) =>
   createHash("sha256")
-    .update(JSON.stringify([template.definition, template.tables, template.uses || [], ...(template.scripts ? [template.scripts] : [])]))
+    .update(JSON.stringify([
+      template.definition,
+      template.tables,
+      template.uses || [],
+      ...(template.scripts ? [template.scripts] : []),
+      ...(template.bot ? [{ bot: template.bot }] : [])
+    ]))
     .digest("hex")
     .slice(0, 16);
 
 /**
  * A template's scripts (D-141), each saved into the app's draft as the person installing it, its tests run as any
- * script's are (D-139): answers their errors, by script. Nothing switches on what they need (connected apps, AI):
- * that stays the home's owners' and admins' choice (D-136), which the template's `needs` says.
+ * script's are (D-139): answers their errors, by script. What they need stays the home's owners' and admins' choice
+ * (D-136), which the template's `needs` says: an owner or admin installing it switches on its AI with it (installTemplate).
  */
 async function saveScripts(scripts, actor, slug, template, options) {
   const errors = [];
@@ -41,6 +49,9 @@ export const templateVersionNow = (key) => {
   const template = templateNamed(key);
   return template ? templateVersionOf(template) : null;
 };
+
+/** Whether the template `key` needs AI (bots and pictures) switched on for its app to do its work (D-136). */
+export const templateNeedsAi = (key) => templateNamed(key)?.needs?.ai === true;
 
 /** What the template `key` is for, in its own words, or "" (the app guide's first line, D-147). */
 export const templateDescription = (key) => templateNamed(key)?.description ?? "";
@@ -83,8 +94,8 @@ async function prepareTables({ registry, catalog }, ctx, template) {
  * that don't fit a table the home already had (say, other choices) are skipped and counted.
  * `ctx` is a gate ctx: `{ options, actor, via }`.
  */
-export async function installTemplate(parts, ctx, key, { sample = false, again = false, fresh = false } = {}) {
-  const { registry, apps, gate, catalog, scripts, connected } = parts;
+export async function installTemplate(parts, ctx, key, { sample = false, again = false, fresh = false, allowAi = false } = {}) {
+  const { registry, apps, gate, catalog, scripts, connected, connectedAccess } = parts;
   const named = templateNamed(key);
   if (!named) throw new AppError(404, `There's no template "${key}".`, { code: "apps_template_missing", params: { key } });
   let template = named;
@@ -122,6 +133,11 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
   // It remembers its template, so the Builder can tell when the template changes (D-130), and its bot; first, so its
   // draft's app guide says what it's for (D-147).
   await apps.markTemplate(app.id, { key: template.key, version: templateVersionOf(named), botId: bot?.id, copy }, options);
+  // Installed by an owner or admin (`allowAi`, the route checks who), an app that needs AI has it switched on, so it does
+  // its work from the start (the person, 28 Nov: Study installed without it couldn't read a book); by anyone else, it
+  // asks an owner or admin in the app.
+  const aiOn = allowAi && named.needs?.ai === true;
+  if (aiOn) await connectedAccess.allowConnected(actor, app.id, ["ai"], options);
   const summary = `From the ${template.name} template`;
   const { errors: draftErrors = [] } = await apps.saveDraft(actor, app.slug, template.definition, summary, options, { fromTemplate: true });
   const errors = [...scriptErrors, ...draftErrors];
@@ -145,7 +161,7 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
       }
     }
   }
-  return { app, errors, skipped };
+  return { app, errors, skipped, aiOn };
 }
 
 /**
@@ -207,8 +223,11 @@ export async function updateFromTemplate({ registry, apps, catalog, scripts, con
   });
   const errors = [...scriptErrors, ...draftErrors];
   // The bot it comes with (D-144), for an app made before its template brought one: the home's, made if it has none.
+  // Its home is told once, in its Activity, as the app takes it ("Budget now comes with Nest Egg", D-148).
   const bot = found.template.bot && !before.app.botId && connected ? await connected().appBot(found.template.bot, options) : null;
-  await apps.markTemplate(before.app.id, { key: template.key, version: templateVersionOf(found.template), botId: bot?.id }, options);
+  const cameWith = bot ? { actor, app: before.app.name, bot } : null;
+  const marked = { key: template.key, version: templateVersionOf(found.template), botId: bot?.id, cameWith };
+  await apps.markTemplate(before.app.id, marked, options);
   return { app: before.app, template: template.key, errors, previous: before.definition };
 }
 
@@ -255,6 +274,8 @@ export const templateSummaries = () => TEMPLATES.map((template) => ({
   abilities: abilitiesOf(template.definition, template.tables),
   needs: template.needs?.words || null,
   description: template.description,
+  // The library bot it comes with (D-148), by its slug, or null: a home gets it with the app, once.
+  bot: template.bot || null,
   // Its own things in plain words, for asking whether a copy shares them: "courses", "invoice lines" (study_courses…).
   things: template.tables
     .filter((table) => !CATALOG.has(table.key))
@@ -270,4 +291,4 @@ export const templateSummaries = () => TEMPLATES.map((template) => ({
 }));
 
 /** Pure helpers and data the tests reach directly (rule 64). */
-export const __testables = Object.freeze({ TEMPLATES });
+export const __testables = Object.freeze({ TEMPLATES, templateVersionOf });

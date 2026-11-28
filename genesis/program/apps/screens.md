@@ -120,6 +120,15 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - A form names a field its own way (`{ field, label }`: plain words, 1 to 60 characters, checked; shown by
   `AppForm.vue`), as an app does a shared table's general field; a `lines` part takes `preset`, given to every new
   line besides its link (D-141).
+- **The app's chat (D-147):** "Ask <bot>" in the frame's bar (`AppBotChat.vue`; the bot's face, an unread dot when it
+  said something unread, such as a job's message) opens the shell's own chat view (`MercbotChatPanel`, `bare`) beside the
+  app, 400 px on a wide screen, the whole screen on a phone; never on a public screen or in a draft's preview, which has
+  the Builder's. `?chat=1` opens it with the app. The screen's suggestions are chips filling the empty message box, and a
+  quiet line says what goes with the next message ("Sees: Lesson · Doubles · Your code (12 lines)", by label and size).
+  Each message sent there carries what's on screen (`appSnapshot.js` `screenSnapshot`: the app and screen, tab, params,
+  the record open, every form's fields with what's typed, saved or not, the screen's words, its lists' first 20 rows and
+  the last thing a button said), which the server cleans again (`@local/bots/shared/onScreen` `cleanSnapshot`: 20,000
+  characters a field, 60,000 in all, each cut with a note); a form field marked `"private": true` is left out.
 
 ## Proved by
 
@@ -139,3 +148,5 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `tests/client/appProgress.vitest.js`
 - `tests/client/appLive.vitest.js`
 - `tests/client/fieldValues.vitest.js`
+- `tests/client/appSnapshot.vitest.js`
+- `tests/client/appBotChat.vitest.js`

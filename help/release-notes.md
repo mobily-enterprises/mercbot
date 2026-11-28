@@ -2,6 +2,17 @@
 
 What's new in Mercbot, newest first. To see which version you're using, open the account menu, choose **Help and support**, then **About Mercbot**. You can also ask any bot "What's new in Mercbot?"
 
+## 28 November 2026
+
+- **Ask the app's bot:** every app has a bot to talk to from inside it, the bot it came with or your home's main bot. **Ask** and the bot's name, in the app's top bar, opens your private chat with it beside the app. It knows how the app works, sees what's on your screen as you write, typed text included, and works with the app's records as you. Apps can message you there too, such as when a course is ready, and your app chats are in the sidebar's **Apps** section.
+- **Templates come with their bot:** many templates come with the bot from the library that does their work, such as Pantry with Meal planner and Family recipes, and Billfold with Household bills and Subscriptions. Your home gets one of each, never a second, and apps that follow their template get theirs, saying so in their Activity.
+- **Two new courses:** **Learn to program**, in Python or JavaScript, written for you by its bot Coach, with every exercise checked by really running your code; and **Make your own LLM**, from your first line of code to a tiny language model you train on a book and talk to.
+- **Programs on the bot's computer:** an app's scripts can run a program on the computer of the app's bot, as the courses do to check your code.
+- **Pinned apps in the sidebar:** the apps you pin are a list of their own above **People**, each with its picture and name, so your home's name has room again.
+- **Remove an app:** owners and admins can remove an app they no longer use, after a confirmation. Its records stay, and it comes back as it was from **Removed** in Apps.
+
+See [Apps](/help/apps#ask-the-app-s-bot), [App templates](/help/apps-templates) and [Logic: formulas, scripts and automations](/help/apps-logic#running-code-on-the-bot-s-computer).
+
 ## 25 November 2026
 
 - **Watches that fire too often:** a watch that fires more than 30 times in an hour pauses itself. Its runs count, and so do the times it fired that are still waiting their turn. Its chat gets one line from Mercbot instead of a message from the bot: “The watch "New orders" fired more than 30 times in an hour, so Mercbot paused it. Changes made while it's paused aren't handled, even once it's resumed.” A paused watch runs nothing, not even a run it was still waiting to start. Resume it with its switch, on the bot's card or in **Settings** > **Recurring tasks**, or ask the bot to.

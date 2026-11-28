@@ -8,6 +8,7 @@
     "personal"
   ],
   "description": "Roles you've applied for, from saved to offer, with your next step and date for each.",
+  "bot": "job-search-helper",
   "uses": [
     "organisations"
   ],

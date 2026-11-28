@@ -36,10 +36,22 @@ export function appBotOf(app, faces) {
 }
 
 /**
+ * What an app's own bot says as it joins a person's chat with it (D-148): on a new chat, who it is and that it comes
+ * with the app; on one it joins later (the app took its bot when its template began to bring one), that it does now.
+ * @param {{ name: string }} bot
+ * @param {{ name: string }} app
+ * @param {"made" | "seated"} joined
+ */
+export const botIntroduction = (bot, app, joined) => (joined === "made"
+  ? `I'm ${bot.name}, and I come with ${app.name}: ask me anything about it, or about what's on your screen.`
+  : `I'm ${bot.name}: I come with ${app.name} now. Ask me anything about it, or about what's on your screen.`);
+
+/**
  * @param {object} dependencies
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} dependencies.resources the
  *   apps feature's handles
- * @param {{ directory: { homeBotFaces: Function }, chats: { appBotChat: Function } }} dependencies.records mercbot.bots.records
+ * @param {{ directory: { homeBotFaces: Function }, chats: { appBotChat: Function }, messages: { append: Function } }}
+ *   dependencies.records mercbot.bots.records
  * @param {import("./types.js").Registry} dependencies.registry
  * @param {import("./types.js").AppStore} dependencies.apps
  * @param {import("@jskit-ai/resource-runtime/server/types").SystemContext} dependencies.systemContext AppsFeature's
@@ -53,7 +65,8 @@ export function createAppBots({ resources, records, registry, apps, systemContex
   /**
    * The person's own chat with the app's bot, which the chat button in the app opens: made the first time they ask,
    * private, the person and the bot in it, named after the app, and found again after that (records.chats.appBotChat).
-   * Answers it with the bot. An app of another home is a 404; a view has none.
+   * The app's own bot introduces itself as it joins the chat (botIntroduction); the home's main bot needs none. Answers
+   * it with the bot. An app of another home is a 404; a view has none.
    */
   async function botChat(slug, options) {
     const app = await apps.find(slug, options);
@@ -64,7 +77,12 @@ export function createAppBots({ resources, records, registry, apps, systemContex
         code: "apps_bot_missing"
       });
     }
-    const chat = await records.chats.appBotChat({ appId: String(app.id), botId: bot.id, title: app.name }, passedOn(options));
+    const asked = { appId: String(app.id), botId: bot.id, title: app.name };
+    const { joined, ...chat } = await records.chats.appBotChat(asked, passedOn(options));
+    if (joined && app.botId && String(app.botId) === bot.id) {
+      const said = { kind: "text", role: "bot", authorBotId: bot.id, body: { text: botIntroduction(bot, app, joined) } };
+      await records.messages.append(String(chat.id), [said], passedOn(options));
+    }
     return { chat, bot };
   }
 

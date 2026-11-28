@@ -9,6 +9,7 @@
     "personal"
   ],
   "description": "One shopping list for the whole home, by aisle: add what's needed, tick it off in the shop. Meal planner adds to the same list.",
+  "bot": "weekly-meal-planner",
   "uses": [
     "list_items"
   ],

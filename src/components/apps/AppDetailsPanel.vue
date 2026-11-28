@@ -10,10 +10,13 @@ import AppTile from "./AppTile.vue";
 import { dataPlace, otherApps } from "./appDataPlace.js";
 import { toYaml } from "./yaml.js";
 import extensions from "../mercbot/extensions.js";
+import MercbotConfirmDialog from "../mercbot/MercbotConfirmDialog.vue";
+import { removeQuestion } from "./appRemoval.js";
 
 // Behind an app (D-35): what it is, its screens (read-only source), the tables it uses, its
 // versions with Restore, and the changes made through it. Code and screens are never edited here:
-// the Builder changes them. The Overview ends with the parts a copy built on Mercbot adds there (extensions.js).
+// the Builder changes them. The Overview ends with the parts a copy built on Mercbot adds there (extensions.js), then,
+// for the home's owners and admins, Remove app (D-149), which asks first.
 const props = defineProps({
   loaded: { type: Object, required: true },
   home: { type: String, required: true }
@@ -21,7 +24,7 @@ const props = defineProps({
 // "failed" carries a message for the frame's snackbar; "themed" asks the frame to show the new look;
 // "narrowed", that visitor access was narrowed into a new live version. An added part may emit "failed" and
 // "narrowed", which are passed on.
-const emit = defineEmits(["restored", "narrowed", "failed", "themed", "ask"]);
+const emit = defineEmits(["restored", "narrowed", "failed", "themed", "ask", "removed"]);
 
 const tab = ref("overview");
 const versions = ref([]);
@@ -111,6 +114,18 @@ async function saveIcon(look) {
 
 const by = (version) => actorName(version.by, "");
 
+// Removing the app (D-149): owners and admins, once they've confirmed; the frame then leaves for Apps.
+const removing = ref(false);
+async function removeApp() {
+  try {
+    await appsApi.removeApp(app.value.slug);
+    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    emit("removed", app.value.name);
+  } catch (error) {
+    emit("failed", errorText(error, "It couldn't be removed."));
+  }
+}
+
 async function restore() {
   restoring.value = true;
   try {
@@ -184,6 +199,13 @@ async function restore() {
         <template v-for="(part, at) in parts" :key="at">
           <v-divider class="mb-3" />
           <component :is="part.component" :loaded="loaded" :home="home" @narrowed="(result) => emit('narrowed', result)" @failed="(message) => emit('failed', message)" />
+        </template>
+        <template v-if="loaded.canManage">
+          <v-divider class="mb-3" />
+          <div class="text-body-2 text-medium-emphasis">Remove</div>
+          <div class="text-body-2 mb-2">It leaves Apps and the sidebar; its records stay, and it comes back as it was from Removed, in Apps.</div>
+          <v-btn size="small" variant="text" color="error" prepend-icon="$archive" class="ml-n2" @click="removing = true">Remove app</v-btn>
+          <MercbotConfirmDialog v-model="removing" v-bind="removeQuestion(app)" confirm-label="Remove" @confirm="removeApp" />
         </template>
       </template>
 

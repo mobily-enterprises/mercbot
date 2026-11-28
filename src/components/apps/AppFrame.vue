@@ -144,7 +144,7 @@ async function loadApp() {
     }
   } catch (error) {
     // An address that answers 404 may have been an app or a view; it says neither as a guess.
-    problem.value = error?.status === 404 ? "There's no app or view at this address in this home. A view may have been retired." : "This couldn't load. Try again.";
+    problem.value = error?.status === 404 ? "There's no app or view at this address in this home. An app may have been removed, or a view retired." : "This couldn't load. Try again.";
   }
 }
 
@@ -306,6 +306,22 @@ async function resetPractice() {
   }
 }
 
+// An app whose template needs AI, without it switched on (D-136): an owner or admin switches it on here, as in its Logic
+// tab, and anyone else is told who can.
+const switchingAi = ref(false);
+async function switchOnAi() {
+  switchingAi.value = true;
+  try {
+    await appsApi.allowConnected(slug.value, [...new Set([...(loaded.value.app.connectedAccess || []), "ai"])]);
+    loaded.value = { ...loaded.value, needsAi: false };
+    notify(`AI is on for ${loaded.value.app.name}.`);
+  } catch (error) {
+    onError(error);
+  } finally {
+    switchingAi.value = false;
+  }
+}
+
 async function publish() {
   publishing.value = true;
   // The draft's reads still on their way are no longer needed, and publishing clears the copy they read (D-71).
@@ -373,6 +389,15 @@ async function publish() {
           <v-spacer />
           <v-btn variant="text" size="small" @click="skipCopyUpdate(copyUpdate)">Not now</v-btn>
           <v-btn color="primary" variant="flat" size="small" :disabled="updatingCopy" @click="updateCopy(copyUpdate)">Update</v-btn>
+        </div>
+      </v-alert>
+
+      <v-alert v-if="loaded?.needsAi" type="warning" variant="tonal" density="compact" rounded="0" class="app-frame__draft" data-testid="app-needs-ai">
+        <div class="d-flex align-center flex-wrap ga-3">
+          <span v-if="loaded.canManage">{{ loaded.app.name }} uses AI for its work, and AI isn't switched on for it yet.</span>
+          <span v-else>{{ loaded.app.name }} uses AI for its work, and AI isn't switched on for it yet: an owner or admin of this home can switch it on.</span>
+          <v-spacer />
+          <v-btn v-if="loaded.canManage" color="primary" variant="flat" size="small" :disabled="switchingAi" @click="switchOnAi">{{ switchingAi ? "Switching on…" : "Switch on AI" }}</v-btn>
         </div>
       </v-alert>
 
@@ -450,7 +475,7 @@ async function publish() {
     </v-navigation-drawer>
 
     <v-navigation-drawer v-if="loaded?.app" v-model="details" location="right" temporary width="440">
-      <AppDetailsPanel :loaded="loaded" :home="home" @restored="(result) => { notify(`Restored as version ${result.number}.`); reopenApp(); }" @narrowed="(result) => { notify(`Saved as version ${result.number}.`); reopenApp(); }" @failed="(message) => notify(message, 'error')" @themed="() => { notify('Saved.'); reopenApp(); }" @ask="(about) => askBuilder(null, about)" />
+      <AppDetailsPanel :loaded="loaded" :home="home" @restored="(result) => { notify(`Restored as version ${result.number}.`); reopenApp(); }" @narrowed="(result) => { notify(`Saved as version ${result.number}.`); reopenApp(); }" @failed="(message) => notify(message, 'error')" @themed="() => { notify('Saved.'); reopenApp(); }" @ask="(about) => askBuilder(null, about)" @removed="(name) => router.push({ path: paths.page('/apps'), query: { removed: name } })" />
     </v-navigation-drawer>
 
     <MercbotConfirmDialog

@@ -8,6 +8,7 @@
     "family"
   ],
   "description": "Everyone's plans on one month and week calendar, on the home's shared events, so other apps see them too.",
+  "bot": "kids-activities-planner",
   "uses": [
     "events"
   ],

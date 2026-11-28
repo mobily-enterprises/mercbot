@@ -31,5 +31,6 @@
     "gmail",
     "outlook",
     "google-calendar"
-  ]
+  ],
+  "appTemplate": "school"
 }

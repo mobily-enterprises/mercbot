@@ -5,18 +5,22 @@ import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import { botsApi } from "@/components/mercbot/botsApi.js";
+import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import AppIconPicker from "./AppIconPicker.vue";
 import AppsActivity from "./AppsActivity.vue";
 import AppsLook from "./AppsLook.vue";
 import AppsScripts from "./AppsScripts.vue";
 import AppsTemplates from "./AppsTemplates.vue";
 import { appsApi } from "./appsApi.js";
+import { broughtBackText, canBringBack, removedTiles, removeQuestion } from "./appRemoval.js";
 import AppTile from "./AppTile.vue";
 import { APP_COLOURS } from "@/theme/palettes.js";
 import { useAppExit } from "./useAppExit.js";
 import { useSnackbar } from "./useSnackbar.js";
 
-// The Apps area of a home (D-35): its apps, its tables and everything that changed.
+// The Apps area of a home (D-35): its apps, its tables and everything that changed. Owners and admins remove an app
+// from its tile's menu, after a confirmation (D-149); the Removed chip lists removed apps and retired views (D-62), each
+// brought back as it was.
 // New app opens the person's direct chat with the Builder; if there's no Builder yet, an owner or admin picks one.
 // The shell's button first in its bar is the apps area's close, as an app's is: back to where the area was entered
 // from in one step (D-123).
@@ -55,14 +59,15 @@ async function load() {
     state.loading = false;
   }
   appsApi.tables().then(({ tables }) => Object.assign(state, { tables, tablesLoading: false }), () => (state.tablesLoading = false));
-  appsApi.retiredViews().then(({ views }) => (state.retired = views), () => {});
+  appsApi.retiredViews().then((removed) => (state.retired = removedTiles(removed)), () => {});
 }
 
-// Retired views (D-62) come back as they were; one whose name is now taken comes back renamed, and says so.
-async function bringBack(view) {
+// Removed apps (D-149) and retired views (D-62) come back as they were; one whose name is now taken comes back renamed,
+// and says so.
+async function bringBack(tile) {
   try {
-    const back = await appsApi.bringBack(view.view);
-    notify(back.renamed ? `${view.title} is back, as ${back.title}, because another app or view has its name.` : `${back.title} is back.`);
+    const back = await appsApi.bringBack(tile.key);
+    notify(broughtBackText(back, tile.title));
     window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
     if (state.retired.length === 1) showing.value = "all";
     await load();
@@ -71,6 +76,27 @@ async function bringBack(view) {
   }
 }
 onMounted(load);
+// An app removed from its own details comes here, saying so once (D-149).
+onMounted(() => {
+  if (!route.query.removed) return;
+  notify(`${route.query.removed} is removed. Bring it back any time from Removed.`);
+  router.replace({ query: { ...route.query, removed: undefined } });
+});
+
+// Removing an app (D-149): owners and admins, from its tile's menu, once they've confirmed.
+const removing = ref(null);
+const question = computed(() => (removing.value ? removeQuestion(removing.value) : { title: "", text: "" }));
+async function removeApp() {
+  const app = removing.value;
+  try {
+    await appsApi.removeApp(app.slug);
+    notify(`${app.name} is removed. Bring it back any time from Removed.`);
+    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    await load();
+  } catch (error) {
+    notify(error?.message || "It couldn't be removed.", "error");
+  }
+}
 
 // A tile's picture and colour (D-141), changed from its menu.
 const picking = ref(null);
@@ -162,16 +188,16 @@ async function chooseBuilder() {
           <v-chip value="all" size="small" filter>All</v-chip>
           <v-chip value="apps" size="small" filter>Apps</v-chip>
           <v-chip value="views" size="small" filter>Views</v-chip>
-          <v-chip v-if="state.retired.length" value="retired" size="small" filter>Retired</v-chip>
+          <v-chip v-if="state.retired.length" value="retired" size="small" filter>Removed</v-chip>
         </v-chip-group>
         <div v-if="showing === 'retired'" class="apps-home__grid">
-          <v-card v-for="view in state.retired" :key="view.view" flat class="pa-4 apps-home__tile">
-            <AppTile :icon="view.icon" :color="view.color" :picture="view.picture" :size="44" />
-            <div class="text-subtitle-1 font-weight-medium mt-3">{{ view.title }}</div>
+          <v-card v-for="tile in state.retired" :key="tile.key" flat class="pa-4 apps-home__tile" :data-removed="tile.key">
+            <AppTile :icon="tile.icon" :color="tile.color" :picture="tile.picture" :size="44" />
+            <div class="text-subtitle-1 font-weight-medium mt-3">{{ tile.title }}</div>
             <div class="d-flex align-center flex-wrap ga-2 mt-1">
-              <v-chip size="x-small" variant="tonal">Retired</v-chip>
+              <v-chip size="x-small" variant="tonal">{{ tile.label }}</v-chip>
               <v-spacer />
-              <v-btn variant="tonal" size="small" @click="bringBack(view)">Bring back</v-btn>
+              <v-btn v-if="canBringBack(tile, state.canManage)" variant="tonal" size="small" @click="bringBack(tile)">Bring back</v-btn>
             </div>
           </v-card>
         </div>
@@ -195,6 +221,7 @@ async function chooseBuilder() {
                   <v-list-item :prepend-icon="pinned.has(app.id) ? '$keepOffFilled' : '$keepFilled'" :title="pinned.has(app.id) ? 'Unpin from sidebar' : 'Pin to sidebar'" @click="togglePin(app)" />
                   <v-list-item v-if="app.draftVersionId" title="Preview the draft" :to="paths.page(`/apps/${app.slug}?version=draft`)" />
                   <v-list-item prepend-icon="$edit" title="Change picture" @click="picking = app" />
+                  <v-list-item v-if="state.canManage && app.kind !== 'view'" prepend-icon="$archive" title="Remove app" @click="removing = app" />
                 </v-list>
               </v-menu>
             </div>
@@ -262,6 +289,15 @@ async function chooseBuilder() {
       @update:open="(open) => { if (!open) picking = null; }"
       @save="saveIcon"
       @failed="(message) => notify(message, 'error')"
+    />
+
+    <MercbotConfirmDialog
+      :model-value="Boolean(removing)"
+      :title="question.title"
+      :text="question.text"
+      confirm-label="Remove"
+      @update:model-value="(open) => { if (!open) removing = null; }"
+      @confirm="removeApp"
     />
 
     <v-snackbar v-model="snackbar.open" :color="snackbar.color" timeout="3000">{{ snackbar.text }}</v-snackbar>

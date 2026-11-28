@@ -9,6 +9,7 @@
     "business"
   ],
   "description": "A public form anyone can send, and a list of what came in. Make it public from its details.",
+  "bot": "website-enquiries",
   "tables": [
     {
       "key": "enquiries",

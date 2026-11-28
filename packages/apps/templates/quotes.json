@@ -8,6 +8,7 @@
     "business"
   ],
   "description": "Quotes with their lines and totals; move them from Draft to Sent to Accepted and see what's still open.",
+  "bot": "quote-writer",
   "uses": [
     "contacts",
     "organisations"

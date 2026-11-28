@@ -31,6 +31,7 @@
     "google-calendar",
     "outlook"
   ],
+  "appTemplate": "chores",
   "tables": [
     "todo_lists",
     "todos"

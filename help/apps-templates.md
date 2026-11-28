@@ -126,6 +126,39 @@ Everyone else in the home can ask the Builder instead: "Install the Leave reques
 - **Scripts**, for the templates that need them: invoices, quotes and orders keep each line's amount as its quantity times its price, Canary reads new email every hour and has a bot judge it, Study reads your books and writes your courses with its own bot, Learner, and the two programming courses check your code on the computer. They go into the app's draft with it, and are live once you publish.
 - **Sample records**, only if you choose **With sample data**, for most templates
 
+### The bot it comes with
+
+Many templates come with the bot from Mercbot's bot library that naturally does their work, so the app and the bot help each other: the bot is the one you talk to inside the app, and the app's AI work is done in its voice. Installing the app adds the bot to your home, or uses the one your home already has on that template, whatever it's called now; a home never gets a second. Several apps can share one bot.
+
+| Templates | Their bot |
+|---|---|
+| Meal planner and shopping list, Shopping list, Family recipes | Pantry |
+| Household bills, Subscriptions | Billfold |
+| Budget | Nest Egg |
+| Chores and points | Sweep |
+| Family calendar | Kitbag |
+| School and activities | Satchel |
+| Home maintenance | Joist |
+| Plant care | Fernhill |
+| Habit tracker | Streak |
+| Study | Learner |
+| Learn to program | Coach |
+| Job applications | Waypoint |
+| Quotes | Tender |
+| Invoices | Docket |
+| Contracts and renewals | Tickler |
+| CRM | Rapport |
+| Stock | Restock |
+| Appointments, Bookings | Slotwise |
+| Contact form | Porchlight |
+| Content calendar | Chorus |
+| Hiring pipeline | Shortlist |
+| Leave requests | Leeway |
+| New starter onboarding | Doorstep |
+| Meeting notes and actions | Minute Hand |
+
+The other templates use your home's main bot. An app that follows its template gets its template's bot the next time the home is opened, and the app's **Activity** says so ("Contact form now comes with Porchlight"); an app you've changed gets it when the Builder brings it up to date. The bot introduces itself as it joins each person's chat with the app.
+
 ## Study: courses from your books
 
 **Study** turns the books you learn from into a course of your own. It comes with its own bot, **Learner**, a friendly tutor: installing Study adds Learner to your home's bots (or uses the Learner your home already has), and Learner does all of Study's reading and writing. You can also chat with Learner about a lesson. Once an owner or admin has switched on **AI: bots and pictures** for Study in its **Logic** tab and it's published:
@@ -148,7 +181,7 @@ Both courses check your code by running it on the computer of the app's bot, in 
 3. **Your turn.** Each lesson has your code in a large box, starting from the lesson's starting code. **Check my answer** runs it against the lesson's tests and shows which passed. A pass celebrates; when something fails, Coach explains what went wrong in plain words, with a hint rather than the answer.
 4. **Change it.** **Change the course** on the course page plans it again with what you say should change; lessons that keep their title keep everyone's progress.
 
-**Make your own LLM** is a complete course, written in the app, that needs no AI. Pick **Python** or **JavaScript**, then work through 14 short lessons: lists and loops, counting, probabilities and sampling, vectors and matrices, softmax, loss and a step downhill, characters as tokens, a bigram model, writing text by sampling, a tiny neural model, and attention with a context of 8 characters. Each lesson's exercise has checks your code must pass, and every function you get right joins your own library. At the end, give your model a book (a text, Word or PDF file), press **Train my model** (about a minute), and talk to it: it continues what you write in the book's style. It's tiny, so expect something that looks like the book from far away, with real words now and then: it continues your words rather than understanding them. As with any app, changing its lessons makes it your own fork.
+**Make your own LLM** is a complete course, written in the app: its lessons and checks need no AI, though asking its bot about a lesson does. Pick **Python** or **JavaScript**, then work through 14 short lessons: lists and loops, counting, probabilities and sampling, vectors and matrices, softmax, loss and a step downhill, characters as tokens, a bigram model, writing text by sampling, a tiny neural model, and attention with a context of 8 characters. Each lesson's exercise has checks your code must pass, and every function you get right joins your own library. At the end, give your model a book (a text, Word or PDF file), press **Train my model** (about a minute), and talk to it: it continues what you write in the book's style. It's tiny, so expect something that looks like the book from far away, with real words now and then: it continues your words rather than understanding them. As with any app, changing its lessons makes it your own fork.
 
 ## What a template leaves out
 

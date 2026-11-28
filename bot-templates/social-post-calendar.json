@@ -31,6 +31,7 @@
     "google-drive",
     "google-calendar"
   ],
+  "appTemplate": "content_calendar",
   "tables": [
     "graphics",
     {

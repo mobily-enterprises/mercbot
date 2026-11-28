@@ -9,6 +9,7 @@
     "personal"
   ],
   "description": "What comes in and goes out, by category against a monthly limit, month by month.",
+  "bot": "money-check-in",
   "tables": [
     {
       "key": "budget_categories",

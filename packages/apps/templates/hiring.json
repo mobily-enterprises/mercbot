@@ -9,6 +9,7 @@
     "business"
   ],
   "description": "Candidates for each role and how far they've got.",
+  "bot": "recruiting-coordinator",
   "tables": [
     {
       "key": "candidates",

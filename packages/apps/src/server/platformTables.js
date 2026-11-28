@@ -116,6 +116,18 @@ const appFieldSearch = Object.freeze({
 
 const appScriptSearch = Object.freeze({
   enabled,
+  // The scripts of apps still in the home (`appLive: true`): a removed app's jobs and rules don't run (D-149), and run
+  // again once it's brought back. Through the apps' own join source, so a claim across homes reads each script's app.
+  appLive: {
+    type: "boolean",
+    joinSources: { app: ({ owned }) => owned.apps },
+    applyFilter(query, live, { column, joinSource }) {
+      const app = joinSource("app");
+      const removed = app.query.whereRaw("?? = ??", [app.column("id"), column("appId")]).whereNotNull(app.column("retiredAt"));
+      if (live) query.whereNotExists(removed);
+      else query.whereExists(removed);
+    }
+  },
   // The app's draft's scripts (D-139), or its live ones.
   draft: { type: "boolean", actualField: "draft", filterOperator: "=" },
   due: hasCome("nextRunAt"),

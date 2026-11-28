@@ -33,6 +33,7 @@
     "google-drive",
     "onedrive"
   ],
+  "appTemplate": "household_bills",
   "tables": [
     "organisations",
     {

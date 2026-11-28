@@ -8,6 +8,7 @@
     "business"
   ],
   "description": "Clients book a service on a public page; you see the week, confirm, and they get an email.",
+  "bot": "appointment-bookings",
   "tables": [
     {
       "key": "services",

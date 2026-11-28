@@ -32,5 +32,5 @@ export function useAppArea() {
 /** The form a button sits in, which AppForm provides, so the button submits the form's values. */
 export const APP_FORM_KEY = "appForm";
 
-/** A button outside any form runs its own steps; this form submits nothing. */
-export const NO_APP_FORM = Object.freeze({ async submit() {} });
+/** A button outside any form runs its own steps; this form submits nothing and is never busy. */
+export const NO_APP_FORM = Object.freeze({ busy: Object.freeze({ value: false }), async submit() {} });

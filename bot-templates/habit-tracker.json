@@ -36,6 +36,7 @@
     "google-calendar",
     "outlook"
   ],
+  "appTemplate": "habits",
   "tables": [
     {
       "key": "habits",

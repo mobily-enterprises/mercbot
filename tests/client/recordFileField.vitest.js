@@ -18,6 +18,11 @@ describe("a file field while its file goes up", () => {
   it("shows how much has gone, in words and on its bar", async () => {
     const html = await render({ busy: true, progress: 42 });
     expect(html).toContain("Uploading… 42%");
+    // In a line of its own, readable and still (the person, 28 Nov: "grey/invisible and bounces up and down"): never in
+    // the disabled field's own message line, which is greyed and slides in again at every change.
+    expect(html).toMatch(/<div[^>]*class="record-file__progress[^"]*"[^>]*role="status"[^>]*>Uploading… 42%<\/div>/u);
+    const fieldMessages = [...html.matchAll(/class="v-messages[^"]*"[^>]*>([\s\S]*?)<\/div>/gu)].map((match) => match[1]).join("");
+    expect(fieldMessages).not.toContain("Uploading");
     expect(html).toMatch(/role="progressbar"[^>]*aria-valuenow="42"/u);
   });
 

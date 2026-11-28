@@ -115,6 +115,17 @@ function chatChanger(get, conversations, asRow) {
   };
 }
 
+const callers = createCallerReaders();
+
+/** The caller's person, or null for work done for no one. */
+function personOrNull(options) {
+  try {
+    return callers.personOf(options);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The chats as the home's people and bots see them (D-112): chats, their people and bots, a person's place in each,
  * sections, and the chat seam a home's joins and leaves call. Every method reads through the bots' handles in the
@@ -375,15 +386,6 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     });
   }
 
-  /** The caller's person, or null for work done for no one. */
-  function personOrNull(options) {
-    try {
-      return personOf(options);
-    } catch {
-      return null;
-    }
-  }
-
   /**
    * The person's direct chat with a bot, made on their first [Message]: Private, readable only from itself, the person
    * and the bot its members, one per person and bot (ux_conversations_direct).
@@ -447,7 +449,8 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     return madeOnce(findIt, () => create({ kind: "public", appId: String(appId), title, bots: [String(botId)] }, options), options);
   }
 
-  const { appBotChat, appBotChatNews } = appBotChatOf(resources, { firstOf, asRow, personOf, madeOnce, create, seatBots, get });
+  const { appBotChat, appBotChatNews, putAwayAppChats, bringBackAppChats } =
+    appBotChatOf(resources, { firstOf, asRow, personOf, madeOnce, create, seatBots, get, homeWide, systemContext });
 
   /** A chat that takes members: one the caller may read, not archived, not a direct chat. */
   async function openForMembers(chatId, txOptions) {
@@ -698,6 +701,8 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     appChat,
     appBotChat,
     appBotChatNews,
+    putAwayAppChats,
+    bringBackAppChats,
     changeAppBuilder: builderChanger(conversations, chatBots, personOrNull),
     addPerson,
     joinByWriting,

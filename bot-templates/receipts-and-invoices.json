@@ -33,6 +33,7 @@
     "google-drive",
     "onedrive"
   ],
+  "appTemplate": "invoices",
   "tables": [
     "organisations",
     "contacts",

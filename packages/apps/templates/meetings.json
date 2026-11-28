@@ -9,6 +9,7 @@
     "business"
   ],
   "description": "Each meeting's agenda, notes and decisions, with the actions agreed and who owns them.",
+  "bot": "meeting-recap-writer",
   "tables": [
     {
       "key": "meetings",

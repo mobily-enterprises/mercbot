@@ -31,6 +31,7 @@
     "google-drive",
     "onedrive"
   ],
+  "appTemplate": "budget",
   "tables": [
     {
       "key": "budget_categories",

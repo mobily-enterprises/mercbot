@@ -6,7 +6,10 @@
  * changes (its template brings one, its own is archived), the new one joins it; the old one stays a member until
  * someone removes it, as a new Builder joins the apps' chats (D-41). The chat repository's own parts do the work.
  */
-export function appBotChatOf({ conversations, chatBots, chatPeople }, { firstOf, asRow, personOf, madeOnce, create, seatBots, get }) {
+export function appBotChatOf(
+  { conversations, chatBots, chatPeople },
+  { firstOf, asRow, personOf, madeOnce, create, seatBots, get, homeWide, systemContext }
+) {
   /**
    * The person's chat with the app's bot as the app's chat button shows it: its id and whether it has something they
    * haven't read; null before they have one. Two reads.
@@ -17,13 +20,40 @@ export function appBotChatOf({ conversations, chatBots, chatPeople }, { firstOf,
     const place = await firstOf(chatPeople, { conversationId: String(chat.id), userId: personOf(options) }, options);
     return { chatId: String(chat.id), unread: Boolean(place?.unread) };
   }
+  /**
+   * The person's chat with the app's bot, made the first time, with whether that bot joined it now (`joined`): "made"
+   * with the chat, "seated" in the chat it had (the app's bot changed), or null when it was there already, so the app's
+   * own bot introduces itself once (D-148).
+   */
   async function appBotChat({ appId, botId, title }, options) {
     const mine = { botAppId: String(appId), madeBy: personOf(options) };
     const findIt = async (callOptions) => asRow(await firstOf(conversations, mine, callOptions), callOptions);
-    const chat = await madeOnce(findIt, () => create({ kind: "private", botAppId: String(appId), title, bots: [String(botId)] }, options), options);
-    if (await firstOf(chatBots, { conversationId: String(chat.id), botId: String(botId) }, options)) return chat;
+    let made = false;
+    const make = async () => {
+      const chat = await create({ kind: "private", botAppId: String(appId), title, bots: [String(botId)] }, options);
+      made = true;
+      return chat;
+    };
+    const chat = await madeOnce(findIt, make, options);
+    if (made) return { ...chat, joined: "made" };
+    if (await firstOf(chatBots, { conversationId: String(chat.id), botId: String(botId) }, options)) return { ...chat, joined: null };
     await seatBots(chat.id, [String(botId)], personOf(options), options);
-    return get(chat.id, options);
+    return { ...(await get(chat.id, options)), joined: "seated" };
   }
-  return { appBotChat, appBotChatNews };
+  /**
+   * An app's chats put away as it's removed (D-149): its Builder's chat and every person's chat with its bot, archived at
+   * the moment it was removed (`at`), not deleted. A chat archived before stays as it was. Everyone's, whoever removes it.
+   */
+  async function putAwayAppChats({ appId, at }, options) {
+    const home = homeWide(options, systemContext("a removed app's chats are put away, everyone's"));
+    await conversations.patchWhere({ ofApp: String(appId), archived: false }, { archivedAt: at, archivedBy: personOf(options) }, { ...home, returning: "none" });
+  }
+
+  /** An app's chats back as it's brought back (D-149): those its removal put away (archived at `at`), and only those. */
+  async function bringBackAppChats({ appId, at }, options) {
+    const home = homeWide(options, systemContext("a removed app's chats come back with it, everyone's"));
+    await conversations.patchWhere({ ofApp: String(appId), archivedAtExactly: at }, { archivedAt: null, archivedBy: null }, { ...home, returning: "none" });
+  }
+
+  return { appBotChat, appBotChatNews, putAwayAppChats, bringBackAppChats };
 }

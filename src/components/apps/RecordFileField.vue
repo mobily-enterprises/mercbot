@@ -50,7 +50,6 @@ const photoTaken = (event) => {
       :label="current ? `Replace ${field.label.toLowerCase()}` : label"
       :accept="picture ? 'image/png,image/jpeg,image/gif,image/webp' : undefined"
       :error-messages="errorMessages"
-      :messages="busy && progress !== null ? `Uploading… ${progress}%` : undefined"
       :loading="busy"
       :disabled="busy || disabled"
       :prepend-icon="picture ? '$image' : '$attachFile'"
@@ -72,9 +71,20 @@ const photoTaken = (event) => {
         />
       </template>
     </v-file-input>
+    <!-- How much has gone, in a line of its own: readable while the field is disabled, and still as the number changes
+         (the field's own message line is greyed with it and slides in again at every change). -->
+    <div v-if="busy && progress !== null" class="record-file__progress text-body-small" role="status" aria-live="polite">Uploading… {{ progress }}%</div>
     <template v-if="picture && touch">
       <input ref="camera" type="file" accept="image/*" capture="environment" class="d-none" @change="photoTaken">
       <v-btn variant="text" size="small" prepend-icon="$photoCameraFilled" :disabled="busy || disabled" class="mt-1" @click="camera?.click()">Take a photo</v-btn>
     </template>
   </div>
 </template>
+
+<style scoped>
+.record-file__progress {
+  margin: 4px 0 0 40px;
+  color: rgb(var(--v-theme-on-surface-variant));
+  font-variant-numeric: tabular-nums;
+}
+</style>

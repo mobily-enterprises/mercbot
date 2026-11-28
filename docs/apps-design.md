@@ -31,7 +31,8 @@ deleted, only marked obsolete.
 
 ## The Apps area (UX)
 
-- **Sidebar:** an **Apps** entry above the bots, plus the person's **pinned apps** as small tiles.
+- **Sidebar:** an **Apps** link in its header, and an **Apps** section above People listing the person's **pinned apps**
+  and the apps whose bot they talk to (D-147, D-151).
 - **Apps home** has four tabs:
   - **Apps:** a grid of tiles, each with an icon, colour, name, an Internal or Public badge and the
     time of its last change

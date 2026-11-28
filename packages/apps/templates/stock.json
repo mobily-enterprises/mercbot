@@ -8,6 +8,7 @@
     "business"
   ],
   "description": "Items, how many you have and where; each shows when it's time to reorder.",
+  "bot": "shop-stock-keeper",
   "tables": [
     {
       "key": "items",

@@ -9,6 +9,7 @@
     "business"
   ],
   "description": "People ask for time off; someone approves or declines it.",
+  "bot": "time-off-tracker",
   "tables": [
     {
       "key": "leave_requests",

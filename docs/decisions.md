@@ -346,6 +346,8 @@ uses an app whoever runs the copy registers, through Env. Each keeps **b** until
 
 ## D-35 — Apps: mini-apps built by bots on one shared database (2026-10-27)
 
+*Amended by D-151 (2026-11-28): pinned apps are a section of the sidebar, above People, not icons beside Apps.*
+
 A feature designed here (D-18) on 2026-10-25 and 2026-10-27; the full design is in
 [`docs/apps-design.md`](apps-design.md). A home gets internal mini-apps, and apps with public
 screens, made entirely by bots, on one shared database (AnyAPI on PostgreSQL). One bot at a time
@@ -4579,6 +4581,13 @@ columns, the everyone chat Rooms' first row with no block while it's the only pi
 
 *Amended by D-137 (2026-11-27): jobs and public forms may notify members and send email, switched on per app.*
 
+*Amended (2026-11-28, the person, after Study on a live server couldn't read a book: installed without AI, its job was
+refused and the book sat "Waiting for its file"): an owner or admin installing a template that needs AI switches it on
+with the install (`installTemplate`'s `allowAi`, which only the install route, owners and admins, passes); the Builder,
+acting for anyone, still only says what's needed. An app whose template needs AI without it says so at its top
+(`needsAi`), with Switch on AI for owners and admins and who can for anyone else. A template's AI job that fails puts its
+record into a state that says why (Study: Problem, with Try again), never leaving it waiting.*
+
 The owner: "if I have Gmail connected, and want a mini app that scans the emails and shows the urgent ones… why waste
 AI on something mechanical?", then: every connected app ("the lot"), Sedna's rule of who may send kept by the connector
 that knows who is using the app, apps that can hand items to a bot (the home's default one) in one session of several
@@ -4836,6 +4845,8 @@ Proved by `appsStudy.integration.js` (the app end to end, with stand-ins for the
 
 ## D-144 — An app may come with its own bot; live app screens; link choices from a list (2026-11-28)
 
+*Amended by D-148 (2026-11-28): a library bot may be the bot of several templates, and its `appTemplate` is one of them.*
+
 The owner, on Study: "this MUST be linked to a bot … this app will always use the 'learner' bot. This is set at app
 install — in a way, the app comes with a bot"; the planning page "should show SOME information about how the planning is
 advancing", updating as the jobs go; books not read yet shouldn't be offered for a course; and a book can be removed.
@@ -5053,3 +5064,107 @@ system part byte for byte across turns while what's on screen differs, a new bri
 `appTellChats.integration.js`, `appsCourseChats.integration.js` (one exchange a course), `appsStudy.integration.js`,
 `appsLearnToProgram.integration.js`, and the client tests `appSnapshot.vitest.js`, `appBotChat.vitest.js`,
 `sidebarApps.vitest.js`, `chatDirectory.vitest.js` and `chatList.vitest.js`.
+
+## D-148 — Templates come with their natural bot from the library (2026-11-28)
+
+*Amends D-144: a library bot may be the bot of several templates.*
+
+The owner: pair every template that has a natural match in the bot library, and the person gets it with the app; apps
+that follow their template get it too, in homes that have them already, with a short note.
+
+- **The pairs** (a template's `"bot"`, read from each pair's descriptions; only a real match): Meal planner and
+  shopping list, Shopping list and Family recipes → Pantry (`weekly-meal-planner`); Household bills and Subscriptions →
+  Billfold (`household-bills-tracker`); Budget → Nest Egg (`money-check-in`); Chores and points → Sweep; Family calendar
+  → Kitbag; School and activities → Satchel; Home maintenance → Joist; Plant care → Fernhill; Habit tracker → Streak;
+  Job applications → Waypoint; Quotes → Tender; Invoices → Docket; Contracts and renewals → Tickler; CRM → Rapport;
+  Stock → Restock; Appointments and Bookings → Slotwise; Contact form → Porchlight; Content calendar → Chorus; Hiring
+  pipeline → Shortlist; Leave requests → Leeway; New starter onboarding → Doorstep; Meeting notes and actions → Minute
+  Hand; Study → Learner and Learn to program → Coach as before. Left without: Pocket money (Nest Egg is a grown-up's own
+  money from statements, not a child's allowance), Workouts (Streak is daily habits, not training logs), Expense claims
+  (Shoebox tidies receipts for a bookkeeper, not claims and approvals), Customer feedback (Kindly answers public
+  reviews elsewhere), Pet care, and every other template the library has no bot for; they use the home's main bot.
+- **A library bot names one app of its own** (`appTemplate`, which Add bots offers with it), one of the apps that come
+  with it (Pantry's is Meal planner, Billfold's Household bills), so either side still offers the other; Keel and Par
+  Level keep naming CRM and Stock, whose bots are Rapport and Restock. Kept a single name rather than a list: Add bots
+  offers one app with a bot, and the pairing itself is the template's.
+- **One bot a home, whatever the number of apps:** installing asks for the home's bot on that library template, a
+  working one first, made only when the home has none (`botTeams.appBot`, D-144).
+- **Following brings it:** the bot is part of a template's version when it has one (`templateVersionOf`, as scripts
+  are), so a template that gains a bot has a new version; an app that follows its template takes it, and
+  `updateFromTemplate` gives an app without a bot its template's. Study's and Learn to program's versions changed once
+  with this, though their screens didn't: apps following them were brought up to an identical version, and forks of
+  them show Update available once. The home is told in the app's Activity, once, as the app takes it ("Mercbot gave
+  Budget its bot: Budget now comes with Nest Egg", `changes.appBot`), and the bot introduces itself as it joins each
+  person's chat with the app (D-147): "I'm Nest Egg, and I come with Budget: …" on a new chat, "I'm Nest Egg: I come with
+  Budget now. …" on one it joins (`records.chats.appBotChat` answers `joined`, "made" or "seated", and
+  `appBots.botIntroduction` words it). The home's main bot needs no introduction.
+- **Who reads the pairs:** each template's summary carries `bot` (its slug, or null), for the Templates tab and for a
+  copy's own first-run screens; the Builder's `template_list` says `comesWith` by the bot's name.
+- A bot's own tables (D-130) are made as when it's added by Add bots: a table the app made already is reused and gains
+  the fields it lacks, and a field of the same key keeps the app's type.
+
+Proved by `appsTemplates.test.js` (the pairs; each bot's own app comes with it; the version; the summaries),
+`appsTemplateBots.integration.js` (two apps, one Billfold; following brings the bot with one Activity note; the
+introduction), `appBotChats.integration.js` (`joined`), `appsBotTools.integration.js` (`comesWith`),
+`templateChecks.test.js` and `teams.integration.js` (made once).
+
+## D-149 — Owners and admins can remove an app, and bring it back as it was (2026-11-28)
+
+The owner: owners and admins can remove an app; after a confirmation it leaves Apps and the sidebar, its jobs stop, its
+public page goes offline and its in-app chats close; its records stay where they are (its tables may be shared); it
+comes back exactly as it was from a Removed list in Apps.
+
+- **As a view is retired (D-62)**, `apps.retired_at`, nothing deleted (`appRemoval.js`): only owners and admins (403
+  `apps_remove_forbidden`, "Only the home's owners and admins can remove an app."), audited (`changes.removedApp`,
+  `broughtBackApp`). Its own routes, `POST …/apps/:slug/remove`, since a view's retire is anyone's and drops pins; the
+  Removed list (`GET …/apps/retired`) answers `{ views, apps }` and `POST …/apps/retired/:slug/bring-back` brings back
+  either, an app by an owner or admin. A view is never removed this way (409: retire it instead).
+- **What stops:** every read that lists apps already left out retired ones (the list, the sidebar, templates' "in your
+  home", following); its jobs and rules don't run (`app_scripts`' `appLive` filter, through the apps' join source, in
+  the timetable and watch claims and the rules a save runs), and the Scripts tab and Recurring tasks don't list them;
+  its AI work still waiting is dropped (failed, "Its app was removed before this ran."); its public address answers
+  unavailable (`findPublic`); its chats, the Builder's and every person's with its bot, are archived at the moment it
+  was removed (`records.chats.putAwayAppChats`). A chat someone archived before stays archived.
+- **Pins stay:** a person's pin of a removed app isn't listed, and is kept when they change their pins, so it comes
+  back with the app.
+- **Bringing it back** restores it: listed and pinned, its public page back, the chats archived at its removal back
+  (`bringBackAppChats`), its jobs running again from then on (each timetable's next slot from now, each watch from the
+  change horizon: nothing it missed is caught up). A name another app or view took meanwhile gets a number, "Notes (2)",
+  as views do (`freeName`).
+- On the page: **Remove app** in a tile's menu and at the end of the app's details, for owners and admins, after a
+  confirmation that says its records stay (`appRemoval.js` on the page); the Apps home's **Removed** chip lists removed
+  apps and retired views, the last first.
+
+Proved by `appsRemovedApps.integration.js`, `appBotChats.integration.js` (chats put away and back),
+`appsMemberRoutes.test.js` (the route refuses a member) and `appRemoval.vitest.js`.
+
+## D-150 — Every menu has Mercbot's look, enforced by lint (2026-11-28)
+
+The owner, of a menu that opened as a plain default list: "Make sure it's difficult for this to ever happen".
+`docs/ui-style.md` already said every `v-menu` takes `content-class="mb-popover"`; nothing held anyone to it. Now lint
+does: `vue/no-restricted-syntax` in `eslint.config.mjs` refuses a `v-menu` without that class, naming the fix, in
+Mercbot's screens and its packages' client screens, and a copy built on Mercbot can hold its own screens to the same
+rule. The nine menus without it took it.
+
+## D-151 — Pinned apps are a section of the sidebar, above People (2026-11-28)
+
+*Amends D-35's pinned apps beside the header's Apps button.*
+
+The owner: pinned apps should show as a list above People, with their pictures and names, giving the home's name more
+room. The header keeps the home, Search, Files and Apps (`MercbotAppsEntry.vue`, now only a link there); the sidebar's
+**Apps** section (between Rooms and People, foldable as they are) lists the person's pinned apps in their order, one
+row each with its tile and name (`usePinnedApps.js`, shared with the compact rail), and then the apps whose bot they've
+talked to (D-147). Proved by `chatList.vitest.js` and `sidebarApps.vitest.js`.
+
+## D-152 — A copy's shell parts may read what they need before the shell shows (2026-11-28)
+
+A copy built on Mercbot can show its own screens over the shell (D-142's `shellParts`). One that decided what to show
+only after a read of its own let the shell paint first: an empty home, then a chat opening, then its screen fading in
+over them. The owner: nothing may flash as a home opens.
+
+- **The seam:** `beforeShell` in `src/components/mercbot/extensions.js` (none in Mercbot itself), each a read the home's
+  page waits for beside its chats, on its own loading surface (`shellChat.js` `beforeShell`), so a shell part knows
+  what to show from its first frame. A read that fails doesn't hold the shell: the part decides as it can.
+- Mercbot itself is unchanged: with no reads, the shell shows when the chats are read, as before.
+
+Proved by `tests/client/shellParts.vitest.js` ("opens a home's shell only once every read the copy asks for before it (beforeShell) has answered, a failed one too").
