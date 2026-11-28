@@ -24,7 +24,7 @@ Every home builds on a small set of shared tables, so there's one list of contac
 - **Deals**, and **CRM contacts**: each contact's sales stage, value and next step
 - **List items**: the items of simple lists any app keeps, such as shopping, packing and wishes
 
-A bot adds a shared table the first time it needs one, with the tables it links to, and says so in a line. It asks you first before adding a field, or an extension: a table that holds more about each record of another, one row per record, such as a contact's sales details. A bot never makes a second table for something a shared table is for, and never keeps records in a spreadsheet unless you ask for one. The **Templates** tab lists the shared tables, what each is for, and whether your home has it yet.
+A bot adds a shared table the first time it needs one, with the tables it links to, and says so in a line. It asks you first before adding a field, or an extension: a table that holds more about each record of another, one row per record, such as a contact's sales details. A bot never makes a second table for something a shared table is for, and never keeps records in a spreadsheet unless you ask for one. More generally, a bot makes a file of any kind (a spreadsheet, a document, a presentation, a PDF) only when you ask for one, or a routine you said yes to does. Its notes document, where it keeps your setup answers and preferences, is the one it keeps without asking. The **Templates** tab lists the shared tables, what each is for, and whether your home has it yet.
 
 Every home starts with two apps on them, **Contacts** and **To-dos**, empty, ready to use.
 
@@ -69,7 +69,9 @@ A link can be **one to one**: each record of the other table has at most one rec
 
 ### Files and pictures
 
-To add a file or picture to a record, open the record and choose a file in its field: it's uploaded when you press **Save**. If a file can't go on (one over 150 MB, or a file that isn't a PNG, JPEG, GIF or WebP picture in a picture field), the record is still saved and the field says why: choose another file and press **Save** again. On an app's form for a record, it's uploaded as soon as you choose it, and the field says why if it can't be. **Remove** takes it away. A bot puts one of its files on a record when you ask it to.
+To add a file or picture to a record, open the record and select **Choose a file** (or **Choose a picture**) in its field. The file shows as a card with its name and size. It's uploaded when you press **Save**: the card shows how much has gone up, with **Cancel**, and **Save** says **Waiting for the file…** until it's in. On an app's form, a file for a record that already exists goes up as soon as you choose it, and one for a new record goes up when you press the form's button, which says **Waiting for the file…** meanwhile.
+
+Nothing is saved half-done. If a new record's file can't go up, or you cancel it, the record isn't added: everything you typed stays, and the card says **Didn't upload** with the reason, **Try again** and **Remove**. Reasons include a file over 150 MB, a file that isn't a PNG, JPEG, GIF or WebP picture in a picture field, or a lost connection. A record that already existed keeps what you saved, and only its file's card says why. **Replace** chooses another file, and **Remove** takes it away. A bot puts one of its files on a record when you ask it to.
 
 A record's files live in your home's **Database files** folder, at a fixed place for each table, record and field. Anyone in the home can open and copy them, but nobody can move, rename or delete them there: they belong to their records. Replacing or removing a record's file deletes the old one; marking the record obsolete keeps it.
 

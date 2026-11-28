@@ -185,3 +185,52 @@ test("Learn to program: a course written to the person's wishes, every lesson's 
   assert.deepEqual(answers.map((answer) => [answer.picked, answer.correct]), [["A", true]]);
   assert.deepEqual((await run("open", { course: course.id })).go.params.id, greet.id, "Continue opens the next lesson");
 });
+
+// Both languages a course may be in (Python or JavaScript): on the computer, each harness passes a right answer, fails a
+// wrong one naming the test, and says plainly when it can't read the code, as "Check my answer" and a lesson's check run it.
+const HARNESS = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../../packages/apps/templates/learn_to_program.json", import.meta.url), "utf8")).definition.computer.files;
+const RUNS = {
+  Python: {
+    command: "cd lesson && python3 ../harness/run.py",
+    solution: "solution.py",
+    tests: "test_lesson.py",
+    testCode: ["from solution import *", "", "def test_doubles_three():", "    assert double(3) == 6, \"double(3) should be 6\""].join("\n"),
+    right: "def double(n):\n    return n * 2",
+    wrong: "def double(n):\n    return n",
+    unreadable: "def double(n)\n    return n * 2"
+  },
+  JavaScript: {
+    command: "cd lesson && node ../harness/run.js",
+    solution: "solution.js",
+    tests: "test_lesson.js",
+    testCode: "test(\"doubles three\", () => { expect(double(3)).toBe(6); });",
+    right: "function double(n) { return n * 2; }",
+    wrong: "function double(n) { return n; }",
+    unreadable: "function double(n) { return n * 2;"
+  }
+};
+for (const [language, run] of Object.entries(RUNS)) {
+  test(`in ${language}, an answer is checked on the computer: right passes, wrong names its test, unreadable code says so`, { skip: SKIP }, async (context) => {
+    const knex = await connectTestDatabase();
+    context.after(() => knex.destroy());
+    const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) };
+    const { programs: computer } = await startShell(knex, context, { store: null, meter });
+    const checked = (code) => computer.run({
+      workspaceId: "1",
+      botId: "1",
+      command: run.command,
+      files: { [`lesson/${run.solution}`]: code, [`lesson/${run.tests}`]: run.testCode },
+      readOnlyFiles: HARNESS,
+      seconds: 30
+    });
+    const right = await checked(run.right);
+    assert.equal(right.exitCode, 0, right.output);
+    assert.match(right.output, /doubles three/u);
+    const wrong = await checked(run.wrong);
+    assert.notEqual(wrong.exitCode, 0);
+    assert.match(wrong.output, /doubles three/u);
+    const unreadable = await checked(run.unreadable);
+    assert.notEqual(unreadable.exitCode, 0);
+    assert.match(unreadable.output, new RegExp(`${language} can't read the code`, "u"));
+  });
+}

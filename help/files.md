@@ -72,7 +72,7 @@ On the left the browser lists every place you can open: **This room** (or **This
 
 Each folder shows its newest 300 files and says how many older ones it leaves out. A folder with more than 5,000 files shows the newest 300 of the first 5,000 it finds, and says so.
 
-You can upload files and make a folder in the folder you're in. Each file and folder has a **⋮** menu with **Open**, **Download**, **Rename**, **Copy to…**, **Move to…** and **Delete**. Deleting asks first and can't be undone; a folder can only be deleted when it's empty.
+You can upload files and make a folder in the folder you're in. Each file you upload shows as a card above the list, with how much has gone up and **Cancel**; several go up one at a time. One that can't go up keeps its card with the reason, **Try again** and **Remove**, and a cancelled one leaves nothing in the folder. Each file and folder has a **⋮** menu with **Open**, **Download**, **Rename**, **Copy to…**, **Move to…** and **Delete**. Deleting asks first and can't be undone; a folder can only be deleted when it's empty.
 
 #### Copy or move a file to another place
 

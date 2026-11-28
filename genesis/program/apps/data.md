@@ -93,8 +93,13 @@ home, with every change audited and nothing ever deleted (D-35).
   or clears it removes the old one after it's in. A picture is PNG, JPEG, GIF or WebP by its
   bytes. A draft's practice data and a visitor add none. Uploads come through
   `POST app-data/tables/:key/records/:id/files/:field` (the files' size limit and picture and
-  video check), sent by `uploadFile.js` through XMLHttpRequest so the field shows how much has gone up
-  (`RecordFileField.vue` `progress`: a bar and "Uploading… N%"). `recordFile` serves one by record and field through the gate's visitor rules, for
+  video check), sent by `uploadFile.js` through XMLHttpRequest (how much has gone up, and `signal` for Cancel). A chosen
+  file shows as a card (`UploadCard.vue`, used by `RecordFileField.vue` and the Files area): its name and size; while it
+  goes up a bar with "Uploading… N%", "Uploaded; saving it…" once all of it has gone, and Cancel; failed, "Didn't
+  upload: <why>" with Try again and Remove. A new record's file goes up once the record is made (the form's button and
+  the record dialog's Save say "Waiting for the file…"); one that fails or is cancelled takes the record away again
+  (`obsoleteRecord`), the form keeping what was typed and the file (the person's choice, 28 Nov). A request cut short
+  (Cancel, a lost connection) sets nothing (`apps_file_incomplete`). `recordFile` serves one by record and field through the gate's visitor rules, for
   a copy's public routes. Files lists `/files/db` read-only in every place (files.md).
 - **Related records** (`gate.related`, `relatedRecords.js`): the records linking to one, grouped by
   table and link field, the first 10 of each with its count. That's one read per link field

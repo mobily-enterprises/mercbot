@@ -4805,6 +4805,9 @@ templates, and "a GENERIC table called list that every app can use, with a names
   their template when every version of theirs came from it (migration `20261207120000_apps_forked.cjs`).
 - **Uploads show how far they are:** a record's file or picture goes up through XMLHttpRequest (`uploadFile.js`),
   which tells how much has gone, so its field shows a bar and "Uploading… N%" (forms, the record dialog, public forms).
+  *Amended 2026-11-28 (the person: "RETHINKING THE UPLOAD UX", their choice B): a chosen file is a card with Cancel and
+  Try again everywhere, the Files area included; a new record whose file fails or is cancelled is taken away again, the
+  form keeping its values and the file; an upload cut short keeps no part-written file.*
 
 Proved by `appsTemplates.test.js`, `appsTemplates.integration.js` (every template installs with its sample data; list
 apps share by kind; Canary's scripts; an invoice's total), `appsIcons.integration.js`, `appsRegistry.integration.js`,
