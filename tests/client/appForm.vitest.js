@@ -15,7 +15,8 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
       calls.api.push(["attachFile", ...args]);
       await calls.uploading;
     },
-    updateRecord: async (...args) => calls.api.push(["updateRecord", ...args])
+    updateRecord: async (...args) => calls.api.push(["updateRecord", ...args]),
+    obsoleteRecord: async (...args) => calls.api.push(["obsoleteRecord", ...args])
   },
   errorText: (error, fallback) => error?.message || fallback
 }));
@@ -89,7 +90,7 @@ describe("a live app's form with a picture field", () => {
     await picture["onUpdate:chosen"](file);
     await picture["onUpdate:current"](null);
     expect(calls.api).toEqual([
-      ["attachFile", "graphics", "5", "picture", file, expect.any(Function)],
+      ["attachFile", "graphics", "5", "picture", file, expect.any(Function), expect.any(AbortSignal)],
       ["updateRecord", "graphics", "5", { picture: null }]
     ]);
   });
@@ -105,7 +106,7 @@ describe("a live app's form with a picture field", () => {
     finish();
     await Promise.all([first, second]);
     calls.uploading = null;
-    expect(calls.api).toEqual([["attachFile", "graphics", "5", "picture", { name: "one.png" }, expect.any(Function)]]);
+    expect(calls.api).toEqual([["attachFile", "graphics", "5", "picture", { name: "one.png" }, expect.any(Function), expect.any(AbortSignal)]]);
   });
 });
 
@@ -158,5 +159,68 @@ describe("a form adding a record with a file", () => {
     finish();
     await adds;
     expect(form.busy.value).toBe(false);
+  });
+});
+
+// Nothing saved half-done (the person's choice, 28 Nov): a new record whose file fails or is cancelled is taken away
+// again, the form keeping what was typed and the file, and Try again presses the same button; meanwhile the button
+// pressed says it waits for the file.
+describe("a form adding a record whose file doesn't go up", () => {
+  async function adding(upload) {
+    const runs = [];
+    let reloads = 0;
+    const form = {
+      ...runtime,
+      filesOnNew: true,
+      run: async (steps, options) => {
+        runs.push([steps, options.formValues]);
+        return { created: [{ table: "graphics", id: String(8 + runs.length), files: ["picture"] }] };
+      },
+      attachNew: (made, field, file, onProgress, signal) => {
+        calls.api.push(["attachNew", made.id, field, file.name]);
+        return upload(signal);
+      },
+      reloadChanged: async () => {
+        reloads += 1;
+      }
+    };
+    calls.api = [];
+    const app = createSSRApp({ render: () => h(AppForm, { node: { type: "form", table: "graphics", fields: ["title", "picture"], buttons: [{ type: "button", label: "Add" }] }, path: "content/0" }) });
+    app.provide(APP_SCREEN_KEY, form);
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    await renderToString(app);
+    calls.fileFields.picture["onUpdate:chosen"]({ name: "poster.png" });
+    return { runs, reloads: () => reloads };
+  }
+
+  it("takes the record away again and keeps the values and the file, which Try again sends again", async () => {
+    let fail = true;
+    const { runs, reloads } = await adding(async () => {
+      if (fail) throw new Error("That file is too big to add.");
+    });
+    await calls.form.submit("content/0/buttons/0/do");
+    expect(calls.api).toEqual([["attachNew", "9", "picture", "poster.png"], ["obsoleteRecord", "graphics", "9"]]);
+    expect(reloads(), "the list read once, without the record taken away").toBe(1);
+    fail = false;
+    calls.fileFields.picture.onRetry();
+    await vi.waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1], "the same button, with what was typed").toEqual(runs[0]);
+    await vi.waitFor(() => expect(calls.api.at(-1)).toEqual(["attachNew", "10", "picture", "poster.png"]));
+  });
+
+  it("while the file goes up, the button pressed waits for it, and Cancel takes the record away again", async () => {
+    let started;
+    const going = new Promise((resolve) => { started = resolve; });
+    await adding((signal) => new Promise((_resolve, reject) => {
+      started();
+      signal.addEventListener("abort", () => reject(Object.assign(new Error("Cancelled."), { cancelled: true })));
+    }));
+    const adds = calls.form.submit("content/0/buttons/0/do");
+    await going;
+    expect(calls.form.waitingFor.value).toBe("content/0/buttons/0/do");
+    calls.fileFields.picture.onCancel();
+    await adds;
+    expect(calls.form.waitingFor.value).toBe("");
+    expect(calls.api.at(-1)).toEqual(["obsoleteRecord", "graphics", "9"]);
   });
 });

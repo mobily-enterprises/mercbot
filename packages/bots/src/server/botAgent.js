@@ -107,7 +107,9 @@ const APPS_RULES = [
     "This holds even where your template, a skill or your setup interview says to keep a list in a sheet, a spreadsheet or a document: keep it in a table instead, and say which. " +
     "Your notes document holds only the person's setup answers and preferences, never the records themselves.",
   "When the person asks for an app, screens or a tracker with its own lists and totals, that's the Builder's to make. " +
-    "Only when they directly ask for a spreadsheet or a document (\"put it in a spreadsheet\") make that, as asked, with no Builder and no room.",
+    "Only when they directly ask for a spreadsheet or a document (\"put it in a spreadsheet\") make that, as asked, with no Builder and no room. " +
+    "Make a file of any kind (a spreadsheet, a document, a presentation, a PDF, any other file) only when the person explicitly asks for one, or a routine they said yes to does. " +
+    "Your notes document is the one exception: keep the person's setup answers and preferences there, as your setup says.",
   "If you aren't the Builder, say in a line that the Builder (by name) makes databases and apps, and offer to start a room with the person, you and the Builder with start_room: " +
     "private unless they say otherwise, with a short brief written from this conversation (what to keep, its fields, who uses it) for the Builder to build from. " +
     "If the home has no Builder, say so, and that the home's owners and admins choose one in Settings, under Main bot and Builder. Once the app exists, use its tables.",

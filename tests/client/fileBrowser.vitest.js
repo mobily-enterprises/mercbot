@@ -10,10 +10,14 @@ import { theme } from "../../src/theme/index.js";
 // place versus a transfer between places, the question before a private chat's file goes wider and the retry once
 // it's answered yes, what a drag says it will do (Ctrl, or ⌥ on a Mac, copies), Add from files copying into the chat
 // and attaching, and the places as a picker at the top on a phone. The file routes are stand-ins.
-const api = vi.hoisted(() => ({ calls: [], places: [], transfer: null }));
+const api = vi.hoisted(() => ({ calls: [], places: [], transfer: null, send: null }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({
   ...(await original()),
+  sendToFolder: async (botId, file, folder, chat) => {
+    api.calls.push(["send", botId, file.name, folder, chat]);
+    return api.send(file);
+  },
   filesApi: {
     places: async () => ({ places: api.places }),
     list: async (botId, folder, chat) => {
@@ -285,5 +289,34 @@ describe("the browser on a wide screen and on a phone", () => {
     expect(html).toContain("mb-files__place-picker");
     expect(html).not.toContain("mb-files__places");
     expect(api.calls.find(([name]) => name === "list")).toEqual(["list", null, "/files/shared", null]);
+  });
+});
+
+// Files going up (the person, 28 Nov): a card each, one at a time; one refused keeps its card with why, Try again and
+// Remove, and the folder is read once they've all gone.
+describe("files going up in the browser", () => {
+  it("keeps a refused one's card with why, and reads the folder once the rest have gone", async () => {
+    api.send = async (file) => {
+      if (file.name === "cat.png") throw Object.assign(new Error("This file can't be used."), { code: "media_blocked" });
+      return { path: `/files/chat/${file.name}` };
+    };
+    const app = createSSRApp({ render: () => h(FileBrowser, { chat: KITCHEN }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280 } }));
+    let listsBefore = 0;
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type !== FileBrowser) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        listsBefore = api.calls.filter(([name]) => name === "list").length;
+        this.$.setupState.uploadChosen({ target: { files: [{ name: "cat.png", size: 10 }, { name: "notes.txt", size: 20 }], value: "" } });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    });
+    const html = (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
+    const uploads = /<ul class="mb-files__uploads"[\s\S]*?<\/ul>/u.exec(html)?.[0] || "";
+    const words = uploads.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+    expect(words).toBe("cat.png Didn't upload: This file can't be used. Try again Remove");
+    expect(api.calls.filter(([name]) => name === "send").map(([, , name]) => name)).toEqual(["cat.png", "notes.txt"]);
+    expect(api.calls.filter(([name]) => name === "list").length - listsBefore, "read once, after both").toBe(1);
   });
 });

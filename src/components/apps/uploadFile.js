@@ -3,29 +3,48 @@ import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
 // A file going up as a form (a record's file or picture field, D-130; a public form's, D-140), with the session's CSRF
 // token. It goes through XMLHttpRequest, which tells how much has gone (fetch can't), so the field shows a percentage.
 
+/** The failure of an upload the person stopped (`signal` aborted): `cancelled`, in words of its own. */
+const cancelled = () => Object.assign(new Error("Cancelled."), { cancelled: true });
+
 /**
- * Sends `file` to `address` and answers the server's JSON. `onProgress(percent)` hears how much has gone up, 0 to 100.
- * Refused, it throws an Error with the server's words, its `status` and `data`; `tooBig` is the words for a 413 without
- * them (a size limit met on the way), and a lost connection has plain words of its own.
+ * Sends `file` to `address` and answers the server's JSON. `onProgress(percent)` hears how much has gone up, 0 to 100,
+ * and `signal` stops it (a Cancel), which throws "Cancelled." with `cancelled`. Refused, it throws an Error with the
+ * server's words, its `status` and `data`; `tooBig` is the words for a 413 without them (a size limit met on the way),
+ * and a lost connection has plain words of its own.
  * @param {string} address
  * @param {File} file
- * @param {{ onProgress?: (percent: number) => void, tooBig?: string }} [options]
+ * @param {{ onProgress?: (percent: number) => void, tooBig?: string, signal?: AbortSignal | null }} [options]
  */
-export async function uploadFile(address, file, { onProgress = () => {}, tooBig = "That file is too big to add." } = {}) {
+export async function uploadFile(address, file, { onProgress = () => {}, tooBig = "That file is too big to add.", signal = null } = {}) {
+  if (signal?.aborted) throw cancelled();
   const form = new FormData();
   form.append("file", file, file.name);
   const session = await fetch(AUTH_PATHS.SESSION, { credentials: "include" }).then((response) => response.json()).catch(() => ({}));
+  if (signal?.aborted) throw cancelled();
   const { status, text } = await new Promise((resolve, reject) => {
     const sending = new XMLHttpRequest();
+    const stop = () => sending.abort();
+    signal?.addEventListener("abort", stop, { once: true });
+    const done = () => signal?.removeEventListener("abort", stop);
     sending.open("POST", address);
     sending.withCredentials = true;
     sending.setRequestHeader("csrf-token", String(session.csrfToken || ""));
     sending.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total) onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
     };
-    sending.onload = () => resolve({ status: sending.status, text: sending.responseText });
+    sending.onload = () => {
+      done();
+      resolve({ status: sending.status, text: sending.responseText });
+    };
+    sending.onabort = () => {
+      done();
+      reject(cancelled());
+    };
     // The browser's own words mean nothing to the person.
-    sending.onerror = () => reject(new Error("That file didn't upload: the connection was lost. Check it and try again."));
+    sending.onerror = () => {
+      done();
+      reject(new Error("That file didn't upload: the connection was lost. Check it and try again."));
+    };
     sending.send(form);
   });
   let body = {};

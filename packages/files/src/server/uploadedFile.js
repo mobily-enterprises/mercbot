@@ -9,6 +9,17 @@ import { FilesError } from "./fileStore.js";
 export const UPLOAD_LIMIT = 150 * 1024 * 1024;
 const LIMIT_MB = UPLOAD_LIMIT / (1024 * 1024);
 
+/**
+ * Whether an upload's request was cut short (Cancel pressed, the connection lost): its file stream then just ends, with
+ * no error, so what arrived looks whole. Asked once the file is read; such a file is never kept (the person, 28 Nov).
+ * @param {{ raw: import("node:http").IncomingMessage }} request
+ */
+export const uploadStopped = (request) => Boolean(request.raw?.readableAborted || request.raw?.aborted);
+
+/** The refusal of an upload that didn't arrive whole. */
+export const uploadIncomplete = () =>
+  new FilesError(400, "That file didn't arrive whole: the upload stopped. Try again.", { code: "files_upload_incomplete" });
+
 /** The refusal of an upload over UPLOAD_LIMIT. */
 export const tooBig = () =>
   new FilesError(413, `That file is too big; the limit is ${LIMIT_MB} MB.`, { code: "files_upload_too_big", params: { limitMb: LIMIT_MB } });
@@ -41,14 +52,20 @@ async function opened(stream) {
  * anything is written: one the check blocks is refused (422 media_blocked), and so is one it can't check now (503
  * media_check_unavailable), each in the checker's words or Mercbot's, and nothing is kept. Any other file is written as it
  * comes, as it is without a checker. A file over the limit is refused (413) before it's checked; one written as it came
- * is the caller's to refuse once its stream is `truncated`.
+ * is the caller's to refuse once its stream is `truncated`. One that stops partway (its connection lost, or the person
+ * pressed Cancel) leaves nothing: what was written of it goes (the person, 28 Nov: a cancelled upload stayed, cut short).
  * @param {import("node:stream").Readable & { truncated?: boolean }} stream the multipart reader's file stream
  * @param {{ target: string, media: { on: boolean, check: Function }, item: Omit<import("@local/account/server/types").MediaItem, "bytes" | "mime"> }} where
  */
 export async function writeUpload(stream, { target, media, item }) {
   const write = async (from) => {
     await fs.promises.mkdir(path.dirname(target), { recursive: true });
-    await pipeline(from, fs.createWriteStream(target));
+    try {
+      await pipeline(from, fs.createWriteStream(target));
+    } catch (error) {
+      await fs.promises.rm(target, { force: true });
+      throw error;
+    }
   };
   if (!media.on) return write(stream);
   const { head, all } = await opened(stream);

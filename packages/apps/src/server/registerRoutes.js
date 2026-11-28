@@ -416,6 +416,10 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
         const limitMb = Math.floor(reader.limit / (1024 * 1024));
         throw new GateError(413, `That file is too big to add; the limit is ${limitMb} MB.`, { code: "apps_file_too_big", params: { limitMb } });
       }
+      // A request cut short (Cancel, a lost connection) ends its file without an error: what arrived is never set.
+      if (request.raw?.readableAborted || request.raw?.aborted) {
+        throw new GateError(400, "That file didn't arrive whole: the upload stopped. Try again.", { code: "apps_file_incomplete" });
+      }
       const record = await gate.attachFile(dataCtx(ctx), request.params.key, request.params.id, request.params.field, {
         source,
         name: part.fileName,

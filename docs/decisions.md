@@ -4303,7 +4303,8 @@ a drafted template is checked as a library one is, and written again when it nam
 bot's records go in the home's tables and its notes document holds only the setup answers; "sheet" and "workbook" count
 as a spreadsheet (unless the person asks or wants one); every bot's rules say they hold even where its own template, a
 skill or its setup interview says otherwise; and a person's message naming files or a sheet in passing no longer counts
-as asking for a spreadsheet.*
+as asking for a spreadsheet. Then, the person: a bot makes a file of any kind only when the person explicitly asks for
+one, or a routine they said yes to does; its notes document stays the one exception ("don't risk the notes documents").*
 
 Bots kept their records in spreadsheets and documents: 34 of the 48 bot templates told the bot to make one, so a home
 filled with files nobody could search, link or keep up to date. The owner: bots must not make spreadsheets of data but

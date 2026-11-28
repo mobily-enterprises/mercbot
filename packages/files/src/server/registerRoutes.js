@@ -3,7 +3,7 @@ import path from "node:path";
 import { hasPermission } from "@jskit-ai/kernel/shared/support";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { BOT, CHAT, FilesError, SHARED } from "./fileStore.js";
-import { UPLOAD_LIMIT, tooBig, writeUpload } from "./uploadedFile.js";
+import { UPLOAD_LIMIT, tooBig, uploadIncomplete, uploadStopped, writeUpload } from "./uploadedFile.js";
 import { READS_AS_SHEET, sheetPreview } from "./sheetPreview.js";
 
 // Types a page may show inline. Anything else (HTML and SVG included) is only ever downloaded.
@@ -185,9 +185,9 @@ export function registerRoutes(http, { files, records, uploads }) {
         ip: request.ip ?? null
       }
     });
-    if (part.stream.truncated) {
+    if (part.stream.truncated || uploadStopped(request)) {
       await fs.promises.rm(target, { force: true });
-      throw tooBig();
+      throw part.stream.truncated ? tooBig() : uploadIncomplete();
     }
     await store.settle(place.homeId);
     const { size } = await fs.promises.stat(target);

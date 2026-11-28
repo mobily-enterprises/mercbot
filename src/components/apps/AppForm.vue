@@ -31,9 +31,10 @@ const table = computed(() => (creating.value ? runtime.tableNamed(props.node.tab
 const record = computed(() => (creating.value ? null : runtime.data[queryName.value]));
 const loading = computed(() => !creating.value && runtime.loading.has(queryName.value));
 const draft = reactive({});
-// The file field being uploaded or taken away, and what went wrong.
-// `round` remounts the file inputs after each try, so the same file can be chosen again.
-const attaching = reactive({ field: "", failed: "", problem: "", round: 0, percent: null });
+// The file field being uploaded or taken away (`field`, its `file`, how much has gone and how to stop it), and the one
+// that didn't go up (`failed`, why, and its file for Try again). `steps`: the button a new record's file waits on, which
+// says so, and which Try again presses again.
+const attaching = reactive({ field: "", file: null, failed: "", problem: "", percent: null, stop: null, steps: "" });
 
 const entries = computed(() => (props.node.fields || [])
   .map((entry) => (typeof entry === "string" ? { field: entry } : entry))
@@ -112,25 +113,43 @@ const uploading = (percent) => {
   attaching.percent = percent;
 };
 
+/** `file` going up as field `field`'s, with Cancel; answers why it didn't ("" once it's on). */
+async function sending(field, file, send) {
+  const stop = new AbortController();
+  Object.assign(attaching, { field, file, failed: "", problem: "", percent: null, stop });
+  try {
+    await send(stop.signal);
+    attaching.file = null;
+    return "";
+  } catch (error) {
+    const why = error?.cancelled ? "Cancelled." : errorText(error, "That file didn't upload.");
+    Object.assign(attaching, { failed: field, problem: why });
+    return why;
+  } finally {
+    Object.assign(attaching, { field: "", stop: null });
+  }
+}
+
 /** A chosen file onto the record at once, or (`file` null) the record's taken away; the screen's lists read it again. */
 async function attach(entry, file) {
   // One at a time: the file fields take nothing while one goes up.
   if (attaching.field) return;
-  attaching.field = entry.field;
-  attaching.failed = "";
-  attaching.percent = null;
-  try {
-    // By the field's name: an app's tables come without field ids.
-    if (file) await appsApi.attachFile(table.value.key, record.value.id, entry.field, file, uploading);
-    else await appsApi.updateRecord(table.value.key, record.value.id, { [entry.field]: null });
-    await runtime.reloadChanged([table.value.id]);
-  } catch (error) {
-    attaching.failed = entry.field;
-    attaching.problem = errorText(error, "That file didn't upload.");
-  } finally {
-    attaching.round += 1;
-    attaching.field = "";
-  }
+  // By the field's name: an app's tables come without field ids.
+  const why = file
+    ? await sending(entry.field, file, (signal) => appsApi.attachFile(table.value.key, record.value.id, entry.field, file, uploading, signal))
+    : await sending(entry.field, null, () => appsApi.updateRecord(table.value.key, record.value.id, { [entry.field]: null }));
+  if (!why) await runtime.reloadChanged([table.value.id]);
+}
+
+/** A file that didn't go up, sent again: the record's at once, or a new record's by pressing its button again. */
+function retry(entry) {
+  if (creating.value) return attaching.steps && submit(attaching.steps);
+  return attach(entry, attaching.file);
+}
+/** A chosen file put aside: the field is as it was. */
+function putAside(entry) {
+  if (creating.value) delete pending[entry.field];
+  Object.assign(attaching, { failed: "", problem: "", file: null });
 }
 const storedValues = () => Object.fromEntries(entries.value.filter(typedIn).map((entry) => [entry.field, toStored(entry.def, draft[entry.field])]));
 
@@ -181,36 +200,39 @@ const forms = runtime.forms;
 forms?.set(props.path, onScreen);
 onBeforeUnmount(() => forms?.delete(props.path));
 
-// After a create form's button succeeds, it's empty again for the next one. Its buttons wait while a file goes up: the
-// record is made first and its file put on after, so pressing again then would make another record without it.
+// After a create form's button succeeds, it's empty again for the next one. The record is made first and its files put
+// on after (the person's choice, 28 Nov): meanwhile the form keeps what was typed, its fields and buttons wait, and the
+// button pressed says it waits for the file, so pressing again can't add another record. A file that fails or is
+// cancelled takes the record away again: nothing is saved half-done, and the form keeps its values and the file, with
+// Try again.
 const fileGoingUp = computed(() => Boolean(attaching.field));
+async function submit(steps) {
+  if (fileGoingUp.value) return;
+  Object.assign(attaching, { failed: "", problem: "", steps });
+  const result = await runtime.run(steps, { formValues: storedValues() });
+  if (!result || !creating.value) return;
+  // The record this form's button made, and the files chosen for it, each put on once it exists.
+  const made = (result.created || []).find((entry) => entry.table === table.value?.key && entry.files);
+  const chosen = Object.entries(pending).filter(([field, file]) => file && made?.files.includes(field));
+  for (const [field, file] of chosen) {
+    const why = await sending(field, file, (signal) => runtime.attachNew(made, field, file, uploading, signal));
+    if (why) {
+      await appsApi.obsoleteRecord(made.table, made.id).catch(() => {
+        attaching.problem = `${why} The record was saved without it: add the file from the record.`;
+      });
+      await runtime.reloadChanged([table.value.id]);
+      return;
+    }
+  }
+  attaching.steps = "";
+  reset(null);
+  if (chosen.length) await runtime.reloadChanged([table.value.id]);
+}
 provide(APP_FORM_KEY, {
   busy: fileGoingUp,
-  submit: async (steps) => {
-    if (fileGoingUp.value) return;
-    const result = await runtime.run(steps, { formValues: storedValues() });
-    if (!result || !creating.value) return;
-    // The record this form's button made, and the files chosen for it, each put on once it exists.
-    const made = (result.created || []).find((entry) => entry.table === table.value?.key && entry.files);
-    const chosen = Object.entries(pending).filter(([field, file]) => file && made?.files.includes(field));
-    reset(null);
-    // Each file stays in its field while it goes up, so the form shows what it's still adding.
-    for (const [field, file] of chosen) pending[field] = file;
-    for (const [field, file] of chosen) {
-      attaching.field = field;
-      attaching.percent = null;
-      try {
-        await runtime.attachNew(made, field, file, uploading);
-      } catch (error) {
-        attaching.failed = field;
-        attaching.problem = `Saved, but this file didn't upload: ${errorText(error, "please try again from the record.")}`;
-      } finally {
-        attaching.field = "";
-        delete pending[field];
-      }
-    }
-    if (chosen.length) await runtime.reloadChanged([table.value.id]);
-  }
+  // The button whose new record waits for its file, which says so.
+  waitingFor: computed(() => (fileGoingUp.value && creating.value ? attaching.steps : "")),
+  submit
 });
 </script>
 
@@ -221,123 +243,129 @@ provide(APP_FORM_KEY, {
     </template>
     <div v-else-if="!creating && !record" class="text-medium-emphasis">This record doesn't exist.</div>
     <template v-else>
-      <template v-for="entry in entries" :key="entry.field">
-        <template v-if="shown(entry)">
-          <v-text-field
-            v-if="isWorkedOut(entry.def)"
-            :model-value="showValue(entry.def, worked[entry.field])"
-            :label="entry.def.label"
-            :hint="isRollup(entry.def) ? 'Adds up the records linked to this one' : 'Calculated'"
-            persistent-hint
-            readonly
-            variant="outlined"
-            density="comfortable"
-            class="mb-2"
-            data-testid="app-form-calculated"
-          />
-          <!-- readable-check: allow selection-field - data: the home's people come with the app, read once when it opens -->
-          <v-select
-            v-else-if="entry.def.type === 'person'"
-            v-model="draft[entry.field]"
-            :items="personChoices(runtime.people || [], record?.[entry.field])"
-            item-title="name"
-            item-value="id"
-            :label="labelOf(entry)"
-            :error-messages="shownProblem(entry)"
-            @update:model-value="touched.add(entry.field)"
-            variant="outlined"
-            density="comfortable"
-            clearable
-          />
-          <!-- readable-check: allow selection-field - data: a tags field's allowed tags are part of its table's definition, read with the form -->
-          <v-combobox
-            v-else-if="entry.def.type === 'tags'"
-            v-model="draft[entry.field]"
-            :items="entry.def.options?.choices || []"
-            :label="labelOf(entry)"
-            :error-messages="shownProblem(entry)"
-            @update:model-value="touched.add(entry.field)"
-            multiple
-            chips
-            closable-chips
-            variant="outlined"
-            density="comfortable"
-          />
-          <v-textarea
-            v-else-if="entry.def.type === 'longtext'"
-            v-model="draft[entry.field]"
-            :label="labelOf(entry)"
-            :error-messages="shownProblem(entry)"
-            @update:model-value="touched.add(entry.field)"
-            auto-grow
-            rows="3"
-            variant="outlined"
-            density="comfortable"
-          />
-          <!-- readable-check: allow selection-field - data: a choice field's options are part of its table's definition, read with the form -->
-          <v-select
-            v-else-if="entry.def.type === 'choice'"
-            v-model="draft[entry.field]"
-            :items="entry.def.options?.choices || []"
-            :label="labelOf(entry)"
-            :error-messages="shownProblem(entry)"
-            @update:model-value="touched.add(entry.field)"
-            variant="outlined"
-            density="comfortable"
-            clearable
-          />
-          <RecordFileField
-            v-else-if="isFileField(entry.def) && creating"
-            :field="entry.def"
-            :chosen="pending[entry.field] || null"
-            :error-messages="attaching.failed === entry.field ? attaching.problem : ''"
-            :busy="attaching.field === entry.field"
-            :progress="attaching.percent"
-            :disabled="Boolean(attaching.field)"
-            @update:chosen="(file) => { pending[entry.field] = file; attaching.failed = ''; }"
-          />
-          <RecordFileField
-            v-else-if="isFileField(entry.def)"
-            :key="`${entry.field}:${attaching.round}`"
-            :field="entry.def"
-            :current="record?.[entry.field] || null"
-            :chosen="null"
-            :error-messages="attaching.failed === entry.field ? attaching.problem : ''"
-            :busy="attaching.field === entry.field"
-            :progress="attaching.percent"
-            :disabled="Boolean(attaching.field)"
-            @update:chosen="(file) => file && attach(entry, file)"
-            @update:current="(value) => value === null && attach(entry, null)"
-          />
-          <v-switch v-else-if="entry.def.type === 'yesno'" v-model="draft[entry.field]" :label="entry.def.label" color="primary" inset hide-details class="mb-4" />
-          <SelectField
-            v-else-if="entry.def.type === 'link'"
-            v-model="draft[entry.field]"
-            :items="linkItems(entry.field)"
-            :loading="Boolean(links.loading[entry.field])"
-            searchable
-            no-filter
-            :clearable="!entry.def.options?.required"
-            :label="entry.def.label"
-            variant="outlined"
-            density="comfortable"
-            class="mb-2"
-            @focus="!links.choices[entry.field] && findLinks(entry.field)"
-            @update:search="(text) => findLinks(entry.field, text)"
-          />
-          <v-text-field
-            v-else
-            v-model="draft[entry.field]"
-            :type="TEXT_INPUT[entry.def.type] || 'text'"
-            :step="entry.def.type === 'money' ? '0.01' : undefined"
-            :label="labelOf(entry)"
-            :error-messages="shownProblem(entry)"
-            @update:model-value="touched.add(entry.field)"
-            variant="outlined"
-            density="comfortable"
-          />
+      <!-- While a new record's file goes up, what was typed waits with it: Cancel on its card stays enabled. -->
+      <v-defaults-provider :defaults="fileGoingUp && creating ? { global: { disabled: true } } : {}">
+        <template v-for="entry in entries" :key="entry.field">
+          <template v-if="shown(entry)">
+            <v-text-field
+              v-if="isWorkedOut(entry.def)"
+              :model-value="showValue(entry.def, worked[entry.field])"
+              :label="entry.def.label"
+              :hint="isRollup(entry.def) ? 'Adds up the records linked to this one' : 'Calculated'"
+              persistent-hint
+              readonly
+              variant="outlined"
+              density="comfortable"
+              class="mb-2"
+              data-testid="app-form-calculated"
+            />
+            <!-- readable-check: allow selection-field - data: the home's people come with the app, read once when it opens -->
+            <v-select
+              v-else-if="entry.def.type === 'person'"
+              v-model="draft[entry.field]"
+              :items="personChoices(runtime.people || [], record?.[entry.field])"
+              item-title="name"
+              item-value="id"
+              :label="labelOf(entry)"
+              :error-messages="shownProblem(entry)"
+              @update:model-value="touched.add(entry.field)"
+              variant="outlined"
+              density="comfortable"
+              clearable
+            />
+            <!-- readable-check: allow selection-field - data: a tags field's allowed tags are part of its table's definition, read with the form -->
+            <v-combobox
+              v-else-if="entry.def.type === 'tags'"
+              v-model="draft[entry.field]"
+              :items="entry.def.options?.choices || []"
+              :label="labelOf(entry)"
+              :error-messages="shownProblem(entry)"
+              @update:model-value="touched.add(entry.field)"
+              multiple
+              chips
+              closable-chips
+              variant="outlined"
+              density="comfortable"
+            />
+            <v-textarea
+              v-else-if="entry.def.type === 'longtext'"
+              v-model="draft[entry.field]"
+              :label="labelOf(entry)"
+              :error-messages="shownProblem(entry)"
+              @update:model-value="touched.add(entry.field)"
+              auto-grow
+              rows="3"
+              variant="outlined"
+              density="comfortable"
+            />
+            <!-- readable-check: allow selection-field - data: a choice field's options are part of its table's definition, read with the form -->
+            <v-select
+              v-else-if="entry.def.type === 'choice'"
+              v-model="draft[entry.field]"
+              :items="entry.def.options?.choices || []"
+              :label="labelOf(entry)"
+              :error-messages="shownProblem(entry)"
+              @update:model-value="touched.add(entry.field)"
+              variant="outlined"
+              density="comfortable"
+              clearable
+            />
+            <RecordFileField
+              v-else-if="isFileField(entry.def) && creating"
+              :field="entry.def"
+              :chosen="pending[entry.field] || null"
+              :problem="attaching.failed === entry.field ? attaching.problem : ''"
+              :busy="attaching.field === entry.field"
+              :progress="attaching.percent"
+              :disabled="Boolean(attaching.field)"
+              @update:chosen="(file) => { putAside(entry); if (file) pending[entry.field] = file; }"
+              @cancel="attaching.stop?.abort()"
+              @retry="retry(entry)"
+            />
+            <RecordFileField
+              v-else-if="isFileField(entry.def)"
+              :field="entry.def"
+              :current="record?.[entry.field] || null"
+              :chosen="attaching.field === entry.field || attaching.failed === entry.field ? attaching.file : null"
+              :problem="attaching.failed === entry.field ? attaching.problem : ''"
+              :busy="attaching.field === entry.field"
+              :progress="attaching.percent"
+              :disabled="Boolean(attaching.field)"
+              @update:chosen="(file) => (file ? attach(entry, file) : putAside(entry))"
+              @update:current="(value) => value === null && attach(entry, null)"
+              @cancel="attaching.stop?.abort()"
+              @retry="retry(entry)"
+            />
+            <v-switch v-else-if="entry.def.type === 'yesno'" v-model="draft[entry.field]" :label="entry.def.label" color="primary" inset hide-details class="mb-4" />
+            <SelectField
+              v-else-if="entry.def.type === 'link'"
+              v-model="draft[entry.field]"
+              :items="linkItems(entry.field)"
+              :loading="Boolean(links.loading[entry.field])"
+              searchable
+              no-filter
+              :clearable="!entry.def.options?.required"
+              :label="entry.def.label"
+              variant="outlined"
+              density="comfortable"
+              class="mb-2"
+              @focus="!links.choices[entry.field] && findLinks(entry.field)"
+              @update:search="(text) => findLinks(entry.field, text)"
+            />
+            <v-text-field
+              v-else
+              v-model="draft[entry.field]"
+              :type="TEXT_INPUT[entry.def.type] || 'text'"
+              :step="entry.def.type === 'money' ? '0.01' : undefined"
+              :label="labelOf(entry)"
+              :error-messages="shownProblem(entry)"
+              @update:model-value="touched.add(entry.field)"
+              variant="outlined"
+              density="comfortable"
+            />
+          </template>
         </template>
-      </template>
+      </v-defaults-provider>
       <div class="d-flex justify-end ga-2">
         <AppNode v-for="(button, index) in node.buttons" :key="index" :node="button" :path="`${path}/buttons/${index}`" :scope="buttonScope" />
       </div>

@@ -7,7 +7,8 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotFileViewer from "@/components/mercbot/MercbotFileViewer.vue";
-import { fileKind, fileUrl, filesApi, formatSize, storageApi, uploadFile } from "@/components/mercbot/filesApi.js";
+import { fileKind, fileUrl, filesApi, formatSize, sendToFolder, storageApi } from "@/components/mercbot/filesApi.js";
+import UploadCard from "@/components/apps/UploadCard.vue";
 import MercbotPlacePicker from "./MercbotPlacePicker.vue";
 import { ARCHIVED_NOTE, LOCKED_NOTE, dropLabel, dropMode, nameOf, onMac, parentOf, pickerLabel, startKey, useFilePlaces, useFolderListing } from "./filePlaces.js";
 import { useFileTransfer } from "./useFileTransfer.js";
@@ -121,16 +122,51 @@ function open(entry) {
   else viewing.value = { path: entry.path, name: nameOf(entry.path) };
 }
 
-async function uploadChosen(event) {
+// Files going up (the person, 28 Nov): a card each, one at a time, with how much has gone and Cancel; one that didn't
+// keeps its card with why, Try again and Remove. The folder is read once they've all gone, not after each.
+const uploads = ref([]);
+let uploadId = 0;
+let sendingUploads = false;
+function uploadChosen(event) {
   const chosen = [...(event.target.files || [])];
   event.target.value = "";
   const item = place.value;
   const folder = at.value?.folder;
   if (!chosen.length || !item) return;
-  await act(async () => {
-    for (const file of chosen) await uploadFile(item.botId, file, folder, item.chat);
-  }, "That file didn't upload.");
+  for (const file of chosen) uploads.value.push({ id: ++uploadId, file, item, folder, going: false, percent: null, problem: "", stop: null });
+  sendUploads();
 }
+async function sendUploads() {
+  if (sendingUploads) return;
+  sendingUploads = true;
+  let sent = 0;
+  try {
+    for (let next = uploads.value.find((upload) => !upload.going && !upload.problem); next; next = uploads.value.find((upload) => !upload.going && !upload.problem)) {
+      const upload = next;
+      Object.assign(upload, { going: true, percent: null, stop: new AbortController() });
+      try {
+        await sendToFolder(upload.item.botId, upload.file, upload.folder, upload.item.chat, {
+          onProgress: (percent) => (upload.percent = percent),
+          signal: upload.stop.signal
+        });
+        uploads.value = uploads.value.filter((entry) => entry !== upload);
+        sent += 1;
+      } catch (error) {
+        Object.assign(upload, { problem: error?.cancelled ? "Cancelled." : error?.message || "That file didn't upload." });
+      } finally {
+        Object.assign(upload, { going: false, stop: null });
+      }
+    }
+  } finally {
+    sendingUploads = false;
+  }
+  if (sent) await reload().catch((error) => report(error, "The folder didn't load."));
+}
+function retryUpload(upload) {
+  upload.problem = "";
+  sendUploads();
+}
+const removeUpload = (upload) => (uploads.value = uploads.value.filter((entry) => entry !== upload));
 
 function startDialog(mode, entry = null) {
   Object.assign(dialog, { open: true, mode, entry, error: "", name: entry ? nameOf(entry.path) : "" });
@@ -274,6 +310,20 @@ function endDrag() {
           <v-btn v-if="!place.locked" icon="$createNewFolder" size="x-small" variant="text" :disabled="place.archived" :loading="busy" :aria-label="`New folder in ${pickerLabel(place)}`" @click="startDialog('folder')" />
           <v-btn v-if="!place.locked" icon="$uploadArrow" size="x-small" variant="text" :disabled="place.archived" :loading="busy" :aria-label="`Upload to ${pickerLabel(place)}`" @click="uploadInput.click()" />
         </div>
+        <ul v-if="uploads.length" class="mb-files__uploads" aria-label="Files going up">
+          <li v-for="upload in uploads" :key="upload.id">
+            <UploadCard
+              :name="upload.file.name"
+              :size="upload.file.size"
+              :going="upload.going"
+              :percent="upload.percent"
+              :problem="upload.problem"
+              @cancel="upload.stop?.abort()"
+              @retry="retryUpload(upload)"
+              @remove="removeUpload(upload)"
+            />
+          </li>
+        </ul>
         <p v-if="place.archived" class="mb-files__empty">{{ ARCHIVED_NOTE }}</p>
         <p v-if="place.locked" class="mb-files__empty" data-testid="files-locked-note">{{ LOCKED_NOTE }}</p>
         <p v-if="failure" class="mb-files__problem" role="alert">

@@ -32,9 +32,9 @@ export const appsApi = {
   createRecord: (table, values) => requestInHome(client, records(table), { method: "POST", body: { values } }),
   updateRecord: (table, id, values) => requestInHome(client, records(table, id), { method: "PATCH", body: { values } }),
   // A record's file or picture (D-130), uploaded as a form: the server stores it in Database files and answers the record;
-  // `onProgress(percent)` hears how much has gone up.
-  attachFile: async (table, id, field, file, onProgress) =>
-    (await uploadFile(homePath(`${records(table, id)}/files/${encodeURIComponent(field)}`), file, { onProgress })).record,
+  // `onProgress(percent)` hears how much has gone up, and `signal` stops it (a Cancel).
+  attachFile: async (table, id, field, file, onProgress, signal = null) =>
+    (await uploadFile(homePath(`${records(table, id)}/files/${encodeURIComponent(field)}`), file, { onProgress, signal })).record,
   obsoleteRecord: (table, id) => requestInHome(client, `${records(table, id)}/obsolete`, { method: "POST", body: {} }),
   restoreRecord: (table, id) => requestInHome(client, `${records(table, id)}/restore`, { method: "POST", body: {} }),
   recordHistory: (table, id) => requestInHome(client, `${records(table, id)}/history`),

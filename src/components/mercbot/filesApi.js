@@ -2,6 +2,7 @@ import { createHttpClient } from "@jskit-ai/http-runtime/client";
 import { homePath } from "./homeApi.js";
 import { placeQuery } from "./chatPlace.js";
 import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
+import { uploadFile as sendForm } from "@/components/apps/uploadFile.js";
 
 // The files a person sees (D-20, D-21, D-47, D-112 R6): the file itself, and what the viewer shows for it. Every route is
 // /files…, naming where: a chat and a bot in it (the chat's folder, the bot's and the home's shared one: listed as
@@ -108,6 +109,18 @@ export const internetApi = {
 async function csrfToken() {
   const response = await fetch(AUTH_PATHS.SESSION, { credentials: "include" });
   return String((await response.json().catch(() => ({}))).csrfToken || "");
+}
+
+/**
+ * A file sent to a folder from the file browser, as uploadFile, telling how much has gone (`onProgress`) and stopped by
+ * `signal` (a Cancel), through uploadFile.js; a refusal keeps the server's code, as uploadFile's does.
+ */
+export async function sendToFolder(botId, file, folder = "", chat = undefined, { onProgress, signal } = {}) {
+  try {
+    return await sendForm(`${filesBase()}/upload?folder=${encodeURIComponent(folder)}${and(botId, chat)}`, file, { onProgress, signal });
+  } catch (error) {
+    throw Object.assign(error, { code: error.data?.code || null });
+  }
 }
 
 export async function uploadFile(botId, file, folder = "", chat = undefined) {

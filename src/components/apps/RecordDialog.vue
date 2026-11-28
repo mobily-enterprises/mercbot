@@ -12,7 +12,8 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 // record of the target table, searched on the server as the person types. Calculated fields (D-78)
 // show what they work out to from the values typed, and are never typed in. The server checks every
 // value again. A file or picture (D-130) is uploaded once the record is saved, as the server stores it at the record's place;
-// only taking one away is part of the save itself.
+// only taking one away is part of the save itself. A new record whose file fails or is cancelled is taken away again
+// (the person's choice, 28 Nov): nothing is saved half-done, and the dialog keeps its values and the file, with Try again.
 const props = defineProps({
   open: { type: Boolean, default: false },
   table: { type: Object, default: null },
@@ -27,7 +28,8 @@ const emit = defineEmits(["update:open", "saved", "changed"]);
 const draft = reactive({});
 // The files chosen for file and picture fields, by field id, uploaded after the save.
 const chosen = reactive({});
-// The record this dialog made, when a file then failed to upload: saving again saves onto it, never a second record.
+// The record this dialog made, when a file then failed to upload and it couldn't be taken away again: saving again
+// saves onto it, never a second record.
 const made = ref(null);
 // Why a file chosen didn't go on once the record was saved, by field id, shown under its field.
 const fileProblems = reactive({});
@@ -113,8 +115,8 @@ const worked = computed(() => {
   return calculate(props.table, formulaRecord(props.table, typed));
 });
 
-// The file going up as the record saves, and how much of it has gone, which its field shows.
-const sending = reactive({ field: "", percent: null });
+// The file going up as the record saves, how much of it has gone, which its card shows, and how to stop it (Cancel).
+const sending = reactive({ field: "", percent: null, stop: null });
 
 async function save() {
   saving.value = true;
@@ -128,26 +130,31 @@ async function save() {
     const values = Object.fromEntries(sent.map((field) => [field.id, toStored(field, draft[field.id])]));
     let saved = record ? await appsApi.updateRecord(props.table.key, record.id, values) : await appsApi.createRecord(props.table.key, values);
     wrote = true;
+    const isNew = !record;
     made.value = props.record ? null : saved;
     for (const field of fields.value.filter((entry) => chosen[entry.id])) {
-      Object.assign(sending, { field: field.id, percent: null });
+      const stop = new AbortController();
+      Object.assign(sending, { field: field.id, percent: null, stop });
       try {
         saved = await appsApi.attachFile(props.table.key, saved.id, field.id, chosen[field.id], (percent) => {
           sending.percent = percent;
-        });
+        }, stop.signal);
       } catch (error) {
-        // The record is in; this file isn't. Its field says why, and Save tries it again.
-        fileProblems[field.id] = errorText(error, "That file didn't upload.");
-        continue;
+        fileProblems[field.id] = error?.cancelled ? "Cancelled." : errorText(error, "That file didn't upload.");
+        // A new record goes again: nothing is saved half-done, and Save adds it whole. One that can't stays, and Save
+        // saves onto it.
+        if (isNew && (await appsApi.obsoleteRecord(props.table.key, saved.id).then(() => true, () => false))) {
+          made.value = null;
+          problem.value = "Nothing was saved: the file marked above didn't go up.";
+        } else {
+          problem.value = "The record is saved; the file marked above didn't go on.";
+        }
+        emit("changed");
+        return;
       }
       made.value = props.record ? null : saved;
       draft[field.id] = saved[field.id];
       chosen[field.id] = null;
-    }
-    if (Object.keys(fileProblems).length) {
-      problem.value = "The record is saved; the file marked above didn't go on.";
-      emit("changed");
-      return;
     }
     emit("saved", saved);
     emit("update:open", false);
@@ -156,7 +163,7 @@ async function save() {
     if (wrote) emit("changed");
   } finally {
     saving.value = false;
-    sending.field = "";
+    Object.assign(sending, { field: "", stop: null });
   }
 }
 </script>
@@ -177,11 +184,16 @@ async function save() {
         <RecordFileField
           v-else-if="isFileField(field)"
           v-model:current="draft[field.id]"
-          v-model:chosen="chosen[field.id]"
+          :chosen="chosen[field.id] || null"
           :field="field"
-          :error-messages="problemOf(field) || fileProblems[field.id] || ''"
+          :error-messages="problemOf(field)"
+          :problem="fileProblems[field.id] || ''"
           :busy="sending.field === field.id"
           :progress="sending.percent"
+          :disabled="saving"
+          @update:chosen="(file) => { chosen[field.id] = file; delete fileProblems[field.id]; }"
+          @cancel="sending.stop?.abort()"
+          @retry="save"
         />
         <v-textarea v-else-if="field.type === 'longtext'" v-model="draft[field.id]" :label="labelOf(field)" :error-messages="problemOf(field)" auto-grow rows="3" variant="outlined" density="comfortable" />
         <v-text-field
@@ -227,8 +239,10 @@ async function save() {
       </section>
       <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-3">{{ problem }}</v-alert>
       <div class="d-flex justify-end ga-2">
-        <v-btn variant="text" @click="emit('update:open', false)">Cancel</v-btn>
-        <v-btn color="primary" variant="flat" :disabled="!valid || saving" @click="save">{{ saving ? "Saving…" : "Save" }}</v-btn>
+        <v-btn variant="text" :disabled="saving" @click="emit('update:open', false)">Cancel</v-btn>
+        <v-btn color="primary" variant="flat" :disabled="!valid || saving" @click="save">
+          {{ sending.field ? "Waiting for the file…" : saving ? "Saving…" : "Save" }}
+        </v-btn>
       </div>
     </v-card>
   </v-dialog>

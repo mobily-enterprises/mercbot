@@ -162,7 +162,7 @@ const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/
         :disabled="value(node.disabled) === true || runtime.busy.value || form.busy.value"
         @click.stop="pressButton()"
       >
-        {{ value(node.label) }}
+        {{ form.waitingFor.value === `${path}/do` ? "Waiting for the file…" : value(node.label) }}
       </v-btn>
       <MercbotConfirmDialog
         v-if="node.confirm"

@@ -197,3 +197,11 @@
   border-radius: 8px;
   background: rgba(var(--v-theme-on-surface), 0.05);
 }
+
+.mb-files__uploads {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}

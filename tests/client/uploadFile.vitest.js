@@ -7,6 +7,7 @@ class FakeUpload {
   static last = null;
   static answer = { status: 200, text: JSON.stringify({ record: { id: "7" } }) };
   static lost = false;
+  static held = false;
   constructor() {
     this.upload = {};
     this.headers = {};
@@ -18,9 +19,14 @@ class FakeUpload {
   setRequestHeader(name, value) {
     this.headers[name] = value;
   }
+  abort() {
+    this.onabort();
+  }
   send(body) {
     this.body = body;
     if (FakeUpload.lost) return this.onerror();
+    // One the test stops itself, never answered.
+    if (FakeUpload.held) return undefined;
     for (const loaded of [250, 1000]) this.upload.onprogress({ lengthComputable: true, loaded, total: 1000 });
     Object.assign(this, { status: FakeUpload.answer.status, responseText: FakeUpload.answer.text });
     this.onload();
@@ -36,6 +42,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   FakeUpload.answer = { status: 200, text: JSON.stringify({ record: { id: "7" } }) };
   FakeUpload.lost = false;
+  FakeUpload.held = false;
+  FakeUpload.last = null;
 });
 
 describe("a file going up", () => {
@@ -58,5 +66,26 @@ describe("a file going up", () => {
     await expect(uploadFile("/x", file, { tooBig: "Too big (10 MB at most)." })).rejects.toMatchObject({ message: "Too big (10 MB at most).", status: 413 });
     FakeUpload.lost = true;
     await expect(uploadFile("/x", file)).rejects.toThrow("That file didn't upload: the connection was lost. Check it and try again.");
+  });
+});
+
+// Cancel (the person, 28 Nov): a file going up stops when its signal says so, in words of its own.
+describe("a file going up, cancelled", () => {
+  it("stops, and says it was cancelled", async () => {
+    stubBrowser();
+    FakeUpload.held = true;
+    const stop = new AbortController();
+    const going = uploadFile("/x", file, { signal: stop.signal });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stop.abort();
+    await expect(going).rejects.toMatchObject({ message: "Cancelled.", cancelled: true });
+  });
+
+  it("never starts when it was cancelled before", async () => {
+    stubBrowser();
+    const stop = new AbortController();
+    stop.abort();
+    await expect(uploadFile("/x", file, { signal: stop.signal })).rejects.toMatchObject({ cancelled: true });
+    expect(FakeUpload.last).toBe(null);
   });
 });
