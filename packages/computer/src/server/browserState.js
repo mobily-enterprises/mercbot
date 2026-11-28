@@ -4,16 +4,18 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promise
 import path from "node:path";
 import { sealBytes, unsealBytes, vaultKey } from "@local/account/vault-crypto";
 
-// What a saved profile leaves out: lock files, caches, and Chrome's service workers whole. Their registrations
-// (`Database`) kept without their scripts (`ScriptCache`) left Stagehand's extension worker registered with no script on
-// 28 Nov, which Chrome never started again (`DidStartWorkerFail ... 5`); with neither kept, Chrome registers the
-// extension's worker again as it starts, and a website's on its next visit.
+// What a profile never holds when it's saved or brought back: lock files, caches, and Chrome's service workers whole.
+// Their registrations (`Database`) kept without their scripts (`ScriptCache`) left Stagehand's extension worker registered
+// with no script on 28 Nov, which Chrome never started again (`DidStartWorkerFail ... 5`); with neither kept, Chrome
+// registers the extension's worker again as it starts, and a website's on its next visit. Unpacking leaves them out
+// too, so a profile saved before then (its registrations without their scripts) starts as well.
 const SKIP = [
   "./Singleton*", "./Crashpad", "./BrowserMetrics*", "./GrShaderCache", "./GraphiteDawnCache", "./ShaderCache",
   "./GPUPersistentCache", "./component_crx_cache", "./optimization_guide_model_store", "./Safe Browsing",
   "./segmentation_platform", "./Default/Cache", "./Default/Code Cache", "./Default/GPUCache", "./Default/DawnGraphiteCache",
   "./Default/DawnWebGPUCache", "./Default/Service Worker"
 ];
+const EXCLUDE = SKIP.map((pattern) => `--exclude=${pattern}`);
 const MARKER = ".mercbot-saved-at";
 const COOKIES = "cookies.sealed";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -63,7 +65,7 @@ export function createBrowserState({ records, env, folderOf, settle }) {
 
   async function save(computerId, profileDir, url = "") {
     if (!available) return;
-    const archive = await run("tar", ["--zstd", "-cf", "-", "-C", profileDir, ...SKIP.map((pattern) => `--exclude=${pattern}`), "."]);
+    const archive = await run("tar", ["--zstd", "-cf", "-", "-C", profileDir, ...EXCLUDE, "."]);
     const sealed = sealBytes(archive, key);
     const folder = await folderOf(computerId);
     const file = `profile-${Date.now()}-${randomBytes(4).toString("hex")}.sealed`;
@@ -126,7 +128,7 @@ export function createBrowserState({ records, env, folderOf, settle }) {
       if (sealed) {
         await rm(profileDir, { recursive: true, force: true });
         await mkdir(profileDir, { recursive: true });
-        await run("tar", ["--zstd", "-xf", "-", "-C", profileDir], unsealBytes(sealed, key));
+        await run("tar", ["--zstd", "-xf", "-", "-C", profileDir, ...EXCLUDE], unsealBytes(sealed, key));
         await writeFile(path.join(profileDir, MARKER), saved);
       }
     }

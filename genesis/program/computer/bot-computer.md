@@ -278,7 +278,8 @@ cookies file's sha256, when each was saved, and the address.
   stopping server then starts no computer again (`computer_server_stopping`), and a screen server
   stopped by the put-away isn't restarted.
 - **Waking:** on any server, waking unpacks the newest saved profile (a marker file
-  says which one is already there), reapplies cookies saved after it and reopens the
+  says which one is already there) without what saving leaves out, so one saved before 28 Nov comes back without its
+  service-worker registrations too, reapplies cookies saved after it and reopens the
   last page.
 - **Checked:** a file whose sha256 isn't the recorded one, or that's missing, isn't restored.
 - **Reset:** clears the saved state too (the row and its files; screenshots stay with the chat).

@@ -146,7 +146,8 @@ never lose their website sign-ins when a machine goes.
   profile that kept their registrations told Chrome that Stagehand's extension worker
   was installed while its script was gone, and Chrome never started it (bot 14's wake
   that day failed its five connect tries). Without the folder, Chrome registers the
-  extension's worker again as it starts, and a website's on its next visit.*
+  extension's worker again as it starts, and a website's on its next visit. Waking
+  leaves it out of a saved profile too, so one saved before then starts as well.*
 - On SIGTERM a server drains: requests in progress finish, routine runs and
   background work get up to 20 seconds, every computer is saved, and live streams
   and screens close so pages reconnect to another server. *Since 2026-11-13 live
