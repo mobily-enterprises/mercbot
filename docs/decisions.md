@@ -5279,7 +5279,8 @@ live events said so.
   facebook.com…", "Reading report.pdf…", a family's words or the tool's own name in words otherwise), never from what
   the model wrote for it; a step still going after 20 seconds says how long it has waited, every 10 seconds, then each
   minute ("Still waiting for facebook.com to open (1 min)…"); a finished step says what comes next ("Reading the
-  page…"); the reply written, "Writing the reply…". Steps side by side: the oldest. No model call says the step.
+  page…"), behind its answer, which goes back to the bot at once; the reply written, "Writing the reply…". Steps side
+  by side: the oldest. No model call says the step.
 - **Once per change, to everyone in the chat**: a `working` event with `status` and `at` to the chat's people (each
   of their pages hears it, D-15), and the words kept on the seat's run (`agent_runs.doing`, `doing_at`, migration
   `20261209120000_run_steps_shown.cjs`) while the turn holds it; the reply's posting clears them, and a turn that's

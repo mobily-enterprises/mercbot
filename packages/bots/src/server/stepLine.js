@@ -144,7 +144,7 @@ export function createStepLine(show) {
     return step;
   }
 
-  async function end(step) {
+  function end(step) {
     running.splice(running.indexOf(step), 1);
     if (running.length) return say(current());
     clearInterval(clock);
@@ -152,7 +152,11 @@ export function createStepLine(show) {
     return say(step.after);
   }
 
-  /** The turn's tools, each showing its step on the line while it runs. */
+  /**
+   * The turn's tools, each showing its step on the line while it runs: its words are told before it runs, and its answer
+   * goes back at once, the words after it told behind it, in order (a step that made a request another server picks up
+   * isn't held up by them).
+   */
   function wrap(tools) {
     const shownTools = {};
     for (const [key, tool] of Object.entries(tools)) {
@@ -163,7 +167,7 @@ export function createStepLine(show) {
           try {
             return await tool.execute(input, options);
           } finally {
-            await end(step);
+            end(step);
           }
         }
       };

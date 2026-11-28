@@ -86,7 +86,7 @@ test("a turn's line walks its steps: thinking, the step, how long it has waited,
   assert.equal(clock.pending.size, 0, "its clock stopped with the step");
 });
 
-test("with steps side by side, the line follows the oldest; each saying is told once, in order, before its step runs", async (context) => {
+test("with steps side by side, the line follows the oldest; each saying is told once, in order, before its step runs, and never holds up a step's answer", async (context) => {
   const { said, waiting, line } = recorded(context, { held: true });
   const first = slowTool();
   const second = slowTool();
@@ -102,6 +102,8 @@ test("with steps side by side, the line follows the oldest; each saying is told 
   assert.deepEqual([first.calls.length, second.calls.length], [1, 1]);
 
   first.calls[0].finish("a");
+  const firstAnswer = await Promise.race([startedFirst, flush().then(() => "held")]);
+  assert.equal(firstAnswer, "a", "the step's answer goes back at once, never held up by the words told after it");
   await flush();
   assert.deepEqual(said, ["Opening example.org…", "Reading notes.txt…"], "the first done, the line follows the one still going");
   waiting.shift()();

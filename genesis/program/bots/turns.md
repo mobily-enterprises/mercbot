@@ -359,8 +359,9 @@ works on (`stepWords`: "Opening facebook.com…" from `openWebPage`'s address, t
 name for `readFile`, a family's words or the tool's own name in words for the rest, never what the model wrote for it,
 which may hold a password); a step still going after 20 seconds says how long it has waited, every 10 seconds, then
 each minute ("Still waiting for facebook.com to open (1 min)…"); a finished step says what comes after it ("Reading the
-page…"); the reply written, "Writing the reply…" until it's posted (not for a PASS). Side by side, the line follows the
-oldest step. Each change is said once, in order, a `working` event with `status` and `at` (when the line started
+page…"), told behind the step's answer, which goes back to the bot at once (a request the step made is never held up
+by the line); the reply written, "Writing the reply…" until it's posted (not for a PASS). Side by side, the line
+follows the oldest step. Each change is said once, in order, a `working` event with `status` and `at` (when the line started
 saying it) to everyone in the chat (`chatSeats.js` `doing`), and kept on the seat's run while the turn holds it
 (`agent_runs.doing`, `doing_at`, through the reply's hold, so a run another server took over keeps nothing of this
 one); the posting transaction clears it (`settle`), and once the turn is over nothing more is said. A failure to say
