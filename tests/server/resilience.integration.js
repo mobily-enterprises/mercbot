@@ -102,7 +102,11 @@ test("a bot's browser profile and newer cookies come back on another machine", a
   assert.deepEqual((await readdir(folder)).filter((name) => name.startsWith("profile-")), [row.profile_file]);
 
   await new Promise((resolve) => setTimeout(resolve, 20));
-  await state.snapshotCookies(String(bot.chat_bot_id), [{ name: "session", value: "abc", domain: "example.com", path: "/" }], "https://example.com/inbox");
+  await state.snapshot(String(bot.chat_bot_id), {
+    cookies: [{ name: "session", value: "abc", domain: "example.com", path: "/" }],
+    profileDir: machineA,
+    url: "https://example.com/inbox"
+  });
   const restored = await state.restore(String(bot.chat_bot_id), machineB);
   assert.equal(await readFile(path.join(machineB, "Default", "Cookies"), "utf8"), "signed-in");
   await assert.rejects(stat(path.join(machineB, "Default", "Cache", "big")), "caches aren't kept");

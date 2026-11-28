@@ -4,10 +4,9 @@ import { mkdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
-import { createRecorder } from "./recorder.js";
+import { wakeTabs } from "./browserTabs.js";
 import { BROWSER_ICON, startDesktop } from "./desktop.js";
 import { canConnect, openOnScreen, sleep, startProcess } from "./helperProcess.js";
-import { createSignInChain } from "./signInChain.js";
 import { createStagehandModel } from "./stagehandModel.js";
 import { BROWSER_START_MS, STEP_MS, WAKE_MS, launchWithRetry, retryable, within } from "./wakeLimits.js";
 import { clickDirectly, covering, fingerprint, isOnSite, loginFields, readPage, settled, siteName, typeValues } from "./webPage.js";
@@ -69,18 +68,30 @@ const x11vncArgs = (display, socketPath) => [
   "-display", `:${display}`, "-unixsock", socketPath, "-rfbport", "0",
   "-forever", "-shared", "-nopw", "-quiet", "-noxdamage", "-noipv6", "-rfbportv6", "-1", "-noshm"
 ];
+/**
+ * Chrome's command line on a computer's display, with Stagehand's flags and its remote control inside the sandbox. It
+ * reopens the windows and tabs its profile had open (`--restore-last-session`, D-19): the bot's computer comes back as
+ * it was left, after a sleep, a Deploy or a restart (browserTabs.js).
+ */
+const chromeArgs = ({ debugPort, profile, display }) => [
+  ...CHROME_FLAGS, "--restore-last-session",
+  `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
+  `--display=:${display}`, `--window-size=${WIDTH},${HEIGHT}`, "--window-position=0,0",
+  "--remote-debugging-address=127.0.0.1", "--test-type"
+];
+/**
+ * The dock's Browser (D-23): a new window of the Chrome already running on the profile, which this hands it to. It asks
+ * for no restore: Chrome reopened the profile's tabs once, as it started (`chromeArgs`).
+ */
+const newWindowArgs = (chrome, { profile, display }) => [
+  chrome, `--user-data-dir=${profile}`, `--display=:${display}`, "--no-first-run", "--test-type", "--new-window"
+];
 // Stagehand's extension dials CDP from inside the browser's gVisor sandbox, which can't reach
 // Mercbot's port and the bridge (D-68): it gets Chrome's own address there instead.
 const insideBrowserUrl = (cdpUrl, debugPort) => `ws://127.0.0.1:${debugPort}${cdpUrl.slice(cdpUrl.indexOf("/devtools/"))}`;
 
 function displayInUse(display) {
   return existsSync(`/tmp/.X11-unix/X${display}`) || existsSync(`/tmp/.X${display}-lock`);
-}
-
-/** A cookie as read from Chrome, in the form Chrome takes it back. */
-function cookieParam(cookie) {
-  const { size, session, expires, ...rest } = cookie;
-  return session || !(expires > 0) ? rest : { ...rest, expires };
 }
 
 /** Stops the computer's helper programs still running: its screen server, desktop, open windows and display. */
@@ -90,44 +101,6 @@ function stopHelpers(computer) {
   }
 }
 
-/** The bot's tab and what follows it: the recorder, the sign-in chain, its saved cookies and the page it was on. */
-async function firstTab(computer, saved, clock) {
-  /** One tab to start with: earlier sessions and launch leave extra blank or restored tabs. */
-  const pages = (await computer.pptr.pages()).filter((page) => !page.url().startsWith("chrome-extension:"));
-  computer.page = pages.shift() || (await computer.pptr.newPage());
-  computer.front = computer.page;
-  // Teaching: every tab, including ones the person opens, can be recorded.
-  computer.recorder = createRecorder();
-  await computer.recorder.attach(computer.page);
-  // Every tab is followed for the sign-in chain (D-77) from when it opens.
-  computer.chain = createSignInChain({ clock });
-  await computer.chain.follow(computer.page);
-  computer.pptr.on("targetcreated", (target) => {
-    if (target.type() !== "page") return;
-    target.page().then((page) => page && tabOpened(computer, page, target)).catch(() => {});
-  });
-  await Promise.all(pages.map((page) => page.close().catch(() => {})));
-  await computer.page.bringToFront();
-  computer.cdp = await computer.pptr.target().createCDPSession();
-  // Cookies saved after the profile, and the page the bot was on, come back too.
-  if (saved.cookies.length) await computer.cdp.send("Storage.setCookies", { cookies: saved.cookies.map(cookieParam) }).catch(() => {});
-  if (/^https?:/u.test(saved.url)) await computer.page.goto(saved.url, { waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
-}
-
-/**
- * A tab opened while the computer runs. A popup a page opened ("Sign in with Google") comes to the front, where the
- * bot's next step and fill work, as Stagehand's do, until it closes.
- */
-async function tabOpened(computer, page, target) {
-  await computer.recorder?.attach(page);
-  await computer.chain?.follow(page);
-  if (!target.opener()) return;
-  computer.front = page;
-  page.once("close", () => {
-    if (computer.front === page) computer.front = computer.page;
-  });
-}
-
 /**
  * The bot computers this server runs.
  * @param {object} dependencies
@@ -135,7 +108,7 @@ async function tabOpened(computer, page, target) {
  *   computer's new state.
  * @param {(computerId: string, jpeg: Buffer) => Promise<string>} dependencies.store Keeps a screenshot.
  * @param {ReturnType<typeof import("./browserState.js").createBrowserState>} dependencies.state Keeps
- *   the browser's sign-ins and site data off the machine (D-19).
+ *   the browser's sign-ins, site data and open tabs off the machine (D-19).
  * @param {object} dependencies.apps The office apps on the desktop (D-23).
  * @param {(computerId: string, display: number) => Promise<object[]>} dependencies.apps.launchers The dock's apps.
  * @param {(computerId: string) => Promise<void>} dependencies.apps.closed The computer went to sleep.
@@ -267,7 +240,7 @@ export function createComputerManager({
       logging: { level: "off" }
     }), left(STEP_MS.stagehand), "Stagehand");
     computer.pptr = await within(puppeteer.connect({ browserWSEndpoint: cdpUrl, defaultViewport: null }), left(STEP_MS.puppeteer), "Puppeteer");
-    await within(firstTab(computer, saved, clock), left(STEP_MS.tabs), "its first tab");
+    await within(wakeTabs(computer, saved, clock), left(STEP_MS.tabs), "its tabs");
     computer.url = computer.page.url();
     computer.page.on("framenavigated", (frame) => {
       if (frame === computer.page.mainFrame()) {
@@ -307,7 +280,7 @@ export function createComputerManager({
       id: "browser",
       label: "Browser",
       icon: BROWSER_ICON,
-      argv: [chrome, `--user-data-dir=${profile}`, `--display=:${display}`, "--no-first-run", "--test-type", "--new-window"]
+      argv: newWindowArgs(chrome, { profile, display })
     }, ...await apps.launchers(computer.computerId, display).catch(() => [])];
     computer.desktop = await startDesktop({
       dir: path.join(dataDir, "computers", `desktop-${computer.computerId}`),
@@ -319,12 +292,7 @@ export function createComputerManager({
     const saved = await state.restore(computer.computerId, profile);
     computer.profile = profile;
     // Chrome starts in the computer's gVisor sandbox (D-47); Stagehand connects to it there.
-    computer.chromeProcess = spawn(chrome, [
-      ...CHROME_FLAGS,
-      `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
-      `--display=:${display}`, `--window-size=${WIDTH},${HEIGHT}`, "--window-position=0,0",
-      "--remote-debugging-address=127.0.0.1", "--test-type"
-    ], { stdio: ["ignore", "ignore", "pipe"] });
+    computer.chromeProcess = spawn(chrome, chromeArgs({ debugPort, profile, display }), { stdio: ["ignore", "ignore", "pipe"] });
     computer.chromeProcess.once("error", () => {});
     // What the sandbox says when it can't run Chrome at all, which Chrome's own log never sees: told if it doesn't start.
     computer.chromeSaid = "";
@@ -384,8 +352,9 @@ export function createComputerManager({
       const closing = computer.pptr ? computer.pptr.close() : computer.browser?.close();
       if (closing) {
         await within(closing, 10000, "closing").catch(() => {});
-        if (computer.chromeProcess.exitCode === null) {
-          await Promise.race([new Promise((resolve) => computer.chromeProcess.once("exit", resolve)), sleep(10000)]);
+        // Up to 10 seconds more for it to end, unless it has (by a signal too); a wait that leaves no timer behind.
+        if (computer.chromeProcess.exitCode === null && computer.chromeProcess.signalCode === null) {
+          await within(new Promise((resolve) => computer.chromeProcess.once("exit", resolve)), 10000, "closing").catch(() => {});
         }
       }
       chromeClosed = computer.chromeProcess.exitCode !== null || computer.chromeProcess.signalCode !== null;
@@ -415,7 +384,7 @@ export function createComputerManager({
       browser: null,
       chromeProcess: null,
       recorder: null,
-      cookieHash: "",
+      snapshotHeld: "",
       vnc: null,
       desktop: null,
       opened: null,
@@ -478,17 +447,19 @@ export function createComputerManager({
     return computer.puttingAway;
   }
 
-  // Every 30 seconds an awake computer's cookies are saved if they changed, so a machine that
-  // dies without warning loses at most that much of its sign-ins (D-19).
+  // Every 30 seconds an awake computer's cookies and open tabs are snapshotted, kept only when they changed, so a
+  // machine that dies without warning loses at most that much of its sign-ins and tabs (D-19).
   const cookieTimer = setInterval(async () => {
     for (const computer of computers.values()) {
       if (computer.state !== "awake" || !computer.cdp) continue;
       try {
         const { cookies } = await computer.cdp.send("Storage.getCookies");
-        const hash = JSON.stringify(cookies);
-        if (hash === computer.cookieHash) continue;
-        await state.snapshotCookies(computer.computerId, cookies, computer.url);
-        computer.cookieHash = hash;
+        computer.snapshotHeld = await state.snapshot(computer.computerId, {
+          cookies,
+          profileDir: computer.profile,
+          url: computer.url,
+          last: computer.snapshotHeld
+        });
       } catch {
         // The browser is busy or closing; the next round tries again.
       }
@@ -744,3 +715,5 @@ export function createComputerManager({
     shutdown
   });
 }
+
+export const __testables = Object.freeze({ chromeArgs, newWindowArgs });

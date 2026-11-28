@@ -22,6 +22,7 @@ watch and take over (docs/architecture.md §3.5, decisions D-11 to D-14; D-112's
 - `src/components/mercbot/chatPlace.js`
 - `src/components/mercbot/useLiveView.js`
 - `packages/computer/src/server/computerManager.js`
+- `packages/computer/src/server/browserTabs.js`
 - `packages/computer/src/server/signInChain.js`
 - `packages/computer/src/server/webPage.js`
 - `packages/computer/src/server/recorder.js`
@@ -237,7 +238,7 @@ pending. While awake, a browser profile lives under `MERCBOT_DATA_DIR` (default
 **A wake ends inside the asking server's wait** (`wakeLimits.js`; the person, 28 Nov, after a wake that never answered):
 the whole wake has 150 seconds, under the 180 another server waits for it (`computers.js` `FORWARD_MS`), the wait for a
 free place included. Chrome has 60 seconds to answer; then Stagehand's control extension 40 (its connect tried again
-inside that, each try cut short rather than waiting Stagehand's own minute), Stagehand 30, Puppeteer 20 and the first tab
+inside that, each try cut short rather than waiting Stagehand's own minute), Stagehand 30, Puppeteer 20 and its tabs
 20, each within what's left. A first try that fails in a way a second may not (Chrome stopping at once, no answer from the
 extension or a step) is tried once more on a fresh desktop while 60 seconds are left; after an extension that never
 answered, Chrome's service-worker registrations (`Default/Service Worker` in the profile) are cleared first, and Chrome
@@ -263,15 +264,16 @@ While the files aren't available there are no screenshots and nothing is saved.
 
 Disposable machines (D-19): each bot's browser is kept off the machine, as sealed files in that
 folder. `bot_browser_state` holds only which profile file is current, its sha256 and size, the
-cookies file's sha256, when each was saved, and the address.
+snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
 - **Saving:** when a computer sleeps or its server shuts down, Chrome is closed and
   the profile is archived (tar with zstd, caches and lock files left out, and Chrome's service workers whole,
   `Default/Service Worker`: their registrations kept without their scripts left Stagehand's extension worker registered
   with no script on 28 Nov, which Chrome never started again; with neither kept, it registers the worker again as it starts), sealed
   with the vault key and written under a new name (`profile-<time>-<random>.sealed`); the row is
-  updated, and only then is the previous file removed. While it's awake, its cookies are read
-  from Chrome every 30 seconds and saved, sealed, to `cookies.sealed` (written whole, then renamed
-  into place) when they've changed, with the current address.
+  updated, and only then is the previous file removed. The profile holds the windows and tabs open
+  (`Default/Sessions`, a few KB). While it's awake, every 30 seconds its cookies (read from Chrome) and
+  its open tabs (that folder, read from the profile Chrome is using) are snapshotted, sealed, to
+  `cookies.sealed` (written whole, then renamed into place) when they've changed, with the current address.
 - **Shutting down:** a server that's closing puts every computer away (`serveComputers`, in Fastify's
   `preClose`) before Fastify waits for its connections to end, because Puppeteer and Stagehand reach
   each browser through the server's own port (D-68): left until those had ended, it never came. A
@@ -279,8 +281,15 @@ cookies file's sha256, when each was saved, and the address.
   stopped by the put-away isn't restarted.
 - **Waking:** on any server, waking unpacks the newest saved profile (a marker file
   says which one is already there) without what saving leaves out, so one saved before 28 Nov comes back without its
-  service-worker registrations too, reapplies cookies saved after it and reopens the
-  last page.
+  service-worker registrations too. A snapshot newer than it (its server stopped without putting the computer away)
+  puts its open tabs in place of the profile's before Chrome starts, and its cookies are set once Chrome runs.
+- **What a wake brings back (28 Nov):** Chrome starts with `--restore-last-session`, so it reopens every window and tab
+  the bot left open, each with its history, scroll position, site storage and form fields (not what a rich editor
+  held). The wake keeps them all and opens nothing (`browserTabs.js`): the bot's tab is the one in front in the window
+  last in focus, Chrome's active tab, which Stagehand's next step takes too, and every tab is followed by the recorder
+  and the sign-in chain. After a snapshot's newer cookies are set, the reopened web pages load once more with them.
+  With no tab to reopen (a first wake, or a profile saved before then) it opens the last page, in one tab. The dock's
+  Browser opens a new window of the Chrome already running, and reopens nothing again.
 - **Checked:** a file whose sha256 isn't the recorded one, or that's missing, isn't restored.
 - **Reset:** clears the saved state too (the row and its files; screenshots stay with the chat).
 - **No key:** without `MERCBOT_VAULT_KEY`, nothing is saved and a warning is logged.

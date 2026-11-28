@@ -1,0 +1,168 @@
+import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { chromium } from "@playwright/test";
+import puppeteer from "puppeteer-core";
+import { createBrowserState } from "../../packages/computer/src/server/browserState.js";
+import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
+import { program } from "../../packages/computer/src/server/desktop.js";
+import { testServerEnv } from "./testEnv.mjs";
+
+// A bot's computer woken on servers of its own with a real Chromium (D-19, the restoredTabsChrome tests): each server is
+// a computer manager waking it as on a server (a real Xvfb, x11vnc and Chromium drawing on its display, in place of the
+// gVisor sandbox; Stagehand, which needs AI, is a stand-in), and they share one volume and one record of the saved
+// browser (browserState.js, as the computers' records keep it). The person opens tabs through a connection of their
+// own to Chrome, as the live view's keyboard and mouse would. x11vnc is MERCBOT_X11VNC's, else the one on PATH or in
+// the tools.
+
+const XVFB = process.env.MERCBOT_XVFB || program(process.env, "Xvfb");
+const X11VNC = process.env.MERCBOT_X11VNC || program(process.env, "x11vnc");
+const CHROMIUM = chromium.executablePath();
+export const missing = !XVFB ? "Xvfb isn't installed" : !X11VNC ? "x11vnc isn't installed"
+  : !existsSync(CHROMIUM) ? "Playwright's Chromium isn't installed (npx playwright install chromium)" : "";
+export const BOT = "41";
+
+const freePort = () => new Promise((resolve, reject) => {
+  const probe = net.createServer().once("error", reject).listen(0, "127.0.0.1", () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(port));
+  });
+});
+
+/** A site on this machine: each page is titled with its path, and /shop/ sets a cookie. */
+export async function standInSite(context) {
+  const site = createServer((request, response) => {
+    const headers = { "content-type": "text/html" };
+    if (request.url === "/shop/") headers["set-cookie"] = "cart=3; Path=/; Max-Age=86400";
+    response.writeHead(200, headers).end(`<!doctype html><title>${request.url}</title><h1>${request.url}</h1>`);
+  });
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  context.after(() => new Promise((resolve) => site.close(resolve)));
+  return `http://127.0.0.1:${site.address().port}`;
+}
+
+/** Servers that wake the bot's computer, sharing a volume and a saved browser's record; and the person's connection. */
+export async function servers(context) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-tabs-"));
+  const volume = path.join(dir, "volume");
+  await mkdir(volume);
+  // The bot's browser: Playwright's Chromium, headful on the computer's display, as desktopSandbox.js's chrome.sh starts it.
+  const launcher = path.join(dir, "chrome.sh");
+  await writeFile(launcher, `#!/bin/sh\nexec '${CHROMIUM}' --no-sandbox --hide-crash-restore-bubble "$@"\n`);
+  await chmod(launcher, 0o755);
+  const row = { saved: null };
+  const kept = createBrowserState({
+    records: {
+      saveBrowser: async (_computerId, changes) => {
+        const before = row.saved;
+        row.saved = { ...row.saved, ...changes };
+        return { before, saved: row.saved };
+      },
+      savedBrowser: async () => row.saved
+    },
+    env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") },
+    folderOf: async () => volume,
+    settle: async () => {}
+  });
+  // Each snapshot taken is told, so a test waits for the one it moved the clock for.
+  const taken = [];
+  const state = {
+    ...kept,
+    snapshot: async (...args) => {
+      try {
+        return await kept.snapshot(...args);
+      } finally {
+        taken.shift()?.();
+      }
+    }
+  };
+  const ports = [];
+  const managers = [];
+  const people = [];
+  context.after(async () => {
+    for (const person of people) await person.disconnect().catch(() => {});
+    await Promise.all(managers.map((manager) => manager.shutdown()));
+    await rm(dir, { recursive: true, force: true });
+  });
+  return {
+    /** A server of its own, with its own folder for the computers it runs. */
+    server(name) {
+      const manager = createComputerManager({
+        env: { ...testServerEnv(), MERCBOT_XVFB: XVFB, MERCBOT_X11VNC: X11VNC, MERCBOT_TOOLS_DIR: path.join(dir, "tools") },
+        dataDir: path.join(dir, name),
+        changed: () => {},
+        store: async () => "shot",
+        state,
+        apps: { launchers: async () => [], closed: async () => {}, command: async () => [] },
+        browser: async () => {
+          const port = await freePort();
+          ports.push(port);
+          return { program: launcher, debugPort: port, cdpSocket: String(port) };
+        },
+        cdp: {
+          route: (port) => ({
+            browserUrl: async () => (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl,
+            close: () => {}
+          })
+        },
+        coding: { running: () => false, stop: async () => {} },
+        withDay: (_computerId, start) => start(),
+        noted: () => {},
+        libraries: async () => ({
+          Stagehand: { create: async () => ({ close: async () => {} }) },
+          localBrowser: { connect: async () => ({ close: async () => {} }) },
+          puppeteer
+        })
+      });
+      managers.push(manager);
+      return manager;
+    },
+    /** The person's own connection to the Chrome started last. */
+    async person() {
+      const browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${ports.at(-1)}`, defaultViewport: null });
+      people.push(browser);
+      return browser;
+    },
+    /** Resolves once the next snapshot has been taken, and fails if none is within 10 seconds. */
+    nextSnapshot: () => new Promise((resolve, reject) => {
+      const none = setTimeout(() => reject(new Error("No snapshot was taken within 10 seconds.")), 10000);
+      taken.push(() => {
+        clearTimeout(none);
+        resolve();
+      });
+    }),
+    folderOf: (name) => path.join(dir, name)
+  };
+}
+
+/** The web tabs open in `browser`, each window's paths in order of path, the windows in order of their first. */
+export async function windowsOf(browser, site) {
+  const cdp = await browser.target().createCDPSession();
+  const { targetInfos } = await cdp.send("Target.getTargets");
+  const windows = new Map();
+  for (const { targetId, type, url } of targetInfos) {
+    if (type !== "page" || !url.startsWith(site)) continue;
+    const { windowId } = await cdp.send("Browser.getWindowForTarget", { targetId });
+    windows.set(windowId, [...(windows.get(windowId) || []), url.slice(site.length)]);
+  }
+  await cdp.detach();
+  return [...windows.values()].map((paths) => paths.toSorted()).toSorted((a, b) => a[0].localeCompare(b[0]));
+}
+
+/** The person opens `address` in the tab in front. */
+export async function openHere(browser, address) {
+  const [tab] = (await browser.pages()).filter((page) => !page.url().startsWith("chrome-extension:"));
+  await tab.goto(address, { waitUntil: "load" });
+}
+
+/** The person opens `address` in a new tab of the window in front, or in a new window. */
+export async function openTab(browser, address, { newWindow = false } = {}) {
+  if (!newWindow) return (await browser.newPage()).goto(address, { waitUntil: "load" });
+  const opened = browser.waitForTarget((target) => target.url() === address);
+  await (await browser.target().createCDPSession()).send("Target.createTarget", { url: address, newWindow: true });
+  return (await (await opened).page()).waitForFunction("document.readyState === 'complete'");
+}

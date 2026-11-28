@@ -134,7 +134,7 @@ test.beforeAll(async () => {
       save: async (computerId: string) => {
         saves.push(computerId);
       },
-      snapshotCookies: async () => {},
+      snapshot: async () => "",
       forget: async () => {}
     },
     // As computers.js's, closing takes a while (it ends the command line's session and stops the desktop sandbox), and

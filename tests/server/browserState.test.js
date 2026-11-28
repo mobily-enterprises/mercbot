@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -22,9 +22,10 @@ async function savedBrowser(context, names) {
   const folders = await Promise.all(["volume", ...names].map((name) => mkdtemp(path.join(os.tmpdir(), `mb-profile-${name}-`))));
   context.after(() => Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true }))));
   const [volume, ...machines] = folders;
-  const saved = { row: null };
+  const saved = { row: null, writes: 0 };
   const records = {
     saveBrowser: async (_computerId, changes) => {
+      saved.writes += 1;
       const before = saved.row;
       saved.row = { ...saved.row, ...changes };
       return { before, saved: saved.row };
@@ -82,4 +83,84 @@ test("a profile saved with Chrome's service-worker registrations comes back with
 
   assert.equal(await readFile(path.join(machine, "Default", "Preferences"), "utf8"), "{\"profile\":{\"name\":\"Bot 14\"}}", "the profile is back");
   assert.equal(existsSync(path.join(machine, "Default", "Service Worker")), false, "the registrations without their scripts aren't brought back");
+});
+
+// D-19 (28 Nov): Chrome reopens the tabs and windows its profile had open (`Default/Sessions`). They're saved with the
+// profile, and while the computer is awake they're snapshotted every 30 seconds with its cookies, so a server that dies
+// without putting the computer away loses at most that much of them. Waking brings back the newest.
+
+const COOKIE = { name: "session", value: "signed-in", domain: "ads.example", path: "/" };
+
+/** Chrome's record of the open tabs in a profile, as it rewrites it: these files and no others. */
+async function chromeTabs(folder, files) {
+  const sessions = path.join(folder, "Default", "Sessions");
+  await rm(sessions, { recursive: true, force: true });
+  await mkdir(sessions, { recursive: true });
+  for (const [name, text] of Object.entries(files)) await writeFile(path.join(sessions, name), text);
+}
+
+/** The record of open tabs in a profile, each file's text by its name. */
+async function tabsIn(folder) {
+  const sessions = path.join(folder, "Default", "Sessions");
+  const names = existsSync(sessions) ? (await readdir(sessions)).toSorted() : [];
+  return Object.fromEntries(await Promise.all(names.map(async (name) => [name, await readFile(path.join(sessions, name), "utf8")])));
+}
+
+test("open tabs snapshotted after the profile was saved come back in place of the profile's own", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-28T09:00:00.000Z") });
+  const { state, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
+  await chromeTabs(machineA, { Session_1: "two tabs" });
+  await state.save("14", machineA, "https://ads.example/campaigns");
+  context.mock.timers.tick(30_000);
+  // Chrome moves on to a new record of its tabs, and the server dies after its next snapshot.
+  await chromeTabs(machineA, { Session_2: "six tabs in two windows", Tabs_2: "their tab strips" });
+  await state.snapshot("14", { cookies: [COOKIE], profileDir: machineA, url: "https://ads.example/reports" });
+
+  const restored = await state.restore("14", machineB);
+
+  assert.deepEqual(await tabsIn(machineB), { Session_2: "six tabs in two windows", Tabs_2: "their tab strips" });
+  assert.deepEqual(restored, { cookies: [COOKIE], url: "https://ads.example/reports" });
+});
+
+test("open tabs snapshotted before the profile was saved leave the profile's own in place", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-28T09:00:00.000Z") });
+  const { state, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
+  await chromeTabs(machineA, { Session_1: "two tabs" });
+  await state.snapshot("14", { cookies: [COOKIE], profileDir: machineA, url: "https://ads.example/campaigns" });
+  context.mock.timers.tick(10_000);
+  await chromeTabs(machineA, { Session_2: "three tabs" });
+  await state.save("14", machineA, "https://ads.example/reports");
+
+  const restored = await state.restore("14", machineB);
+
+  assert.deepEqual(await tabsIn(machineB), { Session_2: "three tabs" });
+  assert.deepEqual(restored, { cookies: [], url: "https://ads.example/reports" });
+});
+
+test("a snapshot taken before snapshots held tabs brings back its cookies, and the profile's tabs stay", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-28T09:00:00.000Z") });
+  const { state, saved, volume, key, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
+  await chromeTabs(machineA, { Session_1: "two tabs" });
+  await state.save("14", machineA, "https://ads.example/campaigns");
+  // A snapshot as they were written until 28 Nov: the cookies alone.
+  const sealed = sealBytes(Buffer.from(JSON.stringify([COOKIE])), key);
+  await writeFile(path.join(volume, "cookies.sealed"), sealed);
+  saved.row = { ...saved.row, cookiesSha256: createHash("sha256").update(sealed).digest("hex"), cookiesSavedAt: "2026-11-28T09:00:30.000Z" };
+
+  const restored = await state.restore("14", machineB);
+
+  assert.deepEqual(await tabsIn(machineB), { Session_1: "two tabs" });
+  assert.deepEqual(restored.cookies, [COOKIE]);
+});
+
+test("a snapshot holding what the last one held isn't written again", async (context) => {
+  const { state, saved, machines: [machine] } = await savedBrowser(context, ["a"]);
+  await chromeTabs(machine, { Session_1: "two tabs" });
+  const taken = { cookies: [COOKIE], profileDir: machine, url: "https://ads.example/campaigns" };
+  const held = await state.snapshot("14", taken);
+  assert.equal(await state.snapshot("14", { ...taken, last: held }), held);
+  await chromeTabs(machine, { Session_2: "three tabs" });
+  await state.snapshot("14", { ...taken, last: held });
+
+  assert.equal(saved.writes, 2, "the first snapshot, and the one after the tabs changed");
 });
