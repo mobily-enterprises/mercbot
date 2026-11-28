@@ -162,7 +162,8 @@ const wrote = (run, ...lists) => run.attempted.some((id) => lists.some((list) =>
 // Records go in the home's tables, never a spreadsheet (D-130): a turn that saved one the person didn't ask for is sent
 // back. What the turn saved decides it, not the reply's words; the person's message says whether they asked.
 const SPREADSHEET_FILE = /\.(?:xlsx|xls|ods|csv)$/iu;
-const ASKS_FOR_SPREADSHEET = /\b(?:spread ?sheets?|excel|xlsx|xls|csv|ods|sheets?|export\w*|download\w*|files?)\b/iu;
+// Asked in words that mean a spreadsheet: "file" or a sheet named in passing (a setup answer) aren't asking for one.
+const ASKS_FOR_SPREADSHEET = /\b(?:spread ?sheets?|google sheets?|excel|xlsx|xls|csv|ods|export\w*|download\w*)\b|\b(?:a|in|into|as) sheet\b/iu;
 export const SPREADSHEET_CHECK =
   "(Check from Mercbot: you saved a spreadsheet nobody asked for. Keep these records in the home's tables: use data_tables and table_ensure, add the rows, and remove the spreadsheet you made.)";
 /** Whether a turn saved a spreadsheet that the person's message (`about`) didn't ask for. */

@@ -4298,6 +4298,13 @@ whose one-bot judge it removes.
 
 ## D-130 — Shared tables: bots keep records in the home's tables, built on a small catalog (2026-11-23)
 
+*Amended (2026-11-28, the person, after a bot made from a description kept an "Artwork briefs" sheet through its setup):
+a drafted template is checked as a library one is, and written again when it names a spreadsheet; the writer is told the
+bot's records go in the home's tables and its notes document holds only the setup answers; "sheet" and "workbook" count
+as a spreadsheet (unless the person asks or wants one); every bot's rules say they hold even where its own template, a
+skill or its setup interview says otherwise; and a person's message naming files or a sheet in passing no longer counts
+as asking for a spreadsheet.*
+
 Bots kept their records in spreadsheets and documents: 34 of the 48 bot templates told the bot to make one, so a home
 filled with files nobody could search, link or keep up to date. The owner: bots must not make spreadsheets of data but
 neat shared tables; tables start common and small, are composable and reusable, and are extended with fields or

@@ -29,3 +29,12 @@ test("a spreadsheet the person asked for, other files, and a copy without apps a
   assert.deepEqual(checks(run([]), "Keep track of our bills"), []);
   assert.deepEqual(checks(run(["/files/chat/bills.xlsx"], {}), "Keep track of our bills"), [], "no tables to use");
 });
+
+// A setup answer that names files or a sheet in passing isn't asking for a spreadsheet (the person, 28 Nov: a bot kept an
+// "Artwork briefs" sheet through its setup).
+test("files or a sheet named in passing aren't asking for a spreadsheet", () => {
+  for (const about of ["Keep the files in this chat", "The briefs sheet you showed is fine", "Weekly, Monday morning"]) {
+    assert.equal(unaskedSpreadsheet(["/files/chat/Artwork briefs.xlsx"], about), true, about);
+  }
+  for (const about of ["Put them in a sheet", "Make it a Google Sheet"]) assert.equal(unaskedSpreadsheet(["/files/chat/briefs.xlsx"], about), false, about);
+});

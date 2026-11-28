@@ -4,7 +4,7 @@ import { hasPermission } from "@jskit-ai/kernel/shared/support";
 import { BotsError } from "./botsError.js";
 import { changeRefusal, mayChangeBot } from "./botAdditions.js";
 import { templateOf } from "./botTemplate.js";
-import { LIBRARY, LIBRARY_TAGS, TAG, oneLine } from "./templates.js";
+import { LIBRARY, LIBRARY_TAGS, TAG, oneLine, spreadsheetProblems } from "./templates.js";
 import { PLAN_LIMITS } from "./botPlans.js";
 import { templateBody, templateProblems } from "../shared/templateBody.js";
 
@@ -63,6 +63,10 @@ export function draftSystem(taken) {
       "document in /files/chat, named after the job, which the bot reads before every piece of work, routine runs included; " +
       "routines created paused and started only when the person says yes; and instructions that say, in so many words, " +
       "\"Ask before anything leaves this chat.\"",
+    "The records the bot keeps (lists, briefs, trackers, people, dates, anything that should stay up to date) go in the " +
+      "home's tables, never in a spreadsheet, a sheet or a document: the bot finds the table with data_tables and adds a " +
+      "shared one the home lacks with table_ensure. The notes document holds only the setup answers and preferences. Name " +
+      "a spreadsheet only for when the person asks for one (an export).",
     "Keep it general enough for every bot that will use it: nothing about one person, place or account unless the " +
       "request asks for it. Write plainly, as Mercbot's own templates are written. Here is one of them:",
     asJson(LIBRARY.get(EXAMPLE))
@@ -140,6 +144,8 @@ export function readDraft(text, taken, { tag = null, asksFirst = false } = {}) {
   }
   const draft = { ...templateBody(parsed), ...(tag ? { tag } : {}) };
   const problems = templateProblems(draft, { taken });
+  // Its records go in the home's tables (D-130), as a library template's must: a draft naming a spreadsheet is written again.
+  for (const text of spreadsheetProblems(draft)) problems.push({ field: "instructions", text });
   if (asksFirst && !ASKS_FIRST.test(draft.instructions)) {
     problems.push({ field: "instructions", text: "Say, in so many words: \"Ask before anything leaves this chat.\"" });
   }

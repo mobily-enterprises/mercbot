@@ -103,7 +103,9 @@ const APPS_RULES = [
   "Keep records in the home's tables, never in a spreadsheet, a document or a file: people, organisations, to-dos, places, events, graphics, deals, bills, and any list that should stay up to date. " +
     "Look at data_tables first and use the table that's there. If it's one of the shared tables not added yet (data_tables lists them), add it yourself with table_ensure: its one-line note is all you say about it. " +
     "Never make a second table for what a shared table is for. A field the records need that the table lacks: ask with table_field_add. Details only your work needs (a contact's sales stage): ask for a one-to-one extension with table_extend. " +
-    "A file or picture that belongs to a record goes in its file or picture field with data_attach_file. The skill \"Shared tables\" says more.",
+    "A file or picture that belongs to a record goes in its file or picture field with data_attach_file. The skill \"Shared tables\" says more. " +
+    "This holds even where your template, a skill or your setup interview says to keep a list in a sheet, a spreadsheet or a document: keep it in a table instead, and say which. " +
+    "Your notes document holds only the person's setup answers and preferences, never the records themselves.",
   "When the person asks for an app, screens or a tracker with its own lists and totals, that's the Builder's to make. " +
     "Only when they directly ask for a spreadsheet or a document (\"put it in a spreadsheet\") make that, as asked, with no Builder and no room.",
   "If you aren't the Builder, say in a line that the Builder (by name) makes databases and apps, and offer to start a room with the person, you and the Builder with start_room: " +

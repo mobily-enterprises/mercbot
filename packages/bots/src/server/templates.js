@@ -104,11 +104,15 @@ function tablesProblems(tables) {
 }
 
 // Records go in the home's tables, never a spreadsheet (D-130): a template may name one only where the person asks for it.
-const NAMES_SPREADSHEET = /spreadsheet|\.xlsx|\.xls\b|\.csv|\bexcel\b|\bcsv\b/iu;
-const ASKED_FOR = /\basks?\b[^.]{0,40}\b(?:spreadsheet|export|excel|csv)/iu;
+// "Sheet" and "workbook" too (the person, 28 Nov: a bot made from a description kept an "Artwork briefs" sheet).
+const NAMES_SPREADSHEET = /spreadsheet|\.xlsx|\.xls\b|\.csv|\bexcel\b|\bcsv\b|\b(?:work)?sheets?\b|\bworkbooks?\b/iu;
+const ASKED_FOR = /\b(?:asks?|wants?)\b[^.]{0,40}\b(?:spreadsheet|export|excel|csv|sheet)/iu;
 
-/** Each sentence of what a template tells its bot that names a spreadsheet the person didn't ask for, as a problem. */
-function spreadsheetProblems(template) {
+/**
+ * Each sentence of what a template tells its bot that names a spreadsheet the person didn't ask for, as a problem: a
+ * library file's (checkTemplate) and a drafted one's (templateDrafts.js readDraft).
+ */
+export function spreadsheetProblems(template) {
   const texts = [
     template.description,
     template.greeting,

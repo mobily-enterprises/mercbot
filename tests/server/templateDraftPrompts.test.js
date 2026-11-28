@@ -58,3 +58,17 @@ test("an answer is read as a draft: its JSON, wherever it is in the answer, and 
     "skills.0.instructions"
   ]);
 });
+
+// A bot made from a description keeps its records in the home's tables, as a library one does (D-130; the person, 28 Nov:
+// one kept an "Artwork briefs" sheet): the writer is told so, and a draft naming a spreadsheet is written again.
+test("a drafted template keeps its records in the home's tables, never a sheet", () => {
+  const taken = new Set(LIBRARY_TAGS);
+  assert.match(draftSystem(taken), /go in the home's tables, never in a spreadsheet, a sheet or a document/u);
+  const body = { tag: "artwork", description: "Keeps the artwork moving.", greeting: "Hi {firstName}.", instructions: "You keep the artwork moving.",
+    skills: [{ name: "Setup interview", description: "What to ask.", instructions: "1. Ask what pieces are due.\n2. Save the pieces in the \"Artwork briefs\" sheet." }] };
+  assert.deepEqual(readDraft(JSON.stringify(body), taken).problems, [
+    { field: "instructions", text: "keeps records in a spreadsheet (\"Save the pieces in the \"Artwork briefs\" sheet\"): keep them in the home's tables" }
+  ]);
+  const tables = { ...body, skills: [{ ...body.skills[0], instructions: "1. Ask what pieces are due.\n2. Add each piece to the home's tables." }] };
+  assert.deepEqual(readDraft(JSON.stringify(tables), taken).problems, []);
+});

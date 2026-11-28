@@ -101,11 +101,21 @@ const managerWith = (overrides) => createComputerManager({
 const settled = async () => {
   for (let round = 0; round < 10; round += 1) await new Promise(setImmediate);
 };
-const ticked = async (context, ms) => {
-  for (let passed = 0; passed < ms; passed += 1000) {
+/**
+ * `wake`'s outcome, the test's clock moved a second at a time until it ends: never a set amount, as a step's real work
+ * (clearing a folder) may finish only after the clock has passed it, under a loaded machine. The wake's own limit ends it.
+ */
+const outcomeOf = async (context, wake) => {
+  let done = false;
+  const ended = wake.catch((error) => error).finally(() => {
+    done = true;
+  });
+  for (let second = 0; !done && second < 1000; second += 1) {
     context.mock.timers.tick(1000);
     await settled();
   }
+  assert.ok(done, "the wake ended within its limit");
+  return ended;
 };
 
 test("a wake whose control extension never answers is tried once more on a fresh desktop, then fails with why", async (context) => {
@@ -123,10 +133,7 @@ test("a wake whose control extension never answers is tried once more on a fresh
     },
     libraries: async () => ({ localBrowser: { connect: () => new Promise(() => {}) }, Stagehand: {}, puppeteer: {} })
   });
-  const woken = manager.wake("5").catch((error) => error);
-  await settled();
-  await ticked(context, 100_000);
-  const failure = await woken;
+  const failure = await outcomeOf(context, manager.wake("5"));
   assert.equal(failure.message, "The bot's browser didn't answer (its control extension).");
   assert.deepEqual(starts, [true, false], "a second desktop, its service-worker registrations cleared first");
   assert.deepEqual([manager.status("5").state, manager.status("5").error], ["asleep", "The bot's browser didn't answer (its control extension)."]);
@@ -155,10 +162,7 @@ test("a wake that stops before its browser could close keeps the last saved brow
       puppeteer: {}
     })
   });
-  const woken = manager.wake("6").catch((error) => error);
-  await settled();
-  await ticked(context, 60_000);
-  assert.equal((await woken).message, "A stand-in for a desktop that can't start.");
+  assert.equal((await outcomeOf(context, manager.wake("6"))).message, "A stand-in for a desktop that can't start.");
   assert.equal(tries, 2, "Stagehand that never answered was tried once more");
   assert.deepEqual(saved, [], "the browser that didn't close isn't saved");
   await manager.shutdown();

@@ -80,6 +80,9 @@ test("a template never tells its bot to keep records in a spreadsheet, only to m
   const withSkill = (instructions) => ({ ...base, skills: base.skills.map((skill) => (skill === setup ? { ...skill, instructions } : skill)) });
   assert.throws(() => checkTemplate(withSkill(`${setup.instructions}\n7. Create the "Plants" spreadsheet in /files/chat.`), "bad.json"), /keeps records in a spreadsheet \("Create the "Plants" spreadsheet in \/files\/chat"\)/u);
   assert.throws(() => checkTemplate({ ...base, routines: [{ name: "Log", when: "Daily", what: "Adds the day's sales to sales.csv" }] }, "bad.json"), /keeps records in a spreadsheet/u);
+  // A sheet or a workbook is one too (the person, 28 Nov: "the Artwork briefs sheet").
+  assert.throws(() => checkTemplate(withSkill(`${setup.instructions}\n7. Keep the pieces in the "Artwork briefs" sheet.`), "bad.json"), /keeps records in a spreadsheet/u);
+  assert.throws(() => checkTemplate({ ...base, instructions: `${base.instructions}\n\nKeep a workbook of the jobs.` }, "bad.json"), /keeps records in a spreadsheet/u);
   assert.doesNotThrow(() => checkTemplate({ ...base, instructions: `${base.instructions}\n\nOnly when the person asks for a spreadsheet or an export, build it from the table.` }, "bad.json"));
   assert.doesNotThrow(() => checkTemplate({ ...base, changes: [{ date: "2026-11-23", text: "Keeps its records in the home's shared tables instead of a spreadsheet." }] }, "bad.json"), "its changes aren't what it tells the bot");
 });
