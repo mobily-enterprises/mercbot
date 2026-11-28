@@ -8,9 +8,11 @@ const props = defineProps({
   // A bot and the chat whose computer it is ({ id, chat }), or a bot id for its computer in the open chat (D14).
   botId: { type: [String, Object], required: true },
   awake: { type: Boolean, default: false },
-  control: { type: Boolean, default: false }
+  control: { type: Boolean, default: false },
+  // Why the computer didn't start, when its last wake failed: shown with Try again, which asks for another (`retry`).
+  problem: { type: String, default: "" }
 });
-const emit = defineEmits(["connected", "disconnected"]);
+const emit = defineEmits(["connected", "disconnected", "retry"]);
 
 const target = ref(null);
 
@@ -162,6 +164,10 @@ defineExpose({ focus: () => rfb?.focus() });
     <div v-if="failed" class="mb-vnc__waiting mb-vnc__waiting--failed" role="alert">
       <p>Couldn't reach the screen.</p>
       <button type="button" class="mb-vnc__retry" @click.stop="retry">Try again</button>
+    </div>
+    <div v-else-if="problem && !awake" class="mb-vnc__waiting mb-vnc__waiting--failed" role="alert">
+      <p>The computer didn't start. {{ problem }}</p>
+      <button type="button" class="mb-vnc__retry" @click.stop="emit('retry')">Try again</button>
     </div>
     <div v-else-if="!connected" class="mb-vnc__waiting">
       <span class="mb-vnc__dots" aria-hidden="true"><span /><span /><span /></span>

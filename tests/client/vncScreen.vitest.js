@@ -73,3 +73,23 @@ describe("a bot's screen while its ticket is on its way", () => {
     expect(vnc.opened).toEqual([]);
   });
 });
+
+// A computer that didn't start (the person, 28 Nov: "Starting the desktop…" stayed up through a failure) says why, with
+// Try again, which asks the live view for another wake; one still starting says so, as before.
+describe("a bot's screen while its computer starts", () => {
+  const shown = async (props) => {
+    const app = createSSRApp({ render: () => h(MercbotVncScreen, { botId: "7", ...props }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    return (await renderToString(app)).replaceAll("&#39;", "'").replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+  };
+
+  it("says why it didn't start, with Try again", async () => {
+    expect(await shown({ awake: false, problem: "The bot's browser didn't start." })).toBe(
+      "The computer didn't start. The bot's browser didn't start. Try again"
+    );
+  });
+
+  it("says it's starting while it starts", async () => {
+    expect(await shown({ awake: false })).toBe("Starting the desktop…");
+  });
+});

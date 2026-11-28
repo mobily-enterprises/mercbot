@@ -158,7 +158,7 @@ for arg do
   esac
 done
 exec ${[
-    ...inSandbox, "exec", "--cwd", home, id, "/bin/sh", "-c", 'exec /opt/chrome/chrome "$@" >> /tmp/chrome.log 2>&1', "chrome",
+    ...inSandbox, "exec", "--cwd", home, id, "/bin/sh", "-c", 'exec /opt/chrome/chrome "$@" >> /io/chrome.log 2>&1', "chrome",
     "--no-sandbox", "--test-type", "--disable-infobars", "--hide-crash-restore-bubble", "--disable-dev-shm-usage",
     "--proxy-server=http://127.0.0.1:3128", "--load-extension=/opt/stagehand-extension"
   ].map(quote).join(" ")} "$@"
@@ -172,6 +172,8 @@ exec ${[
     debugPort: CHROME_DEBUG_PORT,
     // The forwarder in the sandbox listens on it (--host-uds=all), here and nowhere else.
     cdpSocket: path.join(io, "cdp.sock"),
+    // Chrome's own log, where this server can read it: a browser that didn't start says why there.
+    chromeLog: path.join(io, "chrome.log"),
     gateway,
     // A command line that runs `argv` in the sandbox, for the dock and opening files.
     exec: (argv, cwd = home) => [...inSandbox, "exec", "--cwd", cwd, id, ...argv],

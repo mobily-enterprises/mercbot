@@ -1,9 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
-import { refusedWork } from "./accountApi.js";
+import { refusedWork, saidByServer } from "./accountApi.js";
 import { chatsApi } from "./chatsApi.js";
-import { computerApi, useComputerStream } from "./computerApi.js";
+import { afterStateChange, computerApi, useComputerStream } from "./computerApi.js";
 
 // Live view of a bot's whole desktop in a chat (D-13, D14, D16): the computer belongs to the chat, and anyone who can
 // open the chat can watch it, take it over and hand it back. Taking over and handing back are the shell's (they post
@@ -21,12 +21,25 @@ const emit = defineEmits(["close", "done", "taught", "take-over", "hand-back", "
 
 const active = ref(true);
 const target = computed(() => ({ id: String(props.bot.id), chat: props.chatId }));
-const { state } = useComputerStream(target, active);
+const { state, error } = useComputerStream(target, active);
 
-// If the computer stops while the view is open (it slept, or its server went), wake it again. A wake the copy refused is
-// counted (accountApi.js refusedWork).
+// Why this view's wake failed: the computer went from waking back to asleep with its reason, or the wake itself was
+// refused. The screen shows it with Try again instead of "Starting the desktop…", and nothing wakes it again by itself.
+const problem = ref("");
+function wake() {
+  problem.value = "";
+  computerApi.wake(target.value).catch((failure) => {
+    // A wake the copy refused is counted (accountApi.js refusedWork).
+    if (!refusedWork(failure)) problem.value = saidByServer(failure, "Try again in a moment.");
+  });
+}
+
+// If the computer stops while the view is open (it slept, or its server went), wake it again; one that didn't start
+// says why instead.
 watch(state, (current, previous) => {
-  if (current === "asleep" && previous && previous !== "asleep") computerApi.wake(target.value).catch(refusedWork);
+  const next = afterStateChange(previous, current, error.value, Boolean(problem.value));
+  if (next === "failed") problem.value = error.value;
+  else if (next === "wake") wake();
 });
 const connected = ref(false);
 
@@ -84,7 +97,7 @@ function onKey(event) {
 }
 
 onMounted(() => {
-  computerApi.wake(target.value).catch(refusedWork);
+  wake();
   window.addEventListener("keydown", onKey, true);
 });
 
@@ -147,7 +160,9 @@ onBeforeUnmount(() => {
       <MercbotVncScreen
         :bot-id="target"
         :awake="state === 'awake'"
+        :problem="problem"
         :control="inControl"
+        @retry="wake"
         @connected="connected = true"
         @disconnected="connected = false"
       />

@@ -234,6 +234,19 @@ idle ones sleep after 5 minutes unless someone is watching or a hand-over is
 pending. While awake, a browser profile lives under `MERCBOT_DATA_DIR` (default
 `.data`) on the server running the computer.
 
+**A wake ends inside the asking server's wait** (`wakeLimits.js`; the person, 28 Nov, after a wake that never answered):
+the whole wake has 150 seconds, under the 180 another server waits for it (`computers.js` `FORWARD_MS`), the wait for a
+free place included. Chrome has 60 seconds to answer; then Stagehand's control extension 40 (its connect tried again
+inside that, each try cut short rather than waiting Stagehand's own minute), Stagehand 30, Puppeteer 20 and the first tab
+20, each within what's left. A first try that fails in a way a second may not (Chrome stopping at once, no answer from the
+extension or a step) is tried once more on a fresh desktop while 60 seconds are left; after an extension that never
+answered, Chrome's service-worker registrations (`Default/Service Worker` in the profile) are cleared first, and Chrome
+registers the extension's worker again as it starts. A wake that still fails ends asleep with its reason. Chrome writes
+its log to the sandbox's `/io/chrome.log`, readable from the server; each failed try logs its end, with what the sandbox
+said starting Chrome, before the sandbox goes. Putting a computer away closes Chrome through Puppeteer, or through
+Stagehand's connection when a wake stopped before Puppeteer connected, and saves its profile only once Chrome has
+closed: one that hasn't keeps the last saved profile rather than a half-written one.
+
 **The computer's files (D-50)** are kept with the bots' files, in
 `<files>/computers/<chat_bots id>/` (`store.computerFolder`), outside every chat's and bot's folders, and
 never in the database or only on a server's own disk: with the files bucket (D-91) the folder here is
@@ -294,7 +307,9 @@ and only the server holding a computer may record its state, one write at a time
 computer in the order its states change (the manager doesn't wait for a write, and a
 first write that loses the race to create the row would otherwise land last). Rows silent for a
 day are removed when a server starts. An open live view wakes the computer again
-if it goes to sleep.
+if it goes to sleep, but not after its own wake failed (waking, then asleep with a reason): the screen then says "The
+computer didn't start." with the reason and Try again, which wakes it once more (`afterStateChange` in
+`computerApi.js`).
 
 Where computers run (D-85): a computer no live server holds goes where the
 placement says: `PLACE_HERE`, the server that needs it, unless a feature

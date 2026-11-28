@@ -9,6 +9,7 @@ import { BROWSER_ICON, startDesktop } from "./desktop.js";
 import { canConnect, openOnScreen, sleep, startProcess } from "./helperProcess.js";
 import { createSignInChain } from "./signInChain.js";
 import { createStagehandModel } from "./stagehandModel.js";
+import { BROWSER_START_MS, STEP_MS, WAKE_MS, launchWithRetry, retryable, within } from "./wakeLimits.js";
 import { clickDirectly, covering, fingerprint, isOnSite, loginFields, readPage, settled, siteName, typeValues } from "./webPage.js";
 
 // Stagehand and Puppeteer, with the AI SDK Stagehand brings, are a large share of the code a server
@@ -89,6 +90,44 @@ function stopHelpers(computer) {
   }
 }
 
+/** The bot's tab and what follows it: the recorder, the sign-in chain, its saved cookies and the page it was on. */
+async function firstTab(computer, saved, clock) {
+  /** One tab to start with: earlier sessions and launch leave extra blank or restored tabs. */
+  const pages = (await computer.pptr.pages()).filter((page) => !page.url().startsWith("chrome-extension:"));
+  computer.page = pages.shift() || (await computer.pptr.newPage());
+  computer.front = computer.page;
+  // Teaching: every tab, including ones the person opens, can be recorded.
+  computer.recorder = createRecorder();
+  await computer.recorder.attach(computer.page);
+  // Every tab is followed for the sign-in chain (D-77) from when it opens.
+  computer.chain = createSignInChain({ clock });
+  await computer.chain.follow(computer.page);
+  computer.pptr.on("targetcreated", (target) => {
+    if (target.type() !== "page") return;
+    target.page().then((page) => page && tabOpened(computer, page, target)).catch(() => {});
+  });
+  await Promise.all(pages.map((page) => page.close().catch(() => {})));
+  await computer.page.bringToFront();
+  computer.cdp = await computer.pptr.target().createCDPSession();
+  // Cookies saved after the profile, and the page the bot was on, come back too.
+  if (saved.cookies.length) await computer.cdp.send("Storage.setCookies", { cookies: saved.cookies.map(cookieParam) }).catch(() => {});
+  if (/^https?:/u.test(saved.url)) await computer.page.goto(saved.url, { waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
+}
+
+/**
+ * A tab opened while the computer runs. A popup a page opened ("Sign in with Google") comes to the front, where the
+ * bot's next step and fill work, as Stagehand's do, until it closes.
+ */
+async function tabOpened(computer, page, target) {
+  await computer.recorder?.attach(page);
+  await computer.chain?.follow(page);
+  if (!target.opener()) return;
+  computer.front = page;
+  page.once("close", () => {
+    if (computer.front === page) computer.front = computer.page;
+  });
+}
+
 /**
  * The bot computers this server runs.
  * @param {object} dependencies
@@ -103,7 +142,8 @@ function stopHelpers(computer) {
  * @param {(computerId: string, display: number, virtualPath: string) => Promise<string[]>} dependencies.apps.command
  *   The command that opens one of the bot's files.
  * @param {ReturnType<typeof import("./codingRuns.js").createCodingRuns>} dependencies.coding Coding runs, one per computer.
- * @param {(computerId: string, options: object) => Promise<{ program: string, debugPort: number, cdpSocket: string } | null>}
+ * @param {(computerId: string, options: object) =>
+ *   Promise<{ program: string, debugPort: number, cdpSocket: string, chromeLog?: string } | null>}
  *   dependencies.browser The browser in the computer's gVisor sandbox (D-49): its program, its remote-control port where it
  *   runs and the Unix socket that leads there; when it says no, the computer doesn't start.
  * @param {ReturnType<typeof import("./cdpBridge.js").createCdpBridge>} dependencies.cdp How Stagehand and
@@ -178,9 +218,9 @@ export function createComputerManager({
       computer.working > 0 || Date.now() - computer.lastUsed < 60000;
   }
 
-  async function evictIfFull(except) {
-    // When every computer here is busy, wait up to 90 seconds for one to come free.
-    for (const deadline = Date.now() + 90000; ;) {
+  async function evictIfFull(except, until) {
+    // When every computer here is busy, wait up to 90 seconds (and no longer than the wake may take) for one to come free.
+    for (const deadline = Math.min(Date.now() + 90000, until); ;) {
       const awake = [...computers.values()].filter((computer) => computer.state !== "asleep" && computer !== except);
       if (awake.length < maxAwake) return;
       const candidates = awake.filter((computer) => !busy(computer)).sort((a, b) => a.lastUsed - b.lastUsed);
@@ -197,67 +237,43 @@ export function createComputerManager({
     }
   }
 
-  async function launch(computer) {
-    await evictIfFull(computer);
-    const { cdpUrl, extensionCdpUrl, saved } = await (startBrowser || startDesktopBrowser)(computer);
+  /** The computer started within the wake's time, tried once more on a fresh desktop when its first try failed. */
+  async function start(computer) {
+    const until = Date.now() + WAKE_MS;
+    await evictIfFull(computer, until);
+    await launchWithRetry(computer, until, { launch, teardown });
+  }
+
+  async function launch(computer, until) {
+    const left = (step) => Math.min(step, until - Date.now());
+    const started = (startBrowser || startDesktopBrowser)(computer, until);
+    const { cdpUrl, extensionCdpUrl, saved } = await within(started, until - Date.now(), "starting its desktop");
     const { Stagehand, localBrowser, puppeteer } = await libraries();
-    // Chrome answers before its connections are always ready; a failed first try is retried.
-    for (let attempt = 1; ; attempt += 1) {
+    // Chrome answers before its connections are always ready: tried again within the step (Stagehand's own wait is longer).
+    const connectUntil = Date.now() + left(STEP_MS.connect);
+    for (;;) {
       try {
-        computer.browser = await localBrowser.connect({ cdpUrl, extensionCdpUrl });
+        computer.browser = await within(localBrowser.connect({ cdpUrl, extensionCdpUrl }), connectUntil - Date.now(), "its control extension");
         break;
       } catch (error) {
-        if (attempt >= 5) throw error;
+        if (Date.now() + 1000 >= connectUntil) throw retryable(error, true);
         await sleep(1000);
       }
     }
-    computer.stagehand = await Stagehand.create({
+    computer.stagehand = await within(Stagehand.create({
       browser: computer.browser,
       model: createStagehandModel(env),
       selfHeal: false,
       logging: { level: "off" }
-    });
-    computer.pptr = await puppeteer.connect({ browserWSEndpoint: cdpUrl, defaultViewport: null });
-    /** One tab to start with: earlier sessions and launch leave extra blank or restored tabs. */
-    const pages = (await computer.pptr.pages()).filter((page) => !page.url().startsWith("chrome-extension:"));
-    computer.page = pages.shift() || (await computer.pptr.newPage());
-    computer.front = computer.page;
-    // Teaching: every tab, including ones the person opens, can be recorded.
-    computer.recorder = createRecorder();
-    await computer.recorder.attach(computer.page);
-    // Every tab is followed for the sign-in chain (D-77) from when it opens.
-    computer.chain = createSignInChain({ clock });
-    await computer.chain.follow(computer.page);
-    computer.pptr.on("targetcreated", (target) => {
-      if (target.type() !== "page") return;
-      target.page().then((page) => page && tabOpened(computer, page, target)).catch(() => {});
-    });
-    await Promise.all(pages.map((page) => page.close().catch(() => {})));
-    await computer.page.bringToFront();
-    computer.cdp = await computer.pptr.target().createCDPSession();
-    // Cookies saved after the profile, and the page the bot was on, come back too.
-    if (saved.cookies.length) await computer.cdp.send("Storage.setCookies", { cookies: saved.cookies.map(cookieParam) }).catch(() => {});
-    if (/^https?:/u.test(saved.url)) await computer.page.goto(saved.url, { waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => {});
+    }), left(STEP_MS.stagehand), "Stagehand");
+    computer.pptr = await within(puppeteer.connect({ browserWSEndpoint: cdpUrl, defaultViewport: null }), left(STEP_MS.puppeteer), "Puppeteer");
+    await within(firstTab(computer, saved, clock), left(STEP_MS.tabs), "its first tab");
     computer.url = computer.page.url();
     computer.page.on("framenavigated", (frame) => {
       if (frame === computer.page.mainFrame()) {
         computer.url = frame.url();
         changed(computer.computerId, { state: computer.state, url: computer.url, error: computer.error });
       }
-    });
-  }
-
-  /**
-   * A tab opened while the computer runs. A popup a page opened ("Sign in with Google") comes to the front, where the
-   * bot's next step and fill work, as Stagehand's do, until it closes.
-   */
-  async function tabOpened(computer, page, target) {
-    await computer.recorder?.attach(page);
-    await computer.chain?.follow(page);
-    if (!target.opener()) return;
-    computer.front = page;
-    page.once("close", () => {
-      if (computer.front === page) computer.front = computer.page;
     });
   }
 
@@ -274,7 +290,7 @@ export function createComputerManager({
    * The computer's desktop and Chrome in its gVisor sandbox (D-49), up to where Chrome answers on its remote control,
    * with the saved browser put back first (D-19).
    */
-  async function startDesktopBrowser(computer) {
+  async function startDesktopBrowser(computer, until = Date.now() + WAKE_MS) {
     const display = freeDisplay();
     computer.display = display;
     const displayEnv = { ...env, DISPLAY: `:${display}` };
@@ -284,8 +300,9 @@ export function createComputerManager({
     });
     const profile = path.join(dataDir, "computers", `bot-${computer.computerId}`);
     await mkdir(profile, { recursive: true });
-    const { program: chrome, debugPort, cdpSocket } = (await browser(computer.computerId, { profile, display })) || {};
+    const { program: chrome, debugPort, cdpSocket, chromeLog } = (await browser(computer.computerId, { profile, display })) || {};
     if (!chrome) throw new Error("This server can't sandbox the bot's browser, so its computer can't start.");
+    computer.chromeLog = chromeLog;
     const launchers = [{
       id: "browser",
       label: "Browser",
@@ -307,14 +324,17 @@ export function createComputerManager({
       `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
       `--display=:${display}`, `--window-size=${WIDTH},${HEIGHT}`, "--window-position=0,0",
       "--remote-debugging-address=127.0.0.1", "--test-type"
-    ], { stdio: "ignore" });
+    ], { stdio: ["ignore", "ignore", "pipe"] });
     computer.chromeProcess.once("error", () => {});
+    // What the sandbox says when it can't run Chrome at all, which Chrome's own log never sees: told if it doesn't start.
+    computer.chromeSaid = "";
+    computer.chromeProcess.stderr.on("data", (chunk) => (computer.chromeSaid = `${computer.chromeSaid}${chunk}`.slice(-2000)));
     computer.cdpRoute = cdp.route(cdpSocket);
     let cdpUrl = "";
-    for (const deadline = Date.now() + 60000; ;) {
+    for (const deadline = Math.min(Date.now() + BROWSER_START_MS, until); ;) {
       cdpUrl = await computer.cdpRoute.browserUrl().catch(() => "");
       if (cdpUrl) break;
-      if (Date.now() > deadline || computer.chromeProcess.exitCode !== null) throw new Error("The bot's browser didn't start.");
+      if (Date.now() > deadline || computer.chromeProcess.exitCode !== null) throw retryable(new Error("The bot's browser didn't start."));
       await sleep(300);
     }
     return { cdpUrl, extensionCdpUrl: insideBrowserUrl(cdpUrl, debugPort), saved };
@@ -332,7 +352,7 @@ export function createComputerManager({
     if (computer.state === "awake") return computer;
     if (computer.starting) return computer.starting;
     setState(computer, "waking", { error: "" });
-    computer.starting = withDay(computer.computerId, () => launch(computer))
+    computer.starting = withDay(computer.computerId, () => start(computer))
       .then(() => {
         setState(computer, "awake");
         return computer;
@@ -356,12 +376,19 @@ export function createComputerManager({
     // A coding run stops first, its sandbox gone and its report passed on, so the tool's sign-in
     // (in the profile) is complete when it's saved; so does a tool's sign-in window.
     await coding.stop(computer, "asleep");
-    // Chrome is closed first, so its profile is complete when it's saved.
+    // Chrome is closed first, so its profile is complete when it's saved: through Puppeteer, or Stagehand's connection
+    // when a wake stopped before Puppeteer connected (with neither, it ends with its sandbox below). One that hasn't
+    // closed isn't saved: its profile may be half written, and the last one saved is kept.
+    let chromeClosed = true;
     if (computer.chromeProcess) {
-      await computer.pptr?.close().catch(() => {});
-      if (computer.chromeProcess.exitCode === null) {
-        await Promise.race([new Promise((resolve) => computer.chromeProcess.once("exit", resolve)), sleep(10000)]);
+      const closing = computer.pptr ? computer.pptr.close() : computer.browser?.close();
+      if (closing) {
+        await within(closing, 10000, "closing").catch(() => {});
+        if (computer.chromeProcess.exitCode === null) {
+          await Promise.race([new Promise((resolve) => computer.chromeProcess.once("exit", resolve)), sleep(10000)]);
+        }
       }
+      chromeClosed = computer.chromeProcess.exitCode !== null || computer.chromeProcess.signalCode !== null;
     }
     try {
       computer.pptr?.disconnect();
@@ -369,7 +396,9 @@ export function createComputerManager({
     await computer.stagehand?.close().catch(() => {});
     await computer.browser?.close().catch(() => {});
     computer.cdpRoute?.close();
-    if (computer.profile && computer.browser) {
+    if (computer.profile && computer.browser && !chromeClosed) {
+      console.warn(`Bot ${computer.computerId}'s browser didn't close; its last saved browser state is kept.`);
+    } else if (computer.profile && computer.browser) {
       await state.save(computer.computerId, computer.profile, computer.url).catch((error) => {
         console.error(`Bot ${computer.computerId}'s browser state couldn't be saved: ${error.message}`);
       });

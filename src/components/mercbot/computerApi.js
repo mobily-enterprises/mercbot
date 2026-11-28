@@ -37,6 +37,17 @@ export const screenshotUrl = (botId, name, chat = undefined) => {
 };
 
 /**
+ * What a live view does when its computer's state changes from `previous` to `current`: a wake that ended asleep with
+ * its reason (`error`) failed ("failed", shown with Try again); a computer that stopped while shown (it slept, or its
+ * server went) is woken again ("wake"), unless a failure is already showing (`failing`); anything else is nothing ("").
+ */
+export function afterStateChange(previous, current, error, failing) {
+  if (current !== "asleep" || !previous || previous === "asleep") return "";
+  if (previous === "waking" && error) return "failed";
+  return failing ? "" : "wake";
+}
+
+/**
  * Live state and address of a bot's computer while `active` is true. The screen is VNC.
  * @param {import("vue").Ref<string | { id: string, chat: string }>} botIdRef The bot and the chat whose computer it
  *   is, or a bot id for its computer in the open chat.

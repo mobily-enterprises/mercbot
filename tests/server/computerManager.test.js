@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 
@@ -74,5 +79,87 @@ test("a computer put to sleep to make room, and one refused because every comput
 
   for (const reject of starts) reject(new Error("A stand-in for the desktop and Chrome."));
   await Promise.all([first, second]);
+  await manager.shutdown();
+});
+
+// A wake ends, started or failed, inside the 3 minutes the server that asked waits (the person, 28 Nov: a wake after a
+// server restart never answered, its control extension never starting). One whose extension never answers is tried once
+// more on a fresh desktop, Chrome's service-worker registrations cleared first, then fails with why.
+const managerWith = (overrides) => createComputerManager({
+  env: {},
+  changed: () => {},
+  store: async () => "",
+  state: { save: async () => {} },
+  apps: { launchers: async () => [], closed: async () => {}, command: async () => [] },
+  browser: async () => null,
+  cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
+  coding: { stop: async () => {}, running: () => false },
+  withDay: (_computerId, start) => start(),
+  noted: () => {},
+  ...overrides
+});
+const settled = async () => {
+  for (let round = 0; round < 10; round += 1) await new Promise(setImmediate);
+};
+const ticked = async (context, ms) => {
+  for (let passed = 0; passed < ms; passed += 1000) {
+    context.mock.timers.tick(1000);
+    await settled();
+  }
+};
+
+test("a wake whose control extension never answers is tried once more on a fresh desktop, then fails with why", async (context) => {
+  const profile = await mkdtemp(path.join(os.tmpdir(), "mb-wake-"));
+  context.after(() => rm(profile, { recursive: true, force: true }));
+  await mkdir(path.join(profile, "Default", "Service Worker", "Database"), { recursive: true });
+  context.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
+  const starts = [];
+  const warned = context.mock.method(console, "warn", () => {});
+  const manager = managerWith({
+    startBrowser: async (computer) => {
+      starts.push(existsSync(path.join(profile, "Default", "Service Worker")));
+      computer.profile = profile;
+      return { cdpUrl: "ws://browser", extensionCdpUrl: "ws://inside", saved: { cookies: [], url: "" } };
+    },
+    libraries: async () => ({ localBrowser: { connect: () => new Promise(() => {}) }, Stagehand: {}, puppeteer: {} })
+  });
+  const woken = manager.wake("5").catch((error) => error);
+  await settled();
+  await ticked(context, 100_000);
+  const failure = await woken;
+  assert.equal(failure.message, "The bot's browser didn't answer (its control extension).");
+  assert.deepEqual(starts, [true, false], "a second desktop, its service-worker registrations cleared first");
+  assert.deepEqual([manager.status("5").state, manager.status("5").error], ["asleep", "The bot's browser didn't answer (its control extension)."]);
+  assert.match(warned.mock.calls[0].arguments[0], /Computer 5 didn't start .*trying once more on a fresh desktop/u);
+  await manager.shutdown();
+});
+
+test("a wake that stops before its browser could close keeps the last saved browser rather than a half-written one", async (context) => {
+  context.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
+  const saved = [];
+  context.mock.method(console, "warn", () => {});
+  let tries = 0;
+  const manager = managerWith({
+    state: { save: async (computerId) => saved.push(computerId) },
+    startBrowser: async (computer) => {
+      tries += 1;
+      if (tries > 1) throw new Error("A stand-in for a desktop that can't start.");
+      // A Chrome that never exits.
+      computer.chromeProcess = Object.assign(new EventEmitter(), { exitCode: null, signalCode: null });
+      computer.profile = "/profile";
+      return { cdpUrl: "ws://browser", extensionCdpUrl: "ws://inside", saved: { cookies: [], url: "" } };
+    },
+    libraries: async () => ({
+      localBrowser: { connect: async () => ({ close: async () => {} }) },
+      Stagehand: { create: () => new Promise(() => {}) },
+      puppeteer: {}
+    })
+  });
+  const woken = manager.wake("6").catch((error) => error);
+  await settled();
+  await ticked(context, 60_000);
+  assert.equal((await woken).message, "A stand-in for a desktop that can't start.");
+  assert.equal(tries, 2, "Stagehand that never answered was tried once more");
+  assert.deepEqual(saved, [], "the browser that didn't close isn't saved");
   await manager.shutdown();
 });

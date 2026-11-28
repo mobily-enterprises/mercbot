@@ -26,7 +26,8 @@ vi.mock("../../src/components/mercbot/computerApi.js", async () => {
       },
       wake: () => Promise.resolve({})
     },
-    useComputerStream: () => ({ state: ref("awake"), url: ref(""), error: ref("") })
+    useComputerStream: () => ({ state: ref("awake"), url: ref(""), error: ref("") }),
+    afterStateChange: () => ""
   };
 });
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: {} }));

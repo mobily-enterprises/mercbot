@@ -342,7 +342,7 @@ export function createComputers({
         folders
       });
       boxes.set(String(computerId), box);
-      return { program: box.chrome, debugPort: box.debugPort, cdpSocket: box.cdpSocket };
+      return { program: box.chrome, debugPort: box.debugPort, cdpSocket: box.cdpSocket, chromeLog: box.chromeLog };
     },
     cdp
   });
