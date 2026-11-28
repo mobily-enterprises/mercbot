@@ -108,7 +108,7 @@ Bots stop before paying, ordering, booking, sending, cancelling, posting or invi
 
 A computer wakes when a bot needs it, or when you watch it or take it over. It goes to sleep after five minutes with nothing happening, unless someone is watching it or a hand-over is waiting. If it falls asleep while you have the live view open, it wakes again.
 
-Sleeping doesn't lose anything. When a computer sleeps, its browser is saved, sign-ins included. When it wakes, the browser comes back as it was and reopens the last page. This works even if it wakes up on a different server.
+Sleeping doesn't lose anything. When a computer sleeps, its browser is saved, sign-ins included. When it wakes, the browser comes back as it was, with every tab and window it had open. This works even if it wakes up on a different server.
 
 Computers share the servers they run on. If every computer on a server is busy, waking one can take a little longer, and occasionally you'll see a message that all computers are in use and to try again in a moment.
 

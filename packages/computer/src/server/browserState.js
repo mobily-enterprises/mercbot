@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { sealBytes, unsealBytes, vaultKey } from "@local/account/vault-crypto";
 
 // What a profile never holds when it's saved or brought back: lock files, caches, and Chrome's service workers whole.
@@ -17,7 +18,10 @@ const SKIP = [
 ];
 const EXCLUDE = SKIP.map((pattern) => `--exclude=${pattern}`);
 const MARKER = ".mercbot-saved-at";
+// The snapshot taken while a computer is awake: its cookies and its open tabs (its name is from when it held cookies alone).
 const COOKIES = "cookies.sealed";
+// Chrome's record of the windows and tabs open, which it reopens as it starts (`--restore-last-session`, browserTabs.js).
+const SESSIONS = path.join("Default", "Sessions");
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 function run(command, args, input) {
@@ -41,14 +45,14 @@ function run(command, args, input) {
  * A bot computer's browser, saved and brought back. Without the vault key nothing is saved.
  *
  * A bot's browser state outside the machine (D-19). Workers are disposable, so a computer's
- * profile (its sign-ins and site data) is archived without caches or service workers (`SKIP`),
+ * profile (its sign-ins, site data and open tabs) is archived without caches or service workers (`SKIP`),
  * sealed with the vault key and kept whenever the computer sleeps or its server shuts down. While
- * it's awake its cookies are snapshotted too when they change, so even a machine that dies without
- * warning loses at most a few seconds of sign-ins. Waking on any server restores the newest of both.
+ * it's awake its cookies and open tabs are snapshotted too when they change, so even a machine that dies without
+ * warning loses at most a few seconds of them. Waking on any server restores the newest of both.
  *
  * The sealed bytes are files in the computer's folder on the shared volume (`folderOf`, D-50);
- * PostgreSQL keeps only which profile file is current, its sha256 and size, and the cookies'
- * sha256. A profile is written under a new name, recorded, and only then is the old one removed,
+ * PostgreSQL keeps only which profile file is current, its sha256 and size, and the snapshot's
+ * sha256 (`cookiesSha256`). A profile is written under a new name, recorded, and only then is the old one removed,
  * so a crash at any point leaves a whole profile to restore. Files whose sha256 doesn't match the
  * record are ignored.
  * @param {object} dependencies
@@ -92,15 +96,46 @@ export function createBrowserState({ records, env, folderOf, settle }) {
     await writeFile(path.join(profileDir, MARKER), new Date(saved.profileSavedAt).toISOString());
   }
 
-  async function snapshotCookies(computerId, cookies, url = "") {
-    if (!available) return;
-    const sealed = sealBytes(Buffer.from(JSON.stringify(cookies)), key);
+  /** The profile's record of its open windows and tabs (`Default/Sessions`): each file compressed, by its name. */
+  async function openTabs(profileDir) {
+    const folder = path.join(profileDir, SESSIONS);
+    const files = {};
+    for (const name of (await readdir(folder).catch(() => [])).toSorted()) {
+      // One Chrome replaced as it was read is in the next snapshot.
+      const bytes = await readFile(path.join(folder, name)).catch(() => null);
+      if (bytes) files[name] = gzipSync(bytes).toString("base64");
+    }
+    return files;
+  }
+
+  /**
+   * While it's awake: its cookies and its open tabs (from the profile Chrome is using), with the page it's on, sealed to
+   * `cookies.sealed` (written whole, then renamed into place) unless they're what the last snapshot held (`last`, as
+   * this returned it). Returns what this one holds.
+   */
+  async function snapshot(computerId, { cookies, profileDir, url = "", last = "" }) {
+    if (!available) return last;
+    const held = Buffer.from(JSON.stringify({ cookies, tabs: profileDir ? await openTabs(profileDir) : {} }));
+    const fingerprint = sha256(held);
+    if (fingerprint === last) return last;
+    const sealed = sealBytes(held, key);
     const folder = await folderOf(computerId);
     const temporary = path.join(folder, `${COOKIES}.${randomBytes(4).toString("hex")}`);
     await writeFile(temporary, sealed);
     await rename(temporary, path.join(folder, COOKIES));
     await settle(computerId);
     await records.saveBrowser(computerId, { cookiesSha256: sha256(sealed), cookiesSavedAt: new Date().toISOString(), url });
+    return fingerprint;
+  }
+
+  /** A snapshot's open tabs, in place of the profile's own, before Chrome starts and reads them. */
+  async function putTabs(profileDir, tabs) {
+    const folder = path.join(profileDir, SESSIONS);
+    await rm(folder, { recursive: true, force: true });
+    await mkdir(folder, { recursive: true });
+    for (const [name, data] of Object.entries(tabs)) {
+      await writeFile(path.join(folder, path.basename(name)), gunzipSync(Buffer.from(data, "base64")));
+    }
   }
 
   /** A saved file's bytes, or null when it's missing or isn't the one recorded. */
@@ -112,8 +147,8 @@ export function createBrowserState({ records, env, folderOf, settle }) {
   }
 
   /**
-   * Before Chrome starts: put the newest saved profile in place, and say which cookies and page
-   * to bring back once it's running.
+   * Before Chrome starts: put the newest saved profile in place, with the open tabs of a snapshot newer than it, and say
+   * which cookies and page to bring back once it's running.
    */
   async function restore(computerId, profileDir) {
     if (!available) return { cookies: [], url: "" };
@@ -132,12 +167,15 @@ export function createBrowserState({ records, env, folderOf, settle }) {
         await writeFile(path.join(profileDir, MARKER), saved);
       }
     }
-    const newerCookies = row.cookiesSha256 && (!row.profileSavedAt || new Date(row.cookiesSavedAt) > new Date(row.profileSavedAt));
-    const sealedCookies = newerCookies ? await sealedFile(folder, COOKIES, row.cookiesSha256) : null;
-    return {
-      cookies: sealedCookies ? JSON.parse(unsealBytes(sealedCookies, key).toString("utf8")) : [],
-      url: row.url || ""
-    };
+    // A snapshot newer than the profile: its server stopped without putting the computer away. Its open tabs go in
+    // place of the profile's, and its cookies are set once Chrome runs. One taken before snapshots held tabs is its
+    // cookies alone.
+    const newer = row.cookiesSha256 && (!row.profileSavedAt || new Date(row.cookiesSavedAt) > new Date(row.profileSavedAt));
+    const sealedSnapshot = newer ? await sealedFile(folder, COOKIES, row.cookiesSha256) : null;
+    const held = sealedSnapshot ? JSON.parse(unsealBytes(sealedSnapshot, key).toString("utf8")) : {};
+    const { cookies = [], tabs = {} } = Array.isArray(held) ? { cookies: held } : held;
+    if (Object.keys(tabs).length) await putTabs(profileDir, tabs);
+    return { cookies, url: row.url || "" };
   }
 
   /** Reset: the saved browser goes (the computer's screenshots stay, with its chat). */
@@ -153,7 +191,7 @@ export function createBrowserState({ records, env, folderOf, settle }) {
   return Object.freeze({
     available,
     save,
-    snapshotCookies,
+    snapshot,
     restore,
     forget
   });

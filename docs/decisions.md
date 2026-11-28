@@ -151,6 +151,14 @@ never lose their website sign-ins when a machine goes.
   that day failed its five connect tries). Without the folder, Chrome registers the
   extension's worker again as it starts, and a website's on its next visit. Waking
   leaves it out of a saved profile too, so one saved before then starts as well.*
+  *Since 2026-11-28 a wake reopens every tab and window the bot left open, not only the
+  last page (the person: one computer per bot, its tabs and cookies as it left them after
+  every sleep, Deploy and restart; the advertising bot keeps 6 tabs). Chrome starts with
+  `--restore-last-session` and reopens them from the profile's `Default/Sessions`, each
+  with its history, scroll position, site storage and form fields (not a rich editor's
+  text); the wake keeps them all, Chrome's active tab as the bot's. The 30-second snapshot
+  holds that folder with the cookies, so a machine that dies keeps them too. With nothing
+  to reopen it still opens the last page.*
 - On SIGTERM a server drains: requests in progress finish, routine runs and
   background work get up to 20 seconds, every computer is saved, and live streams
   and screens close so pages reconnect to another server. *Since 2026-11-13 live
