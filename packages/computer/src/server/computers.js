@@ -12,6 +12,7 @@ import { createComputerControl } from "./computerControl.js";
 import { createComputerManager } from "./computerManager.js";
 import { createComputerRecords } from "./computerRecords.js";
 import { createComputerDays } from "./computerDays.js";
+import { holdEndingListeners } from "./computerHolds.js";
 import { APPS, appFor, appIcon } from "@local/files/office-apps";
 import { toolsDir } from "@local/files/gvisor";
 import { desktopSandboxAvailable, startDesktopSandbox } from "./desktopSandbox.js";
@@ -285,8 +286,9 @@ export function createComputers({
   // Stagehand and Puppeteer reach each browser's Unix socket through this server's own port (D-68).
   const cdp = createCdpBridge();
   const desktop = desktopApps(placeOf, env, files, boxes);
-  // Who hears that a coding run ended (the bots, to report it in its chat).
+  // Who hears that a coding run ended, or that a held computer's hold ends soon (the bots: its report, its turn, D-153).
   const codingListeners = new Set();
+  const holdEnds = holdEndingListeners(placeOf);
   // Coding tools on the computers' screens, one run per computer.
   const coding = createCodingRuns({
     sandbox: desktop.coding,
@@ -320,6 +322,7 @@ export function createComputers({
     env,
     noted: note,
     withDay: days.withDay,
+    holdEnding: holdEnds.told,
     changed: (computerId, change) => {
       days.changed(computerId, change.state);
       return record(computerId, change);
@@ -736,6 +739,7 @@ export function createComputers({
     open,
     code,
     onCodingEnd,
+    onHoldEnding: holdEnds.onHoldEnding,
     startRecording,
     stopRecording,
     shutdown

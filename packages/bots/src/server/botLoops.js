@@ -125,6 +125,8 @@ export function createBotLoops({ records, systemContext, notices, files, apps, c
     // It keeps listening through the drain: computers are put away before it, and a run they stop is
     // reported too.
     computer?.onCodingEnd(codingFollowUp(apps, systemContext));
+    // A held computer's bot gets a turn to keep what's on its screen, 5 minutes before the hold's hour ends (D-153).
+    computer?.onHoldEnding(bots.holdEnding);
   }
 
   /**

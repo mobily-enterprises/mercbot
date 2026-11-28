@@ -231,7 +231,20 @@ folders are not visible.
 `scripts/measure-browser-speed.mjs` times the gVisor browser on a development machine, on a display
 started with the computers' own Xvfb arguments (`xvfbArgs`). Up to `MERCBOT_MAX_COMPUTERS` (default 3) are awake at once;
 idle ones sleep after 5 minutes unless someone is watching or a hand-over is
-pending. While awake, a browser profile lives under `MERCBOT_DATA_DIR` (default
+pending.
+
+**A hand-over holds its computer for an hour at most** (D-153, `computerHolds.js`; `computerManager.js` `holdLimits`, beside `idleMs`): from
+`hold(computerId, true)`, as the bot's hand-over card is posted, the computer is busy, so neither idleness nor another
+bot's wake puts it to sleep; `hold(computerId, false)` (the person answered the card) or the hour ending lets it sleep
+when idle again, 5 idle minutes as any other. Viewers keep it awake as before, held or not. 5 minutes before the hour
+ends (`holdLimits.warningMs`), once per hold and only while it is awake, the computers' `onHoldEnding` listeners hear it with
+the computer's seat in its chat (`{ computerId, place }`; the bots give its bot a turn of its own,
+`genesis/program/bots/turns.md`), and the computer stays busy until every listener has answered, the turn's end; one
+answering false (its bot was still replying in that chat) is asked again at the idle timer's next round, 30 seconds
+later, while the hold lasts. The hold lives in memory on the server running the computer, as the computer does: a
+server that stops puts its computers away, held or not.
+
+While awake, a browser profile lives under `MERCBOT_DATA_DIR` (default
 `.data`) on the server running the computer.
 
 **A wake ends inside the asking server's wait** (`wakeLimits.js`; the person, 28 Nov, after a wake that never answered):

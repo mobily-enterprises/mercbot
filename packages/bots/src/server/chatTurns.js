@@ -11,6 +11,7 @@ import { createBotReplies } from "./botReplies.js";
 import { createBotChat } from "./botChat.js";
 import { createBackgroundRuns } from "./backgroundRuns.js";
 import { createConnectFollowUps } from "./connectFollowUps.js";
+import { createHoldWarning } from "./holdWarning.js";
 import { createChatSeats } from "./chatSeats.js";
 import { createWorkPause } from "./workPause.js";
 import { createJoiningIn } from "./joiningIn.js";
@@ -224,6 +225,8 @@ export function createChatTurns({
     chats,
     notices
   });
+  // A held computer's bot is told its hold ends soon (D-153, the computers' onHoldEnding), in a turn of its own.
+  const holdWarning = createHoldWarning({ records, systemContext, seats, chatHistory, meter, runReply: replies.runReply });
   const runs = createBackgroundRuns({
     records, systemContext, meter, seats, jobs: apps?.jobs ?? null, watches: apps?.watches ?? null, respond: replies.respond
   });
@@ -268,6 +271,8 @@ export function createChatTurns({
     startResumer: replies.startResumer,
     resumeStalled: replies.resumeStalled,
     handOverReplies: replies.handOverReplies,
+    // A held computer's bot is told its hold ends soon (D-153, the computers' onHoldEnding).
+    holdEnding: holdWarning.holdEnding,
     connectFollowUps,
     runRoutine: runs.runRoutine,
     runAppTask: runs.runAppTask,

@@ -88,6 +88,9 @@ OAuth in the person's own browser for Connect apps.
 
 ## D-14 — State first: the server's state is the truth, not chat text (2026-10-24)
 
+*Amended by D-153 (2026-11-28): a pending hand-over keeps its computer awake for an hour at most, and its bot is told
+5 minutes before that ends, in a turn of its own.*
+
 Cards, the waiting (amber) state and buttons are drawn only from server state.
 The model only requests changes through tools; its words can't create, claim or
 cancel anything. Every turn the model receives a "current state" note written by
@@ -5182,3 +5185,41 @@ over them. The owner: nothing may flash as a home opens.
 - Mercbot itself is unchanged: with no reads, the shell shows when the chats are read, as before.
 
 Proved by `tests/client/shellParts.vitest.js` ("opens a home's shell only once every read the copy asks for before it (beforeShell) has answered, a failed one too").
+
+## D-153 — A hand-over holds its computer for an hour at most, and its bot is told before it sleeps (2026-11-28)
+
+*Amends D-14's hand-over: its computer stays awake for an hour at most. The owner's design, final.*
+
+A Social Media manager bot filled one post draft per account in its Chrome (five Facebook, two Instagram) and left
+them ready to send, then told the person, who came back 30 minutes later. The computer had slept after its 5 idle
+minutes, and every form's contents were gone, with nothing said. The owner: a computer with work waiting for the person
+stays awake, but for at most an hour, and it never loses that work silently. Before the computer goes out it tells the
+bot, which gets a turn of its own to keep what's on its screen in its reply, or in its notes.
+
+- **The hold lasts an hour at most.** From the moment a hand-over's card is posted (`hold(computerId, true)`), its
+  computer is busy: neither idleness nor another bot's wake puts it to sleep (D-88's `made_room` passes it by). The
+  hold ends when the person answers the card, as before, or by itself after an hour (`computerManager.js` `holdLimits`,
+  beside `idleMs`; `computerHolds.js`); the computer then sleeps after 5 idle minutes like any other. Someone watching the screen keeps it
+  awake, held or not, as before (D-13).
+- **The bot is told 5 minutes before the hour ends** (`holdLimits.warningMs`), once per hold, only while the hand-over is
+  still unanswered (its latest hand-over card pending and its seat's `waiting_task` set), in a turn of its own in its
+  chat, for the person the hand-over waits on: its computer goes to sleep in 5 minutes and what's open there (tabs,
+  filled forms, the hand-over's page) goes with it, so it reads what it needs from the screen now and keeps it in its
+  reply or with `keep_notes`, and tells the person briefly. That reply is what the person sees: no separate notice. The
+  computer counts as busy while the turn runs, as a step does, so it never sleeps mid-turn; once the turn has ended
+  and the hour is up, it sleeps when idle. The turn has no `ask_for_help`, so it can't hold the computer for another
+  hour. A bot still replying in that chat is asked again 30 seconds later, while the hold lasts.
+- **Only held computers warn.** An ordinary idle sleep with nothing waiting starts no turn and costs nothing.
+- **Work left for the person always holds.** Every bot's rules say that anything it leaves on its screen for the
+  person to check, finish or send (drafts, a filled form, a page ready to submit) ends with the hand-over's card, not a
+  plain message: only the card keeps the screen open for them. A reply saying it left work ready on its screen
+  without the card is sent back once, by the check that already sends back a hand-over claimed without one
+  (`replyChecks.js`).
+- **Not covered: a server restart.** The hold lives in memory on the server running the computer, as the computer
+  does, and a stopping server puts its computers away (D-19), held or not, without telling their bots. Telling them
+  too is a follow-up, not built.
+
+Proved by `tests/server/computerHold.test.js` (held through half an hour, asleep after the hour; told once at the
+55th minute; awake while the warning turn runs; an answered hand-over gives no warning; another bot's wake waits for
+the hour), `tests/server/holdEnding.integration.js` (the turn, its prompt and its tools; none once answered) and
+`tests/server/handoverHold.test.js` (the reply check and the rule).

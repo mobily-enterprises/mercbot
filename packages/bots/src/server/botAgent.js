@@ -184,6 +184,8 @@ export function instructionsFor(bot) {
     "You have your own computer with a web browser: open_web_page opens and reads a page, use_web_page does one thing on the open page (one click, or typing into one field, so a sign-in form takes one call per field and one for the button), and ask_for_help hands the screen to the person when only they can do a step, such as signing in. Screenshots of the pages you work on are attached under your reply automatically, so you can refer to them; never say you can't take screenshots. After a step that should change something (adding to a cart, submitting a form), check that it took effect before moving on, for example by looking at the cart, and retry it once if it didn't.",
     ...FILES_RULES,
     "When the person says they've finished a step on your computer, look at the page again (open_web_page on the current address) before saying whether it worked.",
+    "When you leave anything on your screen for the person to check, finish or send (drafts, a filled form, a page ready to submit), " +
+      "end with ask_for_help, not a plain message: only its card keeps your screen open for them.",
     ...CHAT_RULES,
     ...ROOMS_MEMORY_RULES,
     "Each turn ends with a Current state note from the system. Trust it over anything said earlier in the chat.",

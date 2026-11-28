@@ -261,7 +261,9 @@ task:
 - **Checks on a reply:** a reply the provider cut off part-way (the model's last step ended for its length limit, an
   error, or another reason than finishing: `generateReply`'s `cut`) is written again, whole, once (`CUT_CHECK`), before
   any other check, and only the whole one is posted; leaked model markup carries on once and is always cleaned from what
-  people see; a reply that says files are attached when no card will show, or claims a change no tool made, or reports actions its tool record
+  people see; a reply that says it handed its screen over, or left work on its screen for the person (D-153: a
+  sentence naming its screen, computer or browser and something left for them, "for you", "you can", "ready to send"),
+  with no card under it; a reply that says files are attached when no card will show, or claims a change no tool made, or reports actions its tool record
   doesn't support (one short call), is sent back once, told what the first pass already did; internal `/files/...`
   paths are taken out of what people see; a password kept in the home's Vault never shows in the chat.
 - **Repeats:** the 3rd, 5th and 8th identical tool call in a row gets a `reminder` in its result.
@@ -283,6 +285,18 @@ steps it kept. Request turns are `viaBot`: anything needing approval asks the pe
 Limits: passed on at most twice, no bot already in the chain, one open request per pair and person, 3 questions, 8
 turns; three failed attempts fail it. `POST /api/w/:workspaceSlug/bot-requests/:requestId/cancel` is the person's it's for (404
 `bots_request_not_found` otherwise); a step still running finishes, but its answer is no longer used.
+
+**A held computer's warning** (D-153, `holdWarning.js`, from the computers' `onHoldEnding`, registered in `botLoops.js`;
+its prompt in `replyPrompts.js`): a hand-over holds its computer awake for an hour at most
+(`genesis/program/computer/bot-computer.md`). 5 minutes before that hour ends, on the server running the computer, the bot gets a turn of its own in its chat, run
+as a person's reply is (claimed, its steps kept on its run and carried on by another server if this one stops), for
+the person its hand-over waits on (the card's `for`), only while that hand-over is unanswered: the bot's latest
+hand-over card in the chat still `pending` and its seat's `waiting_task` set. Its prompt says the computer goes to
+sleep in 5 minutes and everything open on it (tabs, what's typed into forms, that page) goes with it, to read what it
+needs from the screen now and keep it in its reply or with `keep_notes`, and to tell the person briefly. The turn has
+no `ask_for_help` (`turnTools`' `handsOver`), so the hold can't start over; its reply is what the person sees, and its
+card stays as it was. A bot still replying in that chat is asked again 30 seconds later, while the hold lasts; an
+ordinary idle sleep, with nothing waiting, starts no turn.
 
 **Connect follow-ups** (D-77, `connectFollowUps.js`): `suggest_connect` posts a Connect card with the task the bot will
 do once the app is connected. Starting the sign-in from it keeps a `waiting` row in `connect_follow_ups` for the

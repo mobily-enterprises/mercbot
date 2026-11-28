@@ -9,8 +9,8 @@ import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { RUN_LEASE, RunTakenOver } from "./runLease.js";
 import { createReplyHandover } from "./replyHandover.js";
 import { escape, mentionMarkers, mentionsIn, peopleNamed, withMentions } from "./mentions.js";
-import { askedByBotPrompt, briefAnswerer, mentionedNext, pastTalkLimit } from "./botTalk.js";
-import { UNCALLED } from "./joiningIn.js";
+import { briefAnswerer, mentionedNext, pastTalkLimit } from "./botTalk.js";
+import { replyPrompt } from "./replyPrompts.js";
 import { CHECKS, CLAIM_CHECKS, CUT_CHECK, claimsFiles, FILES_CHECK, ONLY_WHAT_WAS_ASKED, turnAbout, withoutRepeat } from "./replyChecks.js";
 
 // Cards a person answers: only the one the bot worked for may (R4), and right after one is answered its bot speaks.
@@ -140,6 +140,8 @@ export function createBotReplies({
    * a request's bot in the asking chat when it first uses its computer. `discussion` is a turn of a discussion
    * (discussions.js, D-115): it only talks, with no tools and none of the checks that send a reply back, answers no
    * person's message, and may PASS; its message names the discussion and its round, and `signal` stops it.
+   * `holdEnding` is a held computer's warning turn (D-153), the waiting hand-over's task: it has no ask_for_help, so its
+   * computer's hold can't start over.
    */
   async function replyTurn(
     seat,
@@ -163,6 +165,7 @@ export function createBotReplies({
       discussion = null,
       replyRun = null,
       signal = null,
+      holdEnding = "",
       call
     }
   ) {
@@ -201,6 +204,7 @@ export function createBotReplies({
       appsVia,
       inbox,
       join,
+      handsOver: !holdEnding,
       // Goals for a bot in a chat (not a bot's request); only the person's own turn can open one, and a goal round can
       // work on it.
       goalOperations: seat.chat_bot_id && !routineRun && !turn.viaBot && (human || goalTurn)
@@ -250,7 +254,7 @@ export function createBotReplies({
     // whose server stopped before any step finished is started over by another server, not lost. One that keeps its
     // steps on a row of its own (a connect follow-up's) is carried on from there, so nothing of it goes on the run.
     const onRun = checkpointed && !checkpoint && !briefOnly?.save;
-    const runInput = { prompt, human, goalTurn, timeZone, language, answers: asked, followUp };
+    const runInput = { prompt, human, goalTurn, timeZone, language, answers: asked, followUp, ...(holdEnding ? { holdEnding } : {}) };
     // A person's reply keeps them through its hold on its run (runReply), which refuses once another server holds it; a
     // goal round's go on its run as before.
     const keepOnRun = (steps) => (replyRun ? replyRun.save(steps, runInput) : chatHistory.runs.save(seat.chat_bot_id, steps, runInput));
@@ -549,17 +553,7 @@ export function createBotReplies({
       try {
         await working(seat, true, null, call);
         if (held?.givenUp) throw new Error(`its server stopped ${RUN_LEASE.attempts} times while it ran`);
-        // A message that arrived while the bot was busy is named, so the reply answers it, not the one before it.
-        const prompt = input.resume
-          ? input.resume.prompt || ""
-          : input.connected
-            ? connectedPrompt(input.connected)
-            : input.waiting
-              ? `(The message "${input.waiting}" arrived while you were busy with the one ` +
-                `before, so it hasn't been answered yet. ${input.mayPass ? UNCALLED : "Answer it now."})`
-              : input.mayPass
-                ? `(${UNCALLED})`
-                : askedByBotPrompt(input);
+        const prompt = replyPrompt(input);
         // A reply carried on after its server stopped keeps the settings it started with (D-48).
         appended = input.resume
           ? await respond(seat, {
@@ -568,6 +562,7 @@ export function createBotReplies({
             prompt,
             human: true,
             followUp: Boolean(input.resume.followUp),
+            holdEnding: input.resume.holdEnding || "",
             replyRun,
             call
           })
@@ -580,6 +575,7 @@ export function createBotReplies({
             answersBot: input.botAsked?.id ?? null,
             present,
             checkpoint: held,
+            holdEnding: input.holdEnding || "",
             replyRun,
             call
           });
@@ -740,11 +736,6 @@ async function arrivedWhileBusy(turns, seat, asked, call) {
 
 /** Who pays for a seat's turn (R8): the person it works for, in its home. */
 const meteredAs = (seat) => ({ userId: seat.user_id, botId: seat.id, workspaceId: seat.workspace_id });
-
-/** What the bot is told when the app it was waiting for is connected. */
-const connectedPrompt = ({ app, task }) =>
-  `(${app} is connected now: the person signed in from your card. Finish what you said you'd do once it was: ${task}. ` +
-  `Do it now with your ${app} tools, unless the chat above shows it's already done or no longer wanted, and tell the person briefly.)`;
 
 /** A reply that isn't checkpointed keeps none of its steps along the way. */
 async function keepNoSteps() {}

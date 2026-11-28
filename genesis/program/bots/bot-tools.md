@@ -126,7 +126,10 @@ as a `voice` message shown as an audio bubble with the waveform, length and tran
 
 **Web work on the chat's computer** (D14, `webTools.js`; the computer is `genesis/program/computer/bot-computer.md`):
 `open_web_page`, `use_web_page` (an irreversible step asks first), `ask_for_help` (hands the screen to the person with
-a hand-over card and the seat's `waiting_task`, keeping the computer awake) and the sign-ins. A reply that used the web
+a hand-over card and the seat's `waiting_task`, keeping the computer awake for an hour at most, D-153) and the sign-ins.
+Every bot's rules say that anything it leaves on its screen for the person to check, finish or send (drafts, a filled
+form, a page ready to submit) ends with `ask_for_help`, not a plain message, and a reply saying it left work there
+without the card is sent back once (`replyChecks.js`, `turns.md`). A reply that used the web
 ends with one screenshot per page, its last four. A page `open_web_page` opened that answered an HTTP error (the status
 the computer reports) has none: a missing one (404, 410) comes back to the bot as "That page doesn't exist (404). Use the
 links on the site's own pages instead of guessing addresses.", and any other error's says which status the site

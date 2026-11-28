@@ -128,6 +128,15 @@ const CALENDAR_CHECK =
 const CLAIMS_HANDOVER = /\bscreen is (?:now )?yours|\bcard below|\bhand(?:ing|ed|s)?\b[^.\n]{0,40}\bscreen/iu;
 const HANDOVER_CHECK =
   "(Check from Mercbot: you told the person you're handing the screen over, but you didn't call ask_for_help, so there's no card and they can't reach your screen. Call ask_for_help now, opening the right page first if needed, or tell them plainly what you will do instead.)";
+// Work left on its screen for the person (drafts, a filled form, a page ready to submit) waits for them only with a
+// hand-over's card, whose hold keeps the computer awake (D-153): a sentence naming its screen and something left for them.
+const LEAVES_WORK = new RegExp(
+  String.raw`(?=[^.\n]*\b(?:on|in) my (?:screen|computer|browser)\b)` +
+    String.raw`(?=[^.\n]*(?:\bfor you\b|\byou can\b|\byou just\b|\bwhen you['’]re ready\b|\bready to (?:send|submit|post|go|check|review)\b))`,
+  "iu"
+);
+const LEFT_WORK_CHECK =
+  "(Check from Mercbot: you said you've left work on your screen for the person, but you didn't call ask_for_help, so there's no card: they can't reach your screen, and it goes to sleep after 5 idle minutes, losing what's open there. Call ask_for_help now with what they should do there, or tell them plainly what you will do instead.)";
 
 /**
  * Passwords a bot read somewhere (a page's printed demo login) are blanked too: in a
@@ -176,9 +185,12 @@ export const unaskedSpreadsheet = (saved, about) => saved.some((file) => SPREADS
  * @type {((run: object, text: string, about: string) => string)[]}
  */
 export const CLAIM_CHECKS = [
-  // A bot only says it handed its screen over once the card exists; any other card below is a card too, so a reply
-  // that made one is not sent back over its own words.
-  (run, text) => (run.tools.askForHelp && !run.showsCard() && CLAIMS_HANDOVER.test(text) ? HANDOVER_CHECK : ""),
+  // A bot only says it handed its screen over, or left work there for the person (D-153), once the card exists; any
+  // other card below is a card too, so a reply that made one is not sent back over its own words.
+  (run, text) => {
+    if (!run.tools.askForHelp || run.showsCard()) return "";
+    return CLAIMS_HANDOVER.test(text) ? HANDOVER_CHECK : LEAVES_WORK.test(text) ? LEFT_WORK_CHECK : "";
+  },
   // A picture only exists once make_picture made it. A copy that can't make pictures (D-72) has nothing to send back.
   (run, text, about) => {
     if (!run.picturesOn || run.madePicture()) return "";
