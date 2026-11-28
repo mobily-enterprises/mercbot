@@ -188,9 +188,9 @@ followOpenChat(currentChatId);
 watch(addressedChatId, async (chatId) => {
   if (!chatId || openable(chatId)) return;
   try {
-    const { chat } = await chatsApi.get(chatId);
+    const [sentAt, { chat }] = [performance.now(), await chatsApi.get(chatId)];
     store.updateChat(chat);
-    work.chatFromServer([chat]);
+    work.chatFromServer([chat], { sentAt });
   } catch (error) {
     reportFailure(error?.status === 404 ? "That chat isn't there, or it's private." : "That chat didn't open. Try again.", error);
     router.replace({ query: firstChatQuery() });
