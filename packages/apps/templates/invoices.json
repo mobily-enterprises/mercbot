@@ -237,52 +237,123 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "number",
-              "customer",
-              "contact",
-              "issued",
-              "due",
-              "status",
-              "paid_on",
-              "overdue",
-              "notes",
-              "document"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "invoices"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "invoices"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Number",
+                "value": "=data.item.number"
+              },
+              {
+                "type": "field",
+                "label": "Customer",
+                "value": "=data.item.customer"
+              },
+              {
+                "type": "field",
+                "label": "Contact",
+                "value": "=data.item.contact"
+              },
+              {
+                "type": "field",
+                "label": "Issued",
+                "value": "=data.item.issued"
+              },
+              {
+                "type": "field",
+                "label": "Due",
+                "value": "=data.item.due"
+              },
+              {
+                "type": "field",
+                "label": "Status",
+                "value": "=data.item.status"
+              },
+              {
+                "type": "field",
+                "label": "Paid on",
+                "value": "=data.item.paid_on"
+              },
+              {
+                "type": "field",
+                "label": "Overdue",
+                "value": "=data.item.overdue"
+              },
+              {
+                "type": "field",
+                "label": "Notes on the invoice",
+                "value": "=data.item.notes"
+              },
+              {
+                "type": "field",
+                "label": "PDF",
+                "value": "=data.item.document"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "number",
+                  "customer",
+                  "contact",
+                  "issued",
+                  "due",
+                  "status",
+                  "paid_on",
+                  "overdue",
+                  "notes",
+                  "document"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "invoices"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -402,7 +473,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.number"
       },
       "new_invoice": {
         "content": [
@@ -443,21 +515,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "invoices"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New invoice",
+        "parent": "invoices"
       },
       "unpaid": {
         "data": {
@@ -574,20 +637,14 @@
     "invoices": [
       {
         "number": "INV-1041",
-        "customer": {
-          "sample": "organisations",
-          "name": "Greenleaf Caf\u00e9"
-        },
+        "customer": { "sample": "organisations", "name": "Greenleaf Caf\u00e9" },
         "issued": "2026-11-02",
         "due": "2026-12-02",
         "status": "Sent"
       },
       {
         "number": "INV-1042",
-        "customer": {
-          "sample": "organisations",
-          "name": "Greenleaf Caf\u00e9"
-        },
+        "customer": { "sample": "organisations", "name": "Greenleaf Caf\u00e9" },
         "issued": "2026-11-24",
         "due": "2026-12-24",
         "status": "Draft"

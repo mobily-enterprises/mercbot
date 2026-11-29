@@ -236,17 +236,6 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "contacts"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -353,7 +342,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.person.name",
+        "parent": "contacts"
       },
       "lead": {
         "params": {
@@ -381,31 +372,91 @@
             "size": "title"
           },
           {
-            "type": "form",
-            "record": "=data.person",
-            "fields": [
-              "name",
-              "email",
-              "phone",
-              "organisation",
-              "role"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
+              {
+                "type": "spacer"
+              },
               {
                 "type": "button",
-                "label": "Save contact",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "update": {
-                      "record": "=data.person",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved \" + form.name"
+                    "openDialog": "edit_person"
                   }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Name",
+                "value": "=data.person.name"
+              },
+              {
+                "type": "field",
+                "label": "Email",
+                "value": "=data.person.email"
+              },
+              {
+                "type": "field",
+                "label": "Phone",
+                "value": "=data.person.phone"
+              },
+              {
+                "type": "field",
+                "label": "Organisation",
+                "value": "=data.person.organisation"
+              },
+              {
+                "type": "field",
+                "label": "Role",
+                "value": "=data.person.role"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_person",
+            "title": "Edit person",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.person",
+                "fields": [
+                  "name",
+                  "email",
+                  "phone",
+                  "organisation",
+                  "role"
                 ],
-                "emphasis": "primary"
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save contact",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.person",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved \" + form.name"
+                      },
+                      {
+                        "closeDialog": "edit_person"
+                      }
+                    ],
+                    "emphasis": "primary"
+                  }
+                ]
               }
             ]
           },
@@ -440,21 +491,11 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "pipeline"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.person.name"
       },
       "new_contact": {
         "content": [
@@ -491,21 +532,12 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "contacts"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New contact",
+        "parent": "contacts"
       },
       "deals": {
         "data": {
@@ -636,21 +668,11 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "deals"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.deal.title"
       },
       "new_deal": {
         "content": [
@@ -685,21 +707,12 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "deals"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New deal",
+        "parent": "deals"
       }
     }
   },

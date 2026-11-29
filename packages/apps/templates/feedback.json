@@ -234,21 +234,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "inbox"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name",
+        "parent": "inbox"
       },
       "scores": {
         "data": {
@@ -357,7 +348,9 @@
             "value": "Every word is read by a person.",
             "size": "body"
           }
-        ]
+        ],
+        "title": "Thanks",
+        "parent": "give"
       }
     }
   },

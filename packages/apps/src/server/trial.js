@@ -1,5 +1,6 @@
 import { FIELD_REFERENCE, celSchema, evaluateFormula, formulaRecord, isFormula, plainValue, progressPercent, refersToRemovedField, showValue } from "../shared/formulas.js";
 import { withNamedFormulas } from "../shared/index.js";
+import { rowStepPlaces } from "../shared/listParts.js";
 import { GateError } from "./validate.js";
 
 // Trying a draft (D-71). The Builder can't see a screen, so it runs one as a person's preview runs
@@ -12,6 +13,18 @@ const ROWS_SHOWN = 5;
 const GROUPS_SHOWN = 8;
 const DATA_REFERENCE = /^=data\.(\w+)$/u;
 const STATE_TYPES = new Set(["string", "double", "bool"]);
+
+/** What a list's or chips' place is called when the Builder presses it (D-167). */
+function placeLabel(node, place) {
+  if (place === "onOpen") return "(open an item)";
+  if (place === "leading/checkbox/do") return "(tick)";
+  if (place === "leading/checkbox/undo") return "(untick)";
+  if (place === "trailing/button/do") return node.trailing.button.label;
+  if (place.startsWith("trailing/menu/")) return node.trailing.menu[Number(place.split("/")[2])]?.label;
+  if (place === "swipe/do") return node.swipe.label;
+  if (place === "swipe/undo") return `${node.swipe.label} (Undo)`;
+  return "(chip)";
+}
 
 /**
  * Trying drafts (see above).
@@ -31,7 +44,9 @@ export function createTrial({ apps, runtime, scripts }) {
       (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
         if (!node || typeof node !== "object") return;
         const path = `${at}/${index}`;
-        if (node.type === "button") found.push({ label: node.label, press: `${path}/do`, row: inRow });
+        if (node.type === "button" || node.type === "fab") found.push({ label: node.label, press: `${path}/do`, row: inRow });
+        // A list's item and its controls, and a chip (D-167), each on a row.
+        for (const [place] of rowStepPlaces(node)) found.push({ label: placeLabel(node, place), press: `${path}/${place}`, row: true });
         if (node.type === "form") (node.buttons || []).forEach((button, place) => found.push({ label: button?.label, press: `${path}/buttons/${place}/do`, form: true }));
         // A quick-add box's Enter (D-165): pressed with what's typed.
         if (node.type === "input" && node.onEnter) found.push({ label: `${node.label || "(quick add)"} (Enter)`, press: `${path}/onEnter`, typed: true });
@@ -208,6 +223,33 @@ export function createTrial({ apps, runtime, scripts }) {
             ...(node.swipe?.undo ? { undo: `${path}/swipe/undo` } : {})
           };
         }
+        case "list":
+        case "chips": {
+          // A list's first items, each line as shown, and what can be pressed on them (D-167).
+          const name = queryOf(node.rows);
+          const table = queryTable(name);
+          const result = data[name] || {};
+          const records = Array.isArray(result.records) ? result.records : [];
+          const lines = node.type === "chips" ? ["label"] : ["overline", "title", "supporting"];
+          const items = records.slice(0, ROWS_SHOWN).map((record) => {
+            const scope = rowScope(table, record);
+            const item = { id: record?.id ?? null };
+            for (const key of lines) if (node[key] !== undefined) item[key] = shown(node[key], `${path}/${key}`, scope, record, table);
+            if (node.type === "chips") item.selected = evaluate(node.selected, `${path}/selected`, scope) === true;
+            if (node.leading?.checkbox) item.checked = evaluate(node.leading.checkbox.checked, `${path}/leading/checkbox/checked`, scope) === true;
+            if (node.trailing?.text !== undefined) item.trailing = shown(node.trailing.text, `${path}/trailing/text`, scope, record, table);
+            return item;
+          });
+          return {
+            [node.type]: name,
+            items,
+            total: result.total ?? records.length,
+            ...(records.length ? {} : { empty: node.empty || "Nothing here yet." }),
+            presses: rowStepPlaces(node).map(([place]) => ({ label: placeLabel(node, place), press: `${path}/${place}` }))
+          };
+        }
+        case "fab":
+          return { fab: shown(node.label, `${path}/label`, scope), press: `${path}/do` };
         case "form": {
           const table = node.table ? tableNamed(node.table) : queryTable(queryOf(node.record));
           const record = node.record ? data[queryOf(node.record)]?.record ?? null : null;

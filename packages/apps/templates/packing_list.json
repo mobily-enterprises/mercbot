@@ -32,48 +32,58 @@
         },
         "content": [
           {
-            "type": "form",
-            "table": "list_items",
-            "fields": [
+            "type": "dialog",
+            "key": "add_items",
+            "title": "Add",
+            "content": [
               {
-                "field": "title",
-                "label": "Item"
-              },
-              {
-                "field": "list_name",
-                "label": "Trip"
-              },
-              {
-                "field": "group",
-                "label": "For whom"
-              },
-              {
-                "field": "quantity",
-                "label": "How many"
-              }
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "do": [
+                "type": "form",
+                "table": "list_items",
+                "fields": [
                   {
-                    "create": {
-                      "table": "list_items",
-                      "values": "=form.values",
-                      "preset": {
-                        "kind": "packing",
-                        "done": false
-                      }
-                    }
+                    "field": "title",
+                    "label": "Item"
                   },
                   {
-                    "notify": "=\"Added.\""
+                    "field": "list_name",
+                    "label": "Trip"
+                  },
+                  {
+                    "field": "group",
+                    "label": "For whom"
+                  },
+                  {
+                    "field": "quantity",
+                    "label": "How many"
                   }
                 ],
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid"
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Add",
+                    "do": [
+                      {
+                        "create": {
+                          "table": "list_items",
+                          "values": "=form.values",
+                          "preset": {
+                            "kind": "packing",
+                            "done": false
+                          }
+                        }
+                      },
+                      {
+                        "notify": "=\"Added.\""
+                      },
+                      {
+                        "closeDialog": "add_items"
+                      }
+                    ],
+                    "emphasis": "primary",
+                    "icon": "add",
+                    "disabled": "=!form.valid"
+                  }
+                ]
               }
             ]
           },
@@ -170,6 +180,16 @@
                 ],
                 "emphasis": "subtle",
                 "icon": "back"
+              }
+            ]
+          },
+          {
+            "type": "fab",
+            "label": "Add",
+            "icon": "add",
+            "do": [
+              {
+                "openDialog": "add_items"
               }
             ]
           }

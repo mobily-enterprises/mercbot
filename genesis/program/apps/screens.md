@@ -36,6 +36,15 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `src/components/apps/AppQuickAdd.vue`
 - `src/components/apps/AppSettingsMenu.vue`
 - `packages/apps/src/shared/listParts.js`
+- `packages/apps/src/shared/screenShape.js`
+- `src/components/apps/AppList.vue`
+- `src/components/apps/appListItems.js`
+- `src/components/apps/AppChips.vue`
+- `src/components/apps/AppDialog.vue`
+- `src/components/apps/appDialogs.js`
+- `src/components/apps/AppEmpty.vue`
+- `src/components/apps/AppBarHeading.vue`
+- `src/components/apps/appNavigation.js`
 
 ## Public contract
 
@@ -44,11 +53,24 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   to the declared ones and their types. A query touching a removed field fails closed
   (`needsAttention`, no records).
 - `POST …/apps/:slug/action {screen, path, row, values, typed, …}` runs the steps stored at `path`
-  (`do`, `onRowClick`, a table's `swipe/do` and `swipe/undo`, or an input's `onEnter` with `typed`, D-165): neighbouring create/update/markObsolete steps in one transaction through
+  (`do`, `onRowClick`, a table's `swipe/do` and `swipe/undo`, or an input's `onEnter` with `typed`, D-165; a list's
+  `onOpen`, `leading/checkbox/do` and `/undo`, `trailing/button/do` and `trailing/menu/<n>/do`, and chips' `do`, D-167,
+  each on the row: a table's row only by its id, read again, a script's row as D-166 says): neighbouring create/update/markObsolete steps in one transaction through
   the data gate, a form writing only the fields it shows; go/notify/dialog steps come back as
   effects. `version: "draft"` works on the draft's practice copy (D-71, practice.md): writes land there, the
   result's `practice` lists them (`changes`) with what was only reported (`wouldSend`, `simulated`), and nothing is
   audited or sent. An app without a draft still only reports what a button would do (`dryRun`).
+- Screens that make sense (D-167, `screenShape.js`, `listParts.js`): Material 3's `list` (one to three lines, a
+  leading icon, avatar or checkbox, trailing text, button or menu, `onOpen` with a chevron when it goes to a screen,
+  headings, swipe, `empty`), filter `chips` and one `fab` a screen. Below the top level (the first screen and the
+  navigation's) the frame's one bar leads with the shell's Up (the app doesn't claim the page's close there,
+  `useAppExit` `closes`) and shows the screen's `title` (`AppBarHeading.vue`); Up follows JSKIT's trail of the app's
+  screens (a `go` pushes, `appNavigation.js` `MOVES`), else the route's parent, the app's first screen
+  (`[slug]/[[...path]].vue`: `parent: "/apps/:slug"`). `parent` in a definition is the Builder's model and the save
+  check's; the runtime doesn't read it. Tabs hide below the top level. A dialog holding a form
+  fills a phone's screen (`AppDialog.vue`) with Close, its title and the form's main button. The save check refuses a
+  hand-made back button, two forms outside dialogs, and a form beside a list whose rows are changed in place; a
+  `lines` part's add form sits in its own dialog behind Add line.
 - Parts include `chart` (bar, line or pie of a totals query, Chart.js loaded only with a chart)
   and create forms (`form.table`). Steps include `askBot` (see automation.md). Totals grouped by a
   link are named by the linked record's title, the groups' records read in one query.
@@ -59,15 +81,15 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   on it (`appRuntime.js` `stop()` and `signal`, an aborted fetch), when another screen opens and before Reset or
   Publish, which clear the practice copy they read. Each new screen runtime starts the screen's parts again (after
   Reset, a view copy reads the new practice copy), and Publish that fails reads the draft again.
-- Moving between screens (D-161): one route record serves an app's own address and its screens
-  (`[slug]/[[...path]].vue`), so the frame stays mounted. The screen on show stays until the next screen's first
+- Moving between screens (D-161): all of an app's screens share one route record (`[slug]/[[...path]].vue`, its parent
+  the app's first screen, D-167), so the frame stays mounted between them. The screen on show stays until the next screen's first
   answers are all in (`AppFrame.vue` `openScreen`, a newer move winning), then the next one shows whole; a thin
   progress line shows once a move takes 300 ms. A button whose `go` leaves the screen reads nothing again; any other
   reads its screen again quietly (`appRuntime.js` `run`), so no part flashes into a skeleton.
-- Leaving (D-106, D-123, D-158): moving between the app's own places (its navigation, a button's `go`, live to draft)
-  replaces the open history entry, so the app keeps one entry and the trail steps before it. The shell's button first
-  in the frame's bar (Mercbot's, outside the app's area) is the app's close (`useShellPageClose`, `useAppExit.js` given
-  the app's address): an X named for where it goes (Back to App Center, Back to <room or bot>, Back to Home files, Back
+- Leaving (D-106, D-123, D-158, D-167): the app's navigation and live to draft replace the open history entry; a
+  button's `go` pushes one, so the shell's Up and the browser's Back return along the app's screens. The shell's
+  button first in the frame's bar (Mercbot's, outside the app's area) is, on the app's top level, the app's close (the
+  page close `useAppExit.js` claims, given the app's address): an X named for where it goes (Back to App Center, Back to <room or bot>, Back to Home files, Back
   to Mercbot). One click, or Ctrl+[, goes back one level through JSKIT's `finish()` to the nearest trail step outside
   the app (`openerOf`), with its query: App Center when it was opened there, else the room or chat, else the home's
   chat. On a phone the app's bottom bar (56 px, fixed) is cleared by the screen's own bottom padding
@@ -169,6 +191,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 ## Proved by
 
+- `tests/server/appsMaterialScreens.test.js`
+- `tests/server/appsListRows.integration.test.js`
+- `tests/client/appMaterial.vitest.js`
 - `tests/server/appsRuntime.integration.test.js`
 - `tests/client/apps.vitest.js`
 - `tests/client/appExit.vitest.js`

@@ -248,17 +248,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "events"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -339,7 +328,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title",
+        "parent": "events"
       },
       "new_event": {
         "content": [
@@ -380,21 +371,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "events"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New event",
+        "parent": "events"
       },
       "signups": {
         "data": {
@@ -494,21 +476,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "signups"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "upcoming": {
         "public": true,
@@ -565,11 +537,6 @@
           }
         },
         "content": [
-          {
-            "type": "text",
-            "value": "=data.event.title",
-            "size": "title"
-          },
           {
             "type": "text",
             "value": "=formatDate(data.event.starts, \"EEEE d MMMM, HH:mm\")",
@@ -636,7 +603,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.event.title",
+        "parent": "upcoming"
       },
       "signed_up": {
         "public": true,
@@ -662,7 +631,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "Signed up"
       }
     }
   },

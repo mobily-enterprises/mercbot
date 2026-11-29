@@ -27,7 +27,8 @@ const definition = {
         low: { script: "low" },
         buys: { from: "buys" },
         secret: { from: "secret_buys" },
-        bought: { from: "purchases" }
+        bought: { from: "purchases" },
+        hidden: { from: "vault_buys" }
       },
       content: [{
         type: "table",
@@ -71,11 +72,18 @@ test("a script's rows, and scripts reading records by id with their links' title
   await registry.chooseAccess(owner, "secret_buys", { read: "managers", change: "managers" }, options);
   await registry.createTable(owner, { key: "items", fields: [{ key: "name", type: "text" }] }, options);
   await registry.createTable(owner, { key: "purchases", fields: [{ key: "item", type: "link", target: "items" }, { key: "qty", type: "number" }, { key: "bought_on", type: "date" }] }, options);
+  // A table linking to a private one: its links' titles reach only whom the private table's owners chose.
+  await registry.createTable(owner, { key: "vault", fields: [{ key: "name", type: "text" }] }, options);
+  await registry.chooseAccess(owner, "vault", { read: "managers", change: "managers" }, options);
+  await registry.createTable(owner, { key: "vault_buys", fields: [{ key: "item", type: "link", target: "vault" }, { key: "qty", type: "number" }, { key: "bought_on", type: "date" }] }, options);
   const ids = Object.fromEntries((await registry.loadTables(options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
   const milk = await gate.create(ctx, "items", { name: "Milk" });
   const eggs = await gate.create(ctx, "items", { name: "Eggs" });
   const rice = await gate.create(ctx, "items", { name: "Rice" });
   for (const [item, qty, day] of [[milk, 2, "2026-03-01"], [milk, 2, "2026-03-05"], [eggs, 12, "2026-03-02"]]) await gate.create(ctx, "purchases", { item: item.id, qty, bought_on: day });
+
+  const gold = await gate.create(ctx, "vault", { name: "Gold" });
+  for (const day of ["2026-03-01", "2026-03-05"]) await gate.create(ctx, "vault_buys", { item: gold.id, qty: 1, bought_on: day });
 
   // Another home, with an item of its own, which nothing here may reach by its id.
   const [other] = await knex("workspaces").insert({ slug: `apps-script-rows-other-${workspaceId}`, name: "Other", owner_user_id: userId, is_personal: false }).returning("id");
@@ -106,6 +114,8 @@ test("a script's rows, and scripts reading records by id with their links' title
     { name: "with titles", input: {}, records: PURCHASES, expect: [["1", "Milk", 2], ["2", "Eggs", 12], ["1", "Milk", 2]] }));
   await saved(source("often", 'async function main() { return (await records.query({ from: "purchases", groupBy: "item", every: { date: "bought_on", amount: "qty" }, titles: true })).groups.map((group) => [group.title, group.count, group.dueOn]) }',
     { name: "with titles", input: {}, records: PURCHASES, expect: [["Milk", 2, "2026-03-09"], ["Eggs", 1, null]] }));
+  await saved(source("vault_often", 'async function main() { return (await records.query({ from: "vault_buys", groupBy: "item", every: { date: "bought_on" }, titles: true })).groups.map((group) => [group.title, group.count]) }',
+    { name: "with titles", input: {}, records: { vault: [{ name: "Gold" }], vault_buys: [{ item: "1", bought_on: "2026-03-01" }] }, expect: [["Gold", 1]] }));
   assert.deepEqual((await apps.saveDraft(owner, "pantry", definition, "", options)).errors, []);
   await apps.publish(owner, "pantry", {}, options);
   const appId = (await apps.find("pantry", options)).id;
@@ -155,6 +165,12 @@ test("a script's rows, and scripts reading records by id with their links' title
     assert.deepEqual(await run("often"), [["Milk", 2, "2026-03-09"], ["Eggs", 1, null]]);
     const plain = await scripts.runNamed("action", appId, "take_back", { item: "Nothing" }, { kind: "button" }, null, options);
     assert.deepEqual(plain, {});
+  });
+
+  await context.test("a group's title from a private table is empty for someone who can't read it, as a list's link title is", async () => {
+    assert.deepEqual(await run("vault_often"), [["Gold", 2]]);
+    const asKim = home.memberOptions(kim, workspace, { role: "member", permissions: [] });
+    assert.deepEqual(await scripts.runNamed("source", appId, "vault_often", {}, { kind: "screen" }, null, asKim), [[null, 2]]);
   });
 
   await context.test("reading by ids and with titles costs the same at 5 records and at 500", async () => {

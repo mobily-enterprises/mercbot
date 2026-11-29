@@ -323,17 +323,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "applications"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -367,7 +356,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.role"
       },
       "new_application": {
         "content": [
@@ -407,21 +397,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "applications"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New application"
       }
     }
   },
@@ -439,10 +419,7 @@
     "job_applications": [
       {
         "role": "Senior designer",
-        "company": {
-          "sample": "organisations",
-          "name": "Fernhill Studio"
-        },
+        "company": { "sample": "organisations", "name": "Fernhill Studio" },
         "status": "Interview",
         "applied_on": "2026-11-10",
         "next_step": "Second interview: portfolio review",
@@ -450,10 +427,7 @@
       },
       {
         "role": "Product manager",
-        "company": {
-          "sample": "organisations",
-          "name": "Atlas Logistics"
-        },
+        "company": { "sample": "organisations", "name": "Atlas Logistics" },
         "status": "Applied",
         "applied_on": "2026-11-20",
         "next_step": "Chase if no answer",

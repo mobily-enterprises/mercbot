@@ -42,7 +42,8 @@ export function removeFieldFromApp(definition, fieldId) {
     const note = (kind, label) => changes.push({ screen: screenKey, kind, label });
     const droppedQueries = new Set();
     for (const [name, query] of Object.entries(screen.data || {})) {
-      if (query.groupBy === fieldId) {
+      // How often (D-164) is worked out over its date field, as totals over their group: without it the query goes.
+      if (query.groupBy === fieldId || query.every?.date === fieldId) {
         delete screen.data[name];
         droppedQueries.add(name);
         note("totals", name);
@@ -67,6 +68,11 @@ export function removeFieldFromApp(definition, fieldId) {
           delete query[measure];
           note("total", name);
         }
+      }
+      // Without its amount field, each record counts as one.
+      if (query.every?.amount === fieldId) {
+        delete query.every.amount;
+        note("total", name);
       }
     }
     const usesDropped = (value) => typeof value === "string" && [...droppedQueries].some((name) => value.includes(`data.${name}`));

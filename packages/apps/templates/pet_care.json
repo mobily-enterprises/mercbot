@@ -238,51 +238,117 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "species",
-              "breed",
-              "birthday",
-              "microchip",
-              "vet",
-              "insurance",
-              "photo",
-              "notes"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "pets"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "pets"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Name",
+                "value": "=data.item.name"
+              },
+              {
+                "type": "field",
+                "label": "Species",
+                "value": "=data.item.species"
+              },
+              {
+                "type": "field",
+                "label": "Breed",
+                "value": "=data.item.breed"
+              },
+              {
+                "type": "field",
+                "label": "Birthday",
+                "value": "=data.item.birthday"
+              },
+              {
+                "type": "field",
+                "label": "Microchip number",
+                "value": "=data.item.microchip"
+              },
+              {
+                "type": "field",
+                "label": "Vet",
+                "value": "=data.item.vet"
+              },
+              {
+                "type": "field",
+                "label": "Insurance",
+                "value": "=data.item.insurance"
+              },
+              {
+                "type": "field",
+                "label": "Photo",
+                "value": "=data.item.photo"
+              },
+              {
+                "type": "field",
+                "label": "Notes",
+                "value": "=data.item.notes"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "name",
+                  "species",
+                  "breed",
+                  "birthday",
+                  "microchip",
+                  "vet",
+                  "insurance",
+                  "photo",
+                  "notes"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "pets"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -355,7 +421,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "new_pet": {
         "content": [
@@ -396,21 +463,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "pets"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New pet",
+        "parent": "pets"
       },
       "due": {
         "data": {
@@ -518,10 +576,7 @@
     ],
     "pet_care_events": [
       {
-        "pet": {
-          "sample": "pets",
-          "name": "Biscuit"
-        },
+        "pet": { "sample": "pets", "name": "Biscuit" },
         "on": "2026-10-02",
         "kind": "Vaccination",
         "next_due": "2027-10-02",
@@ -529,20 +584,14 @@
         "notes": "Annual booster."
       },
       {
-        "pet": {
-          "sample": "pets",
-          "name": "Biscuit"
-        },
+        "pet": { "sample": "pets", "name": "Biscuit" },
         "on": "2026-11-01",
         "kind": "Flea and worm",
         "next_due": "2026-12-01",
         "cost": 1800
       },
       {
-        "pet": {
-          "sample": "pets",
-          "name": "Biscuit"
-        },
+        "pet": { "sample": "pets", "name": "Biscuit" },
         "on": "2026-11-01",
         "kind": "Weigh-in",
         "weight_kg": 12.4

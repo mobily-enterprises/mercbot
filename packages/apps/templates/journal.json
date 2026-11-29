@@ -195,17 +195,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "entries"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -239,7 +228,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_entry": {
         "content": [
@@ -280,21 +270,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "entries"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New entry",
+        "parent": "entries"
       },
       "calendar": {
         "data": {

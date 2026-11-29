@@ -238,17 +238,6 @@
                     "notify": "=\"Done: the next one is planned.\""
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "jobs"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -282,7 +271,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.task"
       },
       "new_job": {
         "content": [
@@ -323,21 +313,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "jobs"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New job",
+        "parent": "jobs"
       },
       "calendar": {
         "data": {

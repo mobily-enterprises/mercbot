@@ -5499,6 +5499,8 @@ where it is until then, and shows the next screen from its top (`appScroll.js`, 
 `main.js`, told by `AppFrame.vue` `openScreen`). Opening an app, leaving it, another app and Back or Forward are the
 shell's as before. `tests/client/apps.vitest.js` (red before); in Preview at 390, a unit row, Back to the course and
 Learn to Progress from below the top each keep the screen before where it was until the next shows at its top.
+- **Amended by D-167:** the one record, `[slug]/[[...path]].vue`, declares `parent: "/apps/:slug"`, so the shell's Up
+  has the app's first screen as the parent of every screen below it; the frame still stays mounted between all of them.
 
 ## D-162 — An app takes its template's update only when asked (2026-11-29)
 
@@ -5559,6 +5561,8 @@ The owner, trying Study and the Shopping list on a phone.
   dialog; its cells are tighter so a row's Got it and Remove fit a phone. Test: `tests/server/appsTemplates.test.js`,
   red before. Swiping a row to remove it, for every app, and a true checklist are the next step (the owner: "it needs to
   be GOOOODDDDD").
+- **Amended by D-167:** a button's `go` pushes a history entry, so the shell's Up and the browser's Back return along
+  the app's screens; Back still asks only when it would leave the app.
 
 ## D-164 — An app's functions as its bot's tools, and how often things run out, in the data queries (2026-11-29)
 
@@ -5662,8 +5666,8 @@ way round a shop; and Pantry answering "OK I'm at Coles, where do I go and what 
   server's day, as a bot's call has no screen to give one; a tick uses the person's day.
 - **One line to add, a tap to tick.** "milk", "2 milk" or "milk x2": found by name in any case, or a new item; one
   already listed takes the new amount. A tap is bought today (`bought`), keeping a purchase, with the shop when it's
-  ticked on a shop's way round, or when only one shop sells it; a swipe takes it off (`removed`, Undo); In the trolley
-  has Put back. Shops are picked on Shop run into a screen value, per person and per visit, rather than a field
+  ticked on a shop's way round, or when only one shop sells it; a swipe takes it off (`removed`, Undo); Got today
+  (first called In the trolley, renamed as the owner found it unclear) has Not got. Shops are picked on Shop run into a screen value, per person and per visit, rather than a field
   everyone shares.
 - **Moving in.** `import_old_list`, offered only while the home has `list_items` of kind shopping still to get, brings
   them in as items and wants and ticks them off, so they come once; 14 a press, as a run has 50 record calls.
@@ -5685,3 +5689,66 @@ the old templates), `tests/server/appsShopping.integration.test.js` (one line, s
 queries with 5 items and with 305, the way round ticked at that shop, a suggestion tapped, Meal planner, and the old
 list once; red with the way round's shop left out) and `tests/server/appsTemplates.integration.test.js` (every
 template installs and compares equal to itself; Shopping and Meal planner share one list).
+
+## D-167 — Screens that make sense: Material 3 lists, chips, a FAB, the shell's Up in apps, one purpose a screen (2026-11-29)
+
+The owner, on the Shopping template's Settings > Items > an item: one long page with an edit form (Save and "← Items"
+inside it), a table of the item's shops with Edit and Remove on each row, an add form, and a Bought table. "we don't
+WANT big monster pages like these that include an edit form, an editable list, and an adding form, all cobbled up
+together, but form organisation should follow material 3 principles and actually make sense. Also once I am here I do
+not have an easy way to navigate back to the list of items... navigation is terrible and it should be provided by the
+platform. Also clicking on an item does different things depending on where you are -- on the main list, it means you
+bought it (how many?), in the "items" settings (which looks identical) it means editing... The UI is a joke. Platform
+should provide really REALLY rock solid material 3 elements and ideas, and provide guidance to use it." So the platform
+gives every app the parts and the navigation, and the save check holds apps to them, each refusal in words.
+- **The back arrow is the shell's Up, and the title the platform's.** Top-level screens are the app's first and those
+  in `navigation.items`, Settings ones included. The app's one bar leads with JSKIT's `ShellUpButton`: on the top level
+  the app claims it as its close (an X, D-106); below it, it doesn't (`useAppExit` `closes`), so it is the shell's Up,
+  and the bar shows the screen's `title` (words, or a formula such as `"=data.item.name"`; else its name) where the
+  app's name was (`AppBarHeading.vue`). A button's `go` now pushes a history entry (amends D-163's replace), so JSKIT's
+  trail holds the app's screens and Up goes back along it, as the browser's Back does; the app's navigation still
+  replaces, so its moves never stack. With no trail, Up goes to the route's declared parent: every app screen is D-161's one
+  record, `[slug]/[[...path]].vue`, with `parent: "/apps/:slug"`, the app's first screen. Splitting the first screen into
+  its own record (tried first) remounted the frame on every move to or from it, D-161's flicker; on the first screen and
+  the other top-level ones the app claims the page's close, so the same control is the ✕ that leaves the app and the
+  parent is never used there. A screen's
+  `parent` is the app's model of where it sits, for the Builder, the app guide and the save check; the runtime doesn't
+  read it. Tabs navigation hides below the top level. An app's own back control is JSKIT's `nav/back-control`, which
+  nothing excuses, so there is none.
+- **No hand-made back buttons.** Below the top level, a button whose one step goes to the screen's parent, or to a
+  screen nearer the top level that opens it (with nothing but this screen's own params), is refused: "the platform's
+  back arrow does this: remove the button." Nearer the top: an edit screen's Save opens its record too, yet the
+  record's Edit is no way back. Public screens keep theirs: a visitor's page is shown without the app's bar.
+- **A list part with one meaning for a tap** (`AppList.vue`, `listParts.js`): `{ "type": "list", "rows", "title",
+  "supporting"?, "overline"?, "leading"?: { icon | avatar | checkbox: { checked, do, undo? } }, "trailing"?: { text |
+  button: { label, icon, do } | menu: [buttons] }, "onOpen"?, "groupBy"?, "swipe"?, "empty"? }`. `onOpen` opens the
+  item, the whole item its target, with a chevron when it goes to a screen; without it a checklist's tap ticks. The
+  checkbox and the trailing controls run their own steps and never open the item; a checkbox is only ever leading:
+  "a checkbox is the item's leading control, and the rest of the item opens it, so the two never overlap (Material 3):
+  put it in leading." Steps run on the row as a table's do (`runtime.js` `stepsAt`): a table's row only by its id, read
+  again ("Which row?" for one sent whole), a script's row by D-166's rules. `app_try` lists each place to press.
+- **Filter chips** `{ "type": "chips", "rows", "label", "selected", "do" }` pick several things, and **a FAB**
+  `{ "type": "fab", "label", "icon", "do" }` is a screen's one main action, an extended FAB at the bottom right above a
+  phone's bottom bar, in the screen's own content, at most one a screen. Lists and chips aren't on public screens yet.
+- **Forms in dialogs.** A dialog holding a form fills a phone's screen (`AppDialog.vue`): a top bar with Close, its
+  title and the form's main button (its primary one, else its first, unless it asks first). Wider, an ordinary dialog.
+  Outside dialogs a screen holds at most one form, and never a form beside a list or table whose rows have buttons, a
+  menu or a swipe: "one purpose a screen (Material 3): show the record, and edit it or add to its lists in dialogs."
+  Each tab is a page of its own. A `lines` part's add form moves into its own dialog behind Add line.
+- **Empty states**: a list or table with no rows shows an icon and its own `empty` words, else "Nothing here yet."
+- **Guidance**: the Builder's skill has "Screens that make sense (Material 3)" before its parts, the app guide names
+  the new parts and a screen's title and parent, and docs/ui-style.md section 6 says how each looks.
+- **Every template obeys.** 135 hand-made Back, Cancel and "← …" buttons went from 62 templates; every screen below
+  the top level has a title (a heading at its top became it), and a parent where one screen opens it; 20 record screens
+  (those with line items, Meal planner's meal, CRM's lead's contact, Shopping's item) show the record's fields with Edit
+  opening its form in a dialog; Packing list's and Wish list's add forms open from a FAB, Shopping's Units' from Add a unit; Study's course
+  card only opens the course (Archive is on its page); LLM course's book form opens from Choose the book.
+
+Proved by `tests/server/appsMaterialScreens.test.js` (each part's shape, each refusal, parent and title, storage by
+ids, the guide; red with the checks unwired), `tests/server/appsListRows.integration.test.js` (checkbox, open, trailing
+button and menu on the row; a whole row refused; app_try's places; red with the runtime's list handling or its row
+guard taken out), `tests/client/appMaterial.vitest.js` (lines, the checkbox apart from the open, the chevron, headings,
+the empty state, the FAB, the phone's full-screen dialog, the bar's title and its moves; red with each broken),
+`tests/client/appFrameBar.vitest.js` and `tests/client/appExit.vitest.js` (the app's close claimed on the top level and
+given back below it; red with either side broken) and
+`tests/server/appsTemplates.test.js` with `appsTemplates.integration.test.js` (every template passes and installs).

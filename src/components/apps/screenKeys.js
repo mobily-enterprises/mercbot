@@ -34,3 +34,12 @@ export const APP_FORM_KEY = "appForm";
 
 /** A button outside any form runs its own steps; this form submits nothing, is never busy and waits for no file. */
 export const NO_APP_FORM = Object.freeze({ busy: Object.freeze({ value: false }), waitingFor: Object.freeze({ value: "" }), async submit() {} });
+
+/**
+ * The dialog a form sits in (D-167), which AppDialog provides: `fullscreen` is whether it fills a phone's screen, where
+ * the form offers its main button to the dialog's top bar (`offer`, null to take it back).
+ */
+export const APP_DIALOG_KEY = "appDialog";
+
+/** A form outside a full-screen dialog keeps its buttons: it is never full screen, and nothing takes its offer. */
+export const NO_APP_DIALOG = Object.freeze({ fullscreen: Object.freeze({ value: false }), offer() {} });

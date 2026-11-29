@@ -199,47 +199,93 @@
             "rows": "=data.balance"
           },
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "weekly",
-              "saving_for",
-              "goal",
-              "photo"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "kids"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "kids"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Name",
+                "value": "=data.item.name"
+              },
+              {
+                "type": "field",
+                "label": "Weekly allowance",
+                "value": "=data.item.weekly"
+              },
+              {
+                "type": "field",
+                "label": "Saving for",
+                "value": "=data.item.saving_for"
+              },
+              {
+                "type": "field",
+                "label": "Goal",
+                "value": "=data.item.goal"
+              },
+              {
+                "type": "field",
+                "label": "Photo",
+                "value": "=data.item.photo"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "name",
+                  "weekly",
+                  "saving_for",
+                  "goal",
+                  "photo"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "kids"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -338,7 +384,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "new_kid": {
         "content": [
@@ -375,21 +422,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "kids"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New kid",
+        "parent": "kids"
       },
       "moves": {
         "data": {
@@ -456,40 +494,28 @@
     ],
     "money_moves": [
       {
-        "kid": {
-          "sample": "kids",
-          "name": "Maya"
-        },
+        "kid": { "sample": "kids", "name": "Maya" },
         "on": "2026-11-21",
         "kind": "Allowance",
         "amount": 500,
         "note": "Weekly allowance"
       },
       {
-        "kid": {
-          "sample": "kids",
-          "name": "Maya"
-        },
+        "kid": { "sample": "kids", "name": "Maya" },
         "on": "2026-11-22",
         "kind": "Gift",
         "amount": 2000,
         "note": "From Grandpa"
       },
       {
-        "kid": {
-          "sample": "kids",
-          "name": "Maya"
-        },
+        "kid": { "sample": "kids", "name": "Maya" },
         "on": "2026-11-24",
         "kind": "Spent",
         "amount": 350,
         "note": "Comic"
       },
       {
-        "kid": {
-          "sample": "kids",
-          "name": "Theo"
-        },
+        "kid": { "sample": "kids", "name": "Theo" },
         "on": "2026-11-21",
         "kind": "Allowance",
         "amount": 300,

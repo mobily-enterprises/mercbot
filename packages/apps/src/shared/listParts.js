@@ -1,4 +1,5 @@
 import { isObject } from "./definitions.js";
+import { celSchema } from "./formulas.js";
 
 // Lists with headings, swipe and Undo, and quick add, for every app (D-165): the save check of a table's swipe and of
 // a quick-add box (an input with `onEnter`), with the screen check's own report and step check (check.js).
@@ -68,16 +69,171 @@ export function scriptRowRefusal(steps) {
 export const scriptRowMessage = (kind) =>
   `a script's row isn't a record this screen can change with "${kind}": hand its fields to a script instead, as { "runScript": { "script": "<action>", "input": { "id": "=row.id" } } }.`;
 
-/** The save check of a script's rows' steps: its tap, its row buttons' and its swipe's. */
+/** The save check of a script's rows' steps: a table's tap, its row buttons' and its swipe's; a list's or chips' (D-167). */
 export function checkScriptRowSteps(path, node, report) {
-  const lists = [
-    ["onRowClick", node.onRowClick],
-    ...(Array.isArray(node.rowActions) ? node.rowActions.map((action, index) => [`rowActions[${index}].do`, action?.do]) : []),
-    ["swipe.do", node.swipe?.do],
-    ["swipe.undo", node.swipe?.undo]
-  ];
+  const lists = node.type === "table"
+    ? [
+        ["onRowClick", node.onRowClick],
+        ...(Array.isArray(node.rowActions) ? node.rowActions.map((action, index) => [`rowActions[${index}].do`, action?.do]) : []),
+        ["swipe.do", node.swipe?.do],
+        ["swipe.undo", node.swipe?.undo]
+      ]
+    : rowStepPlaces(node).map(([place, steps]) => [dottedPlace(place), steps]);
   for (const [at, steps] of lists) {
     const refused = scriptRowRefusal(steps);
     if (refused) report(`${path}.${at}`, scriptRowMessage(refused));
   }
+}
+
+// Material 3 lists, filter chips and a FAB, for every app (D-167). A list's item has one meaning for a tap: `onOpen`
+// opens it (the whole item, with a chevron when it goes to a screen); a leading checkbox runs its own steps and never
+// opens it; a trailing button or menu runs its own. Chips pick several things. Their steps run on the row, as a table's
+// row steps do, and a script's rows (D-166) take only the steps that hand them on.
+
+/** A list's row formulas, as key paths in the part: its lines, its headings, its avatar, its checkbox's state, its text. */
+const LIST_FORMULAS = [["title"], ["supporting"], ["overline"], ["groupBy"], ["leading", "avatar"], ["leading", "checkbox", "checked"], ["trailing", "text"]];
+const CHIP_FORMULAS = [["label"], ["selected"]];
+const formulaPaths = (node) => (node?.type === "list" ? LIST_FORMULAS : node?.type === "chips" ? CHIP_FORMULAS : []);
+const valueAt = (node, keys) => keys.reduce((value, key) => (isObject(value) ? value[key] : undefined), node);
+
+/** A list's or chips' row formulas that are there: [their place ("leading.checkbox.checked"), the formula]. */
+export function rowFormulas(node) {
+  return formulaPaths(node).map((keys) => [keys.join("."), valueAt(node, keys)]).filter(([, value]) => value !== undefined);
+}
+
+/** Each of a list's or chips' row formulas replaced by `convert(formula, place)`, in place (a definition's own copy). */
+export function mapRowFormulas(node, convert) {
+  for (const keys of formulaPaths(node)) {
+    const holder = valueAt(node, keys.slice(0, -1));
+    const key = keys.at(-1);
+    if (isObject(holder) && holder[key] !== undefined) holder[key] = convert(holder[key], keys.join("."));
+  }
+}
+
+/**
+ * Where a list's or chips' steps sit, each run on a row: [its path under the part, as the runtime names it
+ * ("leading/checkbox/do", "trailing/menu/0/do"), the steps]. A table's are its own (onRowClick, rowActions, swipe).
+ */
+export function rowStepPlaces(node) {
+  if (node?.type === "chips") return node.do === undefined ? [] : [["do", node.do]];
+  if (node?.type !== "list") return [];
+  const checkbox = isObject(node.leading) && isObject(node.leading.checkbox) ? node.leading.checkbox : {};
+  const trailing = isObject(node.trailing) ? node.trailing : {};
+  const swipe = isObject(node.swipe) ? node.swipe : {};
+  return [
+    ["onOpen", node.onOpen],
+    ["leading/checkbox/do", checkbox.do],
+    ["leading/checkbox/undo", checkbox.undo],
+    ["trailing/button/do", isObject(trailing.button) ? trailing.button.do : undefined],
+    ...(Array.isArray(trailing.menu) ? trailing.menu.map((item, index) => [`trailing/menu/${index}/do`, isObject(item) ? item.do : undefined]) : []),
+    ["swipe/do", swipe.do],
+    ["swipe/undo", swipe.undo]
+  ].filter(([, steps]) => steps !== undefined);
+}
+
+/** A runtime place ("trailing/menu/0/do") as the save check names it ("trailing.menu[0].do"). */
+export const dottedPlace = (place) => place.replace(/\/(\d+)/gu, "[$1]").replace(/\//gu, ".");
+
+const PLAIN_WORDS = /^[^=\s].{0,39}$/su;
+const LEADING = 'is one of { "icon": "check" }, { "avatar": "=row.photo" } or { "checkbox": { "checked": "=row.done", "do": [steps], "undo": [steps] } }.';
+const TRAILING = 'is one of { "text": "=row.amount" }, { "button": { "label": "Remove", "icon": "close", "do": [steps] } } or { "menu": [{ "label": "Edit", "do": [steps] }] }.';
+/** Why a checkbox may only lead (D-167): the two targets of an item, apart to the eye and the finger. */
+export const CHECKBOX_LEADS =
+  "a checkbox is the item's leading control, and the rest of the item opens it, so the two never overlap (Material 3): put it in leading.";
+
+/**
+ * The save check of a list part (D-167), past what every part gets: `rowVariables` are the row's, `formula` and
+ * `checkSteps` the screen check's own.
+ */
+export function checkList(path, node, { report, checkSteps, formula, rowVariables, icons }) {
+  const line = (at, value) => {
+    if (typeof value === "number") return;
+    if (typeof value !== "string" || !value.trim()) report(at, 'is a line of each item: words, or a formula of the row such as "=row.name".');
+    else formula(at, value, rowVariables);
+  };
+  const steps = (at, list, what) => {
+    if (!Array.isArray(list) || !list.length) report(at, `needs at least one step, run on the item's row${what}.`);
+    else checkSteps(at, list, rowVariables);
+  };
+  const button = (at, value) => {
+    if (!isObject(value)) return report(at, 'is { "label": "Remove", "icon": "close", "do": [steps] }.');
+    for (const key of Object.keys(value)) if (!["label", "icon", "do"].includes(key)) report(`${at}.${key}`, "a button on an item has only label, icon and do.");
+    if (typeof value.label !== "string" || !PLAIN_WORDS.test(value.label)) report(`${at}.label`, 'is the action\'s name in plain words, 1 to 40 characters, such as "Remove".');
+    if (value.icon !== undefined && !icons.includes(value.icon)) report(`${at}.icon`, `must be one of: ${icons.join(", ")}.`);
+    steps(`${at}.do`, value.do, "");
+  };
+  if (node.title === undefined) report(`${path}.title`, 'is each item\'s first line: words, or a formula of the row such as "=row.name".');
+  for (const key of ["title", "supporting", "overline"]) if (node[key] !== undefined) line(`${path}.${key}`, node[key]);
+  if (node.groupBy !== undefined) {
+    if (typeof node.groupBy !== "string" || !node.groupBy.startsWith("=")) report(`${path}.groupBy`, 'is a formula of the row giving its heading, such as "=row.aisle".');
+    else formula(`${path}.groupBy`, node.groupBy, rowVariables);
+  }
+  if (node.leading !== undefined) {
+    const [kind, ...more] = isObject(node.leading) ? Object.keys(node.leading) : [];
+    const value = kind && node.leading[kind];
+    if (more.length || !["icon", "avatar", "checkbox"].includes(kind)) {
+      report(`${path}.leading`, LEADING);
+    } else if (kind === "icon") {
+      if (!icons.includes(value)) report(`${path}.leading.icon`, `must be one of: ${icons.join(", ")}.`);
+    } else if (kind === "avatar") {
+      if (typeof value !== "string" || !value.startsWith("=")) report(`${path}.leading.avatar`, 'is a formula of the row giving its picture, or the name its first letter is drawn from, such as "=row.photo".');
+      else formula(`${path}.leading.avatar`, value, rowVariables);
+    } else if (!isObject(value)) {
+      report(`${path}.leading.checkbox`, 'is { "checked": "=row.done", "do": [steps], "undo": [steps] }: do ticks it, undo (if given) unticks it.');
+    } else {
+      for (const key of Object.keys(value)) if (!["checked", "do", "undo"].includes(key)) report(`${path}.leading.checkbox.${key}`, "a checkbox has only checked, do and undo.");
+      if (typeof value.checked !== "string" || !value.checked.startsWith("=")) report(`${path}.leading.checkbox.checked`, 'is a formula of the row saying whether it\'s ticked, such as "=row.done".');
+      else formula(`${path}.leading.checkbox.checked`, value.checked, rowVariables, "bool");
+      steps(`${path}.leading.checkbox.do`, value.do, ", ticking it");
+      if (value.undo !== undefined) steps(`${path}.leading.checkbox.undo`, value.undo, ", unticking it");
+    }
+  }
+  if (node.trailing !== undefined) {
+    const [kind, ...more] = isObject(node.trailing) ? Object.keys(node.trailing) : [];
+    if (kind === "checkbox" && !more.length) report(`${path}.trailing.checkbox`, CHECKBOX_LEADS);
+    else if (more.length || !["text", "button", "menu"].includes(kind)) report(`${path}.trailing`, TRAILING);
+    else if (kind === "text") line(`${path}.trailing.text`, node.trailing.text);
+    else if (kind === "button") button(`${path}.trailing.button`, node.trailing.button);
+    else if (!Array.isArray(node.trailing.menu) || !node.trailing.menu.length || node.trailing.menu.length > 8) report(`${path}.trailing.menu`, "is a list of 1 to 8 buttons, each { \"label\", \"icon\"?, \"do\" }.");
+    else node.trailing.menu.forEach((item, index) => button(`${path}.trailing.menu[${index}]`, item));
+  }
+  if (node.onOpen !== undefined) steps(`${path}.onOpen`, node.onOpen, ", opening it");
+  if (node.empty !== undefined) checkEmpty(`${path}.empty`, node.empty, report);
+  if (node.swipe !== undefined) checkSwipe(`${path}.swipe`, node.swipe, { report, checkSteps, rowVariables, icons });
+}
+
+/**
+ * The save check of a list or chips part (D-167), with the screen check's own helpers: its rows are a list query's (the
+ * row's fields its table's) or a script's (D-166: then only the steps that hand them on).
+ */
+export function checkRowPart(path, node, { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons }) {
+  const table = records(node.rows, "list", `${path}.rows`);
+  const fromScript = Boolean(screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]]?.script);
+  if (fromScript && !onlyShows) checkScriptRowSteps(path, node, report);
+  const rowVariables = table ? { ...variables, row: celSchema(table) } : fromScript ? { ...variables, row: "map" } : variables;
+  if (table) rowTables.set(rowVariables.row, table);
+  if (node.type === "list") checkList(path, node, { report, checkSteps, formula, rowVariables, icons });
+  else checkChips(path, node, { report, checkSteps, formula, rowVariables });
+}
+
+/** A list's or table's empty state (D-167): plain words, shown under an icon when it has no rows. */
+export function checkEmpty(path, empty, report) {
+  if (typeof empty !== "string" || !/^[^=\s].{0,119}$/su.test(empty)) report(path, 'is what the list says when it has nothing, in plain words (at most 120 characters), such as "Nothing to buy."');
+}
+
+/** The save check of filter chips (D-167): a label and a selected state from each row, and steps a tap runs on it. */
+export function checkChips(path, node, { report, checkSteps, formula, rowVariables }) {
+  if (typeof node.label !== "string" || !node.label.trim()) report(`${path}.label`, 'is each chip\'s words: a formula of the row such as "=row.name".');
+  else formula(`${path}.label`, node.label, rowVariables);
+  if (typeof node.selected !== "string" || !node.selected.startsWith("=")) report(`${path}.selected`, 'is a formula of the row saying whether its chip is picked, such as "=row.id in state.chosen.split(\\",\\")".');
+  else formula(`${path}.selected`, node.selected, rowVariables, "bool");
+  if (!Array.isArray(node.do) || !node.do.length) report(`${path}.do`, "needs at least one step, run on the tapped chip's row.");
+  else checkSteps(`${path}.do`, node.do, rowVariables);
+}
+
+/** The save check of a FAB (D-167), past its catalog's: words saying what it does, and its steps. */
+export function checkFab(path, node, { report, checkSteps, variables }) {
+  if (typeof node.label !== "string" || !node.label.trim()) report(`${path}.label`, 'is what the button does, in a few words or a formula, such as "Add an item".');
+  if (!Array.isArray(node.do) || !node.do.length) report(`${path}.do`, "needs at least one step, such as { \"openDialog\": \"add\" }.");
+  else checkSteps(`${path}.do`, node.do, variables);
 }

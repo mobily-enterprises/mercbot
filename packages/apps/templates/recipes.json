@@ -242,17 +242,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "recipes"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -286,7 +275,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "new_recipe": {
         "content": [
@@ -330,21 +320,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "recipes"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New recipe",
+        "parent": "recipes"
       },
       "favourites": {
         "data": {

@@ -313,50 +313,111 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "destination",
-              "starts",
-              "ends",
-              "status",
-              "travellers",
-              "budget",
-              "notes"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "trip_list"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "trip_list"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Name",
+                "value": "=data.item.name"
+              },
+              {
+                "type": "field",
+                "label": "Destination",
+                "value": "=data.item.destination"
+              },
+              {
+                "type": "field",
+                "label": "Starts",
+                "value": "=data.item.starts"
+              },
+              {
+                "type": "field",
+                "label": "Ends",
+                "value": "=data.item.ends"
+              },
+              {
+                "type": "field",
+                "label": "Status",
+                "value": "=data.item.status"
+              },
+              {
+                "type": "field",
+                "label": "Who's going",
+                "value": "=data.item.travellers"
+              },
+              {
+                "type": "field",
+                "label": "Budget",
+                "value": "=data.item.budget"
+              },
+              {
+                "type": "field",
+                "label": "Notes",
+                "value": "=data.item.notes"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "name",
+                  "destination",
+                  "starts",
+                  "ends",
+                  "status",
+                  "travellers",
+                  "budget",
+                  "notes"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "trip_list"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -472,7 +533,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "new_trip": {
         "content": [
@@ -514,21 +576,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "trip_list"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New trip"
       }
     }
   },
@@ -546,10 +598,7 @@
     ],
     "trip_items": [
       {
-        "trip": {
-          "sample": "trips",
-          "name": "Lisbon long weekend"
-        },
+        "trip": { "sample": "trips", "name": "Lisbon long weekend" },
         "day": "2027-02-12",
         "kind": "Flight",
         "title": "Morning flight out",
@@ -557,20 +606,14 @@
         "cost": 21800
       },
       {
-        "trip": {
-          "sample": "trips",
-          "name": "Lisbon long weekend"
-        },
+        "trip": { "sample": "trips", "name": "Lisbon long weekend" },
         "day": "2027-02-12",
         "kind": "Stay",
         "title": "Guesthouse in Alfama, 3 nights",
         "cost": 41400
       },
       {
-        "trip": {
-          "sample": "trips",
-          "name": "Lisbon long weekend"
-        },
+        "trip": { "sample": "trips", "name": "Lisbon long weekend" },
         "day": "2027-02-13",
         "kind": "Activity",
         "title": "Tram 28 and the castle"
@@ -578,18 +621,12 @@
     ],
     "packing_items": [
       {
-        "trip": {
-          "sample": "trips",
-          "name": "Lisbon long weekend"
-        },
+        "trip": { "sample": "trips", "name": "Lisbon long weekend" },
         "item": "Passports",
         "packed": false
       },
       {
-        "trip": {
-          "sample": "trips",
-          "name": "Lisbon long weekend"
-        },
+        "trip": { "sample": "trips", "name": "Lisbon long weekend" },
         "item": "Comfortable shoes",
         "for_whom": "Both",
         "packed": false

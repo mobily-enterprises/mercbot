@@ -237,51 +237,117 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "plate",
-              "make_model",
-              "year",
-              "service_due",
-              "insurance_renews",
-              "tax_due",
-              "photo",
-              "notes"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "vehicles"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "vehicles"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Name",
+                "value": "=data.item.name"
+              },
+              {
+                "type": "field",
+                "label": "Number plate",
+                "value": "=data.item.plate"
+              },
+              {
+                "type": "field",
+                "label": "Make and model",
+                "value": "=data.item.make_model"
+              },
+              {
+                "type": "field",
+                "label": "Year",
+                "value": "=data.item.year"
+              },
+              {
+                "type": "field",
+                "label": "Service due",
+                "value": "=data.item.service_due"
+              },
+              {
+                "type": "field",
+                "label": "Insurance renews",
+                "value": "=data.item.insurance_renews"
+              },
+              {
+                "type": "field",
+                "label": "Tax or inspection due",
+                "value": "=data.item.tax_due"
+              },
+              {
+                "type": "field",
+                "label": "Photo",
+                "value": "=data.item.photo"
+              },
+              {
+                "type": "field",
+                "label": "Notes",
+                "value": "=data.item.notes"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "name",
+                  "plate",
+                  "make_model",
+                  "year",
+                  "service_due",
+                  "insurance_renews",
+                  "tax_due",
+                  "photo",
+                  "notes"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "vehicles"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -360,7 +426,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name",
+        "parent": "vehicles"
       },
       "new_vehicle": {
         "content": [
@@ -401,21 +469,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "vehicles"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New vehicle",
+        "parent": "vehicles"
       },
       "costs": {
         "data": {
@@ -478,10 +537,7 @@
     ],
     "vehicle_events": [
       {
-        "vehicle": {
-          "sample": "vehicles",
-          "name": "The blue car"
-        },
+        "vehicle": { "sample": "vehicles", "name": "The blue car" },
         "on": "2026-11-18",
         "kind": "Fuel",
         "odometer": 61240,
@@ -489,10 +545,7 @@
         "garage": "Station on the ring road"
       },
       {
-        "vehicle": {
-          "sample": "vehicles",
-          "name": "The blue car"
-        },
+        "vehicle": { "sample": "vehicles", "name": "The blue car" },
         "on": "2026-10-04",
         "kind": "Tyres",
         "odometer": 60110,

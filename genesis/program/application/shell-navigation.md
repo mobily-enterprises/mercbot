@@ -102,13 +102,14 @@ render across compact, medium, and expanded layouts.
   arrow's key: on Apps, an app, a table and Files the home layout
   (`src/pages/w/[workspaceSlug].vue`) runs JSKIT's Up for it, or the page's close where it has one (Apps and an app).
 - A close goes back one level (D-106, D-123, D-158). The apps area is `/w/<home>/apps` and everything under it (App
-  Center, every app, live or `?version=draft`, every table). Moving between an app's own places replaces the open
-  history entry (`AppFrame.vue`), so an app never stacks entries; opening one adds one. The shell's button first in an
-  app's bar and in App Center's bar is a close (`useShellPageClose`, an X, with Ctrl+[), named for where it goes ("Back
+  Center, every app, live or `?version=draft`, every table). An app's navigation replaces the open history entry
+  (`AppFrame.vue`); a button's `go` to another of its screens adds one, so the shell's Up and the browser's Back return
+  along them (D-167). The shell's button first in App Center's bar, and in an app's bar on its top-level screens, is a
+  close (`useShellPageClose`, an X, with Ctrl+[), named for where it goes ("Back
   to App Center", "Back to <room or bot>", "Back to Home files", "Back to Mercbot", `exitLabel`). It leaves through
   JSKIT's `finish()` for the nearest trail step outside the app (`useAppExit(app)`), or, in App Center, outside the
   area (`appExit.js` `openerOf` over `appsAreaOf`), else the home's chat: an app opened from App Center goes back
-  there, whose close goes to the chat it was entered from, and the browser's Back never goes into an app's screens. Nothing in the area walks the history
+  there, whose close goes to the chat it was entered from. Below an app's top level the button is the shell's Up. Nothing in the area walks the history
   (`nav/history`); skipping Apps too waits for JSKIT's `leave()` (D-106, Later).
 - The Follow System / Light / Dark theme preference applies at startup and
   tracks live system changes.

@@ -5,13 +5,22 @@ import { useAppExit } from "../../src/components/apps/useAppExit.js";
 
 // The shell's navigation, as JSKIT gives it: the trail of places, the home's paths, and the bar's close (a stand-in that
 // keeps the label it's given). The chat a trail names is read through a stand-in of the chat routes.
-const shell = vi.hoisted(() => ({ trail: null, closed: null, finished: [] }));
+const shell = vi.hoisted(() => ({ trail: null, closed: null, open: false, released: 0, finished: [] }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/you${path === "/" ? "" : path}` }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/useShellNavigation", () => ({
   useShellNavigation: () => ({ finish: (target) => shell.finished.push(target) }),
-  useShellNavigationRuntime: () => ({ trail: shell.trail })
+  useShellNavigationRuntime: () => ({
+    trail: shell.trail,
+    setPageClose: (close) => {
+      shell.closed = close;
+      shell.open = true;
+      return () => {
+        shell.open = false;
+        shell.released += 1;
+      };
+    }
+  })
 }));
-vi.mock("@jskit-ai/shell-web/client/composables/useShellPageClose", () => ({ useShellPageClose: (close) => { shell.closed = close; } }));
 vi.mock("@jskit-ai/shell-web/client/placement", async () => {
   const { ref: vueRef } = await import("vue");
   return { useWebPlacementContext: () => ({ context: vueRef({ user: { id: "1" } }) }) };
@@ -70,7 +79,7 @@ describe("an app's close", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     await nextTick();
     scope.stop();
-    return shell.closed.label.value;
+    return shell.closed.label();
   }
 
   it("names the chat it goes back to as the chat list names it: a direct chat by its bot, another by who else is in it", async () => {
@@ -124,7 +133,7 @@ async function closeOn(browser, app = "") {
   scope.run(() => useAppExit(() => app));
   await new Promise((resolve) => setTimeout(resolve, 0));
   await nextTick();
-  const label = shell.closed.label.value;
+  const label = shell.closed.label();
   await shell.closed.close();
   scope.stop();
   return { label, target: shell.finished.at(-1) };
@@ -186,7 +195,7 @@ describe("going back one level", () => {
     await nextTick();
     shell.closed.close();
     scope.stop();
-    return { to: shell.finished[0], label: shell.closed.label.value };
+    return { to: shell.finished[0], label: shell.closed.label() };
   }
 
   it("leaves an app opened from App Center for App Center, as it was", async () => {
@@ -214,3 +223,26 @@ describe("leaving an app by Back", () => {
   });
 });
 
+
+// Below an app's top level (D-167) the app gives the bar's arrow back to the shell, as its Up; on the top level it is
+// the app's close again.
+describe("the app's close below its top level", () => {
+  it("is claimed on a top-level screen, given back below it, and claimed again on the way back up", async () => {
+    shell.trail = ref([]);
+    shell.open = false;
+    shell.released = 0;
+    const below = ref(false);
+    const scope = effectScope();
+    scope.run(() => useAppExit(() => BASE, { closes: () => !below.value }));
+    await nextTick();
+    expect([shell.open, shell.closed.label()]).toEqual([true, "Back to Mercbot"]);
+    below.value = true;
+    await nextTick();
+    expect([shell.open, shell.released]).toEqual([false, 1]);
+    below.value = false;
+    await nextTick();
+    expect([shell.open, shell.closed.label()]).toEqual([true, "Back to Mercbot"]);
+    scope.stop();
+    expect([shell.open, shell.released]).toEqual([false, 2]);
+  });
+});

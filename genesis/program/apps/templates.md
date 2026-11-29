@@ -112,8 +112,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   runs out within two days), `shop_run({ shops })` (each thing at its first choice of the shops, then what they miss),
   `shop_route({ shop })` (`route.order`, areas from the farthest from the tills, unplaced last) and `add({ text })`
   (writes; "2 milk", a new name a new item). The list is a quick-add box, the wants under section headings with a tap
-  (`bought`) and a swipe (`removed`, Undo), Running low from `to_buy` tapped into `add`, and In the trolley with
-  `put_back`; Shop run picks shops into a screen value; a shop's way round is `shop_route`'s rows, each tapped into
+  (`bought`) and a swipe (`removed`, Undo), Running low from `to_buy` tapped into `add`, and Got today with
+  Not got (`put_back`); Shop run picks shops into a screen value; a shop's way round is `shop_route`'s rows, each tapped into
   `bought` with that shop (D-166's script rows). Shops, Units and Items are Settings (`settings: true`); an item's
   shops are its lines. `import_old_list` brings `list_items` of kind shopping in once, 14 a press, ticking them off.
   Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` and ticks off with its own `bought`.

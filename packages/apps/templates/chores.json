@@ -341,17 +341,6 @@
                     "notify": "=\"Added again.\""
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "chores"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -385,7 +374,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.task"
       },
       "new_chore": {
         "content": [
@@ -426,21 +416,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "chores"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New chore"
       }
     }
   },

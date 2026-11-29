@@ -307,17 +307,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "posts"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -351,7 +340,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_post": {
         "content": [
@@ -393,21 +383,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "posts"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New post"
       },
       "summary": {
         "data": {

@@ -272,17 +272,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "plants"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -316,7 +305,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "new_plant": {
         "content": [
@@ -358,21 +348,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "plants"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New plant",
+        "parent": "plants"
       }
     }
   },

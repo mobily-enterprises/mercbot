@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds } from "../../packages/apps/src/shared/definitions.js";
+import { removeFieldFromApp } from "../../packages/apps/src/shared/removal.js";
 import { everyOf } from "../../packages/apps/src/shared/rhythm.js";
 import { orderStops } from "../../packages/apps/src/shared/route.js";
 
@@ -48,6 +49,30 @@ test("a well-formed every passes, and its fields are stored by id", () => {
   const query = { groupBy: "item", every: { date: "bought_on", amount: "qty" } };
   assert.deepEqual(problems(query), []);
   assert.deepEqual(toIds(appWith(query), tables).definition.screens.list.data.often.every, { date: "f_on", amount: "f_qty" });
+});
+
+test("a public screen's every needs its date and amount in what visitors may read", () => {
+  // The gate refuses a visitor's every over fields they can't read, so the save check says so first.
+  const publicWith = (read) => ({
+    public: { home: "list", signIn: "none", tables: { buys: { can: ["list"], rows: "all", read } } },
+    ...appWith({ groupBy: "item", every: { date: "bought_on", amount: "qty" } }),
+    screens: { list: { ...appWith({ groupBy: "item", every: { date: "bought_on", amount: "qty" } }).screens.list, public: true } }
+  });
+  assert.deepEqual(checkApp(publicWith(["item", "bought_on", "qty"]), tables), []);
+  assert.deepEqual(checkApp(publicWith(["item"]), tables).map((error) => `${error.path}: ${error.message}`), [
+    'screens.list.data.often.every.date: visitors can\'t read buys.bought_on: add "bought_on" to public.tables.buys.read.',
+    'screens.list.data.often.every.amount: visitors can\'t read buys.qty: add "qty" to public.tables.buys.read.'
+  ]);
+});
+
+test("removing every's date field takes its query away, and its amount field leaves each purchase as one", () => {
+  const stored = toIds(appWith({ groupBy: "item", every: { date: "bought_on", amount: "qty" } }), tables).definition;
+  const withoutAmount = removeFieldFromApp(stored, "f_qty");
+  assert.deepEqual(withoutAmount.definition.screens.list.data.often, { from: "t_buys", groupBy: "f_item", every: { date: "f_on" } });
+  assert.deepEqual(withoutAmount.changes, [{ screen: "list", kind: "total", label: "often" }]);
+  const withoutDate = removeFieldFromApp(stored, "f_on");
+  assert.equal(withoutDate.definition.screens.list.data.often, undefined);
+  assert.deepEqual(withoutDate.changes, [{ screen: "list", kind: "totals", label: "often" }]);
 });
 
 test("how often: the purchases before the last, over the days from the first to the last", () => {

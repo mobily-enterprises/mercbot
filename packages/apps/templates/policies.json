@@ -242,17 +242,6 @@
                     "notify": "=\"Review recorded.\""
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "policies"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -286,7 +275,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_policy": {
         "content": [
@@ -330,21 +320,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "policies"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New policy",
+        "parent": "policies"
       },
       "due": {
         "data": {

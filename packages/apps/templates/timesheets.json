@@ -330,17 +330,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "entries"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -374,7 +363,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.task"
       },
       "new_entry": {
         "content": [
@@ -416,21 +406,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "entries"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New entry"
       },
       "clients": {
         "data": {
@@ -474,10 +454,7 @@
     "time_entries": [
       {
         "worked_on": "2026-11-23",
-        "client": {
-          "sample": "organisations",
-          "name": "Northwind Traders"
-        },
+        "client": { "sample": "organisations", "name": "Northwind Traders" },
         "project": "Spring catalogue",
         "task": "Layout of pages 1 to 12",
         "hours": 5.5,
@@ -486,10 +463,7 @@
       },
       {
         "worked_on": "2026-11-24",
-        "client": {
-          "sample": "organisations",
-          "name": "Northwind Traders"
-        },
+        "client": { "sample": "organisations", "name": "Northwind Traders" },
         "project": "Spring catalogue",
         "task": "Photo retouching",
         "hours": 3,

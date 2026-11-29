@@ -10,7 +10,10 @@ import { checkBrief } from "./botBrief.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
 import { calculatedOrder, compileWhere } from "./where.js";
 import { everyProblem } from "./rhythm.js";
-import { checkInput, checkScriptRowSteps, checkSwipe } from "./listParts.js";
+import { checkEmpty, checkFab, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe } from "./listParts.js";
+import { checkOnePurpose, checkScreenPlaces } from "./screenShape.js";
+
+export { withCopies } from "./viewCopies.js";
 
 // The save check (D-35): an app is saved only when every part, setting, table, field, screen and
 // formula is known and well typed, and every list filter can become SQL. Errors name the exact
@@ -25,7 +28,12 @@ const CATALOG = {
   // A quick-add box (D-165): `onEnter` steps add what was typed ("=input.value"); `suggest` offers a list's titles.
   input: ["bind", "label", "icon", "inputType", "onEnter", "suggest"],
   // `groupBy` heads the rows by a formula of the row; `swipe` is a row's left swipe (and its button), with Undo (D-165).
-  table: ["rows", "columns", "onRowClick", "rowActions", "search", "groupBy", "swipe"],
+  table: ["rows", "columns", "onRowClick", "rowActions", "search", "groupBy", "swipe", "empty"],
+  // Material 3's list, filter chips and FAB (D-167, listParts.js): an item's tap opens it; its checkbox and its trailing
+  // button or menu run their own steps; chips pick several things; a FAB is the screen's one main action.
+  list: ["rows", "title", "supporting", "overline", "leading", "trailing", "onOpen", "groupBy", "swipe", "empty"],
+  chips: ["rows", "label", "selected", "do"],
+  fab: ["label", "icon", "do"],
   field: ["label", "value"],
   form: ["record", "table", "fields", "buttons", "onSubmit"],
   totals: ["label", "rows"],
@@ -43,7 +51,8 @@ const CATALOG = {
 const READ_ONLY = {
   ...Object.fromEntries(["row", "grid", "text", "chip", "spacer", "field", "totals", "chart", "progress", "tabs"].map((type) => [type, CATALOG[type]])),
   input: ["bind", "label", "icon", "inputType"],
-  table: ["rows", "columns", "groupBy"],
+  table: ["rows", "columns", "groupBy", "empty"],
+  list: ["rows", "title", "supporting", "overline", "groupBy", "empty"],
   ...BOARD_READ_ONLY
 };
 const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit", "groupBy", "by", "sum", "avg", "grandTotal", "every"]);
@@ -144,7 +153,10 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
     const running = checkLines(`screens.${screenKey}`, screen, { tableNamed, report }) ? expandLines(screen) : screen;
     checkScreen(`screens.${screenKey}`, running, { screens, tableNamed, report, named, bots, scripts, views, readOnly, functions, known });
     if (screen?.public === true) checkPublicScreen(`screens.${screenKey}`, running, { screens, report, tableNamed });
+    if (isObject(running)) checkOnePurpose(`screens.${screenKey}`, running, { report });
   }
+  // Titles, parents and the back arrow the platform gives every screen below the top level (D-167).
+  checkScreenPlaces(definition, { report });
   return errors;
 }
 
@@ -243,6 +255,7 @@ function checkPublicScreen(base, screen, { screens, report, tableNamed }) {
     const at = `${path}[${index}]`;
     if (node?.type === "input") return steps(`${at}.onEnter`, node.onEnter, form);
     if (node?.type === "view") report(at, "a public screen can't show a view yet.");
+    if (node?.type === "list" || node?.type === "chips") return report(at, `a ${node.type === "list" ? "list" : "chips"} part is for the home's people: a public screen can't have one yet; use a table.`);
     steps(`${at}.do`, node?.do, form);
     steps(`${at}.onRowClick`, node?.onRowClick, form);
     steps(`${at}.swipe.do`, node?.swipe?.do, form);
@@ -591,6 +604,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       }
       if (isBoard(node) && ROW_FORMULAS.includes(key)) continue; // over the card's record: checkBoard
       if (node.type === "table" && key === "groupBy") continue; // over the row: below
+      if ((node.type === "list" || node.type === "chips") && key !== "rows") continue; // over the row: checkList, checkChips
       if (CHOICES[key] && !isFormula(value) && !CHOICES[key].includes(value)) {
         report(`${path}.${key}`, `must be one of: ${CHOICES[key].join(", ")}.`);
       }
@@ -630,6 +644,14 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
         else formula(`${path}.groupBy`, node.groupBy, rowVariables);
       }
       if (node.swipe !== undefined) checkSwipe(`${path}.swipe`, node.swipe, { report, checkSteps, rowVariables, icons: ICONS });
+      // What it says when it has no rows (D-167).
+      if (node.empty !== undefined) checkEmpty(`${path}.empty`, node.empty, report);
+    }
+    if (node.type === "list" || node.type === "chips") checkRowPart(path, node, { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons: ICONS });
+    if (node.type === "fab") {
+      checkFab(path, node, { report, checkSteps, variables });
+      fabs.push(path);
+      if (depth > 1) report(path, "a FAB floats over its screen: put it in the screen's own content, not inside another part.");
     }
     if (isBoard(node)) {
       const totalled = Boolean(screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]]?.groupBy);
@@ -690,7 +712,11 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     if (node.content) checkNodes(`${path}.content`, node.content, variables, depth + 1);
   };
 
+  const fabs = [];
   checkNodes(`${base}.content`, screen.content, pageVariables, 1);
+  if (fabs.length > 1) report(fabs[1], "a screen has at most one FAB: its one main action.");
+  // The screen's title in its top bar (D-167): words, or a formula of the screen's values and records.
+  if (typeof screen.title === "string") formula(`${base}.title`, screen.title, pageVariables);
 }
 
 /** A view as a bot writes it (params, state, data, content, style), in the one-screen form it's stored in. */
@@ -715,31 +741,4 @@ export function checkView(view, tables) {
   if (!Array.isArray(view.content) || !view.content.length) errors.push({ path: "content", message: "A view needs at least one part." });
   const checked = checkApp(viewDefinition(view), tables, { bots: [], scripts: [], readOnly: true });
   return [...errors, ...checked.map((error) => ({ ...error, path: error.path.replace(/^screens\.main\.?/u, "") }))];
-}
-
-/**
- * A definition with each `copy` part turned into this app's own read-only screen of that view's
- * current version (D-55), remembering where it came from. A part whose view is unknown stays as it
- * is, for the save check to refuse. `views` carry their `body` (by names) and `number`.
- */
-export function withCopies(definition, views) {
-  if (!definition?.screens) return definition;
-  const out = structuredClone(definition);
-  const walk = (value) => {
-    if (Array.isArray(value)) return value.forEach(walk);
-    if (!value || typeof value !== "object") return;
-    if (value.type === "view" && value.copy === true) {
-      const view = views.find((entry) => entry.key === value.view);
-      if (!view) return;
-      const screen = `view-${view.key}`;
-      out.screens[screen] ??= { ...view.body, copiedFrom: { view: view.key, version: view.number } };
-      delete value.view;
-      delete value.copy;
-      value.screen = screen;
-      return;
-    }
-    Object.values(value).forEach(walk);
-  };
-  walk(Object.values(out.screens));
-  return out;
 }

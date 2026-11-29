@@ -196,48 +196,99 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "birthday",
-              "doctor",
-              "health_number",
-              "allergies",
-              "notes"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "people"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "people"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Name",
+                "value": "=data.item.name"
+              },
+              {
+                "type": "field",
+                "label": "Birthday",
+                "value": "=data.item.birthday"
+              },
+              {
+                "type": "field",
+                "label": "Doctor",
+                "value": "=data.item.doctor"
+              },
+              {
+                "type": "field",
+                "label": "Health or insurance number",
+                "value": "=data.item.health_number"
+              },
+              {
+                "type": "field",
+                "label": "Allergies",
+                "value": "=data.item.allergies"
+              },
+              {
+                "type": "field",
+                "label": "Notes",
+                "value": "=data.item.notes"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "name",
+                  "birthday",
+                  "doctor",
+                  "health_number",
+                  "allergies",
+                  "notes"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "people"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -310,7 +361,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "new_member": {
         "content": [
@@ -348,21 +400,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "people"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New member",
+        "parent": "people"
       },
       "due": {
         "data": {
@@ -456,10 +499,7 @@
     ],
     "health_events": [
       {
-        "member": {
-          "sample": "family_members",
-          "name": "Maya"
-        },
+        "member": { "sample": "family_members", "name": "Maya" },
         "on": "2026-10-12",
         "kind": "Dentist",
         "with_whom": "Dr Lee",
@@ -467,10 +507,7 @@
         "notes": "All good."
       },
       {
-        "member": {
-          "sample": "family_members",
-          "name": "Theo"
-        },
+        "member": { "sample": "family_members", "name": "Theo" },
         "on": "2026-09-03",
         "kind": "Vaccination",
         "with_whom": "School nurse",

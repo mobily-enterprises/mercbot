@@ -200,11 +200,6 @@
             "type": "row",
             "content": [
               {
-                "type": "text",
-                "value": "=data.person.name",
-                "size": "headline"
-              },
-              {
                 "type": "spacer"
               },
               {
@@ -219,17 +214,6 @@
                       "params": {
                         "id": "=params.id"
                       }
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "people"
                     }
                   }
                 ]
@@ -330,7 +314,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.person.name"
       },
       "edit_contact": {
         "params": {
@@ -389,24 +374,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Cancel",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "contact",
-                      "params": {
-                        "id": "=params.id"
-                      }
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.person.name",
+        "parent": "contact"
       },
       "new_contact": {
         "content": [
@@ -446,21 +419,12 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "people"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New contact",
+        "parent": "people"
       },
       "organisations": {
         "state": {
@@ -586,17 +550,6 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "organisations"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -637,7 +590,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.organisation.name",
+        "parent": "organisations"
       },
       "new_organisation": {
         "content": [
@@ -675,21 +630,12 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "organisations"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New organisation",
+        "parent": "organisations"
       }
     }
   }

@@ -303,48 +303,99 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "number",
-              "customer",
-              "ordered_on",
-              "status",
-              "ship_to",
-              "notes"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "orders"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "orders"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Order number",
+                "value": "=data.item.number"
+              },
+              {
+                "type": "field",
+                "label": "Customer",
+                "value": "=data.item.customer"
+              },
+              {
+                "type": "field",
+                "label": "Ordered on",
+                "value": "=data.item.ordered_on"
+              },
+              {
+                "type": "field",
+                "label": "Status",
+                "value": "=data.item.status"
+              },
+              {
+                "type": "field",
+                "label": "Ship to",
+                "value": "=data.item.ship_to"
+              },
+              {
+                "type": "field",
+                "label": "Notes",
+                "value": "=data.item.notes"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "number",
+                  "customer",
+                  "ordered_on",
+                  "status",
+                  "ship_to",
+                  "notes"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "orders"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -415,7 +466,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.number"
       },
       "new_order": {
         "content": [
@@ -455,21 +507,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "orders"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New order"
       },
       "products": {
         "data": {
@@ -591,17 +633,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "products"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -635,7 +666,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name",
+        "parent": "products"
       },
       "new_product": {
         "content": [
@@ -674,21 +707,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "products"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New product",
+        "parent": "products"
       },
       "summary": {
         "data": {
@@ -756,10 +780,7 @@
     "orders": [
       {
         "number": "1001",
-        "customer": {
-          "sample": "contacts",
-          "name": "Jonas Weber"
-        },
+        "customer": { "sample": "contacts", "name": "Jonas Weber" },
         "ordered_on": "2026-11-25",
         "status": "Paid",
         "ship_to": "Kastanienallee 5, Berlin"
@@ -771,10 +792,7 @@
           "sample": "orders",
           "number": "1001"
         },
-        "product": {
-          "sample": "products",
-          "name": "Linen tea towel"
-        },
+        "product": { "sample": "products", "name": "Linen tea towel" },
         "quantity": 2,
         "unit_price": 1200,
         "amount": 2400
@@ -784,10 +802,7 @@
           "sample": "orders",
           "number": "1001"
         },
-        "product": {
-          "sample": "products",
-          "name": "Beeswax candle"
-        },
+        "product": { "sample": "products", "name": "Beeswax candle" },
         "quantity": 1,
         "unit_price": 1650,
         "amount": 1650

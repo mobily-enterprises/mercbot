@@ -7,13 +7,14 @@ import { isFormula } from "./formulas.js";
 // and every screen that runs it, on the server and in the browser, works with what it stands for: the parts screens
 // already have. Its lines are a list query of `table` whose `link` is the shown record's id, under its label; each row
 // has Edit (it sets the screen value of the line being edited and opens a dialog with an edit form of it) and Remove
-// (the row marked obsolete); an add form below adds a line already linked to the record. The record's id is the one its
-// own query reads (`=params.id`), so the lines follow it.
+// (the row marked obsolete); Add line below opens a dialog whose form adds a line already linked to the record, as a
+// screen's forms sit in dialogs beside a list people change (D-167). The record's id is the one its own query reads
+// (`=params.id`), so the lines follow it.
 
 const DATA_REFERENCE = /^=data\.(\w+)$/u;
 
 /** The screen values, queries and dialog keys a lines part at `index` (in screen order) adds. */
-const namesOf = (index) => ({ list: `lines_${index}`, edited: `line_${index}`, dialog: `line_${index}` });
+const namesOf = (index) => ({ list: `lines_${index}`, edited: `line_${index}`, dialog: `line_${index}`, adding: `line_add_${index}` });
 
 /** Whether a part is a lines part with what it needs to stand in for: an id formula of its record's own query. */
 const idOf = (screen, node) => {
@@ -23,9 +24,10 @@ const idOf = (screen, node) => {
 };
 
 /**
- * A screen with each lines part replaced by what it stands for (a grid of a list with Edit and Remove, an add form and
- * an edit dialog), and the queries and screen values those read; a screen without one comes back as it is. A lines part
- * whose record isn't one of the screen's single-record queries stays as it is, for the save check to name.
+ * A screen with each lines part replaced by what it stands for (a grid of a list with Edit and Remove, Add line with
+ * its dialog's add form, and an edit dialog), and the queries and screen values those read; a screen without one comes
+ * back as it is. A lines part whose record isn't one of the screen's single-record queries stays as it is, for the save
+ * check to name.
  * @param {object | undefined} screen
  */
 export function expandLines(screen) {
@@ -68,18 +70,27 @@ export function expandLines(screen) {
         { type: "table", rows: `=data.${names.list}`, columns: node.columns || [], rowActions },
         ...(node.add === false
           ? []
-          : [{
-              type: "form",
-              table: node.table,
-              fields,
-              buttons: [{
-                type: "button",
-                label: "Add line",
-                icon: "add",
-                // A new line is given its link, and what the part presets (a shared list's namespace).
-                do: [{ create: { table: node.table, values: "=form.values", preset: { ...(node.preset || {}), [node.link]: `=${id}` } } }]
-              }]
-            }]),
+          : [
+              { type: "button", label: "Add line", icon: "add", emphasis: "subtle", do: [{ openDialog: names.adding }] },
+              {
+                type: "dialog",
+                key: names.adding,
+                title: "Add line",
+                content: [{
+                  type: "form",
+                  table: node.table,
+                  fields,
+                  buttons: [{
+                    type: "button",
+                    label: "Add",
+                    icon: "add",
+                    emphasis: "primary",
+                    // A new line is given its link, and what the part presets (a shared list's namespace).
+                    do: [{ create: { table: node.table, values: "=form.values", preset: { ...(node.preset || {}), [node.link]: `=${id}` } } }, { closeDialog: names.adding }]
+                  }]
+                }]
+              }
+            ]),
         {
           type: "dialog",
           key: names.dialog,

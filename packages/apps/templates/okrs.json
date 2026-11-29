@@ -277,49 +277,105 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "title",
-              "owner",
-              "department",
-              "quarter",
-              "year",
-              "status",
-              "why"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "objectives"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "objectives"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Title",
+                "value": "=data.item.title"
+              },
+              {
+                "type": "field",
+                "label": "Owner",
+                "value": "=data.item.owner"
+              },
+              {
+                "type": "field",
+                "label": "Department",
+                "value": "=data.item.department"
+              },
+              {
+                "type": "field",
+                "label": "Quarter",
+                "value": "=data.item.quarter"
+              },
+              {
+                "type": "field",
+                "label": "Year",
+                "value": "=data.item.year"
+              },
+              {
+                "type": "field",
+                "label": "Status",
+                "value": "=data.item.status"
+              },
+              {
+                "type": "field",
+                "label": "Why it matters",
+                "value": "=data.item.why"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "title",
+                  "owner",
+                  "department",
+                  "quarter",
+                  "year",
+                  "status",
+                  "why"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "objectives"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -392,7 +448,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_objective": {
         "content": [
@@ -433,21 +490,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "objectives"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New objective"
       },
       "results": {
         "data": {

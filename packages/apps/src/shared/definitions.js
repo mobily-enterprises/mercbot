@@ -1,6 +1,7 @@
 import { Environment } from "@marcbachmann/cel-js";
 import { BOARD_FIELDS } from "./boards.js";
 import { isFormula } from "./formulas.js";
+import { dottedPlace, mapRowFormulas, rowStepPlaces } from "./listParts.js";
 
 // App definitions are stored by permanent table and field ids and shown by name (D-35): the Builder
 // and the renderer always see current names, so renaming a field never touches an app, and
@@ -192,6 +193,8 @@ function convertDefinition(definition, map) {
       const name = /^=data\.(\w+)$/u.exec(String(reference || ""))?.[1];
       return name ? (kind === "record" ? records : lists)[name] : undefined;
     };
+    // The screen's title in its top bar (D-167), a formula of its records like any part's.
+    if (screen.title !== undefined) screen.title = formula(screen.title, { records }, `${base}.title`);
 
     const steps = (list, scope, path) => {
       (list || []).forEach((step, index) => {
@@ -258,6 +261,13 @@ function convertDefinition(definition, map) {
         // What every new line is given besides its link (a shared list's namespace), by field ids.
         if (item.preset) item.preset = mapValues(item.preset, target, scope, `${path}.preset`);
         inner = { ...scope, row: target, form: target };
+      } else if (item.type === "list" || item.type === "chips") {
+        // A list's or chips' lines, checkbox and steps are over the row (D-167, listParts.js).
+        inner = { ...scope, row: queryTable(item.rows, "list") };
+        mapRowFormulas(item, (value, place) => formula(value, inner, `${path}.${place}`));
+        for (const [place, list] of rowStepPlaces(item)) {
+          steps(list, inner, `${path}.${dottedPlace(place)}`);
+        }
       } else if (BOARD_FIELDS[item.type]) {
         // A board's, calendar's or timeline's fields (boards.js), and its card words over the row.
         inner = { ...scope, row: queryTable(item.rows, "list") };
@@ -272,6 +282,7 @@ function convertDefinition(definition, map) {
           continue;
         }
         if (item.type === "lines" && key === "preset") continue;
+        if ((item.type === "list" || item.type === "chips") && key !== "rows") continue;
         if (BOARD_FIELDS[item.type] && ["title", "subtitle", ...BOARD_FIELDS[item.type]].includes(key)) continue;
         item[key] = formula(value, scope, `${path}.${key}`);
       }
@@ -293,11 +304,12 @@ function convertDefinition(definition, map) {
           return next;
         });
       }
-      steps(item.do, scope, `${path}.do`);
+      const rowParts = item.type === "list" || item.type === "chips"; // their steps are converted above
+      if (!rowParts) steps(item.do, scope, `${path}.do`);
       steps(item.onRowClick, inner, `${path}.onRowClick`);
       steps(item.onClick, inner, `${path}.onClick`);
       // A row's swipe and its Undo run on the row; a quick-add box's Enter on the page (D-165).
-      if (isObject(item.swipe)) for (const key of ["do", "undo"]) steps(item.swipe[key], inner, `${path}.swipe.${key}`);
+      if (isObject(item.swipe) && !rowParts) for (const key of ["do", "undo"]) steps(item.swipe[key], inner, `${path}.swipe.${key}`);
       steps(item.onEnter, scope, `${path}.onEnter`);
       listOf(item.rowActions).forEach((child, index) => node(child, inner, `${path}.rowActions[${index}]`));
       listOf(item.buttons).forEach((child, index) => node(child, inner, `${path}.buttons[${index}]`));

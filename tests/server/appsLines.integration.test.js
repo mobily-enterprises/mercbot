@@ -52,7 +52,10 @@ test("an invoice's lines: listed, added linked, edited in a dialog, removed, and
   const press = (path, extra = {}) => runtime.action(ctx, { ...call, path, ...extra });
 
   assert.deepEqual(await lines(), [], "INV-1 has none yet; INV-2's chair isn't its");
-  await press("content/1/content/2/buttons/0/do", { values: { item: "Desk", quantity: 2, price: 15000 } });
+  // Add line opens its dialog (D-167), whose form adds the line.
+  assert.deepEqual((await press("content/1/content/2/do")).effects, [{ openDialog: "line_add_1" }]);
+  const added = await press("content/1/content/3/content/0/buttons/0/do", { values: { item: "Desk", quantity: 2, price: 15000 } });
+  assert.deepEqual(added.effects, [{ closeDialog: "line_add_1" }]);
   const [desk] = await lines();
   assert.deepEqual([desk.item, desk.quantity, desk.invoice?.id ?? desk.invoice], ["Desk", 2, first.id], "added, linked to INV-1 by itself");
 
@@ -60,7 +63,7 @@ test("an invoice's lines: listed, added linked, edited in a dialog, removed, and
   assert.deepEqual(opened.effects, [{ set: { state: "line_1", value: desk.id } }, { openDialog: "line_1" }], "Edit sets the line and opens the dialog");
   const edited = await runtime.query(ctx, { ...call, query: "line_1", state: { line_1: desk.id } });
   assert.equal(edited.record.item, "Desk", "the dialog's form reads the line");
-  await press("content/1/content/3/content/0/buttons/0/do", { values: { quantity: 3 }, state: { line_1: desk.id } });
+  await press("content/1/content/4/content/0/buttons/0/do", { values: { quantity: 3 }, state: { line_1: desk.id } });
   assert.equal((await lines())[0].quantity, 3, "saved from the dialog");
 
   await press("content/1/content/1/rowActions/1/do", { row: desk.id });

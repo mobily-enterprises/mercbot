@@ -280,51 +280,117 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "number",
-              "title",
-              "customer",
-              "contact",
-              "issued",
-              "valid_until",
-              "status",
-              "notes",
-              "document"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "quotes"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "quotes"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Number",
+                "value": "=data.item.number"
+              },
+              {
+                "type": "field",
+                "label": "For",
+                "value": "=data.item.title"
+              },
+              {
+                "type": "field",
+                "label": "Customer",
+                "value": "=data.item.customer"
+              },
+              {
+                "type": "field",
+                "label": "Contact",
+                "value": "=data.item.contact"
+              },
+              {
+                "type": "field",
+                "label": "Issued",
+                "value": "=data.item.issued"
+              },
+              {
+                "type": "field",
+                "label": "Valid until",
+                "value": "=data.item.valid_until"
+              },
+              {
+                "type": "field",
+                "label": "Status",
+                "value": "=data.item.status"
+              },
+              {
+                "type": "field",
+                "label": "Notes",
+                "value": "=data.item.notes"
+              },
+              {
+                "type": "field",
+                "label": "PDF",
+                "value": "=data.item.document"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "number",
+                  "title",
+                  "customer",
+                  "contact",
+                  "issued",
+                  "valid_until",
+                  "status",
+                  "notes",
+                  "document"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "quotes"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -443,7 +509,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_quote": {
         "content": [
@@ -485,21 +552,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "quotes"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New quote"
       },
       "summary": {
         "data": {
@@ -547,10 +604,7 @@
       {
         "number": "Q-0317",
         "title": "New reception signage",
-        "customer": {
-          "sample": "organisations",
-          "name": "Harbour Dental"
-        },
+        "customer": { "sample": "organisations", "name": "Harbour Dental" },
         "issued": "2026-11-20",
         "valid_until": "2026-12-20",
         "status": "Sent"

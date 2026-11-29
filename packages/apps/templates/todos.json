@@ -232,17 +232,6 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "lists"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -312,7 +301,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.todo_list.name"
       },
       "departments": {
         "data": {
@@ -607,17 +597,6 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "mine"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -681,7 +660,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.task.title"
       },
       "new_task": {
         "content": [
@@ -722,21 +702,12 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "mine"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New task",
+        "parent": "mine"
       },
       "new_task_in_list": {
         "params": {
@@ -803,7 +774,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "New task in list"
       },
       "new_subtask": {
         "params": {
@@ -867,7 +839,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "New subtask"
       },
       "new_list": {
         "content": [
@@ -900,21 +873,12 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "lists"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New list",
+        "parent": "lists"
       },
       "new_department": {
         "content": [
@@ -947,21 +911,12 @@
                   }
                 ],
                 "emphasis": "primary"
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "departments"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New department",
+        "parent": "departments"
       }
     }
   }

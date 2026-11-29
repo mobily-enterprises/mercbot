@@ -179,21 +179,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "candidates"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.person.name",
+        "parent": "candidates"
       },
       "new_candidate": {
         "content": [
@@ -233,7 +224,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "New candidate",
+        "parent": "candidates"
       },
       "pipeline": {
         "data": {

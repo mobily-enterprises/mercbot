@@ -169,21 +169,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "requests"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "Review",
+        "parent": "requests"
       },
       "ask": {
         "content": [

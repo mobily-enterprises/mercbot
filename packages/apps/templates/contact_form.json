@@ -169,21 +169,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "inbox"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name",
+        "parent": "inbox"
       },
       "contact": {
         "public": true,
@@ -236,7 +227,9 @@
             "value": "Thanks, we'll get back to you soon.",
             "size": "title"
           }
-        ]
+        ],
+        "title": "Thanks",
+        "parent": "contact"
       }
     }
   },

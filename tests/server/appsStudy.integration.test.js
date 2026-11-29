@@ -276,9 +276,10 @@ test("Study: a book read in parts, a course planned from it, a quiz taken, the c
   assert.deepEqual(await rows("lesson", "mine", { id: water.id }), [], "the person's progress in it is put away");
   assert.match(prompts.at(-1).item, /Change this time: Shorter, please/u);
   assert.deepEqual(await mineOf(course.id), [0, 0]);
-  // ---- A course archived from its card: off Learn, kept in Archived courses, back with Unarchive; or from its page ----
+  // ---- A course archived from its page (its card only opens it, D-167): off Learn, kept in Archived courses, back with
+  // Unarchive there or on its page ----
   const pressRow = async (screen, at, row) => (await runtime.action(ctx, { slug: app.slug, screen, path: at, row, params: {}, values: {} })).effects;
-  assert.deepEqual(await pressRow("learn", "content/1/rowActions/0/do", course.id), [{ notify: "Archived: it waits in Archived courses." }]);
+  assert.deepEqual(await press("course", "content/0/content/3/do", { params: { id: course.id } }), [{ notify: "Archived: it waits in Archived courses." }, { go: { screen: "learn", params: {} } }]);
   assert.deepEqual(await rows("learn", "courses"), []);
   assert.deepEqual((await rows("archived", "courses")).map((row) => row.id), [course.id]);
   assert.deepEqual(await pressRow("archived", "content/3/rowActions/0/do", course.id), [{ notify: "Back in your courses." }]);
@@ -330,7 +331,7 @@ test("Study: Learn shows the person's courses first, its form by itself only wit
   assert.deepEqual((await tryIt("learn", { press: "New course" })).pressed.effects, [{ set: { state: "adding", value: true } }]);
   assert.deepEqual(shows(await tryIt("learn", { state: { adding: true } })), ["new study_courses"], "New course opens the form");
 
-  const archived = await tryIt("learn", { press: "Archive", row: course });
+  const archived = await tryIt("course", { press: "Archive", params: { id: course } });
   assert.deepEqual(archived.pressed.saved, [{ table: "study_courses", id: course, action: "update", changed: { archived: [null, true] } }]);
   assert.deepEqual(shows(archived), ["new study_courses", "Archived courses"], "none left on Learn: the form, and the way to the archived one");
   assert.deepEqual(shows(await tryIt("archived")), ["1 courses"]);

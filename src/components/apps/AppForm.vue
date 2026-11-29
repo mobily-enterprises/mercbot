@@ -3,12 +3,13 @@ import { computed, inject, onBeforeUnmount, provide, reactive, watch } from "vue
 import { calculate, celSchema, isFileField, isRollup, isWorkedOut, limitProblem } from "@local/apps/shared";
 import AppNode from "./AppNode.vue";
 import { formulaRecord, refersToRemovedField, showValue } from "./appRuntime.js";
-import { APP_FORM_KEY, APP_SCREEN_KEY } from "./screenKeys.js";
+import { APP_DIALOG_KEY, APP_FORM_KEY, APP_SCREEN_KEY, NO_APP_DIALOG } from "./screenKeys.js";
 import { EMAIL, SHARED_TYPES, TEXT_INPUT, inputOf, personChoices, refreshedDraft, storedOf } from "./fieldValues.js";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import RecordFileField from "./RecordFileField.vue";
 import { appsApi, errorText } from "./appsApi.js";
 import { formOnScreen } from "./appSnapshot.js";
+import { mainButtonIndex } from "./appDialogs.js";
 
 // A form (D-35). Inputs come from the field types; the app only lists field names. Money is typed
 // in units and stored in cents; a link is picked from its table's records, searched on the server as the person types,
@@ -228,6 +229,25 @@ async function submit(steps) {
   reset(null);
   if (chosen.length) await runtime.reloadChanged([table.value.id]);
 }
+/**
+ * In a dialog filling a phone's screen (D-167), the form's main button (its primary one, else its first) is the dialog's
+ * top-bar action, and leaves the form's own row; one that asks first stays in the row, where it asks.
+ * @type {import("../../types.js").AppDialog}
+ */
+const dialog = inject(APP_DIALOG_KEY, NO_APP_DIALOG);
+const mainIndex = computed(() => mainButtonIndex(props.node));
+const inBar = computed(() => dialog.fullscreen.value && mainIndex.value >= 0);
+watch(inBar, (offered) => {
+  if (!offered) return dialog.offer(null);
+  const button = props.node.buttons[mainIndex.value];
+  const steps = `${props.path}/buttons/${mainIndex.value}/do`;
+  dialog.offer(reactive({
+    label: computed(() => (attaching.steps === steps && fileGoingUp.value ? "Waiting for the file…" : String(runtime.evaluate(button.label, buttonScope.value) ?? ""))),
+    disabled: computed(() => runtime.evaluate(button.disabled, buttonScope.value) === true || runtime.busy.value || fileGoingUp.value),
+    press: () => submit(steps)
+  }));
+}, { immediate: true });
+onBeforeUnmount(() => dialog.offer(null));
 provide(APP_FORM_KEY, {
   busy: fileGoingUp,
   // The button whose new record waits for its file, which says so.
@@ -367,7 +387,9 @@ provide(APP_FORM_KEY, {
         </template>
       </v-defaults-provider>
       <div class="d-flex justify-end ga-2">
-        <AppNode v-for="(button, index) in node.buttons" :key="index" :node="button" :path="`${path}/buttons/${index}`" :scope="buttonScope" />
+        <template v-for="(button, index) in node.buttons" :key="index">
+          <AppNode v-if="!(inBar && index === mainIndex)" :node="button" :path="`${path}/buttons/${index}`" :scope="buttonScope" />
+        </template>
       </div>
     </template>
   </v-card>

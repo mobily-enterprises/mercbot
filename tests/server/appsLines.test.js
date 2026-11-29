@@ -40,23 +40,29 @@ const app = (part = lines(), extra = {}) => ({
   }
 });
 
-test("a lines part stands for a linked list with Edit and Remove, an add form and an edit dialog", () => {
+test("a lines part stands for a linked list with Edit and Remove, Add line opening an add form's dialog, and an edit dialog", () => {
   const screen = expandLines(app().screens.invoice);
   assert.deepEqual(screen.data.lines_1, { from: "invoice_lines", where: "=invoice == params.id" });
   assert.deepEqual(screen.data.line_1, { record: "invoice_lines", id: "=state.line_1" });
   assert.deepEqual(screen.state.line_1, { type: "string", default: "" });
-  const [label, list, add, dialog] = screen.content[1].content;
+  const [label, list, addLine, add, dialog] = screen.content[1].content;
   assert.equal(label.value, "Lines");
   assert.equal(list.rows, "=data.lines_1");
   assert.deepEqual(list.rowActions.map((action) => action.do), [
     [{ set: { state: "line_1", value: "=row.id" } }, { openDialog: "line_1" }],
     [{ markObsolete: { record: "=row" } }]
   ]);
-  assert.deepEqual(add.buttons[0].do, [{ create: { table: "invoice_lines", values: "=form.values", preset: { invoice: "=params.id" } } }]);
+  // The add form sits in its own dialog, opened by Add line, as a screen's forms do beside a list people change (D-167).
+  assert.deepEqual(addLine.do, [{ openDialog: "line_add_1" }]);
+  assert.deepEqual([add.type, add.key, add.content[0].table], ["dialog", "line_add_1", "invoice_lines"]);
+  assert.deepEqual(add.content[0].buttons[0].do, [
+    { create: { table: "invoice_lines", values: "=form.values", preset: { invoice: "=params.id" } } },
+    { closeDialog: "line_add_1" }
+  ]);
   assert.equal(dialog.content[0].record, "=data.line_1");
-  assert.equal(expandLines(app(lines({ add: false })).screens.invoice).content[1].content.some((part) => part.type === "form"), false);
+  assert.deepEqual(expandLines(app(lines({ add: false })).screens.invoice).content[1].content.map((part) => part.type), ["text", "table", "dialog"]);
   // A preset (a shared list's kind) is given to every new line, besides its link, which always wins.
-  const preset = expandLines(app(lines({ preset: { kind: "shopping", invoice: "=1" } })).screens.invoice).content[1].content[2];
+  const preset = expandLines(app(lines({ preset: { kind: "shopping", invoice: "=1" } })).screens.invoice).content[1].content[3].content[0];
   assert.deepEqual(preset.buttons[0].do[0].create.preset, { kind: "shopping", invoice: "=params.id" });
   const plain = app().screens.invoice;
   delete plain.content[1];

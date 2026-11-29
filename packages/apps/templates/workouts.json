@@ -231,17 +231,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "log"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -275,7 +264,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "Workout"
       },
       "new_workout": {
         "content": [
@@ -313,21 +303,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "log"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New workout",
+        "parent": "log"
       },
       "weeks": {
         "data": {

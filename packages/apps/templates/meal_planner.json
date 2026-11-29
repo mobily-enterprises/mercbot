@@ -561,48 +561,99 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "dish",
-              "day",
-              "meal",
-              "cook",
-              "recipe",
-              "notes"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "meals"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "meals"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Dish",
+                "value": "=data.item.dish"
+              },
+              {
+                "type": "field",
+                "label": "Day",
+                "value": "=data.item.day"
+              },
+              {
+                "type": "field",
+                "label": "Meal",
+                "value": "=data.item.meal"
+              },
+              {
+                "type": "field",
+                "label": "Who cooks",
+                "value": "=data.item.cook"
+              },
+              {
+                "type": "field",
+                "label": "Recipe",
+                "value": "=data.item.recipe"
+              },
+              {
+                "type": "field",
+                "label": "Notes",
+                "value": "=data.item.notes"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "dish",
+                  "day",
+                  "meal",
+                  "cook",
+                  "recipe",
+                  "notes"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "meals"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -705,7 +756,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.dish"
       },
       "new_meal": {
         "content": [
@@ -743,21 +795,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "meals"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New meal"
       }
     }
   },
@@ -813,10 +855,7 @@
     "shopping_wants": [
       {
         "name": "Lasagne sheets",
-        "item": {
-          "sample": "shopping_items",
-          "name": "Lasagne sheets"
-        },
+        "item": { "sample": "shopping_items", "name": "Lasagne sheets" },
         "amount": 1,
         "unit": "box",
         "section": "Pantry",
@@ -830,10 +869,7 @@
       },
       {
         "name": "Courgettes",
-        "item": {
-          "sample": "shopping_items",
-          "name": "Courgettes"
-        },
+        "item": { "sample": "shopping_items", "name": "Courgettes" },
         "amount": 2,
         "section": "Fruit and veg",
         "added": "2026-11-28",
@@ -846,10 +882,7 @@
       },
       {
         "name": "Ricotta",
-        "item": {
-          "sample": "shopping_items",
-          "name": "Ricotta"
-        },
+        "item": { "sample": "shopping_items", "name": "Ricotta" },
         "amount": 1,
         "unit": "tub",
         "section": "Dairy and eggs",
@@ -863,10 +896,7 @@
       },
       {
         "name": "Maple syrup",
-        "item": {
-          "sample": "shopping_items",
-          "name": "Maple syrup"
-        },
+        "item": { "sample": "shopping_items", "name": "Maple syrup" },
         "amount": 1,
         "unit": "bottle",
         "section": "Pantry",
@@ -880,10 +910,7 @@
       },
       {
         "name": "Taco shells",
-        "item": {
-          "sample": "shopping_items",
-          "name": "Taco shells"
-        },
+        "item": { "sample": "shopping_items", "name": "Taco shells" },
         "amount": 1,
         "unit": "pack",
         "section": "Pantry",

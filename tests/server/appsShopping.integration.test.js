@@ -85,7 +85,7 @@ test("Shopping, from one typed line to a shop's way round, and Pantry saying the
     assert.deepEqual((await press("list", `content/${LIST_WANTS}/onRowClick`, { row: row.id })).effects, [{ notify: "Got Batteries." }]);
     const [bought] = await purchases(batteries);
     assert.deepEqual([bought[ids["shopping_purchases.shop"]]?.id, bought[ids["shopping_purchases.amount"]], bought[ids["shopping_purchases.bought_on"]]], [coles.id, 1, TODAY]);
-    assert.deepEqual((await query("list", "got")).records.map((record) => record.name), ["Batteries"], "in the trolley");
+    assert.deepEqual((await query("list", "got")).records.map((record) => record.name), ["Batteries"], "got today");
   });
 
   await context.test("to_buy is the list, then what runs out within two days, exactly", async () => {
@@ -193,5 +193,15 @@ test("Shopping, from one typed line to a shop's way round, and Pantry saying the
     assert.equal((await wants()).length, before);
     const socks = (await gate.read(ctx, "list_items", {})).records.filter((record) => record[ids["list_items.kind"]] === "packing");
     assert.equal(socks[0][ids["list_items.done"]] ?? null, null, "other lists stay as they are");
+  });
+
+  await context.test("a long list is never cut short: what to buy, a shop run and a way round read all of it", async () => {
+    // The screens' own reads (a bot's answer is cut at its length limit, and says so).
+    const extras = (rows) => rows.filter((row) => String(row.item).startsWith("Extra ")).length;
+    await gate.importRecords(ctx, "shopping_wants", Array.from({ length: 150 }, (_, index) => ({
+      [ids["shopping_wants.name"]]: `Extra ${index}`, [ids["shopping_wants.item"]]: String(milk.id), [ids["shopping_wants.added"]]: TODAY
+    })));
+    assert.equal(extras((await query("run", "run", { state: { chosen: String(coles.id) } })).records), 150);
+    assert.equal(extras((await query("shop", "route", { params: { id: coles.id } })).records), 150);
   });
 });

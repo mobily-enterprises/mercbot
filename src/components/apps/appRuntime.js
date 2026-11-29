@@ -181,9 +181,10 @@ export function createScreenRuntime({
   const reading = new AbortController();
   const stop = () => reading.abort();
 
-  // A list's page, sort and search, as the person set them; `total` is how many records the list has in all.
+  // A list's page, sort and search, as the person set them; `total` is how many records the list has in all, and
+  // `capped` whether a how-often query had more groups than its answer holds (D-164).
   const lists = reactive({});
-  const listOf = (name) => (lists[name] ||= { page: 1, sort: "", search: "", total: null });
+  const listOf = (name) => (lists[name] ||= { page: 1, sort: "", search: "", total: null, capped: false });
 
   // `quiet` keeps what's shown until the new answer arrives, and through a failed try: a live update.
   async function load(name, { quiet = false } = {}) {
@@ -199,6 +200,7 @@ export function createScreenRuntime({
       attention[name] = Boolean(result.needsAttention);
       data[name] = "record" in result ? result.record : result.totals || result.records || [];
       list.total = Number.isInteger(result.total) ? result.total : null;
+      list.capped = result.capped === true;
       grandTotals[name] = result.grandTotal || null;
     } catch (error) {
       if (!quiet && !reading.signal.aborted) {

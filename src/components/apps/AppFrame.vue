@@ -5,7 +5,7 @@ import { useDisplay } from "vuetify";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import AppDetailsPanel from "@/components/apps/AppDetailsPanel.vue";
-import AppTile from "@/components/apps/AppTile.vue";
+import AppBarHeading from "@/components/apps/AppBarHeading.vue";
 import AppNode from "@/components/apps/AppNode.vue";
 import AppTheme from "@/components/apps/AppTheme.vue";
 import AppCelebration from "@/components/apps/AppCelebration.vue";
@@ -22,6 +22,7 @@ import { askBuilder as openBuilderChat } from "@/components/apps/askInChat.js";
 import { useLiveData } from "@/components/apps/useLiveData.js";
 import ViewActions from "@/components/apps/ViewActions.vue";
 import AppSettingsMenu from "@/components/apps/AppSettingsMenu.vue";
+import { MOVES, belowTop } from "@/components/apps/appNavigation.js";
 import { navigationParts } from "@/components/apps/appLists.js";
 import { useAppExit } from "@/components/apps/useAppExit.js";
 import { followAppScreens, screenShown } from "@/components/apps/appScroll.js";
@@ -36,9 +37,9 @@ import { useSnackbar } from "@/components/apps/useSnackbar.js";
 // practice data (D-71): a copy of the live records where its buttons save and change things as the
 // live app would, with Reset to start again from the live records and Publish for the person to decide. The shell's
 // button first in its bar is the app's close, named for where it goes: one step out of the whole apps area, back to
-// where the person entered it from (D-106, D-123). Moving between the app's own places (its screens, records and
-// navigation, live and draft) replaces the open history entry, so an app never stacks entries: Back from where its
-// close lands goes at most to Apps, never into the app.
+// where the person entered it from (D-106, D-123). Below the app's top level it is the shell's Up instead (D-167). A
+// button's `go` opens the next screen as a page of its own, so Up and the browser's Back return along the app's
+// screens; the app's navigation, and live to draft, replace the open entry, so they never stack.
 const route = useRoute();
 const router = useRouter();
 const { smAndDown, width: displayWidth } = useDisplay();
@@ -54,7 +55,6 @@ const runtime = shallowRef(null);
 const { snackbar, notify } = useSnackbar();
 // How long a celebration plays before it goes (D-143).
 const CELEBRATION_MS = 2600;
-const { label: exitWords, leave } = useAppExit(() => paths.page(`/apps/${slug.value}`));
 
 // Back out of the app asks first (D-163; the person, 29 Nov: Back "is a hard exit from the mini-app"): a history step
 // (the phone's or browser's Back) that would take the person out of the app is held, and they choose. The close in the
@@ -107,6 +107,13 @@ function screenLocation(key, params = {}) {
   return { ...location, query: { ...location.query, ...(version.value === "draft" ? { version: "draft" } : {}) } };
 }
 
+// The one leading control in the bar is the shell's (D-167). On the app's top level (its first screen and its
+// navigation's, Settings ones too) it is the app's close, named for where it goes (D-106, D-123); below it, the app
+// doesn't claim it, so it is the shell's Up: back along JSKIT's trail of the app's screens, else to the route's
+// declared parent, the app's first screen (`[slug]/[[...path]].vue`). The bar then shows the screen's title.
+const below = computed(() => Boolean(screen.value) && belowTop(definition.value, screenKey.value));
+const { label: exitWords, leave } = useAppExit(() => paths.page(`/apps/${slug.value}`), { closes: () => !below.value });
+
 // A note handed over by the page that opened this app (say, after installing a template).
 if (window.history.state?.notice?.text) notify(window.history.state.notice.text, window.history.state.notice.color);
 
@@ -143,7 +150,8 @@ function onEffects(result) {
   for (const effect of result.effects || []) {
     if (effect.notify || effect.celebrate) lastSaid.value = String(effect.notify || effect.celebrate);
     if (effect.confirmConnected) confirming.value = [...confirming.value, effect.confirmConnected];
-    else if (effect.go) router.replace(screenLocation(effect.go.screen, effect.go.params));
+    // A go opens another screen as the shell's next page (D-167), so its Up and the browser's Back come back here.
+    else if (effect.go) router[MOVES.go](screenLocation(effect.go.screen, effect.go.params));
     else if (effect.notify) notify(effect.notify);
     else if (effect.celebrate !== undefined) celebrate(effect.celebrate);
     else if (effect.set) runtime.value.state[effect.set.state] = effect.set.value;
@@ -330,10 +338,16 @@ onBeforeUnmount(() => stopNews?.());
 const mainArea = ref(null);
 const CHAT_WIDTH = 400;
 const chatWidth = computed(() => (smAndDown.value ? displayWidth.value : CHAT_WIDTH));
+// A screen's title: its own (D-167: words, or a formula of its records, once they're read), else its navigation label,
+// else its key in words.
 const screenTitle = computed(() => {
   const words = String(screenKey.value || "").replace(/[_-]+/gu, " ");
+  const own = screen.value?.title === undefined || !runtime.value ? null : runtime.value.evaluate(screen.value.title);
+  if (own !== null && own !== undefined && String(own).trim()) return String(own);
   return (definition.value?.navigation?.items || []).find((item) => item.screen === screenKey.value)?.label || `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 });
+// A FAB (D-167) floats clear of the phone's bottom bar and of the open chat, and the screen's end scrolls clear of it.
+const hasFab = computed(() => (runtime.value?.screen?.content || []).some((node) => node?.type === "fab"));
 const suggestions = computed(() => suggestionsFor(definition.value, screenKey.value));
 const onScreen = () => screenSnapshot({
   app: { name: loaded.value.app.name, slug: slug.value },
@@ -401,9 +415,7 @@ async function publish() {
       <header class="app-frame__bar">
         <ShellUpButton />
         <template v-if="loaded?.app">
-          <v-img v-if="loaded.theme?.logo" :src="loaded.theme.logo" alt="" width="28" height="28" max-width="28" contain />
-          <AppTile v-else :icon="loaded.app.icon" :color="loaded.app.color" :picture="loaded.app.picture" :size="28" />
-          <span class="font-weight-medium">{{ loaded.app.name }}</span>
+          <AppBarHeading :app="loaded.app" :logo="loaded.theme?.logo || ''" :title="below && runtime && !problem ? screenTitle : ''" />
           <v-spacer />
           <AppSettingsMenu v-if="navigation.settings.length" :items="navigation.settings" :current="screenKey" :location-of="screenLocation" />
           <ViewActions
@@ -470,14 +482,19 @@ async function publish() {
         </div>
       </v-alert>
 
-      <div class="app-frame__body" :data-app-style="loaded?.app?.id" :data-screen="runtime?.screenKey || screenKey">
+      <div
+        class="app-frame__body"
+        :data-app-style="loaded?.app?.id"
+        :data-screen="runtime?.screenKey || screenKey"
+        :style="{ '--app-fab-bottom': navItems.length && navStyle === 'bottom' ? '56px' : '0px', '--app-fab-right': chatShown && chatting && !smAndDown ? `${CHAT_WIDTH}px` : '0px' }"
+      >
         <v-progress-linear v-if="switching" indeterminate color="primary" height="3" absolute class="app-frame__switching" aria-label="Opening the screen" />
         <nav v-if="navItems.length && navStyle === 'rail'" class="app-frame__rail" aria-label="App">
           <v-list density="comfortable" nav>
             <v-list-item
               v-for="item in navItems"
               :key="item.screen"
-              :to="screenLocation(item.screen)" replace
+              :to="screenLocation(item.screen)" :replace="MOVES.navigation === 'replace'"
               :active="item.screen === screenKey"
               :prepend-icon="ICON_PATHS[item.icon]"
               :title="item.label"
@@ -486,11 +503,12 @@ async function publish() {
           </v-list>
         </nav>
 
-        <main ref="mainArea" class="app-frame__main" :class="{ 'app-frame__main--pointing': pointing, 'app-frame__main--above-bar': navItems.length && navStyle === 'bottom' }" @click.capture="onPointClick" @mousemove="onPointMove">
+        <main ref="mainArea" class="app-frame__main" :class="{ 'app-frame__main--pointing': pointing, 'app-frame__main--above-bar': navItems.length && navStyle === 'bottom', 'app-frame__main--fab': hasFab }" @click.capture="onPointClick" @mousemove="onPointMove">
           <v-alert v-if="pointing" type="info" variant="tonal" density="compact" class="mb-4">Click the part of the screen you want to ask the Builder about.</v-alert>
           <div v-if="pointing && highlight" class="app-frame__highlight" :style="highlight" />
-          <v-tabs v-if="navItems.length && navStyle === 'tabs'" :model-value="screenKey" color="primary" class="mb-4">
-            <v-tab v-for="item in navItems" :key="item.screen" :value="item.screen" :to="screenLocation(item.screen)" replace :prepend-icon="ICON_PATHS[item.icon]">{{ item.label }}</v-tab>
+          <!-- Tabs are the top level's: a screen below it has the shell's Up instead (D-167). -->
+          <v-tabs v-if="navItems.length && navStyle === 'tabs' && !below" :model-value="screenKey" color="primary" class="mb-4">
+            <v-tab v-for="item in navItems" :key="item.screen" :value="item.screen" :to="screenLocation(item.screen)" :replace="MOVES.navigation === 'replace'" :prepend-icon="ICON_PATHS[item.icon]">{{ item.label }}</v-tab>
           </v-tabs>
 
           <v-card v-if="problem" flat class="pa-6" data-testid="app-frame-problem">
@@ -514,7 +532,7 @@ async function publish() {
       </div>
 
       <v-bottom-navigation v-if="navItems.length && navStyle === 'bottom'" :model-value="screenKey" grow>
-        <v-btn v-for="item in navItems.slice(0, 5)" :key="item.screen" :value="item.screen" :to="screenLocation(item.screen)" replace>
+        <v-btn v-for="item in navItems.slice(0, 5)" :key="item.screen" :value="item.screen" :to="screenLocation(item.screen)" :replace="MOVES.navigation === 'replace'">
           <v-icon :icon="ICON_PATHS[item.icon] || ICON_PATHS.apps" />
           <span>{{ item.label }}</span>
         </v-btn>
@@ -631,8 +649,15 @@ async function publish() {
   padding: 24px;
   max-width: 1200px;
 }
-/* The bottom bar on phones is fixed over the screen: the screen's end scrolls clear of it. */
+/* The bottom bar on phones is fixed over the screen: the screen's end scrolls clear of it, and of a FAB (D-167). */
 .app-frame__main--above-bar {
   padding-bottom: calc(24px + 56px + env(safe-area-inset-bottom));
 }
+.app-frame__main--fab {
+  padding-bottom: calc(24px + 72px + env(safe-area-inset-bottom));
+}
+.app-frame__main--above-bar.app-frame__main--fab {
+  padding-bottom: calc(24px + 56px + 72px + env(safe-area-inset-bottom));
+}
+
 </style>

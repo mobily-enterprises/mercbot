@@ -266,17 +266,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "contracts"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -310,7 +299,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_contract": {
         "content": [
@@ -356,21 +346,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "contracts"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New contract",
+        "parent": "contracts"
       },
       "ending": {
         "data": {
@@ -470,10 +451,7 @@
     "contracts": [
       {
         "title": "Office cleaning",
-        "organisation": {
-          "sample": "organisations",
-          "name": "Brightline Cleaning"
-        },
+        "organisation": { "sample": "organisations", "name": "Brightline Cleaning" },
         "kind": "Supplier",
         "starts": "2026-01-01",
         "ends": "2026-12-31",
@@ -484,10 +462,7 @@
       },
       {
         "title": "Cloud hosting",
-        "organisation": {
-          "sample": "organisations",
-          "name": "Nimbus Cloud"
-        },
+        "organisation": { "sample": "organisations", "name": "Nimbus Cloud" },
         "kind": "Software",
         "starts": "2025-04-01",
         "ends": "2027-03-31",

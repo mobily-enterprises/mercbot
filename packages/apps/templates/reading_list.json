@@ -312,17 +312,6 @@
                     "notify": "=\"Finished. Give it a rating.\""
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "books"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -356,7 +345,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_book": {
         "content": [
@@ -397,21 +387,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "books"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New book"
       },
       "year": {
         "data": {

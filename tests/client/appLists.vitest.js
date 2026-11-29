@@ -1,4 +1,11 @@
+import { createSSRApp, h } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createVuetify } from "vuetify";
+import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it } from "vitest";
+import { theme } from "../../src/theme/index.js";
+import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import AppNode from "../../src/components/apps/AppNode.vue";
 import { SWIPE_THRESHOLD, groupRows, navigationParts, swipeMove } from "../../src/components/apps/appLists.js";
 
 // Lists with headings and swipe, and an app's Settings (D-165).
@@ -22,6 +29,14 @@ describe("a list's headings", () => {
 
   it("put rows with no value last, under Other", () => {
     expect(grouped.at(-1)).toEqual({ heading: "Other", rows: [rows[1], rows[4]] });
+  });
+
+  it("keep one Other, last, when a value is itself Other", () => {
+    const mixed = [{ aisle: "Other" }, { aisle: "Dairy" }, { aisle: "" }];
+    expect(groupRows(mixed, (row) => row.aisle)).toEqual([
+      { heading: "Dairy", rows: [mixed[1]] },
+      { heading: "Other", rows: [mixed[0], mixed[2]] }
+    ]);
   });
 
   it("leave out Other when every row has a value", () => {
@@ -61,5 +76,31 @@ describe("an app's Settings", () => {
       { screen: "units", label: "Units", settings: true }
     ];
     expect(navigationParts(items)).toEqual({ everyday: [items[0], items[2]], settings: [items[1], items[3]] });
+  });
+});
+
+// How often (D-164) answers at most 100 groups, the soonest due first: a list of them past that says so, never silently.
+describe("a list of how often things run out", () => {
+  async function render(capped) {
+    const runtime = {
+      data: { often: [] },
+      loading: new Set(),
+      attention: {},
+      lists: { often: { page: 1, sort: "", search: "", total: null, capped } },
+      screen: { data: { often: { from: "buys", groupBy: "item", every: { date: "bought_on" } } } },
+      busy: { value: false },
+      referenced: () => "often",
+      evaluate: (value) => String(value).replace(/^=/u, ""),
+      queryTable: () => null
+    };
+    const app = createSSRApp({ render: () => h(AppNode, { node: { type: "table", rows: "=data.often", columns: [] }, path: "content/0" }) });
+    app.provide(APP_SCREEN_KEY, runtime);
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    return renderToString(app);
+  }
+
+  it("says when there were more groups than it shows", async () => {
+    expect(await render(true)).toContain("Only the 100 soonest are shown.");
+    expect(await render(false)).not.toContain("Only the 100 soonest are shown.");
   });
 });

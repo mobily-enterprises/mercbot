@@ -10,6 +10,14 @@
  * @property {(steps: string) => Promise<void>} submit
  */
 
+/**
+ * The dialog a form sits in (AppDialog, D-167): on a phone it fills the screen, and its top bar takes the form's main
+ * action, which the form offers (null takes it back).
+ * @typedef {object} AppDialog
+ * @property {{ value: boolean }} fullscreen
+ * @property {(action: { label: string, disabled: boolean, press: () => void } | null) => void} offer
+ */
+
 /** @typedef {ReturnType<typeof import("./components/mercbot/useChatMessages.js").useChatMessages>} ChatMessages */
 
 /**

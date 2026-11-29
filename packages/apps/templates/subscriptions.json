@@ -247,17 +247,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "subscriptions"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -291,7 +280,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "new_subscription": {
         "content": [
@@ -333,21 +323,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "subscriptions"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New subscription",
+        "parent": "subscriptions"
       },
       "soon": {
         "data": {

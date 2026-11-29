@@ -216,17 +216,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "days"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -260,7 +249,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "Day",
+        "parent": "days"
       },
       "new_day": {
         "content": [

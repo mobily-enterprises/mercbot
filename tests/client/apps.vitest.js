@@ -193,6 +193,12 @@ describe("a view's running screen", () => {
     expect(runtime.grandTotals.notes).toBeNull();
   });
 
+  it("keeps that a how-often query was cut at its most groups (D-164), and that another wasn't", async () => {
+    const { runtime } = running((query) => (query === "deals" ? { totals: [{ key: "a", count: 2 }], capped: true } : { records: [] }));
+    await runtime.loadAll();
+    expect([runtime.lists.deals.capped, runtime.lists.notes.capped]).toEqual([true, false]);
+  });
+
   it("runs only the queries on changed tables and what they link to", async () => {
     const { asked, runtime } = running(() => ({ records: [] }));
     await runtime.reloadChanged(["t_notes"]);

@@ -279,47 +279,93 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "why",
-              "per_week",
-              "active",
-              "started"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "habits"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "habits"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Name",
+                "value": "=data.item.name"
+              },
+              {
+                "type": "field",
+                "label": "Why it matters",
+                "value": "=data.item.why"
+              },
+              {
+                "type": "field",
+                "label": "Times a week",
+                "value": "=data.item.per_week"
+              },
+              {
+                "type": "field",
+                "label": "Active",
+                "value": "=data.item.active"
+              },
+              {
+                "type": "field",
+                "label": "Started",
+                "value": "=data.item.started"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "name",
+                  "why",
+                  "per_week",
+                  "active",
+                  "started"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "habits"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -382,7 +428,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "new_habit": {
         "content": [
@@ -421,21 +468,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "habits"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New habit",
+        "parent": "habits"
       }
     }
   },
@@ -457,25 +495,16 @@
     ],
     "habit_checks": [
       {
-        "habit": {
-          "sample": "habits",
-          "name": "Walk 30 minutes"
-        },
+        "habit": { "sample": "habits", "name": "Walk 30 minutes" },
         "day": "2026-11-24"
       },
       {
-        "habit": {
-          "sample": "habits",
-          "name": "Walk 30 minutes"
-        },
+        "habit": { "sample": "habits", "name": "Walk 30 minutes" },
         "day": "2026-11-25",
         "note": "Along the river"
       },
       {
-        "habit": {
-          "sample": "habits",
-          "name": "Read before bed"
-        },
+        "habit": { "sample": "habits", "name": "Read before bed" },
         "day": "2026-11-25"
       }
     ]

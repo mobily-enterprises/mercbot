@@ -231,17 +231,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "upcoming"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -275,7 +264,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_event": {
         "content": [
@@ -316,21 +306,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "upcoming"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New event"
       }
     }
   },

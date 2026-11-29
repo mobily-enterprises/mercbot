@@ -111,10 +111,15 @@ test("a draft preview works on practice data, and nothing reaches the live app",
           },
           { type: "totals", label: "By stage", rows: "=data.byStage" },
           {
-            type: "form",
-            table: "contacts",
-            fields: ["name", "email", "company", "stage"],
-            buttons: [{ type: "button", label: "Add", do: [{ create: { table: "contacts", values: "=form.values" } }, { notify: '="Added " + form.name' }] }]
+            type: "dialog",
+            key: "add",
+            title: "Add a person",
+            content: [{
+              type: "form",
+              table: "contacts",
+              fields: ["name", "email", "company", "stage"],
+              buttons: [{ type: "button", label: "Add", do: [{ create: { table: "contacts", values: "=form.values" } }, { notify: '="Added " + form.name' }] }]
+            }]
           }
         ]
       },
@@ -144,7 +149,7 @@ test("a draft preview works on practice data, and nothing reaches the live app",
 
   // Save adds a record in the copy: the preview's list and totals show it, with its link; the live app doesn't.
   assert.deepEqual(await names("draft"), ["Ana Ruiz", "Ben Okafor"]);
-  const added = await runtime.action(ctx, { ...draft, screen: "people", path: "content/3/buttons/0/do", values: { name: "Cleo Park", email: "cleo@example.test", company: acme.id, stage: "Won" } });
+  const added = await runtime.action(ctx, { ...draft, screen: "people", path: "content/3/content/0/buttons/0/do", values: { name: "Cleo Park", email: "cleo@example.test", company: acme.id, stage: "Won" } });
   assert.deepEqual(added.effects, [{ notify: "Added Cleo Park" }]);
   assert.deepEqual(added.practice.changes.map(({ action }) => action), ["create"]);
   assert.deepEqual(await names("draft"), ["Ana Ruiz", "Ben Okafor", "Cleo Park"]);
@@ -180,9 +185,9 @@ test("a draft preview works on practice data, and nothing reaches the live app",
   await gate.create(data, "deals", { title: "Website" });
   const withDeals = definition([{ label: "Phone", value: "=row.phone" }]);
   withDeals.screens.deals = { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Title", value: "=row.title" }] }] };
-  withDeals.screens.people.content[3].fields.push("phone");
+  withDeals.screens.people.content[3].content[0].fields.push("phone");
   assert.deepEqual((await apps.saveDraft(person, "crm", withDeals, "v3", options)).errors, []);
-  await runtime.action(ctx, { ...draft, screen: "people", path: "content/3/buttons/0/do", values: { name: "Dev Shah", phone: "+44 20 7946 0000" } });
+  await runtime.action(ctx, { ...draft, screen: "people", path: "content/3/content/0/buttons/0/do", values: { name: "Dev Shah", phone: "+44 20 7946 0000" } });
   const dev = (await runtime.query(ctx, { ...draft, screen: "people", query: "all" })).records.find((record) => record.name === "Dev Shah");
   assert.equal(dev.phone, "+44 20 7946 0000");
   assert.deepEqual((await runtime.query(ctx, { ...draft, screen: "deals", query: "all" })).records.map((record) => record.title), ["Website"]);
@@ -190,7 +195,7 @@ test("a draft preview works on practice data, and nothing reaches the live app",
   await knex("app_fields").where({ id: emailId }).update({ obsolete_at: knex.fn.now() });
   await registry.changed(options);
   assert.ok(!("email" in (await runtime.query(ctx, { ...draft, screen: "people", query: "all" })).records[0]), "a removed field drops out");
-  withDeals.screens.people.content[3].fields = withDeals.screens.people.content[3].fields.filter((key) => key !== "email");
+  withDeals.screens.people.content[3].content[0].fields = withDeals.screens.people.content[3].content[0].fields.filter((key) => key !== "email");
 
   // Reset: a fresh copy of the live records; the old one is gone.
   const before = (await practiceRow()).id;
@@ -210,11 +215,11 @@ test("a draft preview works on practice data, and nothing reaches the live app",
   assert.deepEqual(shown.shown.parts[1].columns, ["Name", "Company", "Stage", "Phone"]);
   assert.deepEqual(shown.shown.parts[1].rows[0].cells, ["Ana Ruiz", "Acme", "New", "—"]);
   assert.deepEqual(shown.shown.parts[1].rows[0].buttons, [{ button: "Win", press: "content/1/rowActions/0/do" }]);
-  assert.deepEqual(shown.shown.parts[3].buttons, [{ button: "Add", press: "content/3/buttons/0/do" }]);
+  assert.deepEqual(shown.shown.parts[3].parts[0].buttons, [{ button: "Add", press: "content/3/content/0/buttons/0/do" }]);
   const tried = await trial.tryScreen(ctx, { slug: "crm", press: "Add", values: { name: "Eve Moss", stage: "Won" } });
   assert.deepEqual(tried.pressed, { button: "Add", ok: true, saved: [{ table: "contacts", id: tried.pressed.saved[0].id, action: "create", values: { name: "Eve Moss", stage: "Won" } }], effects: [{ notify: "Added Eve Moss" }] });
   assert.equal(tried.shown.parts[0].text, "People: 3", "the screen it ended on shows the new record");
-  const refused = await trial.tryScreen(ctx, { slug: "crm", press: "content/3/buttons/0/do", values: { email: "nobody@example.test" } });
+  const refused = await trial.tryScreen(ctx, { slug: "crm", press: "content/3/content/0/buttons/0/do", values: { email: "nobody@example.test" } });
   assert.equal(refused.pressed.ok, false);
   assert.match(refused.pressed.error, /Name is required/u);
   const pressedWin = await trial.tryScreen(ctx, { slug: "crm", press: "Win", row: ana.id });

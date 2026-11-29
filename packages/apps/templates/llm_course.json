@@ -1698,7 +1698,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "👋 Lists and loops"
       },
       "l02": {
         "params": {
@@ -1848,7 +1849,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "🔡 Text, and counting with a dictionary"
       },
       "l03": {
         "params": {
@@ -1998,7 +2000,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "📊 Averages and spread"
       },
       "l04": {
         "params": {
@@ -2148,7 +2151,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "🎯 From counts to probabilities"
       },
       "l05": {
         "params": {
@@ -2298,7 +2302,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "🎲 Rolling the dice: sampling"
       },
       "l06": {
         "params": {
@@ -2448,7 +2453,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "➡️ Vectors and the dot product"
       },
       "l07": {
         "params": {
@@ -2598,7 +2604,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "🧮 Matrices"
       },
       "l08": {
         "params": {
@@ -2748,7 +2755,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "🌡️ Softmax: scores into probabilities"
       },
       "l09": {
         "params": {
@@ -2898,7 +2906,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "📉 Loss and a step downhill"
       },
       "l10": {
         "params": {
@@ -3048,7 +3057,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "🔤 Text into tokens"
       },
       "l11": {
         "params": {
@@ -3198,7 +3208,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "👯 A bigram model"
       },
       "l12": {
         "params": {
@@ -3348,7 +3359,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "✍️ Writing text by sampling"
       },
       "l13": {
         "params": {
@@ -3498,7 +3510,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "🧠 A tiny neural model"
       },
       "l14": {
         "params": {
@@ -3646,7 +3659,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "👀 Attention, with a tiny context"
       },
       "model": {
         "params": {
@@ -3714,15 +3728,38 @@
             "size": "body"
           },
           {
-            "type": "form",
-            "record": "=data.learner",
-            "fields": [
+            "type": "row",
+            "content": [
               {
-                "field": "book",
-                "label": "The book"
+                "type": "button",
+                "label": "Choose the book",
+                "icon": "open",
+                "emphasis": "primary",
+                "do": [
+                  {
+                    "openDialog": "book"
+                  }
+                ]
               }
-            ],
-            "buttons": []
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "book",
+            "title": "Give it a book",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.learner",
+                "fields": [
+                  {
+                    "field": "book",
+                    "label": "The book"
+                  }
+                ],
+                "buttons": []
+              }
+            ]
           },
           {
             "type": "text",
@@ -3845,7 +3882,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "🤖 Your little LLM"
       }
     },
     "style": ":root {\n  font-family: ui-rounded, \"SF Pro Rounded\", \"Nunito\", \"Quicksand\", \"Segoe UI\", system-ui, sans-serif;\n  background:\n    radial-gradient(circle at 4% 0%, rgba(45, 212, 191, 0.26), transparent 38%),\n    radial-gradient(circle at 96% 6%, rgba(129, 140, 248, 0.30), transparent 42%),\n    radial-gradient(circle at 50% 100%, rgba(250, 204, 21, 0.18), transparent 50%),\n    rgb(var(--v-theme-surface));\n}\n.v-btn { text-transform: none; letter-spacing: 0; border-radius: 999px; font-weight: 700; }\n.v-btn--variant-flat {\n  background: linear-gradient(90deg, #0F766E, #4338CA) !important;\n  color: #fff !important;\n  box-shadow: 0 6px 16px rgba(67, 56, 202, 0.28);\n  transition: transform 0.15s ease, box-shadow 0.15s ease;\n}\n.v-btn--variant-flat:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 10px 22px rgba(67, 56, 202, 0.32); }\n.v-btn--disabled.v-btn--variant-flat { opacity: 0.45; box-shadow: none; }\n.v-chip { font-weight: 700; }\n.x-hero-title > span {\n  display: inline-block;\n  font-size: clamp(1.6rem, 4.2vw, 2.5rem);\n  line-height: 1.15;\n  font-weight: 800;\n  background: linear-gradient(90deg, #0F766E, #4338CA 60%, #A21CAF);\n  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent;\n}\n.x-hero-sub > span { display: block; max-width: 66ch; opacity: 0.85; font-size: 1.05rem; line-height: 1.6; }\n.x-pick > .v-card, .x-pick.v-card {\n  border-radius: 24px;\n  background: rgba(var(--v-theme-surface), 0.9);\n  box-shadow: 0 12px 30px rgba(15, 118, 110, 0.14);\n}\n.x-lesson-text > span {\n  display: block;\n  max-width: 70ch;\n  white-space: pre-line;\n  font-size: 1.08rem;\n  line-height: 1.7;\n  padding: 20px 24px;\n  border-radius: 22px;\n  background: rgba(var(--v-theme-surface), 0.88);\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);\n}\n.x-example > span, .x-output > span {\n  display: block;\n  max-width: 100%;\n  overflow-x: auto;\n  white-space: pre;\n  font-family: ui-monospace, \"SFMono-Regular\", \"JetBrains Mono\", Menlo, Consolas, monospace;\n  font-size: 0.92rem;\n  line-height: 1.55;\n  padding: 16px 18px;\n  border-radius: 16px;\n  background: #10172A;\n  color: #E2E8F0;\n}\n.x-output > span { white-space: pre-wrap; background: #0B3B36; color: #ECFDF5; }\n.x-task > span {\n  display: block;\n  max-width: 70ch;\n  font-weight: 700;\n  font-size: 1.05rem;\n  line-height: 1.6;\n  padding: 14px 18px;\n  border-radius: 16px;\n  background: rgba(67, 56, 202, 0.10);\n  border-left: 6px solid #4338CA;\n}\n.x-code textarea {\n  font-family: ui-monospace, \"SFMono-Regular\", \"JetBrains Mono\", Menlo, Consolas, monospace !important;\n  font-size: 0.95rem !important;\n  line-height: 1.5 !important;\n  min-height: 14em;\n  tab-size: 4;\n}\n.x-code .v-card, .x-say .v-card { background: transparent; box-shadow: none; }\n.x-working > span { display: block; font-weight: 700; color: rgb(var(--v-theme-primary)); animation: x-pulse 1.6s ease-in-out infinite; }\n@keyframes x-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }\n@media (prefers-reduced-motion: reduce) { .x-working > span { animation: none; } }\n.app-node--progress .v-progress-linear { border-radius: 999px; }\n.app-node--progress .v-progress-linear__determinate { background: linear-gradient(90deg, #0F766E, #4338CA, #A21CAF) !important; border-radius: 999px; }\n.x-big-progress .v-progress-linear { height: 18px !important; }\n.x-continue .v-btn { height: auto !important; min-height: 52px; padding: 10px 26px; font-size: 1.05rem; }\n.x-continue .v-btn__content { white-space: normal; }\n.x-lesson-list .v-card, .x-lesson-list .v-table, .x-chat .v-card, .x-chat .v-table { background: transparent; }\n.x-lesson-list thead, .x-chat thead { display: none; }\n.x-lesson-list table, .x-chat table { border-collapse: separate; border-spacing: 0 8px; }\n.x-lesson-list tbody { counter-reset: lesson; }\n.x-lesson-list tbody tr { counter-increment: lesson; background: rgb(var(--v-theme-surface)); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07); transition: transform 0.15s ease, box-shadow 0.15s ease; cursor: pointer; }\n.x-lesson-list tbody tr:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(67, 56, 202, 0.16); }\n.x-lesson-list td { border: none !important; padding: 12px 14px !important; }\n.x-lesson-list td:first-child { border-radius: 16px 0 0 16px; font-weight: 800; }\n.x-lesson-list td:last-child { border-radius: 0 16px 16px 0; white-space: nowrap; }\n.x-lesson-list td:first-child::before {\n  content: counter(lesson);\n  display: inline-grid;\n  place-items: center;\n  width: 28px;\n  height: 28px;\n  margin-right: 12px;\n  border-radius: 50%;\n  background: rgba(15, 118, 110, 0.14);\n  color: #0F766E;\n  font-weight: 800;\n  font-size: 0.85rem;\n}\n.x-lesson-list td:nth-child(2) { opacity: 0.7; font-size: 0.92rem; }\n.x-chat td { border: none !important; padding: 10px 14px !important; vertical-align: top; background: rgb(var(--v-theme-surface)); }\n.x-chat td:first-child { border-radius: 14px 0 0 14px; white-space: nowrap; font-weight: 800; }\n.x-chat td:last-child { border-radius: 0 14px 14px 0; white-space: pre-wrap; font-family: ui-monospace, Menlo, Consolas, monospace; }\n@media (max-width: 600px) {\n  .x-lesson-list td:nth-child(2) { display: none; }\n  .x-lesson-text > span { padding: 16px; font-size: 1rem; }\n}\n.x-unit-title > span { display: block; margin-top: 8px; font-weight: 800; color: #0F766E; }\n.x-lesson-row { padding: 8px 10px 8px 16px; border-radius: 16px; background: rgb(var(--v-theme-surface)); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07); border-left: 6px solid #4338CA; }\n.x-lesson-name > span { font-weight: 800; font-size: 1.02rem; }\n",

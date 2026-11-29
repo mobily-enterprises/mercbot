@@ -197,21 +197,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "items"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name",
+        "parent": "items"
       },
       "new_item": {
         "content": [
@@ -249,7 +240,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "New item",
+        "parent": "items"
       }
     }
   },

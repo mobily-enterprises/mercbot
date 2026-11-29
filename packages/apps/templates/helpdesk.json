@@ -375,17 +375,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "tickets"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -419,7 +408,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_ticket": {
         "content": [

@@ -338,21 +338,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "week"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "services": {
         "data": {
@@ -463,17 +453,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "services"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -507,7 +486,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name",
+        "parent": "services"
       },
       "new_service": {
         "content": [
@@ -544,21 +525,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "services"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New service",
+        "parent": "services"
       },
       "book": {
         "public": true,
@@ -669,7 +641,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "Requested",
+        "parent": "book"
       }
     }
   },
@@ -699,20 +673,14 @@
       {
         "name": "Lena Novak",
         "email": "lena@example.com",
-        "service": {
-          "sample": "services",
-          "name": "Haircut"
-        },
+        "service": { "sample": "services", "name": "Haircut" },
         "starts": "2026-12-01T10:00:00.000Z",
         "status": "Confirmed"
       },
       {
         "name": "Sam Patel",
         "email": "sam@example.com",
-        "service": {
-          "sample": "services",
-          "name": "Colour"
-        },
+        "service": { "sample": "services", "name": "Colour" },
         "starts": "2026-12-02T13:30:00.000Z",
         "status": "Requested"
       }

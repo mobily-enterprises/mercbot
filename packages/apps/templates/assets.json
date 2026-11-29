@@ -244,17 +244,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "assets"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -288,7 +277,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "new_asset": {
         "content": [
@@ -334,21 +324,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "assets"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New asset",
+        "parent": "assets"
       },
       "warranty": {
         "data": {

@@ -2391,27 +2391,7 @@
                 }
               }
             ],
-            "showIf": "=size(data.courses) > 0 && !state.adding",
-            "rowActions": [
-              {
-                "type": "button",
-                "label": "Archive",
-                "emphasis": "subtle",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "archived": true
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Archived: it waits in Archived courses."
-                  }
-                ]
-              }
-            ]
+            "showIf": "=size(data.courses) > 0 && !state.adding"
           },
           {
             "type": "text",
@@ -2534,18 +2514,6 @@
               },
               {
                 "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "All courses",
-                "icon": "back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "learn"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -2607,7 +2575,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "Archived courses",
+        "parent": "learn"
       },
       "books": {
         "data": {
@@ -2724,18 +2694,6 @@
               },
               {
                 "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Back to the shelf",
-                "icon": "back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "books"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -2980,7 +2938,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.book.title",
+        "parent": "books"
       },
       "course": {
         "params": {
@@ -3111,18 +3071,6 @@
                   },
                   {
                     "notify": "Back in your courses."
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "All courses",
-                "icon": "back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "learn"
-                    }
                   }
                 ]
               }
@@ -3394,7 +3342,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.course.title != \"\" ? data.course.title : data.course.goal"
       },
       "unit": {
         "params": {
@@ -3653,7 +3602,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.unit.title"
       },
       "lesson": {
         "params": {
@@ -3960,7 +3910,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.lesson.title"
       },
       "quiz": {
         "params": {
@@ -4198,7 +4149,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "Quiz"
       },
       "progress": {
         "data": {

@@ -264,17 +264,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "directory"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -373,7 +362,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name",
+        "parent": "directory"
       },
       "new_person": {
         "content": [
@@ -417,21 +408,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "directory"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New person",
+        "parent": "directory"
       },
       "private": {
         "data": {
@@ -528,21 +510,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "private"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "Private details"
       },
       "summary": {
         "data": {
@@ -599,10 +571,7 @@
     ],
     "staff_private": [
       {
-        "staff": {
-          "sample": "staff",
-          "name": "Ana Ruiz"
-        },
+        "staff": { "sample": "staff", "name": "Ana Ruiz" },
         "contract": "Permanent",
         "salary": 5800000,
         "hours_per_week": 37.5,

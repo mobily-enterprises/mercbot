@@ -217,48 +217,99 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "number",
-              "supplier",
-              "ordered_on",
-              "expected",
-              "status",
-              "notes"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "orders"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "orders"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Order number",
+                "value": "=data.item.number"
+              },
+              {
+                "type": "field",
+                "label": "Supplier",
+                "value": "=data.item.supplier"
+              },
+              {
+                "type": "field",
+                "label": "Ordered on",
+                "value": "=data.item.ordered_on"
+              },
+              {
+                "type": "field",
+                "label": "Expected",
+                "value": "=data.item.expected"
+              },
+              {
+                "type": "field",
+                "label": "Status",
+                "value": "=data.item.status"
+              },
+              {
+                "type": "field",
+                "label": "Notes",
+                "value": "=data.item.notes"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "number",
+                  "supplier",
+                  "ordered_on",
+                  "expected",
+                  "status",
+                  "notes"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "orders"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -362,7 +413,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.number"
       },
       "new_order": {
         "content": [
@@ -402,21 +454,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "orders"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New order",
+        "parent": "orders"
       },
       "arriving": {
         "data": {
@@ -544,17 +587,6 @@
                     "notify": "=\"Saved.\""
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "suppliers"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -600,7 +632,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name",
+        "parent": "suppliers"
       }
     }
   },
@@ -618,10 +652,7 @@
     "supplier_orders": [
       {
         "number": "PO-2207",
-        "supplier": {
-          "sample": "organisations",
-          "name": "Bean Brothers Roasters"
-        },
+        "supplier": { "sample": "organisations", "name": "Bean Brothers Roasters" },
         "ordered_on": "2026-11-24",
         "expected": "2026-12-01",
         "status": "Ordered"

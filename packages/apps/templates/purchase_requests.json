@@ -329,17 +329,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "requests"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -373,7 +362,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.item"
       },
       "new_request": {
         "content": [
@@ -417,21 +407,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "requests"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New request"
       },
       "big": {
         "data": {

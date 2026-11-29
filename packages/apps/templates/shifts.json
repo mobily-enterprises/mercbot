@@ -361,17 +361,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "shifts"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -405,7 +394,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.who"
       },
       "new_shift": {
         "content": [
@@ -446,21 +436,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "shifts"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New shift"
       }
     }
   },

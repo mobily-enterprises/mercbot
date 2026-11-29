@@ -264,17 +264,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "bookings"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -308,7 +297,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_booking": {
         "content": [
@@ -348,21 +338,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "bookings"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New booking"
       },
       "rooms": {
         "data": {
@@ -479,17 +459,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "rooms"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -560,7 +529,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name",
+        "parent": "rooms"
       },
       "new_room": {
         "content": [
@@ -597,21 +568,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "rooms"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New room",
+        "parent": "rooms"
       }
     }
   },
@@ -632,20 +594,14 @@
     ],
     "room_bookings": [
       {
-        "room": {
-          "sample": "rooms",
-          "name": "Atlas"
-        },
+        "room": { "sample": "rooms", "name": "Atlas" },
         "title": "Quarterly planning",
         "starts": "2026-12-01T09:00:00.000Z",
         "ends": "2026-12-01T11:00:00.000Z",
         "people": 7
       },
       {
-        "room": {
-          "sample": "rooms",
-          "name": "Nook"
-        },
+        "room": { "sample": "rooms", "name": "Nook" },
         "title": "Interview: designer",
         "starts": "2026-12-02T14:00:00.000Z",
         "ends": "2026-12-02T15:00:00.000Z",

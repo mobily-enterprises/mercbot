@@ -194,50 +194,111 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "title",
-              "held_on",
-              "kind",
-              "chair",
-              "attendees",
-              "agenda",
-              "notes",
-              "decisions"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "meetings"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "meetings"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Title",
+                "value": "=data.item.title"
+              },
+              {
+                "type": "field",
+                "label": "Date",
+                "value": "=data.item.held_on"
+              },
+              {
+                "type": "field",
+                "label": "Kind",
+                "value": "=data.item.kind"
+              },
+              {
+                "type": "field",
+                "label": "Chair",
+                "value": "=data.item.chair"
+              },
+              {
+                "type": "field",
+                "label": "Attendees",
+                "value": "=data.item.attendees"
+              },
+              {
+                "type": "field",
+                "label": "Agenda",
+                "value": "=data.item.agenda"
+              },
+              {
+                "type": "field",
+                "label": "Notes",
+                "value": "=data.item.notes"
+              },
+              {
+                "type": "field",
+                "label": "Decisions",
+                "value": "=data.item.decisions"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "title",
+                  "held_on",
+                  "kind",
+                  "chair",
+                  "attendees",
+                  "agenda",
+                  "notes",
+                  "decisions"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "meetings"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -305,7 +366,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_meeting": {
         "content": [
@@ -343,21 +405,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "meetings"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New meeting",
+        "parent": "meetings"
       },
       "actions": {
         "data": {

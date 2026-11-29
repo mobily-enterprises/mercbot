@@ -5,8 +5,8 @@ import { swipeMove } from "./appLists.js";
 // One row of an app's list (D-165). With `swipes`, a finger swiping it left slides it along and, let go past the
 // threshold (appLists.js), asks for the list's swipe; short of it, the row springs back. Only touch swipes: a mouse
 // or keyboard has the same action as a button on the row. With reduced motion the row doesn't slide; letting go still
-// counts. A tap is the row's click, never one that ended a swipe.
-const props = defineProps({ swipes: { type: Boolean, default: false } });
+// counts. A tap is the row's click, never one that ended a swipe. A table's row is a `tr`; a list's item (D-167) a `div`.
+const props = defineProps({ swipes: { type: Boolean, default: false }, tag: { type: String, default: "tr" } });
 const emit = defineEmits(["swipe", "click"]);
 
 const offset = ref(0);
@@ -46,7 +46,8 @@ function click(event) {
 </script>
 
 <template>
-  <tr
+  <component
+    :is="tag"
     class="app-swipe-row"
     :class="{ 'app-swipe-row--swipes': swipes, 'app-swipe-row--settling': settling }"
     :style="offset ? { transform: `translateX(${offset}px)` } : undefined"
@@ -57,7 +58,7 @@ function click(event) {
     @click="click"
   >
     <slot />
-  </tr>
+  </component>
 </template>
 
 <style scoped>

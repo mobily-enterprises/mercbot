@@ -310,17 +310,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "transactions"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -354,7 +343,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.description"
       },
       "new_transaction": {
         "content": [
@@ -395,21 +385,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "transactions"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New transaction"
       },
       "trend": {
         "data": {
@@ -561,17 +541,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "categories"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -638,7 +607,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name",
+        "parent": "categories"
       },
       "new_category": {
         "content": [
@@ -673,21 +644,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "categories"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New category",
+        "parent": "categories"
       }
     }
   },
@@ -712,10 +674,7 @@
       {
         "on": "2026-11-25",
         "description": "Supermarket",
-        "category": {
-          "sample": "budget_categories",
-          "name": "Groceries"
-        },
+        "category": { "sample": "budget_categories", "name": "Groceries" },
         "direction": "Out",
         "amount": 6420,
         "account": "Card"
@@ -723,10 +682,7 @@
       {
         "on": "2026-11-22",
         "description": "Pizza with friends",
-        "category": {
-          "sample": "budget_categories",
-          "name": "Eating out"
-        },
+        "category": { "sample": "budget_categories", "name": "Eating out" },
         "direction": "Out",
         "amount": 2850,
         "account": "Card"
@@ -734,10 +690,7 @@
       {
         "on": "2026-11-25",
         "description": "November salary",
-        "category": {
-          "sample": "budget_categories",
-          "name": "Salary"
-        },
+        "category": { "sample": "budget_categories", "name": "Salary" },
         "direction": "In",
         "amount": 285000,
         "account": "Bank transfer"

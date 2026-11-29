@@ -144,6 +144,26 @@ in a UI pass.
     `subheading` 15px/600, `strong` 13px/600, `lead` 14px, `body` 13px, `caption` 12px.
   - **Still Vuetify's, drawn by the theme:** the text fields, the Sign in and Register switch, the checkbox, the card
     that holds the screen and its alerts.
+- **An app's screens** (`src/components/apps`, D-167) are Material 3 inside this guide's roles, type scale and radii:
+  - **List** (`AppList.vue`): Vuetify's `v-list` with one, two or three lines an item (title 15px, supporting and
+    overline 12px `on-surface-variant`), `v-list-subheader` headings (12px/600), a leading `v-checkbox-btn`, 24px icon
+    or 40px avatar (`secondary-container`), and trailing 12px text, an icon button named by its label, or a `$moreVert`
+    menu (`mb-popover`). A tap on the item opens it, ending in a `$chevronRight` when it goes to a screen; in a
+    checklist without an open it ticks. The checkbox and trailing controls are their own targets. A ticked item's title
+    is struck through in `on-surface-variant`.
+  - **Filter chips** (`AppChips.vue`): `v-chip`, outlined when off, filled `secondary-container` with `$check` when on,
+    with `aria-pressed`.
+  - **FAB**: `v-fab extended` in `primary-container`, 16px from the bottom right, above a phone's bottom bar (56px) and
+    clear of the open chat; at most one a screen; the screen's end scrolls clear of it.
+  - **The app's bar below its top level**: one top app bar. Its leading control is the shell's (`ShellUpButton`): on
+    the app's top level the app's close (an X named for where it goes), below it the shell's Up (`$arrowBack`); after it
+    the app's logo or tile and name on the top level, the screen's title below it (`AppBarHeading.vue`, 18px/600, one
+    line, ellipsis); the app's actions stay at the end. Tabs navigation hides below the top level.
+  - **Full-screen dialog** (`AppDialog.vue`): a dialog holding a form fills a phone's screen, square, with a sticky 56px
+    bar: `$close` named "Close", the title (18px/600) and the form's main button as a `primary` text button; wider, it
+    stays a 560px dialog with 16px corners.
+  - **Empty state** (`AppEmpty.vue`): a 32px icon (`$inbox`; `$lock`, `$warning`, `$searchOff` for why) over one 13px
+    line in `on-surface-variant`, centred, for lists and tables, in the part's own `empty` words.
 - **Lists, chips, fields, tabs, menus:** Vuetify's `v-list-item`, `v-chip` (8px corners), `v-text-field` /
   `SelectField` (outlined, `comfortable` density where set, 8px corners), `v-tabs`, `v-menu` with the `mb-popover`
   content class (lint refuses a `v-menu` without it: `vue/no-restricted-syntax` in `eslint.config.mjs`).

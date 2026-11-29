@@ -3,11 +3,13 @@ import { computed, defineAsyncComponent, inject, reactive, ref } from "vue";
 import AppForm from "./AppForm.vue";
 import { useDisplay } from "vuetify";
 import AppSwipeRow from "./AppSwipeRow.vue";
+import AppDialog from "./AppDialog.vue";
+import AppEmpty from "./AppEmpty.vue";
 import { groupRows } from "./appLists.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
-import { isCalculated, progressPercent } from "@local/apps/shared";
+import { EVERY_GROUPS, isCalculated, progressPercent } from "@local/apps/shared";
 import { FIELD_REFERENCE, ICON_PATHS, groupLabel, refersToRemovedField, showValue } from "./appRuntime.js";
-import { APP_FORM_KEY, APP_SCREEN_KEY, NO_APP_FORM, useAppArea } from "./screenKeys.js";
+import { APP_FORM_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
 
 // Chart.js loads only on screens that show a chart.
@@ -20,6 +22,9 @@ const AppTimeline = defineAsyncComponent(() => import("./AppTimeline.vue"));
 const AppViewPart = defineAsyncComponent(() => import("./AppViewPart.vue"));
 // A quick-add box (D-165) loads only on screens that have one.
 const AppQuickAdd = defineAsyncComponent(() => import("./AppQuickAdd.vue"));
+// Material 3's list and filter chips (D-167) load only on screens that show one.
+const AppList = defineAsyncComponent(() => import("./AppList.vue"));
+const AppChips = defineAsyncComponent(() => import("./AppChips.vue"));
 
 // One part of an app screen (D-35): only the catalog's parts, drawn with Vuetify and the app's
 // theme, restyled as the app's own CSS likes (`app-node--<type>`, and `.x-<name>` for each name in
@@ -35,7 +40,6 @@ const props = defineProps({
 
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
-const appArea = useAppArea();
 const classes = computed(() => [`app-node--${props.node.type}`, ...String(props.node.class || "").split(/\s+/u).filter(Boolean).map((name) => `x-${name}`)]);
 /** @type {import("../../types.js").AppForm} */
 const form = inject(APP_FORM_KEY, NO_APP_FORM);
@@ -140,6 +144,14 @@ function press(record = null) {
 const sentRow = (scope) => (!scope?.record ? null : scope.table === null ? scope.record : (scope.record.id ?? null));
 const rowSent = (record) => sentRow(rowScope(record));
 const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/onRowClick`, { row: rowSent(record) });
+
+// A table with no rows says so with an icon (D-167): why it can't show, else nothing matched, else its own `empty`.
+const emptyState = computed(() => {
+  if (runtime.attention[queryName.value] === "private") return { icon: "$lock", text: "This list isn't available to you: its table is private." };
+  if (runtime.attention[queryName.value]) return { icon: "$warning", text: "This list needs attention: it uses a field that has been removed. Ask the Builder to tidy it." };
+  if (list.value.search) return { icon: "$searchOff", text: "Nothing matches that search." };
+  return { icon: "$inbox", text: props.node.empty || "Nothing here yet." };
+});
 
 // A list's headings (D-165): the rows under each value of its `groupBy`, shown by the field's type when it's one field.
 const groups = computed(() => {
@@ -298,18 +310,15 @@ function undoSwipe() {
             </AppSwipeRow>
           </template>
           <tr v-if="!rows.length">
-            <td :colspan="columns.length + 1" class="text-on-surface-variant">
-              {{
-                runtime.attention[queryName] === "private"
-                  ? "This list isn't available to you: its table is private."
-                  : runtime.attention[queryName]
-                    ? "This list needs attention: it uses a field that has been removed. Ask the Builder to tidy it."
-                    : list.search ? "Nothing matches that search." : "Nothing here yet."
-              }}
+            <!-- Its empty state (D-167): an icon and the table's own words. -->
+            <td :colspan="columns.length + 1" class="app-table-empty">
+              <AppEmpty :icon="emptyState.icon" :text="emptyState.text" />
             </td>
           </tr>
         </tbody>
       </v-table>
+      <!-- How often answers its soonest groups only (D-164): past them, the list says so, never silently. -->
+      <p v-if="list.capped" class="mb-text-12 text-on-surface-variant mt-2 mb-0">There are more. Only the {{ EVERY_GROUPS }} soonest are shown.</p>
       <div v-if="browsing && pages > 1" class="d-flex align-center justify-end ga-2 mt-2">
         <span class="text-on-surface-variant">{{ (list.page - 1) * pageSize + 1 }}–{{ Math.min(list.page * pageSize, list.total) }} of {{ list.total }}</span>
         <v-btn icon="$chevronLeft" size="small" variant="text" aria-label="Previous page" :disabled="list.page <= 1" @click="runtime.browse(queryName, { page: list.page - 1 })" />
@@ -392,14 +401,22 @@ function undoSwipe() {
       </v-window>
     </div>
 
-    <v-dialog v-else-if="node.type === 'dialog'" v-model="runtime.dialogs[`dialog:${node.key}`]" max-width="560" :attach="appArea || undefined" :class="classes">
-      <v-card rounded="lg" class="pa-4">
-        <div v-if="node.title" class="mb-3">{{ value(node.title) }}</div>
-        <div class="d-flex flex-column ga-4">
-          <AppNode v-for="(child, index) in node.content" :key="index" :node="child" :path="`${path}/content/${index}`" :scope="scope" />
-        </div>
-      </v-card>
-    </v-dialog>
+    <AppDialog v-else-if="node.type === 'dialog'" :node="node" :path="path" :scope="scope" :class="classes" />
+
+    <AppList v-else-if="node.type === 'list'" :node="node" :path="path" />
+    <AppChips v-else-if="node.type === 'chips'" :node="node" :path="path" />
+
+    <!-- A FAB (D-167): the screen's one main action, an extended FAB at the bottom right, clear of a phone's bottom bar. -->
+    <div v-else-if="node.type === 'fab'" class="app-fab">
+      <v-fab
+        extended
+        color="primary-container"
+        :prepend-icon="ICON_PATHS[node.icon] || '$add'"
+        :text="String(value(node.label) ?? '')"
+        :disabled="runtime.busy.value"
+        @click="pressButton()"
+      />
+    </div>
   </div>
 </template>
 
@@ -430,6 +447,15 @@ function undoSwipe() {
 }
 .app-actions-column {
   width: 1%;
+}
+.app-table-empty {
+  height: auto;
+}
+.app-fab {
+  position: fixed;
+  right: calc(16px + var(--app-fab-right, 0px));
+  bottom: calc(16px + var(--app-fab-bottom, 0px) + env(safe-area-inset-bottom));
+  z-index: 4;
 }
 .app-list-heading th {
   height: 32px;

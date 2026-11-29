@@ -237,17 +237,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "incidents"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -281,7 +270,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_incident": {
         "content": [

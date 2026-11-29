@@ -266,17 +266,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "gifts"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -310,7 +299,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.idea"
       },
       "new_gift": {
         "content": [
@@ -352,21 +342,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "gifts"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New gift"
       },
       "spending": {
         "data": {
@@ -414,10 +394,7 @@
     "gifts": [
       {
         "idea": "A framed family photo",
-        "for_whom": {
-          "sample": "contacts",
-          "name": "Grandma Rose"
-        },
+        "for_whom": { "sample": "contacts", "name": "Grandma Rose" },
         "occasion": "Birthday",
         "when": "2026-12-09",
         "price": 3500,
@@ -425,10 +402,7 @@
       },
       {
         "idea": "Climbing lessons voucher",
-        "for_whom": {
-          "sample": "contacts",
-          "name": "Sam Okoro"
-        },
+        "for_whom": { "sample": "contacts", "name": "Sam Okoro" },
         "occasion": "Christmas",
         "when": "2026-12-25",
         "price": 6000,

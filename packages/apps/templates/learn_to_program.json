@@ -1438,18 +1438,6 @@
               },
               {
                 "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "All courses",
-                "icon": "back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "learn"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -1631,7 +1619,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.course.title"
       },
       "lesson": {
         "params": {
@@ -1832,7 +1821,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.lesson.title"
       },
       "quiz": {
         "params": {
@@ -2056,7 +2046,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "Quiz"
       }
     },
     "style": ":root {\n  font-family: ui-rounded, \"SF Pro Rounded\", \"Nunito\", \"Quicksand\", \"Segoe UI\", system-ui, sans-serif;\n  background:\n    radial-gradient(circle at 4% 0%, rgba(45, 212, 191, 0.26), transparent 38%),\n    radial-gradient(circle at 96% 6%, rgba(129, 140, 248, 0.30), transparent 42%),\n    radial-gradient(circle at 50% 100%, rgba(250, 204, 21, 0.18), transparent 50%),\n    rgb(var(--v-theme-surface));\n}\n.v-btn { text-transform: none; letter-spacing: 0; border-radius: 999px; font-weight: 700; }\n.v-btn--variant-flat {\n  background: linear-gradient(90deg, #1D4ED8, #7C3AED) !important;\n  color: #fff !important;\n  box-shadow: 0 6px 16px rgba(124, 58, 237, 0.28);\n  transition: transform 0.15s ease, box-shadow 0.15s ease;\n}\n.v-btn--variant-flat:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 10px 22px rgba(124, 58, 237, 0.32); }\n.v-btn--disabled.v-btn--variant-flat { opacity: 0.45; box-shadow: none; }\n.v-chip { font-weight: 700; }\n.x-hero-title > span {\n  display: inline-block;\n  font-size: clamp(1.6rem, 4.2vw, 2.5rem);\n  line-height: 1.15;\n  font-weight: 800;\n  background: linear-gradient(90deg, #1D4ED8, #7C3AED 60%, #DB2777);\n  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent;\n}\n.x-hero-sub > span { display: block; max-width: 66ch; opacity: 0.85; font-size: 1.05rem; line-height: 1.6; }\n.x-lesson-text > span {\n  display: block;\n  max-width: 70ch;\n  white-space: pre-wrap;\n  font-size: 1.08rem;\n  line-height: 1.7;\n  padding: 20px 24px;\n  border-radius: 22px;\n  background: rgba(var(--v-theme-surface), 0.88);\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);\n}\n.x-example > span, .x-output > span {\n  display: block;\n  max-width: 100%;\n  overflow-x: auto;\n  white-space: pre;\n  font-family: ui-monospace, \"SFMono-Regular\", \"JetBrains Mono\", Menlo, Consolas, monospace;\n  font-size: 0.92rem;\n  line-height: 1.55;\n  padding: 16px 18px;\n  border-radius: 16px;\n  background: #10172A;\n  color: #E2E8F0;\n}\n.x-output > span { white-space: pre-wrap; background: #0B3B36; color: #ECFDF5; }\n.x-task > span {\n  display: block;\n  max-width: 70ch;\n  font-weight: 700;\n  font-size: 1.05rem;\n  line-height: 1.6;\n  padding: 14px 18px;\n  border-radius: 16px;\n  background: rgba(124, 58, 237, 0.10);\n  border-left: 6px solid #7C3AED;\n}\n.x-code textarea {\n  font-family: ui-monospace, \"SFMono-Regular\", \"JetBrains Mono\", Menlo, Consolas, monospace !important;\n  font-size: 0.95rem !important;\n  line-height: 1.5 !important;\n  min-height: 14em;\n  tab-size: 4;\n}\n.x-working > span { display: block; font-weight: 700; color: rgb(var(--v-theme-primary)); animation: x-pulse 1.6s ease-in-out infinite; }\n@keyframes x-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }\n@media (prefers-reduced-motion: reduce) { .x-working > span { animation: none; } }\n.app-node--progress .v-progress-linear { border-radius: 999px; }\n.app-node--progress .v-progress-linear__determinate { background: linear-gradient(90deg, #1D4ED8, #7C3AED, #DB2777) !important; border-radius: 999px; }\n.x-big-progress .v-progress-linear { height: 18px !important; }\n.x-continue .v-btn { height: auto !important; min-height: 52px; padding: 10px 26px; font-size: 1.05rem; }\n.x-continue .v-btn__content { white-space: normal; }\n.x-lesson-list tbody { counter-reset: lesson; }\n.x-lesson-list tbody tr { counter-increment: lesson; background: rgb(var(--v-theme-surface)); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07); transition: transform 0.15s ease, box-shadow 0.15s ease; cursor: pointer; }\n.x-lesson-list tbody tr:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(124, 58, 237, 0.16); }\n.x-lesson-list td { border: none !important; padding: 12px 14px !important; }\n.x-lesson-list td:first-child { border-radius: 16px 0 0 16px; font-weight: 800; }\n.x-lesson-list td:last-child { border-radius: 0 16px 16px 0; white-space: nowrap; }\n.x-lesson-list td:first-child::before {\n  content: counter(lesson);\n  display: inline-grid;\n  place-items: center;\n  width: 28px;\n  height: 28px;\n  margin-right: 12px;\n  border-radius: 50%;\n  background: rgba(29, 78, 216, 0.14);\n  color: #1D4ED8;\n  font-weight: 800;\n  font-size: 0.85rem;\n}\n.x-lesson-list td:nth-child(2) { opacity: 0.7; font-size: 0.92rem; }\n@media (max-width: 600px) {\n  .x-lesson-list td:nth-child(2) { display: none; }\n  .x-lesson-text > span { padding: 16px; font-size: 1rem; }\n}\n.x-new-course > .v-card { border-radius: 24px; background: rgba(var(--v-theme-surface), 0.9); box-shadow: 0 12px 30px rgba(29, 78, 216, 0.12); }\n.x-course-cards .v-card, .x-course-cards .v-table { background: transparent; }\n.x-course-cards thead { display: none; }\n.x-course-cards table { border-collapse: separate; border-spacing: 0 10px; }\n.x-course-cards tbody tr { background: rgb(var(--v-theme-surface)); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08); cursor: pointer; }\n.x-course-cards td { border: none !important; padding: 14px 16px !important; }\n.x-course-cards td:first-child { border-radius: 18px 0 0 18px; box-shadow: inset 6px 0 0 #1D4ED8; font-weight: 800; font-size: 1.05rem; }\n.x-course-cards td:last-child { border-radius: 0 18px 18px 0; }\n.x-explain > span { display: block; max-width: 70ch; font-size: 1.05rem; line-height: 1.6; padding: 14px 18px; border-radius: 16px; background: rgba(219, 39, 119, 0.08); border-left: 6px solid #DB2777; }\n.x-question > span { display: block; max-width: 40ch; font-weight: 800; }\n.x-quiz-progress .v-progress-linear { height: 14px !important; }\n.x-choices .v-btn { width: 100%; height: auto !important; min-height: 64px; white-space: normal; font-size: 1.02rem; border-radius: 20px; }\n.x-choices .v-btn__content { white-space: normal; }\n.x-choice-a .v-btn { background: rgba(29, 78, 216, 0.12); }\n.x-choice-b .v-btn { background: rgba(124, 58, 237, 0.12); }\n.x-choice-c .v-btn { background: rgba(219, 39, 119, 0.12); }\n.x-choice-d .v-btn { background: rgba(202, 138, 4, 0.14); }\n.x-verdict-title > span { font-weight: 800; }\n@media (max-width: 600px) {\n  .x-course-cards td:nth-child(2) { display: none; }\n}\n.x-lesson-list .v-card, .x-lesson-list .v-table { background: transparent; }\n.x-lesson-list thead { display: none; }\n.x-lesson-list table { border-collapse: separate; border-spacing: 0 8px; }\n",

@@ -63,11 +63,15 @@ function screenUses(definition, tables) {
       for (const setting of ["sort", "groupBy", "sum", "avg"]) {
         if (typeof query[setting] === "string") note("read", key, query[setting].replace(/^-/u, ""), `${path}.${setting}`);
       }
+      // How often (D-164) reads its date and amount fields, which the gate holds a visitor's every to.
+      if (isObject(query.every)) for (const setting of ["date", "amount"]) note("read", key, query.every[setting], `${path}.every.${setting}`);
     }
     const queryTable = (reference, kind) => {
       const name = DATA_REFERENCE.exec(String(reference || ""))?.[1];
       return name ? (kind === "record" ? records : lists)[name] : undefined;
     };
+    // The screen's title in its top bar (D-167) reads its record as its parts do.
+    reads(screen.title, { records }, `${base}.title`);
     /** A step's settings: names it writes (an object of values) or formulas it reads (any other value). */
     const values = (setting, table, scope, path) => {
       if (!isObject(setting)) return reads(setting, scope, path);

@@ -341,54 +341,135 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "title",
-              "customer",
-              "address",
-              "starts",
-              "finishes",
-              "crew",
-              "status",
-              "priority",
-              "price",
-              "before_photo",
-              "after_photo",
-              "notes"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "jobs"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "jobs"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Job",
+                "value": "=data.item.title"
+              },
+              {
+                "type": "field",
+                "label": "Customer",
+                "value": "=data.item.customer"
+              },
+              {
+                "type": "field",
+                "label": "Address",
+                "value": "=data.item.address"
+              },
+              {
+                "type": "field",
+                "label": "Starts",
+                "value": "=data.item.starts"
+              },
+              {
+                "type": "field",
+                "label": "Finishes",
+                "value": "=data.item.finishes"
+              },
+              {
+                "type": "field",
+                "label": "Crew",
+                "value": "=data.item.crew"
+              },
+              {
+                "type": "field",
+                "label": "Status",
+                "value": "=data.item.status"
+              },
+              {
+                "type": "field",
+                "label": "Priority",
+                "value": "=data.item.priority"
+              },
+              {
+                "type": "field",
+                "label": "Agreed price",
+                "value": "=data.item.price"
+              },
+              {
+                "type": "field",
+                "label": "Before photo",
+                "value": "=data.item.before_photo"
+              },
+              {
+                "type": "field",
+                "label": "After photo",
+                "value": "=data.item.after_photo"
+              },
+              {
+                "type": "field",
+                "label": "Notes",
+                "value": "=data.item.notes"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "title",
+                  "customer",
+                  "address",
+                  "starts",
+                  "finishes",
+                  "crew",
+                  "status",
+                  "priority",
+                  "price",
+                  "before_photo",
+                  "after_photo",
+                  "notes"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "jobs"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -459,7 +540,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_job": {
         "content": [
@@ -503,21 +585,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "jobs"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New job"
       }
     }
   },
@@ -532,10 +604,7 @@
     "work_orders": [
       {
         "title": "Bathroom refit",
-        "customer": {
-          "sample": "contacts",
-          "name": "Sofia Marin"
-        },
+        "customer": { "sample": "contacts", "name": "Sofia Marin" },
         "address": "14 Elm Road, Bristol",
         "starts": "2026-11-30",
         "finishes": "2026-12-04",

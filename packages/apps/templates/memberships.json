@@ -239,17 +239,6 @@
                     "notify": "=\"Renewed for a year.\""
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "members"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -283,7 +272,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "new_member": {
         "content": [
@@ -326,21 +316,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "members"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New member",
+        "parent": "members"
       },
       "renewing": {
         "data": {

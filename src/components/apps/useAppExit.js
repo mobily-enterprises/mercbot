@@ -1,5 +1,4 @@
-import { computed, ref, watch } from "vue";
-import { useShellPageClose } from "@jskit-ai/shell-web/client/composables/useShellPageClose";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { useWebPlacementContext } from "@jskit-ai/shell-web/client/placement";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useShellNavigation, useShellNavigationRuntime } from "@jskit-ai/shell-web/client/navigation/useShellNavigation";
@@ -12,17 +11,20 @@ import { appsAreaOf, exitLabel, exitPlace, openerOf } from "./appExit.js";
  * close named for where it goes; Ctrl+[ does the same. In an app (`app`, its own address) it leaves the app for the
  * place it was opened from (App Center, a room or chat, Files), the nearest step of JSKIT's trail outside the app; in
  * App Center it leaves the apps area for the place the area was entered from; else the home's chat, through JSKIT's
- * `finish`, which replaces the open entry. An app's own places replace each other's entries (AppFrame.vue), so the
- * browser's Back from where it lands never goes into the app's screens.
+ * `finish`, which replaces the open entry, so the browser's Back from where it lands never goes into the app's screens.
+ * An app's screens below its top level don't claim the arrow (`closes` false, D-167): there it is the shell's Up.
  * @param {() => string} [app] The open app's address (`/w/<home>/apps/<slug>`); none in App Center.
+ * @param {object} [options]
+ * @param {() => boolean} [options.closes] Whether the arrow is the close now; always, unless it says.
  */
-export function useAppExit(app = () => "") {
+export function useAppExit(app = () => "", { closes = () => true } = {}) {
   const paths = usePaths();
   // The person looking, so a chat named after its people leaves them out ("Anna and Chef", not "you, Anna and Chef").
   const { context: placementContext } = useWebPlacementContext();
   const me = computed(() => String(placementContext.value?.user?.id || ""));
   const { finish } = useShellNavigation();
-  const { trail } = useShellNavigationRuntime();
+  const navigation = useShellNavigationRuntime();
+  const { trail } = navigation;
   const home = computed(() => paths.page("/"));
   const opener = computed(() => openerOf(trail.value, app() || appsAreaOf(home.value)));
   const place = computed(() => exitPlace(opener.value, home.value));
@@ -36,6 +38,16 @@ export function useAppExit(app = () => "") {
   const label = computed(() => exitLabel(place.value, chatName.value));
 
   const leave = () => finish(opener.value || home.value);
-  useShellPageClose({ label, close: leave });
+  // The page's close (as useShellPageClose claims it), claimed while `closes` holds and given back when it stops.
+  let release = null;
+  const giveBack = () => {
+    release?.();
+    release = null;
+  };
+  watch(closes, (claim) => {
+    if (!claim) return giveBack();
+    if (!release) release = navigation.setPageClose({ label: () => String(label.value || ""), close: leave });
+  }, { immediate: true });
+  onScopeDispose(giveBack);
   return { label, leave };
 }

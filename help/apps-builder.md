@@ -47,7 +47,7 @@ You don't need to know which parts an app is made of. Say what you want to see a
 
 ### Line items
 
-Ask for line items wherever one record holds a list of others: an invoice or a quote and its lines, an order and its items, a trip and its stops. The record's screen then lists its own lines, with **Edit** (a small form in a dialog) and **Remove** on each, and a form below to add one, already linked to the record.
+Ask for line items wherever one record holds a list of others: an invoice or a quote and its lines, an order and its items, a trip and its stops. The record's screen then lists its own lines, with **Edit** (a small form in a dialog) and **Remove** on each, and **Add line**, which opens a small form to add one, already linked to the record.
 
 ### Forms that do more
 
@@ -85,6 +85,19 @@ A form's link field can offer only some records, such as only the books that are
 - An app can keep the screens you set up once, such as shops or units, behind a **Settings** gear in its bar, so its everyday screens stay in its navigation.
 
 Ask the Builder for any of these, for example "group the list by aisle, and let me swipe an item away".
+
+### Screens that make sense
+
+Apps follow Material 3, Google's design for phone and computer screens, so every app works the same way:
+
+- **A tap opens.** Tapping something in a list opens its own page; a **›** at the end of a row says so. Other actions on a row are its own buttons, or a **⋮** menu.
+- **Back is always there.** On every page below an app's main screens, the app's bar starts with a **←** back arrow and the page's title, such as the item's name. It goes back to where you came from, else to the app's first screen; on the main screens the same place holds the **×** that leaves the app. Apps don't draw their own Back buttons.
+- **One thing a page.** A record's page shows the record; **Edit** opens its form in a dialog, which fills the screen on a phone, with **×**, its title and its **Save** at the top. Adding is a round **+** button at the bottom right, or a button beside the list.
+- **Checklists have checkboxes.** Ticking the box does just that; it never opens the item.
+- **Choosing several** things, such as the shops of a trip, is a row of chips you tap on and off.
+- **Empty lists say so**, with a small picture and a line about what would be there.
+
+The Builder keeps to this: when an app breaks one of these rules, saving it says which and why, and the Builder fixes it.
 
 ## Preview, then publish
 

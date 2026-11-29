@@ -238,17 +238,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "records"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -282,7 +271,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.who"
       },
       "new_record": {
         "content": [
@@ -321,21 +311,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "records"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New record",
+        "parent": "records"
       },
       "expiring": {
         "data": {
@@ -459,48 +440,99 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "provider",
-              "kind",
-              "valid_months",
-              "link",
-              "notes"
-            ],
-            "buttons": [
+            "type": "row",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "courses"
-                    }
-                  }
-                ]
+                "type": "spacer"
               },
               {
                 "type": "button",
-                "label": "Back",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
                 "do": [
                   {
-                    "go": {
-                      "screen": "courses"
-                    }
+                    "openDialog": "edit_item"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Name",
+                "value": "=data.item.name"
+              },
+              {
+                "type": "field",
+                "label": "Provider",
+                "value": "=data.item.provider"
+              },
+              {
+                "type": "field",
+                "label": "Kind",
+                "value": "=data.item.kind"
+              },
+              {
+                "type": "field",
+                "label": "Valid for (months)",
+                "value": "=data.item.valid_months"
+              },
+              {
+                "type": "field",
+                "label": "Link",
+                "value": "=data.item.link"
+              },
+              {
+                "type": "field",
+                "label": "Notes",
+                "value": "=data.item.notes"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_item",
+            "title": "Edit item",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.item",
+                "fields": [
+                  "name",
+                  "provider",
+                  "kind",
+                  "valid_months",
+                  "link",
+                  "notes"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid || !form.changed",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.item",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved.\""
+                      },
+                      {
+                        "go": {
+                          "screen": "courses"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -568,7 +600,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name",
+        "parent": "courses"
       },
       "new_course": {
         "content": [
@@ -606,21 +640,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "courses"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New course",
+        "parent": "courses"
       }
     }
   },
@@ -642,20 +667,14 @@
     "training_records": [
       {
         "who": "Ana Ruiz",
-        "course": {
-          "sample": "courses",
-          "name": "First aid at work"
-        },
+        "course": { "sample": "courses", "name": "First aid at work" },
         "completed_on": "2024-01-15",
         "expires_on": "2027-01-15",
         "score": 92
       },
       {
         "who": "Ben Okafor",
-        "course": {
-          "sample": "courses",
-          "name": "Data protection basics"
-        },
+        "course": { "sample": "courses", "name": "Data protection basics" },
         "completed_on": "2025-12-01",
         "expires_on": "2026-12-01",
         "score": 85

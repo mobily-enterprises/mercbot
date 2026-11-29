@@ -329,17 +329,6 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "items"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -373,7 +362,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.title"
       },
       "new_item": {
         "content": [
@@ -415,21 +405,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "items"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New item"
       }
     }
   },

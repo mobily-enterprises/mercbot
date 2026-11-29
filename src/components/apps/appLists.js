@@ -5,7 +5,8 @@ export const OTHER_HEADING = "Other";
 
 /**
  * A list's rows under a heading per value (`headingOf(row)`, as words): the headings in the order their first rows
- * come, each with its rows in their own order, and rows with no value last, under "Other".
+ * come, each with its rows in their own order, and rows with no value last, under "Other" (with the rows whose value is
+ * Other itself, so one heading never shows twice).
  * @param {Array<Record<string, any>>} rows
  * @param {(row: Record<string, any>) => unknown} headingOf
  * @returns {Array<{ heading: string, rows: Array<Record<string, any>> }>}
@@ -23,8 +24,10 @@ export function groupRows(rows, headingOf) {
     if (!groups.has(heading)) groups.set(heading, []);
     groups.get(heading).push(row);
   }
-  const headed = [...groups].map(([heading, grouped]) => ({ heading, rows: grouped }));
-  return other.length ? [...headed, { heading: OTHER_HEADING, rows: other }] : headed;
+  if (!other.length) return [...groups].map(([heading, grouped]) => ({ heading, rows: grouped }));
+  const named = groups.get(OTHER_HEADING) || [];
+  groups.delete(OTHER_HEADING);
+  return [...[...groups].map(([heading, grouped]) => ({ heading, rows: grouped })), { heading: OTHER_HEADING, rows: [...named, ...other] }];
 }
 
 /** How far left a row is swiped before letting go runs its swipe, in px. */

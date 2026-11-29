@@ -281,17 +281,6 @@
                     "notify": "=\"Paid: the next one is planned.\""
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "bills"
-                    }
-                  }
-                ]
               }
             ]
           },
@@ -325,7 +314,8 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "new_bill": {
         "content": [
@@ -365,21 +355,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "bills"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "New bill",
+        "parent": "bills"
       },
       "calendar": {
         "data": {

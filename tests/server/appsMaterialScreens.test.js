@@ -1,0 +1,228 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { checkApp } from "../../packages/apps/src/shared/check.js";
+import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
+import { appGuide } from "../../packages/apps/src/shared/appGuide.js";
+import { rowStepPlaces } from "../../packages/apps/src/shared/listParts.js";
+
+// Screens that make sense (D-167): Material 3's list, filter chips and FAB, the platform's back arrow and title below
+// the top level, and one purpose a screen. What the save check accepts and refuses, in its words.
+const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
+const tables = [
+  {
+    id: "t_items",
+    key: "items",
+    label: "Items",
+    obsolete: false,
+    fields: [field("f_name", "name", "text", { required: true }), field("f_aisle", "aisle", "text"), field("f_done", "done", "yesno"), field("f_qty", "qty", "number")]
+  }
+];
+const remove = { label: "Remove", icon: "close", do: [{ markObsolete: { record: "=row" } }] };
+const list = (extra = {}) => ({
+  type: "list",
+  rows: "=data.all",
+  title: "=row.name",
+  supporting: "=row.aisle",
+  leading: { checkbox: { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true } } }], undo: [{ update: { record: "=row", set: { done: false } } }] } },
+  trailing: { text: "=row.qty" },
+  onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }],
+  groupBy: "=row.aisle",
+  empty: "Nothing to buy.",
+  ...extra
+});
+const app = (content = [list()]) => ({
+  home: "list",
+  navigation: { style: "tabs", items: [{ screen: "list", label: "List", icon: "check" }] },
+  screens: {
+    list: { state: { picked: { type: "string", default: "" } }, data: { all: { from: "items" } }, content },
+    item: {
+      params: { id: { type: "string" } },
+      title: "=data.item.name",
+      parent: "list",
+      data: { item: { record: "items", id: "=params.id" } },
+      content: [{ type: "field", label: "Aisle", value: "=data.item.aisle" }]
+    }
+  }
+});
+const messages = (definition) => checkApp(definition, tables).map((error) => `${error.path}: ${error.message}`);
+
+test("a list with lines, a leading checkbox, trailing text, an open, headings and an empty state passes", () => {
+  assert.deepEqual(messages(app()), []);
+  assert.deepEqual(messages(app([list({ leading: { icon: "star" }, trailing: { menu: [{ label: "Edit", icon: "edit", do: [{ openDialog: "edit" }] }, remove] } }),
+    { type: "dialog", key: "edit", content: [{ type: "text", value: "Edit" }] }])), []);
+  assert.deepEqual(messages(app([list({ leading: { avatar: "=row.name" }, trailing: { button: remove }, overline: "=row.aisle" })])), []);
+});
+
+test("a list's lines, leading, trailing, open and empty are each said wrong in words", () => {
+  const broken = list({ title: undefined, supporting: { text: "x" }, leading: { icon: "star", avatar: "=row.name" }, trailing: { badge: "1" }, onOpen: [], empty: "=row.name" });
+  delete broken.title;
+  assert.deepEqual(messages(app([broken])), [
+    "screens.list.content[0].title: is each item's first line: words, or a formula of the row such as \"=row.name\".",
+    'screens.list.content[0].supporting: is a line of each item: words, or a formula of the row such as "=row.name".',
+    'screens.list.content[0].leading: is one of { "icon": "check" }, { "avatar": "=row.photo" } or { "checkbox": { "checked": "=row.done", "do": [steps], "undo": [steps] } }.',
+    'screens.list.content[0].trailing: is one of { "text": "=row.amount" }, { "button": { "label": "Remove", "icon": "close", "do": [steps] } } or { "menu": [{ "label": "Edit", "do": [steps] }] }.',
+    "screens.list.content[0].onOpen: needs at least one step, run on the item's row, opening it.",
+    'screens.list.content[0].empty: is what the list says when it has nothing, in plain words (at most 120 characters), such as "Nothing to buy."'
+  ]);
+  const controls = list({
+    leading: { checkbox: { checked: "done", do: [], ticked: true } },
+    trailing: { menu: [{ label: "=row.name", icon: "bin", do: [{ update: { record: "=row", set: { gone: true } } }] }] }
+  });
+  assert.deepEqual(messages(app([controls])), [
+    'screens.list.content[0].trailing.menu[0].do[0].update.set.gone: items has no field "gone". Did you mean "done"?',
+    "screens.list.content[0].leading.checkbox.ticked: a checkbox has only checked, do and undo.",
+    "screens.list.content[0].leading.checkbox.checked: is a formula of the row saying whether it's ticked, such as \"=row.done\".",
+    "screens.list.content[0].leading.checkbox.do: needs at least one step, run on the item's row, ticking it.",
+    'screens.list.content[0].trailing.menu[0].label: is the action\'s name in plain words, 1 to 40 characters, such as "Remove".',
+    "screens.list.content[0].trailing.menu[0].icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star."
+  ]);
+});
+
+test("a checkbox is only ever an item's leading control, apart from its open", () => {
+  assert.deepEqual(messages(app([list({ leading: undefined, trailing: { checkbox: { checked: "=row.done", do: [{ notify: "Ticked" }] } } })])), [
+    "screens.list.content[0].trailing.checkbox: a checkbox is the item's leading control, and the rest of the item opens it, so the two never overlap (Material 3): put it in leading."
+  ]);
+});
+
+test("a list of a script's rows takes only steps that hand the row on (D-166)", () => {
+  const scripted = app([list({ rows: "=data.low", leading: { checkbox: { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true } } }] } } })]);
+  scripted.screens.list.data.low = { script: "low" };
+  assert.deepEqual(messages(scripted), [
+    'screens.list.content[0].leading.checkbox.do: a script\'s row isn\'t a record this screen can change with "update": hand its fields to a script instead, as { "runScript": { "script": "<action>", "input": { "id": "=row.id" } } }.'
+  ]);
+});
+
+test("filter chips have a label and a picked state from the row, and steps on it", () => {
+  const chips = { type: "chips", rows: "=data.all", label: "=row.name", selected: "=row.id in state.picked.split(\",\")", do: [{ set: { state: "picked", value: "=row.id" } }] };
+  assert.deepEqual(messages(app([chips])), []);
+  assert.deepEqual(messages(app([{ type: "chips", rows: "=data.all", label: "", selected: "yes" }])), [
+    "screens.list.content[0].label: is each chip's words: a formula of the row such as \"=row.name\".",
+    'screens.list.content[0].selected: is a formula of the row saying whether its chip is picked, such as "=row.id in state.chosen.split(\\",\\")".',
+    "screens.list.content[0].do: needs at least one step, run on the tapped chip's row."
+  ]);
+});
+
+test("a screen has at most one FAB, in its own content, with words and steps", () => {
+  const fab = { type: "fab", label: "Add an item", icon: "add", do: [{ openDialog: "add" }] };
+  const dialog = { type: "dialog", key: "add", content: [{ type: "text", value: "Add" }] };
+  assert.deepEqual(messages(app([fab, dialog])), []);
+  assert.deepEqual(messages(app([fab, { ...fab }, dialog])), ["screens.list.content[1]: a screen has at most one FAB: its one main action."]);
+  assert.deepEqual(messages(app([{ type: "row", content: [fab] }, dialog])), [
+    "screens.list.content[0].content[0]: a FAB floats over its screen: put it in the screen's own content, not inside another part."
+  ]);
+  assert.deepEqual(messages(app([{ type: "fab", icon: "add" }])), [
+    'screens.list.content[0].label: is what the button does, in a few words or a formula, such as "Add an item".',
+    'screens.list.content[0].do: needs at least one step, such as { "openDialog": "add" }.'
+  ]);
+});
+
+const ONE_PURPOSE = "one purpose a screen (Material 3): show the record, and edit it or add to its lists in dialogs.";
+const editForm = { type: "form", record: "=data.item", fields: ["name"], buttons: [{ type: "button", label: "Save", do: [{ update: { record: "=data.item", set: "=form.values" } }] }] };
+const addForm = { type: "form", table: "items", fields: ["name"], buttons: [{ type: "button", label: "Add", do: [{ create: { table: "items", values: "=form.values" } }] }] };
+const itemScreen = (content) => {
+  const definition = app();
+  definition.screens.item = { ...definition.screens.item, data: { ...definition.screens.item.data, all: { from: "items" } }, content };
+  return definition;
+};
+
+test("one purpose a screen: two forms outside dialogs are refused", () => {
+  assert.deepEqual(messages(itemScreen([editForm, addForm])), [`screens.item.content[1]: ${ONE_PURPOSE}`]);
+  assert.deepEqual(messages(itemScreen([editForm, { type: "dialog", key: "add", content: [addForm] }])), []);
+});
+
+test("one purpose a screen: a form beside a list or table whose rows are changed in place is refused", () => {
+  const table = { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }], rowActions: [{ type: "button", label: "Remove", do: [{ markObsolete: { record: "=row" } }] }] };
+  assert.deepEqual(messages(itemScreen([editForm, table])), [`screens.item.content[0]: ${ONE_PURPOSE}`]);
+  assert.deepEqual(messages(itemScreen([editForm, list({ leading: undefined, onOpen: undefined, trailing: { button: remove } })])), [`screens.item.content[0]: ${ONE_PURPOSE}`]);
+  // Rows that only open, or a form in a dialog, leave the screen one purpose.
+  assert.deepEqual(messages(itemScreen([editForm, { ...table, rowActions: undefined }])), []);
+  assert.deepEqual(messages(itemScreen([{ type: "dialog", key: "edit", content: [editForm] }, table])), []);
+});
+
+test("one purpose a screen: each tab is a page of its own", () => {
+  const table = { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }], swipe: { label: "Remove", do: [{ markObsolete: { record: "=row" } }] } };
+  assert.deepEqual(messages(itemScreen([{ type: "tabs", tabs: [{ title: "Items", content: [table] }, { title: "Change", content: [editForm] }] }])), []);
+  assert.deepEqual(messages(itemScreen([editForm, { type: "tabs", tabs: [{ title: "Items", content: [table] }] }])), [`screens.item.content[0]: ${ONE_PURPOSE}`]);
+});
+
+const BACK = "the platform's back arrow does this: remove the button.";
+test("below the top level, a button that only goes to the screen's parent or to a screen that opens it is refused", () => {
+  const back = (go) => itemScreen([{ type: "button", label: "Back", do: [{ go }] }]);
+  assert.deepEqual(messages(back({ screen: "list" })), [`screens.item.content[0].do: this button only goes back to "list": ${BACK}`]);
+  // The screen that opens it, without being its parent, with its own params handed back.
+  const opened = itemScreen([]);
+  opened.screens.edit = { params: { id: { type: "string" } }, data: { item: { record: "items", id: "=params.id" } }, content: [{ type: "row", content: [{ type: "button", label: "Cancel", do: [{ go: { screen: "item", params: { id: "=params.id" } } }] }] }] };
+  opened.screens.item.content = [{ type: "button", label: "Edit", do: [{ go: { screen: "edit", params: { id: "=params.id" } } }] }];
+  assert.deepEqual(messages(opened), [`screens.edit.content[0].content[0].do: this button only goes back to "item": ${BACK}`]);
+  // Somewhere else, another record, more steps, or a top-level screen's button: not a way back.
+  const elsewhere = structuredClone(opened);
+  elsewhere.screens.edit.content[0].content[0].do = [{ go: { screen: "item", params: { id: "=data.item.name" } } }];
+  assert.deepEqual(messages(elsewhere), []);
+  assert.deepEqual(messages(itemScreen([{ type: "button", label: "Done", do: [{ notify: "Saved." }, { go: { screen: "list" } }] }])), []);
+  assert.deepEqual(messages(app([list(), { type: "button", label: "Items", do: [{ go: { screen: "item", params: { id: "=state.picked" } } }] }])), []);
+});
+
+test("a screen's title is words or a formula of its records, and its parent another screen it can open", () => {
+  const titled = app();
+  titled.screens.item.title = "=data.item.shelf";
+  assert.deepEqual(messages(titled), ['screens.item.title: items has no field "shelf".']);
+  titled.screens.item.title = { text: "Item" };
+  assert.deepEqual(messages(titled), ['screens.item.title: is the screen\'s title in its top bar: words (at most 80 characters), or a formula such as "=data.item.name".']);
+  const parented = app();
+  parented.screens.item.parent = "shelf";
+  assert.deepEqual(messages(parented), ["screens.item.parent: must name another screen of this app, where its back arrow goes: list."]);
+  parented.screens.list.parent = "item";
+  parented.screens.item.parent = "list";
+  assert.deepEqual(messages(parented), ["screens.list.parent: a screen in the navigation has no back arrow, so it has no parent: leave parent out."]);
+  const needs = app();
+  needs.screens.shop = { content: [{ type: "text", value: "Shop" }], parent: "item" };
+  assert.deepEqual(messages(needs), ['screens.shop.parent: "item" needs "id", which this screen doesn\'t have: a parent opens with this screen\'s own params.']);
+});
+
+test("a list's row formulas and steps, and a screen's title, are stored by field ids and shown by names", () => {
+  const { definition, errors } = toIds(app(), tables);
+  assert.deepEqual(errors, []);
+  const [stored] = definition.screens.list.content;
+  assert.deepEqual([stored.title, stored.supporting, stored.groupBy, stored.trailing.text, stored.leading.checkbox.checked], ["=row.f_name", "=row.f_aisle", "=row.f_aisle", "=row.f_qty", "=row.f_done"]);
+  assert.deepEqual(stored.leading.checkbox.do, [{ update: { record: "=row", set: { f_done: true } } }]);
+  assert.equal(definition.screens.item.title, "=data.item.f_name");
+  assert.deepEqual(toNames(definition, tables), app());
+  assert.deepEqual(rowStepPlaces(stored).map(([place]) => place), ["onOpen", "leading/checkbox/do", "leading/checkbox/undo"]);
+});
+
+test("a public screen can't have a list or chips yet", () => {
+  const visible = app();
+  visible.public = { home: "list", tables: { items: { can: ["list", "get"], read: ["name", "aisle", "done", "qty"] } } };
+  visible.screens.list.public = true;
+  visible.screens.item.public = true;
+  assert.deepEqual(messages(visible).filter((message) => message.includes("public screen can't")), [
+    "screens.list.content[0]: a list part is for the home's people: a public screen can't have one yet; use a table."
+  ]);
+});
+
+test("a table's empty state is plain words", () => {
+  const table = { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }], empty: "Nothing yet." };
+  assert.deepEqual(messages(app([table])), []);
+  assert.deepEqual(messages(app([{ ...table, empty: "" }])), [
+    'screens.list.content[0].empty: is what the list says when it has nothing, in plain words (at most 120 characters), such as "Nothing to buy."'
+  ]);
+});
+
+test("the app's guide tells its bot about a list's taps, chips, a FAB and a screen's title and parent", () => {
+  const definition = app([
+    list({ trailing: { menu: [remove] } }),
+    { type: "chips", rows: "=data.all", label: "=row.name", selected: "=row.done", do: [{ notify: "Picked" }] },
+    { type: "fab", label: "Add an item", do: [{ notify: "Add" }] }
+  ]);
+  const guide = appGuide({ name: "Shop", definition, tables });
+  for (const line of [
+    '- list of =data.all, each item =row.name over =row.aisle, under headings by =row.aisle',
+    '  - tapping an item opens the screen item with {"id":"=row.id"}',
+    '  - its checkbox, ticked when =row.done: ticking it changes =row (done); unticking it changes =row (done)',
+    '  - in each item\'s menu, button Remove: puts away =row',
+    '- filter chips of =data.all, each =row.name, picked when =row.done; tapping one says Picked',
+    '- floating button Add an item: says Add',
+    'Its title: =data.item.name',
+    "It sits under the screen list"
+  ]) assert.ok(guide.includes(line), line);
+});

@@ -289,21 +289,11 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "here"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.item.name"
       },
       "sign_in": {
         "public": true,
@@ -383,7 +373,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "Welcome",
+        "parent": "sign_in"
       }
     }
   },

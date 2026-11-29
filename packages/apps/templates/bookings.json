@@ -184,21 +184,12 @@
                     }
                   }
                 ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "all"
-                    }
-                  }
-                ]
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.booking.what",
+        "parent": "all"
       },
       "mine": {
         "public": true,
@@ -318,7 +309,9 @@
               }
             ]
           }
-        ]
+        ],
+        "title": "=data.booking.what",
+        "parent": "mine"
       },
       "book": {
         "public": true,

@@ -61,14 +61,18 @@ export function createGroupedQuery({ apps, appScripts, registry, gate }) {
         amount: options.every.amount ? id(options.every.amount) : null
       });
       if (!titlesAsked(table, options)) return answer;
-      // Each group's linked record's title (D-166): one read of the linked table for every group.
+      // Each group's linked record's title (D-166): one read of the linked table for every group. A private table the
+      // person may not read (D-138) gives no titles, as a list's links have none there.
       const link = table.fields.find((field) => !field.obsolete && field.key === options.groupBy && field.type === "link");
       const keys = link ? answer.groups.map((group) => group.key).filter(Boolean).map(String) : [];
       const [linked, target] = keys.length
         ? await Promise.all([
           gate.getMany(ctx, link.options.target, keys),
           gate.tableFor(link.options.target, ctx.options).then((found) => found.table)
-        ])
+        ]).catch((error) => {
+          if (error?.statusCode === 403) return [new Map(), null];
+          throw error;
+        })
         : [new Map(), null];
       const titleOf = (key) => {
         const record = key === null || key === undefined ? null : linked.get(String(key));

@@ -166,6 +166,21 @@ const ACTS = {
     ...[].concat(node.buttons || []).map((button) => buttonLine(button, scriptOf)),
     ...(node.onSubmit ? ["after it's added, sends what onSubmit says"] : [])
   ],
+  // Material 3's list, filter chips and FAB (D-167): what a tap on each does.
+  list: (node, scriptOf) => {
+    const checkbox = node.leading?.checkbox;
+    const trailing = node.trailing || {};
+    return [
+      `list of ${said(node.rows)}, each item ${said(node.title ?? "")}${node.supporting ? ` over ${said(node.supporting)}` : ""}${node.groupBy ? `, under headings by ${said(node.groupBy)}` : ""}${shownWhen(node)}`,
+      ...(node.onOpen ? [`tapping an item ${stepsWords(node.onOpen, scriptOf)}`] : []),
+      ...(checkbox ? [`its checkbox, ticked when ${said(checkbox.checked)}: ticking it ${stepsWords(checkbox.do, scriptOf)}${checkbox.undo ? `; unticking it ${stepsWords(checkbox.undo, scriptOf)}` : ""}`] : []),
+      ...(trailing.button ? [`on each item, ${buttonLine(trailing.button, scriptOf)}`] : []),
+      ...[].concat(trailing.menu || []).map((item) => `in each item's menu, ${buttonLine(item, scriptOf)}`),
+      ...(node.swipe?.do ? [`swiping an item left (or its ${said(node.swipe.label)} button) ${stepsWords(node.swipe.do, scriptOf)}${node.swipe.undo ? `; its Undo ${stepsWords(node.swipe.undo, scriptOf)}` : ""}`] : [])
+    ];
+  },
+  chips: (node, scriptOf) => `filter chips of ${said(node.rows)}, each ${said(node.label ?? "")}, picked when ${said(node.selected ?? "")}; tapping one ${stepsWords(node.do, scriptOf) || "does nothing"}${shownWhen(node)}`,
+  fab: (node, scriptOf) => `floating button ${said(node.label ?? "")}: ${stepsWords(node.do, scriptOf) || "does nothing"}${shownWhen(node)}`,
   view: (node) => `the view ${node.view}${node.copy ? " (the app's own copy)" : ""}`,
   board: cards,
   calendar: cards,
@@ -178,6 +193,9 @@ function screenSection(definition, key, { tableOf, scriptOf, brief }) {
   const params = sortedKeys(screen.params);
   const lines = [`### ${screenTitle(definition, key)} (screen ${key})${screen.public === true ? ", public: visitors open it" : ""}`];
   if (params.length) lines.push(`Opened with: ${params.join(", ")}`);
+  // Below the top level, the app's bar shows its title after the shell's Up (D-167); its parent says where it sits.
+  if (screen.title !== undefined) lines.push(`Its title: ${said(screen.title)}`);
+  if (screen.parent) lines.push(`It sits under the screen ${screen.parent}`);
   const state = sortedKeys(screen.state);
   if (state.length && !brief) lines.push(`Its own values: ${state.join(", ")}`);
   const data = sortedKeys(screen.data);

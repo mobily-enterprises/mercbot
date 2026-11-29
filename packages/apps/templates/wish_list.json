@@ -32,49 +32,59 @@
         },
         "content": [
           {
-            "type": "form",
-            "table": "list_items",
-            "fields": [
+            "type": "dialog",
+            "key": "add_items",
+            "title": "Add",
+            "content": [
               {
-                "field": "title",
-                "label": "Wish"
-              },
-              {
-                "field": "person",
-                "label": "Whose wish"
-              },
-              {
-                "field": "amount",
-                "label": "About how much"
-              },
-              {
-                "field": "link",
-                "label": "Where to find it"
-              },
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "do": [
+                "type": "form",
+                "table": "list_items",
+                "fields": [
                   {
-                    "create": {
-                      "table": "list_items",
-                      "values": "=form.values",
-                      "preset": {
-                        "kind": "wishes",
-                        "done": false
-                      }
-                    }
+                    "field": "title",
+                    "label": "Wish"
                   },
                   {
-                    "notify": "=\"Added.\""
-                  }
+                    "field": "person",
+                    "label": "Whose wish"
+                  },
+                  {
+                    "field": "amount",
+                    "label": "About how much"
+                  },
+                  {
+                    "field": "link",
+                    "label": "Where to find it"
+                  },
+                  "notes"
                 ],
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid"
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Add",
+                    "do": [
+                      {
+                        "create": {
+                          "table": "list_items",
+                          "values": "=form.values",
+                          "preset": {
+                            "kind": "wishes",
+                            "done": false
+                          }
+                        }
+                      },
+                      {
+                        "notify": "=\"Added.\""
+                      },
+                      {
+                        "closeDialog": "add_items"
+                      }
+                    ],
+                    "emphasis": "primary",
+                    "icon": "add",
+                    "disabled": "=!form.valid"
+                  }
+                ]
               }
             ]
           },
@@ -171,6 +181,16 @@
                 ],
                 "emphasis": "subtle",
                 "icon": "back"
+              }
+            ]
+          },
+          {
+            "type": "fab",
+            "label": "Add",
+            "icon": "add",
+            "do": [
+              {
+                "openDialog": "add_items"
               }
             ]
           }
