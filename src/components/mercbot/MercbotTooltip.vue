@@ -1,5 +1,10 @@
 <script setup>
-// The app's tooltip; optional key chips follow the text.
+import { pageMatchesMedia } from "@/browser.js";
+
+// The app's tooltip; optional key chips follow the text. None on a device without hover (a phone or a tablet): a tap
+// counted as hovering opened it, and with no mouse to leave it stayed over the screen ("Your chats", the person, 29 Nov).
+// The control's own name (its aria-label) still says what it is.
+const noHover = pageMatchesMedia("(hover: none)");
 defineProps({
   text: { type: String, required: true },
   location: { type: String, default: "bottom" },
@@ -13,6 +18,7 @@ defineProps({
     :location="location"
     :offset="8"
     :open-delay="330"
+    :disabled="noHover"
     content-class="mb-tooltip"
   >
     <template #activator="{ props: activatorProps }">
