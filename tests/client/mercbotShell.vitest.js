@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeShellGeometry } from "../../src/components/mercbot/shellGeometry.js";
 import { resolveAccent } from "../../src/components/mercbot/accent.js";
+import { BOT_COLOURS } from "../../src/theme/palettes.js";
 import { isUpKey, matchShortcut } from "../../src/components/mercbot/shortcuts.js";
 import { uploadedPicture } from "../../src/components/mercbot/shellInitials.js";
 
@@ -49,6 +50,48 @@ describe("accent", () => {
   it("inverts black to near-white in dark", () => {
     expect(resolveAccent({ botColor: "#1C1C1C", accentSetting: "bot", colors: light })).toEqual({ primary: "#2e3036", onPrimary: "#f0f0f7" });
     expect(resolveAccent({ botColor: "#000000", accentSetting: "bot", colors: dark })).toEqual({ primary: "#e2e2e9", onPrimary: "#2e3036" });
+  });
+
+  // WCAG 2's contrast of two #rrggbb colours, worked out here rather than taken from the code it checks.
+  const contrastOf = (a, b) => {
+    const luminance = (hex) => {
+      const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+        .map((channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (lighter + 0.05) / (darker + 0.05);
+  };
+  // The surfaces of Mercbot's schemes that text in the accent lies on: the nearest to it, surface-container-highest,
+  // and the farthest, surface.
+  const surfaces = {
+    light: { "surface-container-highest": "#e2e2e9", surface: "#f9f9ff" },
+    dark: { "surface-container-highest": "#33353a", surface: "#111318" }
+  };
+
+  it("reads 4.5:1 as text on its scheme's surfaces, with its label on it, for every colour a bot can have", () => {
+    const colours = [...Object.values(BOT_COLOURS).filter((colour) => colour !== BOT_COLOURS.Black), "#00897B", "#7E57C2"];
+    const found = [];
+    for (const colour of colours) {
+      for (const scheme of ["light", "dark"]) {
+        const colors = { ...(scheme === "dark" ? dark : light), ...surfaces[scheme] };
+        const { primary, onPrimary } = resolveAccent({ botColor: colour, accentSetting: "bot", colors, dark: scheme === "dark" });
+        for (const [role, surface] of Object.entries(surfaces[scheme])) {
+          const ratio = contrastOf(primary, surface);
+          if (ratio < 4.5) found.push(`${colour} in ${scheme}: ${primary} on ${role} ${surface}, ${ratio.toFixed(2)}:1`);
+        }
+        const label = contrastOf(onPrimary, primary);
+        if (label < 4.5) found.push(`${colour} in ${scheme}: its label ${onPrimary} on ${primary}, ${label.toFixed(2)}:1`);
+      }
+    }
+    expect(found).toEqual([]);
+  });
+
+  it("keeps a bot's colour where it already reads, and its hue where it is darkened or lightened", () => {
+    const inDark = { ...dark, ...surfaces.dark };
+    expect(resolveAccent({ botColor: BOT_COLOURS.Amber, accentSetting: "bot", colors: inDark, dark: true }).primary).toBe(BOT_COLOURS.Amber);
+    expect(resolveAccent({ botColor: BOT_COLOURS.Blue, accentSetting: "bot", colors: { ...light, ...surfaces.light }, dark: false })).toEqual({ primary: "#155EB0", onPrimary: "#FFFFFF" });
+    expect(resolveAccent({ botColor: BOT_COLOURS.Blue, accentSetting: "bot", colors: inDark, dark: true })).toEqual({ primary: "#56A4FD", onPrimary: "#0C3665" });
   });
 
   it("follows the bot colour unless Black is chosen", () => {
