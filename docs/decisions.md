@@ -5525,3 +5525,27 @@ person's to choose:
   reading the apps takes no update; a member's request is refused with `apps_template_update_forbidden`, an owner's
   goes through. In Preview: Has updates on the apps behind their templates; Car log's Update (no AI) took its new
   version; Study's (a fork) Explore the differences opened its Builder chat with the request ready.
+
+## D-163 — Ask the app's bot first, a way back to its chat, Back that asks, and a Shopping list that is its list (2026-11-29)
+
+The owner, trying Study and the Shopping list on a phone.
+- **Ask <bot> is the bar's one filled button** (`AppFrame.vue` `app-frame__ask`, tonal while the chat is open, its avatar
+  24 px): "Ask learner must be WAY MORE EVIDENT!!!". It still sits in the bar, never over the app's own parts.
+- **A removed app's chat stays reachable.** Removing an app archives the person's chat with its bot (D-149), and Archived
+  chats listed rooms only, so the chat vanished. Archived chats now lists those chats too (`chatDirectory.js`
+  `archived`), read-only, opened as any archived chat. Test: `tests/client/chatDirectory.vitest.js`, red before.
+- **Back out of an app asks first**: "The 'back' button is a hard exit from the mini-app. It's not intuitive." A history
+  step (the phone's or browser's Back, `router.options.history.listen`) that would leave the app is held by
+  `onBeforeRouteLeave`, and a dialog asks "Exit <app>?", saying where the person goes ("You'll leave Study and go back to
+  App Center"); Exit leaves as the app's close does (`useAppExit`'s `leave`), Cancel stays. The close in the bar never
+  asks: it says where it goes. The decision is `appExit.js` `asksBeforeLeaving`, tested in `tests/client/appExit.vitest.js`
+  (red before); walked in Preview at 390: Back held on the course, Cancel kept it, Exit Study went to App Center.
+- **A lesson's picture is put in while changing it**: "adding pictures makes sense when you CREATE a lesson, not when
+  you are consuming one". Study's lesson buttons no longer offer it; Change this lesson's dialog does, after its form,
+  opening the picture dialog. Test: `tests/server/appsStudy.integration.test.js`, red before.
+- **The Shopping list opens on its list**: "It should just show the list when opened, with the + FAB, etc. and search at
+  the very top, small." Its screen is the list of what to get (searchable, Item and How many, "2 kg"), In the trolley
+  below it, and a floating Add (the template's own style: a sticky extended button, `x-fab`) opening the item's form in a
+  dialog; its cells are tighter so a row's Got it and Remove fit a phone. Test: `tests/server/appsTemplates.test.js`,
+  red before. Swiping a row to remove it, for every app, and a true checklist are the next step (the owner: "it needs to
+  be GOOOODDDDD").

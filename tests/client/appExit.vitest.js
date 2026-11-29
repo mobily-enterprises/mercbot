@@ -1,6 +1,6 @@
 import { effectScope, nextTick, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { appsAreaOf, exitLabel, exitPlace, insideApp, openerOf } from "../../src/components/apps/appExit.js";
+import { appsAreaOf, asksBeforeLeaving, exitLabel, exitPlace, insideApp, openerOf } from "../../src/components/apps/appExit.js";
 import { useAppExit } from "../../src/components/apps/useAppExit.js";
 
 // The shell's navigation, as JSKIT gives it: the trail of places, the home's paths, and the bar's close (a stand-in that
@@ -203,3 +203,14 @@ describe("going back one level", () => {
       .toEqual({ to: "/w/you?chat=8", label: "Back to Ben and Vera" });
   });
 });
+
+// Back out of an app asks first (D-163): the phone's or browser's Back leaving the app, never its close or a move inside.
+describe("leaving an app by Back", () => {
+  it("asks only when Back takes the person out of the app", () => {
+    expect(asksBeforeLeaving({ popped: true, to: "/w/you/apps", app: BASE })).toBe(true);
+    expect(asksBeforeLeaving({ popped: true, to: "/w/you?chat=7", app: BASE })).toBe(true);
+    expect(asksBeforeLeaving({ popped: true, to: `${BASE}/list`, app: BASE }), "a step inside the app").toBe(false);
+    expect(asksBeforeLeaving({ popped: false, to: "/w/you/apps", app: BASE }), "the app's own close").toBe(false);
+  });
+});
+

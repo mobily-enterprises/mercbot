@@ -160,7 +160,9 @@ export function buildSidebarModel({
     .map((bot) => entryOf("bot", bot, withBot.get(String(bot.id))));
 
   const hidden = live.filter((chat) => chat.hidden && isRoom(chat)).sort(byActivity);
-  const archived = all.filter((chat) => chat.archivedAt && isRoom(chat))
+  // Archived rooms, and the person's chats with an app's bot that the app's removal put away (D-149, D-163): still
+  // theirs to read once the app is gone.
+  const archived = all.filter((chat) => chat.archivedAt && (isRoom(chat) || chat.botAppId))
     .sort((a, b) => b.archivedAt.localeCompare(a.archivedAt) || Number(b.id) - Number(a.id));
   const model = {
     tiles,

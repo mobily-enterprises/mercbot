@@ -40,58 +40,6 @@
         },
         "content": [
           {
-            "type": "form",
-            "table": "list_items",
-            "fields": [
-              {
-                "field": "title",
-                "label": "Item"
-              },
-              {
-                "field": "quantity",
-                "label": "How many"
-              },
-              "unit",
-              {
-                "field": "group",
-                "label": "Aisle"
-              },
-              {
-                "field": "list_name",
-                "label": "Which shop"
-              }
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "do": [
-                  {
-                    "create": {
-                      "table": "list_items",
-                      "values": "=form.values",
-                      "preset": {
-                        "kind": "shopping",
-                        "done": false
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  }
-                ],
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid"
-              }
-            ]
-          },
-          {
-            "type": "text",
-            "value": "To get",
-            "size": "title"
-          },
-          {
             "type": "table",
             "rows": "=data.open",
             "columns": [
@@ -101,22 +49,10 @@
               },
               {
                 "label": "How many",
-                "value": "=row.quantity"
-              },
-              {
-                "label": "Unit",
-                "value": "=row.unit"
-              },
-              {
-                "label": "Aisle",
-                "value": "=row.group"
-              },
-              {
-                "label": "Shop",
-                "value": "=row.list_name"
+                "value": "=row.quantity > 0.0 ? string(row.quantity) + (row.unit != \"\" ? \" \" + row.unit : \"\") : \"\""
               }
             ],
-            "search": "Find an item",
+            "search": "Search",
             "rowActions": [
               {
                 "type": "button",
@@ -185,10 +121,80 @@
                 "icon": "back"
               }
             ]
+          },
+          {
+            "type": "dialog",
+            "key": "add_item",
+            "title": "Add to the list",
+            "content": [
+              {
+                "type": "form",
+                "table": "list_items",
+                "fields": [
+                  {
+                    "field": "title",
+                    "label": "Item"
+                  },
+                  {
+                    "field": "quantity",
+                    "label": "How many"
+                  },
+                  "unit",
+                  {
+                    "field": "group",
+                    "label": "Aisle"
+                  },
+                  {
+                    "field": "list_name",
+                    "label": "Which shop"
+                  }
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Add",
+                    "do": [
+                      {
+                        "create": {
+                          "table": "list_items",
+                          "values": "=form.values",
+                          "preset": {
+                            "kind": "shopping",
+                            "done": false
+                          }
+                        }
+                      },
+                      {
+                        "closeDialog": "add_item"
+                      },
+                      {
+                        "notify": "=\"Added.\""
+                      }
+                    ],
+                    "emphasis": "primary",
+                    "icon": "add",
+                    "disabled": "=!form.valid"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "button",
+            "label": "Add",
+            "emphasis": "primary",
+            "icon": "add",
+            "class": "fab",
+            "do": [
+              {
+                "openDialog": "add_item"
+              }
+            ]
           }
         ]
       }
-    }
+    },
+    "style": "/* The list is the screen: its search small at the top, and Add a floating button over its end (D-163). */\n.x-fab > .v-btn {\n  position: sticky;\n  bottom: 24px;\n  align-self: flex-end;\n  height: 56px;\n  padding: 0 20px;\n  border-radius: 16px;\n  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24);\n  z-index: 2;\n}\n.app-list-search {\n  max-width: 360px;\n}\n.v-table > .v-table__wrapper > table > * > tr > td,\n.v-table > .v-table__wrapper > table > * > tr > th {\n  padding: 0 8px;\n}\n"
   },
   "sample": {
     "list_items": [

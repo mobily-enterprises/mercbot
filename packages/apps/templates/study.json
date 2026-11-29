@@ -3800,16 +3800,6 @@
               },
               {
                 "type": "button",
-                "label": "=data.lesson.picture != \"\" ? \"Change the picture\" : \"Add a picture \ud83c\udfa8\"",
-                "showIf": "=data.lesson.status != \"Writing\"",
-                "do": [
-                  {
-                    "openDialog": "lesson_picture"
-                  }
-                ]
-              },
-              {
-                "type": "button",
                 "label": "Change this lesson",
                 "icon": "edit",
                 "showIf": "=data.lesson.status != \"Writing\"",
@@ -3895,6 +3885,23 @@
                             "id": "=data.lesson.unit"
                           }
                         }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "content": [
+                  {
+                    "type": "button",
+                    "label": "=data.lesson.picture != \"\" ? \"Change the picture\" : \"Add a picture \ud83c\udfa8\"",
+                    "do": [
+                      {
+                        "closeDialog": "change_lesson"
+                      },
+                      {
+                        "openDialog": "lesson_picture"
                       }
                     ]
                   }

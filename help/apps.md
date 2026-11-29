@@ -56,6 +56,10 @@ You make an app by talking to your Builder: there's nothing to set up in App Cen
 
 The **X** at the top left of an app closes it in one click, whichever of its screens and records you're on, and goes back one step, to where you opened the app: **App Center** when you opened it there, or the room or chat you opened it from. App Center has the same **X**, which takes you back to where you were before you opened App Center. Point at the X to see where it goes: **Back to App Center**, **Back to** and the chat's title (**Back to chat** when the chat has no title), **Back to Home files**, or **Back to Mercbot** when you opened the app from a link. **Ctrl+[** does the same. Moving between an app's screens doesn't add to your browser's history, so your browser's Back button never steps through them.
 
+Your phone's or browser's **Back** button asks first when it would take you out of the app: **Exit** and the app's name leaves, **Cancel** keeps you where you are.
+
+If an app is removed, your chat with its bot isn't lost: it moves to **Archived chats** in the sidebar, where you can still read it.
+
 ## Ask the app's bot
 
 Every app has a bot you can talk to from inside it: the bot the app came with (Study's **Learner**, Learn to program's **Coach**, Household bills' **Billfold**), or else your home's main bot. **Ask** and the bot's name, in the app's top bar, opens your private chat with it beside the app, or over the whole screen on a phone. It's Private: only you and the bot are in it, and everyone in the home has their own.

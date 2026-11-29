@@ -209,6 +209,10 @@ test("Study: a book read in parts, a course planned from it, a quiz taken, the c
 
   // ---- A lesson's picture: drawn when the person asks, then shown under its title ----
   assert.equal(water.picture, null, "no picture until one is asked for");
+  // It's put in while changing the lesson, never offered beside reading it (the person, 29 Nov, D-163): the lesson's own
+  // buttons end with Change this lesson, whose dialog offers the picture.
+  assert.deepEqual(await press("lesson", "content/6/content/3/do", { params: { id: water.id } }), [{ openDialog: "change_lesson" }]);
+  assert.deepEqual(await press("lesson", "content/7/content/2/content/0/do", { params: { id: water.id } }), [{ closeDialog: "change_lesson" }, { openDialog: "lesson_picture" }]);
   const drawn = await press("lesson", "content/8/content/1/buttons/0/do", { params: { id: water.id } });
   assert.deepEqual(drawn, [{ closeDialog: "lesson_picture" }, { notify: "Drawing a picture: it shows here in a moment." }]);
   await work();

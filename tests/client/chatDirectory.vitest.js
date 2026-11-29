@@ -292,4 +292,14 @@ describe("a person's chats with apps' bots", () => {
     expect(ids(model.hidden)).toEqual([]);
     expect(ids(model.appChats)).toEqual(["3", "2"]);
   });
+
+  // The person, 29 Nov: "Offer SOME way to reach this room even when/if the app is no longer there" (D-163).
+  it("are in Archived chats once their app is removed, as its removal archives them", () => {
+    const appChat = (id, botAppId, extra = {}) => chat(id, { kind: "private", botAppId, title: `App ${id}`, ...extra });
+    const model = buildSidebarModel({
+      publicRooms: [], people: [], bots: [], sections: [],
+      chats: [appChat("2", "a_learn"), appChat("3", "a_gone", { archivedAt: "2026-11-29T10:00:00Z" })]
+    });
+    expect([ids(model.appChats), ids(model.archived)]).toEqual([["2"], ["3"]]);
+  });
 });

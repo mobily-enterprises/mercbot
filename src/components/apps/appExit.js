@@ -56,3 +56,12 @@ export function exitLabel(place, chatName = "") {
   if (place.place === "files") return "Back to Home files";
   return "Back to Mercbot";
 }
+
+/**
+ * Whether leaving for `to` asks first (D-163; the person, 29 Nov: Back "is a hard exit from the mini-app. It's not
+ * intuitive"): only the browser's or the phone's Back (a history step, `popped`) taking the person out of the app. The
+ * app's own close says where it goes, and a move inside the app never asks.
+ * @param {{ popped: boolean, to: string, app: string }} move `app` the app's own address
+ */
+export const asksBeforeLeaving = ({ popped, to, app }) => Boolean(popped) && !insideApp(to, app);
+

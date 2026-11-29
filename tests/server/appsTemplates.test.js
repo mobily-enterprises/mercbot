@@ -168,3 +168,20 @@ test("Study tells a book waiting for its file from one whose file is being opene
   assert.equal(state("", "vet-nursing.pdf"), "📖 Opening its file…");
   assert.equal(state("Problem", "vet-nursing.pdf"), "😕 Problem");
 });
+
+// The Shopping list opens on the list itself (the person, 29 Nov: "It should just show the list when opened, with the
+// + FAB, etc. and search at the very top, small", D-163): its search is the screen's first part, and adding is a
+// floating Add that opens the item's form in a dialog. How many reads as one value, its unit after it.
+test("the Shopping list is its list first, searchable, with Add floating over it", () => {
+  const shopping = TEMPLATES.find((template) => template.key === "shopping_list");
+  const screen = shopping.definition.screens[shopping.definition.home];
+  assert.deepEqual(screen.content.map((part) => part.type), ["table", "text", "table", "dialog", "button"]);
+  assert.deepEqual([screen.content[0].rows, screen.content[0].search], ["=data.open", "Search"]);
+  const add = screen.content.at(-1);
+  assert.deepEqual([add.class, add.do], ["fab", [{ openDialog: "add_item" }]]);
+  const dialog = screen.content[3];
+  assert.deepEqual([dialog.key, dialog.content[0].type, dialog.content[0].buttons[0].do.map((step) => Object.keys(step)[0])], ["add_item", "form", ["create", "closeDialog", "notify"]]);
+  assert.match(shopping.definition.style, /\.x-fab > \.v-btn \{\n {2}position: sticky;/u);
+  const howMany = (quantity, unit) => evaluateFormula({ row: { quantity: "double", unit: "string" } }, screen.content[0].columns[1].value, { row: { quantity, unit } });
+  assert.deepEqual([howMany(2, "kg"), howMany(6, ""), howMany(0, "")], ["2 kg", "6", ""]);
+});

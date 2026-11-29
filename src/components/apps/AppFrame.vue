@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useDisplay } from "vuetify";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
@@ -22,6 +22,7 @@ import { askBuilder as openBuilderChat } from "@/components/apps/askInChat.js";
 import { useLiveData } from "@/components/apps/useLiveData.js";
 import ViewActions from "@/components/apps/ViewActions.vue";
 import { useAppExit } from "@/components/apps/useAppExit.js";
+import { asksBeforeLeaving } from "@/components/apps/appExit.js";
 import { useAppStyle } from "@/components/apps/useAppStyle.js";
 import { closestElement } from "@/browser.js";
 import { APP_AREA_KEY, APP_SCREEN_KEY } from "@/components/apps/screenKeys.js";
@@ -50,7 +51,30 @@ const runtime = shallowRef(null);
 const { snackbar, notify } = useSnackbar();
 // How long a celebration plays before it goes (D-143).
 const CELEBRATION_MS = 2600;
-useAppExit(() => paths.page(`/apps/${slug.value}`));
+const { label: exitWords, leave } = useAppExit(() => paths.page(`/apps/${slug.value}`));
+
+// Back out of the app asks first (D-163; the person, 29 Nov: Back "is a hard exit from the mini-app"): a history step
+// (the phone's or browser's Back) that would take the person out of the app is held, and they choose. The close in the
+// bar says where it goes, so it never asks.
+const askingExit = ref(false);
+let popped = false;
+const stopListening = router.options.history.listen(() => {
+  popped = true;
+});
+const stopForgetting = router.afterEach(() => {
+  popped = false;
+});
+onBeforeRouteLeave((to) => {
+  const stepBack = popped;
+  popped = false;
+  if (!asksBeforeLeaving({ popped: stepBack, to: to.fullPath, app: paths.page(`/apps/${slug.value}`) })) return true;
+  askingExit.value = true;
+  return false;
+});
+onBeforeUnmount(() => {
+  stopListening();
+  stopForgetting();
+});
 const publishing = ref(false);
 const resetting = ref(false);
 const details = ref(false);
@@ -378,19 +402,20 @@ async function publish() {
             @retired="router.push(paths.page('/apps'))"
           />
           <template v-else>
-            <!-- The app's chat (D-147), in the bar so it never covers the app's own parts; its dot says the bot has news. -->
+            <!-- The app's chat (D-147), in the bar so it never covers the app's own parts; its dot says the bot has news.
+                 The bar's one filled button (D-163: the person, 29 Nov, "Ask learner must be WAY MORE EVIDENT"). -->
             <v-btn
               v-if="chatShown"
               color="primary"
-              variant="tonal"
-              size="small"
+              :variant="chatting ? 'tonal' : 'flat'"
               rounded="pill"
+              class="app-frame__ask"
               :active="chatting"
               :aria-label="`Ask ${appBot.name}${chatNews?.unread ? ': something new' : ''}`"
               @click="chatting = !chatting"
             >
               <v-badge :model-value="Boolean(chatNews?.unread)" dot color="error" offset-x="2" offset-y="2">
-                <MercbotAvatar :bot="appBot" :size="20" still />
+                <MercbotAvatar :bot="appBot" :size="24" still />
               </v-badge>
               <span class="ms-2">Ask {{ appBot.name }}</span>
             </v-btn>
@@ -505,6 +530,15 @@ async function publish() {
       confirm-label="Confirm"
       :danger="false"
       @confirm="confirmConnected"
+    />
+    <MercbotConfirmDialog
+      v-model="askingExit"
+      :title="`Exit ${loaded?.app?.name || 'this app'}?`"
+      :text="`You'll leave ${loaded?.app?.name || 'the app'} and go ${exitWords.replace(/^Back/u, 'back')}.`"
+      :confirm-label="`Exit ${loaded?.app?.name || 'the app'}`"
+      :danger="false"
+      data-testid="app-exit-ask"
+      @confirm="leave"
     />
     <v-snackbar v-model="snackbar.open" :color="snackbar.color" timeout="3000">{{ snackbar.text }}</v-snackbar>
   </div>

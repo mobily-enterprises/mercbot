@@ -4,6 +4,11 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 
 ## 29 November 2026
 
+- **Ask the app's bot, easier to see:** the button that opens your chat with the app's bot (**Ask Learner** in Study) is now the bar's one filled button, with the bot's face.
+- **Back asks before leaving an app:** your phone's or browser's Back from inside an app asks "Exit Study?" first.
+- **Your chat with an app's bot stays:** if the app is removed, the chat moves to **Archived chats**, still readable.
+- **A lesson's picture is part of changing it:** **Add a picture** now sits in **Change this lesson**, not beside the lesson you're reading.
+- **A cleaner Shopping list:** it opens on the list, with a small search at the top and a floating **Add** that opens a short form.
 - **App Center:** your home's apps are the first row of the sidebar, **App Center**, with **Home files** below it, in place of the small buttons beside your home's name.
 - **Create an app:** App Center's first tile explains that you make an app by talking to your Builder, with examples, and its **Talk to** button opens that chat. Once you've read it, the tile goes.
 - **The X goes back one step:** an app's X takes you back to App Center when you opened the app there, or to the chat you opened it from; App Center's X then takes you back to your chat.
