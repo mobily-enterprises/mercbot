@@ -130,26 +130,21 @@ function connectTo(database, environment) {
 }
 
 /**
- * The connection the run makes, copies and drops its databases through: to TEST_DB_NAME, made first from the server's
- * own `postgres` database on a test machine that hasn't it yet (two runs making it at once: one makes it, the other
+ * The connection the run makes, copies and drops its databases through: to TEST_DB_NAME, made first, from the server's
+ * own `postgres` database, on a test machine that hasn't it yet (two runs making it at once: one makes it, the other
  * finds it made).
  * @param {Record<string, unknown>} environment
  */
 async function adminConnection(environment) {
   const name = testDatabaseName(environment);
-  const admin = connectTo(name, environment);
-  try {
-    await admin.raw("SELECT 1");
-    return admin;
-  } catch (error) {
-    await admin.destroy();
-    if (error?.code !== "3D000") throw error;
-  }
   const server = connectTo("postgres", environment);
   try {
-    await server.raw("CREATE DATABASE ??", [name]);
-  } catch (error) {
-    if (error?.code !== "42P04") throw error;
+    const { rows } = await server.raw("SELECT 1 FROM pg_database WHERE datname = ?", [name]);
+    if (!rows.length) {
+      await server.raw("CREATE DATABASE ??", [name]).catch((error) => {
+        if (error?.code !== "42P04") throw error;
+      });
+    }
   } finally {
     await server.destroy();
   }
