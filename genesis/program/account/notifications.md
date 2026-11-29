@@ -1,7 +1,8 @@
 # Mercbot as an installed app, and its notifications
 
-Mercbot installs from its own address on phones, tablets and computers, works offline enough to say so, takes what
-other apps share into it, and sends people notifications on their devices when a bot has news (D-133).
+Mercbot installs from its own address on phones, tablets and computers, invites people on a phone to install it at the
+top of the home page (D-157), works offline enough to say so, takes what other apps share into it, and sends people
+notifications on their devices when a bot has news (D-133).
 
 ## Sources
 
@@ -26,6 +27,10 @@ other apps share into it, and sends people notifications on their devices when a
 - `index.html`
 - `src/main.js`
 - `src/components/mercbot/appInstall.js`
+- `src/App.vue`
+- `src/components/mercbot/MercbotInstallSection.vue`
+- `src/components/mercbot/MercbotInstallGuide.vue`
+- `src/components/mercbot/MercbotShell.vue`
 - `src/components/mercbot/MercbotAppDevice.vue`
 - `src/components/mercbot/MercbotSettingsNotifications.vue`
 - `src/components/mercbot/MercbotAccountMenu.vue`
@@ -62,6 +67,14 @@ words (or, with `showText` off, only its kind), the chat's address, `chat-<id>`,
 home for the app's icon, a muted one left out, as the open app counts them.
 
 ## Behavior
+
+On a phone (a touch screen at most 700px wide), the home page opens with the invitation to install: above whatever page
+is at `/`, for everyone, and at the top of the home's shell, which takes the height left. It shows every visit, with
+nothing to put it away, and only while Mercbot doesn't run as the installed app (`display-mode: standalone`,
+`navigator.standalone`) and the browser hasn't just said it was installed. Its **Install Mercbot** and the account
+menu's **Install app** install the same way (`useAppInstall().install()`): the browser's kept offer shows its own sheet,
+once; without one, the guide for the device opens (Share → Add to Home Screen on an iPhone or iPad, else the browser's
+own menu from a normal tab), from the app's one guide.
 
 A message's append queues a notification (`push_queue`, one insert in the append's transaction, nothing read but the
 chat's people) for each person it concerns (`pushRecipients`): everyone but its author and those who muted the chat in
@@ -100,7 +113,8 @@ fixed number per batch.
 
 ## Verification
 
-`tests/server/pushRules.test.js` (keys, quiet hours, who hears of what, a notification's words) and
+`tests/client/installSection.vitest.js` and `tests/e2e/install-section.spec.ts` (the invitation to install and its
+button's three ways), `tests/server/pushRules.test.js` (keys, quiet hours, who hears of what, a notification's words) and
 `tests/server/pushRoutes.integration.js` (the routes' refusals: signed out, outside the home, another person's device,
 a forged request, a malformed body, an address inside the network), `tests/server/push.integration.js` (settings and devices kept to their person, production-only sending and forgetting
 gone devices, the 15-second rule, folding past 1,000 other waiting notifications, read and muted chats, settings,

@@ -4513,7 +4513,8 @@ news, and takes what other apps share into it.
   and icon come from the worker's copy offline. A new release takes over as it loads.
 - **Installing** (`src/components/mercbot/appInstall.js`): the browser's install offer is kept from the moment it comes.
   **Install app** in the account menu shows the browser's own sheet, or on an iPhone or iPad the Share → Add to Home
-  Screen guide; a phone is offered it once, at the top, a few seconds in (`MercbotAppDevice.vue`). Nothing once installed.
+  Screen guide. Nothing once installed. (Until 2026-11-28 a phone was offered it once, at the top, a few seconds in,
+  and never again once put away; D-157 replaced that with the invitation at the top of the home page, every visit.)
 - **Notifications** (web push, VAPID): a device a person allows (`push_devices`, its push address unique: one device,
   one person, whoever allowed it last; at most 20 a person, the oldest going) receives a chat's news while Mercbot is
   closed. The server's keys come from `MERCBOT_PUSH_SECRET` by HKDF, the same on every server; without it push is off
@@ -5327,3 +5328,38 @@ decision that passes on everything, answered); after another person spoke, or a 
 @-mention or reply, both bots decide; a failed decision is logged and the conversation still answered; in a room of
 four bots only the one that last answered the person answers, the other three decide, and one that joins in becomes
 the one; a bot's message never carries it on, and the back-and-forth limit still stops two bots.
+
+## D-157 — On a phone, the home page opens with an invitation to install Mercbot, every visit (2026-11-28)
+
+The owner opened a copy built on Mercbot that has people sign in on a phone, signed out and in an incognito tab, saw
+nothing about installing, and asked: "On mobile, it should be a big section at the top, regardless of anything:
+something friendly with the mercbot cloud, that invites people to install it". The offer D-133 made was quiet: a
+banner once, 8 seconds in, only in the signed-in shell, gone for good once put away, and **Install app** in the account
+menu; nothing at all for someone signed out.
+
+- **Where:** on a phone (a touch screen at most 700px wide, `(pointer: coarse) and (max-width: 700px)`, the test the
+  banner used, following the screen as it turns), a big section at the top of the home page: at Mercbot's main address
+  `/`, above whatever page a copy puts there (`src/App.vue`), so a copy built on Mercbot that has people sign in shows it
+  above its front page to everyone signed out; and at the top of the home's shell (`MercbotShell.vue`), which takes the
+  height left below it, for everyone signed in. Every visit: nothing puts it away and nothing is remembered.
+- **When not:** only while Mercbot runs as the installed app here (`display-mode: standalone`, or an iPhone's
+  `navigator.standalone`), or once the browser says it has just been installed (`appinstalled`). A browser tab can't
+  tell that Mercbot is installed, so a tab after installing still shows it, and its guide says "Already installed? Open
+  Mercbot from its icon".
+- **The look** (`MercbotInstallSection.vue`): Mercbot's own cloud (D-44, `MercbotAvatar`'s `mercbot` shape) large and
+  happy, a short warm title ("Put Mercbot on your phone") and line, and one big button, **Install Mercbot**: the pill,
+  48px high and half that round, across the section, as a front page draws its main action (docs/ui-style.md).
+- **The button** does what **Install app** does (`useAppInstall().install()`, one owner of the install state): the
+  browser's own sheet where it offers one (Chrome and Edge, `beforeinstallprompt`); on an iPhone or iPad the Share → Add
+  to Home Screen guide; anywhere else (Firefox, a private or incognito tab, which can't install apps, a browser that
+  hasn't offered it yet, or after its one sheet was closed or refused) a guide saying how: open Mercbot in a normal
+  tab, then the browser's menu → **Install app** or **Add to Home screen**. The guides are the whole app's
+  (`MercbotInstallGuide.vue`, in `App.vue`), so they open on a page without the shell too.
+- **The one-time banner is gone,** so a phone never shows two offers; its remembered answer (`mercbot.installBanner`)
+  is no longer read. **Install app** stays in the account menu, as before.
+
+Proved by `tests/client/installSection.vitest.js` (at `/` above the page there, with no one signed in; not on another
+page; still there after the old banner was put away; gone installed; a phone's only; each of the button's ways) and
+`tests/e2e/install-section.spec.ts` (an Android phone signed out, the API refusing every call, with it at the top; the
+shell below it, with no banner; the browser's sheet, then gone once installed; the guide where the browser offers
+nothing; none installed; on an iPhone the Home Screen guide, and none opened from the Home Screen; none on a computer).

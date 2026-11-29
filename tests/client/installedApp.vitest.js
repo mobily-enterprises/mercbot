@@ -20,7 +20,7 @@ async function browserWith(kept, keptKey) {
       return subscription;
     })
   };
-  vi.stubGlobal("window", { isSecureContext: true, matchMedia: () => ({ matches: false }), addEventListener() {}, PushManager: {}, Notification: {} });
+  vi.stubGlobal("window", { isSecureContext: true, matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, PushManager: {}, Notification: {} });
   vi.stubGlobal("navigator", { userAgent: "Chrome/130", platform: "Linux", maxTouchPoints: 0, serviceWorker: { register: async () => ({ pushManager }) } });
   vi.stubGlobal("Notification", { permission: "granted", requestPermission: async () => "granted" });
   vi.stubGlobal("PushManager", {});

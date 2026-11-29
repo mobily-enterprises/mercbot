@@ -75,7 +75,7 @@ function support(event) {
   emit(event);
 }
 
-// Install app (D-133): the browser's own sheet where it has one, else the iPhone guide; gone once installed.
+// Install app (D-133): the browser's own sheet where it has one, else the guide for this device; gone once installed.
 const { canInstall, install } = useAppInstall();
 function installApp() {
   menuOpen.value = false;

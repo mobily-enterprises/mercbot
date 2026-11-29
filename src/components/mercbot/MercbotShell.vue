@@ -22,6 +22,7 @@ import MercbotSearchPalette from "./MercbotSearchPalette.vue";
 import MercbotShortcutsDialog from "./MercbotShortcutsDialog.vue";
 import MercbotAboutDialog from "./MercbotAboutDialog.vue";
 import MercbotAppDevice from "./MercbotAppDevice.vue";
+import MercbotInstallSection from "./MercbotInstallSection.vue";
 import MercbotSettingsDialog from "./MercbotSettingsDialog.vue";
 import { EVERYONE_SECTIONS } from "./settingsSections.js";
 import MercbotSidebar from "./MercbotSidebar.vue";
@@ -481,16 +482,7 @@ const ACTIONS = {
 };
 
 const { foundFile, runPaletteEntry } = usePaletteRunner({
-  selectChat,
-  openDirect,
-  openMember,
-  showPage,
-  store,
-  chatPanel,
-  openApp,
-  openSettings,
-  setTheme,
-  showDetails,
+  selectChat, openDirect, openMember, showPage, store, chatPanel, openApp, openSettings, setTheme, showDetails,
   actions: ACTIONS
 });
 
@@ -517,6 +509,8 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
 
 <template>
   <div class="mb-shell">
+    <!-- On a phone the shell opens below the invitation to install Mercbot (D-157), at its top. -->
+    <MercbotInstallSection />
     <div class="mb-shell__frame" :class="{ 'mb-shell__frame--phone': geometry.phone }">
       <MercbotDrawer v-model:open="drawerOpen" :phone="geometry.phone">
         <MercbotSidebar
