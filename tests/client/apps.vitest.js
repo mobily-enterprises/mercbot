@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { calculate, withNamedFormulas } from "@local/apps/shared";
 import { chartData, createScreenRuntime, formulaRecord, previewNotice, refersToRemovedField, showValue } from "../../src/components/apps/appRuntime.js";
 import { matchColumns } from "../../src/components/apps/sheets.js";
@@ -219,3 +219,59 @@ describe("a view's running screen", () => {
     expect(runtime.attention.notes).toBe(false);
   });
 });
+
+// A button and the screen it's on (D-161): a button that opens another screen leaves this one as it is, reading
+// nothing again; any other reads the screen again quietly, its parts never flashing into skeletons.
+describe("a button's screen", () => {
+  const notes = { id: "t_notes", key: "notes", fields: [] };
+  function running(effects) {
+    const asked = [];
+    // The answers wait while `held` is set, as a slow server's do, so the test sees the screen mid-read.
+    const held = { promise: null, release: () => {} };
+    const runtime = createScreenRuntime({
+      slug: "study",
+      version: "live",
+      tables: [notes],
+      screen: { data: { notes: { from: "notes" } }, content: [] },
+      screenKey: "unit",
+      params: { id: "86" },
+      onEffects: () => {},
+      onError: () => {},
+      api: {
+        query: async (_slug, { query }) => {
+          asked.push(query);
+          await held.promise;
+          return { records: [{ id: "1" }] };
+        },
+        action: async () => ({ effects })
+      }
+    });
+    return { asked, runtime, held };
+  }
+
+  it("reads nothing again when it opens another screen, or this one for another record", async () => {
+    for (const go of [{ screen: "course", params: { id: "85" } }, { screen: "unit", params: { id: "87" } }]) {
+      const { asked, runtime } = running([{ go }]);
+      await runtime.run("content/0");
+      expect(asked).toEqual([]);
+    }
+  });
+
+  it("reads the screen again quietly otherwise, keeping what it shows meanwhile", async () => {
+    for (const effects of [[{ notify: "Saved." }], [{ go: { screen: "unit", params: { id: "86" } } }]]) {
+      const { asked, runtime, held } = running(effects);
+      await runtime.loadAll();
+      asked.length = 0;
+      held.promise = new Promise((resolve) => { held.release = resolve; });
+      const pressed = runtime.run("content/0");
+      await vi.waitFor(() => expect(asked).toEqual(["notes"]));
+      expect(runtime.loading.has("notes")).toBe(false);
+      expect(runtime.data.notes).toEqual([{ id: "1" }]);
+      held.release();
+      await pressed;
+      expect(asked).toEqual(["notes"]);
+      expect(runtime.data.notes).toEqual([{ id: "1" }]);
+    }
+  });
+});
+

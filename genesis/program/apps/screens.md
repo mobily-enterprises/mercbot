@@ -19,8 +19,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `src/components/apps/yaml.js`
 - `src/components/apps/MercbotAppDraftCard.vue`
 - `src/pages/w/[workspaceSlug]/apps/index.vue`
-- `src/pages/w/[workspaceSlug]/apps/[slug]/index.vue`
-- `src/pages/w/[workspaceSlug]/apps/[slug]/[...path].vue`
+- `src/pages/w/[workspaceSlug]/apps/[slug]/[[...path]].vue`
 - `src/pages/w/[workspaceSlug]/apps/data/[table].vue`
 - `packages/apps/src/shared/namedFormulas.js`
 - `src/components/apps/askInChat.js`
@@ -55,6 +54,11 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   on it (`appRuntime.js` `stop()` and `signal`, an aborted fetch), when another screen opens and before Reset or
   Publish, which clear the practice copy they read. Each new screen runtime starts the screen's parts again (after
   Reset, a view copy reads the new practice copy), and Publish that fails reads the draft again.
+- Moving between screens (D-161): one route record serves an app's own address and its screens
+  (`[slug]/[[...path]].vue`), so the frame stays mounted. The screen on show stays until the next screen's first
+  answers are all in (`AppFrame.vue` `openScreen`, a newer move winning), then the next one shows whole; a thin
+  progress line shows once a move takes 300 ms. A button whose `go` leaves the screen reads nothing again; any other
+  reads its screen again quietly (`appRuntime.js` `run`), so no part flashes into a skeleton.
 - Leaving (D-106, D-123, D-158): moving between the app's own places (its navigation, a button's `go`, live to draft)
   replaces the open history entry, so the app keeps one entry and the trail steps before it. The shell's button first
   in the frame's bar (Mercbot's, outside the app's area) is the app's close (`useShellPageClose`, `useAppExit.js` given

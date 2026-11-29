@@ -152,19 +152,33 @@ let stopFollowing = null;
 // Each screen runtime starts the screen's parts again, after Reset too: a view on it reads through a runtime of its
 // own, which stopped with the one before.
 const runs = ref(0);
-function openScreen() {
-  // The screen before this one reads nothing more, even what it was still waiting for.
-  runtime.value?.stop();
+// Moving to another screen (D-161): the screen on show stays until the next one's first answers are all in, then the
+// next one shows, whole, at once: no skeletons and empty values flashing between them. `switching` shows a thin
+// progress line while that takes long enough to notice. A newer move wins: an older one still reading is dropped.
+const switching = ref(false);
+let opening = 0;
+async function openScreen() {
+  const turn = ++opening;
   stopFollowing?.();
   stopFollowing = null;
   if (!screen.value) {
+    runtime.value?.stop();
     runtime.value = null;
+    switching.value = false;
     return;
   }
   const next = createScreenRuntime({ slug: slug.value, version: version.value, tables: loaded.value.tables, screen: screen.value, screens: definition.value.screens, screenKey: screenKey.value, params: screenParams(definition.value.screens, screenKey.value, pathParts.value, route.query), onEffects, onError, functions: functions.value, me: loaded.value.me ?? null, people: loaded.value.people ?? [] });
+  switching.value = Boolean(runtime.value);
+  await next.loadAll();
+  if (turn !== opening) {
+    next.stop();
+    return;
+  }
+  // The screen before this one reads nothing more, even what it was still waiting for.
+  runtime.value?.stop();
   runtime.value = next;
   runs.value += 1;
-  next.loadAll();
+  switching.value = false;
   stopFollowing = next.followState();
 }
 
@@ -172,6 +186,11 @@ function openScreen() {
 // and asks nothing of an app with no name, even when the app it was loading answers after that.
 watch([slug, version], async ([name]) => {
   if (!name) return;
+  // Another app, or its draft: nothing of the one before stays on show.
+  opening += 1;
+  runtime.value?.stop();
+  runtime.value = null;
+  switching.value = false;
   await loadApp();
   if (slug.value === name) openScreen();
 }, { immediate: true });
@@ -413,7 +432,8 @@ async function publish() {
         </div>
       </v-alert>
 
-      <div class="app-frame__body" :data-app-style="loaded?.app?.id" :data-screen="screenKey">
+      <div class="app-frame__body" :data-app-style="loaded?.app?.id" :data-screen="runtime?.screenKey || screenKey">
+        <v-progress-linear v-if="switching" indeterminate color="primary" height="3" absolute class="app-frame__switching" aria-label="Opening the screen" />
         <nav v-if="navItems.length && navStyle === 'rail'" class="app-frame__rail" aria-label="App">
           <v-list density="comfortable" nav>
             <v-list-item
@@ -443,13 +463,13 @@ async function publish() {
               <v-btn color="primary" variant="flat" class="mt-4" :to="{ path: route.path, query: { version: 'draft' } }" replace>Open the draft</v-btn>
             </template>
           </v-card>
-          <div v-else-if="!loaded || (screen && runtime?.screen !== screen)" class="d-flex flex-column ga-4">
+          <div v-else-if="!loaded || (screen && !runtime)" class="d-flex flex-column ga-4">
             <v-skeleton-loader type="heading" width="280" />
             <v-skeleton-loader type="table-tbody" />
           </div>
           <v-card v-else-if="!screen" flat class="pa-6">That screen doesn't exist in this app.</v-card>
           <div v-else :key="runs" class="d-flex flex-column ga-4">
-            <AppNode v-for="(node, index) in screen.content" :key="index" :node="node" :path="`content/${index}`" />
+            <AppNode v-for="(node, index) in runtime.screen.content" :key="index" :node="node" :path="`content/${index}`" />
           </div>
         </main>
         <AppCelebration v-if="celebration" :key="celebration.key" :message="celebration.message" />
@@ -515,6 +535,18 @@ async function publish() {
   gap: 12px;
   padding: 8px 16px;
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+/* Shown only once a move between screens takes long enough to notice. */
+.app-frame__switching {
+  top: 0;
+  z-index: 1;
+  opacity: 0;
+  animation: app-frame-switching 0s linear 300ms forwards;
+}
+@keyframes app-frame-switching {
+  to {
+    opacity: 1;
+  }
 }
 .app-frame__main--pointing {
   cursor: crosshair;

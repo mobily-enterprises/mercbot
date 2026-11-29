@@ -5462,3 +5462,30 @@ in the console as the app failed to start.
   not marked (a development bundle's `/assets/index.js`) is fetched on every load and never kept; activating drops
   `mercbot-assets`. Red against the old worker. In Preview, after the new worker took over: the old cache gone, nothing
   kept in the new one, the app starting.
+
+## D-161 — Moving between an app's screens swaps once, whole (2026-11-29)
+
+The owner, on Study's unit screen: "there is SUBSTANTIAL flashing when changing from one page to another in a mini
+app... a mixture of skeleton, and redirect it looks", on "Back to the course". Recorded frame by frame in Preview, the
+press showed three things in about 630 ms, from three causes in the apps area, none in Study:
+- **A button reloaded its screen before leaving it.** `run()` read every query of the screen again with its skeletons
+  after any button, a plain `go` too, so the screen being left flashed into 18 skeletons and back before the address
+  changed. Now a button whose effects `go` to another screen, or to this one for another record, reads nothing again
+  (the screen it opens reads its own data), and any other button reads the screen again quietly: what's shown stays
+  until the new answers arrive (`appRuntime.js`).
+- **A new screen showed before its data.** A screen's parts rendered at once with their queries empty, so formulas
+  showed empty values ("0 of 0 lessons done") beside skeletons, and the page grew when the answers came. Now the screen
+  on show stays until the next one's first answers are all in, then the next one shows, whole (`AppFrame.vue`
+  `openScreen`); a newer move wins over an older one still reading; a thin progress line shows only once a move takes
+  300 ms or more. The first screen of an app shows the screen-wide skeleton until it is ready. Another app, or its
+  draft, starts with nothing of the one before.
+- **An app's first move rebuilt it.** `/apps/<slug>` and `/apps/<slug>/<screen>` were two route records
+  (`[slug]/index.vue` and `[slug]/[...path].vue`), so moving between them unmounted the frame and loaded the whole app
+  again: its definition, theme and the screen-wide skeleton. They are one record now, `[slug]/[[...path]].vue`
+  (`/w/:workspaceSlug/apps/:slug/:path(.*)?`), so the frame stays.
+- **Tests.** `tests/client/apps.vitest.js`: a button that opens another screen, or this one for another record, asks
+  for nothing; any other reads again with no part loading meanwhile and what's shown kept (both red on the runtime
+  before). In Preview, frame by frame: Back to the course, Learn to Progress (the first move from the app's own
+  address), Progress to Learn, a course row and a unit row each show the screen before until the next is ready, with
+  no skeleton and no empty value at any frame, at 1280 and on a phone at 390; the app's own address, a deep screen and
+  a draft open directly.

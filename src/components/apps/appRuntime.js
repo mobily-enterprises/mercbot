@@ -252,11 +252,17 @@ export function createScreenRuntime({
     }
   }
 
+  // A button's `go` to another screen, or to this one for another record: the screen it opens reads its own data.
+  const leaves = (effects = []) => effects.some((effect) => effect.go && (effect.go.screen !== screenKey
+    || Object.entries(effect.go.params || {}).some(([key, value]) => String(params?.[key] ?? "") !== String(value ?? ""))));
+
   async function run(path, { row = null, formValues = null } = {}) {
     busy.value = true;
     try {
       const result = await api.action(slug, { version, screen: screenKey, path, row, values: formValues || {}, state: { ...state }, params });
-      if (!result.dryRun) await loadAll();
+      // A screen being left reads nothing again; one staying reads again quietly, what it shows kept until the new
+      // answers arrive, so a button never flashes the screen's parts into skeletons (D-161).
+      if (!result.dryRun && !leaves(result.effects)) await loadAll({ quiet: true });
       onEffects(result);
       return result;
     } catch (error) {
@@ -294,7 +300,7 @@ export function createScreenRuntime({
   // Cards move where the screen's routes can move them, never in a view (it only shows).
   const moves = Boolean(api.move) && !readOnly;
   return {
-    slug, state, data, grandTotals, attention, loading, busy, dialogs, forms, tables, people, screen, screens, tableNamed, queryTable, referenced, evaluate,
+    slug, state, data, grandTotals, attention, loading, busy, dialogs, forms, tables, people, screen, screenKey, screens, tableNamed, queryTable, referenced, evaluate,
     rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, lists, browse, followState, stop, signal: reading.signal, version,
     attachesFiles, filesOnNew, attachNew, showsPictures
   };
