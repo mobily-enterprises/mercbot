@@ -13,8 +13,8 @@ import { codingFollowUp, codingReport } from "../../packages/bots/src/server/bot
 // Coding hand-off: a coding tool on the bot's computer, signed in
 // with the person's own account, works on the bot's brief in a folder of its files, in a gVisor
 // sandbox of its own (D-77), and the bot reports when it ends. A stand-in plays the sandbox here,
-// running the stand-in tool on this machine; tests/server/codingSandbox.test.js runs the real sandbox,
-// and a real tool with a real account is the owner's check.
+// running the stand-in tool on this machine; tests/server/toolbox/codingSandbox.test.js runs the real
+// sandbox, and a real tool with a real account is the owner's check.
 
 /** A computer with its browser profile in a temporary folder, removed after the test. */
 async function computerFor(context) {

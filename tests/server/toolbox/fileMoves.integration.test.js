@@ -6,12 +6,13 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { seedChat } from "../support/chatFixtures.mjs";
-import { startFakeDrive } from "../support/fakeDrive.mjs";
-import { filesEnv, filesHandles, startFilesServer } from "../support/filesServer.mjs";
-import { requestContextOptions } from "../support/requestContextOptions.mjs";
-import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { seal, unseal } from "../../packages/account/src/server/vaultCrypto.js";
+import { seedChat } from "../../support/chatFixtures.mjs";
+import { startFakeDrive } from "../../support/fakeDrive.mjs";
+import { filesEnv, filesHandles, startFilesServer } from "../../support/filesServer.mjs";
+import { requestContextOptions } from "../../support/requestContextOptions.mjs";
+import { connectTestDatabase } from "../../support/testDatabase.mjs";
+import { seal, unseal } from "../../../packages/account/src/server/vaultCrypto.js";
+import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // Moving a home's files when it chooses other storage (D-80, fileMoves.js): every file is copied with rclone and the
 // new place made an exact copy, checked, then switched to in one write; meanwhile the files are read-only. The old copy
@@ -20,8 +21,7 @@ import { seal, unseal } from "../../packages/account/src/server/vaultCrypto.js";
 // (tests/support/fakeDrive.mjs, which rclone reaches through its proxy) and the toolbox's rclone; no FUSE mount.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
-const RCLONE = path.resolve(".tools/bin/rclone");
-const SKIP = existsSync(RCLONE) ? false : "the toolbox's rclone isn't installed (npm run tools:install)";
+const SKIP = toolboxSkip(["rclone"]);
 const VAULT = randomBytes(32).toString("base64");
 const VAULT_KEY = Buffer.from(VAULT, "base64");
 const FOLDER = "application/vnd.google-apps.folder";

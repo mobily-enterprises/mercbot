@@ -9,10 +9,10 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
-import { startGateway } from "../../packages/files/src/server/gateway.js";
-import { shellAvailable } from "../../packages/files/src/server/gvisor.js";
-import { __testables, createShell } from "../../packages/files/src/server/shell.js";
+import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
+import { startGateway } from "../../../packages/files/src/server/gateway.js";
+import { __testables, createShell } from "../../../packages/files/src/server/shell.js";
+import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // Each with its input closed: a git that reads its input (a host's wrapper, say) would otherwise wait for it.
 const run = (...args) => {
@@ -29,9 +29,8 @@ const { LIMITS } = __testables;
 // refused before anything connects. Runs where gVisor and the toolbox are installed (MERCBOT_TOOLS_DIR; on the desktop
 // test host, /opt/mercbot-tools), with git and openssl for the stand-in repository.
 const has = (command) => spawnSync("sh", ["-c", `command -v ${command}`]).status === 0;
-const skip = !shellAvailable(process.env)
-  ? "gVisor and the toolbox aren't installed (npm run tools:install)"
-  : !has("git") || !has("openssl") ? "the stand-in repository needs git and openssl" : false;
+const skip = toolboxSkip(["gvisor"])
+  || (!has("git") || !has("openssl") ? "the stand-in repository needs git and openssl" : false);
 
 // A long TMPDIR, /var/lib/mercbot-server-work/tmp, has 32 characters: under it, a sandbox's folder, and so its
 // gateway's socket, passes the 107 bytes a socket's path may have. This file's sandboxes are made under a TMPDIR as long

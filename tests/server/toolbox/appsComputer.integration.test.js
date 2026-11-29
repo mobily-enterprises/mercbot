@@ -3,19 +3,19 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { appsHome, appsParts } from "../support/appsHome.mjs";
-import { cleanupStack } from "../support/cleanupStack.mjs";
-import { startShell } from "../support/ownedHandles.mjs";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
-import { shellAvailable } from "../../packages/files/src/server/gvisor.js";
-import { createScripts } from "../../packages/apps/src/server/scripts.js";
+import { appsHome, appsParts } from "../../support/appsHome.mjs";
+import { cleanupStack } from "../../support/cleanupStack.mjs";
+import { startShell } from "../../support/ownedHandles.mjs";
+import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
+import { createScripts } from "../../../packages/apps/src/server/scripts.js";
+import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // Programs on the app's bot's computer (D-146): a button's or job's script runs a program with computer.run in the bots'
 // own sandbox (gVisor, the toolbox), with the app's own files read-only beside its own, no internet, its own time limit
 // and its computation recorded for the app's bot; never for a public app's visitor, and refused where there's no sandbox.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
-const SKIP = shellAvailable(process.env) ? false : "the toolbox isn't installed (npm run tools:install)";
+const SKIP = toolboxSkip(["gvisor"]);
 
 const RUN = `async function main(input) {
   const result = await computer.run(input);

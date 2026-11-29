@@ -88,11 +88,11 @@ test("this test process holds no credential", () => {
 const SCRIPT_RUNS = new Set([
   "tests/agent-evals/hard/notes-api/judge.mjs",
   "tests/e2e/globalSetup.mjs",
-  "tests/server/fileMoves.integration.test.js",
   "tests/server/hostingScript.test.js",
   "tests/server/sessionLog.test.js",
   "tests/server/storeToolbox.test.js",
   "tests/server/templateChecks.test.js",
+  "tests/server/toolbox/fileMoves.integration.test.js",
   "tests/server/toolboxRun.test.js",
   "tests/server/toolsStore.test.js",
   "tests/server/xtermWindow.test.js"

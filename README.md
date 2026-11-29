@@ -102,8 +102,9 @@ npm run verify
 `npm run verify` is the whole suite, each section once: `jskit check`, lint, the node tests (`npm test`: the files in
 `tests/server` named `<name>.test.js`), the database tests (`npm run test:database`: those named
 `<name>.integration.test.js`, as JSKIT names a database test, there and in `tests/server/characterization`), the
-migration history (`npm run test:migrations`, JSKIT's `jskit migration-history`: the whole history replayed from empty
-builds the schema the tests run on, which they never replay themselves), the client tests (`npm run test:client`) and
+toolbox tests (`npm run test:toolbox`: those in `tests/server/toolbox`, below), the migration history (`npm run
+test:migrations`, JSKIT's `jskit migration-history`: the whole history replayed from empty builds the schema the tests
+run on, which they never replay themselves), the client tests (`npm run test:client`) and
 the browser tests (`npm run test:e2e`), which build the production app they serve. The Stack's Verification lists the same sections. While working, run only the files a change touches, and the
 whole suite once at the end, with the person's OK:
 
@@ -155,6 +156,17 @@ on a server without the single-user gate expect them signed in at once, so they 
 `AUTH_LOCAL_EMAIL_CONFIRMATION=false` themselves. In staging and production (`APP_ENV`, D-87) Mercbot leaves
 confirmation off unless that setting says otherwise (`resolveRuntimeEnv`): nobody registers on a person's own copy, and JSKIT would
 otherwise want a confirmation sender (`auth.local.confirmation-sender`), which Mercbot doesn't have.
+
+### Toolbox tests
+
+`npm run test:toolbox` runs the tests in `tests/server/toolbox`, which run the bots' sandboxes for real: commands in
+gVisor and their gateway (refusing private, loopback, cloud metadata and mail-port addresses), apps' programs and
+courses on the computer, coding sandboxes, the office apps in gVisor, and Drive mounts and moves through rclone. They
+need this machine's toolbox (`npm run tools:install`, in `.tools`, or the folder `MERCBOT_TOOLS_DIR` names), with a test
+database as the database tests have (each file gets its own copy). Where the toolbox, or a part of it, isn't there, the
+tests that need it skip, and the run says so plainly before and after its files, naming what this machine lacks and
+where it looked (`tests/support/toolbox.mjs`); where it is, every one of them runs. A test machine installs the
+toolbox once, outside the copy of the tree it tests, and gives the run `MERCBOT_TOOLS_DIR`.
 
 ### Database integration check
 

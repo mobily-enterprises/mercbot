@@ -8,11 +8,11 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
-import { githubEnv } from "../../packages/bots/src/server/githubCommands.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
-import { startGateway } from "../../packages/files/src/server/gateway.js";
-import { shellAvailable } from "../../packages/files/src/server/gvisor.js";
-import { __testables, createShell } from "../../packages/files/src/server/shell.js";
+import { githubEnv } from "../../../packages/bots/src/server/githubCommands.js";
+import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
+import { startGateway } from "../../../packages/files/src/server/gateway.js";
+import { __testables, createShell } from "../../../packages/files/src/server/shell.js";
+import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // Each with its input closed: a git that reads its input (a host's wrapper, say) would otherwise wait for it.
 const run = (...args) => {
@@ -29,9 +29,8 @@ const { LIMITS } = __testables;
 // test authority's certificate, which the gateway is told to use for that name (its `standIns`, for tests only), so
 // nothing reaches GitHub. Runs where gVisor and the toolbox are installed, with git and openssl for the stand-in.
 const has = (command) => spawnSync("sh", ["-c", `command -v ${command}`]).status === 0;
-const skip = !shellAvailable(process.env)
-  ? "gVisor and the toolbox aren't installed (npm run tools:install)"
-  : !has("git") || !has("openssl") ? "the stand-in GitHub needs git and openssl" : false;
+const skip = toolboxSkip(["gvisor"])
+  || (!has("git") || !has("openssl") ? "the stand-in GitHub needs git and openssl" : false);
 
 // A sandbox's gateway socket lives under TMPDIR, as long here as production's (commandInternet.test.js).
 const PRODUCTION_TMPDIR = "/var/lib/mercbot-server-work/tmp";

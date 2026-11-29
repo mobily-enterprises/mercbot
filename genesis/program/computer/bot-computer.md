@@ -422,7 +422,7 @@ for Stagehand's AI.
 - `tests/server/cdpBridge.test.js`
 - `tests/server/vncBridge.test.js`
 - `tests/server/gateway.test.js`
-- `tests/server/codingSandbox.test.js`
+- `tests/server/toolbox/codingSandbox.test.js`
 - `tests/server/codingHandoff.test.js`
 - `tests/server/chatComputers.integration.test.js`
 - `tests/client/chatComputers.vitest.js`

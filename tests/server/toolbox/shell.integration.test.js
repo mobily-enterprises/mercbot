@@ -3,13 +3,13 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { seedChat } from "../support/chatFixtures.mjs";
-import { startShell } from "../support/ownedHandles.mjs";
-import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
-import { shellAvailable } from "../../packages/files/src/server/gvisor.js";
-import { __testables } from "../../packages/files/src/server/shell.js";
-import { refuseWork } from "../../packages/account/src/server/meter.js";
+import { seedChat } from "../../support/chatFixtures.mjs";
+import { startShell } from "../../support/ownedHandles.mjs";
+import { connectTestDatabase } from "../../support/testDatabase.mjs";
+import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
+import { __testables } from "../../../packages/files/src/server/shell.js";
+import { refuseWork } from "../../../packages/account/src/server/meter.js";
+import { toolboxSkip } from "../../support/toolbox.mjs";
 
 const { LIMITS } = __testables;
 
@@ -20,7 +20,9 @@ const { LIMITS } = __testables;
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("bots' commands run sealed off, within limits, and carry on in the background", { skip: shellAvailable(process.env) ? false : "the toolbox isn't installed (npm run tools:install)" }, async (context) => {
+const SKIP = toolboxSkip(["gvisor"]);
+
+test("bots' commands run sealed off, within limits, and carry on in the background", { skip: SKIP }, async (context) => {
   const knex = await connectTestDatabase();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-shell-test-"));
   const userId = String((await knex("users").first())?.id);
@@ -185,7 +187,7 @@ test("bots' commands run sealed off, within limits, and carry on in the backgrou
   assert.deepEqual(ended.slice(1).map((row) => row.status), ["stopped"]);
 });
 
-test("a command's computation is opened a block at a time: refused, none starts, and one running stops", { skip: shellAvailable(process.env) ? false : "the toolbox isn't installed (npm run tools:install)" }, async (context) => {
+test("a command's computation is opened a block at a time: refused, none starts, and one running stops", { skip: SKIP }, async (context) => {
   const knex = await connectTestDatabase();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-shell-paused-"));
   const userId = String((await knex("users").first())?.id);

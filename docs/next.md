@@ -345,7 +345,7 @@ What these waited for has happened, so nothing stops them now.
   Dark or System applied at once but showed "The theme didn't save to your account.", as its save went to
   `PATCH /api/w/<home>/settings/preferences` (404) since homes (D-36). It now goes to JSKIT's
   `/api/settings/preferences` (`botsApi.js`, `setThemePreference`), which `tests/e2e/shell.spec.ts` checks.
-- [ ] **`tests/server/driveMount.test.js` needs about 95 s where it runs, and the unit suite stops a file at 40 s**
+- [x] **`tests/server/toolbox/driveMount.test.js` needs about 95 s where it runs, and the unit suite stops a file at 40 s**
   (found 2026-11-12, landing the coding sandbox): on a test host its three real Drive mount tests skip under the
   test runner's `TMPDIR` (a folder under `/var/tmp`: `fusermount3: mount failed: Permission denied`; the same mount
   in `/tmp` works). Run with `TMPDIR=/tmp` and the toolbox's rclone 1.75.2, the mount test passed in 5.6 s, and the
@@ -355,7 +355,9 @@ What these waited for has happened, so nothing stops them now.
   mount for a few seconds (gone by the next look). Recommended: find where those tests' time goes (rclone's own
   retry pacing after a refused key, against the 10–25 s waits in the tests) before changing the bound. Since D-91
   (2026-11-18) rclone mounts nothing (its remote control and a working copy instead), so the `TMPDIR` refusal no
-  longer applies and the tests need no FUSE; their times are to be measured again.
+  longer applies and the tests need no FUSE; their times are to be measured again. Measured 2026-11-29 on the test
+  machine usone, in the toolbox suite (npm run test:toolbox, two files at a time): the whole file 20.2 s, its renewal
+  tests 8.3 s and the mount test 6.6 s, within the toolbox suite's file bound (toolboxRun.mjs).
 
 ## 6. Docs that say something the code doesn't
 

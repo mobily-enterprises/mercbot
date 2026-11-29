@@ -4133,11 +4133,11 @@ Decided:
   from the servers' addresses (scanning, scraping, bulk downloads). A command a bot was talked into can now send a
   chat's files to any public address in one step, as the browser could more slowly; the standing rule never to run
   commands copied from emails, web pages or files stays.
-- **Proof:** `tests/server/commandInternet.test.js` (real gVisor, under a TMPDIR as long as Production's: a stand-in
+- **Proof:** `tests/server/toolbox/commandInternet.test.js` (real gVisor, under a TMPDIR as long as Production's: a stand-in
   page by Python and Node, https by Node, plain TCP, the refusals, the mail ports, git clone over https and a git@
   address, an npm install gone by the next command, the session's commands and the person's shell),
-  `tests/server/commandInternetWords.test.js`, `tests/server/gateway.test.js`, `tests/server/shell.integration.test.js`,
-  `tests/server/codingSandbox.test.js`. Every public address in them is a stand-in on the test machine.
+  `tests/server/commandInternetWords.test.js`, `tests/server/gateway.test.js`, `tests/server/toolbox/shell.integration.test.js`,
+  `tests/server/toolbox/codingSandbox.test.js`. Every public address in them is a stand-in on the test machine.
 
 ## D-127 — Internet limits for bots' commands (2026-11-23)
 
@@ -4186,7 +4186,7 @@ Decided:
   stand-ins), `tests/server/internetLimits.test.js` (the Env names and defaults, the words),
   `tests/server/internetLimits.integration.test.js` (a bot's minute across two gateways, connections given back, two
   gateways sharing a home's day one after another and at once, the writes' count for 1 and 40 connections, the day as
-  Settings reads it, old days removed), `tests/server/commandInternet.test.js` (real gVisor: a command cut at its limit
+  Settings reads it, old days removed), `tests/server/toolbox/commandInternet.test.js` (real gVisor: a command cut at its limit
   and its output's words, in its own sandbox and in the session, and the refusals' words),
   `tests/e2e/spending.spec.ts` (Internet today).
 
@@ -4253,7 +4253,7 @@ Decided:
   paged search, the mask, the command's variables), `tests/server/githubAccess.integration.test.js` (only the asker's own
   account, the old account's Sign in again, installations kept), `tests/server/githubCommands.integration.test.js` (no key
   without a yes, only the asker answers, the shared-room rule, choosing another, No, Remove),
-  `tests/server/commandGithub.test.js` (real gVisor: a stand-in github.com over https behind git http-backend, a
+  `tests/server/toolbox/commandGithub.test.js` (real gVisor: a stand-in github.com over https behind git http-backend, a
   private clone and a pushed branch as the bot, the key masked and withdrawn), `tests/server/commandInternetWords.test.js`
   and `tests/server/botsRouteGuard.test.js`. Nothing in them reaches GitHub.
 

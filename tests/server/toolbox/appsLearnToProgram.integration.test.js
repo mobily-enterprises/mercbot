@@ -4,15 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
-import { appsHome, botsOf } from "../support/appsHome.mjs";
-import { cleanupStack } from "../support/cleanupStack.mjs";
-import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
-import { startShell } from "../support/ownedHandles.mjs";
-import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDatabase.mjs";
-import { createAppAiWork } from "../../packages/bots/src/server/appAiWork.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
-import { shellAvailable } from "../../packages/files/src/server/gvisor.js";
-import { testServerEnv } from "../support/testEnv.mjs";
+import { appsHome, botsOf } from "../../support/appsHome.mjs";
+import { cleanupStack } from "../../support/cleanupStack.mjs";
+import { NO_CONNECTED_APPS } from "../../support/appsFeatures.mjs";
+import { startShell } from "../../support/ownedHandles.mjs";
+import { connectTestDatabase, earlierTransactionsEnded } from "../../support/testDatabase.mjs";
+import { createAppAiWork } from "../../../packages/bots/src/server/appAiWork.js";
+import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
+import { testServerEnv } from "../../support/testEnv.mjs";
+import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // "Learn to program" (D-146), end to end as a person uses it once it's published with AI allowed: a course asked for in
 // the person's words is planned by its bot (Coach), each lesson written with a quiz and an exercise, and no lesson opens
@@ -21,7 +21,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // Stand-ins: the model and the meter; the computer is the real sandbox.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
-const SKIP = shellAvailable(process.env) ? false : "the toolbox isn't installed (npm run tools:install)";
+const SKIP = toolboxSkip(["gvisor"]);
 
 const PLAN = [
   "COURSE: 🐍 Python from zero",
@@ -188,7 +188,7 @@ test("Learn to program: a course written to the person's wishes, every lesson's 
 
 // Both languages a course may be in (Python or JavaScript): on the computer, each harness passes a right answer, fails a
 // wrong one naming the test, and says plainly when it can't read the code, as "Check my answer" and a lesson's check run it.
-const HARNESS = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../../packages/apps/templates/learn_to_program.json", import.meta.url), "utf8")).definition.computer.files;
+const HARNESS = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../../../packages/apps/templates/learn_to_program.json", import.meta.url), "utf8")).definition.computer.files;
 const RUNS = {
   Python: {
     command: "cd lesson && python3 ../harness/run.py",
