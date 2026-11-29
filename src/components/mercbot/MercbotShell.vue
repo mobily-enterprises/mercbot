@@ -482,16 +482,7 @@ const ACTIONS = {
 };
 
 const { foundFile, runPaletteEntry } = usePaletteRunner({
-  selectChat,
-  openDirect,
-  openMember,
-  showPage,
-  store,
-  chatPanel,
-  openApp,
-  openSettings,
-  setTheme,
-  showDetails,
+  selectChat, openDirect, openMember, showPage, store, chatPanel, openApp, openSettings, setTheme, showDetails,
   actions: ACTIONS
 });
 
