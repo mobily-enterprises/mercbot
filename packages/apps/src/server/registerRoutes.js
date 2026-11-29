@@ -74,7 +74,7 @@ const screenTables = (tables) =>
  */
 export function registerRoutes(http, { appsRuntime, notices, streams, uploads }) {
   const { registry, gate, apps, icons, practices, views, runtime, scripts, watches, homePeople, recordUploads } = appsRuntime;
-  const { starterApps, followTemplates, appBots, appRemoval } = appsRuntime;
+  const { starterApps, takeTemplateUpdate, appBots, appRemoval } = appsRuntime;
   const router = http.router;
   const home = Object.freeze({ auth: "required", contextPolicy: "required", visibility: checkRouteVisibility("workspace_user") });
   /** Routes for one app answer "not found" when the home has no such app. */
@@ -89,11 +89,10 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
     "GET",
     base,
     home,
-    // The home's list of apps is read as it opens (its sidebar): its starter apps come first, once (D-130), and the apps
-    // that follow their template take its new versions (D-141); a fork whose template improved says so.
+    // The home's list of apps is read as it opens (its sidebar): its starter apps come first, once (D-130); an app whose
+    // template improved says so (templateUpdate), and takes the update only when asked (D-162).
     handle(async (_request, ctx) => {
       await starterApps.ensure(ctx.options);
-      await followTemplates(ctx.options);
       const listed = await apps.list({}, ctx.options);
       return { ...listed, apps: listed.apps.map(withTemplateState), builder: await apps.builder(ctx.options), canManage: ctx.canManage };
     })
@@ -103,6 +102,17 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
     `${base}/builder`,
     home,
     handle(async (_request, ctx) => ({ builder: await apps.builder(ctx.options), canManage: ctx.canManage }))
+  );
+  // Has updates (D-162): an app that follows its template takes its latest version, with no AI. Owners and admins, as
+  // installing is theirs; a fork is refused (409 apps_template_forked), its update being the Builder's to merge.
+  router.register(
+    "POST",
+    `${base}/:slug/template-update`,
+    home,
+    handle(async (request, ctx) => {
+      if (!ctx.canManage) throw forbidden("Only the home's owners and admins can update an app.", "apps_template_update_forbidden");
+      return takeTemplateUpdate(request.params.slug, ctx.actor, ctx.options);
+    })
   );
   // Ask Builder: the app's chat with the Builder, made the first time (D-41). Any member, as every app is everyone's.
   router.register("POST", `${base}/:slug/chat`, home, handle(async (request, ctx) => ({ chat: await apps.appChat(request.params.slug, ctx.options) })));

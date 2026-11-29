@@ -7,6 +7,7 @@ import AppsActivity from "./AppsActivity.vue";
 import { appsApi, errorText } from "./appsApi.js";
 import { actorName, whenText as when } from "./appRuntime.js";
 import AppTile from "./AppTile.vue";
+import AppUpdateDialog from "./AppUpdateDialog.vue";
 import { dataPlace, otherApps } from "./appDataPlace.js";
 import { toYaml } from "./yaml.js";
 import extensions from "../mercbot/extensions.js";
@@ -24,7 +25,9 @@ const props = defineProps({
 // "failed" carries a message for the frame's snackbar; "themed" asks the frame to show the new look;
 // "narrowed", that visitor access was narrowed into a new live version. An added part may emit "failed" and
 // "narrowed", which are passed on.
-const emit = defineEmits(["restored", "narrowed", "failed", "themed", "ask", "removed"]);
+const emit = defineEmits(["restored", "narrowed", "failed", "themed", "ask", "removed", "updated"]);
+// Has updates (D-162): its template's update, offered in a dialog.
+const updating = ref(false);
 
 const tab = ref("overview");
 const versions = ref([]);
@@ -169,14 +172,15 @@ async function restore() {
         <template v-if="app.templateKey">
           <div class="text-medium-emphasis">Template</div>
           <div class="mb-3" data-testid="app-template-state">
-            {{ app.forked ? "Forked: it keeps your changes, and takes its template's updates when the Builder merges them." : "Follows its template: it improves whenever the template does." }}
+            {{ app.forked ? "Forked: it keeps your changes; the Builder can merge its template's updates when you choose." : "As its template made it: when the template improves, you choose when to update." }}
           </div>
-          <v-alert v-if="app.templateUpdate" type="info" variant="tonal" density="compact" class="mb-4">
-            <div>Its template has an update.</div>
-            <v-btn size="small" variant="text" class="mt-1 ml-n2" @click="emit('ask', 'its template has an update: compare it with the changes made here and merge them into a draft (template_update), keeping those changes.')">
-              Ask the Builder to merge it
+          <template v-if="app.templateUpdate">
+            <v-btn v-if="loaded.canManage" color="primary" variant="tonal" size="small" prepend-icon="$sync" class="mb-4" data-testid="app-has-updates" @click="updating = true">
+              Has updates!
             </v-btn>
-          </v-alert>
+            <div v-else class="mb-4 text-medium-emphasis">Its template has updates: an owner or admin can update it.</div>
+          </template>
+          <AppUpdateDialog :app="updating ? app : null" @close="updating = false" @updated="(message) => { updating = false; emit('updated', message); }" @failed="(message) => { updating = false; emit('failed', message); }" />
         </template>
 
         <v-divider class="mb-3" />

@@ -232,6 +232,77 @@ export async function updateFromTemplate({ registry, apps, catalog, scripts, con
 }
 
 /**
+ * What bringing an app up to its template would change, changing nothing (D-162): the Builder explains it to the person
+ * before anything is applied. Compares the app as it is (its draft, else live) with the template's latest version:
+ * screens and scripts the update adds, removes or changes, with the app's and the template's versions of each changed
+ * one, and the tables and fields it would add (never removed). A fork's own changes show among the changed parts.
+ * @param {object} parts registry, apps, scripts
+ * @param {object} options the call's
+ * @param {string} slugOrId the app
+ */
+export async function compareWithTemplate({ registry, apps, scripts }, options, slugOrId) {
+  const now = await apps.get(slugOrId, { version: "draft" }, options);
+  const found = templateOfApp(now.app);
+  if (!found) {
+    throw new AppError(409, `${now.app.name} wasn't made from a ready-made template.`, {
+      code: "apps_template_unknown",
+      params: { app: now.app.slug }
+    });
+  }
+  const template = ownCopy(found.template, now.app.templateCopy);
+  // Stored definitions come back with their keys in the database's order, so parts are compared by content alone.
+  const canonical = (value) => (Array.isArray(value)
+    ? value.map(canonical)
+    : value && typeof value === "object"
+      ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]))
+      : value);
+  const same = (a, b) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
+  const parts = (mine, theirs) => {
+    const keys = [...new Set([...Object.keys(mine), ...Object.keys(theirs)])];
+    return {
+      added: keys.filter((key) => !(key in mine) && key in theirs),
+      removed: keys.filter((key) => key in mine && !(key in theirs)),
+      changed: keys
+        .filter((key) => key in mine && key in theirs && !same(mine[key], theirs[key]))
+        .map((key) => ({ key, yours: mine[key], template: theirs[key] }))
+    };
+  };
+  const screens = parts(now.definition?.screens || {}, template.definition.screens || {});
+  const { scripts: saved } = await scripts.list(now.app.slug, { runs: 0 }, options);
+  const scriptOf = (script) => ({ kind: script.kind, summary: script.summary, settings: script.settings, code: script.code });
+  const scriptChanges = parts(
+    Object.fromEntries(saved.map((script) => [script.key, scriptOf(script)])),
+    Object.fromEntries((template.scripts || []).map((script) => [script.key, scriptOf(script)]))
+  );
+  const tables = await registry.loadTables(options);
+  const newTables = [];
+  const newFields = [];
+  for (const table of template.tables) {
+    const existing = tables.find((entry) => !entry.obsolete && entry.key === table.key);
+    if (!existing) {
+      newTables.push(table.key);
+      continue;
+    }
+    const lacking = table.fields.filter((wanted) => !existing.fields.some((field) => !field.obsolete && field.key === wanted.key));
+    if (lacking.length) {
+      newFields.push({ table: table.key, fields: lacking.map((field) => ({ key: field.key, type: field.type, label: field.label })) });
+    }
+  }
+  return {
+    app: now.app.slug,
+    name: now.app.name,
+    template: template.key,
+    forked: Boolean(now.app.forked),
+    upToDate: now.app.templateVersion === templateVersionOf(found.template),
+    screens,
+    scripts: scriptChanges,
+    newTables,
+    newFields,
+    otherSettingsChange: !same({ ...now.definition, screens: undefined }, { ...template.definition, screens: undefined })
+  };
+}
+
+/**
  * A sample row's values with its links to the sample's own records made: a link names one by its table, made earlier in
  * the sample, and its values, as `{ "sample": "contacts", "name": "Ana Ruiz" }`, and gets the id it was given. Null when
  * that record wasn't made (it didn't fit the home's table), so the row is skipped too.

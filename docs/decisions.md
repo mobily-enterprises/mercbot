@@ -5489,3 +5489,34 @@ press showed three things in about 630 ms, from three causes in the apps area, n
   address), Progress to Learn, a course row and a unit row each show the screen before until the next is ready, with
   no skeleton and no empty value at any frame, at 1280 and on a phone at 390; the app's own address, a deep screen and
   a draft open directly.
+
+## D-162 — An app takes its template's update only when asked (2026-11-29)
+
+Amends D-141. The owner, on being told an app that follows its template updates itself once its new version is
+released: "I don't want to automatically spend people's tokens. And they might not want to update it." Updating an app
+that follows its template uses no AI (its template's screens and scripts are copied in), but the change is the
+person's to choose:
+- **Nothing updates by itself.** Reading the home's apps no longer brings them up to their templates. Any app made from
+  a template whose version moved on, a fork or not, says so (`withTemplateState` `templateUpdate`).
+- **Has updates!** On its tile in App Center and in its details, for owners and admins (installing is theirs too); other
+  members read that an owner or admin can update it. It opens `AppUpdateDialog.vue`.
+- **An app not forked:** the dialog says a new version is ready, that it changes for everyone in the home, keeps all its
+  records and uses no AI; Update takes it (`POST …/apps/:slug/template-update`, `takeUpdate`), published as
+  the person when it was live, a draft brought up to date when it wasn't, and a fork at its old version when the
+  update doesn't fit.
+- **A fork, in two steps.** The dialog says the update must be merged with the person's changes: first the Builder
+  explores the differences and explains what would change and how, changing nothing; then, when the person says so,
+  it applies them as a draft to check and publish. Both are AI work, counted in Spending, applying more. Explore the differences
+  opens the app's Builder chat with the request ready to send. The Builder's new `template_compare`
+  (`compareWithTemplate`) answers the screens and scripts the update adds, removes or changes, each changed one as the
+  app has it and as the template has it (compared by content, since stored definitions come back in the database's key
+  order), and the tables and fields it would add. `template_update` now says it comes only after that and the person's
+  yes, and the Builder's guide (`building-apps.md`) has the two steps and what it costs.
+- **Tests.** `tests/server/appsTemplates.integration.test.js`: an improved app says so and waits; taking the update
+  publishes the new version once; one never published stays a draft; a fork is refused with
+  `apps_template_forked`, and comparing it shows the person's change as theirs and changes nothing.
+  `tests/server/appsBotTools.integration.test.js`: `template_compare` on an app as its template made it finds no
+  difference, says applying is AI work and isn't counted as a change. `tests/server/appsMemberRoutes.test.js`:
+  reading the apps takes no update; a member's request is refused with `apps_template_update_forbidden`, an owner's
+  goes through. In Preview: Has updates on the apps behind their templates; Car log's Update (no AI) took its new
+  version; Study's (a fork) Explore the differences opened its Builder chat with the request ready.

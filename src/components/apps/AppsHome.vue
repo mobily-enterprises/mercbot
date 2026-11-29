@@ -16,6 +16,7 @@ import { appsApi } from "./appsApi.js";
 import { APP_EXAMPLES, showsCreateTile } from "./appsIntro.js";
 import { broughtBackText, canBringBack, removedTiles, removeQuestion } from "./appRemoval.js";
 import AppTile from "./AppTile.vue";
+import AppUpdateDialog from "./AppUpdateDialog.vue";
 import { APP_COLOURS } from "@/theme/palettes.js";
 import { useAppExit } from "./useAppExit.js";
 import { useSnackbar } from "./useSnackbar.js";
@@ -110,6 +111,15 @@ async function removeApp() {
   } catch (error) {
     notify(error?.message || "It couldn't be removed.", "error");
   }
+}
+
+// Has updates (D-162): the app whose template improved, its update offered in a dialog (AppUpdateDialog).
+const updating = ref(null);
+async function updated(message) {
+  updating.value = null;
+  notify(message);
+  window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+  await load();
 }
 
 // A tile's picture and colour (D-141), changed from its menu.
@@ -241,11 +251,23 @@ async function chooseBuilder() {
             <div class="d-flex align-center flex-wrap ga-2 mt-1">
               <v-chip size="x-small" variant="tonal">{{ app.kind === "view" ? "View" : app.visibility === "public" ? "Public" : "Internal" }}</v-chip>
               <v-chip v-if="app.draftVersionId" size="x-small" variant="tonal" color="primary">Draft</v-chip>
-              <v-chip v-if="app.templateUpdate" size="x-small" variant="tonal" color="primary">Update available</v-chip>
-              <v-chip v-else-if="app.forked" size="x-small" variant="tonal">Forked</v-chip>
+              <v-chip v-if="app.forked" size="x-small" variant="tonal">Forked</v-chip>
               <v-chip v-if="!app.liveVersionId && app.kind !== 'view'" size="x-small" variant="tonal" color="warning">Not published</v-chip>
               <span class="text-medium-emphasis">{{ changed(app.updatedAt) }}</span>
             </div>
+            <v-btn
+              v-if="app.templateUpdate && state.canManage"
+              color="primary"
+              variant="tonal"
+              size="small"
+              prepend-icon="$sync"
+              class="mt-3"
+              data-testid="app-has-updates"
+              @click.prevent="updating = app"
+            >
+              Has updates!
+            </v-btn>
+            <v-chip v-else-if="app.templateUpdate" size="x-small" variant="tonal" color="primary" class="mt-2">Has updates: an owner or admin can update it</v-chip>
           </v-card>
         </div>
       </template>
@@ -320,6 +342,8 @@ async function chooseBuilder() {
       @save="saveIcon"
       @failed="(message) => notify(message, 'error')"
     />
+
+    <AppUpdateDialog :app="updating" @close="updating = null" @updated="updated" @failed="(message) => { updating = null; notify(message, 'error'); }" />
 
     <MercbotConfirmDialog
       :model-value="Boolean(removing)"

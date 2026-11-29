@@ -65,6 +65,30 @@ export const fieldInput = z.object({
 const PRIVATE_PICTURE =
   "That file is in this private chat, and an app's tile is the whole home's: draw the picture with make_picture here, or copy the file to /files/shared with transfer_file first, which asks the person.";
 
+// template_compare's answer (D-162): each changed part's two versions cut to what a turn can read (app_get has the
+// rest), and what the Builder does with it.
+const PART_CHARS = 3000;
+function comparedForBuilder(compared) {
+  const cut = (value) => {
+    const text = JSON.stringify(value ?? null);
+    return text.length > PART_CHARS ? { cut: true, start: text.slice(0, PART_CHARS) } : value;
+  };
+  const shown = (changes) => ({
+    ...changes,
+    changed: changes.changed.map((part) => ({ key: part.key, yours: cut(part.yours), template: cut(part.template) }))
+  });
+  return {
+    ...compared,
+    screens: shown(compared.screens),
+    scripts: shown(compared.scripts),
+    note:
+      "Nothing has changed. Explain to the person, in plain words, what bringing the app up to its template would do: " +
+      "what's new, what changes and how, and which of their own changes (in 'yours') would need carrying over or would " +
+      "go. Then ask whether to apply it, saying that applying it is AI work, counted in Spending; only on their yes, " +
+      "template_update, then carry their changes over."
+  };
+}
+
 /**
  * The Builder's tools, given what they share with the rest of the apps tools.
  * @param {object} shared
@@ -156,6 +180,13 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
   async function templateCheck() {
     try {
       return { apps: await apps.templateStatus(call) };
+    } catch (error) {
+      return failed(error);
+    }
+  }
+  async function templateCompare({ app: slug }) {
+    try {
+      return comparedForBuilder(await apps.compareWithTemplate(call, slug));
     } catch (error) {
       return failed(error);
     }
@@ -422,15 +453,29 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
         description:
           "Check this home's apps made from ready-made templates: for each, its template and whether an update is ready (the " +
           "template has improved since), it's up to date, or you can't tell (an older app, matched by its name: confirm with the person). " +
-          "An app that follows its template takes its updates by itself; only a fork (its screens or scripts changed) needs template_update.",
+          "An app that follows its template (not a fork) needs no AI: an owner or admin takes its update with Has updates in App " +
+          "Center. A fork (its screens or scripts changed) is merged by you: template_compare first, then template_update when the person says so.",
         inputSchema: z.object({}),
         execute: (input, options) => templateCheck(input, options)
+      })
+    ),
+    templateCompare: createTool(
+      Object.freeze({
+        id: "template_compare",
+        description:
+          "See what bringing an app up to its template's latest version would change, changing nothing: the screens and " +
+          "scripts it adds, removes or changes (each changed one as the app has it, 'yours', and as the template has it), and " +
+          "the tables and fields it would add. Use it first whenever the person asks about an app's template update, and " +
+          "explain the differences before anything is applied.",
+        inputSchema: z.object({ app: z.string().min(1).max(64) }),
+        execute: (input, options) => templateCompare(input, options)
       })
     ),
     templateUpdate: createTool(
       Object.freeze({
         id: "template_update",
         description:
+          "Only after template_compare and the person's yes, since it is AI work, counted in Spending. " +
           "Bring an app made from a template up to the template's latest version, as a draft: tables gain what it needs (nothing " +
           "removed), the draft takes the template's screens, and the live app is unchanged until the person publishes. Then carry " +
           "over anything the person had changed themselves, from previousScreens, with app_get and app_save_draft.",

@@ -495,7 +495,7 @@ async function publish() {
     </v-navigation-drawer>
 
     <v-navigation-drawer v-if="loaded?.app" v-model="details" location="right" temporary width="440">
-      <AppDetailsPanel :loaded="loaded" :home="home" @restored="(result) => { notify(`Restored as version ${result.number}.`); reopenApp(); }" @narrowed="(result) => { notify(`Saved as version ${result.number}.`); reopenApp(); }" @failed="(message) => notify(message, 'error')" @themed="() => { notify('Saved.'); reopenApp(); }" @ask="(about) => askBuilder(null, about)" @removed="(name) => router.push({ path: paths.page('/apps'), query: { removed: name } })" />
+      <AppDetailsPanel :loaded="loaded" :home="home" @restored="(result) => { notify(`Restored as version ${result.number}.`); reopenApp(); }" @narrowed="(result) => { notify(`Saved as version ${result.number}.`); reopenApp(); }" @failed="(message) => notify(message, 'error')" @themed="() => { notify('Saved.'); reopenApp(); }" @ask="(about) => askBuilder(null, about)" @updated="(message) => { notify(message); details = false; reopenApp(); }" @removed="(name) => router.push({ path: paths.page('/apps'), query: { removed: name } })" />
     </v-navigation-drawer>
 
     <MercbotConfirmDialog

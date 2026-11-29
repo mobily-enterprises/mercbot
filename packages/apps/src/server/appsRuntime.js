@@ -11,7 +11,7 @@ import { createPractices } from "./practice.js";
 import { createRegistry } from "./registry.js";
 import { createRuntime } from "./runtime.js";
 import { createScripts } from "./scripts.js";
-import { installTemplate, templateStatus, templateSummaries, updateFromTemplate } from "./templates.js";
+import { compareWithTemplate, installTemplate, templateStatus, templateSummaries, updateFromTemplate } from "./templates.js";
 import { createTableCatalog } from "./tableCatalog.js";
 import { createStarterApps } from "./starterApps.js";
 import { createTrial } from "./trial.js";
@@ -113,7 +113,9 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   // The home's apps made from templates and whether each is up to date; one brought up to date as a draft (D-130).
   const templateStatusFor = (options) => templateStatus({ apps }, options);
   const updateFromTemplateFor = (ctx, slugOrId) => updateFromTemplate({ registry, apps, catalog, scripts, connected }, ctx, slugOrId);
-  // Apps that follow their template take its new versions (D-141).
+  // What an app's template update would change, changing nothing (D-162).
+  const compareWithTemplateFor = (options, slugOrId) => compareWithTemplate({ registry, apps, scripts }, options, slugOrId);
+  // An app that follows its template takes its new version when an owner or admin says so (D-141, D-162).
   const templateFollow = createTemplateFollow({ resources, apps, updating: { registry, apps, catalog, scripts, connected } });
   const starterApps = createStarterApps({
     appSettings: resources.appSettings,
@@ -141,7 +143,8 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     templateSummaries,
     templateStatus: templateStatusFor,
     updateFromTemplate: updateFromTemplateFor,
-    followTemplates: templateFollow.follow,
+    compareWithTemplate: compareWithTemplateFor,
+    takeTemplateUpdate: templateFollow.takeUpdate,
     catalog,
     starterApps,
     homePeople,
