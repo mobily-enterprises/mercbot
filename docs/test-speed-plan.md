@@ -27,7 +27,7 @@ tests, 19 skipped), database tests 293 s (649 tests, 10 skipped), client tests 2
 tests, 1 skipped).
 
 Every failure was already on main, where `npm run verify` never ran the database or browser suites:
-`oldPermissionColumns.integration.js` (b8a3337's new `app_tables.access` matched the check for the old columns),
+`oldPermissionColumns.integration.test.js` (b8a3337's new `app_tables.access` matched the check for the old columns),
 `recordFileField.vitest.js` (fa71f68 read `window` while the field set up) and the Invite specs (JSKIT's SelectField
 names its loading bar after the field, so `getByLabel` found two elements). Each is fixed in its own commit.
 
@@ -80,8 +80,11 @@ newest release, and a copy built on Mercbot that runs Mercbot's suites moves wit
 
 1. Database tests: `jskit test --databases` gives each file its own database restored from a snapshot rebuilt when
    the migrations' digest changes, in place of the template and copies Mercbot makes itself.
-2. Names: database test files become `<name>.integration.test.js`, so `npm test` runs every node file and
-   `npm test -- <file>` runs one, as JSKIT's run rules expect; `test:files` goes.
+2. Names: database test files are `<name>.integration.test.js` since JSKIT 0.2.127, whose `jskit test`, given no
+   files, refuses to run while a `tests/` file named as a test ends in no `.test.js`. Until step 1, `npm test` still
+   names the unit files (`tests/server/!(*.integration).test.js`) and `npm run test:database` the database files; with
+   it, `npm test` runs every node file and `npm test -- <file>` runs one, as JSKIT's run rules expect, and `test:files`
+   goes.
 3. Time bounds: JSKIT's (10 minutes a file, 45 a run, `test-time-bounds.json`) in place of `testFile.mjs`'s and
    `testRun.mjs`'s own.
 4. Browser tests: `browserTestConfig()` (JSKIT's browser test server) builds the production frontend once and gives
@@ -98,15 +101,15 @@ behaviour it names broken proves nothing about it.
 
 | Class | Tests | Examples |
 | --- | --- | --- |
-| One long story test for a whole decision or feature | 18 | `appsWatches.integration.js:44` (titled "each change once", also the limits, paging and `whyNotRun`), `singleUser.integration.js:97` (about 60 assertions for about 12 behaviours) |
-| Title promises more than is checked | 16 | `appsWhoActed` (a name changed, still passes), `appsAi` (taking 8 entries for 20, still passes), `views.spec.ts:113` (clears the stored skip before the reload it claims to test), `templateCheck.integration.js:145` |
-| A loose bound, a regex for one word, or an optional check where the value is known | 18 | `appsSending.integration.js:127` (`>= 9` for 12), `appsLists.integration.js:52` (`> 0` for 25), `appRequests.test.js:117` (±1 s on whole seconds) |
-| Asserts a stand-in's own rule or the test's own setup | 3 | `appsConnected.integration.js:157`, `:192`, `appsLinkChoices.integration.js:99` |
-| "Never X" with nothing showing X could happen | 3 | `appConnected.test.js:221`, `appsRollups.integration.js:115`, `pinned-chats.spec.ts:258`, `singleUser.integration.js:274` |
-| Not at the cheapest level | 8 | `apps.spec.ts:300` (a server refusal through a browser), `startup.spec.ts:309` (cache headers), `botRequests.integration.js:147` |
-| Implementation details | about 21 | `apps.spec.ts:319` (`v-btn--active` for pressed), `shell.spec.ts:86` (exact request sequence), `notices.integration.js:243` (counts private timers by stack path) |
-| Duplicates | about 12 | `startup.spec.ts:99` (same flow at four widths), `templateCheck.integration.js:137` repeats `templateChecks.test.js:322` |
-| Timing-dependent | about 10 | three tests compare against today's UTC date from the real clock; `resilience.integration.js:159` overlaps two requests by a 200 ms sleep |
+| One long story test for a whole decision or feature | 18 | `appsWatches.integration.test.js:44` (titled "each change once", also the limits, paging and `whyNotRun`), `singleUser.integration.test.js:97` (about 60 assertions for about 12 behaviours) |
+| Title promises more than is checked | 16 | `appsWhoActed` (a name changed, still passes), `appsAi` (taking 8 entries for 20, still passes), `views.spec.ts:113` (clears the stored skip before the reload it claims to test), `templateCheck.integration.test.js:145` |
+| A loose bound, a regex for one word, or an optional check where the value is known | 18 | `appsSending.integration.test.js:127` (`>= 9` for 12), `appsLists.integration.test.js:52` (`> 0` for 25), `appRequests.test.js:117` (±1 s on whole seconds) |
+| Asserts a stand-in's own rule or the test's own setup | 3 | `appsConnected.integration.test.js:157`, `:192`, `appsLinkChoices.integration.test.js:99` |
+| "Never X" with nothing showing X could happen | 3 | `appConnected.test.js:221`, `appsRollups.integration.test.js:115`, `pinned-chats.spec.ts:258`, `singleUser.integration.test.js:274` |
+| Not at the cheapest level | 8 | `apps.spec.ts:300` (a server refusal through a browser), `startup.spec.ts:309` (cache headers), `botRequests.integration.test.js:147` |
+| Implementation details | about 21 | `apps.spec.ts:319` (`v-btn--active` for pressed), `shell.spec.ts:86` (exact request sequence), `notices.integration.test.js:243` (counts private timers by stack path) |
+| Duplicates | about 12 | `startup.spec.ts:99` (same flow at four widths), `templateCheck.integration.test.js:137` repeats `templateChecks.test.js:322` |
+| Timing-dependent | about 10 | three tests compare against today's UTC date from the real clock; `resilience.integration.test.js:159` overlaps two requests by a 200 ms sleep |
 | State shared across tests | 11 | `apps.spec.ts` and `views.spec.ts` run serially and chain on each other's data; `apps.spec.ts:236` changes the home's look and never restores it |
 
 Mutations that survived (the named test still passed with the behaviour broken), and the test that now fails with

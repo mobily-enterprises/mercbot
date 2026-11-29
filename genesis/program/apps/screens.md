@@ -132,18 +132,18 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 ## Proved by
 
-- `tests/server/appsRuntime.integration.js`
+- `tests/server/appsRuntime.integration.test.js`
 - `tests/client/apps.vitest.js`
 - `tests/client/appExit.vitest.js`
 - `tests/e2e/apps.spec.ts`
 - `tests/e2e/app-exit.spec.ts`
-- `tests/server/appsLinkChoices.integration.js`
-- `tests/server/appsLists.integration.js`
+- `tests/server/appsLinkChoices.integration.test.js`
+- `tests/server/appsLists.integration.test.js`
 - `tests/server/appsLines.test.js`
-- `tests/server/appsLines.integration.js`
+- `tests/server/appsLines.integration.test.js`
 - `tests/server/appsBoards.test.js`
-- `tests/server/appsBoards.integration.js`
-- `tests/server/appsForms.integration.js`
+- `tests/server/appsBoards.integration.test.js`
+- `tests/server/appsForms.integration.test.js`
 - `tests/client/appForm.vitest.js`
 - `tests/client/appProgress.vitest.js`
 - `tests/client/appLive.vitest.js`

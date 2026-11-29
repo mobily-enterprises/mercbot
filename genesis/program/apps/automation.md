@@ -62,9 +62,9 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
 
 ## Proved by
 
-- `tests/server/appsWatches.integration.js`
-- `tests/server/appsJobs.integration.js`
-- `tests/server/appsHandoff.integration.js`
-- `tests/server/backgroundPerson.integration.js`
-- `tests/server/archiveBots.integration.js`
-- `tests/server/archiveChats.integration.js`
+- `tests/server/appsWatches.integration.test.js`
+- `tests/server/appsJobs.integration.test.js`
+- `tests/server/appsHandoff.integration.test.js`
+- `tests/server/backgroundPerson.integration.test.js`
+- `tests/server/archiveBots.integration.test.js`
+- `tests/server/archiveChats.integration.test.js`

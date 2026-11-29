@@ -115,7 +115,7 @@ test("every AI call, computer day and command is recorded with what it cost at i
   assert.equal(await recorder.spentSince({ workspaceId: homeId, userId: memberId, botId, since }), (1e7 + providerCostNano(picture, "gemini", 1)) / 1e9);
 
   // However much a home has used, nothing is refused, held or paused: the largest call opens. (No other table keeps
-  // anything for a home's use: everyTableOwned.integration.js finds every table a feature's.)
+  // anything for a home's use: everyTableOwned.integration.test.js finds every table a feature's.)
   await knex("usage_monthly").insert({ workspace_id: homeId, month: `${new Date().toISOString().slice(0, 7)}-01`, bot_id: 0, user_id: 0, kind: "premium", calls: 1, cost_nano: 1e15 });
   const largest = await recorder.open({ userId: memberId, botId, provider: "together", requestChars: 3e9, mostOutput: 1e9 });
   assert.equal(await recorder.finish(largest, { state: "failed" }), true);

@@ -8,7 +8,7 @@
 // - "public": made for the whole home (a template draft), it reads as a public chat does: public chats only;
 // - "none": it reads no chat, only what its caller hands it (the asker's words, one picture, the bot's instructions).
 // Step 2 of D-112 (agent A) moves every "reader" path onto `records.readers.forBot`; the canary
-// (tests/server/glassWall.integration.js) proves each.
+// (tests/server/glassWall.integration.test.js) proves each.
 
 /** The calls the scan counts: each a model call whose input a path builds. */
 export const MODEL_CALLS = Object.freeze(["generateOnce", "generateText", "streamText", "runLoop", "createSummaries", "createGoals", "chat/completions"]);

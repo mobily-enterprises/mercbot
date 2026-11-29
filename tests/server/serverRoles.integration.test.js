@@ -12,7 +12,7 @@ import { testBot, testHome } from "./testHome.js";
 
 // A server's role (D-131). A web server serves the pages and the API, and claims the work every web server shares, each
 // piece once across them: due routines, Apps' jobs, bots' requests, goals and replies to carry on (those claims are
-// characterization/queueClaims.integration.js's). A computers server runs only bots' computers for the other servers and
+// characterization/queueClaims.integration.test.js's). A computers server runs only bots' computers for the other servers and
 // claims none of that work. These boot the real server, which reads its database as it starts, so the file runs in the
 // database suite, on its own copy of the test template. No AI is set up, as on a computers server given none: bots'
 // work a server claims there is answered "its AI isn't set up" in place of being done. No web server here listens: its

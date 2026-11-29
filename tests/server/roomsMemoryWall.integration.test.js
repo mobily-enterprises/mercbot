@@ -7,7 +7,7 @@ import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { FREE_RECORDER, botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 
 // The glass wall's canary for the bots' rooms memory and the home's common knowledge (D-113, D10, D12; B2's test 1). B1's canaries
-// (glassWall.integration.js, glassWallPrompts.integration.js) prove the records and the turns' model inputs; this one
+// (glassWall.integration.test.js, glassWallPrompts.integration.test.js) prove the records and the turns' model inputs; this one
 // runs every path the memory adds: a digest's refresh, a turn's "since then" and the home's common knowledge, recall (the bot's
 // chats, one chat, and everywhere) and read_chat on every chat of the home. Each chat carries a unique string in each
 // place a chat keeps something; everything the stand-in models receive (the digest writer's input, each turn's history

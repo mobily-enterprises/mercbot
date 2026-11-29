@@ -9,7 +9,7 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // sidebar and pins, its jobs and rules stop, its queued AI work is dropped, its public address answers unavailable and
 // its chats are put away; its tables and records stay. It comes back exactly as it was from the Removed list, its jobs
 // running again from then on, not catching up. The bots' chats are a stand-in here, kept to be read (the bots' own
-// putting away and bringing back is proved in appBotChats.integration.js).
+// putting away and bringing back is proved in appBotChats.integration.test.js).
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 

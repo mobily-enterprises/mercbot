@@ -109,13 +109,13 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 
 - `tests/server/appsRules.test.js`
 - `tests/server/appsCheck.test.js`
-- `tests/server/appsVersions.integration.js`
+- `tests/server/appsVersions.integration.test.js`
 - `tests/server/appsRemoval.test.js`
-- `tests/server/appsRemoval.integration.js`
-- `tests/server/appsIcons.integration.js`
+- `tests/server/appsRemoval.integration.test.js`
+- `tests/server/appsIcons.integration.test.js`
 - `tests/client/appIconChoices.vitest.js`
-- `tests/server/appsRemovedApps.integration.js`
+- `tests/server/appsRemovedApps.integration.test.js`
 - `tests/server/appsMemberRoutes.test.js`
 - `tests/client/appRemoval.vitest.js`
 - `tests/server/appGuide.test.js`
-- `tests/server/appsBotGuide.integration.js`
+- `tests/server/appsBotGuide.integration.test.js`

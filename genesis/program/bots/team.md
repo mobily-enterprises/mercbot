@@ -120,8 +120,8 @@ why ("The main bot can't be archived. Make another bot main first.").
 
 ## Proved by
 
-- `tests/server/archiveBots.integration.js`
-- `tests/server/botLibrary.integration.js`
+- `tests/server/archiveBots.integration.test.js`
+- `tests/server/botLibrary.integration.test.js`
 - `tests/server/botAdditions.test.js`
 - `tests/client/teamPage.vitest.js`
 - `tests/client/chatDirectory.vitest.js`
@@ -130,4 +130,4 @@ why ("The main bot can't be archived. Make another bot main first.").
 - `tests/client/mainBotSettings.vitest.js`
 - `tests/e2e/archive-bots.spec.ts`
 - `tests/e2e/instructions.spec.ts`
-- `tests/server/botAdditions.integration.js`
+- `tests/server/botAdditions.integration.test.js`

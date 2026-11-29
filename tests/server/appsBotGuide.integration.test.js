@@ -8,7 +8,7 @@ import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDa
 
 // Every app has a bot to talk to (D-147), the apps' side, on the test database: the app guide kept with each version as
 // it's saved and published, never written per turn; the bot an app's chat is with; the brief it's told; and the
-// person's chat with it. The bots' chats are a stand-in here (appBotChats.integration.js has the real ones).
+// person's chat with it. The bots' chats are a stand-in here (appBotChats.integration.test.js has the real ones).
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 

@@ -157,7 +157,7 @@ before(async () => {
     stopStale: async () => []
   };
   const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) };
-  // The bots' minutes and homes' days are the database's (internetLimits.integration.js): here each gateway has only its
+  // The bots' minutes and homes' days are the database's (internetLimits.integration.test.js): here each gateway has only its
   // command's own limits.
   const internet = { limits: LIMITS.internet, forGateway: () => null, removeOld: async () => 0 };
   const shell = createShell({

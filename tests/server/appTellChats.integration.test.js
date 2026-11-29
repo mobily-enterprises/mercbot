@@ -6,7 +6,7 @@ import { memberOptions } from "../support/botRecords.mjs";
 
 // An app's script telling a person something (D-147), the bots' side, on the test database: it lands in that person's
 // own chat with the app's bot, made the first time and the same chat after, as the bot's message, unread for them and
-// heard by their open pages; their answer is an ordinary message there. appsTell.integration.js has the apps' side.
+// heard by their open pages; their answer is an ordinary message there. appsTell.integration.test.js has the apps' side.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 

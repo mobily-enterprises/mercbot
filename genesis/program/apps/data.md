@@ -216,28 +216,28 @@ home, with every change audited and nothing ever deleted (D-35).
 
 ## Proved by
 
-- `tests/server/appsPersonalTables.integration.js`
+- `tests/server/appsPersonalTables.integration.test.js`
 
-- `tests/server/appsRegistry.integration.js`
-- `tests/server/appsDataGate.integration.js`
-- `tests/server/appsImport.integration.js`
+- `tests/server/appsRegistry.integration.test.js`
+- `tests/server/appsDataGate.integration.test.js`
+- `tests/server/appsImport.integration.test.js`
 - `tests/server/appsWhere.test.js`
 - `tests/server/appsCalculated.test.js`
-- `tests/server/appsCalculated.integration.js`
+- `tests/server/appsCalculated.integration.test.js`
 - `tests/client/appsLinkPickers.vitest.js`
 - `tests/server/appsFieldTypes.test.js`
-- `tests/server/appsSharedFields.integration.js`
-- `tests/server/appsRecordFiles.integration.js`
+- `tests/server/appsSharedFields.integration.test.js`
+- `tests/server/appsRecordFiles.integration.test.js`
 - `tests/server/tableCatalog.test.js`
-- `tests/server/appsCatalog.integration.js`
-- `tests/server/appsStarter.integration.js`
+- `tests/server/appsCatalog.integration.test.js`
+- `tests/server/appsStarter.integration.test.js`
 - `tests/client/fieldValues.vitest.js`
 - `tests/client/tableLinks.vitest.js`
-- `tests/server/appsRollups.integration.js`
+- `tests/server/appsRollups.integration.test.js`
 - `tests/server/appsForms.test.js`
-- `tests/server/appsPrivateTables.integration.js`
+- `tests/server/appsPrivateTables.integration.test.js`
 - `tests/server/appsDates.test.js`
-- `tests/server/appsDates.integration.js`
-- `tests/server/appsFieldFilters.integration.js`
-- `tests/server/appsRegistry.integration.js`
+- `tests/server/appsDates.integration.test.js`
+- `tests/server/appsFieldFilters.integration.test.js`
+- `tests/server/appsRegistry.integration.test.js`
 - `tests/server/tableCatalog.test.js`

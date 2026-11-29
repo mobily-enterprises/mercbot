@@ -40,7 +40,7 @@ test("a member sees every app and changes every table", async (context) => {
   await apps.createApp(owner.actor, { name: "Lunch" }, owner.options);
 
   // Every member sees every app (D-66), even one kept to chosen people before: that's no longer read. The chosen
-  // people's table is gone (D-78); the column stays one more release, unread (oldPermissionColumns.integration.js).
+  // people's table is gone (D-78); the column stays one more release, unread (oldPermissionColumns.integration.test.js).
   const names = async (ctx) => (await apps.list({}, ctx.options)).apps.map((app) => app.name);
   await knex("apps").where({ workspace_id: workspaceId, slug: "payroll" }).update({ access: "members" });
   assert.deepEqual(await names(member), ["Lunch", "Payroll"]);

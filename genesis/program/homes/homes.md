@@ -63,9 +63,9 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
 
 ## Proved by
 
-- `tests/server/homeRename.integration.js`
+- `tests/server/homeRename.integration.test.js`
 - `tests/client/homeName.vitest.js`
 - `tests/client/homePeople.vitest.js`
 - `tests/e2e/home-rename.spec.ts`
 - `tests/e2e/new-home.spec.ts`
-- `tests/server/homes.integration.js`
+- `tests/server/homes.integration.test.js`

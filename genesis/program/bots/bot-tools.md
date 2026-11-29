@@ -231,14 +231,14 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 
 ## Proved by
 
-- `tests/server/transferFileCard.integration.js`
-- `tests/server/startRoomCard.integration.js`
-- `tests/server/botTalk.integration.js`
+- `tests/server/transferFileCard.integration.test.js`
+- `tests/server/startRoomCard.integration.test.js`
+- `tests/server/botTalk.integration.test.js`
 - `tests/server/botTalk.test.js`
 - `tests/server/standInRooms.test.js`
 - `tests/server/truthfulFiles.test.js`
 - `tests/server/readFileParts.test.js`
-- `tests/server/commandOutput.integration.js`
+- `tests/server/commandOutput.integration.test.js`
 - `tests/server/pictureChecks.test.js`
 - `tests/server/screenshotChecks.test.js`
 - `tests/server/webPageStatus.test.js`
@@ -249,7 +249,7 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/calendarInfo.test.js`
 - `tests/server/driveTools.test.js`
 - `tests/server/githubTools.test.js`
-- `tests/server/githubCommands.integration.js`
+- `tests/server/githubCommands.integration.test.js`
 - `tests/server/githubApp.test.js`
 - `tests/server/commandInternetWords.test.js`
 - `tests/server/botsRouteGuard.test.js`
@@ -257,7 +257,7 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/connectorTools.test.js`
 - `tests/server/sednaTools.test.js`
 - `tests/server/sednaWrites.test.js`
-- `tests/server/sednaWrites.integration.js`
+- `tests/server/sednaWrites.integration.test.js`
 - `tests/server/testCopySends.test.js`
 - `tests/server/skills.test.js`
 - `tests/server/teaching.test.js`

@@ -68,9 +68,9 @@ a chat at a step advances it after the step's delay, and an archived chat's step
 
 ## Proved by
 
-- `tests/server/welcomeChat.integration.js`
+- `tests/server/welcomeChat.integration.test.js`
 - `tests/server/onboarding.test.js`
-- `tests/server/firstUse.integration.js`
+- `tests/server/firstUse.integration.test.js`
 - `tests/client/welcomeAnswers.vitest.js`
 - `tests/e2e/chats-first-run.spec.ts`
 - `tests/e2e/new-home.spec.ts`

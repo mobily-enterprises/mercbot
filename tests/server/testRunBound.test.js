@@ -27,7 +27,7 @@ async function teardownOf(context, seconds, summedBoundSeconds) {
   try {
     await run.globalSetup();
     for (const [index, each] of seconds.entries()) {
-      const file = `tests/server/standIn${index}.integration.js`;
+      const file = `tests/server/standIn${index}.integration.test.js`;
       appendFileSync(process.env.MERCBOT_TEST_TIMES_FILE, `${JSON.stringify({ file, seconds: each, lingered: 0.1, copyMs: null })}\n`);
     }
     process.exitCode = 0;

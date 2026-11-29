@@ -17,7 +17,7 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // one first, as the person's upload in that chat (D-90): one it blocks or can't check is refused and nothing is kept, and
 // a file that isn't a picture or video isn't sent to it. Someone who can't open a private chat reaches its files by no
 // files route: listing, folders, the viewer's preview, the file, its download, uploading, moving, a new folder, ticking
-// a checklist or deleting, each the same 404 (the computer routes' 404 is chatComputers.integration.js's). Through the
+// a checklist or deleting, each the same 404 (the computer routes' 404 is chatComputers.integration.test.js's). Through the
 // files routes as a person's request reaches them, on the bots' records, with a stand-in for the multipart reader and
 // for the copy's checker.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");

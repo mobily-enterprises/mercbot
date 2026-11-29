@@ -120,13 +120,13 @@ under its routines, opening it at that bot ("Only Scout", closable); `?settings=
 
 ## Proved by
 
-- `tests/server/chatRoutines.integration.js`
-- `tests/server/routineRuns.integration.js`
-- `tests/server/routineHistory.integration.js`
+- `tests/server/chatRoutines.integration.test.js`
+- `tests/server/routineRuns.integration.test.js`
+- `tests/server/routineHistory.integration.test.js`
 - `tests/server/routineSchedule.test.js`
 - `tests/server/runLease.test.js`
-- `tests/server/backgroundPerson.integration.js`
-- `tests/server/archiveChats.integration.js`
-- `tests/server/recurringTasks.integration.js`
-- `tests/server/usage.integration.js`
+- `tests/server/backgroundPerson.integration.test.js`
+- `tests/server/archiveChats.integration.test.js`
+- `tests/server/recurringTasks.integration.test.js`
+- `tests/server/usage.integration.test.js`
 - `tests/client/recurringTasks.vitest.js`

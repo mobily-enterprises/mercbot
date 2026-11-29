@@ -14,7 +14,7 @@ const refusal = () => refuseWork("This home's work is paused.", { code: "work_pa
 
 // Routines that keep failing pause (docs/usage-tracking-design.md, question 4), and runs whose server
 // stopped are taken over once (D-59, D-15), against the disposable test database. A task waiting for
-// an app is connectFollowUps.integration.js's.
+// an app is connectFollowUps.integration.test.js's.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 

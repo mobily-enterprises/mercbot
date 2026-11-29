@@ -8,7 +8,7 @@ import { memberOptions } from "../support/botRecords.mjs";
 // Every app has a bot to talk to (D-147), on the test database: each person's own chat with an app's bot, and what its
 // turns send the model. The app's guide and brief are in the system part, the same bytes every turn, so the provider's
 // prompt cache keeps hitting; what's on the person's screen comes with their message, after it. The app's side
-// (apps.appBots.forTurn: its live version's guide and brief) is a stand-in here; appsBotGuide.integration.js proves it.
+// (apps.appBots.forTurn: its live version's guide and brief) is a stand-in here; appsBotGuide.integration.test.js proves it.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 

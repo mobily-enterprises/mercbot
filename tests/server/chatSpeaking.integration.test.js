@@ -5,7 +5,7 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 
 // Who speaks in a chat (D-112, R3): with one person every bot answers in order, or only those @-mentioned; with
 // several people a bot speaks only when it's named, @-mentioned, replied to or everyone is; a bot another bot mentions
-// answers it there, where PASS stays quiet (botTalk.integration.js has the rounds and their limit); a chat with no bot makes no model call. Each bot reads the others'
+// answers it there, where PASS stays quiet (botTalk.integration.test.js has the rounds and their limit); a chat with no bot makes no model call. Each bot reads the others'
 // messages under their names (R5). Against the disposable test database, a scripted reply in place of the model.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");

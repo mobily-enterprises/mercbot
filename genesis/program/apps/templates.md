@@ -154,12 +154,12 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 ## Proved by
 
 - `tests/server/appsTemplates.test.js`
-- `tests/server/appsTemplates.integration.js`
-- `tests/server/appsStarter.integration.js`
+- `tests/server/appsTemplates.integration.test.js`
+- `tests/server/appsStarter.integration.test.js`
 - `tests/client/templateFilter.vitest.js`
-- `tests/server/appsBotTools.integration.js`
-- `tests/server/appsStudy.integration.js`
-- `tests/server/appsLearnToProgram.integration.js`
-- `tests/server/appsLlmCourse.integration.js`
-- `tests/server/teams.integration.js`
-- `tests/server/appsTemplateBots.integration.js`
+- `tests/server/appsBotTools.integration.test.js`
+- `tests/server/appsStudy.integration.test.js`
+- `tests/server/appsLearnToProgram.integration.test.js`
+- `tests/server/appsLlmCourse.integration.test.js`
+- `tests/server/teams.integration.test.js`
+- `tests/server/appsTemplateBots.integration.test.js`

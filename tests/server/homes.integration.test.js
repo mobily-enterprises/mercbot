@@ -141,7 +141,7 @@ test("every account of a home is everyone's in it, in any chat, and changed by w
   await integrations.renameAccount(kims, "Kim's mail", member);
   await integrations.removeAccount(accountId, owner);
 
-  // One's own account is one's own to remove, connected or not, the only one too (D-110, accountWorkflow.integration.js).
+  // One's own account is one's own to remove, connected or not, the only one too (D-110, accountWorkflow.integration.test.js).
   await knex("plugin_accounts").where({ id: kims }).update({ status: "connected" });
   await integrations.removeAccount(kims, member);
   assert.deepEqual((await integrations.list(member)).plugins[0].accounts, []);

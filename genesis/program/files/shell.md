@@ -271,15 +271,15 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 
 ## Proved by
 
-- `tests/server/shell.integration.js`
-- `tests/server/appsComputer.integration.js`
+- `tests/server/shell.integration.test.js`
+- `tests/server/appsComputer.integration.test.js`
 - `tests/server/commandInternet.test.js`
 - `tests/server/commandGithub.test.js`
-- `tests/server/githubCommands.integration.js`
+- `tests/server/githubCommands.integration.test.js`
 - `tests/server/commandInternetWords.test.js`
 - `tests/server/gateway.test.js`
 - `tests/server/internetLimits.test.js`
-- `tests/server/internetLimits.integration.js`
+- `tests/server/internetLimits.integration.test.js`
 - `tests/e2e/spending.spec.ts`
 - `tests/server/storeToolbox.test.js`
 - `tests/server/toolboxRun.test.js`

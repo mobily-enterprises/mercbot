@@ -370,12 +370,12 @@ it doesn't think unless asked. A Flex call that's refused or waits 2 minutes goe
 ## Proved by
 
 - `tests/server/vault.test.js`
-- `tests/server/vault.integration.js`
+- `tests/server/vault.integration.test.js`
 - `tests/server/mediaCheck.test.js`
 - `tests/client/vaultImport.vitest.js`
 - `tests/e2e/vault.spec.ts`
 - `tests/server/aiKinds.test.js`
-- `tests/server/testPreviewAi.integration.js`
+- `tests/server/testPreviewAi.integration.test.js`
 - `tests/server/keys.test.js`
 - `tests/server/meter.test.js`
 - `tests/server/computerDays.test.js`
@@ -383,4 +383,4 @@ it doesn't think unless asked. A Flex call that's refused or waits 2 minutes goe
 - `tests/client/helpGroups.vitest.js`
 - `tests/client/settingsSections.vitest.js`
 - `tests/e2e/settings-sections.spec.ts`
-- `tests/server/pausedHome.integration.js`
+- `tests/server/pausedHome.integration.test.js`

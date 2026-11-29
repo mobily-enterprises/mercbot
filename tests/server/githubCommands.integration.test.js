@@ -9,7 +9,7 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 // and gets a key for it only once the person the bot works for let the bot use it on its card (just this task, or
 // always for this bot); only that person answers the card; in a room, a bot uses the asker's own GitHub and the
 // asker's own yeses, never another person's; and a yes removed asks again. The person's GitHub is a stand-in (the
-// GitHub App's side is tests/server/githubAccess.integration.js), and so is the command line, which keeps what each
+// GitHub App's side is tests/server/githubAccess.integration.test.js), and so is the command line, which keeps what each
 // command was started with; no provider and no model.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");

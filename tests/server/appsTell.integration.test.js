@@ -8,7 +8,7 @@ import { createScripts } from "../../packages/apps/src/server/scripts.js";
 // button's chat.tell(person, text) goes to that person of the home, as the app's bot (its own, else the home's main
 // bot), at most 20 a day to one person from one app, never from a public app's visitor's run, and only pretends in a
 // draft's preview. Each is in the app's activity. The bots' part (posting it in the chat) is a stand-in here;
-// appTellChats.integration.js has the real one.
+// appTellChats.integration.test.js has the real one.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 

@@ -228,15 +228,15 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
 
 ## Proved by
 
-- `tests/server/botTemplates.integration.js`
+- `tests/server/botTemplates.integration.test.js`
 - `tests/server/templateChecks.test.js`
-- `tests/server/templateCheck.integration.js`
+- `tests/server/templateCheck.integration.test.js`
 - `tests/server/spreadsheetCheck.test.js`
 - `tests/server/templateDraftPrompts.test.js`
 - `tests/server/teams.test.js`
-- `tests/server/teams.integration.js`
+- `tests/server/teams.integration.test.js`
 - `tests/server/botPlans.test.js`
-- `tests/server/botPlans.integration.js`
+- `tests/server/botPlans.integration.test.js`
 - `tests/client/templateBadge.vitest.js`
 - `tests/client/templateDraft.vitest.js`
 - `tests/client/teams.vitest.js`
@@ -246,4 +246,4 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
 - `tests/e2e/new-home.spec.ts`
 - `tests/e2e/team-add.spec.ts`
 - `tests/e2e/add-bots-describe.spec.ts`
-- `tests/server/templateDrafts.integration.js`
+- `tests/server/templateDrafts.integration.test.js`

@@ -44,5 +44,5 @@ for one person with no chat, and the runner that does the AI work scripts queue.
 
 - `tests/server/appConnected.test.js`
 - `tests/server/appAiWork.test.js`
-- `tests/server/appsScriptWriter.integration.js`
+- `tests/server/appsScriptWriter.integration.test.js`
 - `tests/server/appMessages.test.js`

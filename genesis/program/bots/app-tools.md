@@ -69,9 +69,9 @@ chat (D-35).
 
 ## Proved by
 
-- `tests/server/appsScriptWriter.integration.js`
+- `tests/server/appsScriptWriter.integration.test.js`
 - `tests/server/builderInstructions.test.js`
-- `tests/server/appsBotTools.integration.js`
-- `tests/server/appsTableTools.integration.js`
+- `tests/server/appsBotTools.integration.test.js`
+- `tests/server/appsTableTools.integration.test.js`
 - `tests/server/spreadsheetCheck.test.js`
 - `tests/server/appsRules.test.js`

@@ -5,8 +5,8 @@ import { connectTestDb, expect, expectRefusal, homeApi, openShell, seedChat, see
 // Chats with people in them (D-112), on the Test Preview target, in a home of each test's own with a second person, Ben
 // Rossi, and two bots, Chef and Shopper. A person's own copy has one person who signs in (D-81), so Ben is a member of the
 // home who never opens a page here: what he may open is checked from the owner's side, as the person a chat of his
-// isn't shared with, and through the server (the server's tests read it as him, chatMembers.integration.js and
-// chatVisibility.integration.js). The home's everyone chat is the first row under Rooms for everyone in it, with a pin
+// isn't shared with, and through the server (the server's tests read it as him, chatMembers.integration.test.js and
+// chatVisibility.integration.test.js). The home's everyone chat is the first row under Rooms for everyone in it, with a pin
 // mark, and no one leaves it; a
 // public room of Ben's is listed faded in the owner's Rooms and opening it joins them, and a
 // private one is a 404 and never listed; New room is Public unless Private is picked, needs a name, and a private room

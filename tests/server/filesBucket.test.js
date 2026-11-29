@@ -31,7 +31,7 @@ const nextPull = () => {
 };
 
 // The database's files_keys, as databaseFilesKeys keeps it: the first record offered for a bucket is kept, and every
-// offer answers it (tests/server/filesKeys.integration.js keeps them in PostgreSQL). One for every server here.
+// offer answers it (tests/server/filesKeys.integration.test.js keeps them in PostgreSQL). One for every server here.
 const keptKeys = new Map();
 const offered = [];
 const keys = Object.freeze({

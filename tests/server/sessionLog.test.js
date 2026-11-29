@@ -10,7 +10,7 @@ import { __testables } from "../../packages/files/src/server/shell.js";
 // A bot's command in a computer's session (shell.js IN_SESSION) is copied into the session's log, which the Terminal's
 // top pane shows, under its heading and followed by its "(exit N)" line. The copy is written by a process of its own,
 // which can finish after the command has; here it's slowed (a head that waits a second before reading), so an exit line
-// written without waiting for the copy comes before the output (shell.integration.js's session log, desktop, 25 Nov).
+// written without waiting for the copy comes before the output (shell.integration.test.js's session log, desktop, 25 Nov).
 // The session's script as the sandbox runs it, on the host's bash, with its log in the test's own folder in place of
 // the sandbox's /tmp/bot.log.
 const { IN_SESSION } = __testables;

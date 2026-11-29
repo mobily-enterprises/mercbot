@@ -28,7 +28,7 @@ before(async () => {
   await new Promise((resolve) => web.listen(0, "127.0.0.1", resolve));
   const standIns = new Map([["files.example.test:80", { address: "127.0.0.1", port: web.address().port }]]);
   const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) };
-  // The bots' minutes and homes' days are the database's (internetLimits.integration.js): here only the run's own limits.
+  // The bots' minutes and homes' days are the database's (internetLimits.integration.test.js): here only the run's own limits.
   const internet = { limits: __testables.LIMITS.internet, forGateway: () => null, removeOld: async () => 0 };
   const programs = createPrograms({ env: process.env, meter, internet, gateway: (options) => startGateway({ ...options, standIns }) });
   world = { web, programs };

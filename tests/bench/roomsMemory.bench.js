@@ -1,6 +1,6 @@
 // Real-model checks for the bots' rooms memory and the home's common knowledge (D-113; B2's bench). They call the chat AI, so they run on demand with
 // `npm run bench`, not in `npm run verify`; each case runs BENCH_RUNS times (3 by default). The memory itself (which
-// chats reach which) is proved without a model by tests/server/roomsMemoryWall.integration.js; this checks how a real
+// chats reach which) is proved without a model by tests/server/roomsMemoryWall.integration.test.js; this checks how a real
 // model uses what it's handed: kept apart, attributed, answered from another chat or by recall, and a private chat
 // never revealed however it's asked. A case's turn is built as a reply builds it: the bot's instructions
 // (instructionsFor, with the memory's manners) and a Current state note ending with the memory's lines.

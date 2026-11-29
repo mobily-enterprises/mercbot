@@ -40,4 +40,4 @@ instead of the live ones, so Save works in a preview without touching the live a
 
 ## Proved by
 
-- `tests/server/appsPractice.integration.js`
+- `tests/server/appsPractice.integration.test.js`

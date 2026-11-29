@@ -99,7 +99,7 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
   offers one, and the hub of a borrowed one), then deletes; a Sedna account's people matches go with it. The app stays on
   the home's list.
 - `PATCH …/skills/:skillId` and `DELETE …/skills/:skillId`: a private skill is its person's in
-  the home it's open in (D-112), so another home's skill of theirs answers 404 there (`tests/server/skillRoutes.integration.js`).
+  the home it's open in (D-112), so another home's skill of theirs answers 404 there (`tests/server/skillRoutes.integration.test.js`).
 - `PUT …/plugin-accounts/:accountId/pace {pace}`: the account's Request pace, `gentle`, `normal` or `fast` (400
   otherwise), answering the list.
 - Changing an account (rename, sign in, remove, its pace) is for the person who added it and the home's owners and
@@ -339,7 +339,7 @@ stand-in Drive (`tests/support/fakeDrive.mjs`) Google's sign-in for connected ac
 (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, as `credentials` picks them), and takes only the client it knows
 (`STAND_IN_GOOGLE_CLIENT` unless started with another), as Google does: without the app nothing is renewed, and one it
 doesn't know is refused `invalid_client`, each 502 `integrations_renewal_failed` with the account left signed in. A
-computers server renews a Drive home's key the same way (D-131, `tests/server/serverRoles.integration.js`).
+computers server renews a Drive home's key the same way (D-131, `tests/server/serverRoles.integration.test.js`).
 
 **GitHub through the copy's GitHub App** (D-128, `githubApp.js`, `githubAccess.js`): with `GITHUB_APP_ID`,
 `GITHUB_APP_SLUG` and `GITHUB_APP_PRIVATE_KEY` (PEM, or with `\n` for line breaks; the `GITHUB_TEST_APP_` ones on a
@@ -431,19 +431,19 @@ remove it with its bin, which forgets its people matches too; **Change credentia
 ## Proved by
 
 - `tests/server/githubApp.test.js`
-- `tests/server/githubAccess.integration.js`
-- `tests/server/sednaCredentials.integration.js`
+- `tests/server/githubAccess.integration.test.js`
+- `tests/server/sednaCredentials.integration.test.js`
 - `tests/e2e/sedna.spec.ts`
-- `tests/server/connections.integration.js`
+- `tests/server/connections.integration.test.js`
 - `tests/server/signInBinding.test.js`
-- `tests/server/connector.integration.js`
+- `tests/server/connector.integration.test.js`
 - `tests/client/appsCatalogue.vitest.js`
-- `tests/server/accountWorkflow.integration.js`
+- `tests/server/accountWorkflow.integration.test.js`
 - `tests/server/signInReturn.test.js`
 - `tests/e2e/accounts.spec.ts`
 - `tests/e2e/connector.spec.ts`
 - `tests/server/appRequests.test.js`
-- `tests/server/requestPace.integration.js`
-- `tests/server/accountsBelongToHomes.integration.js`
-- `tests/server/departedAccounts.integration.js`
-- `tests/server/connectAppsReads.integration.js`
+- `tests/server/requestPace.integration.test.js`
+- `tests/server/accountsBelongToHomes.integration.test.js`
+- `tests/server/departedAccounts.integration.test.js`
+- `tests/server/connectAppsReads.integration.test.js`

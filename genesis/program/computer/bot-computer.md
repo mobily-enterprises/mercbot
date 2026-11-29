@@ -418,13 +418,13 @@ for Stagehand's AI.
 - `tests/server/signInChain.test.js`
 - `tests/e2e/sign-in-chain.spec.ts`
 - `tests/e2e/page-status.spec.ts`
-- `tests/server/computers.integration.js`
+- `tests/server/computers.integration.test.js`
 - `tests/server/cdpBridge.test.js`
 - `tests/server/vncBridge.test.js`
 - `tests/server/gateway.test.js`
 - `tests/server/codingSandbox.test.js`
 - `tests/server/codingHandoff.test.js`
-- `tests/server/chatComputers.integration.js`
+- `tests/server/chatComputers.integration.test.js`
 - `tests/client/chatComputers.vitest.js`
 - `tests/client/liveControl.vitest.js`
 - `tests/e2e/chat-computers.spec.ts`
@@ -433,4 +433,4 @@ for Stagehand's AI.
 - `tests/server/computerDays.test.js`
 - `tests/server/xtermWindow.test.js`
 - `tests/server/standInDesktops.test.js`
-- `tests/server/resilience.integration.js`
+- `tests/server/resilience.integration.test.js`

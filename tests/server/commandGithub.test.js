@@ -144,7 +144,7 @@ before(async () => {
     stopStale: async () => []
   };
   const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) };
-  // The bots' minutes and homes' days are the database's (D-127, internetLimits.integration.js); none here.
+  // The bots' minutes and homes' days are the database's (D-127, internetLimits.integration.test.js); none here.
   const internet = { limits: LIMITS.internet, forGateway: () => null, removeOld: async () => 0 };
   const shell = createShell({ store, runs, env: process.env, meter, internet, limits: LIMITS, gateway: (options) => startGateway({ ...options, standIns }) });
   const place = store.placeFor({ homeId: "1", chatId: "2", chatKind: "public", botId: "3" });

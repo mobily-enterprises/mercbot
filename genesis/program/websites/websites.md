@@ -100,5 +100,5 @@ that leaves websites out replaces this file with no section and no row and drops
 ## Proved by
 
 - `tests/server/websites.test.js`
-- `tests/server/websites.integration.js`
+- `tests/server/websites.integration.test.js`
 - `tests/e2e/website-settings.spec.ts`

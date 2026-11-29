@@ -1,6 +1,6 @@
 // Chats seeded straight into a test database (D-112), as records.chats makes them: a chat row, its people and its
 // bots. For tests that need a chat to exist before the code under test runs; the chats' own behaviour is tested
-// through records.chats (tests/server/chatMembers.integration.js).
+// through records.chats (tests/server/chatMembers.integration.test.js).
 
 /**
  * A chat in a home: Public unless `kind` is "private" (D15), with its people and bots in the order given. A direct

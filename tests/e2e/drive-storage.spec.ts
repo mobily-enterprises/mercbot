@@ -7,12 +7,12 @@ import { expect, expectRefusal, test, testDatabaseName, type Page } from "./harn
 // (tests/support/fakeDrive.mjs): from Settings → Files the owner connects a Google Drive account in Connect apps and
 // moves the home's files there; once the account needs signing in again, Settings and the Files page say so, and
 // Sign in again brings it back. The mount itself, and a refused renewal signing the account out, are proven in the
-// server tests (driveMount.test.js, driveStorage.integration.js).
+// server tests (driveMount.test.js, driveStorage.integration.test.js).
 const HOME = "/w/you";
 const ACCOUNT = "pat@example.com";
 // Every move runs rclone, which the Test Preview takes from the toolbox, else from PATH (remoteMounts.js): without it a
 // move stops at once ("couldn't read the files where they are now"), so this test waits for a host with it, as
-// fileMoves.integration.js and driveMount.test.js do.
+// fileMoves.integration.test.js and driveMount.test.js do.
 const RCLONE = [path.resolve(process.env.MERCBOT_TOOLS_DIR || ".tools", "bin"), ...String(process.env.PATH || "").split(path.delimiter)]
   .some((dir) => Boolean(dir) && existsSync(path.join(dir, "rclone")));
 test.describe.configure({ mode: "serial" });
@@ -78,7 +78,7 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
     await expect(modal).toBeHidden();
 
     // Chosen and saved: the home's files move to Mercbot's folder in that Drive, the screen following the move as it
-    // copies and checks them (fileMoves.integration.js).
+    // copies and checks them (fileMoves.integration.test.js).
     settings = await openFilesSettings(page);
     await settings.getByText("In Google Drive", { exact: true }).click();
     await expect(settings.getByRole("button", { name: "Google Drive account" })).toContainText(ACCOUNT);
@@ -92,7 +92,7 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
     await expect(settings.getByText(`In the folder “Mercbot – `)).toContainText(/ free of \S+ GB\./u);
     await page.screenshot({ path: info.outputPath("drive-chosen.png") });
 
-    // Google refused the next renewal (driveStorage.integration.js): the account needs signing in again.
+    // Google refused the next renewal (driveStorage.integration.test.js): the account needs signing in again.
     await knex("plugin_accounts").where({ plugin_id: "google-drive", label: ACCOUNT }).update({ status: "needs-auth", tokens: null, connected_at: null });
 
     // The home's Files page says why, and links to signing in.

@@ -81,7 +81,7 @@ test("only the home's owners and admins choose the Builder; everyone reads which
 });
 
 // Removing an app is the owners' and admins' (D-149): a member's request is refused with why, and changes nothing; an
-// owner's goes through. The removal's own rules are proved in appsRemoval.integration.js.
+// owner's goes through. The removal's own rules are proved in appsRemoval.integration.test.js.
 test("only the home's owners and admins remove an app; a member is told why", async () => {
   const { createAppRemoval } = await import("../../packages/apps/src/server/appRemoval.js");
   const found = [];

@@ -34,7 +34,7 @@ outside.
 
 ## Proved by
 
-- `tests/server/appsPermissions.integration.js`
+- `tests/server/appsPermissions.integration.test.js`
 - `tests/server/appsMemberRoutes.test.js`
-- `tests/server/oldPermissionColumns.integration.js`
-- `tests/server/appsPrivateTables.integration.js`
+- `tests/server/oldPermissionColumns.integration.test.js`
+- `tests/server/appsPrivateTables.integration.test.js`

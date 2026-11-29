@@ -87,7 +87,7 @@ async function setup(context) {
       stop: async () => {},
       refusal: async () => {}
     };
-    // Choosing other storage moves the home's files there first (fileMoves.js, proven in fileMoves.integration.js); here
+    // Choosing other storage moves the home's files there first (fileMoves.js, proven in fileMoves.integration.test.js); here
     // the home switches at once, as a move that found no files does.
     const moves = {
       start: async (id, { kind, ...settings }) => {

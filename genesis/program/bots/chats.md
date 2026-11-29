@@ -262,30 +262,30 @@ owners and admins can change this."
 
 ## Proved by
 
-- `tests/server/chatMembers.integration.js`
-- `tests/server/sharedTuckedAway.integration.js`
-- `tests/server/rooms.integration.js`
-- `tests/server/chatVisibility.integration.js`
-- `tests/server/chatsSchema.integration.js`
-- `tests/server/firstUse.integration.js`
+- `tests/server/chatMembers.integration.test.js`
+- `tests/server/sharedTuckedAway.integration.test.js`
+- `tests/server/rooms.integration.test.js`
+- `tests/server/chatVisibility.integration.test.js`
+- `tests/server/chatsSchema.integration.test.js`
+- `tests/server/firstUse.integration.test.js`
 - `tests/server/botsRouteGuard.test.js`
-- `tests/server/botRecordsScoped.integration.js`
-- `tests/server/botLibrary.integration.js`
+- `tests/server/botRecordsScoped.integration.test.js`
+- `tests/server/botLibrary.integration.test.js`
 - `tests/client/newChat.vitest.js`
 - `tests/client/inviteDialog.vitest.js`
 - `tests/client/chatHeader.vitest.js`
 - `tests/client/chatDetails.vitest.js`
-- `tests/server/joinInChats.integration.js`
+- `tests/server/joinInChats.integration.test.js`
 - `tests/client/chatDirectory.vitest.js`
 - `tests/e2e/chats-people.spec.ts`
 - `tests/e2e/chats-archive.spec.ts`
-- `tests/server/archiveChats.integration.js`
+- `tests/server/archiveChats.integration.test.js`
 - `tests/client/shellParts.vitest.js`
-- `tests/server/acrossHomesReads.integration.js`
-- `tests/server/botsNarrowReads.integration.js`
-- `tests/server/homes.integration.js`
-- `tests/server/personMentions.integration.js`
-- `tests/server/continueWithOthers.integration.js`
+- `tests/server/acrossHomesReads.integration.test.js`
+- `tests/server/botsNarrowReads.integration.test.js`
+- `tests/server/homes.integration.test.js`
+- `tests/server/personMentions.integration.test.js`
+- `tests/server/continueWithOthers.integration.test.js`
 - `tests/client/personMentions.vitest.js`
 - `tests/e2e/people-in-chats.spec.ts`
-- `tests/server/appBotChats.integration.js`
+- `tests/server/appBotChats.integration.test.js`

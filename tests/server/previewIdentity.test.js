@@ -9,7 +9,7 @@ import { loadKey } from "../../packages/single-user/src/server/key.js";
 import { openWithKey } from "../../packages/single-user/src/server/previewIdentity.js";
 
 // Vibe64's Preview opens a person's own copy (D-81) with its key, as `mercbot open` does (tools/preview-identity), and
-// closes it again; singleUser.integration.js does the same against a real copy.
+// closes it again; singleUser.integration.test.js does the same against a real copy.
 const PROTOCOL = "vibe64.preview-identity.command.v1";
 const ORIGIN = "http://127.0.0.1:3001";
 const ask = (operation, email) => ({

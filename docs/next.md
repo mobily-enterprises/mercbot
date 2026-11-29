@@ -90,7 +90,7 @@ What these waited for has happened, so nothing stops them now.
 - [ ] **Every bot template tested once end to end, with an honest badge** (D-43, D-79): 0 of 48 tested.
   - [x] the static checks of every template in `npm test` (`tests/server/templateChecks.test.js`);
   - [x] the end-to-end check, `npm run check:templates [-- <slug> ...]`, proved on a stand-in model in
-    `npm run test:database` (`tests/server/templateCheck.integration.js`);
+    `npm run test:database` (`tests/server/templateCheck.integration.test.js`);
   - [x] the badge, "Tested <date>" or "Not tested yet", in the gallery, on a template's page and in the
     preview before Add bot, from `bot-templates/checks/results.json`;
   - [ ] the real run, waiting for development AI keys: put `AI_PREMIUM_PROVIDER`, `AI_PREMIUM_API_KEY`,
@@ -253,7 +253,7 @@ What these waited for has happened, so nothing stops them now.
   while the files are copied. The run ends "(Stopped: the computer went to sleep.)" and the bot's report then finds
   the files read-only until the move ends. D-80 waits for commands that started before the move (at most 30
   minutes); a coding run (up to 2 hours) is stopped instead, and nothing tells the person a move was why. The pieces
-  are proven apart (`computers.integration.js` puts a home's computers to sleep; `codingHandoff.test.js` stops a run
+  are proven apart (`computers.integration.test.js` puts a home's computers to sleep; `codingHandoff.test.js` stops a run
   on sleep); together they need a real desktop. To decide: whether a move waits for coding runs as for commands or
   stops them; either way the run's ending says why.
 - [ ] **A coding run's own sandbox is part of its computer's day** (D-73, D-77): its work is not counted as

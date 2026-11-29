@@ -4,7 +4,7 @@ import { expect, test, testDatabaseName, type Page } from "./harness";
 
 // The general connector's first apps in Connect apps (D-34), and unlinking this copy from Settings (D-31), on the Test
 // Preview target's fixtures. Signing in to the apps themselves needs a real account (the owner's five-minute test,
-// docs/apps.md); the server tests prove the sign-in against a stand-in app (tests/server/connector.integration.js).
+// docs/apps.md); the server tests prove the sign-in against a stand-in app (tests/server/connector.integration.test.js).
 const HOME = "/w/you";
 test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).

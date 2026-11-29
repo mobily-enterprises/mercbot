@@ -47,6 +47,6 @@ any bot saves at once, which apps can share or copy (D-55, `docs/views-design.md
 ## Proved by
 
 - `tests/server/views.test.js`
-- `tests/server/views.integration.js`
-- `tests/server/viewsRealUse.integration.js`
+- `tests/server/views.integration.test.js`
+- `tests/server/viewsRealUse.integration.test.js`
 - `tests/e2e/views.spec.ts`

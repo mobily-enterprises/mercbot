@@ -173,17 +173,17 @@ any bot's memory.
 
 ## Proved by
 
-- `tests/server/roomsMemoryWall.integration.js`
-- `tests/server/roomsMemoryReach.integration.js`
-- `tests/server/botWindow.integration.js`
-- `tests/server/roomsMemoryRefresh.integration.js`
-- `tests/server/commonKnowledge.integration.js`
+- `tests/server/roomsMemoryWall.integration.test.js`
+- `tests/server/roomsMemoryReach.integration.test.js`
+- `tests/server/botWindow.integration.test.js`
+- `tests/server/roomsMemoryRefresh.integration.test.js`
+- `tests/server/commonKnowledge.integration.test.js`
 - `tests/server/promptPrefix.test.js`
 - `tests/server/cachePrefix.test.js`
 - `tests/client/roomsMemory.vitest.js`
 - `tests/client/commonKnowledgeSettings.vitest.js`
 - `tests/client/settingsSections.vitest.js`
 - `tests/server/knowledgePrompt.test.js`
-- `tests/server/botKnowledge.integration.js`
+- `tests/server/botKnowledge.integration.test.js`
 - `tests/client/knowledge.vitest.js`
 - `tests/e2e/knowledge.spec.ts`

@@ -6,12 +6,12 @@ import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 
 // The glass wall's canary, prompt half (D-112, D12, D13; the plan's test 9, R12). The records half
-// (glassWall.integration.js) proves what the model's reader reaches; this half runs the turns' model paths that read a
+// (glassWall.integration.test.js) proves what the model's reader reaches; this half runs the turns' model paths that read a
 // chat (a reply asked by a person, a routine's run in the background, the chat's summary) and keeps everything each
 // hands the model: its history, summary, Current state note and prompt. Every chat of the home carries a unique string in
 // each place a chat keeps something, and each model input may hold only what D12 grants the chat it reads from, while
 // the reading chat's own strings are there (so the capture is live). A request's asked bot reads the brief alone
-// (botRequestsBrief.integration.js). Against the disposable test database, stand-ins for the model and the summariser.
+// (botRequestsBrief.integration.test.js). Against the disposable test database, stand-ins for the model and the summariser.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -52,7 +52,7 @@ async function rossiHome(kit) {
   return { homeId, anna, ben, carla, chef, chats };
 }
 
-/** The canaries D12 grants a chat (glassWall.integration.js's rule): public chats', its own, and for a private chat the private chats whose people include all of its people. */
+/** The canaries D12 grants a chat (glassWall.integration.test.js's rule): public chats', its own, and for a private chat the private chats whose people include all of its people. */
 function granted(chats, reading) {
   const names = Object.entries(chats).filter(([, chat]) => chat.kind === "public" || chat === reading ||
     (reading.kind === "private" && chat.kind === "private" && reading.people.every((person) => chat.people.includes(person))));

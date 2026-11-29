@@ -36,5 +36,5 @@ database.
 
 ## Proved by
 
-- `tests/server/appsSending.integration.js`
+- `tests/server/appsSending.integration.test.js`
 - `tests/server/appsSending.test.js`

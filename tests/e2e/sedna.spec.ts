@@ -4,9 +4,9 @@ import { HOME, connectTestDb, directChat, expect, expectRefusal, homeApi, openSh
 // (tests/support/fakeSedna.mjs, the `acme` organisation): the owner enters the credentials in Connect apps, a wrong
 // secret is refused in the form, the right ones connect it, and the owner, whom no Sedna user knows by this copy's
 // address, picks their own Sedna user. Bots reading Sedna, and members' picks waiting for an owner or admin, are proven
-// in the server tests (sednaTools.test.js, sednaCredentials.integration.js). A Sedna draft card's Send in a bot's direct
+// in the server tests (sednaTools.test.js, sednaCredentials.integration.test.js). A Sedna draft card's Send in a bot's direct
 // chat (D-112), which a test copy only logs (D-94), is the second test; Sedna's other writes are in sednaWrites.test.js
-// and sednaWrites.integration.js. Run with: vibe64-helper playwright --target test-app test tests/e2e/sedna.spec.ts
+// and sednaWrites.integration.test.js. Run with: vibe64-helper playwright --target test-app test tests/e2e/sedna.spec.ts
 test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });

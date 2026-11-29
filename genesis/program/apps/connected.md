@@ -44,7 +44,7 @@ admins allowed it, and never in a public app.
 
 ## Proved by
 
-- `tests/server/appsConnected.integration.js`
-- `tests/server/appsAi.integration.js`
-- `tests/server/appsCanary.integration.js`
+- `tests/server/appsConnected.integration.test.js`
+- `tests/server/appsAi.integration.test.js`
+- `tests/server/appsCanary.integration.test.js`
 - `tests/client/apps.vitest.js`

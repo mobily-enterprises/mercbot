@@ -123,8 +123,8 @@ fixed number per batch.
 
 `tests/client/installSection.vitest.js` and `tests/e2e/install-section.spec.ts` (the invitation to install and its
 button's three ways), `tests/server/pushRules.test.js` (keys, quiet hours, who hears of what, a notification's words) and
-`tests/server/pushRoutes.integration.js` (the routes' refusals: signed out, outside the home, another person's device,
-a forged request, a malformed body, an address inside the network), `tests/server/push.integration.js` (settings and devices kept to their person, production-only sending and forgetting
+`tests/server/pushRoutes.integration.test.js` (the routes' refusals: signed out, outside the home, another person's device,
+a forged request, a malformed body, an address inside the network), `tests/server/push.integration.test.js` (settings and devices kept to their person, production-only sending and forgetting
 gone devices, the 15-second rule, folding past 1,000 other waiting notifications, read and muted chats, settings,
 direct chats named after the other person, homes read once, 250 due in one sweep, the icon's count per home with muted chats left out, each table's constraints, and fixed query counts at 5 and 41 people and at 3 and 30
 devices), and `tests/server/serviceWorker.test.js` (the worker itself).

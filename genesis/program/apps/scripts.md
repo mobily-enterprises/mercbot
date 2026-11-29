@@ -118,18 +118,18 @@ everything they read or write goes through the data gate, audited as the script.
 ## Proved by
 
 - `tests/server/appsSandbox.test.js`
-- `tests/server/appsScripts.integration.js`
-- `tests/server/appsScriptDrafts.integration.js`
-- `tests/server/appsWholeRuns.integration.js`
-- `tests/server/appsWhoActed.integration.js`
-- `tests/server/appsScriptValues.integration.js`
+- `tests/server/appsScripts.integration.test.js`
+- `tests/server/appsScriptDrafts.integration.test.js`
+- `tests/server/appsWholeRuns.integration.test.js`
+- `tests/server/appsWhoActed.integration.test.js`
+- `tests/server/appsScriptValues.integration.test.js`
 - `tests/server/appsDocs.test.js`
-- `tests/server/appsDocs.integration.js`
-- `tests/server/appsStudy.integration.js`
-- `tests/server/appsComputer.integration.js`
-- `tests/server/appsPersonalTables.integration.js`
-- `tests/server/appsLlmCourse.integration.js`
-- `tests/server/appsLearnToProgram.integration.js`
-- `tests/server/appsTell.integration.js`
-- `tests/server/appTellChats.integration.js`
-- `tests/server/appsRemovedApps.integration.js`
+- `tests/server/appsDocs.integration.test.js`
+- `tests/server/appsStudy.integration.test.js`
+- `tests/server/appsComputer.integration.test.js`
+- `tests/server/appsPersonalTables.integration.test.js`
+- `tests/server/appsLlmCourse.integration.test.js`
+- `tests/server/appsLearnToProgram.integration.test.js`
+- `tests/server/appsTell.integration.test.js`
+- `tests/server/appTellChats.integration.test.js`
+- `tests/server/appsRemovedApps.integration.test.js`

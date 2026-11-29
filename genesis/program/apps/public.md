@@ -58,5 +58,5 @@ the `mercbot.apps` capability, and its part of an app's Overview through `appPar
 
 ## Proved by
 
-- `tests/server/appsVisitorAccess.integration.js`
-- `tests/server/appsVisitorAccessChanges.integration.js`
+- `tests/server/appsVisitorAccess.integration.test.js`
+- `tests/server/appsVisitorAccessChanges.integration.test.js`

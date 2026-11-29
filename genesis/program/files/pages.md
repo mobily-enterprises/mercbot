@@ -118,6 +118,6 @@ page-only address carries no session.
 ## Proved by
 
 - `tests/server/pages.test.js`
-- `tests/server/pages.integration.js`
+- `tests/server/pages.integration.test.js`
 - `tests/client/pages.vitest.js`
 - `tests/e2e/pages.spec.ts`

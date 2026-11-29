@@ -1,7 +1,7 @@
 // The end-to-end check of a bot template (D-43, D-79): a person adds the bot through Mercbot's own routes, plays its
 // setup interview, and the check reads what happened. It runs on an app booted in the same process (createServer,
 // app.inject), so every send the test copy simulates (D-69) is heard here. `npm run check:templates`
-// (scripts/check-templates.mjs) runs it with real AI keys; tests/server/templateCheck.integration.js proves it on the
+// (scripts/check-templates.mjs) runs it with real AI keys; tests/server/templateCheck.integration.test.js proves it on the
 // stand-in model (tools/standInModel.mjs, which defines the players' words it knows). The person and the judge are
 // AI-played, on the economy kind of AI (D-72); the stand-in answers them deterministically.
 import { randomUUID } from "node:crypto";

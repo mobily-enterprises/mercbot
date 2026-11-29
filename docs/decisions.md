@@ -1378,7 +1378,7 @@ Routines and finishing tasks, checked independently before they merged. This lif
   - **Left as before:** a sign-in that fails, is cancelled or never finishes leaves the card connecting, and pressing
     it again starts the wait again. A follow-up whose chat is busy starts when that chat's reply ends, or a minute later,
     and is closed 30 minutes after its sign-in began. A group's, and one whose chat or bot is gone, is closed.
-  - **Measured** (tests/server/connectFollowUps.integration.js, and the old round before it): before, each server's
+  - **Measured** (tests/server/connectFollowUps.integration.test.js, and the old round before it): before, each server's
     5-second round sent 22 statements with 10 cards waiting and 20,020 with 10,000, a round taking 19.5 s; now each
     server's minute sweep sends 4 statements, and marking a sign-in's follow-ups 6, at 10 and at 10,000 alike.
   - **Updating to it:** the migration carried over the cards marked connecting in the last 30 minutes, each checked
@@ -1828,7 +1828,7 @@ to the real providers, were refused (401) and fell back or said so, and the brow
   rules apply), plays a template's setup interview, says any other reply runs on a stand-in model, draws a small
   picture and reads any photo as one made-up contact. The template check's database test uses it too; the
   `--import` preload is gone, since every Test Preview has it.
-- **Proof:** `tests/server/testPreviewAi.integration.js` starts the app with the Test Preview's AI, refuses any request
+- **Proof:** `tests/server/testPreviewAi.integration.test.js` starts the app with the Test Preview's AI, refuses any request
   for a provider's host, and walks a new bot's welcome: the stand-in answers both calls, and none reaches a provider.
   The browser suites now expect the stand-in's answers instead of the refusals.
 - **Every Preview too, since 2026-11-12** (decided: Previews and test copies use stand-ins for AI and outside
@@ -2902,7 +2902,7 @@ one situation; since each home has its own database, Apps and files, a team main
   sidebar section named after the team, at the end, made then or reused, and are made last to first: the sidebar puts
   the newest first, so they read there in the team's order, its first bot on top, which a new home opens on. The answer
   is the list as the person sees it, with `added` (in the team's order) and `sectionId`; the first new bot opens. Adding a team makes the same statements for 1 bot as for 6, in
-  a home of 4 bots or 60, Mixed or Shared (`tests/server/teams.integration.js`).
+  a home of 4 bots or 60, Mixed or Shared (`tests/server/teams.integration.test.js`).
 - **Cost.** No AI turn at creation: a template bot's greeting is its template's own text, written as it is made, and it
   waits for the person (no onboarding step). New bot already worked so; nothing was deferred.
 - **Who.** Whoever may add a bot: anyone in the home. JSKIT answers someone outside it 404, as for a home that isn't there
@@ -3037,7 +3037,7 @@ specific about an industry."
   past one piece's size; or something went wrong, to try again.
 - **Tests.** `tests/server/knowledgePrompt.test.js` (modes at the 40,000 boundary, the prompt's text whole for in-mind
   pieces and only names for searched ones, the same prompt for the same knowledge, the split);
-  `tests/server/botKnowledge.integration.js` (roles, with nothing written on a refusal; short knowledge in the
+  `tests/server/botKnowledge.integration.test.js` (roles, with nothing written on a refusal; short knowledge in the
   instructions for two people alike and no search; a 600,000- and a 1,200,000-character book: the parts written once,
   a turn's prompt the same size for both and never the book, the part that answers with its source, statements that
   follow the batches, nothing redone, a stopped run carried on; changing; the estimate at the provider's prices;
@@ -3084,10 +3084,10 @@ member leaving the home.
 - **Data and reads.** `bots` gains `archived_at` and `archived_by` (→ users, ON DELETE SET NULL), expand only, null on
   every existing row. `POST …/bots/:botId/archive` and `…/unarchive` answer the bot as listed; the list's
   `archivedAt`, `archivedBy` and `canArchive` come in the same statements however many bots are archived.
-- **Proved by** `tests/server/archiveBots.integration.js` (who may and what's refused, read-only, every person's work
+- **Proved by** `tests/server/archiveBots.integration.test.js` (who may and what's refused, read-only, every person's work
   paused and staying paused, computers put to sleep, groups, other bots, search and teams, the news, the list's
   statements at 2 and 12 archived bots), `tests/server/botsRouteGuard.test.js` (the routes and the computer's),
-  `tests/server/appsHandoff.integration.js` (an app button and the Builder), `tests/client/archiveBots.vitest.js` (the
+  `tests/server/appsHandoff.integration.test.js` (an app button and the Builder), `tests/client/archiveBots.vitest.js` (the
   sidebar's Archived bots, menus, question, line, commands, banner and pickers) and `tests/e2e/archive-bots.spec.ts`
   (archived from its menu, another open page following at once, unarchived back in its section, light, dark and phone).
 
@@ -3132,7 +3132,7 @@ steps, a plan card in chat and a `propose_bots` tool on every bot.
   once more with the rest, then refuses 422 `bots_plan_failed`. It picks the looks of new and home bots, unlike the
   home's bots' and each other's (library bots keep their own), and marks a library bot the home already follows
   `inHome`. Nothing is kept. The plan reads the same statements for a home of 4 bots as of 61: four reads at once and
-  one for the templates followed (`tests/server/botPlans.integration.js`).
+  one for the templates followed (`tests/server/botPlans.integration.test.js`).
 - **A question** (a request too vague to choose from, or one Mercbot won't help with) shows above the Describe box, for
   the person to add to and suggest again.
 - **New bots' templates.** As soon as a plan shows, each new bot's template is written, one drafting call each, all at
@@ -3176,11 +3176,11 @@ steps, a plan card in chat and a `propose_bots` tool on every bot.
 - **Limits and what's left out.** 8 bots and 4 new per suggestion; no learning for the library from what people
   describe.
 - **Tests.** `tests/server/botPlans.test.js` (the prompts and their sizes, every library bot and team in the system
-  prompt, reading and mending a plan, its problems, the plan before); `tests/server/botPlans.integration.js` (one
+  prompt, reading and mending a plan, its problems, the plan before); `tests/server/botPlans.integration.test.js` (one
   metered call told the home, nothing kept, the retry and refusal, a change, a question, the same statements for 4 bots
   as 61, Add N bots with library, home and new bots, all or none and every refusal, `plan-bot` drafts and their
   refusals, a paused home's plan refused and its Add allowed); `tests/server/teams.test.js` and
-  `teams.integration.js` (`for`, the card); `tests/client/botPlan.vitest.js` (drafts all at once, Add waiting, failures,
+  `teams.integration.test.js` (`for`, the card); `tests/client/botPlan.vitest.js` (drafts all at once, Add waiting, failures,
   a change keeping drafts, a late draft dropped, a question, the first questions); `tests/client/teams.vitest.js`
   (grouping, Add N bots of a suggestion); `tests/e2e/add-bots-describe.spec.ts` (a shop's request through the stand-in
   model, a change, Add 3 bots with their templates, the home asked what's missing, a question; light, dark and phone),
@@ -3257,9 +3257,9 @@ should be "close", then a little "Back to Mercbot"". The owner said yes to this 
   revokes the person's whole grant to Mercbot, cutting their other accounts of the same address (the key is deleted
   here). A browser that blocks windows opened after a wait (Safari) may block the sign-in window, as before. Nothing yet
   refuses removing the Drive account that holds a home's files.
-- **Proof.** `tests/server/accountWorkflow.integration.js` (no label, adding after the app was removed, every line's bin
+- **Proof.** `tests/server/accountWorkflow.integration.test.js` (no label, adding after the app was removed, every line's bin
   with the withdrawal first, Sedna's one unlabelled home account; D-111 replaced its switch tests);
-  `tests/server/connections.integration.js` (signing in again as another address changes nothing, here and through the
+  `tests/server/connections.integration.test.js` (signing in again as another address changes nothing, here and through the
   hub); `tests/server/signInReturn.test.js` (the account chooser and address for each provider; the end page's Close,
   "You can close this tab now", Try again and way back, only on this site); `tests/client/appsCatalogue.vitest.js`,
   `connectFromCard.vitest.js`, `signInWatch.vitest.js`; `tests/e2e/accounts.spec.ts` on Chromium, Firefox and WebKit
@@ -3340,14 +3340,14 @@ accounts into a person's own and the home's, and D-110's switch.
 - **This release can't be rolled back.** Nobody uses Mercbot before day 0, so the move, the dropped table and the
   required column come in one release, with no compatibility step; the migration's `down` refuses. An older server
   still running during the switch-over that writes an account without a home is refused by NOT NULL.
-- **Proof.** `tests/server/characterization/connectedAccounts.integration.js` (everyone and every bot reach every
-  account of their home and none of another's; the switch route answers 404), `accountWorkflow.integration.js` (who
-  adds, changes and removes; Remove from this home), `homes.integration.js` (a member can't rename, remove or pace
-  someone else's account, an owner can), `connectAppsReads.integration.js` (the bots' view names who connected each),
+- **Proof.** `tests/server/characterization/connectedAccounts.integration.test.js` (everyone and every bot reach every
+  account of their home and none of another's; the switch route answers 404), `accountWorkflow.integration.test.js` (who
+  adds, changes and removes; Remove from this home), `homes.integration.test.js` (a member can't rename, remove or pace
+  someone else's account, an owner can), `connectAppsReads.integration.test.js` (the bots' view names who connected each),
   `signInSecrets.test.js` (realistic sign-in emails hidden, ordinary ones kept, and `search_email` and `read_email`
   hiding them in a mailbox someone else connected but not in the person's), `signInCodes.test.js` (a code is typed only
-  from a mailbox the person connected), `departedAccounts.integration.js` (a removal through JSKIT's route takes the
-  person's accounts of that home, with its Activity entry), `accountsBelongToHomes.integration.js` (the migration on
+  from a mailbox the person connected), `departedAccounts.integration.test.js` (a removal through JSKIT's route takes the
+  person's accounts of that home, with its Activity entry), `accountsBelongToHomes.integration.test.js` (the migration on
   each branch), and the browser specs `accounts.spec.ts`, `sedna.spec.ts` and `shell.spec.ts`.
 
 ## D-112 — Chats are the core: members, Public and Private chats (2026-11-22)
@@ -3735,7 +3735,7 @@ talks, and approvals stay with people.
   code fence around it is read; a name that isn't one of the chat's bots isn't), leaves the chat quiet, logged without
   the conversation. It runs in the background with the reply it starts, so a page's request never waits on the judge
   alone. Its statements are the same for a chat of 4 messages and one of 40
-  (`tests/server/joinInChats.integration.js`).
+  (`tests/server/joinInChats.integration.test.js`).
 - **Discuss** (O18, plan 4.5): in a chat with two or more live bots, a person writes a question and chooses **+** →
   **Discuss with the bots**. The server writes a card, a message of kind `discussion` by that person, whose body it
   alone keeps (`packages/bots/src/server/discussions.js`). Its question is kept in the words everyone reads: the
@@ -3894,8 +3894,8 @@ Decided:
 - **One migration renames the tables** (`20261123140000_rooms_memory_common_knowledge.cjs`), with their constraints,
   indexes and sequences, and its down renames them back. No row is dropped or converted, and no behaviour, refusal or
   query count changes.
-- **Proof:** `tests/server/commonKnowledge.integration.js`, `tests/server/roomsMemoryWall.integration.js`,
-  `tests/server/roomsMemoryReach.integration.js`, `tests/server/roomsMemoryRefresh.integration.js`,
+- **Proof:** `tests/server/commonKnowledge.integration.test.js`, `tests/server/roomsMemoryWall.integration.test.js`,
+  `tests/server/roomsMemoryReach.integration.test.js`, `tests/server/roomsMemoryRefresh.integration.test.js`,
   `tests/client/roomsMemory.vitest.js`, `tests/client/mainBotSettings.vitest.js`, `tests/client/botCardFiles.vitest.js`,
   `tests/client/archiveBots.vitest.js`, `tests/client/settingsSections.vitest.js`,
   `tests/client/commonKnowledgeSettings.vitest.js` (who sees a bin, the empty line, the card's link and where it opens)
@@ -3920,7 +3920,7 @@ Decided (server and bot; the file browser's side is described in `genesis/progra
 - **Bots.** `transfer_file` replaces `share_file` and `move_file`'s moves between folders: always a card for the person
   the bot works for, whose yes runs the same transfer as them, confirmed. `move_file` stays for moving and renaming
   inside one folder.
-- **Proof:** `tests/server/fileTransfer.integration.js`, `tests/server/transferFileCard.integration.js`.
+- **Proof:** `tests/server/fileTransfer.integration.test.js`, `tests/server/transferFileCard.integration.test.js`.
 
 ## D-121 — One file browser, and a sidebar that shows what's new and what each bot is (2026-11-22)
 
@@ -3969,12 +3969,12 @@ Decided:
   it only once its person has seen them there. Only the person's own turn has the tool, never a routine, a request or
   an Apps task. The Builder doesn't start working by itself in the new room: the person carries on there. *Amended by
   D-124: the bot the brief is for (the Builder, for a database) answers it there by itself, once.*
-- **Proof:** `tests/server/appsRules.test.js`, `tests/server/startRoomCard.integration.js`,
+- **Proof:** `tests/server/appsRules.test.js`, `tests/server/startRoomCard.integration.test.js`,
   `tests/server/standInRooms.test.js`, `tests/client/chatTimeline.vitest.js`.
 - **The first bot builds by default** (the owner, 23 Nov: "The first bot should automatically be the builder when opening
   a workspace"): a home whose owners haven't chosen a Builder has its main bot, its first, as the Builder
   (`apps.builder`), so asking any bot for a database works in a new home; one chosen in Settings → Main bot and Builder
-  wins. Proof: `tests/server/appChats.integration.js` ("a home's main bot is its Builder until another is chosen").
+  wins. Proof: `tests/server/appChats.integration.test.js` ("a home's main bot is its Builder until another is chosen").
 
 ## D-123 — One close for the whole apps area (2026-11-23)
 
@@ -4048,9 +4048,9 @@ Decided:
   busy bot, so a bot working for minutes logged one about every 10 s. The bots' runs now look first: a run that's there
   and still beating is busy with no insert (`agentTables.js` `lookingRuns`); a stale one is taken over and a free one
   claimed by agent-runtime as before. The claim itself inserting is JSKIT's, and is the follow-up there.
-- **Proof:** `tests/server/botTalk.integration.js`, `tests/server/botTalk.test.js`,
-  `tests/server/startRoomCard.integration.js`, `tests/server/standInRooms.test.js`, `tests/server/runClaims.integration.js`,
-  `tests/server/chatSpeaking.integration.js`.
+- **Proof:** `tests/server/botTalk.integration.test.js`, `tests/server/botTalk.test.js`,
+  `tests/server/startRoomCard.integration.test.js`, `tests/server/standInRooms.test.js`, `tests/server/runClaims.integration.test.js`,
+  `tests/server/chatSpeaking.integration.test.js`.
 
 ## D-125 — Opening a faded room joins it; Leave room in the header (2026-11-23)
 
@@ -4069,7 +4069,7 @@ Decided:
 - **Leave room**: a labelled, outlined button in the header of a public room the person is in ("Leave" on a phone),
   asking first, as the details panel's Leave chat does; its question says "opening it again brings you back".
 - **No automatic leaving** after days away, for now.
-- **Proof:** `tests/client/roomJoin.vitest.js`, `tests/server/chatMembers.integration.js` (joining brings news, leaving
+- **Proof:** `tests/client/roomJoin.vitest.js`, `tests/server/chatMembers.integration.test.js` (joining brings news, leaving
   and before joining none, an archived room refused), `tests/e2e/rooms-people-bots.spec.ts`,
   `tests/e2e/chats-people.spec.ts`.
 
@@ -4136,7 +4136,7 @@ Decided:
 - **Proof:** `tests/server/commandInternet.test.js` (real gVisor, under a TMPDIR as long as Production's: a stand-in
   page by Python and Node, https by Node, plain TCP, the refusals, the mail ports, git clone over https and a git@
   address, an npm install gone by the next command, the session's commands and the person's shell),
-  `tests/server/commandInternetWords.test.js`, `tests/server/gateway.test.js`, `tests/server/shell.integration.js`,
+  `tests/server/commandInternetWords.test.js`, `tests/server/gateway.test.js`, `tests/server/shell.integration.test.js`,
   `tests/server/codingSandbox.test.js`. Every public address in them is a stand-in on the test machine.
 
 ## D-127 — Internet limits for bots' commands (2026-11-23)
@@ -4184,7 +4184,7 @@ Decided:
   command connected, and a per-home choice of limits.
 - **Proof:** `tests/server/gateway.test.js` (the per-command limits both ways, a meter's refusal and the notes, with
   stand-ins), `tests/server/internetLimits.test.js` (the Env names and defaults, the words),
-  `tests/server/internetLimits.integration.js` (a bot's minute across two gateways, connections given back, two
+  `tests/server/internetLimits.integration.test.js` (a bot's minute across two gateways, connections given back, two
   gateways sharing a home's day one after another and at once, the writes' count for 1 and 40 connections, the day as
   Settings reads it, old days removed), `tests/server/commandInternet.test.js` (real gVisor: a command cut at its limit
   and its output's words, in its own sandbox and in the session, and the refusals' words),
@@ -4250,8 +4250,8 @@ Decided:
 - **Not built:** pushing from a copy linked to a hub (minting needs the App's private key, which stays on the hub); a
   GitHub stand-in for the Test Preview; Workflows.
 - **Proof:** `tests/server/githubApp.test.js` (the App's proof, the narrowed key and a too-wide one withdrawn, the
-  paged search, the mask, the command's variables), `tests/server/githubAccess.integration.js` (only the asker's own
-  account, the old account's Sign in again, installations kept), `tests/server/githubCommands.integration.js` (no key
+  paged search, the mask, the command's variables), `tests/server/githubAccess.integration.test.js` (only the asker's own
+  account, the old account's Sign in again, installations kept), `tests/server/githubCommands.integration.test.js` (no key
   without a yes, only the asker answers, the shared-room rule, choosing another, No, Remove),
   `tests/server/commandGithub.test.js` (real gVisor: a stand-in github.com over https behind git http-backend, a
   private clone and a pushed branch as the bot, the key masked and withdrawn), `tests/server/commandInternetWords.test.js`
@@ -4288,7 +4288,7 @@ whose one-bot judge it removes.
   conversation), a message the chat has moved past (no longer among those 12) and a paused home (D-73) let the run go,
   with nothing posted, shown as working or kept. A bot let go is free as after a reply: a call that came while it
   decided is answered then. Measured with the agent loop's count (4 characters a token) in a room of twenty lines, a
-  PASS decision reads a small fraction of a turn's prompt and tools (`tests/server/joinInChats.integration.js` logs both).
+  PASS decision reads a small fraction of a turn's prompt and tools (`tests/server/joinInChats.integration.test.js` logs both).
 - **A turn that chose to reply may still PASS.** It's told nobody called it by name, to say what it has that's useful
   and carry on with what it was doing, and to answer exactly PASS if, with the whole chat in front of it, there's
   nothing after all; PASS posts nothing, as a bot-to-bot follow-up's does (D-124).
@@ -4300,12 +4300,12 @@ whose one-bot judge it removes.
   chat made before it on: none chose Off, which was only the default (an add-only change, a default and values).
 - **Removed, with no compatibility path:** the judge (`judgingInstructions`, `judgedConversation`, `judgementOf`) and
   `body.judged` on messages. A message an older release judged keeps the field, which nothing reads.
-- **Proof:** `tests/server/joinInChats.integration.js` (the questionnaire answer reaching Studio unnamed; two bots, the
+- **Proof:** `tests/server/joinInChats.integration.test.js` (the questionnaire answer reaching Studio unnamed; two bots, the
   message for one, the other passing with nothing posted or shown; people chatting, every bot passing, no judge; a
   called bot that can't pass, by name, @, reply and everyone; Off exactly as before; a paused home; failures; a busy bot
   deciding once free; a call answered after a pass; the same statements at 4 and 40 messages; the PASS decision's
   tokens against a turn's; the switch's rights; new chats on and the migration), `tests/server/botsTogether.test.js`,
-  `tests/server/chatsTogether.integration.js`, `tests/server/roomsMemoryWall.integration.js`,
+  `tests/server/chatsTogether.integration.test.js`, `tests/server/roomsMemoryWall.integration.test.js`,
   `tests/server/standInRooms.test.js` and `tests/e2e/chats-together.spec.ts`.
 
 ## D-130 — Shared tables: bots keep records in the home's tables, built on a small catalog (2026-11-23)
@@ -4410,11 +4410,11 @@ small and complete; more catalog families and mini apps come in phase 2, and per
 - **The CRM composes from Contacts**: it uses contacts, organisations, deals and the `crm_contacts` extension for each
   contact's pipeline. A home with the old CRM keeps its contacts' fields; nothing is removed or renamed.
 
-Tests: `tests/server/appsFieldTypes.test.js`, `tests/server/appsSharedFields.integration.js`,
-`tests/server/databaseFiles.test.js`, `tests/server/appsRecordFiles.integration.js`, `tests/server/tableCatalog.test.js`,
-`tests/server/appsCatalog.integration.js`, `tests/server/appsTableTools.integration.js`,
-`tests/server/spreadsheetCheck.test.js`, `tests/server/templateChecks.test.js`, `tests/server/botTemplates.integration.js`,
-`tests/server/appsTemplates.test.js`, `tests/server/appsTemplates.integration.js`, `tests/server/appsStarter.integration.js`,
+Tests: `tests/server/appsFieldTypes.test.js`, `tests/server/appsSharedFields.integration.test.js`,
+`tests/server/databaseFiles.test.js`, `tests/server/appsRecordFiles.integration.test.js`, `tests/server/tableCatalog.test.js`,
+`tests/server/appsCatalog.integration.test.js`, `tests/server/appsTableTools.integration.test.js`,
+`tests/server/spreadsheetCheck.test.js`, `tests/server/templateChecks.test.js`, `tests/server/botTemplates.integration.test.js`,
+`tests/server/appsTemplates.test.js`, `tests/server/appsTemplates.integration.test.js`, `tests/server/appsStarter.integration.test.js`,
 `tests/client/fieldValues.vitest.js`, `tests/client/tableLinks.vitest.js` and `tests/e2e/apps.spec.ts`.
 
 ## D-131 — A server starts in a role: web, or computers (2026-11-24)
@@ -4444,7 +4444,7 @@ so that work was answered, not done, and its start listed every key as missing t
   server's start names every key, as before. Every key decides (`computers`: that text, or null for a key only web
   servers use), so none is left off a computers server without anyone deciding so (`tests/server/keys.test.js`).
 - The role reaches the features as `MERCBOT_SERVER_ROLE`, which the start sets from `role`; it is never set by hand.
-- Tests: `tests/server/serverRoles.test.js` and `tests/server/serverRoles.integration.js`.
+- Tests: `tests/server/serverRoles.test.js` and `tests/server/serverRoles.integration.test.js`.
 
 ## D-132 — Recurring tasks: every routine, watch and app job in one list, with what each costs (2026-11-24)
 
@@ -4488,9 +4488,9 @@ the app.
   but for the costs, read a page of 100 tasks' totals at a time; it reads only the columns it shows and apps' jobs
   alone.
 
-Proved by `tests/server/recurringTasks.integration.js`, `tests/server/usage.integration.js`,
-`tests/server/appsWatches.integration.js`, `tests/server/recurringRunsCounted.test.js`,
-`tests/server/pausedHome.integration.js` and `tests/client/recurringTasks.vitest.js`.
+Proved by `tests/server/recurringTasks.integration.test.js`, `tests/server/usage.integration.test.js`,
+`tests/server/appsWatches.integration.test.js`, `tests/server/recurringRunsCounted.test.js`,
+`tests/server/pausedHome.integration.test.js` and `tests/client/recurringTasks.vitest.js`.
 
 ## D-133 — Mercbot as an app people install from the website, with notifications (2026-11-24)
 
@@ -4556,7 +4556,7 @@ news, and takes what other apps share into it.
 
 The account owns devices, settings and sending (`packages/account/src/server/push.js`, provided as `mercbot.push`);
 the bots own the queue and the sweep, as only they know a chat's people and what's unread. Proved by
-`tests/server/pushRules.test.js` and `tests/server/push.integration.js`; the worker, the offline page and notifications
+`tests/server/pushRules.test.js` and `tests/server/push.integration.test.js`; the worker, the offline page and notifications
 in a browser by `tests/e2e/installed-app.spec.ts`. Once the worker has a page it answers the built files itself, which
 a browser test's `page.route` never sees, so a spec that holds back or empties the page's scripts runs without one
 (Playwright's `serviceWorkers: "block"`, `tests/e2e/startup.spec.ts`).
@@ -4584,10 +4584,10 @@ them.
   costs nothing. The person resumes the watch as before, with its switch or by asking the bot (`watch_resume`). The
   home's recurring tasks say "Paused after firing more than 30 times in an hour".
 
-Proved by `tests/server/watchBacklog.integration.js`: a watch fired every 5 seconds for 10 minutes while the runner
+Proved by `tests/server/watchBacklog.integration.test.js`: a watch fired every 5 seconds for 10 minutes while the runner
 gets through one run every 15 seconds runs at most 30 times in the hour, its other tasks end with its line, and
 another home's tasks queued once it has paused wait one runner turn at most. Also by
-`tests/server/appsWatches.integration.js` and `tests/server/recurringRunsCounted.test.js`.
+`tests/server/appsWatches.integration.test.js` and `tests/server/recurringRunsCounted.test.js`.
 
 ## D-135 — Pinned chats are one line, and the everyone chat is Rooms' first row (2026-11-25)
 
@@ -4651,8 +4651,8 @@ the group's, and Sedna is the connector that limits who you send as; and apps th
 - **Limits:** 5 connected-app calls and 1 MB an answer a run; 1 batch (100 items of 8,000 characters, a task of 2,000)
   and 5 pictures a run; 3 batches of an app at once. Each change in a connected app is in the app's activity trail.
 
-Proved by `tests/server/appConnected.test.js`, `appAiWork.test.js`, `appsConnected.integration.js`,
-`appsAi.integration.js` and `appsCanary.integration.js` (the Canary app end to end, with stand-ins for Gmail, the model
+Proved by `tests/server/appConnected.test.js`, `appAiWork.test.js`, `appsConnected.integration.test.js`,
+`appsAi.integration.test.js` and `appsCanary.integration.test.js` (the Canary app end to end, with stand-ins for Gmail, the model
 and the picture service).
 
 ## D-137 — Jobs and public forms may send, switched on per app by an owner or admin (2026-11-27)
@@ -4679,7 +4679,7 @@ note to the owners about a new order all go out with nobody pressing a button.
   only says what it would send. The bots make both (`packages/bots/src/server/appMessages.js`, on
   `mercbot.app-connected`). D-136's internal-only rule stays for connected apps and AI.
 
-Proved by `tests/server/appsSending.integration.js`, `appsSending.test.js` and `appMessages.test.js`.
+Proved by `tests/server/appsSending.integration.test.js`, `appsSending.test.js` and `appMessages.test.js`.
 
 ## D-138 — Owners and admins can make a table private (2026-11-27)
 
@@ -4700,7 +4700,7 @@ The owner chose, per table: everyone, owners and admins only, or named people.
 - **The cost doesn't grow:** who the caller is is read once a call, and the access comes with the cached tables.
 - A public app's visitors keep to its visitor access (D-66), private or not.
 
-Proved by `tests/server/appsPrivateTables.integration.js`, with the same queries at 1 private table and 50.
+Proved by `tests/server/appsPrivateTables.integration.test.js`, with the same queries at 1 private table and 50.
 
 ## D-139 — Scripts belong to an app's draft (2026-11-27)
 
@@ -4715,7 +4715,7 @@ script goes through Draft → Publish like a screen.
 - Switching a script off or on still acts on the live script at once. The Logic tab marks "Draft" and "Removed in
   draft".
 
-Proved by `tests/server/appsScriptDrafts.integration.js`.
+Proved by `tests/server/appsScriptDrafts.integration.test.js`.
 
 ## D-140 — Apps that can do real work (2026-11-27)
 
@@ -4791,7 +4791,7 @@ templates, and "a GENERIC table called list that every app can use, with a names
   table links to (Meal planner) or that has none (CRM) can't start fresh (409 `apps_template_fresh_unavailable`); one
   with jobs, which work in the background (Study, Canary), can't share (409 `apps_template_share_unavailable`): two apps
   on the same records would each run them. Every template's fresh copy installs with its sample, naming none of the
-  first app's tables (`appsTemplates.integration.js`). An app's details say where it keeps its data (Data tab,
+  first app's tables (`appsTemplates.integration.test.js`). An app's details say where it keeps its data (Data tab,
   `appDataPlace.js`): its own, a fresh copy's ("its tables end in “copy 2”"), or shared, with which apps (named by
   address when two share a name), and each table's stored name and the other apps that use it (the tables route with
   `app` lists every app using each of that app's tables). Its tables are registry tables (`app_tables`, records in
@@ -4818,9 +4818,9 @@ templates, and "a GENERIC table called list that every app can use, with a names
   Try again everywhere, the Files area included; a new record whose file fails or is cancelled is taken away again, the
   form keeping its values and the file; an upload cut short keeps no part-written file.*
 
-Proved by `appsTemplates.test.js`, `appsTemplates.integration.js` (every template installs with its sample data; list
-apps share by kind; Canary's scripts; an invoice's total), `appsIcons.integration.js`, `appsRegistry.integration.js`,
-`appsBotTools.integration.js`, `appsLines.test.js`, `appsCheck.test.js`, `tableCatalog.test.js`, and the client tests
+Proved by `appsTemplates.test.js`, `appsTemplates.integration.test.js` (every template installs with its sample data; list
+apps share by kind; Canary's scripts; an invoice's total), `appsIcons.integration.test.js`, `appsRegistry.integration.test.js`,
+`appsBotTools.integration.test.js`, `appsLines.test.js`, `appsCheck.test.js`, `tableCatalog.test.js`, and the client tests
 `templateFilter.vitest.js`, `appIconChoices.vitest.js` and `appForm.vitest.js`.
 
 ## D-142 — A copy may open a first home on its own first-run screens instead of the intro slides (2026-11-28)
@@ -4876,8 +4876,8 @@ yet, and the owner allowed generic improvements to Mercbot where it needed them.
 - **The Builder** knows each (its skill, its instructions, the script guide), and that a button's formulas read the
   screen's single-record queries, never its lists, so "open the next one" is a script returning go.
 
-Proved by `appsStudy.integration.js` (the app end to end, with stand-ins for the model and the picture service),
-`appsDocs.integration.js` (docs.text), `appsCheck.test.js` (the part and the step), `appProgress.vitest.js`,
+Proved by `appsStudy.integration.test.js` (the app end to end, with stand-ins for the model and the picture service),
+`appsDocs.integration.test.js` (docs.text), `appsCheck.test.js` (the part and the step), `appProgress.vitest.js`,
 `builderInstructions.test.js`, and the template tests.
 
 ## D-144 — An app may come with its own bot; live app screens; link choices from a list (2026-11-28)
@@ -4913,8 +4913,8 @@ advancing", updating as the jobs go; books not read yet shouldn't be offered for
   watches read changes up to the database server's transaction horizon, which another test file's open transaction
   holds back, so a drain that didn't wait could stop before its own changes were visible (appsStudy's flake).
 
-Proved by `teams.integration.js` (made once, a home's own reused), `appsStudy.integration.js` (installed with its bot,
-every AI job its bot's, the picker, putting a book away, the round's count), `appsLinkChoices.integration.js`,
+Proved by `teams.integration.test.js` (made once, a home's own reused), `appsStudy.integration.test.js` (installed with its bot,
+every AI job its bot's, the picker, putting a book away, the round's count), `appsLinkChoices.integration.test.js`,
 `appLive.vitest.js` (an app's screen is kept live), `fieldValues.vitest.js` (typing kept), `appsTemplates.test.js` (a
 template's bot pairs back, and its scripts check with it) and `templateChecks.test.js` (Learner).
 
@@ -4958,9 +4958,9 @@ tricks or workarounds". So it is the data gate's, not each app's: a table can be
 - Alongside: a button's script may return `celebrate` (a step's formulas can't read lists, and the score is the
   person's), and `app_try` gives formulas a totals query's groups, as the browser does.
 
-Proved by `appsPersonalTables.integration.js` (another person's id sent, another's record read, changed, linked or
+Proved by `appsPersonalTables.integration.test.js` (another person's id sent, another's record read, changed, linked or
 totalled, a script writing someone else's, a job without whose, a visitor, a roll-up onto a shared table, the field's
-removal, Activity, a watch, and a read's cost with 40 other records), `appsStudy.integration.js` (two people on one
+removal, Activity, a watch, and a read's cost with 40 other records), `appsStudy.integration.test.js` (two people on one
 course), `appsTemplates.test.js` and `builderInstructions.test.js`.
 
 ## D-146 — Apps run programs on their bot's computer; Learn to program and Make your own LLM (2026-11-28)
@@ -5023,11 +5023,11 @@ be TOTALLY OPEN", the bot writing it to the person's wishes with the guidance to
   plainly that it's tiny and continues words rather than understanding them. Learners, work and messages are each
   person's own.
 
-Proved by `appsComputer.integration.js` (a program's output, exit code and files; the app's files read-only; no
+Proved by `appsComputer.integration.test.js` (a program's output, exit code and files; the app's files read-only; no
 internet; the time limit; records' files in and out; a visitor; no sandbox; 3 and 10 runs), `appsSandbox.test.js` (the
-wall clock), `appsCheck.test.js` (the save check), `appsPersonalTables.integration.js` (a job watching a personal table),
-`appsLlmCourse.integration.js` (every lesson's solution passes and its starting code fails, in both languages; a lesson
-checked, a model trained and a chat in both), `appsLearnToProgram.integration.js` (a course written, a broken lesson
+wall clock), `appsCheck.test.js` (the save check), `appsPersonalTables.integration.test.js` (a job watching a personal table),
+`appsLlmCourse.integration.test.js` (every lesson's solution passes and its starting code fails, in both languages; a lesson
+checked, a model trained and a chat in both), `appsLearnToProgram.integration.test.js` (a course written, a broken lesson
 fixed before it opens, an answer checked and explained, its quiz) and the template tests.
 
 ## D-147 — Every app has a bot to talk to, in each person's own chat inside the app (2026-11-28)
@@ -5095,11 +5095,11 @@ person there.
   owners: it stays inside the person's own chat with the app. Study and Learn to program tell the course's learner when
   it's ready.
 
-Proved by `appGuide.test.js`, `appsCheck.test.js`, `appsTemplates.test.js`, `appBotChats.integration.js` (the chat, the
+Proved by `appGuide.test.js`, `appsCheck.test.js`, `appsTemplates.test.js`, `appBotChats.integration.test.js` (the chat, the
 system part byte for byte across turns while what's on screen differs, a new brief changing it once),
-`appsBotGuide.integration.js` (the guide kept on save and publish, a turn never writing it again), `appsTell.integration.js`,
-`appTellChats.integration.js`, `appsCourseChats.integration.js` (one exchange a course), `appsStudy.integration.js`,
-`appsLearnToProgram.integration.js`, and the client tests `appSnapshot.vitest.js`, `appBotChat.vitest.js`,
+`appsBotGuide.integration.test.js` (the guide kept on save and publish, a turn never writing it again), `appsTell.integration.test.js`,
+`appTellChats.integration.test.js`, `appsCourseChats.integration.test.js` (one exchange a course), `appsStudy.integration.test.js`,
+`appsLearnToProgram.integration.test.js`, and the client tests `appSnapshot.vitest.js`, `appBotChat.vitest.js`,
 `sidebarApps.vitest.js`, `chatDirectory.vitest.js` and `chatList.vitest.js`.
 
 ## D-148 — Templates come with their natural bot from the library (2026-11-28)
@@ -5141,9 +5141,9 @@ that follow their template get it too, in homes that have them already, with a s
   the fields it lacks, and a field of the same key keeps the app's type.
 
 Proved by `appsTemplates.test.js` (the pairs; each bot's own app comes with it; the version; the summaries),
-`appsTemplateBots.integration.js` (two apps, one Billfold; following brings the bot with one Activity note; the
-introduction), `appBotChats.integration.js` (`joined`), `appsBotTools.integration.js` (`comesWith`),
-`templateChecks.test.js` and `teams.integration.js` (made once).
+`appsTemplateBots.integration.test.js` (two apps, one Billfold; following brings the bot with one Activity note; the
+introduction), `appBotChats.integration.test.js` (`joined`), `appsBotTools.integration.test.js` (`comesWith`),
+`templateChecks.test.js` and `teams.integration.test.js` (made once).
 
 ## D-149 — Owners and admins can remove an app, and bring it back as it was (2026-11-28)
 
@@ -5172,7 +5172,7 @@ comes back exactly as it was from a Removed list in Apps.
   confirmation that says its records stay (`appRemoval.js` on the page); the Apps home's **Removed** chip lists removed
   apps and retired views, the last first.
 
-Proved by `appsRemovedApps.integration.js`, `appBotChats.integration.js` (chats put away and back),
+Proved by `appsRemovedApps.integration.test.js`, `appBotChats.integration.test.js` (chats put away and back),
 `appsMemberRoutes.test.js` (the route refuses a member) and `appRemoval.vitest.js`.
 
 ## D-150 — Every menu has Mercbot's look, enforced by lint (2026-11-28)
@@ -5241,7 +5241,7 @@ bot, which gets a turn of its own to keep what's on its screen in its reply, or 
 
 Proved by `tests/server/computerHold.test.js` (held through half an hour, asleep after the hour; told once at the
 55th minute; awake while the warning turn runs; an answered hand-over gives no warning; another bot's wake waits for
-the hour), `tests/server/holdEnding.integration.js` (the turn, its prompt and its tools; none once answered) and
+the hour), `tests/server/holdEnding.integration.test.js` (the turn, its prompt and its tools; none once answered) and
 `tests/server/handoverHold.test.js` (the reply check and the rule).
 
 ## D-154 — A page the bot opens comes back once it's usable, not when it finishes loading (2026-11-29)
@@ -5302,7 +5302,7 @@ live events said so.
 - **Not kept: a routine's or an Apps task's step**, whose run isn't the seat's: those pages show it live only.
 
 Proved by `tests/server/stepLine.test.js` (the words, the waits, side by side, nothing after the turn, a failure
-logged), `tests/server/stepStatus.integration.js` (a turn walking Thinking, Opening facebook.com, its waits to a minute,
+logged), `tests/server/stepStatus.integration.test.js` (a turn walking Thinking, Opening facebook.com, its waits to a minute,
 Reading the page and Writing the reply, each told once to both people of the room and no one else, read by a page
 opened meanwhile from the chat and the list, and gone with the reply), `tests/client/chatWorking.vitest.js` (two
 people with two tabs each, one opened mid-run, following every step and clearing together; a reconnect catching up on
@@ -5330,7 +5330,7 @@ The bot's one-word decision (D-129) had answered PASS to a question meant for it
 - **Off, alone, or with @everyone, as before**; a failed decision is logged, as before, and never silences the bot the
   person is talking with, which doesn't decide.
 
-Proved by `tests/server/joinInChats.integration.js`: the room's case (a fourth unnamed message in a row, with a
+Proved by `tests/server/joinInChats.integration.test.js`: the room's case (a fourth unnamed message in a row, with a
 decision that passes on everything, answered); after another person spoke, or a message turning to them by name,
 @-mention or reply, both bots decide; a failed decision is logged and the conversation still answered; in a room of
 four bots only the one that last answered the person answers, the other three decide, and one that joins in becomes

@@ -99,15 +99,16 @@ npm exec --no -- playwright install chromium   # once
 npm run verify
 ```
 
-`npm run verify` is the whole suite, each section once: `jskit check`, lint, the node tests (`npm test`), the database
-tests (`npm run test:database`), the migration history (`npm run test:migrations`, JSKIT's `jskit migration-history`:
-the whole history replayed from empty builds the schema the tests run on, which they never replay themselves), the
-client tests (`npm run test:client`) and the browser tests (`npm run test:e2e`), which build the production app they
-serve. The Stack's Verification lists the same sections. While working, run only the files a change touches, and the
+`npm run verify` is the whole suite, each section once: `jskit check`, lint, the node tests (`npm test`: the files in
+`tests/server` named `<name>.test.js`), the database tests (`npm run test:database`: those named
+`<name>.integration.test.js`, as JSKIT names a database test, there and in `tests/server/characterization`), the
+migration history (`npm run test:migrations`, JSKIT's `jskit migration-history`: the whole history replayed from empty
+builds the schema the tests run on, which they never replay themselves), the client tests (`npm run test:client`) and
+the browser tests (`npm run test:e2e`), which build the production app they serve. The Stack's Verification lists the same sections. While working, run only the files a change touches, and the
 whole suite once at the end, with the person's OK:
 
 ```sh
-npm run test:files -- tests/server/keys.test.js tests/server/search.integration.js   # node files of either suite
+npm run test:files -- tests/server/keys.test.js tests/server/characterization/search.integration.test.js   # node files of either suite
 npx vitest run tests/client/<file>.vitest.js
 npx playwright test tests/e2e/<file>.spec.ts
 ```

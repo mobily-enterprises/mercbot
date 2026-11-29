@@ -62,7 +62,7 @@ test("a test copy on the stand-in model has its AI, with no key", () => {
 });
 
 // Where a feature is used, it says it's off. Here: the Google, Microsoft and GitHub apps, and the Vault key. Elsewhere:
-// the AI kinds (aiKinds.test.js), the public address (publicUrl.test.js), the hub (connections.integration.js), images
+// the AI kinds (aiKinds.test.js), the public address (publicUrl.test.js), the hub (connections.integration.test.js), images
 // (aiKinds.test.js, vault.test.js) and the files bucket (filesBucket.test.js).
 test("without its app, connecting Google, Microsoft or GitHub says sign-in isn't set up; without the Vault key, the Vault takes no logins", async () => {
   const oauth = createOAuth({ env: {} });

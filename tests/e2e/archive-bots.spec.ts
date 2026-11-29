@@ -9,7 +9,7 @@ import { connectTestDb, directChat, expect, HOME, homeApi, openShell, seedMessag
 // Light and dark, with screenshots of its card's Archive section, the question, the archived chat and its card; at a
 // phone's width the archived bot is under Archived bots in the drawer, its row opening its card, and Resume is on its
 // chat's banner. A person's own copy has
-// one person (D-81), so "another person" here is another page of theirs; the server's tests (archiveBots.integration.js)
+// one person (D-81), so "another person" here is another page of theirs; the server's tests (archiveBots.integration.test.js)
 // show it for another person. Each test makes its own bot, its direct chat and a routine there, and deletes them. Run
 // with: vibe64-helper playwright --target test-app test tests/e2e/archive-bots.spec.ts
 test.describe.configure({ mode: "serial" });

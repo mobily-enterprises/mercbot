@@ -9,8 +9,8 @@ import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDa
 // template asks the bots for the home's bot on its library template and keeps the one it's given; an app that follows
 // its template takes the bot the template now comes with, once, and the home's Activity says so; and the app's own bot
 // introduces itself in a person's chat with it when it joins that chat. The bots' side is a stand-in here, answering as
-// the bots do: the home's bot on a library template, made the first time (botTeams.appBot, teams.integration.js), and
-// whether the app's bot joined the person's chat now (records.chats.appBotChat, appBotChats.integration.js).
+// the bots do: the home's bot on a library template, made the first time (botTeams.appBot, teams.integration.test.js), and
+// whether the app's bot joined the person's chat now (records.chats.appBotChat, appBotChats.integration.test.js).
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
