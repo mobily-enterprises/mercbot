@@ -55,6 +55,13 @@ describe("the team screen", () => {
     expect(appsFor(adding, apps, new Set(["shop-stock-keeper", "receipts-and-invoices"])).map((app) => app.key)).toEqual(["crm"]);
     expect(appsFor(adding, new Map(), new Set())).toEqual([]);
   });
+
+  it("offers no app the home has already: a template makes one app in a home, and setting it up again is refused", () => {
+    // The home's app templates as GET /apps-templates answers them: `inHome` the slug of the home's app from it.
+    const apps = new Map([["stock", { key: "stock", name: "Stock", inHome: "stock" }], ["crm", { key: "crm", name: "Customers", inHome: null }]]);
+    const adding = botsToAdd(shop, new Set());
+    expect(appsFor(adding, apps, new Set()).map((app) => app.key)).toEqual(["crm"]);
+  });
 });
 
 describe("the list of teams", () => {
