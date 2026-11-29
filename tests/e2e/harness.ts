@@ -443,7 +443,7 @@ export async function openShell(page: Page, query = "", home = HOME) {
 
 /** The shell's parts as a person finds them (D-112): the sidebar, a chat's row, the open chat and Details. */
 export const shell = {
-  /** The sidebar: Search, Files and Apps, the person's pinned chats, then Rooms (the everyone chat first), Apps, People and Bots. */
+  /** The sidebar: Search, the App Center and Home files rows, the person's pinned chats, then Rooms (the everyone chat first), Apps, People and Bots. */
   sidebar: (page: Page) => page.getByRole("navigation", { name: "Chats" }),
   /** One of the sidebar's sections, each folding by its title and with its +. */
   section: (page: Page, name: "Rooms" | "Apps" | "People" | "Bots") => shell.sidebar(page).getByRole("region", { name, exact: true }),
