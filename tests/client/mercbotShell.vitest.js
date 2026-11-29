@@ -95,7 +95,7 @@ describe("accent", () => {
   });
 
   it("follows the bot colour unless Black is chosen", () => {
-    expect(resolveAccent({ botColor: "#E5484D", accentSetting: "bot", colors: light })).toEqual({ primary: "#E5484D", onPrimary: "#FFFFFF" });
+    expect(resolveAccent({ botColor: "#E5484D", accentSetting: "bot", colors: { ...light, ...surfaces.light }, dark: false })).toEqual({ primary: "#AC363A", onPrimary: "#FFFFFF" });
     expect(resolveAccent({ botColor: "#E5484D", accentSetting: "black", colors: dark }).primary).toBe("#e2e2e9");
   });
 });

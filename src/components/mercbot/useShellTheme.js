@@ -29,7 +29,7 @@ export function useShellTheme({ accentColor, reportFailure }) {
     () => {
       for (const name of ["light", "dark"]) {
         const colors = theme.themes.value[name].colors;
-        const accent = resolveAccent({ botColor: accentColor.value, accentSetting: shellPreferences.accent, colors });
+        const accent = resolveAccent({ botColor: accentColor.value, accentSetting: shellPreferences.accent, colors, dark: name === "dark" });
         colors.primary = accent.primary;
         colors["on-primary"] = accent.onPrimary;
       }
