@@ -6,7 +6,7 @@ import { appsApi } from "../apps/appsApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
-import { addLabel, appOf as offeredApp, appsFor } from "./teamChoice.js";
+import { addLabel, appOf, appsFor } from "./teamChoice.js";
 import { firstQuestions } from "./useBotPlan.js";
 
 // Add bots' Suggested bots (D-109): the plan for what the person described, before anything is added. Mercbot's
@@ -69,7 +69,6 @@ function saveEdit({ draft }) {
 // The apps the library bots work with, when the person may set them up, and those left out.
 const apps = ref(new Map());
 const withoutApp = ref(new Set());
-const appOf = (bot) => offeredApp(apps.value, bot);
 function tickApp(key) {
   withoutApp.value = toggled(withoutApp.value, key);
 }
@@ -150,9 +149,9 @@ function add() {
                 <p v-if="viewing[bot.key] === 'failed'" class="mb-ctemp__note">It couldn't be loaded.</p>
                 <div v-else-if="viewing[bot.key] === 'loading'" class="mb-ctemp__state" role="status" :aria-label="`Loading ${bot.name}`" />
                 <TemplateContents v-else-if="viewing[bot.key]" :template="viewing[bot.key]" all />
-                <label v-if="appOf(bot) && ticked(bot)" class="mb-plan__app">
+                <label v-if="appOf(apps, bot) && ticked(bot)" class="mb-plan__app">
                   <input type="checkbox" :checked="!withoutApp.has(bot.key)" :disabled="busy" @change="tickApp(bot.key)">
-                  <span>Also set up its {{ appOf(bot).name }} app, as a draft for you to review</span>
+                  <span>Also set up its {{ appOf(apps, bot).name }} app, as a draft for you to review</span>
                 </label>
               </template>
 
