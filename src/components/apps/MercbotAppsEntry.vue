@@ -1,25 +1,33 @@
 <script setup>
+import { computed } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import AppTile from "./AppTile.vue";
 import { usePinnedApps } from "./usePinnedApps.js";
-import MercbotIconButton from "../mercbot/MercbotIconButton.vue";
+import MercbotSidebarRow from "../mercbot/MercbotSidebarRow.vue";
 
-// The Apps entry in the sidebar (D-35): one link to the Apps area. `icon` makes it an icon button for the sidebar's top
-// row, beside Search and Files (the person's pinned apps are the list's own Apps section, MercbotChatList); `rail` shows
+// The Apps entry in the sidebar (D-35): one link to the Apps area. `row` makes it the App Center row under the
+// sidebar's top row, a full-width row like a chat's (the person, 29 Nov: apps are a central part of Mercbot, so they
+// are a named row, not an icon; the person's pinned apps are the list's own Apps section, MercbotChatList); `rail` shows
 // the link and the pinned apps' pictures in the compact rail.
 defineProps({
   rail: { type: Boolean, default: false },
-  icon: { type: Boolean, default: false }
+  row: { type: Boolean, default: false }
 });
 const paths = usePaths();
+const route = useRoute();
+const router = useRouter();
 const { pinned } = usePinnedApps({ appChats: () => [] });
+const here = computed(() => route.path === paths.page("/apps"));
 </script>
 
 <template>
-  <MercbotIconButton v-if="icon" :to="paths.page('/apps')" icon="$gridView" label="Apps" tone="bare" class="mb-apps-entry__link" />
+  <MercbotSidebarRow v-if="row" label="App Center" name="App Center" :selected="here" class="mb-apps-entry__link" @click="router.push(paths.page('/apps'))">
+    <v-icon icon="$gridView" size="24" />
+  </MercbotSidebarRow>
   <div v-else class="mb-apps-entry" :class="{ 'mb-apps-entry--rail': rail }">
-    <v-btn :to="paths.page('/apps')" variant="text" :prepend-icon="rail ? undefined : '$gridView'" :icon="rail ? '$gridView' : undefined" :block="!rail" class="mb-apps-entry__link" aria-label="Apps">
-      <template v-if="!rail">Apps</template>
+    <v-btn :to="paths.page('/apps')" variant="text" :prepend-icon="rail ? undefined : '$gridView'" :icon="rail ? '$gridView' : undefined" :block="!rail" class="mb-apps-entry__link" aria-label="App Center">
+      <template v-if="!rail">App Center</template>
     </v-btn>
     <v-btn
       v-for="app in pinned"

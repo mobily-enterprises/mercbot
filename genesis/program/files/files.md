@@ -366,8 +366,8 @@ shows one folder of the place chosen, with breadcrumbs, upload and new folder, r
 files the rest of the place has. Where it is narrower than 600px (a phone, or the details panel) the places are a
 picker at the top instead. Each place is reached by the per-place routes as before: the home's naming neither chat nor
 bot, a bot's naming the bot, a chat's naming the chat (through the bot whose card it's on, or the chat's first bot, for
-the chat it was opened from, so the viewer offers Edit on computer there). The sidebar's Files button, beside Search
-and before Apps, opens `/w/<home>/files`, the browser at Home files; chat details' Files tab opens it at the chat; a
+the chat it was opened from, so the viewer offers Edit on computer there). The sidebar's Home files row, under App Center
+(D-158), opens `/w/<home>/files`, the browser at Home files; chat details' Files tab opens it at the chat; a
 bot's card's Files tab at the bot's own files (`?bot=<id>&files=1` still opens that card on Files).
 
 Every file and folder has Open, Download (files), Rename, Copy to…, Move to… and Delete. Copy to… and Move to… open

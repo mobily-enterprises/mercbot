@@ -177,6 +177,11 @@
           "label": "Cover"
         },
         {
+          "key": "archived",
+          "type": "yesno",
+          "label": "Archived"
+        },
+        {
           "key": "writing_started",
           "type": "datetime",
           "label": "Writing started"
@@ -309,6 +314,11 @@
             "Put away"
           ],
           "label": "Status"
+        },
+        {
+          "key": "picture",
+          "type": "image",
+          "label": "Picture"
         },
         {
           "key": "text",
@@ -1553,6 +1563,49 @@
       ]
     },
     {
+      "key": "draw_picture",
+      "kind": "action",
+      "summary": "Has the home's picture model draw a picture for the lesson, into its picture field.",
+      "settings": {},
+      "code": "// A picture for the lesson, drawn by the home's picture model into its picture field: it shows under the lesson's title\n// once it's drawn. Only when the person asks for one, as each picture costs.\nasync function main(input) {\n  const id = String(input.lesson);\n  const lesson = await records.get(\"study_lessons\", id);\n  if (!lesson) return { notify: \"That lesson is no longer there.\" };\n  const about = [lesson.title, lesson.goal, String(lesson.text || \"\").slice(0, 600)].filter(Boolean).join(\". \");\n  try {\n    await ai.picture({\n      prompt: \"A bright, cheerful flat illustration for a lesson, bold simple shapes and happy colours, no words or letters. It shows what the lesson teaches: \" + about,\n      into: { table: \"study_lessons\", id, field: \"picture\" }\n    });\n  } catch (error) {\n    return { notify: \"I couldn't draw it: \" + String((error && error.message) || error).slice(0, 200) };\n  }\n  return { notify: \"Drawing a picture: it shows here in a moment.\" };\n}",
+      "tests": [
+        {
+          "name": "asks for a picture of the lesson",
+          "input": {
+            "lesson": "1"
+          },
+          "records": {
+            "study_lessons": [
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Water",
+                "goal": "Why seeds need water",
+                "status": "New",
+                "text": "Seeds drink water to wake up."
+              }
+            ]
+          },
+          "ai": {
+            "picture": {}
+          },
+          "expect": {
+            "notify": "Drawing a picture: it shows here in a moment."
+          }
+        },
+        {
+          "name": "a lesson no longer there",
+          "input": {
+            "lesson": "9"
+          },
+          "records": {},
+          "expect": {
+            "notify": "That lesson is no longer there."
+          }
+        }
+      ]
+    },
+    {
       "key": "finish",
       "kind": "action",
       "summary": "Marks the lesson done for the person and celebrates their score.",
@@ -2251,7 +2304,8 @@
           "courses": {
             "from": "study_courses",
             "sort": "-started",
-            "limit": 50
+            "limit": 50,
+            "where": "=archived != true"
           },
           "done": {
             "from": "study_progress",
@@ -2267,20 +2321,111 @@
             "from": "books",
             "where": "=contents_status == \"Reading\" && parts > 0.0 && parts_read >= parts",
             "sort": "title"
+          },
+          "archived": {
+            "from": "study_courses",
+            "where": "=archived == true",
+            "limit": 1
           }
         },
         "content": [
           {
+            "type": "row",
+            "showIf": "=size(data.courses) > 0 && !state.adding",
+            "content": [
+              {
+                "type": "text",
+                "value": "Your courses",
+                "size": "title"
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "button",
+                "label": "New course",
+                "icon": "add",
+                "emphasis": "primary",
+                "do": [
+                  {
+                    "set": {
+                      "state": "adding",
+                      "value": true
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "class": "course-cards",
+            "rows": "=data.courses",
+            "columns": [
+              {
+                "label": "Course",
+                "value": "=row.title != \"\" ? row.title : row.goal"
+              },
+              {
+                "label": "Lessons done",
+                "value": "=of(group_count(data.done, row.id), row.lessons)",
+                "display": "chip"
+              },
+              {
+                "label": "Stars",
+                "value": "=\"\u2b50 \" + string(int(group_total(data.stars, row.id)))"
+              },
+              {
+                "label": "Status",
+                "value": "=course_state(row.status, row.to_write, row.lessons, row.written)",
+                "display": "chip"
+              }
+            ],
+            "onRowClick": [
+              {
+                "go": {
+                  "screen": "course",
+                  "params": {
+                    "id": "=row.id"
+                  }
+                }
+              }
+            ],
+            "showIf": "=size(data.courses) > 0 && !state.adding",
+            "rowActions": [
+              {
+                "type": "button",
+                "label": "Archive",
+                "emphasis": "subtle",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "archived": true
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Archived: it waits in Archived courses."
+                  }
+                ]
+              }
+            ]
+          },
+          {
             "type": "text",
             "value": "What do you want to learn today? \u2728",
             "size": "headline",
-            "class": "hero-title"
+            "class": "hero-title",
+            "showIf": "=size(data.courses) == 0 || state.adding"
           },
           {
             "type": "text",
             "value": "Say it in your own words, pick one of your books if you like, and I'll make you a whole course: units, short lessons and a quiz for each one.",
             "size": "body",
-            "class": "hero-sub"
+            "class": "hero-sub",
+            "showIf": "=size(data.courses) == 0 || state.adding"
           },
           {
             "type": "form",
@@ -2320,7 +2465,85 @@
                     }
                   },
                   {
+                    "set": {
+                      "state": "adding",
+                      "value": false
+                    }
+                  },
+                  {
                     "celebrate": "Planning your course: it's ready in a minute or two! \ud83e\udde0"
+                  }
+                ]
+              },
+              {
+                "type": "button",
+                "label": "Cancel",
+                "showIf": "=size(data.courses) > 0",
+                "do": [
+                  {
+                    "set": {
+                      "state": "adding",
+                      "value": false
+                    }
+                  }
+                ]
+              }
+            ],
+            "showIf": "=size(data.courses) == 0 || state.adding"
+          },
+          {
+            "type": "button",
+            "label": "Archived courses",
+            "icon": "open",
+            "emphasis": "subtle",
+            "showIf": "=size(data.archived) > 0 && !state.adding",
+            "do": [
+              {
+                "go": {
+                  "screen": "archived"
+                }
+              }
+            ]
+          }
+        ],
+        "state": {
+          "adding": {
+            "type": "bool",
+            "default": false
+          }
+        }
+      },
+      "archived": {
+        "data": {
+          "courses": {
+            "from": "study_courses",
+            "where": "=archived == true",
+            "sort": "-started",
+            "limit": 50
+          }
+        },
+        "content": [
+          {
+            "type": "row",
+            "content": [
+              {
+                "type": "text",
+                "value": "Archived courses",
+                "size": "headline",
+                "class": "hero-title"
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "button",
+                "label": "All courses",
+                "icon": "back",
+                "do": [
+                  {
+                    "go": {
+                      "screen": "learn"
+                    }
                   }
                 ]
               }
@@ -2328,30 +2551,28 @@
           },
           {
             "type": "text",
-            "value": "Your courses",
-            "size": "title"
+            "value": "Courses you put aside, with your progress kept. Unarchive one to bring it back to Learn.",
+            "size": "body"
+          },
+          {
+            "type": "text",
+            "value": "No archived courses.",
+            "size": "body",
+            "showIf": "=size(data.courses) == 0"
           },
           {
             "type": "table",
             "class": "course-cards",
             "rows": "=data.courses",
+            "showIf": "=size(data.courses) > 0",
             "columns": [
               {
                 "label": "Course",
                 "value": "=row.title != \"\" ? row.title : row.goal"
               },
               {
-                "label": "Lessons done",
-                "value": "=of(group_count(data.done, row.id), row.lessons)",
-                "display": "chip"
-              },
-              {
-                "label": "Stars",
-                "value": "=\"\u2b50 \" + string(int(group_total(data.stars, row.id)))"
-              },
-              {
                 "label": "Status",
-                "value": "=course_state(row.status, row.to_write, row.lessons, row.written)",
+                "value": "=row.status",
                 "display": "chip"
               }
             ],
@@ -2363,6 +2584,26 @@
                     "id": "=row.id"
                   }
                 }
+              }
+            ],
+            "rowActions": [
+              {
+                "type": "button",
+                "label": "Unarchive",
+                "emphasis": "subtle",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "archived": false
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Back in your courses."
+                  }
+                ]
               }
             ]
           }
@@ -2829,6 +3070,49 @@
               },
               {
                 "type": "spacer"
+              },
+              {
+                "type": "button",
+                "label": "Archive",
+                "emphasis": "subtle",
+                "showIf": "=data.course.archived != true",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=data.course",
+                      "set": {
+                        "archived": true
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Archived: it waits in Archived courses."
+                  },
+                  {
+                    "go": {
+                      "screen": "learn"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "button",
+                "label": "Unarchive",
+                "emphasis": "subtle",
+                "showIf": "=data.course.archived == true",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=data.course",
+                      "set": {
+                        "archived": false
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Back in your courses."
+                  }
+                ]
               },
               {
                 "type": "button",
@@ -3435,6 +3719,13 @@
             "class": "hero-title"
           },
           {
+            "type": "field",
+            "label": "",
+            "value": "=data.lesson.picture",
+            "showIf": "=data.lesson.picture != \"\"",
+            "class": "lesson-picture"
+          },
+          {
             "type": "text",
             "value": "=\"You'll learn: \" + data.lesson.goal",
             "size": "body",
@@ -3504,6 +3795,16 @@
                         "today": "=today()"
                       }
                     }
+                  }
+                ]
+              },
+              {
+                "type": "button",
+                "label": "=data.lesson.picture != \"\" ? \"Change the picture\" : \"Add a picture \ud83c\udfa8\"",
+                "showIf": "=data.lesson.status != \"Writing\"",
+                "do": [
+                  {
+                    "openDialog": "lesson_picture"
                   }
                 ]
               },
@@ -3594,6 +3895,57 @@
                             "id": "=data.lesson.unit"
                           }
                         }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "lesson_picture",
+            "title": "A picture for this lesson",
+            "content": [
+              {
+                "type": "text",
+                "value": "Put in a picture of your own, or I'll draw one for this lesson. It shows under the lesson's title, for everyone taking the course.",
+                "size": "body"
+              },
+              {
+                "type": "form",
+                "record": "=data.lesson",
+                "fields": [
+                  {
+                    "field": "picture",
+                    "label": "Picture"
+                  }
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Draw one for me \ud83c\udfa8",
+                    "emphasis": "primary",
+                    "do": [
+                      {
+                        "closeDialog": "lesson_picture"
+                      },
+                      {
+                        "runScript": {
+                          "script": "draw_picture",
+                          "input": {
+                            "lesson": "=params.id"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "button",
+                    "label": "Done",
+                    "do": [
+                      {
+                        "closeDialog": "lesson_picture"
                       }
                     ]
                   }
@@ -3923,7 +4275,7 @@
         ]
       }
     },
-    "style": ":root {\n  font-family: ui-rounded, \"SF Pro Rounded\", \"Nunito\", \"Quicksand\", \"Segoe UI\", system-ui, sans-serif;\n  background:\n    radial-gradient(circle at 6% 0%, rgba(253, 186, 116, 0.32), transparent 38%),\n    radial-gradient(circle at 94% 8%, rgba(196, 181, 253, 0.38), transparent 42%),\n    radial-gradient(circle at 50% 100%, rgba(134, 239, 172, 0.26), transparent 48%),\n    rgb(var(--v-theme-surface));\n}\n.v-btn { text-transform: none; letter-spacing: 0; border-radius: 999px; font-weight: 700; }\n.v-btn--variant-flat {\n  background: linear-gradient(90deg, #6D28D9, #BE185D) !important;\n  color: #fff !important;\n  box-shadow: 0 6px 16px rgba(190, 24, 93, 0.28);\n  transition: transform 0.15s ease, box-shadow 0.15s ease;\n}\n.v-btn--variant-flat:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 10px 22px rgba(190, 24, 93, 0.32); }\n.v-btn--disabled.v-btn--variant-flat { opacity: 0.45; box-shadow: none; }\n.v-chip { font-weight: 700; }\n.x-hero-title > span {\n  display: inline-block;\n  font-size: clamp(1.6rem, 4.2vw, 2.5rem);\n  line-height: 1.15;\n  font-weight: 800;\n  background: linear-gradient(90deg, #6D28D9, #BE185D 55%, #C2410C);\n  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent;\n}\n.x-hero-sub > span { display: block; max-width: 62ch; opacity: 0.85; }\n.x-new-course > .v-card, .x-new-book > .v-card, .x-change-words > span {\n  border-radius: 24px;\n  background: rgba(var(--v-theme-surface), 0.88);\n  border: 2px solid rgba(109, 40, 217, 0.22);\n  box-shadow: 0 12px 30px rgba(109, 40, 217, 0.12);\n}\n.x-change-words > span { display: block; padding: 16px 20px; }\n.x-course-cards .v-card, .x-unit-cards .v-card, .x-lesson-cards .v-card, .x-book-cards .v-card, .x-contents .v-card { background: transparent; }\n.x-course-cards .v-table, .x-unit-cards .v-table, .x-lesson-cards .v-table, .x-book-cards .v-table { background: transparent; }\n.x-course-cards table, .x-unit-cards table, .x-lesson-cards table, .x-book-cards table { border-collapse: separate; border-spacing: 0 10px; }\n.x-course-cards thead, .x-unit-cards thead, .x-lesson-cards thead, .x-book-cards thead { display: none; }\n.x-course-cards tbody tr, .x-unit-cards tbody tr, .x-lesson-cards tbody tr, .x-book-cards tbody tr {\n  background: rgb(var(--v-theme-surface));\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);\n  transition: transform 0.15s ease, box-shadow 0.15s ease;\n}\n.x-course-cards tbody tr:hover, .x-unit-cards tbody tr:hover, .x-lesson-cards tbody tr:hover, .x-book-cards tbody tr:hover {\n  transform: translateY(-2px);\n  box-shadow: 0 10px 22px rgba(109, 40, 217, 0.16);\n}\n.x-course-cards td, .x-unit-cards td, .x-lesson-cards td, .x-book-cards td { border: none !important; padding: 14px 16px !important; }\n.x-course-cards td:first-child, .x-unit-cards td:first-child, .x-lesson-cards td:first-child, .x-book-cards td:first-child { border-radius: 18px 0 0 18px; box-shadow: inset 6px 0 0 #6D28D9; }\n.x-course-cards td:last-child, .x-unit-cards td:last-child, .x-lesson-cards td:last-child, .x-book-cards td:last-child { border-radius: 0 18px 18px 0; }\n.x-course-cards tr:nth-child(4n+2) td:first-child, .x-unit-cards tr:nth-child(4n+2) td:first-child, .x-lesson-cards tr:nth-child(4n+2) td:first-child, .x-book-cards tr:nth-child(4n+2) td:first-child { box-shadow: inset 6px 0 0 #BE185D; }\n.x-course-cards tr:nth-child(4n+3) td:first-child, .x-unit-cards tr:nth-child(4n+3) td:first-child, .x-lesson-cards tr:nth-child(4n+3) td:first-child, .x-book-cards tr:nth-child(4n+3) td:first-child { box-shadow: inset 6px 0 0 #C2410C; }\n.x-course-cards tr:nth-child(4n) td:first-child, .x-unit-cards tr:nth-child(4n) td:first-child, .x-lesson-cards tr:nth-child(4n) td:first-child, .x-book-cards tr:nth-child(4n) td:first-child { box-shadow: inset 6px 0 0 #15803D; }\n.x-course-cards td:nth-child(2), .x-unit-cards td:first-child, .x-lesson-cards td:first-child, .x-book-cards td:first-child { font-weight: 800; font-size: 1.08rem; }\n.x-contents .v-table { background: rgba(var(--v-theme-surface), 0.9); border-radius: 20px; }\n.x-contents td:nth-child(2) { font-weight: 800; }\n.x-contents td { padding-top: 10px !important; padding-bottom: 10px !important; vertical-align: top; }\n.x-lesson-list .v-card, .x-lesson-list .v-table { background: transparent; }\n.x-lesson-list thead { display: none; }\n.x-lesson-list tbody { counter-reset: lesson; }\n.x-lesson-list tbody tr { counter-increment: lesson; }\n.x-lesson-list td { border-bottom: 1px dashed rgba(109, 40, 217, 0.22) !important; padding: 10px 8px !important; }\n.x-lesson-list td:first-child { font-weight: 700; }\n.x-lesson-list td:first-child::before {\n  content: counter(lesson);\n  display: inline-grid;\n  place-items: center;\n  width: 28px;\n  height: 28px;\n  margin-right: 12px;\n  border-radius: 50%;\n  background: rgba(109, 40, 217, 0.12);\n  color: rgb(var(--v-theme-primary));\n  font-weight: 800;\n  font-size: 0.85rem;\n}\n.x-lesson-list td:nth-child(2) { opacity: 0.75; font-size: 0.92rem; }\n.x-lesson-list td:nth-child(4) { white-space: nowrap; }\n.x-lesson-list .v-btn { min-width: 32px !important; height: 32px !important; padding: 0 6px; }\n.x-course-hero .v-img { border-radius: 24px !important; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.15); }\n.x-course-hero .text-caption { display: none; }\n.app-node--progress .v-progress-linear { border-radius: 999px; }\n.app-node--progress .v-progress-linear__determinate { background: linear-gradient(90deg, #15803D, #CA8A04, #C2410C) !important; border-radius: 999px; }\n.x-big-progress .v-progress-linear, .x-quiz-progress .v-progress-linear { height: 18px !important; }\n.x-continue .v-btn { height: auto !important; min-height: 56px; padding: 12px 30px; font-size: 1.1rem; }\n.x-continue .v-btn__content { white-space: normal; }\n.x-lesson-goal > span { display: block; font-weight: 700; color: rgb(var(--v-theme-primary)); }\n.x-lesson-text > span {\n  display: block;\n  max-width: 68ch;\n  white-space: pre-line;\n  font-size: 1.12rem;\n  line-height: 1.7;\n  padding: 22px 26px;\n  border-radius: 24px;\n  background: rgba(var(--v-theme-surface), 0.92);\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);\n}\n.x-working > span, .x-note > span { display: block; padding: 14px 18px; border-radius: 18px; background: rgba(202, 138, 4, 0.14); }\n.x-working > span { animation: pulse 1.8s ease-in-out infinite; }\n.x-trophy > span { display: block; padding: 18px 22px; border-radius: 24px; background: rgba(21, 128, 61, 0.14); font-weight: 800; }\n.x-question > span {\n  display: block;\n  max-width: 32ch;\n  margin: 16px auto 8px;\n  text-align: center;\n  font-size: clamp(1.35rem, 3.6vw, 2rem);\n  line-height: 1.25;\n  font-weight: 800;\n}\n.x-choice .v-btn {\n  width: 100%;\n  min-height: 76px;\n  height: auto !important;\n  padding: 14px 18px;\n  border-radius: 22px;\n  justify-content: flex-start;\n  text-align: left;\n  font-size: 1.05rem;\n  color: #fff !important;\n  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.22);\n  transition: transform 0.1s ease, box-shadow 0.1s ease;\n}\n.x-choice .v-btn__content { white-space: normal; }\n.x-choice .v-btn__content::before {\n  display: inline-grid;\n  place-items: center;\n  flex: none;\n  width: 34px;\n  height: 34px;\n  margin-right: 12px;\n  border-radius: 50%;\n  background: rgba(255, 255, 255, 0.26);\n  font-weight: 800;\n}\n.x-choice .v-btn:hover { transform: translateY(-2px); }\n.x-choice .v-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.22); }\n.x-choice-a .v-btn { background: #C2410C !important; }\n.x-choice-b .v-btn { background: #1D4ED8 !important; }\n.x-choice-c .v-btn { background: #15803D !important; }\n.x-choice-d .v-btn { background: #BE185D !important; }\n.x-choice-a .v-btn__content::before { content: \"A\"; }\n.x-choice-b .v-btn__content::before { content: \"B\"; }\n.x-choice-c .v-btn__content::before { content: \"C\"; }\n.x-choice-d .v-btn__content::before { content: \"D\"; }\n.x-verdict { text-align: center; }\n.x-verdict-title > span { display: inline-block; font-size: 2.2rem; font-weight: 800; animation: pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }\n@keyframes pop { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }\n@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }\n@media (max-width: 600px) {\n  .x-course-cards tr, .x-unit-cards tr, .x-lesson-cards tr, .x-book-cards tr { display: block; margin-bottom: 12px; border-radius: 20px; padding: 8px 0; box-shadow: inset 6px 0 0 #6D28D9, 0 4px 14px rgba(0, 0, 0, 0.08) !important; }\n  .x-course-cards td, .x-unit-cards td, .x-lesson-cards td, .x-book-cards td { display: block; height: auto !important; padding: 4px 16px 4px 20px !important; box-shadow: none !important; border-radius: 0 !important; }\n  .x-course-cards table, .x-unit-cards table, .x-lesson-cards table, .x-book-cards table { border-spacing: 0; }\n  .x-choice .v-btn { min-height: 64px; }\n  .x-lesson-list td:nth-child(2) { display: none; }\n  .x-lesson-text > span { padding: 16px 18px; font-size: 1.05rem; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .x-working > span, .x-verdict-title > span { animation: none; }\n  .v-btn, .x-choice .v-btn, .x-course-cards tbody tr, .x-unit-cards tbody tr, .x-lesson-cards tbody tr, .x-book-cards tbody tr { transition: none; }\n}\n"
+    "style": ":root {\n  font-family: ui-rounded, \"SF Pro Rounded\", \"Nunito\", \"Quicksand\", \"Segoe UI\", system-ui, sans-serif;\n  background:\n    radial-gradient(circle at 6% 0%, rgba(253, 186, 116, 0.32), transparent 38%),\n    radial-gradient(circle at 94% 8%, rgba(196, 181, 253, 0.38), transparent 42%),\n    radial-gradient(circle at 50% 100%, rgba(134, 239, 172, 0.26), transparent 48%),\n    rgb(var(--v-theme-surface));\n}\n.v-btn { text-transform: none; letter-spacing: 0; border-radius: 999px; font-weight: 700; }\n.v-btn--variant-flat {\n  background: linear-gradient(90deg, #6D28D9, #BE185D) !important;\n  color: #fff !important;\n  box-shadow: 0 6px 16px rgba(190, 24, 93, 0.28);\n  transition: transform 0.15s ease, box-shadow 0.15s ease;\n}\n.v-btn--variant-flat:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 10px 22px rgba(190, 24, 93, 0.32); }\n.v-btn--disabled.v-btn--variant-flat { opacity: 0.45; box-shadow: none; }\n.v-chip { font-weight: 700; }\n.x-hero-title > span {\n  display: inline-block;\n  font-size: clamp(1.6rem, 4.2vw, 2.5rem);\n  line-height: 1.15;\n  font-weight: 800;\n  background: linear-gradient(90deg, #6D28D9, #BE185D 55%, #C2410C);\n  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent;\n}\n.x-hero-sub > span { display: block; max-width: 62ch; opacity: 0.85; }\n.x-new-course > .v-card, .x-new-book > .v-card, .x-change-words > span {\n  border-radius: 24px;\n  background: rgba(var(--v-theme-surface), 0.88);\n  border: 2px solid rgba(109, 40, 217, 0.22);\n  box-shadow: 0 12px 30px rgba(109, 40, 217, 0.12);\n}\n.x-change-words > span { display: block; padding: 16px 20px; }\n.x-course-cards .v-card, .x-unit-cards .v-card, .x-lesson-cards .v-card, .x-book-cards .v-card, .x-contents .v-card { background: transparent; }\n.x-course-cards .v-table, .x-unit-cards .v-table, .x-lesson-cards .v-table, .x-book-cards .v-table { background: transparent; }\n.x-course-cards table, .x-unit-cards table, .x-lesson-cards table, .x-book-cards table { border-collapse: separate; border-spacing: 0 10px; }\n.x-course-cards thead, .x-unit-cards thead, .x-lesson-cards thead, .x-book-cards thead { display: none; }\n.x-course-cards tbody tr, .x-unit-cards tbody tr, .x-lesson-cards tbody tr, .x-book-cards tbody tr {\n  background: rgb(var(--v-theme-surface));\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);\n  transition: transform 0.15s ease, box-shadow 0.15s ease;\n}\n.x-course-cards tbody tr:hover, .x-unit-cards tbody tr:hover, .x-lesson-cards tbody tr:hover, .x-book-cards tbody tr:hover {\n  transform: translateY(-2px);\n  box-shadow: 0 10px 22px rgba(109, 40, 217, 0.16);\n}\n.x-course-cards td, .x-unit-cards td, .x-lesson-cards td, .x-book-cards td { border: none !important; padding: 14px 16px !important; }\n.x-course-cards td:first-child, .x-unit-cards td:first-child, .x-lesson-cards td:first-child, .x-book-cards td:first-child { border-radius: 18px 0 0 18px; box-shadow: inset 6px 0 0 #6D28D9; }\n.x-course-cards td:last-child, .x-unit-cards td:last-child, .x-lesson-cards td:last-child, .x-book-cards td:last-child { border-radius: 0 18px 18px 0; }\n.x-course-cards tr:nth-child(4n+2) td:first-child, .x-unit-cards tr:nth-child(4n+2) td:first-child, .x-lesson-cards tr:nth-child(4n+2) td:first-child, .x-book-cards tr:nth-child(4n+2) td:first-child { box-shadow: inset 6px 0 0 #BE185D; }\n.x-course-cards tr:nth-child(4n+3) td:first-child, .x-unit-cards tr:nth-child(4n+3) td:first-child, .x-lesson-cards tr:nth-child(4n+3) td:first-child, .x-book-cards tr:nth-child(4n+3) td:first-child { box-shadow: inset 6px 0 0 #C2410C; }\n.x-course-cards tr:nth-child(4n) td:first-child, .x-unit-cards tr:nth-child(4n) td:first-child, .x-lesson-cards tr:nth-child(4n) td:first-child, .x-book-cards tr:nth-child(4n) td:first-child { box-shadow: inset 6px 0 0 #15803D; }\n.x-course-cards td:nth-child(2), .x-unit-cards td:first-child, .x-lesson-cards td:first-child, .x-book-cards td:first-child { font-weight: 800; font-size: 1.08rem; }\n.x-contents .v-table { background: rgba(var(--v-theme-surface), 0.9); border-radius: 20px; }\n.x-contents td:nth-child(2) { font-weight: 800; }\n.x-contents td { padding-top: 10px !important; padding-bottom: 10px !important; vertical-align: top; }\n.x-lesson-list .v-card, .x-lesson-list .v-table { background: transparent; }\n.x-lesson-list thead { display: none; }\n.x-lesson-list tbody { counter-reset: lesson; }\n.x-lesson-list tbody tr { counter-increment: lesson; }\n.x-lesson-list td { border-bottom: 1px dashed rgba(109, 40, 217, 0.22) !important; padding: 10px 8px !important; }\n.x-lesson-list td:first-child { font-weight: 700; }\n.x-lesson-list td:first-child::before {\n  content: counter(lesson);\n  display: inline-grid;\n  place-items: center;\n  width: 28px;\n  height: 28px;\n  margin-right: 12px;\n  border-radius: 50%;\n  background: rgba(109, 40, 217, 0.12);\n  color: rgb(var(--v-theme-primary));\n  font-weight: 800;\n  font-size: 0.85rem;\n}\n.x-lesson-list td:nth-child(2) { opacity: 0.75; font-size: 0.92rem; }\n.x-lesson-list td:nth-child(4) { white-space: nowrap; }\n.x-lesson-list .v-btn { min-width: 32px !important; height: 32px !important; padding: 0 6px; }\n.x-course-hero .v-img { border-radius: 24px !important; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.15); }\n.x-course-hero .text-caption { display: none; }\n.x-lesson-picture .text-caption { display: none; }\n.x-lesson-picture .v-img { width: min(100%, 300px) !important; height: auto !important; aspect-ratio: 3 / 4; border-radius: 24px !important; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.15); }\n.app-node--progress .v-progress-linear { border-radius: 999px; }\n.app-node--progress .v-progress-linear__determinate { background: linear-gradient(90deg, #15803D, #CA8A04, #C2410C) !important; border-radius: 999px; }\n.x-big-progress .v-progress-linear, .x-quiz-progress .v-progress-linear { height: 18px !important; }\n.x-continue .v-btn { height: auto !important; min-height: 56px; padding: 12px 30px; font-size: 1.1rem; }\n.x-continue .v-btn__content { white-space: normal; }\n.x-lesson-goal > span { display: block; font-weight: 700; color: rgb(var(--v-theme-primary)); }\n.x-lesson-text > span {\n  display: block;\n  max-width: 68ch;\n  white-space: pre-line;\n  font-size: 1.12rem;\n  line-height: 1.7;\n  padding: 22px 26px;\n  border-radius: 24px;\n  background: rgba(var(--v-theme-surface), 0.92);\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);\n}\n.x-working > span, .x-note > span { display: block; padding: 14px 18px; border-radius: 18px; background: rgba(202, 138, 4, 0.14); }\n.x-working > span { animation: pulse 1.8s ease-in-out infinite; }\n.x-trophy > span { display: block; padding: 18px 22px; border-radius: 24px; background: rgba(21, 128, 61, 0.14); font-weight: 800; }\n.x-question > span {\n  display: block;\n  max-width: 32ch;\n  margin: 16px auto 8px;\n  text-align: center;\n  font-size: clamp(1.35rem, 3.6vw, 2rem);\n  line-height: 1.25;\n  font-weight: 800;\n}\n.x-choice .v-btn {\n  width: 100%;\n  min-height: 76px;\n  height: auto !important;\n  padding: 14px 18px;\n  border-radius: 22px;\n  justify-content: flex-start;\n  text-align: left;\n  font-size: 1.05rem;\n  color: #fff !important;\n  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.22);\n  transition: transform 0.1s ease, box-shadow 0.1s ease;\n}\n.x-choice .v-btn__content { white-space: normal; }\n.x-choice .v-btn__content::before {\n  display: inline-grid;\n  place-items: center;\n  flex: none;\n  width: 34px;\n  height: 34px;\n  margin-right: 12px;\n  border-radius: 50%;\n  background: rgba(255, 255, 255, 0.26);\n  font-weight: 800;\n}\n.x-choice .v-btn:hover { transform: translateY(-2px); }\n.x-choice .v-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.22); }\n.x-choice-a .v-btn { background: #C2410C !important; }\n.x-choice-b .v-btn { background: #1D4ED8 !important; }\n.x-choice-c .v-btn { background: #15803D !important; }\n.x-choice-d .v-btn { background: #BE185D !important; }\n.x-choice-a .v-btn__content::before { content: \"A\"; }\n.x-choice-b .v-btn__content::before { content: \"B\"; }\n.x-choice-c .v-btn__content::before { content: \"C\"; }\n.x-choice-d .v-btn__content::before { content: \"D\"; }\n.x-verdict { text-align: center; }\n.x-verdict-title > span { display: inline-block; font-size: 2.2rem; font-weight: 800; animation: pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }\n@keyframes pop { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }\n@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }\n@media (max-width: 600px) {\n  .x-course-cards tr, .x-unit-cards tr, .x-lesson-cards tr, .x-book-cards tr { display: block; margin-bottom: 12px; border-radius: 20px; padding: 8px 0; box-shadow: inset 6px 0 0 #6D28D9, 0 4px 14px rgba(0, 0, 0, 0.08) !important; }\n  .x-course-cards td, .x-unit-cards td, .x-lesson-cards td, .x-book-cards td { display: block; height: auto !important; padding: 4px 16px 4px 20px !important; box-shadow: none !important; border-radius: 0 !important; }\n  .x-course-cards table, .x-unit-cards table, .x-lesson-cards table, .x-book-cards table { border-spacing: 0; }\n  .x-choice .v-btn { min-height: 64px; }\n  .x-lesson-list td:nth-child(2) { display: none; }\n  .x-lesson-text > span { padding: 16px 18px; font-size: 1.05rem; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .x-working > span, .x-verdict-title > span { animation: none; }\n  .v-btn, .x-choice .v-btn, .x-course-cards tbody tr, .x-unit-cards tbody tr, .x-lesson-cards tbody tr, .x-book-cards tbody tr { transition: none; }\n}\n"
   },
   "sample": {
     "books": [

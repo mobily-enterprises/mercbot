@@ -103,7 +103,7 @@ test("a deep link to a record is left for the home's chats in one click", async 
   expect(await position(page)).toBe(opened);
 });
 
-test("opened from Apps, the close goes past Apps to the chat the apps area was entered from, Ctrl+[ leaves the same way, and it shows in light, dark and on a phone", async ({ page }, testInfo) => {
+test("opened from App Center, the close goes back to App Center, whose close goes to the chat it was entered from, Ctrl+[ leaves the same way, and it shows in light, dark and on a phone", async ({ page }, testInfo) => {
   // The home's apps follow the device's light or dark for this test (an app is light unless its look says otherwise),
   // in a colour that reads on both, and get their look back after it.
   const { csrfToken } = await (await page.request.get("/api/session")).json();
@@ -124,16 +124,16 @@ test("opened from Apps, the close goes past Apps to the chat the apps area was e
     await expectClose(page, "Back to Vera");
     await page.locator(".apps-home__tile").filter({ has: page.getByText("Contacts", { exact: true }) }).click();
     await expect(page).toHaveURL(/\/apps\/contacts$/u);
-    await expectClose(page, "Back to Vera");
+    await expectClose(page, "Back to App Center");
     await useTheApp(page, 4);
 
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
     await expect(page.locator(".app-frame__themed")).toHaveClass(/\bv-theme--app-dark-/u);
-    await showName(page, "Back to Vera");
+    await showName(page, "Back to App Center");
     await page.screenshot({ path: testInfo.outputPath("app-exit-dark.png"), animations: "disabled" });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(close(page)).toBeInViewport();
-    await showName(page, "Back to Vera");
+    await showName(page, "Back to App Center");
     await page.screenshot({ path: testInfo.outputPath("app-exit-phone-dark.png"), animations: "disabled" });
     // The pointer off the close: the X as it looks untouched, and no tooltip open when Ctrl+[ is pressed.
     await page.mouse.move(8, 400);
@@ -143,17 +143,20 @@ test("opened from Apps, the close goes past Apps to the chat the apps area was e
     await page.screenshot({ path: testInfo.outputPath("app-exit-phone-light.png"), animations: "disabled" });
 
     await page.keyboard.press("Control+BracketLeft");
+    await expect(page).toHaveURL(new RegExp(`${HOME}/apps$`, "u"));
+    await expectClose(page, "Back to Vera");
+    await page.keyboard.press("Control+BracketLeft");
     await expect(page).toHaveURL(chatUrl);
   } finally {
     await look(kept);
   }
 });
 
-// One close for the whole apps area (D-123), as the owner met it: a room, then Apps, an app's draft preview and two of
-// its screens. The app is a Stock template installed as a draft for the test (its tabs By location and Items), a copy of
-// its own (again) when an earlier file installed Stock in the home, and the room one made for it, so whatever ran
-// before, the path is the same.
-test("from a room, Apps and two screens of an app's draft close back to the room in one click; Back goes to Apps, whose close goes to the room", async ({ page }) => {
+// A close goes back one level (D-123, D-158), as the owner met it: a room, then App Center, an app's draft preview and
+// two of its screens. The app is a Stock template installed as a draft for the test (its tabs By location and Items), a
+// copy of its own (again) when an earlier file installed Stock in the home, and the room one made for it, so whatever
+// ran before, the path is the same.
+test("from a room, App Center and two screens of an app's draft, the app's close goes to App Center in one click, and App Center's to the room", async ({ page }) => {
   const title = `Pets ${Date.now().toString(36)}`;
   await makeChat(page, { title });
   const { app } = await (await homeApi(page)).post("/apps-templates/stock/install", { again: true });
@@ -179,25 +182,20 @@ test("from a room, Apps and two screens of an app's draft close back to the room
     await page.getByRole("tab", { name }).click();
     await expect(page).toHaveURL(new RegExp(`/apps/${app.slug}/${screen}\\?version=draft$`, "u"));
   }
-  // The room, Apps, and the app's one entry.
+  // The room, App Center, and the app's one entry.
   expect(await position(page)).toBe(atRoom + 2);
-  await expectClose(page, `Back to ${title}`);
+  await expectClose(page, "Back to App Center");
 
+  // The app's close: App Center in one press, in the app's own entry, never its screens.
   await close(page).click();
-  await expect(page).toHaveURL(roomUrl);
-  await expect(shell.chat(page).getByRole("textbox", { name: `Message ${title}` })).toBeVisible();
-  expect(await position(page)).toBe(atRoom + 2);
-
-  // Back from the room: Apps, one entry, never the app's screens.
-  await page.goBack();
   await expect(page).toHaveURL(appsAddress);
-  expect(await position(page)).toBe(atRoom + 1);
+  expect(await position(page)).toBe(atRoom + 2);
   await expectClose(page, `Back to ${title}`);
-  // Apps' own close: the room in one press.
+  // App Center's own close: the room in one press.
   await close(page).click();
   await expect(page).toHaveURL(roomUrl);
   await expect(shell.chat(page).getByRole("textbox", { name: `Message ${title}` })).toBeVisible();
-  expect(await position(page)).toBe(atRoom + 1);
+  expect(await position(page)).toBe(atRoom + 2);
 
   // Opened live (a pin, a link) with only a draft, it says so, and its draft is one click away.
   await page.goto(`${HOME}/apps/${app.slug}`);

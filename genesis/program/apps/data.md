@@ -80,7 +80,8 @@ home, with every change audited and nothing ever deleted (D-35).
   (`uniqueTakenIn`), which makes its table a one-to-one extension. In filters, `"x" in tags` is one `jsonb_exists`
   (only for a list field: `"x" in` a text is no database query), and an empty field, `""` to formulas and null in
   the database, is found by a `== ""` written in the formula (null or empty text; a date and time's, a number's and
-  a yes/no's slot is only ever null). An empty value the formula
+  a yes/no's slot is only ever null). An empty yes/no is No, as formulas read it: `== false` and `!= true` find it too
+  (null or false, D-159). An empty value the formula
   reads (a signed-out visitor's email, a missing `params.id`, `me.id` for a bot) is compared as it is,
   so `owner == visitor.email` never reaches every record nobody owns.
 - Each table has a fixed number of AnyAPI slots for each kind of value (`schema.js`'s `SLOTS`: 10 for tags, files

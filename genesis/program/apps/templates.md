@@ -98,7 +98,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   (reading a book in parts, a part's heading, planning, building the plan with lessons kept by title, writing lessons,
   their quizzes, and buttons) and its own `style`, and needs AI. Its Learn form offers only books whose contents are
   written (a link's `choices`, D-144), a book is put away with its parts by a job, and its course page counts lessons as
-  they're written with a rough time left (`time_left`, a formula function).
+  they're written with a rough time left (`time_left`, a formula function). Learn lists the person's courses first with
+  New course (screen state `adding`), the form shown by itself only while there are none; a course is archived
+  (`study_courses.archived`, a yes/no) from its card or page, off Learn, into the `archived` screen with Unarchive; a
+  lesson's `picture` shows under its title, put in by the person or drawn on request by `draw_picture` (`ai.picture`),
+  never for every lesson (D-159).
 - **The bot it comes with (D-144, D-148):** a template may name one of the bot library's templates (`"bot": "learner"`);
   every template whose work a library bot naturally does names it (D-148 lists the 28 and those left without), and
   several may share one (Meal planner, Shopping list and Family recipes: Pantry). A library bot's `appTemplate`, the app

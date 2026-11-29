@@ -17,10 +17,10 @@ Every other bot, and every person, works with the records inside the tables. Onl
 
 There are two ways:
 
-1. In **Apps**, press **New app**. Your home's main bot is its Builder unless an owner or admin picks another in **Settings** > **Main bot and Builder**.
+1. In **App Center**, press **Create an app**, then **Talk to** and the Builder's name. Your home's main bot is its Builder unless an owner or admin picks another in **Settings** > **Main bot and Builder**.
 2. Open **Settings** > **Main bot and Builder** and pick a bot under **Builder**.
 
-Choosing the Builder is for the home's owners and admins. Anyone else who presses **New app** before there's a Builder is asked to get an owner or admin to choose one. An archived bot can't be the Builder.
+Choosing the Builder is for the home's owners and admins. Anyone else who presses **Talk to** before there's a Builder is asked to get an owner or admin to choose one. An archived bot can't be the Builder.
 
 ### Move the role
 
@@ -28,7 +28,7 @@ To give the role to another bot, pick it under **Builder** in **Settings** > **M
 
 ## Ask for a new app
 
-1. Open **Apps** and press **New app**. This opens your chat with the Builder, the one **Message** opens on its card.
+1. Open your chat with the Builder, the one **Message** opens on its card. In **App Center**, the **Create an app** tile explains this, and its **Talk to** button opens that chat.
 2. Describe what you want, in your own words. For example: "I'd like a simple customer list with each customer's name, email, phone and whether they're a lead or a customer, and a screen of deals with a chart by stage."
 3. The Builder looks at the tables your home already has and reuses them where it can. If you already have a customers table, a new app uses it rather than making a second one.
 4. It makes any new tables and fields, then saves the app as a draft.

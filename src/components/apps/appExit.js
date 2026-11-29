@@ -1,6 +1,7 @@
-// Leaving an app or the Apps page (D-106, D-123). Moving between an app's own places replaces the open history entry
-// (AppFrame.vue), so an app never stacks entries. One close leaves the whole apps area (/w/<home>/apps and everything
-// under it) for the place it was entered from: the nearest step of JSKIT's trail outside the area.
+// Leaving an app or the Apps page (D-106, D-123, D-158). Moving between an app's own places replaces the open history
+// entry (AppFrame.vue), so an app never stacks entries. A close goes back one level: an app's leaves the app for the
+// place it was opened from (App Center, a chat), the nearest step of JSKIT's trail outside the app; App Center's leaves
+// the whole apps area (/w/<home>/apps and everything under it) for the place the area was entered from.
 
 const pathOf = (location) => String(location || "").split(/[?#]/u)[0];
 
@@ -51,7 +52,7 @@ export function exitPlace(from, homeBase) {
  */
 export function exitLabel(place, chatName = "") {
   if (place.place === "chat") return chatName ? `Back to ${chatName}` : "Back to chat";
-  if (place.place === "apps") return "Back to Apps";
-  if (place.place === "files") return "Back to Files";
+  if (place.place === "apps") return "Back to App Center";
+  if (place.place === "files") return "Back to Home files";
   return "Back to Mercbot";
 }

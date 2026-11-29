@@ -5370,3 +5370,75 @@ page; still there after the old banner was put away; gone installed; a phone's o
 `tests/e2e/install-section.spec.ts` (an Android phone signed out, the API refusing every call, with it at the top; the
 shell below it, with no banner; the browser's sheet, then gone once installed; the guide where the browser offers
 nothing; none installed; on an iPhone the Home Screen guide, and none opened from the Home Screen; none on a computer).
+
+## D-158 — App Center, Create an app, and a close that goes back one level (2026-11-29)
+
+Amends D-123 and D-151. The owner, on a phone: from the drawer to Apps, then an app, its X went past Apps to the chat:
+"The user is confused as he expected to go to 'Apps'". Apps "must be WAY more visible, it's a CENTRAL part of
+mercbot"; New app "takes a lot of space ... it's completely useless (it jumps you to a chat)". And on an app's phone
+screens, the end of the content sat under the app's bottom bar.
+- **App Center and Home files are rows.** The sidebar's small Files and Apps buttons beside the home's name are now
+  two full-width rows under the top row (home and Search), App Center then Home files, always in view above the chats
+  (`MercbotAppsEntry.vue`, `MercbotFilesEntry.vue` `row`, `MercbotSidebarRow`), each selected while its page is
+  open. The rail keeps its icons, named the same. "App Center", in American spelling, as the owner asked.
+- **Create an app, not New app.** App Center's New app buttons (its bar and its empty state) are gone. Its first tile,
+  in the tiles' own format, is a "+" with "Create an app" and "Describe it to <Builder> and it builds it for you";
+  it opens a dialog that says apps are made by talking to the Builder, with four examples, and Talk to <Builder> opens
+  the Builder's direct chat as New app did. Once the dialog is closed, either way, the tile goes on that device
+  (`shellPreferences.appsIntroSeen`, like the public-rooms notice), except while the home has no apps, where it is the
+  only way in (`appsIntro.js` `showsCreateTile`). It isn't among views or removed apps.
+- **A close goes back one level.** An app's X leaves the app, not the whole apps area: for the nearest step of
+  JSKIT's trail outside the app (`useAppExit(app)`, AppFrame giving its own address), so an app opened from App
+  Center goes back to App Center ("Back to App Center"), and one opened from a chat to that chat. App Center's X still
+  leaves the area for where it was entered from. JSKIT's `finish()` back to App Center returns to its entry as it was
+  (its query and scroll) and cuts the trail to the chat, so App Center's X then goes to the chat. An app's screens
+  still replace its entry (D-123), so neither X nor Back walks through them; Back from App Center after an app's X
+  goes to App Center's earlier entry, the same page, until JSKIT's `leave()` (D-106, Later). Files' words follow its
+  row: "Back to Home files".
+- **The app's bottom bar.** On a phone an app's navigation is Vuetify's bottom navigation, 56 px and fixed over the
+  page; the screen now has that much more room at its end (`app-frame__main--above-bar`, with the safe area), so its
+  last part scrolls clear of the bar on every screen. The bar stays 56 px: Material 3's own navigation bar is 64 px
+  at its shortest, so a lower one would leave Material (told to the owner, who is fine with apps looking plain
+  Material 3).
+- **Tests.** `tests/client/sidebarPlaces.vitest.js` (the rows' names and selection), `tests/client/chatList.vitest.js`
+  (the top row is the home and Search, then App Center and Home files), `tests/client/appExit.vitest.js` (an app opened
+  from App Center goes back to it and App Center's close to the chat; from a chat straight back; the tab's history
+  stand-in), `tests/client/appsIntro.vitest.js` (when the tile shows), `tests/e2e/app-exit.spec.ts` (the room, App
+  Center, an app's draft and two screens: X to App Center, X to the room; Ctrl+[ the same). Walked in Preview at 1280
+  and 390: the rows, the tile and its dialog, the tile gone in a fresh tab, Talk to opening the Builder's chat, X to
+  App Center then the chat, and a Study screen's end 24 px above the bar.
+
+## D-159 — Study: courses first, archived courses, and pictures in lessons; an empty yes/no is No in filters (2026-11-29)
+
+The owner, from a phone: Learn should start with the person's courses and a "+" to make a new one, the new-course form
+open by itself only while there are none; a course should be easy to archive; and lessons must be able to have
+pictures.
+
+- **Learn, courses first.** Learn lists the courses that aren't archived, under "Your courses" with **New course**
+  (the `add` icon). The hero and the new-course form show while the person has no course, or once New course is
+  pressed (screen state `adding`, with Cancel while there are courses); making a course puts the form away. A state on
+  the one screen rather than a second screen: the form stays one definition, and an app's screens replace its history
+  entry anyway (D-123), so a second screen would gain no Back.
+- **Archiving.** `study_courses.archived` (a yes/no, so the course's status logic is untouched). **Archive** on each
+  course card (a row action) and on the course's page takes it off Learn, its units, lessons and everyone's progress
+  kept; **Archived courses**, at the end of Learn while there are some, opens the `archived` screen, where
+  **Unarchive** (on the card or the course's page) brings one back.
+- **Pictures in lessons.** `study_lessons.picture` (an image) shows under the lesson's title, large (up to 300 px
+  wide, the picture model's 3:4), styled as the course's cover. **Add a picture** (Change the picture once it has one)
+  opens a dialog with the picture field, to put in one's own (it goes on as soon as it's chosen, as an edit form's file
+  does), and **Draw one for me**, which runs `draw_picture`: `ai.picture` with a prompt from the lesson's title, what it
+  teaches and the start of its text, into the field, and says it's drawing; a refusal is said as a notice. Drawn only
+  when asked, never for every lesson, as each picture costs; whether new lessons should get one by themselves is the
+  owner's to decide.
+- **An empty yes/no is No in filters.** Formulas read an empty yes/no as false (`formulas.js`), but a filter's
+  `!= true` or `== false` became SQL `<> true` / `= false`, which never matches null, so every course made before
+  `archived` existed would have left Learn. `sqlPlan.js` now asks `(slot is null or slot = false)` for both, the same
+  as formulas; `== true` is unchanged. It also corrects Meal planner's `done != true` and To-dos' `archived == false`
+  for records whose field was never set.
+
+Proved by `appsStudy.integration.js` (the draft tried as the Builder tries it: the form alone without courses, the list
+first with one, New course, Archive into Archived courses and Unarchive; live, from a card and from a course's page;
+a lesson's picture drawn through the app's job runner into the field, with its prompt, shown under the title only
+once it has one), `appsFieldTypes.test.js` (the yes/no filter's SQL) and the template tests. Walked in Preview on a
+fresh copy of the template at 390 and 1280: Learn empty, a course made, New course and Cancel, Archive, Archived
+courses and Unarchive; a lesson's picture uploaded, then one drawn by the picture model, shown under its title.

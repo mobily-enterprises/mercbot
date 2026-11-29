@@ -101,13 +101,14 @@ render across compact, medium, and expanded layouts.
   browser's own (D-64): Mercbot binds no key for them. Ctrl+[ is the Up
   arrow's key: on Apps, an app, a table and Files the home layout
   (`src/pages/w/[workspaceSlug].vue`) runs JSKIT's Up for it, or the page's close where it has one (Apps and an app).
-- One close for the whole apps area (D-106, D-123). The apps area is `/w/<home>/apps` and everything under it (Apps,
-  every app, live or `?version=draft`, every table). Moving between an app's own places replaces the open history
-  entry (`AppFrame.vue`), so an app never stacks entries; opening one adds one. The shell's button first in an app's
-  bar and in Apps' bar is a close (`useShellPageClose`, an X, with Ctrl+[), named for where it goes ("Back to <room or
-  bot>", "Back to Files", "Back to Mercbot", `exitLabel`). It leaves through JSKIT's `finish()` for the nearest trail
-  step outside the area (`appExit.js` `openerOf` over `appsAreaOf`), else the home's chat, so the browser's Back from
-  where it lands goes at most to Apps, never into an app's screens. Nothing in the area walks the history
+- A close goes back one level (D-106, D-123, D-158). The apps area is `/w/<home>/apps` and everything under it (App
+  Center, every app, live or `?version=draft`, every table). Moving between an app's own places replaces the open
+  history entry (`AppFrame.vue`), so an app never stacks entries; opening one adds one. The shell's button first in an
+  app's bar and in App Center's bar is a close (`useShellPageClose`, an X, with Ctrl+[), named for where it goes ("Back
+  to App Center", "Back to <room or bot>", "Back to Home files", "Back to Mercbot", `exitLabel`). It leaves through
+  JSKIT's `finish()` for the nearest trail step outside the app (`useAppExit(app)`), or, in App Center, outside the
+  area (`appExit.js` `openerOf` over `appsAreaOf`), else the home's chat: an app opened from App Center goes back
+  there, whose close goes to the chat it was entered from, and the browser's Back never goes into an app's screens. Nothing in the area walks the history
   (`nav/history`); skipping Apps too waits for JSKIT's `leave()` (D-106, Later).
 - The Follow System / Light / Dark theme preference applies at startup and
   tracks live system changes.
@@ -123,8 +124,9 @@ render across compact, medium, and expanded layouts.
   Mercbot shows none of these screens itself (its sign-in pages answer 404); a copy built on Mercbot that adds them
   gets Mercbot's look without a kit of its own.
 - The sidebar (`MercbotSidebar.vue`) is dense (D-117). Its top row is the home switcher, which takes the room left, then
-  icon buttons Search, Files and Apps, each labelled with a tooltip (`MercbotFilesEntry.vue` and `MercbotAppsEntry.vue`
-  `icon`, the Apps link alone, D-151). Below it (`MercbotChatList.vue`, `chatDirectory.js` `buildSidebarModel`): the chats the
+  the Search icon button; under it, always in view, two full-width rows like a chat's, App Center and Home files
+  (`MercbotAppsEntry.vue` and `MercbotFilesEntry.vue` `row`, `MercbotSidebarRow`, each selected while its page is open,
+  D-158). Below them (`MercbotChatList.vue`, `chatDirectory.js` `buildSidebarModel`): the chats the
   person pinned ("Pinned chats", any chat but the everyone chat, D-135), each a chip of one line as tall as a row (its
   24 px face with its unread, "@" or waiting mark, its globe or lock and name, cut short), one across the list or two to
   a line (`tileLayout`), hovering or selected in `secondary-container`, its latest message in a card on hover; then the

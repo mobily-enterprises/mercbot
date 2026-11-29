@@ -64,7 +64,7 @@ You can ask a bot "What files do you have?" at any time. It lists the chat's fil
 
 There's one file browser, wherever you open it:
 
-- **The home's files:** choose **Files**, the folder button beside **Search** at the top of the sidebar. It opens at **Home files**.
+- **The home's files:** choose **Home files**, the row under **App Center** at the top of the sidebar.
 - **A room's files:** select **Chat details** at the top of the room and choose **Files**. It opens at **This room**.
 - **A bot's files:** open its card and choose **Files**. It opens at the bot's own files. In your direct chat with a bot, Chat details shows the bot's card.
 

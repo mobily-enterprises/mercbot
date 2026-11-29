@@ -8,13 +8,15 @@ import { chatTitle } from "@/components/mercbot/chatView.js";
 import { appsAreaOf, exitLabel, exitPlace, openerOf } from "./appExit.js";
 
 /**
- * The way out of the apps area (D-106, D-123): the shell's arrow in an app's bar, and in the Apps page's, becomes a
- * close named for where it goes; Ctrl+[ does the same. It leaves in one step for the place the apps area was entered
- * from (a room or chat, Files, Mercbot), the nearest step of JSKIT's trail outside the area, else the home's chat,
- * through JSKIT's `finish`, which replaces the open entry. An app's own places replace each other's entries
- * (AppFrame.vue), so the browser's Back from where it lands goes at most to Apps, never into the app.
+ * The way out, one level back (D-106, D-123, D-158): the shell's arrow in an app's bar, and in App Center's, becomes a
+ * close named for where it goes; Ctrl+[ does the same. In an app (`app`, its own address) it leaves the app for the
+ * place it was opened from (App Center, a room or chat, Files), the nearest step of JSKIT's trail outside the app; in
+ * App Center it leaves the apps area for the place the area was entered from; else the home's chat, through JSKIT's
+ * `finish`, which replaces the open entry. An app's own places replace each other's entries (AppFrame.vue), so the
+ * browser's Back from where it lands never goes into the app's screens.
+ * @param {() => string} [app] The open app's address (`/w/<home>/apps/<slug>`); none in App Center.
  */
-export function useAppExit() {
+export function useAppExit(app = () => "") {
   const paths = usePaths();
   // The person looking, so a chat named after its people leaves them out ("Anna and Chef", not "you, Anna and Chef").
   const { context: placementContext } = useWebPlacementContext();
@@ -22,7 +24,7 @@ export function useAppExit() {
   const { finish } = useShellNavigation();
   const { trail } = useShellNavigationRuntime();
   const home = computed(() => paths.page("/"));
-  const opener = computed(() => openerOf(trail.value, appsAreaOf(home.value)));
+  const opener = computed(() => openerOf(trail.value, app() || appsAreaOf(home.value)));
   const place = computed(() => exitPlace(opener.value, home.value));
   const chatName = ref("");
   watch(() => place.value.chatId, async (chatId) => {

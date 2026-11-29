@@ -92,6 +92,10 @@ test("a filter asks only what its field's slot can answer: a number's or a yes/n
     .toSQL().toNative();
   assert.deepEqual(sql('=hours == ""'), { sql: 'select * from "records" where (("records"."number_2" is null))', bindings: [] });
   assert.deepEqual(sql('=done != ""'), { sql: 'select * from "records" where (("records"."boolean_1" is not null))', bindings: [] });
+  // An empty yes/no reads as No, as formulas read it: asking for No finds it, asking for Yes doesn't.
+  const no = { sql: 'select * from "records" where (("records"."boolean_1" is null or "records"."boolean_1" = $1))', bindings: [false] };
+  assert.deepEqual([sql("=done != true"), sql("=done == false")], [no, no]);
+  assert.deepEqual(sql("=done == true"), { sql: 'select * from "records" where ("records"."boolean_1" = $1)', bindings: [true] });
   // `"x" in title` would cast a text to JSON in the database; a text field holds no tags, so it's no database query.
   assert.throws(() => compileWhere(variables, '="urgent" in title'), /can't be turned into a database query/u);
   assert.match(sql('="urgent" in tags').sql, /jsonb_exists/u);

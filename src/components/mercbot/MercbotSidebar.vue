@@ -15,8 +15,8 @@ import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotTooltip from "./MercbotTooltip.vue";
 import { emitResizeDrag } from "./pointerDrag.js";
 
-// Sidebar shell (plan 4.1): expanded, its top row the home switcher with Search, Files and Apps as icon buttons above
-// Rooms, People and Bots (MercbotChatList, each section with its own +); or the compact rail of faces.
+// Sidebar shell (plan 4.1): expanded, its top row the home switcher with Search, then the App Center and Home files rows,
+// above Rooms, People and Bots (MercbotChatList, each section with its own +); or the compact rail of faces.
 const props = defineProps({
   model: { type: Object, required: true },
   sections: { type: Array, required: true },
@@ -63,9 +63,11 @@ const { pinned: pinnedApps, open: openApp } = usePinnedApps({ appChats: () => pr
     <div v-if="!compact" class="mb-sidebar__actions">
       <div class="mb-sidebar__home"><MercbotHomeSwitcher /></div>
       <MercbotIconButton icon="$search" label="Search" tone="bare" @click="emit('search')" />
-      <MercbotFilesEntry icon />
-      <MercbotAppsEntry icon />
     </div>
+    <ul v-if="!compact" class="mb-sidebar__places" aria-label="Places">
+      <li><MercbotAppsEntry row /></li>
+      <li><MercbotFilesEntry row /></li>
+    </ul>
     <template v-else>
       <div class="mb-sidebar__rail-top">
         <MercbotHomeSwitcher rail />
@@ -225,12 +227,22 @@ const { pinned: pinnedApps, open: openApp } = usePinnedApps({ appChats: () => pr
   padding: 12px 12px 0 10px;
 }
 
-/* The home switcher takes the room left of Search, Files and Apps (D-36). */
+/* The home switcher takes the room left of Search (D-36). */
 .mb-sidebar__home {
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
   margin-right: auto;
+}
+
+/* App Center and Home files: always in view, above the scrolling chats. */
+.mb-sidebar__places {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 10px 12px 0;
+  list-style: none;
 }
 
 .mb-sidebar__rail-top {

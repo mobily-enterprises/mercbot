@@ -102,6 +102,13 @@ function build(builder, plan, value, column, knex) {
         }
         return;
       }
+      // An empty yes/no reads as No in formulas (formulas.js), so asking for No (`== false`, `!= true`) finds it too.
+      const asksNo = (plan.op === "=" && operand === false) || (plan.op === "<>" && operand === true);
+      if (asksNo && /(?:^|\.)boolean_\d+$/u.test(String(column(plan.field.name)))) {
+        const slot = target(plan.field);
+        builder.where((no) => no.whereNull(slot).orWhere(slot, "=", false));
+        return;
+      }
       if (operand === null || operand === undefined) {
         if (plan.op === "=") {
           builder.whereNull(target(plan.field));

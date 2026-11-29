@@ -50,7 +50,7 @@ const runtime = shallowRef(null);
 const { snackbar, notify } = useSnackbar();
 // How long a celebration plays before it goes (D-143).
 const CELEBRATION_MS = 2600;
-useAppExit();
+useAppExit(() => paths.page(`/apps/${slug.value}`));
 const publishing = ref(false);
 const resetting = ref(false);
 const details = ref(false);
@@ -225,7 +225,7 @@ provide(APP_AREA_KEY, computed(() => (loaded.value?.app ? `[data-app-style="${lo
 async function askBuilder(part = null, about = "") {
   pointing.value = false;
   highlight.value = null;
-  if (!builder.value) return notify("Choose a Builder first: New app in Apps, or choose one in Settings, under Main bot and Builder.", "error");
+  if (!builder.value) return notify("Choose a Builder first: Create an app in App Center, or choose one in Settings, under Main bot and Builder.", "error");
   const where = part ? `, the ${part.type}${part.label ? ` "${part.label}"` : ""} (${part.path})` : "";
   const line = about ? `About the app "${loaded.value.app.name}" (${slug.value}), ${about}` : `About the app "${loaded.value.app.name}" (${slug.value}), screen "${screenKey.value}"${where}: `;
   await openBuilderChat(router, { chat: paths.page("/"), appSlug: slug.value, line })
@@ -428,7 +428,7 @@ async function publish() {
           </v-list>
         </nav>
 
-        <main ref="mainArea" class="app-frame__main" :class="{ 'app-frame__main--pointing': pointing}" @click.capture="onPointClick" @mousemove="onPointMove">
+        <main ref="mainArea" class="app-frame__main" :class="{ 'app-frame__main--pointing': pointing, 'app-frame__main--above-bar': navItems.length && navStyle === 'bottom' }" @click.capture="onPointClick" @mousemove="onPointMove">
           <v-alert v-if="pointing" type="info" variant="tonal" density="compact" class="mb-4">Click the part of the screen you want to ask the Builder about.</v-alert>
           <div v-if="pointing && highlight" class="app-frame__highlight" :style="highlight" />
           <v-tabs v-if="navItems.length && navStyle === 'tabs'" :model-value="screenKey" color="primary" class="mb-4">
@@ -551,5 +551,9 @@ async function publish() {
   min-width: 0;
   padding: 24px;
   max-width: 1200px;
+}
+/* The bottom bar on phones is fixed over the screen: the screen's end scrolls clear of it. */
+.app-frame__main--above-bar {
+  padding-bottom: calc(24px + 56px + env(safe-area-inset-bottom));
 }
 </style>

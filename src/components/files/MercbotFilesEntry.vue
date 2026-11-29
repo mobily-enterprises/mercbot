@@ -1,21 +1,28 @@
 <script setup>
+import { computed } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
-import MercbotIconButton from "../mercbot/MercbotIconButton.vue";
+import MercbotSidebarRow from "../mercbot/MercbotSidebarRow.vue";
 
-// The Files entry in the sidebar (D-47), before Apps: the home's files page. `icon` makes it an icon button for the
-// sidebar's top row, beside Search; `rail` an icon in the compact rail.
+// The Files entry in the sidebar (D-47): the home's files page. `row` makes it the Home files row under App Center, a
+// full-width row like a chat's; `rail` an icon in the compact rail.
 defineProps({
   rail: { type: Boolean, default: false },
-  icon: { type: Boolean, default: false }
+  row: { type: Boolean, default: false }
 });
 const paths = usePaths();
+const route = useRoute();
+const router = useRouter();
+const here = computed(() => route.path.startsWith(paths.page("/files")));
 </script>
 
 <template>
-  <MercbotIconButton v-if="icon" :to="paths.page('/files')" icon="$folder" label="Files" tone="bare" class="mb-files-entry__link" />
+  <MercbotSidebarRow v-if="row" label="Home files" name="Home files" :selected="here" class="mb-files-entry__link" @click="router.push(paths.page('/files'))">
+    <v-icon icon="$folder" size="24" />
+  </MercbotSidebarRow>
   <div v-else class="mb-files-entry" :class="{ 'mb-files-entry--rail': rail }">
-    <v-btn :to="paths.page('/files')" variant="text" :prepend-icon="rail ? undefined : '$folder'" :icon="rail ? '$folder' : undefined" :block="!rail" class="mb-files-entry__link" aria-label="Files">
-      <template v-if="!rail">Files</template>
+    <v-btn :to="paths.page('/files')" variant="text" :prepend-icon="rail ? undefined : '$folder'" :icon="rail ? '$folder' : undefined" :block="!rail" class="mb-files-entry__link" aria-label="Home files">
+      <template v-if="!rail">Home files</template>
     </v-btn>
   </div>
 </template>

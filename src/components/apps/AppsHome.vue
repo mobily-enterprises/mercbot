@@ -1,17 +1,19 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import { botsApi } from "@/components/mercbot/botsApi.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
+import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
 import AppIconPicker from "./AppIconPicker.vue";
 import AppsActivity from "./AppsActivity.vue";
 import AppsLook from "./AppsLook.vue";
 import AppsScripts from "./AppsScripts.vue";
 import AppsTemplates from "./AppsTemplates.vue";
 import { appsApi } from "./appsApi.js";
+import { APP_EXAMPLES, showsCreateTile } from "./appsIntro.js";
 import { broughtBackText, canBringBack, removedTiles, removeQuestion } from "./appRemoval.js";
 import AppTile from "./AppTile.vue";
 import { APP_COLOURS } from "@/theme/palettes.js";
@@ -21,7 +23,8 @@ import { useSnackbar } from "./useSnackbar.js";
 // The Apps area of a home (D-35): its apps, its tables and everything that changed. Owners and admins remove an app
 // from its tile's menu, after a confirmation (D-149); the Removed chip lists removed apps and retired views (D-62), each
 // brought back as it was.
-// New app opens the person's direct chat with the Builder; if there's no Builder yet, an owner or admin picks one.
+// Apps are made by talking to the Builder (D-158): the first tile, "Create an app" (appsIntro.js), explains it, and its
+// Talk to button opens the person's direct chat with the Builder (if there's no Builder yet, an owner or admin picks one).
 // The shell's button first in its bar is the apps area's close, as an app's is: back to where the area was entered
 // from in one step (D-123).
 const route = useRoute();
@@ -42,6 +45,17 @@ const liveTables = computed(() => state.tables.filter((table) => !table.obsolete
 const showing = ref("all");
 const hasViews = computed(() => state.apps.some((app) => app.kind === "view") || state.retired.length > 0);
 const tiles = computed(() => state.apps.filter((app) => showing.value === "all" || (app.kind === "view") === (showing.value === "views")));
+const builderName = computed(() => state.builder?.name || "Mercbot");
+const createTile = computed(() => showsCreateTile({ seen: shellPreferences.appsIntroSeen, apps: state.apps.length, showing: showing.value }));
+const explaining = ref(false);
+// Reading the explanation, whichever way it's closed, is what puts the tile away.
+watch(explaining, (open) => {
+  if (!open) shellPreferences.appsIntroSeen = true;
+});
+function talkToBuilder() {
+  explaining.value = false;
+  newApp();
+}
 
 const changed = (at) => {
   const minutes = Math.round((Date.now() - new Date(at).getTime()) / 60000);
@@ -170,8 +184,6 @@ async function chooseBuilder() {
         <v-tab value="scripts">Scripts</v-tab>
         <v-tab value="look">Look</v-tab>
       </v-tabs>
-      <v-spacer />
-      <v-btn color="primary" variant="flat" prepend-icon="$add" @click="newApp">New app</v-btn>
     </header>
 
     <main class="apps-home__main">
@@ -179,11 +191,6 @@ async function chooseBuilder() {
         <div v-if="state.loading" class="apps-home__grid">
           <v-skeleton-loader v-for="index in 4" :key="index" type="card" height="140" />
         </div>
-        <v-card v-else-if="!state.apps.length" flat class="pa-6">
-          <div class="mb-2">No apps yet.</div>
-          <div class="text-medium-emphasis mb-4">Describe the app you want to {{ state.builder ? state.builder.name : "your Builder" }}, and it will make it for you.</div>
-          <v-btn color="primary" variant="flat" prepend-icon="$add" @click="newApp">New app</v-btn>
-        </v-card>
         <v-chip-group v-if="(state.apps.length && hasViews) || state.retired.length" v-model="showing" mandatory class="mb-2" aria-label="Show">
           <v-chip value="all" size="small" filter>All</v-chip>
           <v-chip value="apps" size="small" filter>Apps</v-chip>
@@ -201,7 +208,12 @@ async function chooseBuilder() {
             </div>
           </v-card>
         </div>
-        <div v-else-if="!state.loading && state.apps.length" class="apps-home__grid">
+        <div v-else-if="!state.loading" class="apps-home__grid">
+          <v-card v-if="createTile" flat class="pa-4 apps-home__tile apps-home__create" role="button" data-testid="create-app" @click="explaining = true">
+            <span class="apps-home__plus"><v-icon icon="$add" size="28" /></span>
+            <div class="font-weight-medium mt-3">Create an app</div>
+            <div class="mb-text-13 text-medium-emphasis mt-1">Describe it to {{ builderName }} and it builds it for you</div>
+          </v-card>
           <!-- An app never published opens its draft, where it's previewed and published. -->
           <v-card
             v-for="app in tiles"
@@ -266,6 +278,24 @@ async function chooseBuilder() {
       <AppsActivity v-else />
     </main>
 
+    <v-dialog v-model="explaining" max-width="480">
+      <v-card rounded="xl" class="pa-6" data-testid="create-app-dialog">
+        <div class="mb-text-22 mb-text-strong mb-3">Create an app by talking to {{ builderName }}</div>
+        <div class="mb-text-14 mb-3">
+          There's nothing to set up here. Tell {{ builderName }} in a chat what you'd like, in your own words, and it builds
+          the app for you. Ask it for changes the same way, any time.
+        </div>
+        <div class="mb-text-14 text-medium-emphasis mb-2">For example:</div>
+        <ul class="apps-home__examples mb-text-14 mb-5">
+          <li v-for="example in APP_EXAMPLES" :key="example">“{{ example }}”</li>
+        </ul>
+        <div class="d-flex justify-end flex-wrap ga-2">
+          <v-btn variant="text" @click="explaining = false">Close</v-btn>
+          <v-btn color="primary" variant="flat" @click="talkToBuilder">Talk to {{ builderName }}</v-btn>
+        </div>
+      </v-card>
+    </v-dialog>
+
     <v-dialog v-model="picker.open" max-width="440">
       <v-card rounded="lg" class="pa-4">
         <div class="mb-2">Choose a Builder</div>
@@ -326,5 +356,22 @@ async function chooseBuilder() {
 }
 .apps-home__row {
   cursor: pointer;
+}
+.apps-home__create {
+  cursor: pointer;
+}
+.apps-home__plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgb(var(--v-theme-primary-container));
+  color: rgb(var(--v-theme-on-primary-container));
+}
+.apps-home__examples {
+  margin: 0;
+  padding-left: 20px;
 }
 </style>

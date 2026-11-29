@@ -22,6 +22,7 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `src/components/apps/appIconChoices.js`
 - `migrations/20261114090000_apps_made_by_user.cjs`
 - `src/components/apps/AppsHome.vue`
+- `src/components/apps/appsIntro.js`
 - `src/components/apps/AppDetailsPanel.vue`
 - `src/components/apps/appDataPlace.js`
 - `src/components/apps/FieldRemoval.vue`
@@ -43,6 +44,11 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   suggestion, or stores the draft. `publish` and `restore` are people's actions: the draft (or an
   old version) becomes the next numbered live version, and publishing clears the draft's practice
   copy in the same transaction (practice.md). Creation and publishing are audited.
+- App Center (`AppsHome.vue`, the sidebar's App Center row, D-158) has no New app button: apps are made by talking to
+  the Builder. Its first tile, "Create an app" (`appsIntro.js` `showsCreateTile`), opens a dialog saying so, with
+  examples, and Talk to <Builder> opens the person's direct chat with the Builder (an owner or admin picks one when
+  the home has none). Once the dialog is read on the device (`shellPreferences.appsIntroSeen`) the tile goes, unless
+  the home has no apps, where it is the way in.
 - One Builder bot per home (`app_settings.builder_bot_id`), else its main bot, the home's first (`apps.builder`, D-122); each
   person pins up to 8 apps.
   The home's owners and admins choose it in Settings → Main bot and Builder (`MercbotSettingsMainBot.vue`, D-119);

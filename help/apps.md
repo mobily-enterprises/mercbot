@@ -37,24 +37,24 @@ Three rules hold everywhere:
 
 See [Your data: tables, fields and records](/help/apps-data) and [Versions, activity and undoing changes](/help/apps-versions).
 
-## Where to find Apps
+## Where to find App Center
 
-**Apps** is a button at the top of the sidebar, beside **Search** and **Files**. The apps you've pinned are listed in the sidebar's own **Apps** section, above **People**, each with its picture and name, so you can open them in one click; the apps whose bot you've talked to are listed there too. You can pin up to eight; your pins are your own.
+**App Center** is the first row of the sidebar, under your home's name and **Search**, with **Home files** below it. The apps you've pinned are listed in the sidebar's own **Apps** section, above **People**, each with its picture and name, so you can open them in one click; the apps whose bot you've talked to are listed there too. You can pin up to eight; your pins are your own.
 
-Opening Apps shows these tabs:
+Opening App Center shows these tabs:
 
-- **Apps**: a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. The **⋮** menu on a tile pins it to the sidebar or previews its draft, and for owners and admins has **Remove app**.
+- **Apps**: first a **Create an app** tile, then a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. The **⋮** menu on a tile pins it to the sidebar or previews its draft, and for owners and admins has **Remove app**.
 - **Data**: every table in the home.
 - **Activity**: every change to the home's data and apps.
 - **Templates**: ready-made apps to start from.
 - **Scripts**: every script in the home, and the web addresses scripts may call.
 - **Look**: the colours, font and logo your apps use.
 
-The **New app** button opens your chat with the Builder, the one **Message** opens on its card.
+You make an app by talking to your Builder: there's nothing to set up in App Center. The **Create an app** tile explains this, with examples, and its **Talk to** button opens your chat with the Builder, the one **Message** opens on its card. Once you've read it on a device, the tile goes; while your home has no apps, it stays.
 
 ### Closing an app
 
-The **X** at the top left of an app closes it in one click, whichever of its screens and records you're on, and takes you out of Apps too, back to where you were before you opened Apps or the app: the same room or chat, Files, or Mercbot. Apps has the same **X**. Point at the X to see where it goes: **Back to** and the chat's title (**Back to chat** when the chat has no title), **Back to Files**, or **Back to Mercbot** when you opened the app from a link. **Ctrl+[** does the same. Moving between an app's screens doesn't add to your browser's history, so your browser's Back button never steps through them: from where the X took you, Back goes at most to Apps.
+The **X** at the top left of an app closes it in one click, whichever of its screens and records you're on, and goes back one step, to where you opened the app: **App Center** when you opened it there, or the room or chat you opened it from. App Center has the same **X**, which takes you back to where you were before you opened App Center. Point at the X to see where it goes: **Back to App Center**, **Back to** and the chat's title (**Back to chat** when the chat has no title), **Back to Home files**, or **Back to Mercbot** when you opened the app from a link. **Ctrl+[** does the same. Moving between an app's screens doesn't add to your browser's history, so your browser's Back button never steps through them.
 
 ## Ask the app's bot
 

@@ -12,7 +12,8 @@ import { shellPreferences } from "../../src/components/mercbot/shellPreferences.
 // the person isn't in, faded), People and Bots, each with its + and folding by its title; every row one line, its latest
 // message in its description; archived
 // bots under Archived bots, archived rooms under Archived chats, read-only, and hidden ones under Hidden chats, each
-// listed once opened; and the top row of Search, Files and Apps with no Team and no "New chat or bots". The sidebar's
+// listed once opened; and the top row of Search, then the App Center and Home files rows, with no Team and no "New chat
+// or bots". The sidebar's
 // own entries (home switcher, Files, Apps, the account) are stand-ins; what the menus offer is shellParts' to test.
 const stub = vi.hoisted(() => (vue, name) => ({ default: vue.defineComponent({ name, inheritAttrs: false, setup: () => () => vue.h("div", { "data-stub": name }) }) }));
 vi.mock("../../src/components/mercbot/MercbotHomeSwitcher.vue", async () => stub(await import("vue"), "MercbotHomeSwitcher"));
@@ -232,11 +233,15 @@ describe("the sidebar", () => {
     displayName: "Anna Rossi", initials: "AR", ...props
   });
 
-  it("has the home switcher, Search, Files and Apps in its top row, and no Team or New chat or bots", async () => {
+  // App Center and Home files are rows of their own under the top row (the person, 29 Nov: apps are central to
+  // Mercbot, so they are named rows, not small buttons).
+  it("has the home switcher and Search in its top row, then App Center and Home files, and no Team or New chat or bots", async () => {
     const html = await sidebar([KITCHEN]);
-    const top = /<div class="mb-sidebar__actions">([\s\S]*?)<div class="mb-sidebar__bots">/u.exec(html)?.[1] ?? "";
+    const top = /<div class="mb-sidebar__actions">([\s\S]*?)<ul class="mb-sidebar__places"/u.exec(html)?.[1] ?? "";
     expect([...top.matchAll(/data-stub="([^"]*)"|aria-label="([^"]*)"/gu)].map(([, stub, label]) => stub || label))
-      .toEqual(["MercbotHomeSwitcher", "Search", "MercbotFilesEntry", "MercbotAppsEntry"]);
+      .toEqual(["MercbotHomeSwitcher", "Search"]);
+    const places = /<ul class="mb-sidebar__places"[^>]*>([\s\S]*?)<\/ul>/u.exec(html)?.[1] ?? "";
+    expect([...places.matchAll(/data-stub="([^"]*)"/gu)].map(([, stub]) => stub)).toEqual(["MercbotAppsEntry", "MercbotFilesEntry"]);
     for (const gone of ["Team", "New chat or bots", "No chats yet."]) expect(html).not.toContain(gone);
   });
 
