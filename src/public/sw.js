@@ -4,7 +4,8 @@
 // opens their chat, and receives what another app shares into Mercbot. A new release takes over as soon as it loads.
 
 const OFFLINE_CACHE = "mercbot-offline-v1";
-const ASSETS_CACHE = "mercbot-assets";
+// v2: the first kept every file under /assets/, development bundles' too, whose names don't change with their content.
+const ASSETS_CACHE = "mercbot-assets-v2";
 // The page reads shares from the same cache (src/components/mercbot/sharedIn.js): the two names stay alike.
 const SHARED_CACHE = "mercbot-shared";
 const OFFLINE_PAGE = "/offline.html";
@@ -54,14 +55,16 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(fetch(request).catch(async () => (await caches.match(url.pathname)) || Response.error()));
     return;
   }
-  // Vite names each built file by its content, so one kept is right for good.
+  // A release's built files are named by their content, and the server says so (`immutable`), so one kept is right for
+  // good. A development server's bundle under the same path isn't (its /assets/index.js changes with every rebuild):
+  // without `immutable` a file is never kept, or a page would start old code against a newer server's chunks.
   if (url.pathname.startsWith("/assets/")) {
     event.respondWith((async () => {
       const cache = await caches.open(ASSETS_CACHE);
       const kept = await cache.match(request);
       if (kept) return kept;
       const response = await fetch(request);
-      if (response.ok) cache.put(request, response.clone());
+      if (response.ok && /\bimmutable\b/u.test(response.headers.get("cache-control") || "")) cache.put(request, response.clone());
       return response;
     })());
   }

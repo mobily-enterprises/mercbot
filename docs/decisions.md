@@ -5442,3 +5442,23 @@ a lesson's picture drawn through the app's job runner into the field, with its p
 once it has one), `appsFieldTypes.test.js` (the yes/no filter's SQL) and the template tests. Walked in Preview on a
 fresh copy of the template at 390 and 1280: Learn empty, a course made, New course and Cancel, Archive, Archived
 courses and Unarchive; a lesson's picture uploaded, then one drawn by the picture model, shown under its title.
+
+## D-160 — The service worker keeps only the files the server marks immutable (2026-11-29)
+
+Amends D-133. The owner, in Preview only and only in their own browser: "Cannot read properties of undefined (reading
+'value')", with Vite's `MissingFactoryError: No factory registered for module src/components/mercbot/MercbotAvatar.vue`
+in the console as the app failed to start.
+- **The cause.** The worker kept every file under `/assets/` for good, on the rule that Vite names each built file by
+  its content. A release's are (`/assets/index-<hash>.js`, sent `public, max-age=31536000, immutable`). In Preview the
+  development launcher serves a bundle (Vite's bundled dev) under the same path, its entry `/assets/index.js` changing
+  with every rebuild and sent with no cache rule. The worker kept the first copy, so after a rebuild the page started
+  old code while the server's lazily bundled chunks, built for the new code, left out modules the page should already
+  have registered: the app never started. A fresh browser (each automated check) never had an old copy, so only a
+  browser that had used Preview across a rebuild met it.
+- **The rule.** A file under `/assets/` is kept only when the server's answer says `immutable`, which a release's
+  server says of its content-named files and a development server never does; any other is asked for every time. The
+  cache is `mercbot-assets-v2`, so activating drops the first one with the copies it kept (`sw.js`).
+- **Tests.** `tests/server/serviceWorker.test.js`: a built file marked immutable is kept and read from the cache; one
+  not marked (a development bundle's `/assets/index.js`) is fetched on every load and never kept; activating drops
+  `mercbot-assets`. Red against the old worker. In Preview, after the new worker took over: the old cache gone, nothing
+  kept in the new one, the app starting.

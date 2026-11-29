@@ -10,8 +10,12 @@ import vm from "node:vm";
 const ORIGIN = "https://mercbot.example.test";
 const source = await readFile(new URL("../../src/public/sw.js", import.meta.url), "utf8");
 
-/** The worker in a world of its own: `online` says whether the network answers. */
-function startWorker({ online = true, windows = [] } = {}) {
+/**
+ * The worker in a world of its own: `online` says whether the network answers. The network marks a built file
+ * `immutable`, as a release's server does for the files Vite names by their content, except the paths in `changing`,
+ * as a development server serves its bundle.
+ */
+function startWorker({ online = true, windows = [], changing = [] } = {}) {
   const listeners = new Map();
   const stores = new Map();
   const shown = [];
@@ -54,7 +58,9 @@ function startWorker({ online = true, windows = [] } = {}) {
     fetch: async (request) => {
       fetched.push(new URL(typeof request === "string" ? request : request.url, ORIGIN).pathname);
       if (!online) throw new TypeError("Failed to fetch");
-      return new Response("from the network", { status: 200 });
+      const path = new URL(typeof request === "string" ? request : request.url, ORIGIN).pathname;
+      const built = path.startsWith("/assets/") && !changing.includes(path);
+      return new Response("from the network", { status: 200, headers: built ? { "cache-control": "public, max-age=31536000, immutable" } : {} });
     },
     // A worker's relative addresses are its origin's.
     Request: class extends Request {
@@ -120,9 +126,25 @@ test("offline, a page shows the offline page; the API, public pages and the Cons
   const online = startWorker();
   await online.fire("fetch", fetchEvent("/w/home"));
   await online.fire("fetch", fetchEvent("/assets/app-abc123.js", { mode: "cors" }));
-  assert.deepEqual([...online.stores.keys()], ["mercbot-assets"], "a page is never kept; a built file is");
+  assert.deepEqual([...online.stores.keys()], ["mercbot-assets-v2"], "a page is never kept; a built file is");
   await online.fire("fetch", fetchEvent("/assets/app-abc123.js", { mode: "cors" }));
   assert.deepEqual(online.fetched, ["/w/home", "/assets/app-abc123.js"], "a built file kept is read from the cache");
+});
+
+// In Preview a development server serves its bundle under /assets/ too, /assets/index.js changing with every rebuild
+// and not marked immutable: a copy kept would start old code against the newer server's chunks, which leave out what
+// the page should already have (Vite's MissingFactoryError, and the app never starts).
+test("a file the server doesn't mark immutable, a development bundle's, is never kept; the first release's cache, which kept them, goes", async () => {
+  const worker = startWorker({ changing: ["/assets/index.js"] });
+  await worker.fire("install", {});
+  await worker.fire("fetch", fetchEvent("/assets/index.js", { mode: "cors" }));
+  await worker.fire("fetch", fetchEvent("/assets/index.js", { mode: "cors" }));
+  assert.deepEqual(worker.fetched.filter((path) => path.startsWith("/assets/")), ["/assets/index.js", "/assets/index.js"], "each load asks the server");
+  assert.equal(worker.stores.get("mercbot-assets-v2")?.size ?? 0, 0);
+
+  worker.stores.set("mercbot-assets", new Map([[`${ORIGIN}/assets/index.js`, new Response("old code")]]));
+  await worker.fire("activate", {});
+  assert.equal(worker.stores.has("mercbot-assets"), false, "the stale copies are dropped");
 });
 
 test("offline, the offline page's own script and icon come from the worker's copy, so its Try again works there", async () => {
