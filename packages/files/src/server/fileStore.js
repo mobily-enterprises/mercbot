@@ -462,7 +462,8 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
 
   /** The place's folders a listing names, by key: chat, bot and shared, each when the place has it. */
   const sectionsOf = (dirs) => rootsOf(dirs).map(([prefix, dir, key]) => [key, dir, prefix]);
-  const byNewest = (a, b) => b.modified.localeCompare(a.modified);
+  // Newest first, then by path: files changed at the same moment (an unpacked archive) come the same way on every read.
+  const byNewest = (a, b) => b.modified.localeCompare(a.modified) || a.path.localeCompare(b.path);
   const visible = (entries) => entries.filter((entry) => !entry.name.startsWith("."));
 
   /** The files among a folder's entries as { path, size, modified }, STAT_BATCH looked at at a time. */
