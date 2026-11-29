@@ -47,6 +47,11 @@ async function watchContext(context: BrowserContext, problems: string[]) {
     const reason = request.failure()?.errorText || "failed";
     if (call && !GAVE_UP.has(reason)) problems.push(`no answer (${reason}): ${call}`);
   });
+  await context.addInitScript(() => {
+    // Mercbot asks for notifications as it opens, and reminds with a bar while they're off (notifyNudge.js): every spec
+    // runs as a person who said not to be reminded, but a spec that tests them (optInNotifyNudge).
+    if (localStorage.getItem("e2e.notifyNudge") !== "1") localStorage.setItem("mercbot.notify.noReminders", "1");
+  });
   await context.exposeBinding("e2eAttentionRequired", (_source, text: string) => problems.push(`"Attention required" dialog: ${text}`));
   await context.addInitScript(() => {
     const guard = window as unknown as GuardWindow;
@@ -427,3 +432,15 @@ export const composerFits = (page: Page) => shell.composer(page).evaluate((field
 export { seedChat, seedMessage, seedMessages } from "../support/chatFixtures.mjs";
 export { expect };
 export type { Browser, Page, Route } from "@playwright/test";
+
+/**
+ * A spec that tests Mercbot's notifications question and bar (notifyNudge.js): from the page's next load, as a person
+ * who hasn't said not to be reminded. Later loads keep whatever the page itself chose then.
+ */
+export async function optInNotifyNudge(page: Page) {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("e2e.notifyNudge") === "1") return;
+    localStorage.setItem("e2e.notifyNudge", "1");
+    localStorage.removeItem("mercbot.notify.noReminders");
+  });
+}

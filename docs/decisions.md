@@ -4494,6 +4494,13 @@ Proved by `tests/server/recurringTasks.integration.js`, `tests/server/usage.inte
 
 ## D-133 — Mercbot as an app people install from the website, with notifications (2026-11-24)
 
+*Amended 2026-11-29 (the owner, after a message to a person was never notified because no device had ever turned
+notifications on: "This is the most important thing that happens on mercbot"): the offer once after a first routine
+is gone. While notifications are off on a device, Mercbot asks as soon as it's opened (once a visit), then shows a bar
+at the top of the shell that comes back an hour after it's put away, until they're on there or the person turns on
+**Do not remind me about notifications being off** (per device, under this device's switch in Settings). An iPhone or
+iPad not on the Home Screen is told to add it; a browser that refused them is told how to allow them.*
+
 Mercbot is an installable web app on every phone, tablet and computer, from its own address: no app store, nothing
 separate to build or publish. Installed, it opens from its icon in its own window, shows notifications when a bot has
 news, and takes what other apps share into it.

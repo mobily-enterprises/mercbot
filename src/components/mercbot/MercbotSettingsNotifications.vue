@@ -5,6 +5,7 @@ import MercbotSwitch from "./MercbotSwitch.vue";
 import { accountApi, saidByServer } from "./accountApi.js";
 import { notificationsOutcome, useAppInstall } from "./appInstall.js";
 import { currentTimeZone } from "./shellPreferences.js";
+import { notificationsChanged, notifyNudge, setNoReminders } from "./notifyNudge.js";
 
 // Settings → General → Notifications (D-133): this device allowed or not, which news notifies the person (a routine's
 // or watch's result, a bot waiting for them, messages and mentions), whether the message's text shows, quiet hours,
@@ -26,6 +27,8 @@ async function load() {
   try {
     push.value = await accountApi.push();
     thisEndpoint.value = (await app.currentSubscription())?.endpoint || "";
+    // The question and the bar at the top follow this device's notifications as they change here.
+    notificationsChanged();
   } catch {
     loadFailed.value = true;
   }
@@ -41,6 +44,13 @@ const blocker = computed(() => {
   if (!app.pushSupported.value) return "This browser doesn't show notifications.";
   if (permission.value === "denied") return "Notifications are blocked for Mercbot in this browser. Allow them in its site settings, then come back.";
   return "";
+});
+
+// "Do not remind me about notifications being off" (notifyNudge.js): the one thing that silences the question as Mercbot
+// opens and the bar at the top, on this device.
+const noReminders = computed({
+  get: () => notifyNudge.noReminders,
+  set: (on) => setNoReminders(on)
 });
 
 const allowed = computed({
@@ -154,6 +164,13 @@ const added = (device) => new Date(device.createdAt).toLocaleDateString(undefine
         </span>
         <button v-if="app.needsInstallForPush.value && push.enabled" type="button" class="mb-set-pill" @click="app.openGuide()">Show me how</button>
         <MercbotSwitch v-else-if="!blocker" v-model="allowed" label="Notifications on this device" :disabled="busy" />
+      </div>
+      <div v-if="push.enabled && !thisDevice" class="mb-set-row">
+        <span class="mb-set-row__text">
+          <span class="mb-set-row__label">Do not remind me about notifications being off</span>
+          <span class="mb-set-row__description">No question as Mercbot opens, and no bar at the top, on this device.</span>
+        </span>
+        <MercbotSwitch v-model="noReminders" label="Do not remind me about notifications being off" />
       </div>
       <div v-if="thisDevice" class="mb-set-row">
         <span class="mb-set-row__text">

@@ -2,15 +2,15 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import iconUrl from "../../../favicon.svg";
-import { accountApi } from "./accountApi.js";
-import { notificationsOutcome, useAppInstall } from "./appInstall.js";
+import { useAppInstall } from "./appInstall.js";
+import MercbotNotifyNudge from "./MercbotNotifyNudge.vue";
 import { chatTitle } from "./chatView.js";
 import { readShare, waitForChat } from "./sharedIn.js";
 
 // Mercbot as an app on this device (D-133): the one-time banner on phones offering to install it, the iPhone and iPad
 // guide (Share → Add to Home Screen), the installed app's shortcuts (?go=new-chat), what another app shares into
-// Mercbot (?go=share, kept by the service worker until a chat is chosen), the unread count on the app's icon, and the
-// offer of notifications once, just after the person's first routine is set up: never on a first visit.
+// Mercbot (?go=share, kept by the service worker until a chat is chosen) and the unread count on the app's icon. Asking
+// for notifications is MercbotNotifyNudge.vue's, as Mercbot opens.
 const props = defineProps({
   // The shell's New chat, the person's chats and their id.
   newChat: { type: Function, required: true },
@@ -19,17 +19,13 @@ const props = defineProps({
   selectChat: { type: Function, required: true },
   openChatId: { type: Function, required: true },
   // Puts what was shared into the open chat's message box: { text, files }.
-  attach: { type: Function, required: true },
-  // The open chat's messages, for the routine just set up.
-  messages: { type: Array, default: () => [] }
+  attach: { type: Function, required: true }
 });
 const emit = defineEmits(["failure"]);
 const route = useRoute();
 const router = useRouter();
 const app = useAppInstall();
 
-const OFFERED_KEY = "mercbot.notificationsOffered";
-const FRESH_MS = 2 * 60 * 1000;
 const BANNER_AFTER_MS = 8000;
 
 // The banner: on a phone, once, a few seconds in, while Mercbot can be installed and nobody has answered it.
@@ -114,56 +110,6 @@ async function sendTo(chatId) {
   props.attach(payload);
 }
 
-// Notifications offered once, as a routine is set up here: it will have results to tell. Only where this device can
-// have them and the person hasn't answered the browser's question yet.
-const offer = ref(false);
-const offerBusy = ref(false);
-let offerKey = "";
-function offered() {
-  try {
-    return Boolean(localStorage.getItem(OFFERED_KEY));
-  } catch {
-    return true;
-  }
-}
-function rememberOffer() {
-  try {
-    localStorage.setItem(OFFERED_KEY, "answered");
-  } catch {
-    // Storage unavailable: the offer may come again with another routine.
-  }
-}
-watch(() => props.messages.at(-1), async (latest) => {
-  const made = latest?.kind === "event" && latest.body?.icon === "routine" && /^Created routine/u.test(latest.body?.text || "");
-  if (!made || offer.value || offered() || !app.pushSupported.value || Notification.permission !== "default") return;
-  if (Date.now() - new Date(latest.createdAt).getTime() > FRESH_MS) return;
-  try {
-    const push = await accountApi.push();
-    if (!push.enabled) return;
-    offerKey = push.publicKey;
-    offer.value = true;
-  } catch {
-    // Without the server's answer there's nothing to offer; Settings has it too.
-  }
-});
-function notNowNotifications() {
-  offer.value = false;
-  rememberOffer();
-}
-async function turnOnNotifications() {
-  offerBusy.value = true;
-  rememberOffer();
-  try {
-    const words = notificationsOutcome(await app.allowNotifications(offerKey));
-    if (words) emit("failure", said(words));
-  } catch (error) {
-    emit("failure", error);
-  } finally {
-    offerBusy.value = false;
-    offer.value = false;
-  }
-}
-
 // The app's icon shows how many chats have news, where the device shows a count (installed, on Android and computers).
 const unreadChats = computed(() => props.chats.filter((chat) => chat.unread && !chat.muted).length);
 watch(unreadChats, (count) => {
@@ -173,6 +119,9 @@ watch(unreadChats, (count) => {
 </script>
 
 <template>
+  <!-- While notifications are off on this device: the question as Mercbot opens, then a bar at the top (notifyNudge.js). -->
+  <MercbotNotifyNudge @failure="emit('failure', $event)" />
+
   <v-snackbar
     :model-value="banner"
     location="top"
@@ -191,26 +140,6 @@ watch(unreadChats, (count) => {
     <template #actions>
       <v-btn @click="notNow">Not now</v-btn>
       <v-btn @click="installNow">Install</v-btn>
-    </template>
-  </v-snackbar>
-
-  <v-snackbar
-    :model-value="offer"
-    location="bottom"
-    :timeout="-1"
-    vertical
-    class="mb-app-banner"
-    @update:model-value="(value) => !value && notNowNotifications()"
-  >
-    <div class="mb-app-banner__body">
-      <div>
-        <p class="mb-app-banner__title">Get notified when it runs?</p>
-        <p class="mb-app-banner__line">Mercbot tells you on this device when a routine has results or a bot needs you. Change it any time in Settings.</p>
-      </div>
-    </div>
-    <template #actions>
-      <v-btn @click="notNowNotifications">Not now</v-btn>
-      <v-btn :loading="offerBusy" @click="turnOnNotifications">Turn on</v-btn>
     </template>
   </v-snackbar>
 

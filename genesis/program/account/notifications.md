@@ -87,8 +87,16 @@ opens Mercbot's start instead. A device kept with an address outside the push se
 forgotten at the next send. A copy built on Mercbot that signs people out has the browser forget its subscription
 first (`useAppInstall().stopNotifications()`).
 
-The browser asks permission only when the person turns notifications on in Settings → General → Notifications, or
-accepts the offer made once (remembered on the device) when they see their first routine set up in the open chat.
+While notifications are off on a device (no device of the person's with this browser's subscription) and the server
+sends them, Mercbot says so (`notifyNudge.js` `nudgeFor`, `MercbotNotifyNudge.vue`, mounted by `MercbotAppDevice.vue`;
+the owner, 29 Nov: "the most important thing that happens on mercbot"). As it opens, once a visit (sessionStorage), it
+asks: "Turn on notifications", **Not now** or **Turn on**, whose click is the browser's permission question. Then a bar
+at the top of the shell (first in its column, pushing the frame down) says they're off, with **Turn on**; put away (its
+close, or **Not now**), it comes back an hour later (localStorage). On an iPhone or iPad not on the Home Screen both say
+to add it there, with **Show me how**; with permission refused, there's no question (the browser won't ask) and the bar
+says to allow it in the site settings. **Do not remind me about notifications being off** (Settings → General →
+Notifications, under this device's switch, per device in localStorage) is the only thing that silences both. Browser
+specs run as a person who chose it (the harness's init script), but those that test it (`optInNotifyNudge`).
 
 ## Data
 

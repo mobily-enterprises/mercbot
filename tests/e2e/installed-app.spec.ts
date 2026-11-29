@@ -1,4 +1,4 @@
-import { HOME, connectTestDb, directChat, expect, homeApi, openShell, seedMessage, shell, skipPause, test, type Page } from "./harness";
+import { HOME, directChat, expect, homeApi, openShell, optInNotifyNudge, shell, skipPause, test, type Page } from "./harness";
 
 // Mercbot as an app people install from the website (D-133): the manifest and the service worker, the offline page,
 // Install app and the iPhone guide, Settings → General → Notifications on a device whose push service is a stand-in,
@@ -226,26 +226,49 @@ test.describe("notifications", () => {
     await api.put("/push/settings", { messages: true, showText: true, quietFrom: null, quietTo: null });
   });
 
-  test("offered once, just after a routine is set up, and Turn on keeps this device", async ({ page }) => {
+  // The owner, 29 Nov: notifications are the most important thing on Mercbot, and nobody turns them on in Settings.
+  test("asked about as Mercbot opens, and Turn on keeps this device", async ({ page }) => {
     await standInPush(page);
-    await page.addInitScript(() => localStorage.removeItem("mercbot.notificationsOffered"));
-    const chat = await directChat(page, String((await (await homeApi(page)).get("/bots")).bots[0].id));
-    const knex = connectTestDb();
-    try {
-      const home = await knex("workspaces").where({ slug: HOME.slice(3) }).first();
-      await seedMessage(knex, { homeId: home.id, chatId: chat.id, kind: "event", body: { text: "Created routine", icon: "routine", detail: "Weather every morning" } });
-    } finally {
-      await knex.destroy();
-    }
-    await openShell(page, `?chat=${chat.id}`);
-    const offer = page.locator(".mb-app-banner").filter({ hasText: "Get notified when it runs?" });
-    await expect(offer).toBeVisible();
-    await offer.getByRole("button", { name: "Turn on" }).click();
-    await expect(offer).toBeHidden();
+    await optInNotifyNudge(page);
+    await openShell(page);
+    const ask = page.getByTestId("notify-ask");
+    await expect(ask).toContainText("Turn on notifications");
+    await ask.getByRole("button", { name: "Turn on" }).click();
+    await expect(ask).toBeHidden();
     const api = await homeApi(page);
     await expect.poll(async () => (await api.get("/push")).devices.length).toBe(1);
-    expect(await page.evaluate(() => localStorage.getItem("mercbot.notificationsOffered"))).toBe("answered");
+    await expect(page.getByTestId("notify-bar")).toBeHidden();
     await api.del(`/push/devices/${(await api.get("/push")).devices[0].id}`);
+  });
+
+  test("while they're off, a bar at the top comes back an hour after it's put away, until Do not remind me", async ({ page }) => {
+    await standInPush(page);
+    await optInNotifyNudge(page);
+    await openShell(page);
+    await page.getByTestId("notify-ask").getByRole("button", { name: "Not now" }).click();
+    const bar = page.getByTestId("notify-bar");
+    await expect(bar, "put away with the question, for an hour").toBeHidden();
+    const anHourAgo = () => page.evaluate(() => localStorage.setItem("mercbot.notify.dismissedAt", String(Date.now() - 60 * 60 * 1000)));
+    await anHourAgo();
+    await page.reload();
+    await expect(page.getByTestId("notify-ask"), "asked once a visit").toBeHidden();
+    await expect(bar).toContainText("Notifications are off on this device");
+    // At the top of the shell, above its frame.
+    const [barBox, frameBox] = await Promise.all([bar.boundingBox(), page.locator(".mb-shell__frame").boundingBox()]);
+    expect(barBox!.y).toBe(0);
+    expect(frameBox!.y).toBeGreaterThanOrEqual(barBox!.height - 1);
+    await bar.getByRole("button", { name: "Remind me in an hour" }).click();
+    await expect(bar).toBeHidden();
+    await anHourAgo();
+    await page.reload();
+    await expect(bar).toBeVisible();
+    const settings = await openNotifications(page);
+    await settings.getByRole("switch", { name: "Do not remind me about notifications being off" }).click();
+    await expect(bar).toBeHidden();
+    await page.reload();
+    await expect(page.locator(".mb-shell")).toBeVisible();
+    await expect(bar).toBeHidden();
+    await expect(page.getByTestId("notify-ask")).toBeHidden();
   });
 });
 

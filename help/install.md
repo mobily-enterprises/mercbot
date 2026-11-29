@@ -38,7 +38,7 @@ In Chrome or Edge, open the account menu and choose **Install app**, or use the 
 
 Notifications tell you when a routine or a watch has results, when a bot is waiting for you (a question, an approval, a draft to check or an account to connect), and about messages and mentions. Each one opens its chat. A notification waits about 15 seconds and goes only if you haven't read the chat in Mercbot by then, and a chat's notifications show as one.
 
-Turn them on in **Settings → General → Notifications**, on each device you want them on. Mercbot also offers them once, just after you set up your first routine. See [Settings and notifications](/help/settings#notifications) for the switches, quiet hours and devices.
+Mercbot asks to turn them on as soon as you open it on a device where they're off, and while they stay off a bar at the top of Mercbot reminds you; closing it puts it away for an hour. You can also turn them on in **Settings → General → Notifications**, on each device you want them on. See [Settings and notifications](/help/settings#notifications) for the switches, quiet hours and devices.
 
 ## Sharing into Mercbot
 
