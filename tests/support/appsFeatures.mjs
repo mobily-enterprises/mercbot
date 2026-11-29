@@ -42,7 +42,7 @@ export const NO_CONNECTED_APPS = Object.freeze({
 
 /**
  * The home's members as the chats records give them (`everyoneIn`, `names`, `roleIn`), read from the test's database: what
- * person fields check and show. The chats records' own tests cover theirs.
+ * person fields check and show; and no chats with apps' bots (`appBotChatNews`). The chats records' own tests cover theirs.
  * @param {import("knex").Knex} knex
  */
 export const membersOn = (knex) => Object.freeze({
@@ -50,7 +50,9 @@ export const membersOn = (knex) => Object.freeze({
   names: async (ids) => new Map((await knex("users").whereIn("id", ids).select("id", "display_name", "username"))
     .map((user) => [String(user.id), user.display_name || user.username || "Someone"])),
   roleIn: async (userId, options) =>
-    (await knex("workspace_memberships").where({ workspace_id: homeIdOf(options), user_id: userId, status: "active" }).first("role_sid"))?.role_sid ?? null
+    (await knex("workspace_memberships").where({ workspace_id: homeIdOf(options), user_id: userId, status: "active" }).first("role_sid"))?.role_sid ?? null,
+  // An app's page reads the person's chat with its bot (D-147): a home of this stand-in has no app chats.
+  appBotChatNews: async () => null
 });
 
 /**
