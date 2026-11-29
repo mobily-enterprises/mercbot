@@ -424,7 +424,7 @@ async function publish() {
         <div class="d-flex align-center flex-wrap ga-3">
           <div>
             <div>Practice data: changes here are thrown away when you publish.</div>
-            <div v-if="loaded.version.summary" class="text-medium-emphasis">Draft: {{ loaded.version.summary }}</div>
+            <div v-if="loaded.version.summary" class="text-on-surface-variant">Draft: {{ loaded.version.summary }}</div>
           </div>
           <v-spacer />
           <v-btn variant="text" size="small" :disabled="resetting || publishing" @click="resetPractice">{{ resetting ? "Resetting…" : "Reset" }}</v-btn>

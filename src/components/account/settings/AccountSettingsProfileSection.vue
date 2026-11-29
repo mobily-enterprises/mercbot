@@ -25,7 +25,7 @@ const busy = computed(() => profile.isSaving.value || profile.isDeletingAvatar.v
               <v-img v-if="profile.avatar.effectiveUrl" :src="profile.avatar.effectiveUrl" cover />
               <span v-else>{{ profile.initials.value }}</span>
             </v-avatar>
-            <div class="text-medium-emphasis">Preview size: {{ profile.avatar.size }} px</div>
+            <div class="text-on-surface-variant">Preview size: {{ profile.avatar.size }} px</div>
           </v-col>
 
           <v-col cols="12" md="8">
@@ -51,7 +51,7 @@ const busy = computed(() => profile.isSaving.value || profile.isDeletingAvatar.v
               </v-btn>
             </div>
 
-            <div v-if="profile.selectedAvatarFileName.value" class="text-medium-emphasis mb-2">
+            <div v-if="profile.selectedAvatarFileName.value" class="text-on-surface-variant mb-2">
               Selected file: {{ profile.selectedAvatarFileName.value }}
             </div>
           </v-col>

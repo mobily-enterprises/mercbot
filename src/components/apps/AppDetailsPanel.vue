@@ -161,16 +161,16 @@ async function restore() {
 
     <div class="pa-4">
       <template v-if="tab === 'overview'">
-        <div class="text-medium-emphasis">Live version</div>
+        <div class="text-on-surface-variant">Live version</div>
         <div class="mb-3">{{ loaded.version && !loaded.version.draft ? `Version ${loaded.version.number}${loaded.version.summary ? ` · ${loaded.version.summary}` : ""}` : "Not published yet" }}</div>
         <template v-if="app.draftVersionId">
-          <div class="text-medium-emphasis">Draft</div>
+          <div class="text-on-surface-variant">Draft</div>
           <div class="mb-3"><router-link :to="paths.page(`/apps/${app.slug}?version=draft`)" replace>Preview the draft</router-link></div>
         </template>
-        <div class="text-medium-emphasis">Screens</div>
+        <div class="text-on-surface-variant">Screens</div>
         <div class="mb-4">{{ screens.length }}</div>
         <template v-if="app.templateKey">
-          <div class="text-medium-emphasis">Template</div>
+          <div class="text-on-surface-variant">Template</div>
           <div class="mb-3" data-testid="app-template-state">
             {{ app.forked ? "Forked: it keeps your changes; the Builder can merge its template's updates when you choose." : "As its template made it: when the template improves, you choose when to update." }}
           </div>
@@ -178,20 +178,20 @@ async function restore() {
             <v-btn v-if="loaded.canManage" color="primary" variant="tonal" size="small" prepend-icon="$sync" class="mb-4" data-testid="app-has-updates" @click="updating = true">
               Has updates!
             </v-btn>
-            <div v-else class="mb-4 text-medium-emphasis">Its template has updates: an owner or admin can update it.</div>
+            <div v-else class="mb-4 text-on-surface-variant">Its template has updates: an owner or admin can update it.</div>
           </template>
           <AppUpdateDialog :app="updating ? app : null" @close="updating = false" @updated="(message) => { updating = false; emit('updated', message); }" @failed="(message) => { updating = false; emit('failed', message); }" />
         </template>
 
         <v-divider class="mb-3" />
-        <div class="text-medium-emphasis mb-2">Picture</div>
+        <div class="text-on-surface-variant mb-2">Picture</div>
         <div class="d-flex align-center ga-3 mb-4">
           <AppTile :icon="app.icon" :color="app.color" :picture="app.picture" :size="48" />
           <v-btn size="small" variant="text" @click="picking = true">Change</v-btn>
         </div>
         <AppIconPicker v-model:open="picking" :name="app.name" :slug="app.slug" :icon="app.icon" :color="app.color" :picture="app.picture" :saving="savingIcon" @save="saveIcon" @failed="(message) => emit('failed', message)" />
         <v-divider class="mb-3" />
-        <div class="text-medium-emphasis">Look</div>
+        <div class="text-on-surface-variant">Look</div>
         <div class="mb-2">The home's look (Apps → Look), with this app's own colour and spacing if you set them.</div>
         <div class="d-flex flex-wrap ga-2 mb-2">
           <v-text-field v-model="look.color" label="Colour (e.g. #1E5BD8; empty: the home's)" variant="outlined" density="compact" hide-details class="flex-grow-1" :disabled="savingLook" />
@@ -206,7 +206,7 @@ async function restore() {
         </template>
         <template v-if="loaded.canManage">
           <v-divider class="mb-3" />
-          <div class="text-medium-emphasis">Remove</div>
+          <div class="text-on-surface-variant">Remove</div>
           <div class="mb-2">It leaves Apps and the sidebar; its records stay, and it comes back as it was from Removed, in Apps.</div>
           <v-btn size="small" variant="text" color="error" prepend-icon="$archive" class="ml-n2" @click="removing = true">Remove app</v-btn>
           <MercbotConfirmDialog v-model="removing" v-bind="removeQuestion(app)" confirm-label="Remove" @confirm="removeApp" />
@@ -223,7 +223,7 @@ async function restore() {
 
       <template v-else-if="tab === 'data'">
         <v-skeleton-loader v-if="!tables && !problem" type="list-item-two-line" />
-        <div v-else-if="!tables?.length" class="text-medium-emphasis">This app doesn't use any tables.</div>
+        <div v-else-if="!tables?.length" class="text-on-surface-variant">This app doesn't use any tables.</div>
         <template v-else>
           <p class="mb-2" data-testid="app-data-place">{{ dataPlace(app, tables) }}</p>
           <v-list density="compact" class="pa-0">

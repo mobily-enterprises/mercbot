@@ -241,7 +241,7 @@ provide(APP_FORM_KEY, {
     <template v-if="loading">
       <v-skeleton-loader v-for="index in entries.length || 3" :key="index" type="text" class="mb-4" />
     </template>
-    <div v-else-if="!creating && !record" class="text-medium-emphasis">This record doesn't exist.</div>
+    <div v-else-if="!creating && !record" class="text-on-surface-variant">This record doesn't exist.</div>
     <template v-else>
       <!-- While a new record's file goes up, what was typed waits with it: Cancel on its card stays enabled. -->
       <v-defaults-provider :defaults="fileGoingUp && creating ? { global: { disabled: true } } : {}">

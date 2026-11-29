@@ -222,7 +222,7 @@ async function chooseBuilder() {
           <v-card v-if="createTile" flat class="pa-4 apps-home__tile apps-home__create" role="button" data-testid="create-app" @click="explaining = true">
             <span class="apps-home__plus"><v-icon icon="$add" size="28" /></span>
             <div class="font-weight-medium mt-3">Create an app</div>
-            <div class="mb-text-13 text-medium-emphasis mt-1">Describe it to {{ builderName }} and it builds it for you</div>
+            <div class="mb-text-13 text-on-surface-variant mt-1">Describe it to {{ builderName }} and it builds it for you</div>
           </v-card>
           <!-- An app never published opens its draft, where it's previewed and published. -->
           <v-card
@@ -253,7 +253,7 @@ async function chooseBuilder() {
               <v-chip v-if="app.draftVersionId" size="x-small" variant="tonal" color="primary">Draft</v-chip>
               <v-chip v-if="app.forked" size="x-small" variant="tonal">Forked</v-chip>
               <v-chip v-if="!app.liveVersionId && app.kind !== 'view'" size="x-small" variant="tonal" color="warning">Not published</v-chip>
-              <span class="text-medium-emphasis">{{ changed(app.updatedAt) }}</span>
+              <span class="text-on-surface-variant">{{ changed(app.updatedAt) }}</span>
             </div>
             <v-btn
               v-if="app.templateUpdate && state.canManage"
@@ -288,7 +288,7 @@ async function chooseBuilder() {
                 <td>{{ table.fields.filter((field) => !field.obsolete).length }}</td>
                 <td>{{ table.usedBy.map((app) => app.name).join(", ") || "—" }}</td>
               </tr>
-              <tr v-if="!liveTables.length"><td colspan="4" class="text-medium-emphasis">No tables yet. The Builder makes them when it makes an app.</td></tr>
+              <tr v-if="!liveTables.length"><td colspan="4" class="text-on-surface-variant">No tables yet. The Builder makes them when it makes an app.</td></tr>
             </tbody>
           </v-table>
         </v-card>
@@ -307,7 +307,7 @@ async function chooseBuilder() {
           There's nothing to set up here. Tell {{ builderName }} in a chat what you'd like, in your own words, and it builds
           the app for you. Ask it for changes the same way, any time.
         </div>
-        <div class="mb-text-14 text-medium-emphasis mb-2">For example:</div>
+        <div class="mb-text-14 text-on-surface-variant mb-2">For example:</div>
         <ul class="apps-home__examples mb-text-14 mb-5">
           <li v-for="example in APP_EXAMPLES" :key="example">“{{ example }}”</li>
         </ul>
@@ -321,7 +321,7 @@ async function chooseBuilder() {
     <v-dialog v-model="picker.open" max-width="440">
       <v-card rounded="lg" class="pa-4">
         <div class="mb-2">Choose a Builder</div>
-        <div class="text-medium-emphasis mb-4">One of your bots builds the apps of this home. You can move the role to another bot later.</div>
+        <div class="text-on-surface-variant mb-4">One of your bots builds the apps of this home. You can move the role to another bot later.</div>
         <SelectField v-model="picker.botId" :items="picker.bots" :loading="picker.loading" item-title="name" item-value="id" label="Bot" variant="outlined" density="comfortable" />
         <div class="d-flex justify-end ga-2">
           <v-btn variant="text" @click="picker.open = false">Cancel</v-btn>

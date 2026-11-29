@@ -40,7 +40,7 @@ async function remove(watch) {
     <div v-for="watch in watches" :key="watch.id" class="mb-watch" :data-watch="watch.name">
       <div class="mb-watch__text">
         <div>{{ watch.name }}</div>
-        <div class="text-medium-emphasis">{{ WHEN[watch.on] }} in {{ watch.table }}{{ watch.condition ? ` when ${watch.condition.slice(1)}` : "" }}</div>
+        <div class="text-on-surface-variant">{{ WHEN[watch.on] }} in {{ watch.table }}{{ watch.condition ? ` when ${watch.condition.slice(1)}` : "" }}</div>
       </div>
       <v-switch
         :model-value="watch.enabled"

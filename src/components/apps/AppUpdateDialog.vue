@@ -60,7 +60,7 @@ async function explore() {
           <li><strong>Explore the differences.</strong> The Builder compares the two and explains what would change and how. Nothing changes yet.</li>
           <li><strong>Apply them</strong>, if you want to, when the Builder asks. It makes a draft for you to check and publish.</li>
         </ol>
-        <div class="mb-text-13 text-medium-emphasis mb-5">Both steps are AI work, counted in Spending, applying more than exploring.</div>
+        <div class="mb-text-13 text-on-surface-variant mb-5">Both steps are AI work, counted in Spending, applying more than exploring.</div>
         <div class="d-flex justify-end flex-wrap ga-2">
           <v-btn variant="text" :disabled="busy" @click="emit('close')">Not now</v-btn>
           <v-btn color="primary" variant="flat" :loading="busy" @click="explore">Explore the differences</v-btn>
@@ -72,7 +72,7 @@ async function explore() {
           Its template has improved. Updating moves {{ app.name }} to the new version for everyone in this home: its
           screens and how it works change, and all its records stay.
         </div>
-        <div class="mb-text-13 text-medium-emphasis mb-5">It uses no AI: nothing is added to Spending.</div>
+        <div class="mb-text-13 text-on-surface-variant mb-5">It uses no AI: nothing is added to Spending.</div>
         <div class="d-flex justify-end flex-wrap ga-2">
           <v-btn variant="text" :disabled="busy" @click="emit('close')">Not now</v-btn>
           <v-btn color="primary" variant="flat" :loading="busy" @click="update">Update</v-btn>

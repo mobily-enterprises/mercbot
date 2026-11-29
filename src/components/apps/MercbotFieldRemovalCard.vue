@@ -10,7 +10,7 @@ const state = ref("asking");
 
 <template>
   <section class="mb-field-removal" :aria-label="`Remove ${props.message.body.field}`">
-    <div class="text-medium-emphasis mb-1">Remove a field · {{ props.message.body.table }}</div>
+    <div class="text-on-surface-variant mb-1">Remove a field · {{ props.message.body.table }}</div>
     <div v-if="state === 'kept'">Kept {{ props.message.body.field }}.</div>
     <FieldRemoval v-else :field-id="props.message.body.fieldId" @cancel="state = 'kept'" @done="state = 'removed'" />
   </section>

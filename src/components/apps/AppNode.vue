@@ -239,7 +239,7 @@ const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/
             </td>
           </tr>
           <tr v-if="!rows.length">
-            <td :colspan="columns.length + 1" class="text-medium-emphasis">
+            <td :colspan="columns.length + 1" class="text-on-surface-variant">
               {{
                 runtime.attention[queryName] === "private"
                   ? "This list isn't available to you: its table is private."
@@ -252,14 +252,14 @@ const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/
         </tbody>
       </v-table>
       <div v-if="browsing && pages > 1" class="d-flex align-center justify-end ga-2 mt-2">
-        <span class="text-medium-emphasis">{{ (list.page - 1) * pageSize + 1 }}–{{ Math.min(list.page * pageSize, list.total) }} of {{ list.total }}</span>
+        <span class="text-on-surface-variant">{{ (list.page - 1) * pageSize + 1 }}–{{ Math.min(list.page * pageSize, list.total) }} of {{ list.total }}</span>
         <v-btn icon="$chevronLeft" size="small" variant="text" aria-label="Previous page" :disabled="list.page <= 1" @click="runtime.browse(queryName, { page: list.page - 1 })" />
         <v-btn icon="$chevronRight" size="small" variant="text" aria-label="Next page" :disabled="list.page >= pages" @click="runtime.browse(queryName, { page: list.page + 1 })" />
       </div>
     </v-card>
 
     <div v-else-if="node.type === 'field'" class="py-2">
-      <div class="text-medium-emphasis">{{ value(node.label) }}</div>
+      <div class="text-on-surface-variant">{{ value(node.label) }}</div>
       <v-skeleton-loader v-if="fieldSource && isLoading(fieldSource.name)" type="text" width="180" />
       <v-img
         v-else-if="pictureOf(node.value, fieldSource?.record, fieldSource?.table)"
@@ -281,10 +281,10 @@ const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/
       <template v-if="isLoading(queryName)">
         <v-skeleton-loader v-for="index in 3" :key="index" type="text" />
       </template>
-      <div v-else-if="!rows.length" class="text-medium-emphasis">Nothing to count yet.</div>
+      <div v-else-if="!rows.length" class="text-on-surface-variant">Nothing to count yet.</div>
       <div v-for="item in rows" v-else :key="String(item.key)" class="mb-3">
         <div class="d-flex justify-space-between">
-          <span>{{ groupLabel(groupField, item) }} <span class="text-medium-emphasis">· {{ item.count }}</span></span>
+          <span>{{ groupLabel(groupField, item) }} <span class="text-on-surface-variant">· {{ item.count }}</span></span>
           <strong>{{ totalText(item) }}</strong>
         </div>
         <v-progress-linear :model-value="(Math.abs(item.total ?? item.count) / maxTotal) * 100" color="primary" rounded height="6" />
@@ -295,7 +295,7 @@ const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/
     <v-card v-else-if="node.type === 'chart'" flat class="pa-4">
       <div v-if="node.label" class="mb-3">{{ value(node.label) }}</div>
       <v-skeleton-loader v-if="isLoading(queryName)" type="image" height="260" />
-      <div v-else-if="!rows.length" class="text-medium-emphasis">No data yet.</div>
+      <div v-else-if="!rows.length" class="text-on-surface-variant">No data yet.</div>
       <AppChart v-else :kind="node.kind || 'bar'" :label="String(value(node.label) ?? '')" :rows="rows" :field="groupField" :measure-field="measureField" :measure="node.measure || 'count'" />
       <div v-if="grandTotalText && !isLoading(queryName)" class="d-flex justify-space-between mt-2"><span>Total</span><strong>{{ grandTotalText }}</strong></div>
     </v-card>

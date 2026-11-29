@@ -177,7 +177,7 @@ watch(() => props.slug, () => {
       <MercbotAvatar :bot="bot" :size="28" :state="status ? 'working' : 'idle'" />
       <div class="app-bot-chat__title">
         <span class="font-weight-medium">{{ bot.name }}</span>
-        <span class="text-medium-emphasis">Sees what's on your screen as you write. Only you see this chat.</span>
+        <span class="text-on-surface-variant">Sees what's on your screen as you write. Only you see this chat.</span>
       </div>
       <v-btn icon="$close" variant="text" size="small" :aria-label="`Close the chat with ${bot.name}`" @click="emit('close')" />
     </header>
@@ -209,7 +209,7 @@ watch(() => props.slug, () => {
           <div v-if="chips.length" class="app-bot-chat__chips" role="group" aria-label="Suggested questions">
             <v-chip v-for="question in chips" :key="question" size="small" variant="tonal" color="primary" @click="draft = question">{{ question }}</v-chip>
           </div>
-          <p v-if="sees" class="app-bot-chat__sees mb-text-12 text-medium-emphasis">
+          <p v-if="sees" class="app-bot-chat__sees mb-text-12 text-on-surface-variant">
             <v-icon icon="$visibility" size="14" aria-hidden="true" /> {{ sees }}
           </p>
         </template>
