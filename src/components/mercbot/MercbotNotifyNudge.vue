@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="nudge.bar" class="mb-notify-bar bg-error-container" role="status" data-testid="notify-bar">
-    <p class="mb-notify-bar__words text-body-medium">{{ words }}</p>
+    <p class="mb-notify-bar__words mb-text-14">{{ words }}</p>
     <div class="mb-notify-bar__actions">
       <v-btn v-if="nudge.what === 'turnOn'" variant="flat" color="error" size="small" :loading="busy" @click="turnOn">Turn on</v-btn>
       <v-btn v-else-if="nudge.what === 'install'" variant="flat" color="error" size="small" @click="showHow">Show me how</v-btn>
