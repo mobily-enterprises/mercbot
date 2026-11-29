@@ -3,15 +3,15 @@ import test from "node:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { seedChat } from "../support/chatFixtures.mjs";
-import { startShell } from "../support/ownedHandles.mjs";
-import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
-import { shellAvailable } from "../../packages/files/src/server/gvisor.js";
-import { __testables } from "../../packages/files/src/server/shell.js";
+import { seedChat } from "../../support/chatFixtures.mjs";
+import { startShell } from "../../support/ownedHandles.mjs";
+import { connectTestDatabase } from "../../support/testDatabase.mjs";
+import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
+import { __testables } from "../../../packages/files/src/server/shell.js";
+import { toolboxSkip } from "../../support/toolbox.mjs";
 
 const { LIMITS } = __testables;
-const SKIP = shellAvailable(process.env) ? false : "the toolbox isn't installed (npm run tools:install)";
+const SKIP = toolboxSkip(["gvisor"]);
 
 // A command's whole output (D-48): when run_command's result is cut, all of it is the file
 // /runs/<run>.log, which the bot greps on its command line or reads in parts with
@@ -77,8 +77,8 @@ test("a cut command output is kept whole at /runs and read only by its own bot i
 // The bot's own tools on it, run_command and read_command_output (packages/bots commandTools.js), which page through
 // the whole output.
 test("read_command_output reads a cut output in parts, from its own chat only", { skip: SKIP }, async (context) => {
-  const { buildTools } = await import("../../packages/bots/src/server/botTools.js");
-  const { turnDoubles } = await import("../support/botDoubles.mjs");
+  const { buildTools } = await import("../../../packages/bots/src/server/botTools.js");
+  const { turnDoubles } = await import("../../support/botDoubles.mjs");
   const knex = await connectTestDatabase();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-output-tools-"));
   const { homeId, botId, userId, mine, other } = await twoChats(knex, context, dir);

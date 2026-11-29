@@ -4,15 +4,15 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { startGateway } from "../../packages/files/src/server/gateway.js";
-import { shellAvailable } from "../../packages/files/src/server/gvisor.js";
-import { createPrograms } from "../../packages/files/src/server/programs.js";
-import { __testables } from "../../packages/files/src/server/shell.js";
+import { startGateway } from "../../../packages/files/src/server/gateway.js";
+import { createPrograms } from "../../../packages/files/src/server/programs.js";
+import { __testables } from "../../../packages/files/src/server/shell.js";
+import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // An app's program (D-146) has no internet unless its app asks for it (`"computer": { "internet": true }`); asked, it
 // reaches public addresses through a gateway of its own, as a bot's command does (D-126). In real gVisor; the "public"
 // address is a stand-in on this machine the gateway is told to use for that name, so nothing reaches the internet.
-const skip = shellAvailable(process.env) ? false : "gVisor and the toolbox aren't installed (npm run tools:install)";
+const skip = toolboxSkip(["gvisor"]);
 
 // Under a TMPDIR as long as production's, so the gateway's socket path is as long as it is there (commandInternet.test.js).
 const PRODUCTION_TMPDIR = "/var/lib/mercbot-server-work/tmp";

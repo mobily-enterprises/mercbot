@@ -170,7 +170,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
             @blur="looking = ''"
           >
             <TemplateAvatar :template="entry.template" :size="88" :state="looking === entry.key ? 'hover' : 'idle'" />
-            <span class="mb-tbrowse__card-name" :style="{ color: entry.template.color }">{{ entry.template.name }}</span>
+            <span class="mb-tbrowse__card-name">{{ entry.template.name }}</span>
             <MercbotTemplateTag v-if="entry.template.tag" :bot="tagOf(entry.template)" :tooltip="false" />
             <span class="mb-tbrowse__by">by {{ entry.template.creator }}</span>
             <TemplateTested :template="entry.template" />
@@ -357,6 +357,8 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
   box-shadow: inset 0 0 0 1px rgb(var(--v-theme-outline-variant));
 }
 
+/* In the card's text colour: the template's own colour is its picture's, and as text it read 1.83:1 (Pantry's green)
+   to 2.77:1 (Rapport's blue) on the card. */
 .mb-tbrowse__card-name {
   margin-top: 10px;
   font-size: 16px;

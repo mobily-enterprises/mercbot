@@ -157,7 +157,7 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 | New starter onboarding | Doorstep |
 | Meeting notes and actions | Minute Hand |
 
-The other templates use your home's main bot. An app that follows its template gets its template's bot the next time the home is opened, and the app's **Activity** says so ("Contact form now comes with Porchlight"); an app you've changed gets it when the Builder brings it up to date. The bot introduces itself as it joins each person's chat with the app.
+The other templates use your home's main bot. An app gets its template's bot when it's updated to a version that brings one, and the app's **Activity** says so ("Contact form now comes with Porchlight"). The bot introduces itself as it joins each person's chat with the app.
 
 ## Study: courses from your books
 
@@ -215,7 +215,12 @@ Each change goes into a draft for you to preview and publish. See [Build an app 
 
 ## Keep an app up to date with its template
 
-Templates improve over time, but an app you installed doesn't change by itself: it's yours, and you may have changed it. Ask the Builder, for example "Is my CRM up to date with its template?". It checks your apps made from templates, and when one has an update, it brings it up to date as a draft, keeping the changes you made yourself. Your app keeps working as it is until you preview the draft and press **Publish**.
+Templates improve over time, but an app you installed never changes by itself: you choose when to update it. When its template has improved, its tile in **App Center** and its details show **Has updates!** for the home's owners and admins:
+
+- **An app you haven't changed:** press **Has updates!**, then **Update**. It moves to the new version for everyone in the home, keeping all its records, and it uses no AI.
+- **An app you've changed (a fork):** the update has to be merged with your changes, in two steps. **Explore the differences** opens your chat with the Builder, which compares your app with the new version and explains what would change and how, changing nothing. If you want it, say so: the Builder applies it as a draft, keeping your changes, and your app keeps working as it is until you preview the draft and press **Publish**. Both steps are AI work, counted in **Spending**, applying more than exploring.
+
+You can also ask the Builder at any time, for example "Is my CRM up to date with its template?".
 
 ## Questions
 
@@ -234,11 +239,10 @@ the background (such as Study, or Canary's hourly check) can only start fresh, s
 each do that work.
 
 ### Does my app get better when its template does?
-Yes, while you haven't changed it: an app made from a template follows it, and takes each improvement by itself, the
-next time you open Apps. Once you, or the Builder, change its screens or scripts, it's a **fork**: it keeps your
-changes, and when its template improves it says **Update available**. Ask the Builder to merge the update: it
-brings in the template's changes as a draft, keeping yours, and you publish it. Changing an app's picture, colour or
-name doesn't make it a fork.
+When you choose. An app made from a template says **Has updates!** when its template improves, and changes only when
+an owner or admin updates it (see above). Once you, or the Builder, change its screens or scripts, it's a **fork**: it
+keeps your changes, and its update is merged by the Builder, first explaining what would change. Changing an app's
+picture, colour or name doesn't make it a fork.
 
 ### Can I see how much of a file has uploaded?
 Yes. While a file or picture goes up, its field shows a bar and how much has gone, such as "Uploading… 42%".

@@ -103,3 +103,31 @@ test("only the home's owners and admins remove an app; a member is told why", as
   const owner = await call(["workspace.settings.update"]);
   assert.deepEqual([owner.status, owner.body], [200, { removed: "notes" }]);
 });
+
+// Has updates (D-162): taking an app's template update is the owners' and admins', as installing is; a member's request
+// is refused with why and changes nothing, and the home's list of apps never takes one by itself.
+test("only the home's owners and admins take an app's template update, and reading the apps takes none", async () => {
+  const taken = [];
+  const appsRuntime = {
+    takeTemplateUpdate: async (slug) => (taken.push(slug), { updated: true, forked: false }),
+    starterApps: { ensure: async () => {} },
+    apps: { list: async () => ({ apps: [] }), builder: async () => null }
+  };
+  const handlers = new Map();
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set() });
+  async function call(key, permissions) {
+    const answered = {};
+    const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
+    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, params: { slug: "study" }, callOptions: async () => ({}) };
+    await handlers.get(key)(request, reply);
+    return answered;
+  }
+  await call("GET /api/w/:workspaceSlug/apps", ["workspace.settings.update"]);
+  assert.deepEqual(taken, [], "reading the apps updates nothing");
+  const member = await call("POST /api/w/:workspaceSlug/apps/:slug/template-update", []);
+  assert.deepEqual([member.status, member.body.code], [403, "apps_template_update_forbidden"]);
+  assert.deepEqual(taken, [], "a member's request changes nothing");
+  const owner = await call("POST /api/w/:workspaceSlug/apps/:slug/template-update", ["workspace.settings.update"]);
+  assert.deepEqual([owner.status ?? 200, owner.body, taken], [200, { updated: true, forked: false }, ["study"]]);
+});
+

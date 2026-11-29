@@ -255,7 +255,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
           <v-chip v-for="linked in list" :key="linked.id" :to="paths.page(`/apps/data/${linked.key}`)" size="small" variant="tonal">{{ linked.label }}</v-chip>
         </span>
       </div>
-      <p v-if="calculated.length" class="text-medium-emphasis mb-3" data-testid="apps-table-calculated-note">
+      <p v-if="calculated.length" class="text-on-surface-variant mb-3" data-testid="apps-table-calculated-note">
         Search and sorting leave out {{ calculatedNames }}: {{ calculated.length === 1 ? "it's" : "they're" }} calculated each time a record is shown, not stored.
       </p>
       <v-card flat>
@@ -297,7 +297,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
               </v-menu>
             </div>
           </template>
-          <template #no-data><span class="text-medium-emphasis">{{ search ? "Nothing matches." : "No records yet." }}</span></template>
+          <template #no-data><span class="text-on-surface-variant">{{ search ? "Nothing matches." : "No records yet." }}</span></template>
         </v-data-table-server>
       </v-card>
     </main>
@@ -309,13 +309,13 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
         <FieldRemoval v-if="fieldsDialog.removing" :key="fieldsDialog.removing" :field-id="fieldsDialog.removing" @cancel="fieldsDialog.removing = null" @done="() => { notify('Field removed.'); load(); }" />
         <template v-else>
           <div class="mb-2">Fields of {{ table?.label }}</div>
-          <div class="text-medium-emphasis mb-3">Ask the Builder to add or rename fields. Removing one keeps its data.</div>
+          <div class="text-on-surface-variant mb-3">Ask the Builder to add or rename fields. Removing one keeps its data.</div>
           <v-list density="compact" class="pa-0">
             <v-list-item v-for="field in fields" :key="field.id" :title="field.label" :subtitle="fieldWords(field)">
               <template #append><v-btn size="small" variant="text" color="error" @click="fieldsDialog.removing = field.id">Remove…</v-btn></template>
             </v-list-item>
           </v-list>
-          <div v-if="calculated.length" class="text-medium-emphasis mt-2" data-testid="apps-fields-calculated-note">
+          <div v-if="calculated.length" class="text-on-surface-variant mt-2" data-testid="apps-fields-calculated-note">
             Calculated fields aren't stored, so lists can't group by them, and filter or sort by one only when it's a number worked out by adding, subtracting, multiplying or dividing number fields. If you need more, ask the Builder for a stored field instead.
           </div>
           <div class="d-flex justify-end"><v-btn variant="text" @click="fieldsDialog.open = false">Close</v-btn></div>
@@ -326,7 +326,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
     <v-dialog v-model="access.open" max-width="520" :persistent="access.busy">
       <v-card rounded="lg" class="pa-4">
         <div class="mb-2">Who can see {{ table?.label }}</div>
-        <div class="text-medium-emphasis mb-4">
+        <div class="text-on-surface-variant mb-4">
           Anyone not chosen here can't open its records anywhere: in apps, here, through bots, searches, exports or scripts. Owners and admins always can.
         </div>
         <v-select v-model="access.read" :items="LEVELS" label="Who can see its records" variant="outlined" density="comfortable" class="mb-2" :disabled="access.busy" />
@@ -354,14 +354,14 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
     <v-dialog v-model="importing.open" max-width="560" :persistent="importing.busy">
       <v-card rounded="lg" class="pa-4">
         <div class="mb-2">Import into {{ table?.label }}</div>
-        <div class="text-medium-emphasis mb-4">
+        <div class="text-on-surface-variant mb-4">
           A .csv or .xlsx file whose first row names the fields. Each row becomes a new record. If any row has a problem, nothing is added.
         </div>
         <v-file-input :model-value="importing.file" accept=".csv,.xlsx" label="File" density="comfortable" variant="outlined" prepend-icon="" prepend-inner-icon="$uploadArrow" hide-details :disabled="importing.busy" @update:model-value="readFile" />
         <template v-if="importing.match && !importing.problem">
           <div class="mt-4">{{ importing.rows.length }} row{{ importing.rows.length === 1 ? "" : "s" }}. Filling: {{ usedColumns.join(", ") }}.</div>
-          <div v-if="importing.match.ignored.length" class="text-medium-emphasis mt-1">Not used (no field with that name): {{ importing.match.ignored.join(", ") }}.</div>
-          <div v-if="importing.match.calculated.length" class="text-medium-emphasis mt-1">Not used (calculated, worked out again): {{ importing.match.calculated.join(", ") }}.</div>
+          <div v-if="importing.match.ignored.length" class="text-on-surface-variant mt-1">Not used (no field with that name): {{ importing.match.ignored.join(", ") }}.</div>
+          <div v-if="importing.match.calculated.length" class="text-on-surface-variant mt-1">Not used (calculated, worked out again): {{ importing.match.calculated.join(", ") }}.</div>
           <v-alert v-if="importing.match.missing.length" type="warning" variant="tonal" density="compact" class="mt-3">
             Required, but no column: {{ importing.match.missing.map((field) => field.label).join(", ") }}.
           </v-alert>
@@ -384,13 +384,13 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
       <div class="pa-4">
         <div class="mb-3">History of {{ titleOf(history.record) }}</div>
         <v-skeleton-loader v-if="history.loading" type="list-item-two-line@3" />
-        <div v-else-if="!history.events.length" class="text-medium-emphasis">No changes recorded.</div>
+        <div v-else-if="!history.events.length" class="text-on-surface-variant">No changes recorded.</div>
         <v-card v-for="event in history.events" :key="event.id" flat class="pa-3 mb-2">
           <div><strong>{{ actorName(event.actor) }}</strong> {{ what[event.action] || event.action }}</div>
-          <div class="text-medium-emphasis">{{ when(event.at) }}</div>
+          <div class="text-on-surface-variant">{{ when(event.at) }}</div>
           <div v-for="(pair, fieldId) in event.changes" :key="fieldId">
             {{ fieldById(fieldId)?.label || "A removed field" }}:
-            <span v-if="event.action === 'update'" class="text-medium-emphasis">{{ showValue(fieldById(fieldId), pair[0]) }} → </span>{{ showValue(fieldById(fieldId), pair[1]) }}
+            <span v-if="event.action === 'update'" class="text-on-surface-variant">{{ showValue(fieldById(fieldId), pair[0]) }} → </span>{{ showValue(fieldById(fieldId), pair[1]) }}
           </div>
         </v-card>
       </div>

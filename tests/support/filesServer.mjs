@@ -9,6 +9,7 @@ import { registerDriveTokenRoute } from "../../packages/files/src/server/driveTo
 import { createFileMoves } from "../../packages/files/src/server/fileMoves.js";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
+import { toolsDir } from "../../packages/files/src/server/gvisor.js";
 import { createRemoteMounts } from "../../packages/files/src/server/remoteMounts.js";
 import { createShellRuns } from "../../packages/files/src/server/shellRuns.js";
 import { createStorageSettings } from "../../packages/files/src/server/storageSettings.js";
@@ -21,7 +22,8 @@ import { ownedHandles } from "./ownedHandles.mjs";
 
 // A Mercbot server's files modules for the tests of moving a home's files between storages (D-80, fileMoves.js), on the
 // test database and the stand-in Drive (fakeDrive.mjs), which is Google's sign-in too. Several can run at once, in this
-// process or another (moveServer.mjs), as servers do. Needs the toolbox's rclone (npm run tools:install).
+// process or another (moveServer.mjs), as servers do. Needs the toolbox's rclone (npm run tools:install, or the toolbox
+// MERCBOT_TOOLS_DIR names).
 
 const CATALOGUE = Object.freeze([{ id: "google-drive", name: "Google Drive", oauth: { provider: "google", scopes: ["https://www.googleapis.com/auth/drive"] }, limits: { requests: 3000, seconds: 60 } }]);
 
@@ -39,7 +41,8 @@ export async function filesEnv({ vault, drive, filesDir }) {
     APP_PUBLIC_URL: "http://localhost:4000",
     MERCBOT_VAULT_KEY: vault,
     MERCBOT_FILES_DIR: filesDir,
-    MERCBOT_TOOLS_DIR: path.resolve(".tools"),
+    // The toolbox the run found (MERCBOT_TOOLS_DIR, else .tools; toolbox.mjs), whose rclone the moves run.
+    MERCBOT_TOOLS_DIR: toolsDir(process.env),
     GOOGLE_CLIENT_ID: drive.client.id,
     GOOGLE_CLIENT_SECRET: drive.client.secret,
     MERCBOT_TEST_GOOGLE_DRIVE_URL: drive.url,

@@ -83,7 +83,7 @@ async function run() {
   <v-dialog v-model="open" max-width="640" scrim="scrim" :opacity="0.5" :persistent="busy">
     <v-card rounded="lg" class="mb-import pa-4" aria-label="Import from a CSV file">
       <div class="mb-2">Import from a CSV file</div>
-      <div class="text-medium-emphasis mb-4">
+      <div class="text-on-surface-variant mb-4">
         A .csv file whose first row names the columns, such as one exported from a password manager, a browser or an address book.
         It's read here, in your browser: only what you import is sent, and passwords and card details are sealed like items you add by hand.
       </div>
@@ -111,7 +111,7 @@ async function run() {
         <div class="mt-4 mb-2">Which column fills each detail:</div>
         <div class="mb-import__columns">
           <label v-for="field in fields" :key="field" class="mb-import__column">
-            <span class="text-medium-emphasis">{{ FIELD_TITLES[field] }}</span>
+            <span class="text-on-surface-variant">{{ FIELD_TITLES[field] }}</span>
             <select v-model="columns[field]" :disabled="busy">
               <option :value="-1">Not used</option>
               <option v-for="(name, index) in header" :key="index" :value="index">{{ name }}</option>
@@ -136,7 +136,7 @@ async function run() {
             </tr>
           </tbody>
         </v-table>
-        <div v-if="result.items.length > 5" class="text-medium-emphasis mt-1">The first 5 of {{ plural(result.items.length, "item") }}. Hidden values are saved as they are in the file.</div>
+        <div v-if="result.items.length > 5" class="text-on-surface-variant mt-1">The first 5 of {{ plural(result.items.length, "item") }}. Hidden values are saved as they are in the file.</div>
         <v-alert v-if="result.skipped.length" type="warning" variant="tonal" density="compact" class="mt-3">
           <div v-for="entry in result.skipped.slice(0, 5)" :key="entry.row">Row {{ entry.row }}: {{ entry.problem }}</div>
           <div v-if="result.skipped.length > 5">And {{ plural(result.skipped.length - 5, "more row") }}.</div>

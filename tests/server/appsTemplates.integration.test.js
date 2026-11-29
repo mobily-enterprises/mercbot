@@ -245,9 +245,25 @@ test("every template installs with its sample data, all of them in one home", as
   const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
   const { __testables } = await import("../../packages/apps/src/server/templates.js");
   const problems = [];
+  const installed = [];
   for (const template of __testables.TEMPLATES) {
     const done = await capability.installTemplate(ctx, template.key, { sample: true }).catch((error) => ({ errors: [error.message], skipped: 0 }));
     if (done.errors.length || done.skipped) problems.push(`${template.key}: ${done.skipped} skipped, ${JSON.stringify(done.errors.slice(0, 2))}`);
+    if (done.app) installed.push(done.app.slug);
+  }
+  assert.deepEqual(problems, []);
+  // Each, as its template made it, differs from it in nothing (D-162): the Builder's comparison never invents a change.
+  for (const slug of installed) {
+    const compared = await capability.compareWithTemplate(ctx.options, slug);
+    const differences = [
+      ...["added", "removed"].flatMap((kind) => [...compared.screens[kind].map((key) => `screen ${key} ${kind}`), ...compared.scripts[kind].map((key) => `script ${key} ${kind}`)]),
+      ...compared.screens.changed.map((part) => `screen ${part.key} changed`),
+      ...compared.scripts.changed.map((part) => `script ${part.key} changed`),
+      ...compared.newTables.map((key) => `table ${key} new`),
+      ...compared.newFields.map((entry) => `fields new in ${entry.table}`),
+      ...(compared.otherSettingsChange ? ["its other settings changed"] : [])
+    ];
+    if (differences.length) problems.push(`${slug}: ${differences.slice(0, 4).join(", ")}`);
   }
   assert.deepEqual(problems, []);
   // And each again as a copy that starts fresh (D-141): on tables of its own, the sample in them, none of the first's.
@@ -298,10 +314,12 @@ test("installing a template costs the same in a full home as in a nearly empty o
   assert.equal(many, few);
 });
 
-// Apps follow their template (D-141, the owner, 28 Nov): one made from a template and never changed takes the template's
-// new version, published, the next time the home's apps are read; a change to its screens or scripts makes it a fork,
-// which keeps its changes and is told its template has an update instead.
-test("an app follows its template until its screens or scripts are changed, then it's a fork told of updates", async (context) => {
+// An app's template update is the person's choice (D-141, D-162; the owner, 29 Nov: "I don't want to automatically
+// spend people's tokens. And they might not want to update it"): an app made from a template and never changed says
+// its template has improved, and takes the new version, published, only when an owner or admin asks, with no AI; a
+// change to its screens or scripts makes it a fork, which is refused there, its update being the Builder's to explain
+// (compareWithTemplate, which changes nothing) and merge.
+test("an app takes its template's update only when asked, and a fork is compared, not updated", async (context) => {
   const home = await appsHome(context, { slug: "apps-tpl-follow" });
   const { knex, apps: capability, userId, workspaceId, options, ctx: ctxOf } = home;
   const { apps, scripts } = capability;
@@ -317,32 +335,50 @@ test("an app follows its template until its screens or scripts are changed, then
     const { app } = await capability.installTemplate(ctx, key);
     await apps.publish(ctx.actor, app.slug, { canManage: true }, options);
   }
-  assert.deepEqual([(await state("budget")).forked, await live("budget")], [false, 1], "installing doesn't fork it");
+  assert.deepEqual([(await state("budget")).forked, (await state("budget")).templateUpdate, await live("budget")], [false, false, 1], "installed: current, no fork");
 
   await improve("budget");
-  await capability.followTemplates(options);
-  const followed = await state("budget");
-  assert.deepEqual([followed.forked, followed.templateUpdate, await live("budget")], [false, false, 2], "it took the new version, published");
-  assert.notEqual(followed.templateVersion, "older");
-  await capability.followTemplates(options);
-  assert.equal(await live("budget"), 2, "once: it's current now");
+  assert.deepEqual([(await state("budget")).templateUpdate, await live("budget")], [true, 1], "it says it has updates, and waits");
+  assert.deepEqual(await capability.takeTemplateUpdate("budget", ctx.actor, options), { updated: true, forked: false });
+  const taken = await state("budget");
+  assert.deepEqual([taken.forked, taken.templateUpdate, await live("budget")], [false, false, 2], "it took the new version, published");
+  assert.deepEqual(await capability.takeTemplateUpdate("budget", ctx.actor, options), { updated: false, forked: false }, "once: it's current now");
+  assert.equal(await live("budget"), 2);
 
-  // One never published stays a draft, brought up to date: following publishes only what was live.
+  // One never published stays a draft, brought up to date: an update publishes only what was live.
   const { app: unpublished } = await capability.installTemplate(ctx, "watchlist");
   await improve(unpublished.slug);
-  await capability.followTemplates(options);
-  const draftOnly = (await apps.get(unpublished.slug, { version: "draft" }, options));
+  await capability.takeTemplateUpdate(unpublished.slug, ctx.actor, options);
+  const draftOnly = await apps.get(unpublished.slug, { version: "draft" }, options);
   assert.deepEqual([draftOnly.app.liveVersionId, draftOnly.version.draft], [null, true], "still not published");
-  assert.notEqual((await state(unpublished.slug)).templateVersion, "older", "but up to date");
+  assert.equal((await state(unpublished.slug)).templateUpdate, false, "but up to date");
 
-  // A person's (or the Builder's) change to its screens forks it; a fork keeps its changes and is told of updates.
+  // A person's (or the Builder's) change to its screens forks it; a fork says it has updates and is refused here.
   const draft = await apps.get("budget", { version: "draft" }, options);
-  const { errors } = await apps.saveDraft(ctx.actor, "budget", draft.definition, "My own change", options);
+  const screen = Object.keys(draft.definition.screens)[0];
+  const changed = structuredClone(draft.definition);
+  changed.screens[screen].content.unshift({ type: "text", value: "My own note" });
+  const { errors } = await apps.saveDraft(ctx.actor, "budget", changed, "My own change", options);
   assert.deepEqual(errors, []);
   assert.equal((await state("budget")).forked, true);
   await improve("budget");
-  await capability.followTemplates(options);
-  assert.deepEqual([await live("budget"), (await state("budget")).templateUpdate], [2, true], "not updated; told instead");
+  assert.equal((await state("budget")).templateUpdate, true);
+  await assert.rejects(capability.takeTemplateUpdate("budget", ctx.actor, options), { code: "apps_template_forked" });
+  assert.equal(await live("budget"), 2, "a fork isn't updated");
+
+  // The Builder's first step for a fork: what the update would change, changing nothing.
+  const compared = await capability.compareWithTemplate(options, "budget");
+  assert.deepEqual([compared.forked, compared.upToDate, compared.screens.changed.map((part) => part.key)], [true, false, [screen]]);
+  assert.deepEqual(compared.screens.changed[0].yours.content[0], { type: "text", value: "My own note" }, "the person's change shows as theirs");
+  assert.deepEqual([(await apps.get("budget", { version: "draft" }, options)).version.summary, (await state("budget")).templateUpdate], ["My own change", true], "comparing changed nothing");
+
+  // An update completes the shared tables an app is built on too, and the comparison says which fields it would add:
+  // Contacts without its shared table's Website field.
+  const { app: contactsApp } = await capability.installTemplate(ctx, "contacts");
+  const contactsTable = (await capability.registry.loadTables(options)).find((table) => table.key === "contacts");
+  await apps.removeField(ctx.actor, contactsTable.fields.find((field) => field.key === "website").id, options);
+  const lacking = await capability.compareWithTemplate(options, contactsApp.slug);
+  assert.deepEqual(lacking.newFields.map((entry) => [entry.table, entry.fields.map((field) => field.key)]), [["contacts", ["website"]]]);
 
   // So does a change to its scripts.
   const { __testables } = await import("../../packages/apps/src/server/templates.js");

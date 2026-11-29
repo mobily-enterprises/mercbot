@@ -67,6 +67,8 @@ export const appsApi = {
   retireView: (slug) => post(`${app(slug)}/retire`),
   // Owners and admins remove an app (D-149); the Removed list holds removed apps and retired views ({ views, apps }).
   removeApp: (slug) => post(`${app(slug)}/remove`),
+  // Has updates (D-162): an app that follows its template takes its latest version; a fork is refused (409).
+  takeTemplateUpdate: (slug) => post(`${app(slug)}/template-update`),
   retiredViews: () => request("/retired"),
   bringBack: (slug) => post(`/retired/${encodeURIComponent(slug)}/bring-back`),
   updateCopy: (slug, screen) => post(`${app(slug)}/copies/${encodeURIComponent(screen)}/update`),

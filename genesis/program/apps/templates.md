@@ -7,6 +7,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - Main: `packages/apps/src/server/templates.js`
 - `packages/apps/src/server/templateFollow.js`
 - `packages/apps/src/server/templateCopies.js`
+- `src/components/apps/AppUpdateDialog.vue`
 - `migrations/20261207120000_apps_forked.cjs`
 - `packages/apps/templates/appointments.json`
 - `packages/apps/templates/assets.json`
@@ -137,15 +138,20 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   `things`, its own tables in words);
   the Templates route gives each template `inHome`, its first app's slug, which the tab shows as **In your home** with
   Open and Install another copy (after a warning that the copy shares its tables).
-- Apps follow their template unless forked (D-141, `templateFollow.js`): `follow(options)`, run by the apps list
-  (`GET /api/w/:slug/apps`) after the starter apps, reads the home's apps made from a template and not forked
-  (`apps.forked_at` null) and, for each whose `template_version` isn't its template's now, claims the update under the
-  row's lock (moving the recorded version on) and runs `updateFromTemplate` then `publish` as Mercbot; a draft that
-  fails its check puts the version back and forks the app. `apps.fork` marks an app forked in the transaction of a
+- An app takes its template's update only when asked (D-141, D-162, `templateFollow.js`): nothing updates as the
+  apps are read. Has updates (`POST /api/w/:slug/apps/:slug/template-update`, owners and admins, else 403
+  `apps_template_update_forbidden`) runs `takeUpdate(slug, actor)` for an app not forked: it claims the update under
+  the row's lock (moving the recorded version on) and runs `updateFromTemplate` then `publish` as the person, with no
+  AI, answering `{ updated, forked }`; a draft that fails its check puts the version back and forks the app. A fork is
+  refused there (409 `apps_template_forked`): the Builder's `template_compare` (`compareWithTemplate`, changing
+  nothing: screens and scripts added, removed or changed, each with the app's and the template's version, compared by
+  content whatever the key order, and the tables and fields it would add) comes first, then `template_update` when the
+  person says yes, which is AI work, counted in Spending (the Builder's guide, `building-apps.md`). `apps.fork` marks an app forked in the transaction of a
   change not from its template: `saveDraft` and `scripts.save` (unless `{ fromTemplate: true }`, which installs and
-  updates pass), `scripts.remove`, `restore`. `withTemplateState` adds `templateUpdate` (a fork whose template's version
-  moved on) to the apps list and an app's read; the Apps home shows Forked or Update available, the app's details its
-  state and Ask the Builder to merge it.
+  updates pass), `scripts.remove`, `restore`. `withTemplateState` adds `templateUpdate` (any app from a
+  template whose version moved on) to the apps list and an app's read; App Center's tile and the app's details show
+  **Has updates!** to owners and admins (`AppUpdateDialog.vue`: Update for an app not forked; for a fork, Explore the
+  differences, opening the app's Builder chat with the request ready to send), and a note to other members.
 - Installing (`POST /api/w/:slug/apps-templates/:key/install`, owners and admins, or the
   Builder's `template_install`) reuses tables with the same key, adding only missing fields, or
   creates them; creates the app with the template as a draft; optionally adds sample records
@@ -163,7 +169,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/client/templateFilter.vitest.js`
 - `tests/server/appsBotTools.integration.test.js`
 - `tests/server/appsStudy.integration.test.js`
-- `tests/server/appsLearnToProgram.integration.test.js`
-- `tests/server/appsLlmCourse.integration.test.js`
+- `tests/server/toolbox/appsLearnToProgram.integration.test.js`
+- `tests/server/toolbox/appsLlmCourse.integration.test.js`
 - `tests/server/teams.integration.test.js`
 - `tests/server/appsTemplateBots.integration.test.js`

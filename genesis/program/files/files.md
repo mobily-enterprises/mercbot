@@ -395,14 +395,15 @@ other text as it is; and documents, other spreadsheets, slides and PDFs as page 
 ## Proved by
 
 - `tests/server/files.test.js`
+- `tests/server/toolbox/officeApps.test.js`
 - `tests/server/databaseFiles.test.js`
 - `tests/server/sheetPreview.test.js`
 - `tests/server/filesBucket.test.js`
 - `tests/server/mediaChecks.integration.test.js`
 - `tests/server/mediaCheckRoutes.integration.test.js`
-- `tests/server/driveMount.test.js`
+- `tests/server/toolbox/driveMount.test.js`
 - `tests/server/driveStorage.integration.test.js`
-- `tests/server/fileMoves.integration.test.js`
+- `tests/server/toolbox/fileMoves.integration.test.js`
 - `tests/server/fileTransfer.integration.test.js`
 - `tests/client/storageNotices.vitest.js`
 - `tests/client/uploadRefusal.vitest.js`

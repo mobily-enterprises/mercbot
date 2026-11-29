@@ -4133,11 +4133,11 @@ Decided:
   from the servers' addresses (scanning, scraping, bulk downloads). A command a bot was talked into can now send a
   chat's files to any public address in one step, as the browser could more slowly; the standing rule never to run
   commands copied from emails, web pages or files stays.
-- **Proof:** `tests/server/commandInternet.test.js` (real gVisor, under a TMPDIR as long as Production's: a stand-in
+- **Proof:** `tests/server/toolbox/commandInternet.test.js` (real gVisor, under a TMPDIR as long as Production's: a stand-in
   page by Python and Node, https by Node, plain TCP, the refusals, the mail ports, git clone over https and a git@
   address, an npm install gone by the next command, the session's commands and the person's shell),
-  `tests/server/commandInternetWords.test.js`, `tests/server/gateway.test.js`, `tests/server/shell.integration.test.js`,
-  `tests/server/codingSandbox.test.js`. Every public address in them is a stand-in on the test machine.
+  `tests/server/commandInternetWords.test.js`, `tests/server/gateway.test.js`, `tests/server/toolbox/shell.integration.test.js`,
+  `tests/server/toolbox/codingSandbox.test.js`. Every public address in them is a stand-in on the test machine.
 
 ## D-127 — Internet limits for bots' commands (2026-11-23)
 
@@ -4186,7 +4186,7 @@ Decided:
   stand-ins), `tests/server/internetLimits.test.js` (the Env names and defaults, the words),
   `tests/server/internetLimits.integration.test.js` (a bot's minute across two gateways, connections given back, two
   gateways sharing a home's day one after another and at once, the writes' count for 1 and 40 connections, the day as
-  Settings reads it, old days removed), `tests/server/commandInternet.test.js` (real gVisor: a command cut at its limit
+  Settings reads it, old days removed), `tests/server/toolbox/commandInternet.test.js` (real gVisor: a command cut at its limit
   and its output's words, in its own sandbox and in the session, and the refusals' words),
   `tests/e2e/spending.spec.ts` (Internet today).
 
@@ -4253,7 +4253,7 @@ Decided:
   paged search, the mask, the command's variables), `tests/server/githubAccess.integration.test.js` (only the asker's own
   account, the old account's Sign in again, installations kept), `tests/server/githubCommands.integration.test.js` (no key
   without a yes, only the asker answers, the shared-room rule, choosing another, No, Remove),
-  `tests/server/commandGithub.test.js` (real gVisor: a stand-in github.com over https behind git http-backend, a
+  `tests/server/toolbox/commandGithub.test.js` (real gVisor: a stand-in github.com over https behind git http-backend, a
   private clone and a pushed branch as the bot, the key masked and withdrawn), `tests/server/commandInternetWords.test.js`
   and `tests/server/botsRouteGuard.test.js`. Nothing in them reaches GitHub.
 
@@ -5489,3 +5489,39 @@ press showed three things in about 630 ms, from three causes in the apps area, n
   address), Progress to Learn, a course row and a unit row each show the screen before until the next is ready, with
   no skeleton and no empty value at any frame, at 1280 and on a phone at 390; the app's own address, a deep screen and
   a draft open directly.
+
+## D-162 — An app takes its template's update only when asked (2026-11-29)
+
+Amends D-141. The owner, on being told an app that follows its template updates itself once its new version is
+released: "I don't want to automatically spend people's tokens. And they might not want to update it." Updating an app
+that follows its template uses no AI (its template's screens and scripts are copied in), but the change is the
+person's to choose:
+- **Nothing updates by itself.** Reading the home's apps no longer brings them up to their templates. Any app made from
+  a template whose version moved on, a fork or not, says so (`withTemplateState` `templateUpdate`).
+- **Has updates!** On its tile in App Center and in its details, for owners and admins (installing is theirs too); other
+  members read that an owner or admin can update it. It opens `AppUpdateDialog.vue`.
+- **An app not forked:** the dialog says a new version is ready, that it changes for everyone in the home, keeps all its
+  records and uses no AI; Update takes it (`POST …/apps/:slug/template-update`, `takeUpdate`), published as
+  the person when it was live, a draft brought up to date when it wasn't, and a fork at its old version when the
+  update doesn't fit.
+- **A fork, in two steps.** The dialog says the update must be merged with the person's changes: first the Builder
+  explores the differences and explains what would change and how, changing nothing; then, when the person says so,
+  it applies them as a draft to check and publish. Both are AI work, counted in Spending, applying more. Explore the differences
+  opens the app's Builder chat with the request ready to send. The Builder's new `template_compare`
+  (`compareWithTemplate`) answers the screens and scripts the update adds, removes or changes, each changed one as the
+  app has it and as the template has it (compared by content, since stored definitions come back in the database's key
+  order; a script's settings as saving keeps them, its defaults filled in and its table by key without the label
+  shown beside it), and the tables and fields it would add, its shared tables' too. `template_update` now says it comes only after that and the person's
+  yes, and the Builder's guide (`building-apps.md`) has the two steps and what it costs.
+- **Tests.** `tests/server/appsTemplates.integration.test.js`: an improved app says so and waits; taking the update
+  publishes the new version once; one never published stays a draft; a fork is refused with
+  `apps_template_forked`, and comparing it shows the person's change as theirs and changes nothing; a shared table
+  lacking a field the template's shared tables have shows it; every one of the templates, as installed, compares
+  equal to itself (9 showed scripts changed before saving's settings were compared as saved).
+  `tests/server/appsTemplateBots.integration.test.js`: an app updated to a version that brings a bot takes it once,
+  the Activity note the person's who pressed Update.
+  `tests/server/appsBotTools.integration.test.js`: `template_compare` on an app as its template made it finds no
+  difference, says applying is AI work and isn't counted as a change. `tests/server/appsMemberRoutes.test.js`:
+  reading the apps takes no update; a member's request is refused with `apps_template_update_forbidden`, an owner's
+  goes through. In Preview: Has updates on the apps behind their templates; Car log's Update (no AI) took its new
+  version; Study's (a fork) Explore the differences opened its Builder chat with the request ready.

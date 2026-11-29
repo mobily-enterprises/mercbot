@@ -3,12 +3,12 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { appsHome, botsOf } from "../support/appsHome.mjs";
-import { cleanupStack } from "../support/cleanupStack.mjs";
-import { startShell } from "../support/ownedHandles.mjs";
-import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDatabase.mjs";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
-import { shellAvailable } from "../../packages/files/src/server/gvisor.js";
+import { appsHome, botsOf } from "../../support/appsHome.mjs";
+import { cleanupStack } from "../../support/cleanupStack.mjs";
+import { startShell } from "../../support/ownedHandles.mjs";
+import { connectTestDatabase, earlierTransactionsEnded } from "../../support/testDatabase.mjs";
+import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
+import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // "Make your own LLM" (D-146): a course written in the template, whose every lesson's checks run on the computer. Its own
 // solutions pass every lesson's checks in Python and in JavaScript and its starting code doesn't; and, as a person uses
@@ -16,9 +16,9 @@ import { shellAvailable } from "../../packages/files/src/server/gvisor.js";
 // kept on their record, and answers in their chat. Everything is the real thing but the bots and the meter.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
-const SKIP = shellAvailable(process.env) ? false : "the toolbox isn't installed (npm run tools:install)";
+const SKIP = toolboxSkip(["gvisor"]);
 
-const template = JSON.parse(await readFile(new URL("../../packages/apps/templates/llm_course.json", import.meta.url), "utf8"));
+const template = JSON.parse(await readFile(new URL("../../../packages/apps/templates/llm_course.json", import.meta.url), "utf8"));
 const FILES = template.definition.computer.files;
 const STARTERS = JSON.parse(/const STARTERS = (.*);\nconst ORDER/u.exec(template.scripts.find((script) => script.key === "open").code)[1]);
 const KEYS = Object.keys(STARTERS);

@@ -131,15 +131,15 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
     <template v-if="loading && !events.length">
       <v-skeleton-loader v-for="index in 4" :key="index" type="list-item-two-line" />
     </template>
-    <div v-else-if="!events.length" class="text-medium-emphasis">No changes yet.</div>
+    <div v-else-if="!events.length" class="text-on-surface-variant">No changes yet.</div>
     <v-card v-for="event in events" :key="event.id" flat class="pa-3">
       <div>
         <strong>{{ who(event) }}</strong> {{ summary(event) }}
       </div>
-      <div class="text-medium-emphasis">{{ where(event) }}<template v-if="where(event)"> · </template>{{ when(event.at) }}</div>
+      <div class="text-on-surface-variant">{{ where(event) }}<template v-if="where(event)"> · </template>{{ when(event.at) }}</div>
       <div v-if="showChanges(event)" class="mt-1">
         <div v-for="change in changes(event)" :key="change.label">
-          {{ change.label }}: <span v-if="event.action === 'update'" class="text-medium-emphasis">{{ change.before }} → </span>{{ change.after }}
+          {{ change.label }}: <span v-if="event.action === 'update'" class="text-on-surface-variant">{{ change.before }} → </span>{{ change.after }}
         </div>
       </div>
     </v-card>

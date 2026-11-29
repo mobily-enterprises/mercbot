@@ -12,6 +12,7 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 - **Archive a course:** in Study, **Archive** on a course's card or page takes it off Learn, with your progress kept. **Archived courses** lists them, and **Unarchive** brings one back.
 - **Pictures in lessons:** a Study lesson can have a picture under its title. Put in your own, or ask Learner to draw one with **Add a picture** > **Draw one for me**.
 - **No flicker between an app's screens:** moving from one screen of an app to another, by its menu, a button or a row, now shows the next screen once it's ready, whole, instead of a flash of placeholders and empty values first.
+- **You choose when an app updates:** an app no longer changes by itself when its template improves. Its tile and details show **Has updates!**: an app you haven't changed updates in one press, with no AI; one you've changed is merged by the Builder, which first explains what would change and asks before applying it.
 - **Filters and empty yes/no fields:** an app's list that shows records whose yes/no field is No now includes the records where it was never set, as everywhere else in the app.
 
 ## 28 November 2026

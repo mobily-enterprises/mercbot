@@ -402,7 +402,9 @@ function open(entry) {
 
 /* In the text, code breaks where it must, so a long address never makes the page wider than a phone; in a table it
    stays whole, and the table scrolls in its own box. */
-.mb-help__article :deep(:is(p, li) code) {
+/* A long name breaks anywhere, a table cell's too: a table of settings fits a phone's width rather than scrolling
+   sideways with its cells cut off at the edge, where axe can't decide their contrast either. */
+.mb-help__article :deep(:is(p, li, td, th) code) {
   overflow-wrap: anywhere;
 }
 

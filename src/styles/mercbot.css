@@ -3,6 +3,14 @@
   --mb-shadow-popover: 0 4px 12px rgba(var(--v-theme-shadow), 0.12);
 }
 
+/* A field of Mercbot's own (an input or text area that is no Vuetify field: search boxes, the new room's and new
+   home's names, the describe box) shows its placeholder in on-surface-variant, as JSKIT's material.css shows a
+   Vuetify field's. The browser's own grey, #757575, read 4.03:1 on the dark background and 4.39:1 on the light one. */
+:where(input, textarea):not(.v-field *)::placeholder {
+  color: rgb(var(--v-theme-on-surface-variant));
+  opacity: 1;
+}
+
 .mb-tooltip {
   min-height: 24px;
   padding: 4px 8px !important;

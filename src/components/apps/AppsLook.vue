@@ -76,7 +76,7 @@ async function save() {
   <v-skeleton-loader v-if="loading" type="article, actions" />
   <div v-else class="apps-look">
     <div class="apps-look__form">
-      <div class="text-medium-emphasis mb-3">How this home's apps look, inside Mercbot and on public pages. {{ canManage ? "" : "Only the home's owners and admins can change it." }}</div>
+      <div class="text-on-surface-variant mb-3">How this home's apps look, inside Mercbot and on public pages. {{ canManage ? "" : "Only the home's owners and admins can change it." }}</div>
       <div class="mb-1">Colour</div>
       <div class="d-flex flex-wrap align-center ga-2 mb-2">
         <v-btn v-for="swatch in APP_SWATCHES" :key="swatch" :color="swatch" icon size="small" :disabled="!canManage" :aria-label="`Use ${swatch}`" :variant="draft.color === swatch ? 'elevated' : 'flat'" @click="draft.color = swatch" />
@@ -114,7 +114,7 @@ async function save() {
     </div>
 
     <div class="apps-look__preview">
-      <div class="text-medium-emphasis mb-2">Preview</div>
+      <div class="text-on-surface-variant mb-2">Preview</div>
       <AppTheme :theme="{ ...draft }">
         <v-sheet color="surface-container-low" rounded="lg" class="pa-4">
           <div class="d-flex align-center ga-3 mb-4">

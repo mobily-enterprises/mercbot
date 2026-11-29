@@ -7,8 +7,7 @@ import test from "node:test";
 import { filesFolder } from "../../packages/account/src/server/dataFolder.js";
 import { FilesError, createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createFilesRuntime } from "../../packages/files/src/server/filesRuntime.js";
-import { createOfficeApps } from "../../packages/files/src/server/officeApps.js";
-import { runsc, toolsDir } from "../../packages/files/src/server/gvisor.js";
+import { runsc } from "../../packages/files/src/server/gvisor.js";
 
 // Bots' files (D-20, D-21, D-36, D-47, R6, D13): in a chat, a bot reaches the chat's folder, its own folder for
 // everyone in the home, and the home's shared one, nothing else; in a private chat it only reads the last two. A place
@@ -487,38 +486,6 @@ test("a configured folder without its marker is unavailable, so nothing lands on
     await fs.writeFile(path.join(dir, ".mercbot-files"), "");
     assert.equal(await store.available(), true);
   } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
-});
-
-// Needs the apps and gVisor with its toolbox (scripts/install-tools.sh); skipped where they aren't
-// installed. Everything here runs in gVisor (D-49).
-test("the office apps, in gVisor, save only into the bot's folders", async (t) => {
-  const { dir, store } = await tempStore();
-  const apps = createOfficeApps({ store, env: process.env });
-  if (!await apps.available()) {
-    t.skip("office apps or gVisor not installed");
-    return;
-  }
-  const session = apps.session(at(3, 12, 7));
-  try {
-    await session.call("word", "new_document", {});
-    await session.call("word", "type_text", { text: "Hello" });
-    assert.equal((await session.call("word", "save_document", { path: "/files/chat/hello.docx" })).ok, true);
-    assert.equal((await session.call("word", "save_document", { path: "/etc/hello.docx" })).ok, false);
-    assert.deepEqual((await store.list(at(3, 12, 7))).chat.map((file) => file.path), ["/files/chat/hello.docx"]);
-    const preview = await apps.pagesOf(at(3, 12, 7), "/files/chat/hello.docx");
-    assert.equal(preview.pages.length, 1);
-    assert.equal(preview.pages[0].subarray(1, 4).toString(), "PNG");
-    assert.match(await apps.textOf(at(3, 12, 7), "/files/chat/hello.docx"), /Hello/u);
-    await apps.chartImage(at(3, 12, 7), { title: "Sales", categories: ["A", "B"], series: [{ name: "Sales", values: [3, 5] }] }, "/files/chat/chart.png");
-    assert.equal((await fs.readFile(path.join(dir, "homes/3/chats/12/chart.png"))).subarray(1, 4).toString(), "PNG");
-    if (existsSync(path.join(toolsDir(process.env), "piper", "piper"))) {
-      const memo = await apps.voiceMemo(at(3, 12, 7), "Hello from the sandbox.", "/files/chat/Voice/memo.wav");
-      assert.ok(memo.seconds > 0.5, JSON.stringify(memo));
-    }
-  } finally {
-    session.close();
     await fs.rm(dir, { recursive: true, force: true });
   }
 });

@@ -49,7 +49,7 @@ async function remove() {
         <div>Removed. {{ result.affected.length ? `Updated ${result.affected.length} app version${result.affected.length === 1 ? "" : "s"}.` : "No app used it." }} The data is kept.</div>
       </template>
       <template v-else-if="impact.field.obsolete">
-        <div class="text-medium-emphasis">This field has already been removed.</div>
+        <div class="text-on-surface-variant">This field has already been removed.</div>
       </template>
       <template v-else>
         <div v-if="!impact.uses.length" class="mb-2">No app uses it.</div>
@@ -64,7 +64,7 @@ async function remove() {
             {{ use.app }} › {{ entry.screen }}: the list “{{ entry.query }}” filters on {{ impact.field.label }}. Without that condition, it will show more records.
           </v-alert>
         </template>
-        <div class="text-medium-emphasis mb-3">The data is kept, and every changed app gets a new version you can restore.</div>
+        <div class="text-on-surface-variant mb-3">The data is kept, and every changed app gets a new version you can restore.</div>
         <div class="d-flex justify-end ga-2">
           <v-btn variant="text" @click="emit('cancel')">Keep it</v-btn>
           <v-btn color="error" variant="flat" :disabled="removing" @click="remove">{{ removing ? "Removing…" : "Remove everywhere" }}</v-btn>

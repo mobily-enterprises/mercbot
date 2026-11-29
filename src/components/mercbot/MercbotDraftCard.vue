@@ -202,10 +202,6 @@ function send() {
   color: rgb(var(--v-theme-on-surface));
 }
 
-.mb-draft__field::placeholder {
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
 .mb-draft__text {
   width: 100%;
   padding: 8px 10px;

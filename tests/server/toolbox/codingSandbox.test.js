@@ -5,9 +5,10 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { FOLLOW_LOG } from "../../packages/computer/src/server/codingRuns.js";
-import { CODING_LIMITS, __testables, startCodingSandbox } from "../../packages/computer/src/server/codingSandbox.js";
-import { folderMount, runSandboxed, sandboxPlace, sandboxSpec, shellAvailable, toolsDir } from "../../packages/files/src/server/gvisor.js";
+import { FOLLOW_LOG } from "../../../packages/computer/src/server/codingRuns.js";
+import { CODING_LIMITS, __testables, startCodingSandbox } from "../../../packages/computer/src/server/codingSandbox.js";
+import { folderMount, runSandboxed, sandboxPlace, sandboxSpec, toolsDir } from "../../../packages/files/src/server/gvisor.js";
+import { toolboxSkip } from "../../support/toolbox.mjs";
 
 const { marked } = __testables;
 
@@ -16,8 +17,7 @@ const { marked } = __testables;
 // internet only through its own gateway. The stand-in tool is a bash script that tries each thing
 // a coding tool talked into it might try. Runs where gVisor, the toolbox and the coding tools are
 // installed (MERCBOT_TOOLS_DIR; on the desktop test host, /opt/mercbot-tools).
-const available = shellAvailable(process.env) && existsSync(path.join(toolsDir(process.env), "coding"));
-const skip = available ? false : "gVisor, the toolbox and the coding tools aren't installed (npm run tools:install)";
+const skip = toolboxSkip(["gvisor", "coding"]);
 
 /** A project, a computer's browser profile with its sign-in and a site's cookies, and another folder. */
 async function folders(context) {

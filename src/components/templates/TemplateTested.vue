@@ -31,9 +31,11 @@ defineProps({ template: { type: Object, required: true } });
   vertical-align: middle;
 }
 
+/* A passed check's badge is Material 3's success container with its on-container label: success over its own 14%
+   tint read 4.08:1 on a gallery card in light and 4.13:1 in dark. */
 .mb-tested--yes {
   border-color: transparent;
-  background: rgba(var(--v-theme-success), 0.14);
-  color: rgb(var(--v-theme-success));
+  background: rgb(var(--v-theme-success-container));
+  color: rgb(var(--v-theme-on-success-container));
 }
 </style>

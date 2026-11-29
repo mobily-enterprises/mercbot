@@ -120,6 +120,12 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
   assert.ok(attempted.includes("template_install"));
   // It checks the home's apps against their templates, and brings one up to date as a draft, with a card (D-130).
   assert.deepEqual((await run(builder.templateCheck, {})).apps.map((entry) => [entry.app, entry.state]), [["hiring-pipeline", "up to date"]]);
+  // Before an update, the Builder sees what it would change, and nothing changes (D-162).
+  const compared = await run(builder.templateCompare, { app: "hiring-pipeline" });
+  assert.deepEqual([compared.upToDate, compared.screens.changed, compared.scripts.changed, compared.newTables], [true, [], [], []], "an app as its template made it differs in nothing");
+  assert.match(compared.note, /AI work, counted in Spending/u);
+  assert.ok(!attempted.includes("template_compare"), "comparing isn't a change");
+  assert.match((await run(builder.templateCompare, { app: "nope" })).error, /./u);
   const updated = await run(builder.templateUpdate, { app: "hiring-pipeline" });
   assert.deepEqual([updated.status, updated.slug], ["draft saved", "hiring-pipeline"]);
   assert.ok(updated.previousScreens?.screens, "the screens it had, to carry the person's changes over");

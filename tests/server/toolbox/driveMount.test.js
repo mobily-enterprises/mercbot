@@ -6,11 +6,12 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import Fastify from "fastify";
-import { driveStandIn } from "../../packages/files/src/server/driveStorage.js";
-import { answerDriveToken, registerDriveTokenRoute } from "../../packages/files/src/server/driveTokenRoute.js";
-import { createRemoteMounts } from "../../packages/files/src/server/remoteMounts.js";
-import { startFakeDrive } from "../support/fakeDrive.mjs";
-import { testServerEnv } from "../support/testEnv.mjs";
+import { driveStandIn } from "../../../packages/files/src/server/driveStorage.js";
+import { answerDriveToken, registerDriveTokenRoute } from "../../../packages/files/src/server/driveTokenRoute.js";
+import { createRemoteMounts } from "../../../packages/files/src/server/remoteMounts.js";
+import { startFakeDrive } from "../../support/fakeDrive.mjs";
+import { testServerEnv } from "../../support/testEnv.mjs";
+import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // A home's files kept in Google Drive (D-80), for real: rclone's Drive backend, driven through its remote control with
 // no mount (D-91), against the stand-in Drive (tests/support/fakeDrive.mjs, reached through its proxy and test
@@ -20,9 +21,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // arrives once it's signed in. A key Drive turns down before it runs out (access removed in Google) is renewed at once,
 // once, from what rclone says; until a renewal works or the account is signed in again, settling the home's saves
 // doesn't wait for them. Needs the toolbox's rclone (npm run tools:install) and openssl.
-const RCLONE = path.resolve(".tools/bin/rclone");
 const has = (command) => spawnSync("sh", ["-c", `command -v ${command}`]).status === 0;
-const ready = existsSync(RCLONE) && has("openssl");
 const FOLDER = "application/vnd.google-apps.folder";
 
 /** A Drive call on the stand-in's own address, with a key it handed out. */
@@ -135,7 +134,7 @@ test("the stand-in Drive, its proxy and its test authority are never used in sta
   assert.equal(driveStandIn({}), null);
 });
 
-const SKIP = ready ? false : "rclone (npm run tools:install) or openssl isn't installed";
+const SKIP = toolboxSkip(["rclone"]) || (has("openssl") ? false : "openssl isn't installed, which the stand-in Drive's certificate needs");
 
 test("a Google Drive folder is mounted: listed, saved to, read, renamed and deleted, and a refused key loses nothing", { skip: SKIP }, async (context) => {
   // The account's key, as driveStorage.js gives it: a short one, so rclone asks for each call; refused while the

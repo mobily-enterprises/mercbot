@@ -31,12 +31,12 @@ async function publish() {
 
 <template>
   <section class="mb-app-draft" :aria-label="`Draft of ${body.name}`">
-    <div class="text-medium-emphasis">App draft · {{ body.name }}</div>
+    <div class="text-on-surface-variant">App draft · {{ body.name }}</div>
     <div class="my-1">{{ body.summary }}</div>
     <div v-if="state === 'published'">Published as version {{ published }}.</div>
-    <div v-else-if="state === 'gone'" class="text-medium-emphasis">This draft has been published or replaced.</div>
+    <div v-else-if="state === 'gone'" class="text-on-surface-variant">This draft has been published or replaced.</div>
     <template v-else>
-      <div class="text-medium-emphasis">Try it in Preview on practice data, then press Publish to start using it.</div>
+      <div class="text-on-surface-variant">Try it in Preview on practice data, then press Publish to start using it.</div>
       <div class="d-flex flex-wrap ga-2 mt-2">
         <v-btn :to="paths.page(`/apps/${body.slug}?version=draft`)" variant="tonal" size="small">Preview</v-btn>
         <v-btn color="primary" variant="flat" size="small" :disabled="state === 'publishing'" @click="publish">{{ state === "publishing" ? "Publishing…" : "Publish" }}</v-btn>

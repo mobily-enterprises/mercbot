@@ -99,7 +99,7 @@ async function install(template, sample, copy = {}) {
     <v-skeleton-loader v-for="index in 6" :key="index" type="card" height="180" />
   </div>
   <div v-else>
-    <div class="text-medium-emphasis mb-4">
+    <div class="text-on-surface-variant mb-4">
       {{ canManage ? "Each installs as a draft: its tables are added (or reused if this home has them already), and you preview it before publishing." : "Ask the Builder to install one; the home's owners and admins can install them here." }}
     </div>
     <div class="d-flex flex-wrap align-center ga-3 mb-4">
