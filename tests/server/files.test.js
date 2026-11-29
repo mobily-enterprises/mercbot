@@ -403,6 +403,30 @@ test("a folder with more than 300 files lists its newest 300 and says how many a
   }
 });
 
+// Files changed at the same moment (an unpacked archive, a copied folder) come by path after the newest first, so the
+// order shown and the cut at 300 are the same on every read, however the disk hands the folder over.
+test("files changed at the same moment are listed by path, whatever order the folder is read in", async (context) => {
+  const { dir, store } = await tempStore();
+  try {
+    const place = at(3, 12, 7);
+    const { shared } = await store.prepare(place);
+    const time = new Date(Date.UTC(2026, 0, 1));
+    for (const name of ["a.txt", "b.txt", "c.txt"]) {
+      await fs.writeFile(path.join(shared, name), "x");
+      await fs.utimes(path.join(shared, name), time, time);
+    }
+    // The disk hands every folder over in reverse name order.
+    const readdir = fs.readdir;
+    const nameOf = (entry) => (typeof entry === "string" ? entry : entry.name);
+    context.mock.method(fs, "readdir", async (...args) => (await readdir(...args)).sort((left, right) => nameOf(right).localeCompare(nameOf(left))));
+    const paths = ["/files/shared/a.txt", "/files/shared/b.txt", "/files/shared/c.txt"];
+    assert.deepEqual((await store.list(place)).shared.map((file) => file.path), paths, "the bots' listing");
+    assert.deepEqual((await store.listFolder(place, "/files/shared")).entries.map((entry) => entry.path), paths, "the file browser");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("a listing stops walking a folder at 5,000 entries and names it as partial", async () => {
   const { dir, store } = await tempStore();
   try {
