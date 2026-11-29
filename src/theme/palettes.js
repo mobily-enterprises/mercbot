@@ -63,8 +63,10 @@ export const SUN = "#FFC83D";
 export const MOON = "#FFD54A";
 export const BEANIE = Object.freeze({ yellow: SUN, blue: "#2D7FF9", red: "#F0435A" });
 
-// A home's tile in the home switcher (D-36): its initial on one of these, picked from its name.
-export const HOME_TILES = Object.freeze(["#1C1C1C", "#A06B39", "#FB2B3E", "#FD690F", "#14C16F", "#2F80ED", "#8E44AD", "#E84393"]);
+// A home's tile in the home switcher (D-36): its initial on one of these, picked from its name. Each gives the white
+// initial (ON_IDENTITY) at least 4.5:1, WCAG's minimum for its text: the bot palette's red, orange, green, blue and
+// pink are darkened by the least that does (3.81, 2.92, 2.36, 3.87 and 3.71:1 as they were).
+export const HOME_TILES = Object.freeze(["#1C1C1C", "#A06B39", "#E42738", "#C5520C", "#0E874E", "#2B74D8", "#8E44AD", "#CE3C83"]);
 
 // Chart series (D-35): a fixed categorical order, checked for colour-blind readers, stepped for the light and dark
 // surfaces.
