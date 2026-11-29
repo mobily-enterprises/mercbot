@@ -102,6 +102,8 @@ export function inTime(work, what) {
  * @param {string | null} options.workingRequestId
  * @param {boolean} [options.viaBot] work another bot asked for (D-46)
  * @param {boolean} [options.isBuilder]
+ * @param {string | null} [options.appSlug] in a person's own chat with an app's bot (D-147), that app's slug, whose
+ *   functions its bot calls (app_call, D-164)
  * @param {string | null | undefined} options.builderId the home's Builder, whom a start_room brief is for when the card names it
  * @param {boolean} [options.routineRun]
  * @param {{ id: string, runId?: string | null, createdAt?: string, feeds?: object | null } | null} [options.routine] the
@@ -134,6 +136,7 @@ export function buildTools({
   workingRequestId,
   viaBot = false,
   isBuilder = false,
+  appSlug,
   builderId,
   routineRun = false,
   routine = null,
@@ -573,6 +576,7 @@ export function buildTools({
     chatBotId: seated,
     userId,
     isBuilder,
+    appSlug,
     after,
     attempted,
     via: appsVia,

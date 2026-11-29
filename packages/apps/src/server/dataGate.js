@@ -4,6 +4,7 @@ import { PAGE_MAX, isCalculated, isFileField, withCalculated } from "../shared/i
 import { OBSOLETE } from "./anyapi.js";
 import { homeIdOf } from "./callOptions.js";
 import { periodTotals } from "./periodTotals.js";
+import { createEveryRead } from "./everyRead.js";
 import { followRollups, rollupTables } from "./rollups.js";
 import { exprFields } from "../shared/where.js";
 import { bothWhere } from "./sqlPlan.js";
@@ -44,11 +45,16 @@ function boundTo(api, trx) {
       return (params = {}, ...rest) => value.call(target, { transaction: trx, ...params }, ...rest);
     }
   });
-  return { ...api, resources: new Proxy(api.resources, { get: (target, key) => (target[key] ? bind(target[key]) : target[key]) }) };
+  // `trx` too, for a statement the record store's calls don't make (anyapi.js everyGroups, D-164).
+  return { ...api, trx, resources: new Proxy(api.resources, { get: (target, key) => (target[key] ? bind(target[key]) : target[key]) }) };
 }
 // A calculated field's sum or average is worked out from the records themselves (D-78), read a page
 // at a time: past this many, the total is refused rather than slow every view that shows it.
 const CALCULATED_TOTALS_MAX = 5000;
+
+/** The aggregate's measures for totals: how many records, and the sum or average of `field` as `total`. */
+const measuresOf = (measure, field) =>
+  ({ count: { count: "*" }, ...(measure === "sum" || measure === "avg" ? { total: { [measure]: field } } : {}) });
 
 /**
  * Every read and write of a home's records.
@@ -439,10 +445,6 @@ export function createDataGate({
     return newestAudits({ tableId: table.id, recordId: String(id) }, 200, ctx.options);
   }
 
-  /** The aggregate's measures for totals: how many records, and the sum or average of `field` as `total`. */
-  const measuresOf = (measure, field) =>
-    ({ count: { count: "*" }, ...(measure === "sum" || measure === "avg" ? { total: { [measure]: field } } : {}) });
-
   /**
    * Grouped totals through json-rest-api's aggregate (2.2), so the same row policy applies as for
    * lists: the home's tenant, the page's filter, and obsolete records hidden. A visitor needs `list`,
@@ -670,6 +672,8 @@ export function createDataGate({
     restore,
     history,
     totals,
+    // How often each group runs out (D-164), held as a list is.
+    every: createEveryRead({ guard, fencedWhere, apiFor, anyapi }),
     grandTotal,
     count,
     activity,

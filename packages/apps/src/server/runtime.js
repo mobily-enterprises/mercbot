@@ -157,6 +157,36 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     };
   }
 
+  /** Grouped by a link, each group is named by the linked record's title (at most 100 groups, read together). */
+  async function labelLinked(ctx, table, groupBy, totals) {
+    const linkField = table.fields.find((field) => field.id === groupBy && field.type === "link");
+    if (!linkField) return;
+    const keys = totals.map((item) => item.key).filter(Boolean);
+    const [linked, target] = keys.length
+      ? await Promise.all([
+        gate.getMany(ctx, linkField.options?.target, keys),
+        gate.tableFor(linkField.options?.target, ctx.options).then(({ table: found }) => found)
+      ]).catch(() => [new Map(), null])
+      : [new Map(), null];
+    for (const item of totals) {
+      const record = item.key ? linked.get(String(item.key)) : null;
+      item.label = record ? String(record[target.titleFieldId] ?? `#${item.key}`) : item.key ? `#${item.key}` : null;
+    }
+  }
+
+  /**
+   * A grouped query's `every` (D-164): how often each group runs out, worked out in the database, as its `totals`, and
+   * `capped` when there were more groups than one answer holds.
+   */
+  async function everyData(ctx, table, query, where, keyToId) {
+    const [groupBy, date] = [keyToId.get(query.groupBy), keyToId.get(query.every.date)];
+    const amount = query.every.amount ? keyToId.get(query.every.amount) : null;
+    if (!groupBy || !date || (query.every.amount && !amount)) throw new NeedsAttention();
+    const { groups, capped } = await gate.every(ctx, table.id, { where, groupBy, date, amount });
+    await labelLinked(ctx, table, groupBy, groups);
+    return { totals: groups, ...(capped ? { capped: true } : {}) };
+  }
+
   /**
    * A screen's query, through the data gate, which holds a visitor (`ctx.visitor`, with `ctx.access`)
    * to the app's visitor access (D-66); a data script's reads and writes are held to it too.
@@ -197,6 +227,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
           values: page.values
         };
       }
+      if (query.groupBy && query.every) return await everyData(ctx, table, query, where, keyToId);
       if (query.groupBy) {
         const groupBy = keyToId.get(query.groupBy);
         const measureField = query.sum || query.avg;
@@ -209,21 +240,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
           totals.sort((a, b) => String(a.key ?? "").localeCompare(String(b.key ?? "")));
           for (const item of totals) item.label = periodLabel(query.by, item.key);
         }
-        // Grouped by a link, each group is named by the linked record's title (at most 100 groups, read together).
-        const linkField = table.fields.find((field) => field.id === groupBy && field.type === "link");
-        if (linkField) {
-          const keys = totals.map((item) => item.key).filter(Boolean);
-          const [linked, target] = keys.length
-            ? await Promise.all([
-              gate.getMany(ctx, linkField.options?.target, keys),
-              gate.tableFor(linkField.options?.target, ctx.options).then(({ table: found }) => found)
-            ]).catch(() => [new Map(), null])
-            : [new Map(), null];
-          for (const item of totals) {
-            const record = item.key ? linked.get(String(item.key)) : null;
-            item.label = record ? String(record[target.titleFieldId] ?? `#${item.key}`) : item.key ? `#${item.key}` : null;
-          }
-        }
+        await labelLinked(ctx, table, groupBy, totals);
         if (!query.grandTotal) return { totals };
         return { totals, grandTotal: await gate.grandTotal(ctx, table.id, { where, measure, field }) };
       }

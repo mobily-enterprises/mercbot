@@ -89,7 +89,11 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   query's `where`, `sort` and `groupBy`, and in `create.values`, `preset` and `update.set`; a
   visitor reads one only with the fields it is worked out from, and never writes it.
 - Queries also take `limit` (a list's 1 to 100 rows) and `grandTotal` (a totals query's one figure across
-  every group, shown as a Total line by totals and chart parts). The `view` part shows one of the home's
+  every group, shown as a Total line by totals and chart parts), and a grouped query `every: { date, amount? }` (D-164):
+  how often each group runs out, as its `totals` `[{ key, count, last, perDay, usualDays, lastsDays, dueOn, label? }]`,
+  with `capped: true` past 100 groups (data.md's `every`). The save check refuses it without `groupBy`, with `by`,
+  `sum` or `avg`, with a `date` that isn't a stored date field or an `amount` that isn't a stored number or money field
+  (`rhythm.js` `everyProblem`). The `view` part shows one of the home's
   views (views.md).
 
 - **Link pickers (D-140):** `POST …/apps/:slug/link-choices` (`runtime.linkChoices`) answers a form's link field's

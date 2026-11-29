@@ -237,8 +237,69 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     });
   }
 
+  /**
+   * How often something runs out (D-164, shared/rhythm.js says what each figure is), for each group of `groupBy` (a
+   * field id) over `table`'s records in `api` (a home's instance or its practice copy's, whose tenant and table its
+   * storage scopes every read to), in one statement however many groups and records: their days, amounts and each
+   * group's last day (a window), each group's count, first and last day, its amounts and the last day's, then the
+   * figures. Obsolete records, those without a date and those `where` (a compiled plan, the gate's, with a person's or
+   * visitor's reach already in it) leaves out aren't counted. The soonest due first, then by key, at most `max`:
+   * `capped` says there were more. In the run's transaction when `api` is bound to one (its `trx`, the gate's apiFor).
+   * @param {object} api
+   * @param {{ id: string, label: string }} table
+   * @param {object | null} where
+   * @param {{ groupBy: string, date: string, amount?: string | null, max: number }} every field ids
+   */
+  async function everyGroups(api, table, where, { groupBy, date, amount = null, max }) {
+    const adapter = api.knex.helpers.getStorageAdapter(table.id);
+    if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be read here.`);
+    const slot = (fieldId) => {
+      const column = adapter.translateColumn(fieldId);
+      if (!column || column === fieldId) throw new Error(`${table.label} has no stored field "${fieldId}".`);
+      return column;
+    };
+    const day = slot(date);
+    // A date field is kept as its YYYY-MM-DD text.
+    const dayOf = knex.raw("substr(??, 1, 10)::date", [day]);
+    const rows = adapter.buildBaseQuery({})
+      .select({ key: slot(groupBy) })
+      .select(knex.raw("? as day", [dayOf]))
+      .select(amount ? knex.raw("coalesce(??, 1)::float8 as amount", [slot(amount)]) : knex.raw("1::float8 as amount"))
+      .select(knex.raw("max(?) over (partition by ??) as last_day", [dayOf, slot(groupBy)]))
+      .whereNull(slot(OBSOLETE))
+      .whereNotNull(day);
+    if (where) rows.where((builder) => applyPlan(builder, where.plan, where, slot, knex));
+    const totals = knex.from(rows.as("r")).select("key").groupBy("key")
+      .select(knex.raw("count(*)::int as count, min(day) as first_day, max(day) as last_day, sum(amount) as total"))
+      .select(knex.raw("sum(amount) filter (where day = last_day) as last_amount"));
+    // Units used a day: the amounts before the last day, over the days from the first to the last.
+    const perDay = knex.from(totals.as("s")).select("key", "count", "last_day", "last_amount").select(knex.raw(
+      "case when last_day > first_day and total - last_amount > 0 then (total - last_amount) / (last_day - first_day) end as per_day"
+    ));
+    const found = await (api.trx ?? knex).from(perDay.as("f"))
+      .select("key", "count", "per_day")
+      .select(knex.raw("to_char(last_day, 'YYYY-MM-DD') as last, 1 / per_day as usual_days, last_amount / per_day as lasts_days"))
+      .select(knex.raw("to_char(last_day + floor(last_amount / per_day + 0.5)::int, 'YYYY-MM-DD') as due_on"))
+      .orderByRaw('due_on asc nulls last, "key" asc nulls last')
+      .limit(max + 1);
+    const figure = (value) => (value === null || value === undefined ? null : Number(value));
+    return {
+      capped: found.length > max,
+      groups: found.slice(0, max).map((row) => ({
+        key: row.key instanceof Date ? row.key.toISOString().slice(0, 10) : (row.key ?? null),
+        count: Number(row.count),
+        last: row.last,
+        perDay: figure(row.per_day),
+        usualDays: figure(row.usual_days),
+        lastsDays: figure(row.lasts_days),
+        dueOn: row.due_on ?? null
+      }))
+    };
+  }
+
   return Object.freeze({
     origin,
+    everyGroups,
     instanceFor,
     practiceFor,
     newestRecords,

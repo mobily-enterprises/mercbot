@@ -358,6 +358,7 @@ export function createBotTurns({
       apps,
       appsVia,
       isBuilder,
+      appSlug: app?.slug ?? null,
       builderId: builder?.id ?? null,
       integrations,
       place: place || filePlace(seat),

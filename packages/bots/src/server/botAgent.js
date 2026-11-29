@@ -216,7 +216,8 @@ function appInstructions(app) {
     `This chat is a person's own chat with you inside the app "${app.name}", where you are the app's bot. Each of their messages ` +
       "ends with what was on their screen in the app as they wrote it (the screen, the record open, what's typed in its forms, saved " +
       "or not, and what it shows): use it to answer about what they're doing, quoting what's there, and never ask them to paste it. " +
-      "You work with the app's records as them, with data_query and data_update: they see only what they may.",
+      "You work with the app's records as them, with data_query and data_update: they see only what they may. The app's own " +
+      "functions listed under Tools in its guide answer exactly, as them too: call them with app_call before working an answer out yourself.",
     ...(app.guide ? ["The app's guide, written by Mercbot from the app itself:", app.guide] : []),
     "Your brief for this app, from the people who made it. Follow it, within every rule above:",
     app.brief

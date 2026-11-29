@@ -3,6 +3,8 @@ import { calculatedFormulas, isCalculated, storedFieldIds } from "../shared/calc
 import { fieldsIn } from "../shared/definitions.js";
 import { BUILT_IN_FUNCTIONS, celSchema, evaluateFormula, formulaValue, isFormula, isTimeZone } from "../shared/formulas.js";
 import { ScriptError, runFunction } from "../shared/sandbox.js";
+import { EVERY_GROUPS, everyOf, everyProblem } from "../shared/rhythm.js";
+import { orderStops } from "../shared/route.js";
 import { compileWhere, planToIds } from "../shared/where.js";
 
 // Checking and testing a script before it's saved (scripts.js saves and runs them), with the
@@ -21,12 +23,101 @@ export const LIMITS = {
 export const PAGE = 100;
 const EVERY = ["15min", "hour", "day", "week", "month"];
 export const ON = { create: ["create"], update: ["update"], any: ["create", "update"] };
-const READS = { list: true, get: true, totals: true };
+// `query` is the grouped query a screen has, how often included (D-164): it only reads.
+const READS = { list: true, get: true, totals: true, query: true };
+// The order to walk a place in (D-164), worked out without reading anything.
+const ROUTE = { order: true };
+const QUERY_SETTINGS = ["from", "where", "params", "groupBy", "every"];
 const WRITES = { create: true, update: true, markObsolete: true };
 // The host groups a test answers by operation, from its own `ai`, `notify`, `docs`, `computer` and `chat`.
 const ANSWERED = new Set(["ai", "notify", "docs", "computer", "chat"]);
 
+// An app's function as its bot's tool (D-164): what a tool's inputs may be, and how many.
+export const TOOL_TYPES = ["string", "number", "boolean", "list"];
+const TOOL_SETTINGS = ["description", "input", "writes"];
+const TOOL_INPUT = /^[a-z][a-z0-9_]{0,39}$/u;
+const MAX_TOOL_INPUTS = 10;
+
+/**
+ * A source's or action's `settings.tool` (D-164): { description (10–300 characters), input: { name: type }, writes? }
+ * (only an action's tool changes records). Reports through `fail`, and answers the tool as kept, or null.
+ */
+function checkTool(kind, tool, fail) {
+  if (tool === undefined) return null;
+  if (!["source", "action"].includes(kind)) {
+    fail("settings.tool", "only a source or an action can be the app's bot's tool.");
+    return null;
+  }
+  if (!tool || typeof tool !== "object" || Array.isArray(tool)) {
+    fail("settings.tool", "is { description, input, writes? }.");
+    return null;
+  }
+  const extra = Object.keys(tool).find((key) => !TOOL_SETTINGS.includes(key));
+  if (extra) fail(`settings.tool.${extra}`, `"${extra}" isn't a setting of a tool: it has description, input and writes.`);
+  const description = typeof tool.description === "string" ? tool.description.trim() : "";
+  if (description.length < 10 || description.length > 300) {
+    fail("settings.tool.description", "say what it answers, in 10 to 300 characters, for the app's bot to choose it.");
+  }
+  const input = tool.input ?? {};
+  if (typeof input !== "object" || Array.isArray(input) || input === null) {
+    fail("settings.tool.input", 'is an object of inputs and their types, e.g. { "shop": "string" }.');
+  } else if (Object.keys(input).length > MAX_TOOL_INPUTS || !Object.keys(input).every((name) => TOOL_INPUT.test(name))) {
+    fail("settings.tool.input", `names its inputs like shop or shop_name, at most ${MAX_TOOL_INPUTS} of them.`);
+  } else {
+    for (const [name, type] of Object.entries(input)) {
+      if (!TOOL_TYPES.includes(type)) fail(`settings.tool.input.${name}`, 'is "string", "number", "boolean" or "list".');
+    }
+  }
+  if (tool.writes !== undefined && typeof tool.writes !== "boolean") fail("settings.tool.writes", "is true or false.");
+  else if (tool.writes === true && kind !== "action") fail("settings.tool.writes", "only an action may change records; a source only reads.");
+  return { description, input, ...(tool.writes === true ? { writes: true } : {}) };
+}
+
 const typeOf = (value) => (typeof value === "number" ? "double" : typeof value === "boolean" ? "bool" : "string");
+
+/**
+ * What a records.query (D-164) asks of `table` (fields by key), refused with what's wrong: the grouped query a screen
+ * has with `every`, how often each group runs out. It has no setting that writes.
+ * @param {{ label: string, fields: object[] }} table
+ * @param {object} options
+ */
+export function checkQuery(table, options) {
+  const extra = Object.keys(options).find((key) => !QUERY_SETTINGS.includes(key));
+  if (extra) throw new ScriptError(`records.query: "${extra}" isn't a setting of a query: it has ${QUERY_SETTINGS.join(", ")}, and only reads.`);
+  if (options.every === undefined) {
+    throw new ScriptError("records.query needs every: { date, amount? }, how often each group runs out; records.totals counts and adds up.");
+  }
+  if (!table.fields.some((field) => !field.obsolete && field.key === options.groupBy)) {
+    throw new ScriptError(`records.query: ${table.label} has no field "${options.groupBy}" to group by.`);
+  }
+  const wrong = everyProblem(table, options);
+  if (wrong) throw new ScriptError(`records.query: ${wrong[0]} ${wrong[1]}`);
+}
+
+/** Whether a value given to a tool's input is of its type (D-164): a list holds at most 200 texts, numbers or yes/nos. */
+const FITS = {
+  string: (value) => typeof value === "string" && value.length <= 2000,
+  number: (value) => typeof value === "number" && Number.isFinite(value),
+  boolean: (value) => typeof value === "boolean",
+  list: (value) => Array.isArray(value) && value.length <= 200 && value.every((item) => ["string", "number", "boolean"].includes(typeof item))
+};
+
+/**
+ * What's wrong with the input a bot gives an app's tool (D-164), against the tool's declared inputs (every one is
+ * needed, and no other): a list of problems, empty when it fits.
+ * @param {{ input?: Record<string, string> }} tool
+ * @param {unknown} given
+ * @returns {string[]}
+ */
+export function toolInputProblems(tool, given) {
+  const declared = tool.input || {};
+  if (given !== undefined && given !== null && (typeof given !== "object" || Array.isArray(given))) return ["the input is an object of named values"];
+  const input = given || {};
+  return [
+    ...Object.keys(input).filter((name) => !Object.hasOwn(declared, name)).map((name) => `"${name}" isn't one of its inputs`),
+    ...Object.entries(declared).filter(([name, type]) => !(FITS[type] && FITS[type](input[name]))).map(([name, type]) => `${name} must be a ${type}`)
+  ];
+}
 
 /** The where of records.list/totals: a formula over the table's fields, with `params` for values. */
 export function whereFor(table, where, params) {
@@ -55,11 +146,12 @@ export function whereFor(table, where, params) {
  */
 export const hostFor = (kind) =>
   kind === "rule"
-    ? { records: READS }
+    ? { records: READS, route: ROUTE }
     : kind === "function"
       ? {}
       : {
           records: { ...READS, ...WRITES },
+          route: ROUTE,
           web: { fetch: true },
           connected: { actions: true, run: true },
           people: { me: true },
@@ -146,7 +238,8 @@ export function createScriptChecks({ pool, ready }) {
         };
       }
     }
-    return { errors, settings: clean };
+    const tool = checkTool(input.kind, settings.tool, fail);
+    return { errors, settings: tool ? { ...clean, tool } : clean };
   }
 
   /** Test doubles for the record functions: the test's `records` ({ table: [records] }), in memory. */
@@ -225,6 +318,13 @@ export function createScriptChecks({ pool, ready }) {
           ...(measure ? { total: options.avg ? group.sum / group.count : group.sum } : {})
         }));
       },
+      query: (options = {}) => {
+        const table = tableNamed(options.from);
+        checkQuery(table, options);
+        const every = { groupBy: options.groupBy, date: options.every.date, amount: options.every.amount ?? null };
+        const groups = everyOf(matching(table, options), every);
+        return { groups: groups.slice(0, EVERY_GROUPS), capped: groups.length > EVERY_GROUPS };
+      },
       create: (key, values) => {
         const table = tableNamed(key);
         const record = { id: String((nextId += 1)), ...named(table, values) };
@@ -283,6 +383,7 @@ export function createScriptChecks({ pool, ready }) {
                 };
               }
               if (group === "people") return test.me ?? null;
+              if (group === "route") return orderStops(args[0]);
               if (ANSWERED.has(group)) {
                 if (!Object.hasOwn(test[group] || {}, operation)) throw new Error(`no ${group} answer for ${group}.${operation} in this test`);
                 return test[group][operation];

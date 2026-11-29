@@ -9,6 +9,7 @@ import { checkComputer } from "./computerCheck.js";
 import { checkBrief } from "./botBrief.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
 import { calculatedOrder, compileWhere } from "./where.js";
+import { everyProblem } from "./rhythm.js";
 
 // The save check (D-35): an app is saved only when every part, setting, table, field, screen and
 // formula is known and well typed, and every list filter can become SQL. Errors name the exact
@@ -41,7 +42,7 @@ const READ_ONLY = {
   table: ["rows", "columns"],
   ...BOARD_READ_ONLY
 };
-const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit", "groupBy", "by", "sum", "avg", "grandTotal"]);
+const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit", "groupBy", "by", "sum", "avg", "grandTotal", "every"]);
 // The periods a date field's totals can be grouped by (D-140), in the home's time zone.
 const GROUP_PERIODS = ["day", "week", "month", "year"];
 const VIEW_SETTINGS = new Set(["params", "state", "data", "content", "style"]);
@@ -386,6 +387,9 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       if (typeof query.grandTotal !== "boolean") report(`${path}.grandTotal`, "must be true or false.");
       if (!query.groupBy) report(`${path}.grandTotal`, "needs groupBy.");
     }
+    // How often something runs out, per group (D-164).
+    const everyWrong = query.every === undefined ? null : everyProblem(table, query);
+    if (everyWrong) report(`${path}.${everyWrong[0]}`, everyWrong[1]);
     if (query.sum && query.avg) report(path, "use sum or avg, not both.");
     for (const key of ["sum", "avg"]) {
       const field = table.fields.find((entry) => entry.key === query[key]);

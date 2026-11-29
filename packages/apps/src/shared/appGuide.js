@@ -47,6 +47,8 @@ function queryLine(name, query, tableOf) {
     query?.sum ? `adding up ${[].concat(query.sum).join(", ")}` : "",
     query?.avg ? `averaging ${[].concat(query.avg).join(", ")}` : "",
     query?.grandTotal ? "with a grand total" : "",
+    // How often each group runs out (D-164).
+    query?.every ? `how often, by ${query.every.date}${query.every.amount ? ` and ${query.every.amount}` : ""} (last, perDay, usualDays, lastsDays, dueOn)` : "",
     query?.sort ? `sorted by ${[].concat(query.sort).join(", ")}` : "",
     query?.limit ? `at most ${query.limit}` : ""
   ].filter(Boolean);
@@ -242,6 +244,20 @@ function scriptWhen(script) {
 }
 
 /**
+ * The app's functions its bot calls (D-164): each source or action script with a `tool`, what it does, whether it
+ * changes records, and its inputs with their types.
+ */
+function toolsSection(scripts) {
+  const tools = scripts.filter((script) => script.settings?.tool);
+  if (!tools.length) return "";
+  const line = ({ key, settings: { tool } }) => {
+    const inputs = sortedKeys(tool.input).map((name) => `${name} (${tool.input[name]})`).join(", ");
+    return `- ${key}${tool.writes ? " (changes records)" : ""}: ${said(tool.description || "").replace(/\.$/u, "")}. Input: ${inputs || "none"}`;
+  };
+  return ["## Tools", 'Call them with app_call { app: "<this app\'s slug>", tool, input }.', ...tools.map(line)].join("\n");
+}
+
+/**
  * The guide of one app version. `app` is { name, description, definition (by names, as the Builder writes it), tables
  * (the home's, as the registry has them), scripts ([{ key, kind, summary, settings }], the version's) }.
  * @returns {string}
@@ -265,6 +281,7 @@ export function appGuide({ name = "", description = "", definition, tables = [],
     keys.length ? ["## Screens", ...keys.map((key) => screenSection(app, key, { tableOf, scriptOf, brief }))].join("\n\n") : "",
     ...(app.public?.home ? [`## What visitors reach\nA public app: visitors start on the screen ${app.public.home} and reach only its public screens.`] : []),
     ["## Tables", ...tablesUsed(app, ordered, tableOf).map((table) => tableSection(table, tableOf))].join("\n\n"),
+    toolsSection(ordered),
     ordered.length ? ["## Scripts", ...ordered.map((script) => `- ${script.key} (${script.kind}, ${scriptWhen(script)}): ${said(script.summary || "")}`)].join("\n") : ""
   ].filter(Boolean).join("\n\n");
   let text = `${head}\n\n${rest(false)}`;

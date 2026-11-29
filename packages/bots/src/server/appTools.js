@@ -55,8 +55,12 @@ export const APP_ACTIONS = [
   "field_remove",
   "script_write",
   "script_save",
-  "script_remove"
+  "script_remove",
+  // An app's function that changes records (D-164): only a call of a tool marked `writes` notes it (appCall).
+  "app_call"
 ];
+// The longest answer of an app's function a bot reads (D-164); past it, the answer is cut and says so.
+const TOOL_ANSWER_MAX = 20000;
 
 /**
  * The apps tools a bot gets in one turn.
@@ -69,6 +73,8 @@ export const APP_ACTIONS = [
  *   bot not seated in the asking chat, which has none
  * @param {string | null} turn.userId
  * @param {boolean} turn.isBuilder
+ * @param {string | null} [turn.appSlug] in a person's own chat with an app's bot (D-147), that app's slug: its bot calls
+ *   its functions (app_call, D-164), as the Builder calls any app's
  * @param {object[]} turn.after the messages the reply adds after its text (draft and removal cards)
  * @param {string[]} turn.attempted the ids of the tools the reply has called
  * @param {{ kind: string } | null} turn.via where the bot is working when not in chat (a watch run, a button's
@@ -91,6 +97,7 @@ export function buildAppTools({
   chatBotId,
   userId,
   isBuilder,
+  appSlug = null,
   after,
   attempted,
   via,
@@ -314,6 +321,31 @@ export function buildAppTools({
       return failed(error);
     }
   }
+  /**
+   * Calls one of an app's functions (D-164): a script its makers marked as a tool, listed in the app's guide, run as the
+   * person this bot works for; one that changes records counts as a change for the reply's check. The app's bot calls
+   * its own app's, the Builder any app's.
+   */
+  async function appCall({ app, tool, input }) {
+    const slug = app || appSlug;
+    if (!slug) return { error: "Name the app whose tool to call: app_call { app, tool, input }." };
+    if (!isBuilder && slug !== appSlug) return { error: `You're the bot of the app ${appSlug}: you call its own tools only.` };
+    try {
+      const called = await apps.scripts.runTool(slug, tool, input ?? {}, { kind: "bot", botId: String(botId) }, call);
+      if (called.writes) attempted.push("app_call");
+      const text = JSON.stringify(called.value ?? null);
+      if (text.length <= TOOL_ANSWER_MAX) return { app: called.app.slug, tool: called.tool, result: dataOnly(called.value ?? null) };
+      return {
+        app: called.app.slug,
+        tool: called.tool,
+        result: dataOnly(text.slice(0, TOOL_ANSWER_MAX)),
+        cut: `The answer is longer than ${TOOL_ANSWER_MAX} characters, so only its start is here: ask the tool for less.`
+      };
+    } catch (error) {
+      return failed(error);
+    }
+  }
+
   const tools = {
     dataTables: createTool(
       Object.freeze({
@@ -429,6 +461,23 @@ export function buildAppTools({
     )
   };
 
+  // An app's functions (D-164): its bot's in its chat, and the Builder's.
+  if (isBuilder || appSlug) {
+    tools.appCall = createTool(
+      Object.freeze({
+        id: "app_call",
+        description:
+          "Call one of an app's tools: a function its makers wrote, listed under Tools in the app's guide with what it answers and " +
+          "its inputs. It works as the person you work for, and answers exactly; prefer it to reading records yourself.",
+        inputSchema: z.object({
+          app: z.string().min(1).max(64).optional().describe("The app's slug; the app of this chat when left out"),
+          tool: z.string().min(1).max(64),
+          input: z.record(z.string(), z.any()).optional()
+        }),
+        execute: (input, options) => appCall(input, options)
+      })
+    );
+  }
   Object.assign(tools, buildTableTools({ apps, call, actor, ctx, failed, postLead, attempt }));
   Object.assign(tools, buildViewTools({ views: apps.views, call, botId, userId, isBuilder, ctx, failed, after }));
   if (isBuilder) Object.assign(tools, buildBuilderTools({ apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat }));
@@ -437,7 +486,8 @@ export function buildAppTools({
   /** Each mutating tool notes that it ran, for the reply check in botsService. */
   function tracked(all) {
     for (const tool of Object.values(all)) {
-      if (!APP_ACTIONS.includes(tool.id)) continue;
+      // app_call notes itself, only for a tool that changes records (appCall).
+      if (!APP_ACTIONS.includes(tool.id) || tool.id === "app_call") continue;
       const run = tool.execute;
       tool.execute = (...args) => {
         attempted.push(tool.id);

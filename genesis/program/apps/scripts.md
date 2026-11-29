@@ -28,6 +28,11 @@ everything they read or write goes through the data gate, audited as the script.
 - `packages/apps/src/server/scriptComputer.js`
 - `packages/apps/src/shared/schedules.js`
 - `migrations/20261205130000_app_scripts_drafts.cjs`
+- `packages/apps/src/server/scriptTools.js`
+- `packages/apps/src/server/everyRead.js`
+- `packages/apps/src/shared/rhythm.js`
+- `packages/apps/src/shared/route.js`
+- `packages/bots/src/server/appTools.js`
 
 ## Public contract
 
@@ -114,6 +119,24 @@ everything they read or write goes through the data gate, audited as the script.
   a day to one person from one app (`app_send_counts`, `tell:<person>`), someone of the home only, never on a public
   app's visitor's run, only pretended in a draft's preview, and in the app's activity. Unlike `notify.member` it needs no
   switch from the owners.
+- **An app's functions as its bot's tools (D-164, `scriptTools.js`):** a source or action script's `settings.tool`
+  `{ description (10 to 300 characters), input: { name: "string" | "number" | "boolean" | "list" }, writes? }` (at most
+  10 inputs; `writes` an action's only), checked by `scriptChecks.js` `checkTool`. The app's guide lists each under
+  Tools (`appGuide.js`). `scripts.runTool(app, key, input, via, options)` finds the app's live script with a tool in the
+  call's home (another home's app is a 404), refuses one without (409 `apps_tool_missing`) and input that isn't the
+  tool's (400 `apps_tool_input`: every declared input, of its type, and no other), and runs it as `runNamed` runs a
+  button's, as the call's person (private tables, D-138; personal, D-145). A tool without `writes` runs read-only
+  (`reach.readOnly`): its record writes, connected apps' runs, AI, documents, programs, telling and any web call but
+  GET are refused (`readOnlyRefusal`). The bots' `app_call({ app?, tool, input })` (`appTools.js`) is the app's bot's
+  in its chat, for that app only, and the Builder's for any app; its answer is app data (`dataOnly`), cut at 20,000
+  characters saying so; a call of a `writes` tool counts as a change for the reply's check (`APP_ACTIONS`).
+- **How often, for scripts (D-164):** `records.query({ from, groupBy, every: { date, amount? }, where, params })`
+  answers `{ groups: [{ key, count, last, perDay, usualDays, lastsDays, dueOn }], capped }` through the data gate's
+  `every` (data.md), over the tables the app uses only (its screens' tables, as `apps.tablesUsed` counts them, its rules'
+  and watches' tables, and the tables they link to); it has no setting that writes. Script tests answer it from their
+  records (`rhythm.js` `everyOf`). `route.order(stops)` (`route.js` `orderStops`, every kind but functions) puts
+  `{ key, area, areaOrder, distance }` stops in walking order: by `areaOrder`, then the farthest from the exit first,
+  a stop without a distance last in its area, and stops without an `areaOrder` last in their order (at most 1,000).
 
 ## Proved by
 
@@ -133,3 +156,7 @@ everything they read or write goes through the data gate, audited as the script.
 - `tests/server/appsTell.integration.test.js`
 - `tests/server/appTellChats.integration.test.js`
 - `tests/server/appsRemovedApps.integration.test.js`
+- `tests/server/appsScriptTools.test.js`
+- `tests/server/appsBotFunctions.integration.test.js`
+- `tests/server/appsEvery.test.js`
+- `tests/server/appsEvery.integration.test.js`

@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { checkApp } from "../../packages/apps/src/shared/check.js";
+import { toIds } from "../../packages/apps/src/shared/definitions.js";
+import { everyOf } from "../../packages/apps/src/shared/rhythm.js";
+import { orderStops } from "../../packages/apps/src/shared/route.js";
+
+// How often something runs out, in the data queries, and the order to walk a place in (D-164).
+const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
+const tables = [{
+  id: "t_buys",
+  key: "buys",
+  label: "Purchases",
+  obsolete: false,
+  fields: [
+    field("f_item", "item", "text"),
+    field("f_on", "bought_on", "date"),
+    field("f_at", "bought_at", "datetime"),
+    field("f_qty", "qty", "number"),
+    field("f_note", "note", "text"),
+    field("f_twice", "twice", "number", { formula: "=qty * 2" })
+  ]
+}];
+const appWith = (query) => ({ home: "list", screens: { list: { data: { often: { from: "buys", ...query } }, content: [{ type: "text", value: "Hi" }] } } });
+const problems = (query) => checkApp(appWith(query), tables).map((error) => `${error.path}: ${error.message}`);
+
+test("every needs groupBy: how often is worked out per group", () => {
+  assert.deepEqual(problems({ every: { date: "bought_on" } }), ["screens.list.data.often.every: needs groupBy: how often is worked out for each group."]);
+});
+
+test("every's date must be a date field", () => {
+  assert.deepEqual(problems({ groupBy: "item", every: { date: "note" } }), ['screens.list.data.often.every.date: must name a date field of Purchases, e.g. "bought_on".']);
+  assert.deepEqual(problems({ groupBy: "item", every: { date: "bought_at" } }), ['screens.list.data.often.every.date: must name a date field of Purchases, e.g. "bought_on".'], "a date and time isn't a day");
+});
+
+test("every's amount must be a stored number field", () => {
+  assert.deepEqual(problems({ groupBy: "item", every: { date: "bought_on", amount: "note" } }), ["screens.list.data.often.every.amount: must name a number or money field of Purchases that isn't calculated."]);
+  assert.deepEqual(problems({ groupBy: "item", every: { date: "bought_on", amount: "twice" } }), ["screens.list.data.often.every.amount: must name a number or money field of Purchases that isn't calculated."]);
+});
+
+test("every has only date and amount, and goes with neither a period, a sum nor an average", () => {
+  assert.deepEqual(problems({ groupBy: "item", every: { date: "bought_on", when: "x" } }), ['screens.list.data.often.every.when: "when" isn\'t a setting of every: it has date and amount.']);
+  assert.deepEqual(problems({ groupBy: "item", sum: "qty", every: { date: "bought_on" } }), ["screens.list.data.often.every: gives each group's count, last date, usual days and due date, so it doesn't go with sum."]);
+  assert.deepEqual(problems({ groupBy: "item", every: "bought_on" }), ['screens.list.data.often.every: is { date: "<date field>", amount?: "<number field>" }.']);
+});
+
+test("a well-formed every passes, and its fields are stored by id", () => {
+  const query = { groupBy: "item", every: { date: "bought_on", amount: "qty" } };
+  assert.deepEqual(problems(query), []);
+  assert.deepEqual(toIds(appWith(query), tables).definition.screens.list.data.often.every, { date: "f_on", amount: "f_qty" });
+});
+
+test("how often: the purchases before the last, over the days from the first to the last", () => {
+  // No amount: each purchase is one. 2 used up over 16 days: 0.125 a day, so one lasts 8 days, and the last is due 8 on.
+  const rows = [
+    { item: "milk", day: "2026-01-01" }, { item: "milk", day: "2026-01-09" }, { item: "milk", day: "2026-01-17" },
+    { item: "eggs", day: "2026-01-05" },
+    { item: "rice", day: "2026-01-02" }, { item: "rice", day: "2026-01-02" }
+  ];
+  assert.deepEqual(everyOf(rows, { groupBy: "item", date: "day" }), [
+    { key: "milk", count: 3, last: "2026-01-17", perDay: 0.125, usualDays: 8, lastsDays: 8, dueOn: "2026-01-25" },
+    { key: "eggs", count: 1, last: "2026-01-05", perDay: null, usualDays: null, lastsDays: null, dueOn: null },
+    { key: "rice", count: 2, last: "2026-01-02", perDay: null, usualDays: null, lastsDays: null, dueOn: null }
+  ]);
+});
+
+test("how often, by amount: 2 cartons, then 2 four days on, then 3 four days later last 6 days", () => {
+  // 4 cartons used over 8 days: 0.5 a day, one lasts 2 days, the last 3 last 6, so they run out on day 14.
+  const rows = [
+    { item: "milk", day: "2026-03-01", qty: 2 }, { item: "milk", day: "2026-03-05", qty: 2 }, { item: "milk", day: "2026-03-09", qty: 3 }
+  ];
+  assert.deepEqual(everyOf(rows, { groupBy: "item", date: "day", amount: "qty" }), [
+    { key: "milk", count: 3, last: "2026-03-09", perDay: 0.5, usualDays: 2, lastsDays: 6, dueOn: "2026-03-15" }
+  ]);
+  // An empty amount counts as one: 1 + 2 + 2 used over 16 days, then 3 of them (9.6 days, so due 10 days on).
+  const [group] = everyOf([{ item: "milk", day: "2026-02-21", qty: null }, ...rows], { groupBy: "item", date: "day", amount: "qty" });
+  assert.deepEqual(group, { key: "milk", count: 4, last: "2026-03-09", perDay: 5 / 16, usualDays: 1 / (5 / 16), lastsDays: 3 / (5 / 16), dueOn: "2026-03-19" });
+});
+
+test("the order to walk a place: by area, then farthest from the tills first, the unplaced last", () => {
+  const stops = [
+    { key: "milk", area: "Dairy", areaOrder: 3, distance: 5 },
+    { key: "bread", area: "Bakery", areaOrder: 1, distance: 40 },
+    { key: "stamps", area: null, areaOrder: null, distance: null },
+    { key: "cheese", area: "Dairy", areaOrder: 3, distance: 12 },
+    { key: "rolls", area: "Bakery", areaOrder: 1, distance: 55 },
+    { key: "apples", area: "Fruit", areaOrder: 2, distance: null }
+  ];
+  assert.deepEqual(orderStops(stops).map((stop) => stop.key), ["rolls", "bread", "apples", "cheese", "milk", "stamps"]);
+  assert.deepEqual(stops.map((stop) => stop.key), ["milk", "bread", "stamps", "cheese", "rolls", "apples"], "the stops given stay as they were");
+});
+
+test("the walking order of none, one, and a stop known only by distance", () => {
+  assert.deepEqual(orderStops([]), []);
+  assert.deepEqual(orderStops([{ key: "a" }]), [{ key: "a" }]);
+  // Within an area, a stop without a distance comes after those with one; unplaced stops keep their order.
+  const ordered = orderStops([
+    { key: "x", distance: 3 }, { key: "near", areaOrder: 1, distance: 1 }, { key: "nowhere", areaOrder: 1 }, { key: "y" }, { key: "far", areaOrder: 1, distance: 9 }
+  ]);
+  assert.deepEqual(ordered.map((stop) => stop.key), ["far", "near", "nowhere", "x", "y"]);
+});
+
+test("the walking order of 500 stops is the order of their area, then distance down", () => {
+  const stops = Array.from({ length: 500 }, (_, index) => ({ key: `s${index}`, areaOrder: index % 7, distance: (index * 37) % 101 }));
+  const ordered = orderStops(stops);
+  assert.equal(ordered.length, 500);
+  for (let index = 1; index < ordered.length; index += 1) {
+    const [before, after] = [ordered[index - 1], ordered[index]];
+    assert.ok(before.areaOrder < after.areaOrder || (before.areaOrder === after.areaOrder && before.distance >= after.distance), `${before.key} before ${after.key}`);
+  }
+});
+
+test("the walking order refuses what isn't a list of stops", () => {
+  assert.throws(() => orderStops("milk"), /route\.order takes a list of stops/u);
+  assert.throws(() => orderStops([1]), /each stop is an object/u);
+  assert.throws(() => orderStops(Array.from({ length: 1001 }, () => ({}))), /at most 1000 stops/u);
+});

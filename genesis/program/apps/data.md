@@ -9,6 +9,8 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/server/registry.js`
 - `packages/apps/src/server/tables.js`
 - `packages/apps/src/server/anyapi.js`
+- `packages/apps/src/server/everyRead.js`
+- `packages/apps/src/shared/rhythm.js`
 - `packages/apps/src/server/validate.js`
 - `packages/apps/src/server/sqlPlan.js`
 - `packages/apps/src/server/recordChecks.js`
@@ -140,6 +142,16 @@ home, with every change audited and nothing ever deleted (D-35).
   (`queryMaxLimit`; json-rest-api's own is 100), so a shorter page is the last one.
   Linked records are read in one query per link field (the row policy's `ids`), so a page costs
   the same at any size.
+- **How often (D-164, `everyRead.js`, `anyapi.js` `everyGroups`):** `gate.every(ctx, table, { where, groupBy, date,
+  amount })` (field ids: a stored field, a stored date field, a stored number or money field, else 400
+  `apps_every_fields`) works out for each group, in one statement however many groups and records, `count` (its dated
+  records), `last` (the last day), `perDay` (the amounts before the last day over the days from the first to the last;
+  an empty amount, or no amount field, is one), `usualDays` (1 / perDay), `lastsDays` (the last day's amount / perDay)
+  and `dueOn` (last + lastsDays, to the nearest day); null with fewer than two different days. `rhythm.js` defines
+  them and `everyOf` works them out the same way in memory for script tests. It is held as a list is: `tableAs` (private
+  tables), `mineWhere` (personal tables), a visitor's fence, the home's AnyAPI tenant and the table (the storage
+  adapter's base query), obsolete records left out, in a run's transaction when the api is bound to one (`boundTo`'s
+  `trx`). The soonest due first, then by key, at most `EVERY_GROUPS` (100), `capped` when there were more.
 - The Data tab's record form picks a link from the target table's first 100 records, or those whose
   text has what the person types, searched on the server (`src/components/apps/linkPickers.js`); the
   record a field links to now is always offered, under its label.
@@ -242,3 +254,4 @@ home, with every change audited and nothing ever deleted (D-35).
 - `tests/server/appsFieldFilters.integration.test.js`
 - `tests/server/appsRegistry.integration.test.js`
 - `tests/server/tableCatalog.test.js`
+- `tests/server/appsEvery.integration.test.js`

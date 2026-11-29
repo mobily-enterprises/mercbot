@@ -22,6 +22,13 @@ Record functions ` +
   `records.get(table, id) → record or null
 - await records.totals(table, { groupBy: "field", sum: "field" | avg: "field", where, ` +
   `params }) → [{ key, count, total? }]
+- await records.query({ from: table, groupBy: "field", every: { date: "a date field", amount?: "a number field" }, where, ` +
+  `params }) → { groups: [{ key, count, last, perDay, usualDays, lastsDays, dueOn }], capped }: how often each group runs ` +
+  `out, worked out in the database (perDay: the amounts before the last day over the days from the first to the last; ` +
+  `usualDays a unit lasts; lastsDays the last day's amount lasts; dueOn "YYYY-MM-DD"; null with fewer than two days), the ` +
+  `soonest due first, at most 100 (capped: there were more); only the tables this app's screens or rules use, and it only reads
+- await route.order(stops) → the stops [{ key, area, areaOrder, distance }] in walking order: by areaOrder, then the ` +
+  `farthest from the exit (distance) first, stops without areaOrder last in their order
 - await records.create(table, { field: value }) → record; await records.update(table, id, ` +
   `{ field: value }) → record; await records.markObsolete(table, id)
 Records are by field name: links are the linked record's id, ` +

@@ -5,7 +5,9 @@ import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { isCalculated } from "../shared/calculated.js";
 import { isFileField } from "../shared/formulas.js";
 import { ScriptError, runFunction } from "../shared/sandbox.js";
+import { orderStops } from "../shared/route.js";
 import { LIMITS, PAGE, createScriptChecks, hostFor, whereFor } from "./scriptChecks.js";
+import { createGroupedQuery, createRunTool, readOnlyRefusal } from "./scriptTools.js";
 import { createScriptAi } from "./scriptAi.js";
 import { createScriptComputer } from "./scriptComputer.js";
 import { asDrafted } from "./scriptDrafts.js";
@@ -101,6 +103,34 @@ export const jobsRestarter = (appScripts) => async function startAgain(appId, tx
   }
 };
 
+/** A rule's or watching job's table by name (as the Builder writes it), with its label for people. */
+const withTableNames = (settings, tables) => {
+  const named = (id) => {
+    const table = tables.find((entry) => entry.id === id);
+    return { table: table?.key ?? id, tableLabel: table?.label ?? id };
+  };
+  if (settings.table) return { ...settings, ...named(settings.table) };
+  if (settings.watch?.table) return { ...settings, watch: { ...settings.watch, ...named(settings.watch.table) } };
+  return settings;
+};
+/** A script as the Logic tab and the Builder read it. */
+const show = (row, tables = []) => ({
+  id: row.id,
+  key: row.key,
+  kind: row.kind,
+  summary: row.summary,
+  code: row.code,
+  tests: row.tests,
+  settings: withTableNames(row.settings, tables),
+  enabled: row.enabled,
+  version: row.version,
+  nextRunAt: row.nextRunAt,
+  updatedAt: row.updatedAt,
+  createdBy: row.createdBy,
+  // In the app's draft (D-139): changed or new there and not live yet, or taken away there.
+  ...(row.draft ? { draft: row.removed ? "removed" : "changed" } : {})
+});
+
 /**
  * A home's scripts: rules on saving, buttons' and screens' scripts, formula functions and
  * timetabled or watching jobs, each run in the script pool (see above). Every method takes the
@@ -146,34 +176,10 @@ export function createScripts({
   let quickjs = null;
   const ready = async () => (quickjs ||= await newQuickJSWASMModuleFromVariant(variant));
 
-  /** A rule's or watching job's table by name (as the Builder writes it), with its label for people. */
-  const withTableNames = (settings, tables) => {
-    const named = (id) => {
-      const table = tables.find((entry) => entry.id === id);
-      return { table: table?.key ?? id, tableLabel: table?.label ?? id };
-    };
-    if (settings.table) return { ...settings, ...named(settings.table) };
-    if (settings.watch?.table) return { ...settings, watch: { ...settings.watch, ...named(settings.watch.table) } };
-    return settings;
-  };
-  const show = (row, tables = []) => ({
-    id: row.id,
-    key: row.key,
-    kind: row.kind,
-    summary: row.summary,
-    code: row.code,
-    tests: row.tests,
-    settings: withTableNames(row.settings, tables),
-    enabled: row.enabled,
-    version: row.version,
-    nextRunAt: row.nextRunAt,
-    updatedAt: row.updatedAt,
-    createdBy: row.createdBy,
-    // In the app's draft (D-139): changed or new there and not live yet, or taken away there.
-    ...(row.draft ? { draft: row.removed ? "removed" : "changed" } : {})
-  });
-
   const { checkScript, runTests } = createScriptChecks({ pool, ready });
+  // An app's functions as its bot's tools, and scripts' grouped query, how often included (D-164, scriptTools.js).
+  const groupedQueryFor = createGroupedQuery({ apps, appScripts, registry, gate });
+  const runTool = createRunTool({ apps, appScripts, runRow });
 
   const audit = (entry, txOptions) => auditEvents.create(entry, { ...txOptions, returning: "none" });
 
@@ -375,7 +381,10 @@ export function createScripts({
     const docsCall = documents.forRun(ctx);
     const computerCall = programs.forRun(ctx, row);
     const tableFor = async (key) => (await gate.tableFor(String(key), ctx.options)).table;
+    const groupedQuery = groupedQueryFor(ctx, row, tableFor);
     return async (group, name, args) => {
+      if (ctx.readOnly && readOnlyRefusal(group, name, args)) throw new Error(readOnlyRefusal(group, name, args));
+      if (group === "route") return orderStops(args[0]);
       if (group === "connected") return connectedCall(name, args);
       if (group === "ai") return aiCall(name, args);
       if (group === "docs") return docsCall(name, args);
@@ -391,6 +400,7 @@ export function createScripts({
         return answer;
       }
       if ((data += 1) > limits.data) throw new Error(`at most ${limits.data} record calls per run`);
+      if (name === "query") return groupedQuery(args[0]);
       const [key, ...rest] = args;
       const table = await tableFor(key);
       if (name === "list") {
@@ -450,6 +460,8 @@ export function createScripts({
       via: { kind: "script", appId: row.appId, scriptId: row.id, script: row.key, trigger: via },
       ...(reach?.visitor ? { visitor: reach.visitor, access: reach.access } : {}),
       ...(reach?.practice ? { practice: reach.practice } : {}),
+      // A bot's call of a tool that only reads (D-164): nothing it calls may change anything.
+      ...(reach?.readOnly ? { readOnly: true } : {}),
       // Private tables as its person (D-138); personal tables, everyone's records, each new one naming whose (D-145).
       ...(row.kind === "job" ? { person: row.runsAsUserId ?? null, everyone: true } : {})
     };
@@ -509,6 +521,11 @@ export function createScripts({
     if (!row || row.kind !== kind) {
       throw new GateError(409, `This app has no ${kind} script "${key}".`, { code: "apps_script_kind_missing", params: { kind, key } });
     }
+    return runRow(row, input, via, reach, options, out);
+  }
+
+  /** A script's run as runNamed's: refused when switched off, and its failure said as the caller's error. */
+  async function runRow(row, input, via, reach, options, out = null) {
     if (!row.enabled) {
       throw new GateError(409, `“${row.summary}” is switched off (the app's Logic tab).`, {
         code: "apps_script_switched_off",
@@ -705,6 +722,7 @@ export function createScripts({
     list,
     overview,
     runNamed,
+    runTool,
     beforeSave,
     beforeSaveEach,
     functionsFor,

@@ -181,6 +181,12 @@ function convertDefinition(definition, map) {
       if (query.where) query.where = formula(query.where, { ...scope, bareTable: own }, `${path}.where`);
       if (typeof query.sort === "string") query.sort = (query.sort.startsWith("-") ? "-" : "") + field(own, query.sort.replace(/^-/u, ""), `${path}.sort`);
       for (const key of ["groupBy", "sum", "avg"]) if (query[key]) query[key] = field(own, query[key], `${path}.${key}`);
+      // How often (D-164): its date and amount fields.
+      if (query.every && typeof query.every === "object") {
+        // A new object: one `every` may be shared by several queries of a definition made in code.
+        query.every = Object.fromEntries(Object.entries(query.every).map(([key, value]) =>
+          [key, ["date", "amount"].includes(key) && typeof value === "string" ? field(own, value, `${path}.every.${key}`) : value]));
+      }
     }
     const queryTable = (reference, kind) => {
       const name = /^=data\.(\w+)$/u.exec(String(reference || ""))?.[1];

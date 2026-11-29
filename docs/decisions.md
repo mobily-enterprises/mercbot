@@ -5549,3 +5549,36 @@ The owner, trying Study and the Shopping list on a phone.
   dialog; its cells are tighter so a row's Got it and Remove fit a phone. Test: `tests/server/appsTemplates.test.js`,
   red before. Swiping a row to remove it, for every app, and a true checklist are the next step (the owner: "it needs to
   be GOOOODDDDD").
+
+## D-164 — An app's functions as its bot's tools, and how often things run out, in the data queries (2026-11-29)
+
+The Shopping plan: its app's bot should answer "what do I buy, where" from the app's own logic, exactly and cheaply, and
+the list should learn how fast things run out. Both are platform pieces every app gets.
+- **A script can be its app's bot's tool.** A source or action script's settings take `tool: { description, input,
+  writes? }` (a description of 10 to 300 characters; at most 10 inputs typed string, number, boolean or list; `writes`
+  only on an action), checked before it's saved (`scriptChecks.js`). The app's guide (D-147) lists each tool with what
+  it does and its inputs, and the bots' `app_call({ app, tool, input })` runs it (`scriptTools.js` `runTool`): the app's
+  bot in its chat for that app only, and the Builder for any app. It runs as the person the bot works for, in their
+  home, through the data gate, so another home's app isn't found and a private table they may not read stays refused;
+  every declared input is needed, of its type, and no other. A script without a `tool` is refused, so only what the
+  app's makers chose is callable. A tool not marked `writes` only reads: what it calls that could change something
+  (record writes, connected apps' runs, AI work, documents, programs, telling someone, a web call other than GET) is
+  refused. A call of a `writes` tool counts as a change for the reply's check (`APP_ACTIONS`). The answer is app data,
+  cut at 20,000 characters, saying so.
+- **How often something runs out is part of the data queries,** where the history is: a grouped query's `every: { date,
+  amount? }` (a screen's, and scripts' new `records.query`). People buy N units that last M days, so with a group's
+  purchases by day d1..dn and amounts a1..an (one each without an amount): `perDay` = (a1 + … + a(n-1)) / (dn − d1), as
+  the last purchase isn't used up yet; `usualDays` = 1 / perDay, the days one unit lasts; `lastsDays` = an / perDay,
+  the days the last purchase lasts; `dueOn` = dn + lastsDays, to the nearest day; `last` = dn; `count` = n. The same
+  day's purchases are one (an is that day's total). Fewer than two different days give nulls. The database works it out
+  in one statement however many groups (`anyapi.js` `everyGroups`), held as every list is (the home, the table, private
+  and personal tables, a visitor's access), the soonest due first, at most 100 groups with `capped` saying there were
+  more, never silently. `rhythm.js` defines it, and works it out the same way for scripts' tests. A script's
+  `records.query` reaches only the tables its app uses (its screens', rules' and watches' tables and those they link
+  to) and has no setting that writes: scripts get rows of results, never the database.
+- **The order to walk a place,** for scripts: `route.order(stops)` (`route.js`) orders `{ key, area, areaOrder,
+  distance }` by the area's walking position, then the farthest from the exit first, so the walk ends at the tills;
+  stops without a place come last.
+Proved by `tests/server/appsScriptTools.test.js`, `appsBotFunctions.integration.test.js`, `appsEvery.test.js` and
+`appsEvery.integration.test.js`, each guard seen red by breaking it (the home and table scope, the app's tables, a
+private table, the query's settings, the tool mark, its input types, read-only), then restored.
