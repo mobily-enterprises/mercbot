@@ -64,14 +64,14 @@ const toApp = (record) => ({
 });
 
 /**
- * The live and draft versions of the apps the filters select, as [app, version] pairs: the apps, then
- * their versions in one read.
+ * The live and draft versions of the apps the filters select, as [app, version] pairs: the apps in name order (an
+ * app's id is random), then their versions in one read.
  * @param {{ apps: object, appVersions: object }} resources the apps and app versions handles
  * @param {object} filters
  * @param {object} options
  */
 export async function liveAndDraftVersions({ apps, appVersions }, filters, options) {
-  const found = await apps.queryAll({ filters }, passedOn(options));
+  const found = await apps.queryAll({ filters, sort: ["name"] }, passedOn(options));
   const ids = found.flatMap((app) => [app.liveVersionId, app.draftVersionId]).filter(Boolean).map(String);
   const versions = ids.length ? await appVersions.queryAll({ filters: { id: ids } }, passedOn(options)) : [];
   const byId = new Map(versions.map((version) => [String(version.id), version]));
