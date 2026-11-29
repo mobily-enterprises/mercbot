@@ -41,6 +41,7 @@ async function screen(act) {
 // Answers the tickets asked for so far, in order: "first", "second", ...
 const answerTickets = async () => {
   vnc.tickets.forEach((resolve, at) => resolve({ ticket: ["first", "second", "third"][at] }));
+  // jskit-test: fixed-wait - the window in which a connect given its ticket opens its screen, or, superseded, must not
   await new Promise((resolve) => setTimeout(resolve, 20));
 };
 

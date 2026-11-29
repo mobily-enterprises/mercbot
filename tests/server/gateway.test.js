@@ -214,6 +214,7 @@ test("a command's connections end once it has sent the most one command may", as
     limits: { ...ROOMY, commandOut: MB }
   });
   await tunnelSend(socketPath, "upload.example.test:443", 4 * MB);
+  // jskit-test: fixed-wait - the window in which more of the command's bytes would reach the far end, had the gateway not cut it short
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.ok(far.received() < 2 * MB, `it was cut short (${far.received()} bytes reached the far end)`);
   assert.deepEqual(gateway.notes(), ["Mercbot's gateway ended this command's internet connections: it sent 1 MB, the most one command may send."]);

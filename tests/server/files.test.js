@@ -435,6 +435,7 @@ test("a listing looks at a folder's files several at a time, never more than 32 
       open += 1;
       most = Math.max(most, open);
       try {
+        // jskit-test: fixed-wait - the time a stat on a slow disk takes, which this stand-in simulates, so reads overlap
         await new Promise((resolve) => setTimeout(resolve, 2));
         return await stat(...args);
       } finally {

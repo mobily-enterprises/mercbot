@@ -23,7 +23,10 @@ const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
-const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+/** Until `kept` holds `count` failures: the meter records a call's failure after the call, without holding it up. */
+async function recorded(kept, count) {
+  for (const by = Date.now() + 2000; kept.length < count && Date.now() < by;) await new Promise((resolve) => setTimeout(resolve, 5));
+}
 
 test("any kind of AI may be left out, and is off; startup stops only for a type a kind doesn't accept, named, never a key", () => {
   assert.doesNotThrow(() => checkAiSettings(ALL));
@@ -129,14 +132,14 @@ test("a provider's failures are kept in its own words, without the key, and only
   globalThis.fetch = async (url, init) => answer(url, init);
   const send = aiFetch(ALL, "chat");
   await meter.track({ userId: "1" }, () => send("https://api.together.xyz/v1/chat/completions", { body: "{}" }));
-  await settled();
+  await recorded(kept, 1);
   assert.deepEqual(kept, [{ kind: "premium", provider: "together", status: 401, message: "Invalid API key provided: [key] (request […])" }]);
 
   // Part of a key said back, its start or its end, goes too, with the word around it.
   kept.length = 0;
   answer = () => new Response(JSON.stringify({ error: { message: "Incorrect API key provided: premium-****ret. Check it." } }), { status: 401 });
   await meter.track({ userId: "1" }, () => send("https://t", { body: "{}" }));
-  await settled();
+  await recorded(kept, 1);
   assert.equal(kept[0].message, "Incorrect API key provided: [key] Check it.");
   assert.equal(withoutSecrets("Key ****-premium-secret!", "premium-secret"), "Key [key]");
 
@@ -153,7 +156,7 @@ test("a provider's failures are kept in its own words, without the key, and only
   await assert.rejects(meter.track({ userId: "1" }, () => send("https://t", { body: "{}", signal: timedOut })), /fetch failed/u);
   answer = () => new Response("Service unavailable", { status: 503 });
   await send("https://t", { body: "{}" });
-  await settled();
+  await recorded(kept, 2);
   assert.deepEqual(
     kept,
     [
@@ -167,7 +170,8 @@ test("a provider's failures are kept in its own words, without the key, and only
   let tries = 0;
   answer = () => new Response("{}", { status: (tries += 1) === 1 ? 429 : 200 });
   await meter.track({ userId: "1" }, () => aiFetch(ALL, "background")("https://d", { body: JSON.stringify({ messages: [] }) }));
-  await settled();
+  // jskit-test: fixed-wait - the window in which the meter would record the refused Flex call as a failure
+  await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(tries, 2);
   assert.deepEqual(kept, [], "a Flex call DeepInfra refused and then answered at Standard is no failure");
 });

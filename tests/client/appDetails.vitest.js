@@ -35,7 +35,8 @@ describe("an app's older versions", () => {
       async serverPrefetch() {
         if (this.$.type !== AppDetailsPanel) return;
         const setup = this.$.setupState;
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        // The first page of versions, which the panel reads as it opens.
+        await vi.waitFor(() => expect(setup.versions.map((version) => version.id)).toEqual(["3"]));
         await setup.olderVersions();
         seen.push(setup.problem);
         await setup.olderVersions();

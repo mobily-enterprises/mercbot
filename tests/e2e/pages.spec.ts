@@ -86,6 +86,7 @@ test("a page's card opens the page in place of the chat; ticks are saved in it; 
   await sealedFrame(page);
   await expect(sealed(page).getByText("0 of 2 done")).toBeVisible();
   // The page asks for a link and an app as it loads: the click that opened it doesn't count as one in it.
+  // jskit-test: fixed-wait - the window in which no tab and no app may open
   await page.waitForTimeout(500);
   expect(context.pages(), "no tab opened").toHaveLength(1);
   expect(new URL(page.url()).pathname, "no app opened").toBe(HOME);
@@ -207,6 +208,7 @@ test("a sealed page can't read cookies, call Mercbot, load from outside, submit 
     } catch {
       // A sandboxed page may also be told so.
     }
+    // jskit-test: fixed-wait - the window in which the form and the window's move must change nothing the page can see
     await new Promise((resolve) => setTimeout(resolve, 800));
     return { ...result, violated: [...violated].sort(), stillHere: document.querySelector("h1")?.textContent };
   });
@@ -243,6 +245,7 @@ test("a sealed page can't read cookies, call Mercbot, load from outside, submit 
     window.parent.postMessage({ mercbotPage: 1, kind: "open-app", app: "contacts", screen: "list", params: {} }, "*");
   });
   await page.evaluate(() => window.postMessage({ mercbotPage: 1, kind: "open-app", app: "contacts", screen: "list", params: {} }, "*"));
+  // jskit-test: fixed-wait - the window in which no popup and no app may open
   await page.waitForTimeout(800);
   expect(popups).toEqual([]);
   expect(page.url()).toBe(shellUrl);

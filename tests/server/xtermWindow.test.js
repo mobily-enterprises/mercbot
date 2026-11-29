@@ -36,6 +36,7 @@ xterm.stderr.on("data", (chunk) => (said += chunk));
 let exit = null;
 xterm.on("exit", (code, signal) => (exit = signal || code));
 for (let waited = 0; waited < 15000 && exit === null && !existsSync(marker); waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+// jskit-test: fixed-wait - the window in which xterm would report a failure after its program started
 await new Promise((resolve) => setTimeout(resolve, 300));
 xterm.kill("SIGKILL");
 console.log(JSON.stringify({ uid: existsSync(marker) ? readFileSync(marker, "utf8").trim() : null, exit, said: said.trim() }));

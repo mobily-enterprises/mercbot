@@ -651,6 +651,7 @@ test("a computer's states are recorded in the order they change, even when the f
     system: () => ({ context: systemContext("record the test bot's computer") }),
     homeOf: async () => {
       lookups += 1;
+      // jskit-test: fixed-wait - a slow first lookup of the home, which this stand-in simulates
       if (lookups === 1) await new Promise((resolve) => setTimeout(resolve, 300));
       return String(bot.workspace_id);
     }

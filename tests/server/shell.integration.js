@@ -167,6 +167,7 @@ test("bots' commands run sealed off, within limits, and carry on in the backgrou
   // The computer going to sleep doesn't stop a command running in its session: it finishes there,
   // and the session ends after it.
   const sleeper = go("sleep 3; cat /tmp/kept.txt; echo finished");
+  // jskit-test: fixed-wait - the time the command takes to start in the session before the computer sleeps, of which the shell gives no sign
   await new Promise((resolve) => setTimeout(resolve, 1000));
   await shell.detach(chatBotId);
   assert.equal(shell.terminalCommand(chatBotId), null);

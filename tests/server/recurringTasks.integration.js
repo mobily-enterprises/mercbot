@@ -190,6 +190,7 @@ test("a routine's run is counted once, by the server that started it, with the A
   for (let wait = 0; wait < 50 && (await runs()) < 1; wait += 1) await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(await runs(), 1);
   await run(2);
+  // jskit-test: fixed-wait - the window in which a run carried on after its server stopped must not be counted again
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal(await runs(), 1, "a run carried on after its server stopped isn't counted again");
   const row = await knex("usage_tasks_daily").where({ workspace_id: homeId, task_kind: "routine", task_id: id }).first();

@@ -79,7 +79,7 @@ export default defineConfig({
     }),
     VueRouter({
       routesFolder: "src/pages",
-      dts: "src/typed-router.d.ts",
+      dts: "types/typed-router.d.ts",
       nestedChildren: false
     }),
     vue(),

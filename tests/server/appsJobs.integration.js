@@ -51,6 +51,7 @@ test("each queued task runs once across servers", async (context) => {
   const ran = [];
   const run = async (job) => {
     ran.push(String(job.id));
+    // jskit-test: fixed-wait - the time a job takes, which this stand-in simulates, so the runs overlap
     await new Promise((resolve) => setTimeout(resolve, 20));
     if (job.prompt === "fail") throw new Error("boom");
   };

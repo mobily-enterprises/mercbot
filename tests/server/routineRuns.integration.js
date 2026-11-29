@@ -139,11 +139,13 @@ test("a routine run whose server stopped is taken over once, carries on from its
   let release;
   const stuck = new Promise((resolve) => { release = resolve; });
   const seen = [];
+  let stepSaved = false;
   const { knex, bot, runner, bots, records } = await setup(context, async (_bot, history, _tools, _state, prompt, options) => {
     seen.push({ history, prompt });
     if (seen.length === 1) {
       // The first server saves a step, then stops answering (its machine went away).
       await options.onSteps([{ role: "assistant", content: "Looked up the news." }]);
+      stepSaved = true;
       await stuck;
       return { text: "The first server's news.", transcript: [] };
     }
@@ -154,8 +156,7 @@ test("a routine run whose server stopped is taken over once, carries on from its
   assert.equal(String(first.id), String(routine.id));
   assert.equal(await records.work.claimRoutine(() => null, 90, runner), null, "a routine with a run going isn't due again");
   const running = bots.runRoutine(first);
-  while (seen.length < 1) await new Promise((resolve) => setTimeout(resolve, 20));
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  while (!stepSaved) await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(await records.work.claimStalledRoutine(90, runner), null, "a run whose lease holds isn't taken over");
 
   // Its lease lapses: another server takes the run over, once, with a new run id.

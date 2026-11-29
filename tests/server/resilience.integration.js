@@ -101,12 +101,17 @@ test("a bot's browser profile and newer cookies come back on another machine", a
   assert.notEqual(row.profile_file, first);
   assert.deepEqual((await readdir(folder)).filter((name) => name.startsWith("profile-")), [row.profile_file]);
 
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  await state.snapshot(String(bot.chat_bot_id), {
-    cookies: [{ name: "session", value: "abc", domain: "example.com", path: "/" }],
-    profileDir: machineA,
-    url: "https://example.com/inbox"
-  });
+  // The snapshot is a second newer than the profile: the clock it reads is moved on, not waited for.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() + 1000 });
+  try {
+    await state.snapshot(String(bot.chat_bot_id), {
+      cookies: [{ name: "session", value: "abc", domain: "example.com", path: "/" }],
+      profileDir: machineA,
+      url: "https://example.com/inbox"
+    });
+  } finally {
+    context.mock.timers.reset();
+  }
   const restored = await state.restore(String(bot.chat_bot_id), machineB);
   assert.equal(await readFile(path.join(machineB, "Default", "Cookies"), "utf8"), "signed-in");
   await assert.rejects(stat(path.join(machineB, "Default", "Cache", "big")), "caches aren't kept");
@@ -161,6 +166,7 @@ test("two requests at once make one reply, and a failed reply still posts a mess
     approvals: { decide: async () => "allow" },
     reply: async () => {
       replies += 1;
+      // jskit-test: fixed-wait - the time a reply takes, which this stand-in simulates, so the second request comes while it runs
       await new Promise((resolve) => setTimeout(resolve, 200));
       if (failure) throw failure;
       return { text: `Answer ${replies}`, transcript: [] };

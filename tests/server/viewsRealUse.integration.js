@@ -427,7 +427,7 @@ test("a change on one server reaches a page on another, and survives a dropped c
   // The other server's listener connects in the background.
   const heardWrite = async () => {
     await write();
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    for (const by = Date.now() + 100; heard.length === 0 && Date.now() < by;) await new Promise((resolve) => setTimeout(resolve, 10));
     return heard.length > 0;
   };
   await until(heardWrite, "the other server hears a write");

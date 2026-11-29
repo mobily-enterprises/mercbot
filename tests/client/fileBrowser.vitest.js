@@ -235,12 +235,15 @@ describe("Add from files", () => {
   });
 });
 
+/** Until the browser shows a folder's listing (`path`'s, when given): its places and that folder have come. */
+const listed = (setup, path) => vi.waitFor(() => expect(path ? setup.current?.path : Boolean(setup.current)).toBe(path || true));
+
 describe("the browser on a wide screen and on a phone", () => {
   /** The browser's HTML at `clientWidth`, once its places and first folder have come. */
   async function browser(props, clientWidth) {
     const app = createSSRApp({ render: () => h(FileBrowser, props) });
     app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth } }));
-    app.mixin({ serverPrefetch() { return this.$.type === FileBrowser ? new Promise((resolve) => setTimeout(resolve, 20)) : undefined; } });
+    app.mixin({ serverPrefetch() { return this.$.type === FileBrowser ? listed(this.$.setupState) : undefined; } });
     return (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
   }
   const text = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
@@ -271,9 +274,9 @@ describe("the browser on a wide screen and on a phone", () => {
     app.mixin({
       async serverPrefetch() {
         if (this.$.type !== FileBrowser) return;
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await listed(this.$.setupState);
         this.$.setupState.openPlace("db");
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await listed(this.$.setupState, "/files/db");
       }
     });
     const html = (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
@@ -306,10 +309,12 @@ describe("files going up in the browser", () => {
     app.mixin({
       async serverPrefetch() {
         if (this.$.type !== FileBrowser) return;
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await listed(this.$.setupState);
         listsBefore = api.calls.filter(([name]) => name === "list").length;
         this.$.setupState.uploadChosen({ target: { files: [{ name: "cat.png", size: 10 }, { name: "notes.txt", size: 20 }], value: "" } });
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        // Both have been tried, and the folder read again once they've gone.
+        await vi.waitFor(() => expect(api.calls.filter(([name]) => name === "list").length).toBeGreaterThan(listsBefore));
+        await listed(this.$.setupState);
       }
     });
     const html = (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");

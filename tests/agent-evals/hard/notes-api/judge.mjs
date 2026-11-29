@@ -32,6 +32,7 @@ test("judge", async () => {
     assert.equal(a.status, 201);
     assert.deepEqual([a.body.id, a.body.title, a.body.tags], [1, "Groceries", ["home"]]);
     assert.ok(!Number.isNaN(Date.parse(a.body.createdAt)));
+    // jskit-test: fixed-wait - the next note's createdAt, which the server judged stamps, falls on a later millisecond
     await new Promise((r) => setTimeout(r, 15));
     const b = await call("POST", "/notes", { title: "Work plan", body: "Ship it" });
     assert.deepEqual([b.status, b.body.id, b.body.tags], [201, 2, []]);
@@ -50,7 +51,8 @@ test("judge", async () => {
     assert.equal((await call("GET", "/nothing")).status, 404);
     assert.equal((await call("DELETE", "/notes/1")).status, 204);
     assert.equal((await call("GET", "/notes/1")).status, 404);
-    server.kill(); await new Promise((r) => setTimeout(r, 300));
+    const exited = new Promise((r) => server.once("exit", r));
+    server.kill(); await exited;
     assert.ok(existsSync(file), "notes are kept in NOTES_FILE");
     server = start(); await ready();
     assert.deepEqual((await call("GET", "/notes")).body.map((n) => n.id), [2], "survives a restart");

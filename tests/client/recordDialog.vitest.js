@@ -86,7 +86,8 @@ async function rendered(props, act = async () => {}) {
   const html = (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
   return { html, emitted, text: html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim() };
 }
-const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+/** Until the dialog's linked records have come, or failed to: it reads them as it opens. */
+const settle = (dialog) => vi.waitFor(() => expect(dialog.relatedLoading).toBe(false));
 
 beforeEach(() => {
   api.calls = [];
@@ -119,7 +120,8 @@ describe("a record's Related", () => {
       const later = dialog.loadRelated({ id: "6", f1: "Bea" });
       await later;
       answerFirst();
-      await settle();
+      // jskit-test: fixed-wait - the window in which the earlier record's late answer must not take the place of the records shown
+      await new Promise((resolve) => setTimeout(resolve, 10));
     });
     expect(text).toContain("Call 6");
     expect(text).not.toContain("Call 5");

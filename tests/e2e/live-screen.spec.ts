@@ -143,6 +143,7 @@ test.beforeAll(async () => {
       launchers: async () => [],
       closed: async (computerId: string) => {
         sleeps.push(computerId);
+        // jskit-test: fixed-wait - the time computers.js's close takes, which this stand-in simulates
         await sleep(1000);
       },
       command: async () => []
@@ -238,6 +239,7 @@ test("a computer put to sleep stops its screen server without calling that a fai
     await manager!.sleep(COMPUTER);
     await expect.poll(() => existsSync(`/proc/${vnc}`)).toBe(false);
     // Long enough for a start again, and for a second put-away's close (1 s), had either begun.
+    // jskit-test: fixed-wait - the window in which the screen must not start again nor be put away a second time
     await sleep(2500);
     expect(screenLines()).toEqual([]);
   });

@@ -10,6 +10,7 @@ async function onSite(page: Page) {
   await page.route(`${SITE}/`, (route) => route.fulfill({ contentType: "text/html", body: "<p>Guard</p>" }));
   await page.route(`${SITE}/api/refused*`, (route) => route.fulfill({ status: 404, body: "{}" }));
   await page.route(`${SITE}/api/late`, async (route) => {
+    // jskit-test: fixed-wait - the latency of a server that answers late, which this stand-in simulates
     await new Promise((resolve) => setTimeout(resolve, 500));
     await route.fulfill({ status: 409, body: "{}" });
   });
@@ -32,6 +33,7 @@ test("the API guard reports refused, late, failed and unanswered calls, and leav
       void answered("/api/never");
       const giveUp = new AbortController();
       void fetch("/api/given-up", { signal: giveUp.signal }).catch(() => null);
+      // jskit-test: fixed-wait - how long the page waits before it gives up on its call, which the guard must not count
       await new Promise((resolve) => setTimeout(resolve, 100));
       giveUp.abort();
     });

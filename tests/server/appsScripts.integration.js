@@ -280,7 +280,8 @@ test("scripts: saving, buttons, data, rules, functions, jobs and the web", async
     code: `async function main(input) { const count = input.changes.length + input.more; await records.create("notes", { text: "Changed: " + count }); return count }`,
     tests: [{ name: "counts", input: { changes: [{ record: { title: "A" } }], more: 2 }, expect: 3 }]
   })).errors, []);
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  // The job's cursor is a transaction horizon: the changes below come after the save's.
+  await earlierTransactionsEnded(knex);
   const sample = await knex("audit_events").where({ workspace_id: workspaceId, action: "update", record_id: String(made.id) }).first();
   const copy = { workspace_id: workspaceId, actor: sample.actor, via: { kind: "data" }, table_id: sample.table_id, record_id: sample.record_id, action: "update", changes: {} };
   await knex("audit_events").insert(Array.from({ length: 1199 }, () => copy));

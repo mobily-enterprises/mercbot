@@ -92,6 +92,7 @@ test("a computers server claims no due routine or queued Apps job", async (conte
   try {
     // A web server's loops claim both at their first tick, which runs as it starts listening (routineRunner.js,
     // appJobRunner.js): a claim would be in by now.
+    // jskit-test: fixed-wait - the window in which the computers server must claim no routine and no job
     await new Promise((resolve) => setTimeout(resolve, 1500));
     assert.deepEqual(await claimed(work), { routine: false, job: false }, "the computers server claimed bots' work");
   } finally {

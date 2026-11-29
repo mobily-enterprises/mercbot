@@ -193,6 +193,7 @@ test("GET /api/w/:workspaceSlug/bot-events ends the streams open when notices ma
 
   const second = await open();
   const third = await open();
+  // jskit-test: fixed-wait - the window in which a stream opened after the missed notices must not end
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual([second.ended, third.ended], [false, false], "a stream opened after stays open");
   assert.equal(missedListeners.length, 1, "heard once, however many streams open");
