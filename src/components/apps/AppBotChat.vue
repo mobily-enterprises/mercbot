@@ -209,7 +209,7 @@ watch(() => props.slug, () => {
           <div v-if="chips.length" class="app-bot-chat__chips" role="group" aria-label="Suggested questions">
             <v-chip v-for="question in chips" :key="question" size="small" variant="tonal" color="primary" @click="draft = question">{{ question }}</v-chip>
           </div>
-          <p v-if="sees" class="app-bot-chat__sees text-body-small text-medium-emphasis">
+          <p v-if="sees" class="app-bot-chat__sees mb-text-12 text-medium-emphasis">
             <v-icon icon="$visibility" size="14" aria-hidden="true" /> {{ sees }}
           </p>
         </template>

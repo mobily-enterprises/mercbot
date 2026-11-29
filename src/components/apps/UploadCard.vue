@@ -27,7 +27,7 @@ const status = computed(() => {
   <div class="upload-card" :class="{ 'upload-card--failed': problem }" data-testid="upload-card">
     <v-icon :icon="picture ? '$image' : '$attachFile'" :color="problem ? 'error' : 'on-surface-variant'" />
     <div class="upload-card__body">
-      <div class="text-body-medium text-truncate">{{ name }}</div>
+      <div class="mb-text-13 text-truncate">{{ name }}</div>
       <template v-if="going">
         <v-progress-linear
           :model-value="percent ?? 0"
@@ -38,10 +38,10 @@ const status = computed(() => {
           class="my-1"
           :aria-label="`Uploading ${name}`"
         />
-        <div class="upload-card__status text-body-small" role="status" aria-live="polite">{{ status }}</div>
+        <div class="upload-card__status mb-text-12" role="status" aria-live="polite">{{ status }}</div>
       </template>
-      <div v-else-if="problem" class="text-body-small text-error" role="alert">Didn't upload: {{ problem }}</div>
-      <div v-else-if="size !== null" class="text-body-small text-on-surface-variant">{{ formatSize(size) }}</div>
+      <div v-else-if="problem" class="mb-text-12 text-error" role="alert">Didn't upload: {{ problem }}</div>
+      <div v-else-if="size !== null" class="mb-text-12 text-on-surface-variant">{{ formatSize(size) }}</div>
     </div>
     <div class="upload-card__actions">
       <!-- Enabled whatever else is: stopping a file going up is always possible. -->

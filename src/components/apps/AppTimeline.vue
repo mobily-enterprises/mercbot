@@ -53,7 +53,7 @@ function drop(day) {
 <template>
   <v-card flat class="app-timeline">
     <div class="d-flex align-center ga-2 mb-2">
-      <div class="text-title-medium flex-grow-1">{{ dayLabel(days[0]) }} – {{ dayLabel(last) }}</div>
+      <div class="mb-text-18 flex-grow-1">{{ dayLabel(days[0]) }} – {{ dayLabel(last) }}</div>
       <v-btn variant="text" size="small" @click="cursor = mondayOf(today)">Today</v-btn>
       <v-btn icon="$chevronLeft" size="small" variant="text" aria-label="Earlier" @click="cursor = addDay(cursor, -7)" />
       <v-btn icon="$chevronRight" size="small" variant="text" aria-label="Later" @click="cursor = addDay(cursor, 7)" />
@@ -64,14 +64,14 @@ function drop(day) {
         <div
           v-for="(day, index) in days"
           :key="day"
-          class="text-label-small text-center pb-1"
+          class="mb-text-11 text-center pb-1"
           :class="day === today ? 'text-primary' : 'text-on-surface-variant'"
           :style="{ gridColumn: index + 2 }"
         >
           {{ index % 7 === 0 || day === today ? dayLabel(day) : Number(day.slice(8)) }}
         </div>
         <template v-for="[name, laneBars] in lanes" :key="name">
-          <div v-if="lane" class="text-label-medium text-on-surface-variant pt-2" :style="{ gridColumn: `1 / span ${DAYS + 1}` }">{{ name || "(none)" }}</div>
+          <div v-if="lane" class="mb-text-12 text-on-surface-variant pt-2" :style="{ gridColumn: `1 / span ${DAYS + 1}` }">{{ name || "(none)" }}</div>
           <template v-for="bar in laneBars" :key="bar.record.id">
             <div
               class="app-timeline__label pr-2"
@@ -79,8 +79,8 @@ function drop(day) {
               :style="{ gridColumn: 1 }"
               @click="open(bar.record)"
             >
-              <div class="text-body-medium app-timeline__title">{{ titleOf(bar.record) }}</div>
-              <div v-if="subtitleOf(bar.record)" class="text-body-small text-on-surface-variant app-timeline__title">{{ subtitleOf(bar.record) }}</div>
+              <div class="mb-text-13 app-timeline__title">{{ titleOf(bar.record) }}</div>
+              <div v-if="subtitleOf(bar.record)" class="mb-text-12 text-on-surface-variant app-timeline__title">{{ subtitleOf(bar.record) }}</div>
             </div>
             <div
               class="app-timeline__track bg-surface-container-low rounded"
@@ -112,7 +112,7 @@ function drop(day) {
           </template>
         </template>
       </div>
-      <div v-if="!bars.length" class="text-body-small text-on-surface-variant py-4">Nothing in these four weeks.</div>
+      <div v-if="!bars.length" class="mb-text-12 text-on-surface-variant py-4">Nothing in these four weeks.</div>
     </div>
   </v-card>
 </template>
