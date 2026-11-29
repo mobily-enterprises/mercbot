@@ -130,7 +130,8 @@ test.describe("a draft", () => {
 
   test("the Builder's draft card publishes the draft from the chat", async ({ page }) => {
     const api = await homeApi(page);
-    const { app } = await api.post("/apps-templates/stock/install", {});
+    // A copy of its own whatever ran before: a template makes one app in a home, and another only when asked (again).
+    const { app } = await api.post("/apps-templates/stock/install", { again: true });
     const name = `Builder ${Date.now().toString(36)}`;
     const { bot } = await api.post("/bots", { name, color: "#1E86FC" });
     const knex = connectTestDb();

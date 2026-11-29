@@ -150,12 +150,13 @@ test("opened from Apps, the close goes past Apps to the chat the apps area was e
 });
 
 // One close for the whole apps area (D-123), as the owner met it: a room, then Apps, an app's draft preview and two of
-// its screens. The app is a Stock template installed as a draft for the test (its tabs By location and Items), and the
-// room one made for it, so whatever ran before, the path is the same.
+// its screens. The app is a Stock template installed as a draft for the test (its tabs By location and Items), a copy of
+// its own (again) when an earlier file installed Stock in the home, and the room one made for it, so whatever ran
+// before, the path is the same.
 test("from a room, Apps and two screens of an app's draft close back to the room in one click; Back goes to Apps, whose close goes to the room", async ({ page }) => {
   const title = `Pets ${Date.now().toString(36)}`;
   await makeChat(page, { title });
-  const { app } = await (await homeApi(page)).post("/apps-templates/stock/install", {});
+  const { app } = await (await homeApi(page)).post("/apps-templates/stock/install", { again: true });
   await openShell(page);
   await shell.chatRow(page, title).click();
   await expect(page).toHaveURL(/[?&]chat=/u);
