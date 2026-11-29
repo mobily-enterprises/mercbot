@@ -8,7 +8,7 @@ import { checkOnSubmit } from "./onSubmit.js";
 import { checkComputer } from "./computerCheck.js";
 import { checkBrief } from "./botBrief.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
-import { calculatedOrder, compileWhere } from "./where.js";
+import { calculatedOrder, compileWhere, idsOnlyMatched } from "./where.js";
 import { everyProblem } from "./rhythm.js";
 import { checkEmpty, checkFab, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe } from "./listParts.js";
 import { checkOnePurpose, checkScreenPlaces } from "./screenShape.js";
@@ -370,7 +370,10 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       const variables = { ...celSchema(table), state, params, ...who };
       formula(`${path}.where`, query.where, variables, "bool", { noFunctions: true });
       try {
-        compileWhere(variables, query.where, { calculated: calculatedFormulas(table) });
+        // A record's own id is matched as ids are (D-166): with ==, != or in, such as the shops picked in a screen value.
+        if (!idsOnlyMatched(compileWhere(variables, query.where, { calculated: calculatedFormulas(table) }))) {
+          report(`${path}.where`, 'a record\'s id is matched with == or in, like "=id == params.id" or "=id in state.picked.split(\\",\\")".');
+        }
       } catch (error) {
         report(`${path}.where`, error.message);
       }

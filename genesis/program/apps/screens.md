@@ -81,6 +81,13 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   on it (`appRuntime.js` `stop()` and `signal`, an aborted fetch), when another screen opens and before Reset or
   Publish, which clear the practice copy they read. Each new screen runtime starts the screen's parts again (after
   Reset, a view copy reads the new practice copy), and Publish that fails reads the draft again.
+- **A screen value's change (D-167, amended):** `appRuntime.js` `followState` reads again only the queries that read
+  the value that changed (`state.<name>` in their definition): a list after a short pause, quietly, keeping what it
+  shows until the answer, so chips and the other lists never flash into skeletons; one record (a dialog's, picked by a
+  tap's `set`) at once, loading until it's in. A list query matches records by their own id with `==`, `!=` or `in`
+  (`"=id in state.chosen.split(\",\")"`), as scripts' do (`where.js` `idsOnlyMatched`, checked at saving, mapped by
+  `runtime.js`). A list's heading of an empty field is Other, as a table's (`AppList.vue`), and a leading checkbox's box
+  lines up with the item's edge, the words 16 px after it.
 - Moving between screens (D-161): all of an app's screens share one route record (`[slug]/[[...path]].vue`, its parent
   the app's first screen, D-167), so the frame stays mounted between them. The screen on show stays until the next screen's first
   answers are all in (`AppFrame.vue` `openScreen`, a newer move winning), then the next one shows whole; a thin

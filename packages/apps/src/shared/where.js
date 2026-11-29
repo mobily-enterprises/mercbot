@@ -116,6 +116,18 @@ export function compileWhere(variables, source, { calculated = {} } = {}) {
 }
 
 /**
+ * Whether a compiled where uses a record's id only as ids are matched: == or != a value, or in a list (D-166), as
+ * scripts' and screens' queries match records by id (D-167, amended).
+ */
+export function idsOnlyMatched(plan) {
+  if (plan.items) return plan.items.every(idsOnlyMatched);
+  if (plan.item) return idsOnlyMatched(plan.item);
+  if (plan.kind === "compareExpr") return !JSON.stringify(plan).includes('"name":"id"');
+  if (plan.field?.name !== "id") return true;
+  return !plan.field.lower && (plan.kind === "in" || (plan.kind === "compare" && ["=", "<>"].includes(plan.op)));
+}
+
+/**
  * The parser's end positions can stop before a closing bracket (e.g. after `!(a == b`), so extend
  * a slice until its brackets balance, skipping brackets inside quoted strings.
  */

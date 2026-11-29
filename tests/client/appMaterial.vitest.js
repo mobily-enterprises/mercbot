@@ -103,6 +103,13 @@ describe("a list's items", () => {
     expect(html.match(/v-list-subheader/gu).length).toBeGreaterThan(0);
     expect(text(html)).toBe("Dairy Milk Cheese Bakery Bread");
   });
+
+  it("put the items whose groupBy field is empty last, under Other, never under a dash", async () => {
+    const runtime = screenRuntime([{ id: "1", name: "Milk", aisle: "Dairy" }, { id: "2", name: "Oat milk", aisle: null }, { id: "3", name: "Cheese", aisle: "Dairy" }]);
+    runtime.rowScope = (_rows, record) => ({ variables: {}, values: { row: record }, record, table: { fields: [{ key: "aisle", type: "text" }] } });
+    const html = await render(AppList, { node: { type: "list", rows: "=data.all", title: "=row.name", groupBy: "=row.aisle" }, path: "content/0" }, { runtime });
+    expect(text(html)).toBe("Dairy Milk Cheese Other Oat milk");
+  });
 });
 
 describe("an empty list or table", () => {

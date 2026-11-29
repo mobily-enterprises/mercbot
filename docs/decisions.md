@@ -5662,12 +5662,14 @@ way round a shop; and Pantry answering "OK I'm at Coles, where do I go and what 
   purchases says runs out within two days, not already listed), `shop_run({ shops })` (each thing at its first choice
   among the shops picked, by preference, then "You'll miss these"), `shop_route({ shop })` (`route.order`: an area's place
   is how far its farthest thing is from the tills, so the walk ends there; things without a place there last) and
-  `add({ text })` are its bot's tools (D-164); the screens read the same scripts, so they say the same. Their clock is the
-  server's day, as a bot's call has no screen to give one; a tick uses the person's day.
-- **One line to add, a tap to tick.** "milk", "2 milk" or "milk x2": found by name in any case, or a new item; one
-  already listed takes the new amount. A tap is bought today (`bought`), keeping a purchase, with the shop when it's
-  ticked on a shop's way round, or when only one shop sells it; a swipe takes it off (`removed`, Undo); Got today
-  (first called In the trolley, renamed as the owner found it unclear) has Not got. Shops are picked on Shop run into a screen value, per person and per visit, rather than a field
+  `add({ text })` are its bot's tools (D-164); the screens read the same scripts, so they say the same. Their day is the
+  home's, from the scripts' `today()` (amended below; it was first the server's UTC day for a bot's call).
+- **One line to add, a box to tick.** "milk", "2 milk" or "milk x2": found by name in any case, or a new item; one
+  already listed takes the new amount. A thing's leading checkbox is bought today (`bought`), keeping a purchase, with
+  the shop when it's ticked on a shop's way round, or when only one shop sells it, and its undo puts it back
+  (`put_back`); a tap on the thing opens How many and never buys (amended below; it was first a tap that bought); a
+  swipe takes it off (`removed`, Undo); Got today (first called In the trolley, renamed as the owner found it unclear)
+  lists what's ticked today, unticked to put back. Shops are picked on Shop run into a screen value, per person and per visit, rather than a field
   everyone shares.
 - **Moving in.** `import_old_list`, offered only while the home has `list_items` of kind shopping still to get, brings
   them in as items and wants and ticks them off, so they come once; 14 a press, as a run has 50 record calls.
@@ -5689,6 +5691,43 @@ the old templates), `tests/server/appsShopping.integration.test.js` (one line, s
 queries with 5 items and with 305, the way round ticked at that shop, a suggestion tapped, Meal planner, and the old
 list once; red with the way round's shop left out) and `tests/server/appsTemplates.integration.test.js` (every
 template installs and compares equal to itself; Shopping and Meal planner share one list).
+
+Amended (2026-11-29, with D-167). The owner, on Shopping's screens: "we don't WANT big monster pages that include an
+edit form, an editable list, and an adding form, all cobbled up together... clicking on an item does different things
+depending on where you are -- on the main list, it means you bought it (how many?), in the "items" settings (which looks
+identical) it means editing... The UI is a joke." Shopping's data, scripts, tools and what they do stay; its screens are
+D-167's parts, one purpose each, phone first:
+- **List:** the quick-add box; the list grouped by section, each thing's name and how many ("2 cartons"); its leading
+  checkbox ticks it bought and unticking puts it back; a tap opens How many (a dialog over the want a `set` picks),
+  never a purchase; a swipe takes it off with Undo (the swipe's own snackbar, so no second notice covers it); Running
+  low with a trailing Add each and Add them all; Got today, ticked; friendly empty words; Bring in your old list.
+- **Shop run:** shops picked with filter chips; Walk round <shop> for each shop picked, opening its way round (`shop`,
+  titled with the shop's name, below the top level with the shell's Up); the run grouped by "At <shop>", each thing's
+  how many, note and aisle, You'll miss these last. A way round is a checklist by area in walking order.
+- **Settings:** Items (with Find an item), Shops and Units are lists, each adding from a FAB's dialog (full screen on a
+  phone); an item and a shop open their own page (`item`, `shop_page`, the record's name in the bar, the shell's Up)
+  showing its fields with Edit in a dialog, and its places (Where to buy it, Sold here) as list items whose tap opens an
+  edit dialog with Remove (asking first), with Add in its own dialog; an item's Bought is a short list; a unit opens a
+  rename dialog with Remove. Meal planner's meal lists what's on the list for it under its one-line add, and its
+  Shopping list tab is the same checklist with How many.
+- **Scripts know the home's day.** A screen gave `to_buy` and friends `input.today` from its `today()`, in the home's
+  time zone; a bot's `app_call` has none, so they fell back to UTC, yesterday in Australia for half the day. Every
+  script but a function now has a global `today()`, "YYYY-MM-DD" in the home's time zone, whatever runs it
+  (`scripts.js` `execute`, `homeZone.inHomeZone`, handed to the sandbox through the pool); a script's test gives its own
+  day as `today` (else UTC's as it runs). Shopping's and Meal planner's scripts read it, and no screen passes a day.
+- **Platform fixes seen in Preview:** a list query matches records by id with `==`, `!=` or `in` (Walk round's
+  `"=id in state.chosen.split(\",\")"`): the save check took it and the runtime answered "needs attention", so it is
+  mapped as scripts' is and held to the same rule (`where.js` `idsOnlyMatched`). A screen value's change read every
+  query again with skeletons (a chip's tap flashed the chips; a dialog's record showed the one before); now only the
+  queries reading that value, a list quietly after the pause and a record at once (`appRuntime.js` `followState`). A
+  list's empty heading field showed "—" instead of Other; and a leading checkbox sat 24 px too far in (`AppList.vue`).
+Proved by `tests/server/appsDates.integration.test.js` (a script's `today()` in a zone whose day differs from UTC's,
+picked from the clock, and a test's fixed day; red without it, and red with UTC), `tests/server/appsTemplates.test.js`
+and `tests/server/appsShopping.integration.test.js` (the checkbox ticks and its undo puts back, a tap opens and never
+buys, Settings' lists open their pages and dialogs, adding from a FAB's dialog, Walk round; each red against the old
+template or with the template or runtime broken), `tests/server/appsMaterialScreens.test.js` (id matching, red with the
+check out), `tests/client/apps.vitest.js` and `tests/client/appMaterial.vitest.js` (a value's change reads only its
+readers; Other; red before), and in Preview at 390 and 1280.
 
 ## D-167 — Screens that make sense: Material 3 lists, chips, a FAB, the shell's Up in apps, one purpose a screen (2026-11-29)
 

@@ -31,6 +31,9 @@ Record functions ` +
   `soonest due first, at most 100 (capped: there were more); only the tables this app's screens or rules use, and it only reads
 - await route.order(stops) → the stops [{ key, area, areaOrder, distance }] in walking order: by areaOrder, then the ` +
   `farthest from the exit (distance) first, stops without areaOrder last in their order
+- today() → "YYYY-MM-DD": today's date in the home's time zone (Apps → Look), the day screens' today() is, whatever runs ` +
+  `the script (a button, a screen, a job, a bot's app_call); use it, never new Date(), for "today" (a function script has ` +
+  `none: its formula passes today() in). A test gives its day as today: "2026-11-29" (else the day in UTC as it runs).
 - await records.create(table, { field: value }) → record; await records.update(table, id, ` +
   `{ field: value }) → record; await records.markObsolete(table, id)
 Records are by field name: links are the linked record's id, ` +

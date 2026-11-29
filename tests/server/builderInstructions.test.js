@@ -56,7 +56,7 @@ test("the Builder knows what apps can do now, and when to use each", async () =>
   ]) assert.ok(skill.toLowerCase().includes(phrase.toLowerCase()), `skill: ${phrase}`);
 
   const { SCRIPT_GUIDE } = await import("../../packages/bots/src/server/scriptWriter.js");
-  for (const phrase of ["people.me()", "notify.member", "notify.email", "docs.pdf", "attach:", "a rule has half a second", "all or nothing"]) {
+  for (const phrase of ["people.me()", "notify.member", "notify.email", "docs.pdf", "attach:", "a rule has half a second", "all or nothing", "today() → \"YYYY-MM-DD\": today's date in the home's time zone"]) {
     assert.ok(SCRIPT_GUIDE.includes(phrase), `script guide: ${phrase}`);
   }
 

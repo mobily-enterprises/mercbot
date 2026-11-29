@@ -323,3 +323,66 @@ describe("the page's scroll on a move between an app's screens", () => {
     expect(scroll).toEqual({ settled: true, position: false });
   });
 });
+
+// A screen value set by a tap (a chip picked, an item's dialog) reads only what reads it (D-167, amended): the chips and
+// the other lists stay as they are, a list that reads it keeps what it shows until its new answer, and the one record a
+// dialog shows reads at once, loading until it's in, so the dialog never shows the record before.
+describe("a screen value's change", () => {
+  const shops = { id: "t_shops", key: "shops", fields: [{ key: "name", type: "text" }] };
+  const screen = {
+    state: { chosen: { type: "string", default: "" }, picked: { type: "string", default: "" } },
+    data: {
+      shops: { from: "shops" },
+      run: { script: "shop_run", input: { shops: "=state.chosen" } },
+      picked: { record: "shops", id: "=state.picked" }
+    },
+    content: []
+  };
+  function running() {
+    const asked = [];
+    const runtime = createScreenRuntime({
+      slug: "shopping", version: "live", tables: [shops], screen, screenKey: "run", params: {}, onEffects: () => {}, onError: () => {},
+      api: { query: async (_slug, { query }) => (asked.push(query), query === "picked" ? { record: { id: "4", name: "Aldi" } } : { records: [] }) }
+    });
+    return { asked, runtime };
+  }
+
+  it("reads again, quietly and after a pause, only the lists whose queries read the value that changed", async () => {
+    vi.useFakeTimers();
+    try {
+      const { asked, runtime } = running();
+      await runtime.loadAll();
+      const stop = runtime.followState();
+      asked.length = 0;
+      runtime.state.chosen = "4";
+      await vi.advanceTimersByTimeAsync(0);
+      expect([...runtime.loading]).toEqual([]);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(asked).toEqual(["run"]);
+      expect([...runtime.loading]).toEqual([]);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the record a screen value picks as loading at once, and reads it without a pause", async () => {
+    vi.useFakeTimers();
+    try {
+      const { asked, runtime } = running();
+      await runtime.loadAll();
+      const stop = runtime.followState();
+      asked.length = 0;
+      runtime.state.picked = "4";
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked).toContain("picked");
+      expect(asked).not.toContain("shops");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(runtime.data.picked).toEqual({ id: "4", name: "Aldi" });
+      expect(asked).not.toContain("shops");
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

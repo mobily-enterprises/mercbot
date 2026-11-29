@@ -137,11 +137,19 @@ export function runFunction(quickjs, code, args, { cpuMs = 100, memory = 8 * 102
   }
 }
 
+/** A script's `today()`: the day it answers, "YYYY-MM-DD" (D-166, amended). */
+function addToday(context, day) {
+  const today = context.newFunction("today", () => context.newString(day));
+  context.setProp(context.global, "today", today);
+  today.dispose();
+}
+
 /**
  * A script run: `main(input)` may await the host's functions, given as { group: { name: true } }
- * (e.g. { records: { list: true } }) and served one at a time by `call(group, name, args)`.
+ * (e.g. { records: { list: true } }) and served one at a time by `call(group, name, args)`. `today` is the day its
+ * `today()` answers, "YYYY-MM-DD": the home's (scripts.js), or a test's own.
  */
-export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 32 * 1024 * 1024, host = {}, call }) {
+export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 32 * 1024 * 1024, host = {}, call, today = null }) {
   const runtime = limited(quickjs, { memory });
   const timer = clock(cpuMs);
   runtime.setInterruptHandler(() => timer.over());
@@ -175,6 +183,7 @@ export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 3
 
   try {
     addConsole(context, logs);
+    if (today) addToday(context, today);
     for (const [group, names] of Object.entries(host)) {
       const object = context.newObject();
       for (const name of Object.keys(names)) {

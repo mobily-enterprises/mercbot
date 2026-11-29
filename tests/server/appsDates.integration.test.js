@@ -73,3 +73,30 @@ test("the home's time zone: who sets it, today in a filter, and totals by month"
   await gate.importRecords(ctx, "tasks", Array.from({ length: 300 }, (_, index) => ({ [ids.title]: `More ${index}`, [ids.due]: index % 2 ? "2026-10-15" : "2026-10-30", [ids.amount]: 1 })));
   assert.equal(await monthly(), before, "300 more records on the same days read no more");
 });
+
+// A script's today() is the home's day (D-166, amended): a bot's app_call has no screen to pass one, and the server's
+// UTC is yesterday or tomorrow in much of the world for part of each day. The zone is chosen from the clock now, so the
+// home's day always differs from UTC's; a script's own tests give today() a fixed day.
+test("a script's today() is the day in the home's time zone, and its tests give it a fixed day", async (context) => {
+  const home = await appsHome(context, { slug: "apps-script-day" });
+  const { options, userId } = home;
+  const { apps, scripts, homeZone } = home.apps;
+  const person = { type: "person", id: userId, name: "Pat" };
+  const zone = todayIn("Pacific/Kiritimati") === todayIn("UTC") ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";
+  assert.notEqual(todayIn(zone), todayIn("UTC"), `${zone} is on another day than UTC`);
+  await homeZone.chooseZone(person, zone, options);
+  await apps.createApp(person, { name: "Days" }, options);
+  const script = (today) => ({
+    key: "day", kind: "source", summary: "Today's date", code: "async function main() { return today() }",
+    tests: [{ name: "the day the test gives", input: {}, today, expect: "2020-02-14" }]
+  });
+  assert.deepEqual((await scripts.save(person, "days", script("Friday"), options)).errors, [
+    { path: "tests[0].today", message: 'is the day the script\'s today() answers in this test, "YYYY-MM-DD".' }
+  ]);
+  assert.deepEqual((await scripts.save(person, "days", script("2020-02-14"), options)).errors, []);
+  const definition = { home: "s", screens: { s: { data: { day: { script: "day" } }, content: [{ type: "text", value: "=data.day" }] } } };
+  assert.deepEqual((await apps.saveDraft(person, "days", definition, "v1", options)).errors, []);
+  await apps.publish(person, "days", {}, options);
+  const appId = (await apps.find("days", options)).id;
+  assert.equal(await scripts.runNamed("source", appId, "day", {}, { kind: "tool" }, null, options), todayIn(zone));
+});

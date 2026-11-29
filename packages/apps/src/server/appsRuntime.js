@@ -95,8 +95,9 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   // The home's bots, which is its main one: who a script's ai.work goes to (D-136).
   const homeBots = (options) => records.directory.homeBotFaces(options);
   // Someone's role in the home is also a script's `people.me()`'s and a rule's actor's (D-140).
+  const computer = () => programs;
   scripts = createScripts({
-    resources, repository, systemContext, registry, gate, apps, env, connected, homeBots, roleOf: people.roleOf, computer: () => programs
+    resources, repository, systemContext, registry, gate, apps, env, connected, homeBots, roleOf: people.roleOf, computer, homeZone
   });
   const connectedAccess = createAppConnectedAccess({ resources, apps, connected });
   // The home's connected mailboxes an app's email may go from (D-137), for its owners and admins to choose.

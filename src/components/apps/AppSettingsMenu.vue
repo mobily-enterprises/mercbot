@@ -28,11 +28,19 @@ defineProps({
         :key="item.screen"
         :to="locationOf(item.screen)"
         replace
+        exact
         :active="item.screen === current"
         :prepend-icon="ICON_PATHS[item.icon]"
         :title="item.label"
-        class="mb-text-13"
+        class="app-settings-menu__item mb-text-13"
       />
     </v-list>
   </v-menu>
 </template>
+
+<style scoped>
+/* A menu item, not a link: the site's link colour is unlayered, so it would win over Vuetify's own. */
+.app-settings-menu__item:not(.v-list-item--active) {
+  color: rgb(var(--v-theme-on-surface));
+}
+</style>

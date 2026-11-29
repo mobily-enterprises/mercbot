@@ -412,12 +412,12 @@ async function publish() {
   <div class="app-frame" :class="{ 'app-frame--chatting': chatShown && chatting && !smAndDown }" :style="{ '--app-chat-width': `${CHAT_WIDTH}px` }">
     <!-- The app's own look; the details drawer and notices stay in Mercbot's. -->
     <AppTheme :theme="loaded?.theme" class="app-frame__themed">
-      <header class="app-frame__bar">
+      <header class="app-frame__bar" :class="{ 'app-frame__bar--phone': smAndDown && !isView }">
         <ShellUpButton />
         <template v-if="loaded?.app">
           <AppBarHeading :app="loaded.app" :logo="loaded.theme?.logo || ''" :title="below && runtime && !problem ? screenTitle : ''" />
           <v-spacer />
-          <AppSettingsMenu v-if="navigation.settings.length" :items="navigation.settings" :current="screenKey" :location-of="screenLocation" />
+          <AppSettingsMenu v-if="navigation.settings.length && (isView || !smAndDown)" :items="navigation.settings" :current="screenKey" :location-of="screenLocation" />
           <ViewActions
             v-if="isView"
             :loaded="loaded"
@@ -443,10 +443,38 @@ async function publish() {
               </v-badge>
               <span class="ms-2">Ask {{ appBot.name }}</span>
             </v-btn>
-            <v-btn v-if="smAndDown" icon="$smartToy" variant="text" size="small" aria-label="Ask Builder" @click="askBuilder()" />
-            <v-btn v-else prepend-icon="$smartToy" variant="text" size="small" @click="askBuilder()">Ask Builder</v-btn>
-            <v-btn icon="$adsClick" :variant="pointing ? 'tonal' : 'text'" :color="pointing ? 'primary' : undefined" size="small" aria-label="Point and ask" @click="pointing = !pointing; highlight = null" />
-            <v-btn icon="$info" variant="text" size="small" aria-label="App details" @click="details = !details" />
+            <!-- On a phone the bar keeps one line (a Material 3 top app bar): its other actions, Settings' screens included,
+                 sit in one overflow menu. -->
+            <v-menu v-if="smAndDown" location="bottom end" content-class="mb-popover">
+              <template #activator="{ props: activator }">
+                <v-btn v-bind="activator" icon="$moreVert" variant="text" size="small" aria-label="More" data-testid="app-more" />
+              </template>
+              <v-list density="compact" nav aria-label="More">
+                <template v-if="navigation.settings.length">
+                  <v-list-subheader>Settings</v-list-subheader>
+                  <v-list-item
+                    v-for="item in navigation.settings"
+                    :key="item.screen"
+                    :to="screenLocation(item.screen)"
+                    replace
+                    exact
+                    class="app-frame__menu-link"
+                    :active="item.screen === screenKey"
+                    :prepend-icon="ICON_PATHS[item.icon]"
+                    :title="item.label"
+                  />
+                  <v-divider class="my-1" />
+                </template>
+                <v-list-item prepend-icon="$smartToy" title="Ask Builder" @click="askBuilder()" />
+                <v-list-item prepend-icon="$adsClick" title="Point and ask" :active="pointing" @click="pointing = !pointing; highlight = null" />
+                <v-list-item prepend-icon="$info" title="App details" @click="details = !details" />
+              </v-list>
+            </v-menu>
+            <template v-else>
+              <v-btn prepend-icon="$smartToy" variant="text" size="small" @click="askBuilder()">Ask Builder</v-btn>
+              <v-btn icon="$adsClick" :variant="pointing ? 'tonal' : 'text'" :color="pointing ? 'primary' : undefined" size="small" aria-label="Point and ask" @click="pointing = !pointing; highlight = null" />
+              <v-btn icon="$info" variant="text" size="small" aria-label="App details" @click="details = !details" />
+            </template>
           </template>
         </template>
         <v-skeleton-loader v-else type="text" width="160" />
@@ -599,6 +627,27 @@ async function publish() {
   align-items: center;
   gap: 12px;
   padding: 8px 16px;
+}
+/* A Settings screen in the More menu reads as a menu item, not a link (the site's link colour is unlayered, so it would
+   win over Vuetify's own); the open one keeps the active look. */
+.app-frame__menu-link:not(.v-list-item--active) {
+  color: rgb(var(--v-theme-on-surface));
+}
+/* A phone's bar is one line: the heading gives way (its name or title ends in "…") before anything wraps. */
+.app-frame__bar--phone {
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 8px 8px 8px 4px;
+}
+.app-frame__bar--phone > :deep(.app-bar-heading__name),
+.app-frame__bar--phone > :deep(.app-bar-heading__title) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-frame__bar--phone > .app-frame__ask {
+  flex-shrink: 0;
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 /* Shown only once a move between screens takes long enough to notice. */

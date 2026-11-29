@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
-import { isTimeZone, useTimeZoneSource } from "../shared/index.js";
+import { homeDay, isTimeZone, useTimeZoneSource } from "../shared/index.js";
 import { homeIdOf } from "./callOptions.js";
 import { GateError } from "./validate.js";
 
@@ -38,6 +38,9 @@ export function createHomeZone({ resources }) {
     return current.run(await zoneOf(options), work);
   }
 
+  /** Today's date ("YYYY-MM-DD") in the home's time zone: a script's today() (D-166, amended). */
+  const today = (options) => inHomeZone(options, () => homeDay(new Date().toISOString()));
+
   /** Sets the home's time zone (owners and admins: the route checks who), audited; null goes back to UTC. */
   async function chooseZone(actor, zone, options) {
     const wanted = zone ? String(zone) : null;
@@ -59,6 +62,7 @@ export function createHomeZone({ resources }) {
   return Object.freeze({
     zoneOf,
     inHomeZone,
+    today,
     chooseZone
   });
 }

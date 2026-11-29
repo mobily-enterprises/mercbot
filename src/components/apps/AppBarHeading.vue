@@ -15,7 +15,7 @@ defineProps({
   <template v-else>
     <v-img v-if="logo" :src="logo" alt="" width="28" height="28" max-width="28" contain />
     <AppTile v-else :icon="app.icon" :color="app.color" :picture="app.picture" :size="28" />
-    <span class="font-weight-medium">{{ app.name }}</span>
+    <span class="app-bar-heading__name font-weight-medium">{{ app.name }}</span>
   </template>
 </template>
 

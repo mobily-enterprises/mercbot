@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import { calculatedFormulas, isCalculated, storedFieldIds } from "../shared/calculated.js";
 import { fieldsIn } from "../shared/definitions.js";
-import { BUILT_IN_FUNCTIONS, celSchema, evaluateFormula, formulaValue, isFormula, isTimeZone } from "../shared/formulas.js";
+import { BUILT_IN_FUNCTIONS, celSchema, evaluateFormula, formulaValue, isFileField, isFormula, isTimeZone } from "../shared/formulas.js";
 import { ScriptError, runFunction } from "../shared/sandbox.js";
 import { EVERY_GROUPS, everyOf, everyProblem } from "../shared/rhythm.js";
 import { orderStops } from "../shared/route.js";
-import { compileWhere, planToIds } from "../shared/where.js";
+import { compileWhere, idsOnlyMatched, planToIds } from "../shared/where.js";
 
 // Checking and testing a script before it's saved (scripts.js saves and runs them), with the
 // limits, pages, where formulas and host functions that real runs share with tests.
@@ -31,6 +31,8 @@ const QUERY_SETTINGS = ["from", "where", "params", "groupBy", "every", "titles"]
 const WRITES = { create: true, update: true, markObsolete: true };
 // The host groups a test answers by operation, from its own `ai`, `notify`, `docs`, `computer` and `chat`.
 const ANSWERED = new Set(["ai", "notify", "docs", "computer", "chat"]);
+// A test's own day for the script's today() (D-166, amended): without one, the day in UTC as it runs.
+const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 
 // An app's function as its bot's tool (D-164): what a tool's inputs may be, and how many.
 export const TOOL_TYPES = ["string", "number", "boolean", "list"];
@@ -134,18 +136,33 @@ export function titlesAsked(table, options) {
   return true;
 }
 
+/**
+ * A record as scripts see it: id and fields by name; links and people as their id, tags as the list, a file or
+ * picture as { name, size, type } (never where it's stored), money in whole cents, empty values null.
+ */
+export function scriptRecord(table, record, { titles = false } = {}) {
+  if (!record) return null;
+  const out = { id: String(record.id) };
+  for (const field of table.fields.filter((entry) => !entry.obsolete)) {
+    out[field.key] = scriptValue(field, record[field.id] ?? null);
+  }
+  // Asked for (titles: true, D-166): each link's record's title, which the read already has, under `titles`.
+  if (titles) out.titles = linkTitlesOf(table, (field) => record[field.id]?.label ?? null);
+  return out;
+}
+
+/** One field's value as scripts see it (scriptRecord). */
+function scriptValue(field, value) {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value;
+  if (isFileField(field)) return { name: value.name ?? null, size: value.size ?? null, type: value.type ?? null };
+  return value.id ?? null;
+}
+
 /** A record's links' titles by field key (D-166), `titleOf(field)` giving each link field's. */
 export const linkTitlesOf = (table, titleOf) =>
   Object.fromEntries(table.fields.filter((field) => !field.obsolete && field.type === "link").map((field) => [field.key, titleOf(field) ?? null]));
 
-/** Whether a compiled where uses a record's id only as ids are matched: == or != a value, or in a list (D-166). */
-function idsOnlyMatched(plan) {
-  if (plan.items) return plan.items.every(idsOnlyMatched);
-  if (plan.item) return idsOnlyMatched(plan.item);
-  if (plan.kind === "compareExpr") return !JSON.stringify(plan).includes('"name":"id"');
-  if (plan.field?.name !== "id") return true;
-  return !plan.field.lower && (plan.kind === "in" || (plan.kind === "compare" && ["=", "<>"].includes(plan.op)));
-}
 
 /** The where of records.list/totals: a formula over the table's fields, with `params` for values. */
 export function whereFor(table, where, params) {
@@ -211,8 +228,15 @@ export function createScriptChecks({ pool, ready }) {
     if (!String(input.summary || "").trim()) fail("summary", "say in a sentence what it does, for people to read.");
     if (typeof input.code !== "string" || !input.code.trim()) fail("code", "needs the script, defining function main.");
     else if (input.code.length > MAX_CODE) fail("code", `at most ${MAX_CODE} characters.`);
-    if (!Array.isArray(input.tests) || !input.tests.length) fail("tests", "needs at least one test: { name, input, expect }.");
-    else if (input.tests.length > MAX_TESTS) fail("tests", `at most ${MAX_TESTS} tests.`);
+    if (!Array.isArray(input.tests) || !input.tests.length) {
+      fail("tests", "needs at least one test: { name, input, expect }.");
+    } else if (input.tests.length > MAX_TESTS) {
+      fail("tests", `at most ${MAX_TESTS} tests.`);
+    } else {
+      input.tests.forEach((test, index) => {
+        if (test?.today !== undefined && !DAY.test(String(test.today))) fail(`tests[${index}].today`, 'is the day the script\'s today() answers in this test, "YYYY-MM-DD".');
+      });
+    }
     const settings = input.settings || {};
     let clean = {};
     if (input.kind === "rule") {
@@ -417,6 +441,7 @@ export function createScriptChecks({ pool, ready }) {
             code: input.code,
             input: test.input ?? null,
             ...LIMITS.test,
+            today: DAY.test(String(test.today ?? "")) ? test.today : new Date().toISOString().slice(0, 10),
             host: hostFor(input.kind),
             call: async (group, operation, args) => {
               if (group === "web") {

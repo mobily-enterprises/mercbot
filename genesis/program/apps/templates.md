@@ -111,12 +111,20 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   for the old list. Its tools are scripts its screens run too: `to_buy` (the list, then what `every` over purchases says
   runs out within two days), `shop_run({ shops })` (each thing at its first choice of the shops, then what they miss),
   `shop_route({ shop })` (`route.order`, areas from the farthest from the tills, unplaced last) and `add({ text })`
-  (writes; "2 milk", a new name a new item). The list is a quick-add box, the wants under section headings with a tap
-  (`bought`) and a swipe (`removed`, Undo), Running low from `to_buy` tapped into `add`, and Got today with
-  Not got (`put_back`); Shop run picks shops into a screen value; a shop's way round is `shop_route`'s rows, each tapped into
-  `bought` with that shop (D-166's script rows). Shops, Units and Items are Settings (`settings: true`); an item's
-  shops are its lines. `import_old_list` brings `list_items` of kind shopping in once, 14 a press, ticking them off.
-  Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` and ticks off with its own `bought`.
+  (writes; "2 milk", a new name a new item). Its scripts read the home's day from `today()` (scripts.md). Its screens
+  are Material 3's parts (D-167), one purpose each: the list is a quick-add box, the wants as a `list` under section
+  headings, a leading checkbox ticking (`bought`) and its undo putting back (`put_back`), a tap opening How many (a
+  dialog over `state.picked`, never a purchase) and a swipe (`removed`, Undo); Running low from `to_buy` with a
+  trailing Add (`add`); Got today ticked, unticking to `put_back`. Shop run picks shops with `chips` into a screen value,
+  lists Walk round for each shop picked (`id in state.chosen.split(",")`) above the run grouped by "At <shop>"; a
+  shop's way round (`shop`, title the shop's name, parent `run`) is `shop_route`'s rows as a checklist, each ticked into
+  `bought` with that shop (D-166's script rows). Items, Shops and Units are Settings (`settings: true`), lists opening
+  `item` and `shop_page` (title the record's name, the shell's Up) or a unit's rename dialog, each adding from a `fab`'s
+  dialog; an item's and a shop's page show the record's fields with Edit in a dialog, and its places (Where to buy it,
+  Sold here) as a list opening an edit dialog with Remove, Add in a dialog. `import_old_list` brings `list_items` of
+  kind shopping in once, 14 a press, ticking them off.
+  Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` and ticks off with its own `bought`: its
+  meal's page lists what's on the list for it, and its Shopping list tab is the same checklist with How many.
 - **The bot it comes with (D-144, D-148):** a template may name one of the bot library's templates (`"bot": "learner"`);
   every template whose work a library bot naturally does names it (D-148 lists the 28 and those left without), and
   several may share one (Meal planner, Shopping and Family recipes: Pantry). A library bot's `appTemplate`, the app

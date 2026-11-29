@@ -60,7 +60,11 @@ function avatarOf(record) {
 
 const groups = computed(() => {
   if (!props.node.groupBy) return [{ heading: null, rows: rows.value }];
-  return groupRows(rows.value, (record) => shown(props.node.groupBy, record));
+  // An empty field shows as a dash; as a heading it is no value, so its items go last under Other, as a table's do.
+  return groupRows(rows.value, (record) => {
+    const heading = shown(props.node.groupBy, record);
+    return heading === "—" ? "" : heading;
+  });
 });
 
 const run = (place, record) => runtime.run(`${props.path}/${place}`, { row: sentRow(record) });
@@ -204,9 +208,11 @@ const empty = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Material 3's leading checkbox: its box lines up with the item's 16 px edge and the words start 16 px after it; the
+   40 px target reaches past the box on both sides. */
 .app-list__checkbox {
   display: inline-flex;
-  margin-inline-end: 8px;
+  margin-inline: -8px;
 }
 .app-list__chevron {
   margin-inline-start: 4px;

@@ -20,14 +20,14 @@ parentPort.on("message", async (message) => {
     }
     return;
   }
-  const { code, input, cpuMs, memory, host } = message.run;
+  const { code, input, cpuMs, memory, host, today } = message.run;
   const call = (group, name, args) => new Promise((resolve, reject) => {
     const id = (nextCall += 1);
     answers.set(id, { resolve, reject });
     parentPort.postMessage({ call: id, group, name, args });
   });
   try {
-    const result = await runScript(quickjs, { code, input, cpuMs, memory, host, call });
+    const result = await runScript(quickjs, { code, input, cpuMs, memory, host, call, today });
     parentPort.postMessage({ done: true, ...result, retire: hasLeaked() });
   } catch (error) {
     const known = error instanceof ScriptError;

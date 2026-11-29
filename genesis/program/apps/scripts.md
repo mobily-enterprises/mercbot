@@ -142,9 +142,16 @@ everything they read or write goes through the data gate, audited as the script.
   records (`rhythm.js` `everyOf`). `route.order(stops)` (`route.js` `orderStops`, every kind but functions) puts
   `{ key, area, areaOrder, distance }` stops in walking order: by `areaOrder`, then the farthest from the exit first,
   a stop without a distance last in its area, and stops without an `areaOrder` last in their order (at most 1,000).
+- **The home's day (D-166, amended):** every script but a function has a global `today()`, "YYYY-MM-DD" in the home's
+  time zone (`homeZone.js`), whatever started it: a screen, a button, a rule, a job or a bot's `app_call`, which has no
+  screen to pass a day. `execute()` works it out once a run (`inHomeZone`, kept a minute per home) and hands it to the
+  sandbox (`runScript`'s `today`, through the pool and the worker); a script's test gives its own day as `today`
+  ("YYYY-MM-DD", checked), else the day in UTC as it runs. The script guide (`scriptWriter.js`) and the Builder's skill
+  say to use it, never `new Date()`.
 
 ## Proved by
 
+- `tests/server/appsDates.integration.test.js`
 - `tests/server/appsSandbox.test.js`
 - `tests/server/appsScripts.integration.test.js`
 - `tests/server/appsScriptDrafts.integration.test.js`

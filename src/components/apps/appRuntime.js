@@ -276,13 +276,31 @@ export function createScreenRuntime({
     }
   }
 
-  // Typing in a search box re-runs the screen's queries after a short pause. Returns stop().
+  // A screen value that changed reads again only the queries that read it (D-167, amended): a list after a short pause
+  // (typing in a search box), quietly, keeping what it shows until the new answer, so chips and the other lists never
+  // flash into skeletons; one record (a dialog's, picked by a tap) at once, loading until it's in, so its dialog never
+  // shows the record before. Returns stop().
+  const readers = (name) => Object.keys(screen.data || {}).filter((key) => new RegExp(`\\bstate\\.${name}\\b`, "u").test(JSON.stringify(screen.data[key])));
   function followState() {
     let timer = null;
     let stopped = false;
+    let last = { ...state };
+    const waiting = new Set();
     const stop = watch(state, () => {
+      const changed = Object.keys(state).filter((name) => state[name] !== last[name]);
+      last = { ...state };
+      const reading = new Set(changed.flatMap(readers));
+      for (const name of reading) {
+        if (screen.data[name].record) load(name);
+        else waiting.add(name);
+      }
       clearTimeout(timer);
-      timer = setTimeout(() => !stopped && loadAll(), 250);
+      timer = setTimeout(() => {
+        if (stopped) return;
+        const lists = [...waiting];
+        waiting.clear();
+        lists.forEach((name) => load(name, { quiet: true }));
+      }, 250);
     }, { deep: true });
     return () => {
       stopped = true;

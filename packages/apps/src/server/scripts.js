@@ -3,10 +3,9 @@ import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContr
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { isCalculated } from "../shared/calculated.js";
-import { isFileField } from "../shared/formulas.js";
 import { ScriptError, runFunction } from "../shared/sandbox.js";
 import { orderStops } from "../shared/route.js";
-import { LIMITS, PAGE, createScriptChecks, hostFor, linkTitlesOf, titlesAsked, whereFor } from "./scriptChecks.js";
+import { LIMITS, PAGE, createScriptChecks, hostFor, scriptRecord, titlesAsked, whereFor } from "./scriptChecks.js";
 import { createGroupedQuery, createRunTool, readOnlyRefusal } from "./scriptTools.js";
 import { createScriptAi } from "./scriptAi.js";
 import { createScriptComputer } from "./scriptComputer.js";
@@ -15,6 +14,7 @@ import { createScriptDocs } from "./scriptDocs.js";
 import { createAppSending } from "./appSending.js";
 import { createScriptConnected } from "./scriptConnected.js";
 import { createScriptPeople } from "./scriptPeople.js";
+import { createHomeZone } from "./homeZone.js";
 import { createScriptPool } from "./scriptPool.js";
 import { nextSlot } from "./scriptSchedule.js";
 import { GateError } from "./validate.js";
@@ -46,29 +46,6 @@ const SCRIPT_FIELDS = [
 const RUNS_PER_INSERT = 1000;
 // The kinds of script whose run changes records all or nothing, in one transaction (D-140): rules only read.
 const WHOLE_RUNS = new Set(["action", "job", "source"]);
-
-/**
- * A record as scripts see it: id and fields by name; links and people as their id, tags as the list, a file or
- * picture as { name, size, type } (never where it's stored), money in whole cents, empty values null.
- */
-function scriptRecord(table, record, { titles = false } = {}) {
-  if (!record) return null;
-  const out = { id: String(record.id) };
-  for (const field of table.fields.filter((entry) => !entry.obsolete)) {
-    out[field.key] = scriptValue(field, record[field.id] ?? null);
-  }
-  // Asked for (titles: true, D-166): each link's record's title, which the read already has, under `titles`.
-  if (titles) out.titles = linkTitlesOf(table, (field) => record[field.id]?.label ?? null);
-  return out;
-}
-
-/** One field's value as scripts see it (scriptRecord). */
-function scriptValue(field, value) {
-  if (value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value;
-  if (isFileField(field)) return { name: value.name ?? null, size: value.size ?? null, type: value.type ?? null };
-  return value.id ?? null;
-}
 
 /**
  * A button's, a job's or a screen's data script's run in one transaction (D-140), which its reads see and its queued AI
@@ -150,6 +127,8 @@ const show = (row, tables = []) => ({
  * @param {import("./types.js").WebAccess} [dependencies.web] The addresses scripts may call (tests pass their own).
  * @param {() => ({ available: () => boolean, run: Function } | null)} dependencies.computer the files feature's programs
  *   for `computer.run` (D-146), read at call time (null before it plugs in: refused as on a server without a sandbox)
+ * @param {ReturnType<typeof createHomeZone>} [dependencies.homeZone] the home's time zone, which a script's `today()` is
+ *   in (the apps runtime's own, so a change counts at once; a test's hand-made scripts get one of their own)
  */
 export function createScripts({
   resources,
@@ -164,7 +143,8 @@ export function createScripts({
   roleOf,
   pool = createScriptPool(),
   web = createWebAccess({ resources, env }),
-  computer
+  computer,
+  homeZone = createHomeZone({ resources })
 }) {
   const { apps: appRows, appScripts, appScriptRuns, appScriptRounds, auditEvents } = resources;
   const connectedApps = createScriptConnected({ resources, systemContext, connected });
@@ -472,9 +452,12 @@ export function createScripts({
       ...(row.kind === "job" ? { person: row.runsAsUserId ?? null, everyone: true } : {})
     };
     const started = Date.now();
+    // Its today() is the home's day, whatever started it: a screen, a button, a job or a bot's app_call (D-166, amended).
+    const today = await homeZone.today(ctx.options);
     const start = () => pool.run({
       code: row.code,
       input,
+      today,
       cpuMs: limits.cpuMs,
       memory: limits.memory,
       wallMs: limits.wallMs,

@@ -220,9 +220,10 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     try {
       if (query.where) {
         where = {
+          // A record's own id is matched too (D-166), such as the records picked in a screen value.
           plan: planToIds(
             compileWhere({ ...celSchema(table), ...page.variables }, query.where, { calculated: calculatedFormulas(table) }),
-            keyToId
+            new Map([...keyToId, ["id", "id"]])
           ),
           variables: page.variables,
           values: page.values
