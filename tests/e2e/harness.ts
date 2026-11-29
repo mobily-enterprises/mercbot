@@ -21,6 +21,14 @@ const REFUSAL = "expected refusal";
 
 type Guard = { apiGuard: boolean; apiGuardCheck: void };
 
+/**
+ * Mercbot asks for notifications as it opens, and reminds with a bar while they're off (notifyNudge.js): every spec runs
+ * as a person who said not to be reminded, but a spec that tests them (optInNotifyNudge). A page init script.
+ */
+function noNotifyReminders() {
+  if (localStorage.getItem("e2e.notifyNudge") !== "1") localStorage.setItem("mercbot.notify.noReminders", "1");
+}
+
 /** "METHOD /path?query" for a call to the app's API, or "" for any other request. */
 function apiCall(request: PageRequest) {
   const { pathname, search } = new URL(request.url());
@@ -47,11 +55,8 @@ async function watchContext(context: BrowserContext, problems: string[]) {
     const reason = request.failure()?.errorText || "failed";
     if (call && !GAVE_UP.has(reason)) problems.push(`no answer (${reason}): ${call}`);
   });
-  await context.addInitScript(() => {
-    // Mercbot asks for notifications as it opens, and reminds with a bar while they're off (notifyNudge.js): every spec
-    // runs as a person who said not to be reminded, but a spec that tests them (optInNotifyNudge).
-    if (localStorage.getItem("e2e.notifyNudge") !== "1") localStorage.setItem("mercbot.notify.noReminders", "1");
-  });
+  // A context the test makes itself gets the test's own context's reminder setting too (see `context` below).
+  await context.addInitScript(noNotifyReminders);
   await context.exposeBinding("e2eAttentionRequired", (_source, text: string) => problems.push(`"Attention required" dialog: ${text}`));
   await context.addInitScript(() => {
     const guard = window as unknown as GuardWindow;
@@ -136,6 +141,12 @@ export async function apiGuardProblems({ browser, context, settleMs = SETTLE_MS 
 }
 
 export const test = base.extend<Guard>({
+  // Every spec's own context, with the API guard or without it (install-section.spec.ts, an iPhone's Settings), so the
+  // question doesn't cover the page and the bar doesn't move the shell down.
+  context: async ({ context }, use) => {
+    await context.addInitScript(noNotifyReminders);
+    await use(context);
+  },
   baseURL: async ({ baseURL }, use, testInfo) => use(target(testInfo.parallelIndex)?.baseURL ?? baseURL),
   storageState: async ({ storageState }, use, testInfo) => use(target(testInfo.parallelIndex)?.storageState ?? storageState),
   // A person's own copy takes a change only from its own page, by its Origin (D-81): the test's own requests
