@@ -1,0 +1,56 @@
+// An app's lists with headings and swipe, and its Settings screens (D-165): the pure pieces the screen's parts use.
+
+/** The heading of rows with no value under their list's `groupBy`. */
+export const OTHER_HEADING = "Other";
+
+/**
+ * A list's rows under a heading per value (`headingOf(row)`, as words): the headings in the order their first rows
+ * come, each with its rows in their own order, and rows with no value last, under "Other".
+ * @param {Array<Record<string, any>>} rows
+ * @param {(row: Record<string, any>) => unknown} headingOf
+ * @returns {Array<{ heading: string, rows: Array<Record<string, any>> }>}
+ */
+export function groupRows(rows, headingOf) {
+  const groups = new Map();
+  const other = [];
+  for (const row of rows) {
+    const value = headingOf(row);
+    const heading = value === null || value === undefined ? "" : String(value).trim();
+    if (!heading) {
+      other.push(row);
+      continue;
+    }
+    if (!groups.has(heading)) groups.set(heading, []);
+    groups.get(heading).push(row);
+  }
+  const headed = [...groups].map(([heading, grouped]) => ({ heading, rows: grouped }));
+  return other.length ? [...headed, { heading: OTHER_HEADING, rows: other }] : headed;
+}
+
+/** How far left a row is swiped before letting go runs its swipe, in px. */
+export const SWIPE_THRESHOLD = 80;
+// How far a finger moves before the swipe is taken as across (a swipe) or down (the page scrolling), and how far the
+// row follows it.
+const SWIPE_SLOP = 8;
+const SWIPE_FARTHEST = SWIPE_THRESHOLD * 2;
+
+/**
+ * A row under a moving finger, `dx` and `dy` px from where it touched: `axis` is "x" once the move is a swipe, "y" once
+ * it's the page scrolling (then the row stays), null before either; `offset` is where the row is drawn (left only, at
+ * most twice the threshold); `passed` is whether letting go now runs the swipe. `axis` given is the one already taken.
+ * @param {{ dx: number, dy: number, axis?: "x" | "y" | null }} move
+ */
+export function swipeMove({ dx, dy, axis = null }) {
+  const taken = axis || (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_SLOP ? null : Math.abs(dx) > Math.abs(dy) ? "x" : "y");
+  const offset = taken === "x" ? Math.max(-SWIPE_FARTHEST, Math.min(0, dx)) : 0;
+  return { axis: taken, offset, passed: offset <= -SWIPE_THRESHOLD };
+}
+
+/**
+ * An app's navigation in two: its everyday screens (the rail, tabs or bottom bar) and its Settings, the items marked
+ * `settings: true`, behind the gear in the app's bar.
+ * @param {Array<{ screen: string, label: string, icon?: string, settings?: boolean }>} items
+ */
+export function navigationParts(items = []) {
+  return { everyday: items.filter((item) => item.settings !== true), settings: items.filter((item) => item.settings === true) };
+}

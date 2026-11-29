@@ -256,10 +256,11 @@ export function createScreenRuntime({
   const leaves = (effects = []) => effects.some((effect) => effect.go && (effect.go.screen !== screenKey
     || Object.entries(effect.go.params || {}).some(([key, value]) => String(params?.[key] ?? "") !== String(value ?? ""))));
 
-  async function run(path, { row = null, formValues = null } = {}) {
+  // `typed`: what a quick-add box's Enter adds (D-165), which its steps read as input.value.
+  async function run(path, { row = null, formValues = null, typed = "" } = {}) {
     busy.value = true;
     try {
-      const result = await api.action(slug, { version, screen: screenKey, path, row, values: formValues || {}, state: { ...state }, params });
+      const result = await api.action(slug, { version, screen: screenKey, path, row, values: formValues || {}, ...(typed ? { typed } : {}), state: { ...state }, params });
       // A screen being left reads nothing again; one staying reads again quietly, what it shows kept until the new
       // answers arrive, so a button never flashes the screen's parts into skeletons (D-161).
       if (!result.dryRun && !leaves(result.effects)) await loadAll({ quiet: true });

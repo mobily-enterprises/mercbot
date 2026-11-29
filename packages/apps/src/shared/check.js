@@ -10,6 +10,7 @@ import { checkBrief } from "./botBrief.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
 import { calculatedOrder, compileWhere } from "./where.js";
 import { everyProblem } from "./rhythm.js";
+import { checkInput, checkSwipe } from "./listParts.js";
 
 // The save check (D-35): an app is saved only when every part, setting, table, field, screen and
 // formula is known and well typed, and every list filter can become SQL. Errors name the exact
@@ -21,8 +22,10 @@ const CATALOG = {
   chip: ["value", "tone"],
   spacer: [],
   button: ["label", "icon", "emphasis", "disabled", "do", "confirm"],
-  input: ["bind", "label", "icon", "inputType"],
-  table: ["rows", "columns", "onRowClick", "rowActions", "search"],
+  // A quick-add box (D-165): `onEnter` steps add what was typed ("=input.value"); `suggest` offers a list's titles.
+  input: ["bind", "label", "icon", "inputType", "onEnter", "suggest"],
+  // `groupBy` heads the rows by a formula of the row; `swipe` is a row's left swipe (and its button), with Undo (D-165).
+  table: ["rows", "columns", "onRowClick", "rowActions", "search", "groupBy", "swipe"],
   field: ["label", "value"],
   form: ["record", "table", "fields", "buttons", "onSubmit"],
   totals: ["label", "rows"],
@@ -38,8 +41,9 @@ const CATALOG = {
 };
 // What a view (D-55) and an app's copy of one may hold: parts that only show things.
 const READ_ONLY = {
-  ...Object.fromEntries(["row", "grid", "text", "chip", "spacer", "input", "field", "totals", "chart", "progress", "tabs"].map((type) => [type, CATALOG[type]])),
-  table: ["rows", "columns"],
+  ...Object.fromEntries(["row", "grid", "text", "chip", "spacer", "field", "totals", "chart", "progress", "tabs"].map((type) => [type, CATALOG[type]])),
+  input: ["bind", "label", "icon", "inputType"],
+  table: ["rows", "columns", "groupBy"],
   ...BOARD_READ_ONLY
 };
 const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit", "groupBy", "by", "sum", "avg", "grandTotal", "every"]);
@@ -96,6 +100,10 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
       if (typeof item.label !== "string" || !item.label.trim()) report(`navigation.items[${index}].label`, "needs a label.");
       if (item.icon !== undefined && !ICONS.includes(item.icon)) {
         report(`navigation.items[${index}].icon`, `must be one of: ${ICONS.join(", ")}`);
+      }
+      // The app's own Settings (D-165): behind the gear in the app's bar, apart from its everyday screens.
+      if (item.settings !== undefined && typeof item.settings !== "boolean") {
+        report(`navigation.items[${index}].settings`, "is true to put this screen behind the app's Settings gear, apart from its everyday screens.");
       }
     });
   }
@@ -233,10 +241,12 @@ function checkPublicScreen(base, screen, { screens, report, tableNamed }) {
   });
   const nodes = (path, list, form = null) => (list || []).forEach((node, index) => {
     const at = `${path}[${index}]`;
-    if (node?.type === "input") return;
+    if (node?.type === "input") return steps(`${at}.onEnter`, node.onEnter, form);
     if (node?.type === "view") report(at, "a public screen can't show a view yet.");
     steps(`${at}.do`, node?.do, form);
     steps(`${at}.onRowClick`, node?.onRowClick, form);
+    steps(`${at}.swipe.do`, node?.swipe?.do, form);
+    steps(`${at}.swipe.undo`, node?.swipe?.undo, form);
     steps(`${at}.onClick`, node?.onClick, form);
     nodes(`${at}.rowActions`, node?.rowActions, form);
     nodes(`${at}.content`, node?.content, form);
@@ -580,6 +590,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
         continue;
       }
       if (isBoard(node) && ROW_FORMULAS.includes(key)) continue; // over the card's record: checkBoard
+      if (node.type === "table" && key === "groupBy") continue; // over the row: below
       if (CHOICES[key] && !isFormula(value) && !CHOICES[key].includes(value)) {
         report(`${path}.${key}`, `must be one of: ${CHOICES[key].join(", ")}.`);
       }
@@ -588,10 +599,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     if (node.type === "view") checkViewPart(path, node, variables);
     if (node.type === "progress" && typeof node.value !== "number" && !isFormula(node.value)) report(`${path}.value`, 'is how far along it is: a number, or a formula giving one, such as "=data.course.done".');
     if (node.type === "progress" && node.max !== undefined && !(node.max > 0) && !isFormula(node.max)) report(`${path}.max`, "is a number over 0 (100 unless it says), or a formula giving one.");
-    if (node.type === "input") {
-      const [scope, name] = String(node.bind || "").split(".");
-      if (scope !== "state" || !(name in screenState)) report(`${path}.bind`, "must be state.<name> of a declared state value.");
-    }
+    if (node.type === "input") checkInput(path, node, { report, checkSteps, variables, onlyShows, screenData, screenState });
     if (node.type === "grid" && (!Number.isInteger(node.columns) || node.columns < 1 || node.columns > 4)) {
       report(`${path}.columns`, "must be 1 to 4.");
     }
@@ -599,8 +607,8 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     if (node.type === "table") {
       const table = records(node.rows, "list", `${path}.rows`);
       const fromScript = Boolean(screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]]?.script);
-      if (fromScript && (node.onRowClick || node.rowActions)) {
-        report(`${path}.rows`, "rows from a script can't have onRowClick or rowActions; use buttons elsewhere on the screen.");
+      if (fromScript && (node.onRowClick || node.rowActions || node.swipe)) {
+        report(`${path}.rows`, "rows from a script can't have onRowClick, rowActions or swipe; use buttons elsewhere on the screen.");
       }
       const rowVariables = table ? { ...variables, row: celSchema(table) } : fromScript ? { ...variables, row: "map" } : variables;
       if (table) rowTables.set(rowVariables.row, table);
@@ -617,6 +625,12 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
         report(`${path}.search`, 'is true, or the search box\'s label such as "Find a contact".');
       }
       if (node.search && (fromScript || !table)) report(`${path}.search`, "only a list of a table's records can be searched.");
+      // Headings (D-165): a formula of the row, the rows under each value in their own order.
+      if (node.groupBy !== undefined) {
+        if (!isFormula(node.groupBy)) report(`${path}.groupBy`, 'is a formula of the row giving its heading, such as "=row.aisle".');
+        else formula(`${path}.groupBy`, node.groupBy, rowVariables);
+      }
+      if (node.swipe !== undefined) checkSwipe(`${path}.swipe`, node.swipe, { report, checkSteps, rowVariables, icons: ICONS });
     }
     if (isBoard(node)) {
       const totalled = Boolean(screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]]?.groupBy);

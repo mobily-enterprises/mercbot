@@ -33,8 +33,13 @@ export function createTrial({ apps, runtime, scripts }) {
         const path = `${at}/${index}`;
         if (node.type === "button") found.push({ label: node.label, press: `${path}/do`, row: inRow });
         if (node.type === "form") (node.buttons || []).forEach((button, place) => found.push({ label: button?.label, press: `${path}/buttons/${place}/do`, form: true }));
+        // A quick-add box's Enter (D-165): pressed with what's typed.
+        if (node.type === "input" && node.onEnter) found.push({ label: `${node.label || "(quick add)"} (Enter)`, press: `${path}/onEnter`, typed: true });
         if (node.type === "table") {
           if (node.onRowClick) found.push({ label: "(row click)", press: `${path}/onRowClick`, row: true });
+          // A row's swipe and its Undo (D-165).
+          if (node.swipe?.do) found.push({ label: node.swipe.label, press: `${path}/swipe/do`, row: true });
+          if (node.swipe?.undo) found.push({ label: `${node.swipe.label} (Undo)`, press: `${path}/swipe/undo`, row: true });
           walk(node.rowActions, `${path}/rowActions`, true);
         }
         if (node.type === "tabs") (node.tabs || []).forEach((tab, place) => walk(tab?.content, `${path}/tabs/${place}/content`, inRow));
@@ -181,7 +186,7 @@ export function createTrial({ apps, runtime, scripts }) {
             ...(evaluate(node.disabled, `${path}/disabled`, scope) === true ? { disabled: true } : {})
           };
         case "input":
-          return { input: shown(node.label, `${path}/label`, scope), bind: node.bind };
+          return { input: shown(node.label, `${path}/label`, scope), ...(node.bind ? { bind: node.bind } : {}), ...(node.onEnter ? { enter: `${path}/onEnter` } : {}) };
         case "table": {
           const name = queryOf(node.rows);
           const table = queryTable(name);
@@ -198,7 +203,9 @@ export function createTrial({ apps, runtime, scripts }) {
             columns: columns.map((column) => column.label),
             rows,
             total: result.total ?? records.length,
-            ...(node.onRowClick ? { rowClick: `${path}/onRowClick` } : {})
+            ...(node.onRowClick ? { rowClick: `${path}/onRowClick` } : {}),
+            ...(node.swipe?.do ? { swipe: `${path}/swipe/do` } : {}),
+            ...(node.swipe?.undo ? { undo: `${path}/swipe/undo` } : {})
           };
         }
         case "form": {
@@ -270,7 +277,7 @@ export function createTrial({ apps, runtime, scripts }) {
    * then shows the screen it ended on.
    * @param {object} ctx the data gate's ctx of whoever tries it (the Builder)
    */
-  async function tryScreen(ctx, { slug, screen: screenKey, params = {}, state = {}, press = null, values = {}, row = null }) {
+  async function tryScreen(ctx, { slug, screen: screenKey, params = {}, state = {}, press = null, values = {}, row = null, typed = "" }) {
     const loaded = await apps.get(slug, { version: "draft", botNames: false }, ctx.options);
     if (!loaded.version?.draft) {
       throw new GateError(409, "This app has no draft to try: save one with app_save_draft first.", { code: "apps_draft_missing" });
@@ -286,7 +293,7 @@ export function createTrial({ apps, runtime, scripts }) {
     if (press) {
       const button = buttonNamed(screens[key], press);
       try {
-        const result = await runtime.action(ctx, { slug, version: "draft", screen: key, path: button.press, row, values, state, params, loaded });
+        const result = await runtime.action(ctx, { slug, version: "draft", screen: key, path: button.press, row, values, typed, state, params, loaded });
         const practice = result.practice || { changes: [], wouldSend: [], simulated: [] };
         pressed = {
           button: button.label ?? button.press,

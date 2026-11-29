@@ -306,24 +306,30 @@ export function createRuntime({ apps, gate, scripts, practices }) {
 
   /**
    * Finds the steps a path points at ("content/1/buttons/0/do"), with the table row and form
-   * around them. Only `do`, `onRowClick` and a card's `onClick` lists can be run.
+   * around them. Only `do`, `onRowClick` and a card's `onClick` lists can be run, and (D-165) a row's swipe and its
+   * Undo ("content/1/swipe/do", "content/1/swipe/undo") and a quick-add box's Enter ("content/0/onEnter"), which
+   * answers `entered`.
    */
   function stepsAt(screen, path) {
     const parts = String(path || "").split("/").filter(Boolean);
     let node = screen;
+    let parent = null;
     let tableNode = null;
     let formNode = null;
     for (const part of parts) {
       if (node === null || typeof node !== "object") break;
       if (node.type === "table" || isBoard(node)) tableNode = node;
       if (node.type === "form") formNode = node;
+      parent = node;
       node = Array.isArray(node) ? node[Number(part)] : Object.hasOwn(node, part) ? node[part] : undefined;
     }
     const last = parts.at(-1);
-    if (!Array.isArray(node) || !["do", "onRowClick", "onClick"].includes(last)) {
+    const entered = last === "onEnter" && parent?.type === "input";
+    const runnable = ["do", "onRowClick", "onClick"].includes(last) || entered || (last === "undo" && parts.at(-2) === "swipe" && tableNode?.type === "table");
+    if (!Array.isArray(node) || !runnable) {
       throw new GateError(404, "That isn't a button of this screen.", { code: "apps_button_not_found" });
     }
-    return { steps: node, tableNode, formNode };
+    return { steps: node, tableNode, formNode, entered };
   }
 
   /**
@@ -335,7 +341,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
    * only pretended to send (`simulated`). With no draft to preview, it writes nothing (`dryRun`).
    */
   async function action(ctx, {
-    slug, version, screen: screenKey, path, row: rowId = null, values, state, params, pretend = false, loaded: given = null
+    slug, version, screen: screenKey, path, row: rowId = null, values, typed = "", state, params, pretend = false, loaded: given = null
   }) {
     const publicOnly = Boolean(ctx.visitor);
     const { loaded, actx } = await screenFor(ctx, slug, version, screenKey, given);
@@ -344,7 +350,10 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const dryRun = pretend || (!publicOnly && version === "draft" && !practice);
     const { screen } = loaded;
     const page = withVisitor(pageValues(screen, state, params), ctx.visitor, ctx.actor);
-    const { steps, tableNode, formNode } = stepsAt(screen, path);
+    const { steps, tableNode, formNode, entered } = stepsAt(screen, path);
+    // What a quick-add box's Enter adds (D-165): the typed text, as its steps read it, `input.value`.
+    const text = entered ? String(typed ?? "").trim().slice(0, 500) : "";
+    if (entered && !text) throw new GateError(400, "Type something to add first.", { code: "apps_input_empty" });
     if (publicOnly) {
       const screens = loaded.definition.screens;
       const allowed = (step) => {
@@ -373,8 +382,8 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     }
 
     // What formulas can see: page values, this screen's single records, the row, the form.
-    const variables = { ...page.variables, data: {} };
-    const scope = { ...page.values, data: {} };
+    const variables = { ...page.variables, data: {}, ...(entered ? { input: { value: "string" } } : {}) };
+    const scope = { ...page.values, data: {}, ...(entered ? { input: { value: text } } : {}) };
     const recordTables = {};
     for (const [name, query] of Object.entries(screen.data || {})) {
       const table = loaded.tableNamed(query.record || query.from);

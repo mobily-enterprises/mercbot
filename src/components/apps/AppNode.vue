@@ -1,6 +1,8 @@
 <script setup>
-import { computed, defineAsyncComponent, inject, ref } from "vue";
+import { computed, defineAsyncComponent, inject, reactive, ref } from "vue";
 import AppForm from "./AppForm.vue";
+import AppSwipeRow from "./AppSwipeRow.vue";
+import { groupRows } from "./appLists.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import { isCalculated, progressPercent } from "@local/apps/shared";
 import { FIELD_REFERENCE, ICON_PATHS, groupLabel, refersToRemovedField, showValue } from "./appRuntime.js";
@@ -15,6 +17,8 @@ const AppCalendar = defineAsyncComponent(() => import("./AppCalendar.vue"));
 const AppTimeline = defineAsyncComponent(() => import("./AppTimeline.vue"));
 // Views load only on screens that show one, and they draw AppNode themselves.
 const AppViewPart = defineAsyncComponent(() => import("./AppViewPart.vue"));
+// A quick-add box (D-165) loads only on screens that have one.
+const AppQuickAdd = defineAsyncComponent(() => import("./AppQuickAdd.vue"));
 
 // One part of an app screen (D-35): only the catalog's parts, drawn with Vuetify and the app's
 // theme, restyled as the app's own CSS likes (`app-node--<type>`, and `.x-<name>` for each name in
@@ -132,6 +136,26 @@ function press(record = null) {
   return runtime.run(steps, { row: record?.id ?? props.scope.record?.id ?? null });
 }
 const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/onRowClick`, { row: record.id });
+
+// A list's headings (D-165): the rows under each value of its `groupBy`, shown by the field's type when it's one field.
+const groups = computed(() => {
+  if (!props.node.groupBy) return [{ heading: null, rows: rows.value }];
+  return groupRows(rows.value, (record) => {
+    const heading = shown(props.node.groupBy, rowScope(record), record, rowScope(record).table);
+    return heading === "—" ? "" : heading;
+  });
+});
+// A row's swipe (D-165), also its button for a mouse or keyboard: its steps on the row, then its label with Undo for
+// 5 seconds, which runs its undo steps on the same row.
+const rowButtons = computed(() => Boolean(props.node.rowActions?.length || props.node.swipe));
+const undo = reactive({ open: false, row: null });
+async function swipeRow(record) {
+  if (await runtime.run(`${props.path}/swipe/do`, { row: record.id })) Object.assign(undo, { open: true, row: record.id });
+}
+function undoSwipe() {
+  undo.open = false;
+  runtime.run(`${props.path}/swipe/undo`, { row: undo.row });
+}
 </script>
 
 <template>
@@ -176,6 +200,8 @@ const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/
       />
     </template>
 
+    <AppQuickAdd v-else-if="node.type === 'input' && node.onEnter" :node="node" :path="path" />
+
     <v-text-field
       v-else-if="node.type === 'input'"
       v-model="inputValue"
@@ -209,35 +235,51 @@ const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/
               <button v-if="sortKeyOf(column)" type="button" class="app-sort" @click="sortBy(column)">{{ column.label }} <span aria-hidden="true">{{ sortMark(column) }}</span></button>
               <template v-else>{{ column.label }}</template>
             </th>
-            <th v-if="node.rowActions?.length" class="text-right app-actions-column" />
+            <th v-if="rowButtons" class="text-right app-actions-column" />
           </tr>
         </thead>
         <tbody v-if="isLoading(queryName)">
           <tr v-for="index in 4" :key="index">
             <td v-for="column in columns" :key="column.label"><v-skeleton-loader type="text" /></td>
-            <td v-if="node.rowActions?.length" />
+            <td v-if="rowButtons" />
           </tr>
         </tbody>
         <tbody v-else>
-          <tr v-for="(record, rowIndex) in rows" :key="record.id ?? rowIndex" :class="{ 'app-clickable': node.onRowClick }" @click="openRow(record)">
-            <td v-for="column in columns" :key="column.label">
-              <v-img
-                v-if="pictureOf(column.value, record, rowScope(record).table)"
-                :src="pictureOf(column.value, record, rowScope(record).table).src"
-                :alt="pictureOf(column.value, record, rowScope(record).table).name"
-                width="40"
-                height="40"
-                cover
-                rounded="sm"
-                class="bg-surface-container-low"
-              />
-              <v-chip v-else-if="column.display === 'chip'" size="small" variant="tonal">{{ shown(column.value, rowScope(record), record, rowScope(record).table) }}</v-chip>
-              <template v-else>{{ shown(column.value, rowScope(record), record, rowScope(record).table) }}</template>
-            </td>
-            <td v-if="node.rowActions?.length" class="text-right text-no-wrap">
-              <AppNode v-for="(action, index) in node.rowActions" :key="index" :node="action" :path="`${path}/rowActions/${index}`" :scope="rowScope(record)" />
-            </td>
-          </tr>
+          <template v-for="group in groups" :key="group.heading ?? ''">
+            <tr v-if="group.heading !== null" class="app-list-heading">
+              <th :colspan="columns.length + (rowButtons ? 1 : 0)" scope="colgroup" class="mb-text-12 mb-text-strong text-on-surface-variant">{{ group.heading }}</th>
+            </tr>
+            <AppSwipeRow v-for="(record, rowIndex) in group.rows" :key="record.id ?? rowIndex" :swipes="Boolean(node.swipe)" :class="{ 'app-clickable': node.onRowClick }" @click="openRow(record)" @swipe="swipeRow(record)">
+              <td v-for="column in columns" :key="column.label">
+                <v-img
+                  v-if="pictureOf(column.value, record, rowScope(record).table)"
+                  :src="pictureOf(column.value, record, rowScope(record).table).src"
+                  :alt="pictureOf(column.value, record, rowScope(record).table).name"
+                  width="40"
+                  height="40"
+                  cover
+                  rounded="sm"
+                  class="bg-surface-container-low"
+                />
+                <v-chip v-else-if="column.display === 'chip'" size="small" variant="tonal">{{ shown(column.value, rowScope(record), record, rowScope(record).table) }}</v-chip>
+                <template v-else>{{ shown(column.value, rowScope(record), record, rowScope(record).table) }}</template>
+              </td>
+              <td v-if="rowButtons" class="text-right text-no-wrap">
+                <v-btn
+                  v-if="node.swipe"
+                  variant="text"
+                  size="small"
+                  :prepend-icon="ICON_PATHS[node.swipe.icon]"
+                  :disabled="runtime.busy.value"
+                  class="app-swipe-button"
+                  @click.stop="swipeRow(record)"
+                >
+                  {{ node.swipe.label }}
+                </v-btn>
+                <AppNode v-for="(action, index) in node.rowActions" :key="index" :node="action" :path="`${path}/rowActions/${index}`" :scope="rowScope(record)" />
+              </td>
+            </AppSwipeRow>
+          </template>
           <tr v-if="!rows.length">
             <td :colspan="columns.length + 1" class="text-on-surface-variant">
               {{
@@ -256,6 +298,12 @@ const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/
         <v-btn icon="$chevronLeft" size="small" variant="text" aria-label="Previous page" :disabled="list.page <= 1" @click="runtime.browse(queryName, { page: list.page - 1 })" />
         <v-btn icon="$chevronRight" size="small" variant="text" aria-label="Next page" :disabled="list.page >= pages" @click="runtime.browse(queryName, { page: list.page + 1 })" />
       </div>
+      <v-snackbar v-if="node.swipe" v-model="undo.open" timeout="5000">
+        {{ node.swipe.label }}
+        <template v-if="node.swipe.undo" #actions>
+          <v-btn variant="text" @click="undoSwipe">Undo</v-btn>
+        </template>
+      </v-snackbar>
     </v-card>
 
     <div v-else-if="node.type === 'field'" class="py-2">
@@ -365,5 +413,9 @@ const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/
 }
 .app-actions-column {
   width: 1%;
+}
+.app-list-heading th {
+  height: 32px;
+  background: rgb(var(--v-theme-surface-container-low));
 }
 </style>

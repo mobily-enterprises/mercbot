@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { calculate, withNamedFormulas } from "@local/apps/shared";
 import { chartData, createScreenRuntime, formulaRecord, previewNotice, refersToRemovedField, showValue } from "../../src/components/apps/appRuntime.js";
+import { appScrollBehavior, followAppScreens, screenShown } from "../../src/components/apps/appScroll.js";
 import { matchColumns } from "../../src/components/apps/sheets.js";
 import { toYaml } from "../../src/components/apps/yaml.js";
 
@@ -275,3 +276,44 @@ describe("a button's screen", () => {
   });
 });
 
+
+// The page's scroll on a move between an app's screens (D-161): the screen on show stays until the next one is ready, so
+// the page stays where it is too, and goes to the top as the next screen shows; any other move is the shell's.
+describe("the page's scroll on a move between an app's screens", () => {
+  const APP = "/w/you/apps/study";
+  const shell = vi.fn(() => ({ top: 0 }));
+  const scrollFor = (to, from, saved = null) => {
+    const answer = { settled: false, position: undefined };
+    Promise.resolve(appScrollBehavior(shell)({ path: to }, { path: from }, saved)).then((position) => Object.assign(answer, { settled: true, position }));
+    return answer;
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  it("stays until the next screen shows, then goes to the top", async () => {
+    followAppScreens(APP);
+    const scroll = scrollFor(`${APP}/unit/86`, `${APP}/course/85`);
+    await settle();
+    expect(scroll.settled).toBe(false);
+    screenShown();
+    await settle();
+    expect(scroll).toEqual({ settled: true, position: { top: 0 } });
+  });
+
+  it("leaves opening the app, leaving it, another app and a step back to the shell", async () => {
+    shell.mockClear();
+    followAppScreens(APP);
+    const moves = [[APP, "/w/you/apps"], ["/w/you", `${APP}/unit/86`], ["/w/you/apps/notes/list", APP], [`${APP}/unit/86`, `${APP}/course/85`, { top: 300 }]];
+    const scrolls = moves.map(([to, from, saved]) => scrollFor(to, from, saved));
+    await settle();
+    expect(scrolls.map((scroll) => scroll.position)).toEqual(moves.map(() => ({ top: 0 })));
+    expect(shell).toHaveBeenCalledTimes(moves.length);
+  });
+
+  it("goes nowhere once the app is left before the next screen shows", async () => {
+    followAppScreens(APP);
+    const scroll = scrollFor(`${APP}/unit/86`, `${APP}/course/85`);
+    followAppScreens(null);
+    await settle();
+    expect(scroll).toEqual({ settled: true, position: false });
+  });
+});

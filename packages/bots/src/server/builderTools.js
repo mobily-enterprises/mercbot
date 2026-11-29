@@ -322,9 +322,9 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
       return failed(error);
     }
   }
-  async function appTry({ slug, screen, press, values, row, params, state }) {
+  async function appTry({ slug, screen, press, values, row, params, state, typed }) {
     try {
-      return await trial.tryScreen(await ctx(), { slug, screen, press, values, row, params, state });
+      return await trial.tryScreen(await ctx(), { slug, screen, press, values, row, params, state, typed });
     } catch (error) {
       return failed(error);
     }
@@ -602,7 +602,8 @@ ${SCRIPT_GUIDE}`,
           screen: z.string().max(64).optional().describe("The screen's key; the app's home screen when left out"),
           press: z.string().max(200).optional().describe("A button's label, or its press path from an earlier answer"),
           values: z.record(z.string(), z.any()).optional().describe("A form's values by field name, e.g. { name: \"Ada Lovelace\" }"),
-          row: z.string().max(64).optional().describe("The record id a table row's button or row click needs"),
+          row: z.string().max(64).optional().describe("The record id a table row's button, row click or swipe needs"),
+          typed: z.string().max(500).optional().describe("What's typed in a quick-add box before its Enter is pressed (its onEnter)"),
           params: z.record(z.string(), z.string()).optional().describe("The screen's parameters, e.g. { id: \"12\" }"),
           state: z.record(z.string(), z.any()).optional().describe("The screen's state values, e.g. a search box's text")
         }),

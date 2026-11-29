@@ -22,7 +22,7 @@ export const OPERATIONS = ["list", "get", "create", "update", "delete"];
 const SETTINGS = ["can", "rows", "owner", "read", "write"];
 const DATA_REFERENCE = /^=data\.(\w+)$/u;
 // Settings of a part that hold other parts, steps or columns, walked on their own below.
-const STRUCTURE = new Set(["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "onClick", "onSubmit"]);
+const STRUCTURE = new Set(["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "onClick", "onSubmit", "swipe", "onEnter", "groupBy"]);
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 
@@ -106,8 +106,9 @@ function screenUses(definition, tables) {
       let form = null;
       if (item.type === "table") {
         inner = { ...scope, row: queryTable(item.rows, "list") };
-        // A row's click and its buttons load the row's record.
-        if (item.onRowClick || item.rowActions) note("can", inner.row, "get", path);
+        // A row's click, its buttons and its swipe load the row's record; its headings read the row (D-165).
+        if (item.onRowClick || item.rowActions || item.swipe) note("can", inner.row, "get", path);
+        reads(item.groupBy, inner, `${path}.groupBy`);
       }
       if (isBoard(item)) {
         // A board's, calendar's or timeline's cards (boards.js): their fields and words are read; a card that moves
@@ -158,6 +159,8 @@ function screenUses(definition, tables) {
       steps(item.do, scope, `${path}.do`);
       steps(item.onRowClick, inner, `${path}.onRowClick`);
       steps(item.onClick, inner, `${path}.onClick`);
+      if (isObject(item.swipe)) for (const key of ["do", "undo"]) steps(item.swipe[key], inner, `${path}.swipe.${key}`);
+      steps(item.onEnter, scope, `${path}.onEnter`);
       listOf(item.rowActions).forEach((child, index) => node(child, inner, `${path}.rowActions[${index}]`));
       listOf(item.buttons).forEach((child, index) => node(child, inner, `${path}.buttons[${index}]`));
       listOf(item.content).forEach((child, index) => node(child, scope, `${path}.content[${index}]`));

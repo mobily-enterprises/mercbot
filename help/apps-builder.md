@@ -76,6 +76,16 @@ A form's link field can offer only some records, such as only the books that are
 - A **progress bar** shows how far along something is, such as the lessons done of a course or the chores ticked off this week, with its percentage.
 - A button can **celebrate**: confetti and a few words over the app for a moment, such as "Lesson done!" when someone finishes something. If your device is set to reduce motion, only the words show.
 
+### Lists with headings, swipe and quick add
+
+- A list can show its rows under **headings**, such as a shopping list by aisle. Rows without a value come last, under **Other**.
+- Tapping a row can do the row's main thing, such as ticking an item off.
+- A row can be **swiped** left on a phone to do something with it, such as removing it from the list. The same action is a button on each row, so it works with a mouse or keyboard too. For a few seconds after, **Undo** puts it back.
+- A **quick-add** box adds what you type when you press Enter, then empties, ready for the next one. It can suggest matching records from the app's own data as you type: pick one to fill the box.
+- An app can keep the screens you set up once, such as shops or units, behind a **Settings** gear in its bar, so its everyday screens stay in its navigation.
+
+Ask the Builder for any of these, for example "group the list by aisle, and let me swipe an item away".
+
 ## Preview, then publish
 
 Every change to an app goes through two stages: draft, then publish.

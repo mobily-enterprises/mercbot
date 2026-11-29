@@ -14,11 +14,12 @@ const caught = vi.hoisted(() => ({ live: null, kind: "app" }));
 vi.mock("../../src/components/apps/useLiveData.js", () => ({ useLiveData: (screen) => { caught.live = screen; return { catchUp: () => {} }; } }));
 vi.mock("vue-router", () => ({
   useRoute: () => ({ params: { workspaceSlug: "home", slug: "study", path: [] }, query: {}, fullPath: "/w/home/apps/study", path: "/w/home/apps/study" }),
-  useRouter: () => ({ replace: () => {}, push: () => {} })
+  useRouter: () => ({ replace: () => {}, push: () => {}, afterEach: () => () => {}, options: { history: { listen: () => () => {} } } }),
+  onBeforeRouteLeave: () => {}
 }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));
-vi.mock("../../src/components/apps/useAppExit.js", () => ({ useAppExit: () => {} }));
+vi.mock("../../src/components/apps/useAppExit.js", () => ({ useAppExit: () => ({ label: "Back to Apps", leave: () => {} }) }));
 vi.mock("../../src/components/apps/useAppStyle.js", () => ({ useAppStyle: () => {} }));
 vi.mock("../../src/components/apps/scriptFunctions.js", () => ({ browserFunctions: async () => null }));
 vi.mock("../../src/components/apps/askInChat.js", () => ({ askBuilder: async () => {} }));

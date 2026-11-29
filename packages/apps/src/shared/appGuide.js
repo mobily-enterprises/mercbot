@@ -141,12 +141,17 @@ const cards = (node) => `${node.type} of ${said(node.rows)}${node.groupBy ? ` by
 // What a part that acts or lists says, kept in a shortened guide, then the lines under it.
 const ACTS = {
   button: (node, scriptOf) => buttonLine(node, scriptOf),
-  input: (node) => `box ${said(node.label ?? "")} for the screen's ${node.bind}`,
+  input: (node, scriptOf) => [
+    node.bind ? `box ${said(node.label ?? "")} for the screen's ${node.bind}` : `quick-add box ${said(node.label ?? "")}`,
+    ...(node.onEnter ? [`pressing Enter in it ${stepsWords(node.onEnter, scriptOf)}, with what was typed as input.value`] : []),
+    ...(node.suggest ? [`suggests the titles of ${said(node.suggest)} as you type`] : [])
+  ],
   table: (node, scriptOf) => {
     const columns = [].concat(node.columns || []).map(columnName).join(", ");
     return [
-      `list of ${said(node.rows)}${columns ? `, columns ${columns}` : ""}${node.search ? ", searchable" : ""}${shownWhen(node)}`,
+      `list of ${said(node.rows)}${columns ? `, columns ${columns}` : ""}${node.search ? ", searchable" : ""}${node.groupBy ? `, under headings by ${said(node.groupBy)}` : ""}${shownWhen(node)}`,
       ...(node.onRowClick ? [`clicking a row ${stepsWords(node.onRowClick, scriptOf)}`] : []),
+      ...(node.swipe?.do ? [`swiping a row left (or its ${said(node.swipe.label)} button) ${stepsWords(node.swipe.do, scriptOf)}${node.swipe.undo ? `; its Undo ${stepsWords(node.swipe.undo, scriptOf)}` : ""}`] : []),
       ...[].concat(node.rowActions || []).map((action) => `on each row, ${buttonLine(action, scriptOf)}`)
     ];
   },
@@ -274,7 +279,7 @@ export function appGuide({ name = "", description = "", definition, tables = [],
     ...(description ? [`What it's for: ${description}`] : []),
     ...(keys.length ? [`It opens on ${screenTitle(app, app.home)} (screen ${app.home}).`] : []),
     ...(app.navigation?.items?.length
-      ? [`Its navigation (${app.navigation.style || "rail"}): ${app.navigation.items.map((item) => `${item.label} (${item.screen})`).join(", ")}.`]
+      ? [`Its navigation (${app.navigation.style || "rail"}): ${app.navigation.items.map((item) => `${item.label} (${item.screen}${item.settings === true ? ", under Settings" : ""})`).join(", ")}.`]
       : [])
   ].join("\n");
   const rest = (brief) => [

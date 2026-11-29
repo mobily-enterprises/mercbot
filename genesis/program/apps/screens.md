@@ -31,6 +31,11 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `src/components/apps/AppTimeline.vue`
 - `src/components/apps/useBoardCards.js`
 - `src/components/apps/AppCelebration.vue`
+- `src/components/apps/appLists.js`
+- `src/components/apps/AppSwipeRow.vue`
+- `src/components/apps/AppQuickAdd.vue`
+- `src/components/apps/AppSettingsMenu.vue`
+- `packages/apps/src/shared/listParts.js`
 
 ## Public contract
 
@@ -38,8 +43,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   that screen: a list (filter, sort, pages of 100), one record, or totals. Page values are limited
   to the declared ones and their types. A query touching a removed field fails closed
   (`needsAttention`, no records).
-- `POST …/apps/:slug/action {screen, path, row, values, …}` runs the steps stored at `path`
-  (`do` or `onRowClick`): neighbouring create/update/markObsolete steps in one transaction through
+- `POST …/apps/:slug/action {screen, path, row, values, typed, …}` runs the steps stored at `path`
+  (`do`, `onRowClick`, a table's `swipe/do` and `swipe/undo`, or an input's `onEnter` with `typed`, D-165): neighbouring create/update/markObsolete steps in one transaction through
   the data gate, a form writing only the fields it shows; go/notify/dialog steps come back as
   effects. `version: "draft"` works on the draft's practice copy (D-71, practice.md): writes land there, the
   result's `practice` lists them (`changes`) with what was only reported (`wouldSend`, `simulated`), and nothing is
@@ -115,6 +120,21 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   10 MB), and a picture field takes a photo on a phone. A plain reference to a picture field shows the picture, small,
   to members (`showsPictures`); a visitor sees its name.
 - A create form's `onSubmit` sends (D-137) are sending.md's.
+- **Headings, swipe and Undo, quick add, Settings (D-165):** a table's `groupBy` (a formula of the row) shows its rows
+  under a heading per value, in the rows' order, the headings in their first rows' order and rows with no value last
+  under "Other" (`appLists.js` `groupRows`). Its `swipe: { label, icon?, do, undo? }` runs `do` on a row swiped left past
+  80 px by a finger (`AppSwipeRow.vue`, pointer events, `swipeMove`; the row follows the finger and springs back short of
+  it; under reduced motion it stays still and letting go still counts), and is also a button on each row, so a mouse or
+  keyboard has it; then a snackbar shows the label with Undo for 5 s, which runs `undo` on the same row. The server runs
+  `…/swipe/undo` only under a table's `swipe` (`stepsAt`). An input with `onEnter` is a quick-add box
+  (`AppQuickAdd.vue`): Enter sends `typed`, trimmed, at most 500 characters, refused when empty (400
+  `apps_input_empty`), which its steps read as `input.value` (checked: only there, and `onEnter` must use it); it
+  clears once they ran. Its `suggest: "=data.<list>"` searches that list on the server as the person types
+  (`runtime.browse`, as a list's search box) and shows up to six of its records' titles (the table's title field,
+  `titleField` in the screen's tables); picking one fills the box. Navigation items with `settings: true` leave the
+  rail, tabs and bottom bar for a gear (aria-label "Settings") in the frame's bar with a menu of them
+  (`navigationParts`, `AppSettingsMenu.vue`). `listParts.js` checks a swipe and a quick-add box; a view's list may have
+  headings but no swipe or quick add, and on a public screen their steps are held to a public screen's.
 - **Live screens (D-144):** an app's running screen, as a view's (D-55), follows the home's change stream
   (`useLiveData`): the queries whose tables changed, roll-up parents included, are read again after a quiet second. An
   edit form read again keeps what the person typed and hasn't saved and shows the rest as it is now (`fieldValues.js`
@@ -158,5 +178,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `tests/client/appProgress.vitest.js`
 - `tests/client/appLive.vitest.js`
 - `tests/client/fieldValues.vitest.js`
+- `tests/server/appsListParts.test.js`
+- `tests/server/appsQuickActions.integration.test.js`
+- `tests/client/appLists.vitest.js`
 - `tests/client/appSnapshot.vitest.js`
 - `tests/client/appBotChat.vitest.js`

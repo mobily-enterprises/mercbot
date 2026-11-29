@@ -82,7 +82,7 @@ export function removeFieldFromApp(definition, fieldId) {
       .filter(Boolean);
     const nodes = (list, path) => (list || []).filter((node, index) => {
       const own = Object.entries(node).filter(
-        ([key]) => !["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick"].includes(key)
+        ([key]) => !["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "swipe", "onEnter", "groupBy"].includes(key)
       );
       const shown = ([key, value]) => (key === "params" ? JSON.stringify(value) : value);
       if (own.some((entry) => mentions(shown(entry), fieldId) || usesDropped(shown(entry)))) {
@@ -110,6 +110,28 @@ export function removeFieldFromApp(definition, fieldId) {
       }
       if (node.do) node.do = steps(node.do);
       if (node.onRowClick) node.onRowClick = steps(node.onRowClick);
+      // A list's headings on the field go, its rows stay (D-165). A swipe's and a quick-add box's steps that use the field
+      // go whole, since a step left without it would do nothing: then the swipe goes, and the box with nothing to add.
+      const without = (list) => list.filter((step) => !JSON.stringify(step).includes(fieldId));
+      if (mentions(node.groupBy, fieldId)) {
+        delete node.groupBy;
+        note("headings", `${node.type} at ${path}/${index}`);
+      }
+      if (node.swipe && typeof node.swipe === "object") {
+        for (const key of ["do", "undo"]) if (Array.isArray(node.swipe[key])) node.swipe[key] = without(node.swipe[key]);
+        if (!node.swipe.do?.length) {
+          delete node.swipe;
+          note("swipe", `${node.type} at ${path}/${index}`);
+        }
+      }
+      if (Array.isArray(node.onEnter)) node.onEnter = without(node.onEnter);
+      if (node.onEnter && !node.onEnter.length) {
+        // Its Enter would add nothing: a box bound to a screen value stays a plain box, any other goes.
+        note(node.bind ? "quick add" : "part", `${node.type} at ${path}/${index}`);
+        if (!node.bind) return false;
+        delete node.onEnter;
+        delete node.suggest;
+      }
       if (node.rowActions) node.rowActions = nodes(node.rowActions, `${path}/${index}/rowActions`);
       if (node.buttons) node.buttons = nodes(node.buttons, `${path}/${index}/buttons`);
       if (node.content) node.content = nodes(node.content, `${path}/${index}/content`);

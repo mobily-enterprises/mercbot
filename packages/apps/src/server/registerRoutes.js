@@ -56,6 +56,8 @@ const screenTables = (tables) =>
       id: table.id,
       key: table.key,
       label: table.label,
+      // Its title field's name: what a quick-add box's suggestions show of each record (D-165).
+      titleField: table.fields.find((field) => field.id === table.titleFieldId && !field.obsolete)?.key ?? null,
       fields: table.fields
         .filter((field) => !field.obsolete)
         .map((field) => fieldByNames(table, field, tables))

@@ -5490,6 +5490,16 @@ press showed three things in about 630 ms, from three causes in the apps area, n
   no skeleton and no empty value at any frame, at 1280 and on a phone at 390; the app's own address, a deep screen and
   a draft open directly.
 
+Amended (2026-11-29). The owner, on a phone, scrolled down a course and pressed its first unit: the course flashed from
+its top, with the app's bar and the progress line, for about half a second before the unit showed. The router's scroll
+behaviour moved the page to the top as soon as the address changed, while the course stayed on show until the unit's
+answers were in, so the course showed from its top meanwhile; any move between screens from below the top did it (a row,
+a button, the navigation). Now a move between two screens of the open app scrolls as the next screen shows: the page stays
+where it is until then, and shows the next screen from its top (`appScroll.js`, the router's `scrollBehavior` in
+`main.js`, told by `AppFrame.vue` `openScreen`). Opening an app, leaving it, another app and Back or Forward are the
+shell's as before. `tests/client/apps.vitest.js` (red before); in Preview at 390, a unit row, Back to the course and
+Learn to Progress from below the top each keep the screen before where it was until the next shows at its top.
+
 ## D-162 — An app takes its template's update only when asked (2026-11-29)
 
 Amends D-141. The owner, on being told an app that follows its template updates itself once its new version is
@@ -5582,3 +5592,38 @@ the list should learn how fast things run out. Both are platform pieces every ap
 Proved by `tests/server/appsScriptTools.test.js`, `appsBotFunctions.integration.test.js`, `appsEvery.test.js` and
 `appsEvery.integration.test.js`, each guard seen red by breaking it (the home and table scope, the app's tables, a
 private table, the query's settings, the tool mark, its input types, read-only), then restored.
+
+## D-165 — Lists with headings, swipe and Undo, quick add, and an app's Settings, for every app (2026-11-29)
+
+The Shopping plan's list needs things every app's list wants: headings, a quick way to take an item off with a way back,
+adding by typing one line, and screens set up once kept apart from everyday ones. They are screen parts, so every app
+and the Builder get them.
+
+- **Headings.** A table's `groupBy` is a formula of the row (`"=row.aisle"`, shown by the field's type when it is one
+  field); the rows show under a heading per value, in the rows' own order, the headings in the order of their first
+  rows, and rows with no value last under "Other" (`appLists.js` `groupRows`). A heading only groups what the page
+  shows, so the query's sort says what comes first. A view's list may have headings.
+- **Swipe and Undo.** A table's `swipe: { label, icon?, do, undo? }`: a finger swiping a row left past 80 px runs `do`
+  on the row (pointer events; the row follows the finger and springs back short of it; with reduced motion it doesn't
+  move, and letting go past it still counts). It is never touch-only: the same action is a button on each row for a
+  mouse or keyboard. Then the label shows with Undo for 5 seconds, and Undo runs `undo` on the same row. The server runs
+  `…/swipe/do` and `…/swipe/undo` as a row action, with the row (`stepsAt`); `undo` runs only under a table's swipe.
+  Removing a field drops the swipe's steps that use it whole, and the swipe when `do` is left empty, since a half
+  step would do nothing. A swipe is advised to change a field `undo` can change back, rather than mark the record
+  obsolete. A row update of `"=row"` now keeps its fields by id, as every other step does (it kept names before, so
+  renaming a field broke it).
+- **Quick add.** An input's `onEnter` steps run on Enter with what was typed, trimmed (at most 500 characters, empty
+  refused), as `input.value`, which formulas read only there and `onEnter` must use; the box clears once they ran, and
+  needs no screen value. Its `suggest: "=data.<list>"` searches that list query on the server as the person types (the
+  list's own search, never a filter over rows the browser already has, so it holds at any size) and offers up to six
+  of its records' titles; picking one fills the box. The screens' tables now say their title field (`titleField`).
+  The Builder's `app_try` presses it with `typed`.
+- **An app's Settings.** Navigation items with `settings: true` leave the rail, tabs and bottom bar for one gear,
+  named "Settings", in the app's bar, with a menu of them (`navigationParts`, `AppSettingsMenu.vue`).
+- Public screens hold the new steps to a public screen's rules; a view has no swipe or quick add. `listParts.js`
+  checks both, with exact errors; the Builder's skill and the app's guide describe them.
+
+Proved by `tests/server/appsListParts.test.js` (the save check, ids, removal and the guide, red before),
+`tests/server/appsQuickActions.integration.test.js` (Undo and Enter run with the row and the typed text, red before;
+the swipe's `do` already ran as a row action) and `tests/client/appLists.vitest.js` (headings, the threshold and
+Settings, red against stubs).

@@ -6,7 +6,7 @@ import { isFormula } from "./formulas.js";
 // and the renderer always see current names, so renaming a field never touches an app, and
 // removing one can find every use exactly. The same walk converts in both directions.
 const parser = new Environment({ unlistedVariablesAreDyn: true });
-const PAGE_NAMES = new Set(["state", "params", "data", "row", "form", "user", "today", "now", "visitor", "me"]);
+const PAGE_NAMES = new Set(["state", "params", "data", "row", "form", "user", "today", "now", "visitor", "me", "input"]);
 const FORM_EXTRAS = new Set(["valid", "changed", "values"]);
 /** A plain object: what definitions, written by a model, hold where an object belongs. */
 export const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -214,7 +214,11 @@ function convertDefinition(definition, map) {
           step.create.values = mapValues(step.create.values, target, scope, `${at}.create.values`);
           if (step.create.preset) step.create.preset = mapValues(step.create.preset, target, scope, `${at}.create.preset`);
         }
-        if (step.update) step.update.set = mapValues(step.update.set, queryTable(step.update.record, "record"), scope, `${at}.update.set`);
+        // "=row" is a row's own record, in its actions, click and swipe: its fields are the row's table's.
+        if (step.update) {
+          const target = step.update.record === "=row" ? scope.row : queryTable(step.update.record, "record");
+          step.update.set = mapValues(step.update.set, target, scope, `${at}.update.set`);
+        }
         if (step.if && typeof step.if === "object") {
           if (step.if.when !== undefined) step.if.when = formula(step.if.when, scope, `${at}.if.when`);
           steps(step.if.then, scope, `${at}.if.then`);
@@ -261,7 +265,12 @@ function convertDefinition(definition, map) {
         for (const key of ["title", "subtitle"]) if (item[key] !== undefined) item[key] = formula(item[key], inner, `${path}.${key}`);
       }
       for (const [key, value] of Object.entries(item)) {
-        if (["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "onClick", "onSubmit"].includes(key)) continue;
+        if (["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "onClick", "onSubmit", "swipe", "onEnter"].includes(key)) continue;
+        // A list's headings are a formula of its row (D-165).
+        if (item.type === "table" && key === "groupBy") {
+          item.groupBy = formula(value, inner, `${path}.groupBy`);
+          continue;
+        }
         if (item.type === "lines" && key === "preset") continue;
         if (BOARD_FIELDS[item.type] && ["title", "subtitle", ...BOARD_FIELDS[item.type]].includes(key)) continue;
         item[key] = formula(value, scope, `${path}.${key}`);
@@ -287,6 +296,9 @@ function convertDefinition(definition, map) {
       steps(item.do, scope, `${path}.do`);
       steps(item.onRowClick, inner, `${path}.onRowClick`);
       steps(item.onClick, inner, `${path}.onClick`);
+      // A row's swipe and its Undo run on the row; a quick-add box's Enter on the page (D-165).
+      if (isObject(item.swipe)) for (const key of ["do", "undo"]) steps(item.swipe[key], inner, `${path}.swipe.${key}`);
+      steps(item.onEnter, scope, `${path}.onEnter`);
       listOf(item.rowActions).forEach((child, index) => node(child, inner, `${path}.rowActions[${index}]`));
       listOf(item.buttons).forEach((child, index) => node(child, inner, `${path}.buttons[${index}]`));
       listOf(item.content).forEach((child, index) => node(child, scope, `${path}.content[${index}]`));

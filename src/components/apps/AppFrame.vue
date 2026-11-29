@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useDisplay } from "vuetify";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
@@ -21,7 +21,10 @@ import { browserFunctions } from "@/components/apps/scriptFunctions.js";
 import { askBuilder as openBuilderChat } from "@/components/apps/askInChat.js";
 import { useLiveData } from "@/components/apps/useLiveData.js";
 import ViewActions from "@/components/apps/ViewActions.vue";
+import AppSettingsMenu from "@/components/apps/AppSettingsMenu.vue";
+import { navigationParts } from "@/components/apps/appLists.js";
 import { useAppExit } from "@/components/apps/useAppExit.js";
+import { followAppScreens, screenShown } from "@/components/apps/appScroll.js";
 import { asksBeforeLeaving } from "@/components/apps/appExit.js";
 import { useAppStyle } from "@/components/apps/useAppStyle.js";
 import { closestElement } from "@/browser.js";
@@ -93,7 +96,9 @@ const pathParts = computed(() => [].concat(route.params.path || []).flatMap((par
 const screenKey = computed(() => (definition.value?.screens?.[pathParts.value[0]] ? pathParts.value[0] : definition.value?.home));
 // A screen as it runs: its line items as the parts they stand for (lines.js), as the server runs it.
 const screen = computed(() => expandLines(definition.value?.screens?.[screenKey.value]));
-const navItems = computed(() => definition.value?.navigation?.items || []);
+// The everyday screens are the navigation; those marked settings sit behind the gear in the bar (D-165).
+const navigation = computed(() => navigationParts(definition.value?.navigation?.items || []));
+const navItems = computed(() => navigation.value.everyday);
 const navStyle = computed(() => (smAndDown.value ? "bottom" : definition.value?.navigation?.style || "rail"));
 
 // A screen's address in this app; a draft preview stays a draft preview.
@@ -189,6 +194,7 @@ async function openScreen() {
     runtime.value?.stop();
     runtime.value = null;
     switching.value = false;
+    nextTick(screenShown);
     return;
   }
   const next = createScreenRuntime({ slug: slug.value, version: version.value, tables: loaded.value.tables, screen: screen.value, screens: definition.value.screens, screenKey: screenKey.value, params: screenParams(definition.value.screens, screenKey.value, pathParts.value, route.query), onEffects, onError, functions: functions.value, me: loaded.value.me ?? null, people: loaded.value.people ?? [] });
@@ -204,7 +210,12 @@ async function openScreen() {
   runs.value += 1;
   switching.value = false;
   stopFollowing = next.followState();
+  // The page stays where it was until now, and shows the new screen from its top (appScroll.js).
+  nextTick(screenShown);
 }
+// The page's scroll on a move between this app's screens waits for the next screen (appScroll.js).
+watch(slug, (name) => followAppScreens(name ? paths.page(`/apps/${name}`) : null), { immediate: true });
+onBeforeUnmount(() => followAppScreens(null));
 
 // An address without an app is the one leaving it (Back to a chat or a page): this view is going,
 // and asks nothing of an app with no name, even when the app it was loading answers after that.
@@ -321,7 +332,7 @@ const CHAT_WIDTH = 400;
 const chatWidth = computed(() => (smAndDown.value ? displayWidth.value : CHAT_WIDTH));
 const screenTitle = computed(() => {
   const words = String(screenKey.value || "").replace(/[_-]+/gu, " ");
-  return navItems.value.find((item) => item.screen === screenKey.value)?.label || `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+  return (definition.value?.navigation?.items || []).find((item) => item.screen === screenKey.value)?.label || `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 });
 const suggestions = computed(() => suggestionsFor(definition.value, screenKey.value));
 const onScreen = () => screenSnapshot({
@@ -394,6 +405,7 @@ async function publish() {
           <AppTile v-else :icon="loaded.app.icon" :color="loaded.app.color" :picture="loaded.app.picture" :size="28" />
           <span class="font-weight-medium">{{ loaded.app.name }}</span>
           <v-spacer />
+          <AppSettingsMenu v-if="navigation.settings.length" :items="navigation.settings" :current="screenKey" :location-of="screenLocation" />
           <ViewActions
             v-if="isView"
             :loaded="loaded"

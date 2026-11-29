@@ -21,10 +21,12 @@ import {
 } from "@jskit-ai/kernel/shared/support";
 import {
   bootstrapClientShellApp,
-  createShellRouter
+  createShellRouter,
+  shellScrollBehavior
 } from "@jskit-ai/kernel/client";
 import { config } from "../config/public.js";
 import { startAppInstall } from "./components/mercbot/appInstall.js";
+import { appScrollBehavior } from "./components/apps/appScroll.js";
 
 const surfaceRuntime = createSurfaceRuntime({
   allMode: config.surfaceModeAll,
@@ -40,6 +42,8 @@ const { router, fallbackRoute } = createShellRouter({
   surfaceRuntime,
   surfaceMode,
   notFoundComponent: NotFoundView,
+  // A move between an app's screens scrolls as its next screen shows (D-161); the rest is the shell's.
+  scrollBehavior: appScrollBehavior(shellScrollBehavior),
   guard: {
     surfaceDefinitions: config.surfaceDefinitions,
     defaultSurfaceId: config.surfaceDefaultId,
