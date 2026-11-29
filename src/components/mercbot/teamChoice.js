@@ -12,14 +12,27 @@ export const botsToAdd = (team, unticked) => (team?.bots || []).filter((bot) => 
 export const addLabel = (count, busy) => (busy ? "Adding…" : `Add ${count} ${count === 1 ? "bot" : "bots"}`);
 
 /**
+ * The app a bot works with that adding it offers to set up: its template's, unless the home has an app from it already
+ * (`inHome`), as a template makes one app in a home and setting it up again is refused; null for none.
+ * @param {Map<string, { key: string, name: string, inHome?: string | null }>} apps the home's app templates, by key, as
+ *   GET /apps-templates answers them (none for someone who may not set one up)
+ * @param {{ appTemplate?: string }} bot
+ */
+export function appOf(apps, bot) {
+  const app = bot.appTemplate ? apps.get(bot.appTemplate) : null;
+  return app && !app.inHome ? app : null;
+}
+
+/**
  * The apps set up with the bots added, as New bot sets up a template's (only for someone who may: `apps` is empty
- * otherwise): each added bot's app the person left ticked, each app once, where the first bot wanting it comes.
+ * otherwise): each added bot's app offered (appOf) that the person left ticked, each app once, where the first bot
+ * wanting it comes.
  * @param {Array<{ slug: string, appTemplate?: string }>} adding
- * @param {Map<string, { key: string, name: string }>} apps the home's app templates, by key
+ * @param {Map<string, { key: string, name: string, inHome?: string | null }>} apps the home's app templates, by key
  * @param {Set<string>} withoutApp the bots whose app the person unticked
  */
 export function appsFor(adding, apps, withoutApp) {
-  const wanted = adding.filter((bot) => !withoutApp.has(bot.slug) && apps.has(bot.appTemplate)).map((bot) => apps.get(bot.appTemplate));
+  const wanted = adding.filter((bot) => !withoutApp.has(bot.slug)).map((bot) => appOf(apps, bot)).filter(Boolean);
   return [...new Map(wanted.map((app) => [app.key, app])).values()];
 }
 

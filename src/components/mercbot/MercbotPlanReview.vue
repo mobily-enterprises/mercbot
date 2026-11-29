@@ -6,7 +6,7 @@ import { appsApi } from "../apps/appsApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
-import { addLabel, appsFor } from "./teamChoice.js";
+import { addLabel, appOf as offeredApp, appsFor } from "./teamChoice.js";
 import { firstQuestions } from "./useBotPlan.js";
 
 // Add bots' Suggested bots (D-109): the plan for what the person described, before anything is added. Mercbot's
@@ -69,7 +69,7 @@ function saveEdit({ draft }) {
 // The apps the library bots work with, when the person may set them up, and those left out.
 const apps = ref(new Map());
 const withoutApp = ref(new Set());
-const appOf = (bot) => (bot.appTemplate ? apps.value.get(bot.appTemplate) || null : null);
+const appOf = (bot) => offeredApp(apps.value, bot);
 function tickApp(key) {
   withoutApp.value = toggled(withoutApp.value, key);
 }

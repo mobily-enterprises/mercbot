@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
-import { addLabel, appsFor, botsToAdd, teamGroups } from "../../src/components/mercbot/teamChoice.js";
+import { addLabel, appOf, appsFor, botsToAdd, teamGroups } from "../../src/components/mercbot/teamChoice.js";
 import { useNewBot } from "../../src/components/mercbot/useNewBot.js";
 
 // Teams (D-105) and Add bots (D-109) on the page: the team screen lists the teams under For home and life and For
@@ -61,6 +61,7 @@ describe("the team screen", () => {
     const apps = new Map([["stock", { key: "stock", name: "Stock", inHome: "stock" }], ["crm", { key: "crm", name: "Customers", inHome: null }]]);
     const adding = botsToAdd(shop, new Set());
     expect(appsFor(adding, apps, new Set()).map((app) => app.key)).toEqual(["crm"]);
+    expect(adding.map((bot) => appOf(apps, bot)?.key ?? null), "nor a box to tick for it").toEqual([null, null, "crm", null]);
   });
 });
 

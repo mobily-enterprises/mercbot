@@ -11,6 +11,7 @@ import path from "node:path";
 import { chatModel, generateOnce } from "@jskit-ai/agent/server";
 import { AI_KINDS, aiKind, modelSettings } from "../../packages/account/src/server/providers/index.js";
 import { DONE, JUDGE, PERSON_PLAYER, setupQuestions } from "../../tools/standInModel.mjs";
+import { appOf } from "../../src/components/mercbot/teamChoice.js";
 import { browser } from "./browser.mjs";
 
 /** What the person says first, after the bot's greeting: a yes to its setup interview. */
@@ -216,9 +217,14 @@ export async function checkTemplateEndToEnd({ person, template, players, run, ma
   let turns = 0;
   let asked = [];
   try {
-    // Add bot, as the preview does: the bot, then its paired app as a draft (the preview's box is ticked).
+    // Add bot, as the preview does: the bot, then its paired app as a draft (the preview's box is ticked), unless the home
+    // has that app already, which the preview doesn't offer (appOf).
     const { bot } = needed(await request("POST", `${base}/bots/from-template`, { json: { slug: template.slug } }), "Adding the bot");
-    if (template.appTemplate) needed(await request("POST", `${base}/apps-templates/${template.appTemplate}/install`, { json: {} }), `Setting up the ${template.appTemplate} app`);
+    if (template.appTemplate) {
+      const { templates } = needed(await request("GET", `${base}/apps-templates`), "Reading the app templates");
+      const app = appOf(new Map(templates.map((entry) => [entry.key, entry])), template);
+      if (app) needed(await request("POST", `${base}/apps-templates/${app.key}/install`, { json: {} }), `Setting up the ${app.key} app`);
+    }
     // Its direct chat with the person, where it greeted them, which the page opens next (D-112).
     const { chat: direct } = needed(await request("POST", `${base}/bots/${bot.id}/direct`), "Opening its chat");
     const chat = `${base}/chats/${direct.id}`;

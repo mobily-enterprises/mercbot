@@ -5,7 +5,7 @@ import { appsApi } from "../apps/appsApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { botsApi } from "./botsApi.js";
-import { TEAM_INTRO, addLabel, appsFor, botsToAdd, teamGroups } from "./teamChoice.js";
+import { TEAM_INTRO, addLabel, appOf as offeredApp, appsFor, botsToAdd, teamGroups } from "./teamChoice.js";
 
 // Teams (D-105), as Add bots' A ready-made set shows them (D-109): first Mercbot's teams as cards under For home and
 // life and For work, each a situation with its line, its bots' faces and how many, and "Want one made to fit?", which
@@ -35,7 +35,7 @@ const looks = computed(() => new Map((gallery.value?.templates || []).map((templ
 const facesOf = (entry) => entry.templates.map((slug) => looks.value.get(slug)).filter(Boolean);
 const adding = computed(() => botsToAdd(team.value, unticked.value));
 const tagOf = (bot) => ({ template: { tag: bot.tag, source: "library", description: bot.description } });
-const appOf = (bot) => (bot.appTemplate ? apps.value.get(bot.appTemplate) || null : null);
+const appOf = (bot) => offeredApp(apps.value, bot);
 
 async function loadTeams() {
   listFailed.value = false;
