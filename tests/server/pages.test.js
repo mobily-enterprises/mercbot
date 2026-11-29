@@ -231,8 +231,14 @@ test("a site's redirects are checked as its first address is: at most three, and
   assert.match(await fetched("/to-file"), /isn't a web address/u);
 });
 
+test("the server logs at LOG_LEVEL, info without it, so a test server set to warn doesn't log every request", () => {
+  assert.equal(buildLoggerOptions({ LOG_LEVEL: "warn" }).level, "warn");
+  assert.equal(buildLoggerOptions({ LOG_LEVEL: " " }).level, "info");
+  assert.equal(buildLoggerOptions({}).level, "info");
+});
+
 test("the request log names a page's address without its token", () => {
-  const { req } = buildLoggerOptions().serializers;
+  const { req } = buildLoggerOptions({}).serializers;
   const logged = (url) => req({ method: "GET", url, headers: {}, host: "mercbot.test", ip: "10.0.0.1", socket: { remotePort: 4000 } });
   const frame = `${Buffer.from(JSON.stringify({ h: "1", b: "2", p: "/files/bot/Pages/party.html", x: 1 })).toString("base64url")}.${"S".repeat(43)}`;
   assert.deepEqual(logged(`/api/pages/${frame}/party.html`), {

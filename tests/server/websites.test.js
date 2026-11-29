@@ -271,7 +271,7 @@ test("only the home's owners and admins set up the website and publish to it; an
   assert.deepEqual([notPage.status, notPage.code], [404, "websites_page_not_found"]);
 
   // The request log never holds what a request sends, so a website's keys never reach it.
-  const { req } = buildLoggerOptions().serializers;
+  const { req } = buildLoggerOptions({}).serializers;
   const logged = JSON.stringify(req({ method: "PUT", url: "/api/w/home/website", body: { secretAccessKey: "SECRET-1" }, headers: {}, socket: {} }));
   assert.doesNotMatch(logged, /SECRET-1/u);
 });
