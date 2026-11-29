@@ -129,6 +129,33 @@ function connectTo(database, environment) {
   });
 }
 
+/**
+ * The connection the run makes, copies and drops its databases through: to TEST_DB_NAME, made first from the server's
+ * own `postgres` database on a test machine that hasn't it yet (two runs making it at once: one makes it, the other
+ * finds it made).
+ * @param {Record<string, unknown>} environment
+ */
+async function adminConnection(environment) {
+  const name = testDatabaseName(environment);
+  const admin = connectTo(name, environment);
+  try {
+    await admin.raw("SELECT 1");
+    return admin;
+  } catch (error) {
+    await admin.destroy();
+    if (error?.code !== "3D000") throw error;
+  }
+  const server = connectTo("postgres", environment);
+  try {
+    await server.raw("CREATE DATABASE ??", [name]);
+  } catch (error) {
+    if (error?.code !== "42P04") throw error;
+  } finally {
+    await server.destroy();
+  }
+  return connectTo(name, environment);
+}
+
 /** The digest of every migration file the app and its packages supply, and of this module (the seed). */
 async function sourceDigest(directories) {
   const hash = createHash("sha256");
@@ -184,7 +211,7 @@ export async function prepareTestTemplate(environment = process.env) {
   const packages = await timed("package migrations", () => packageMigrationDirectories());
   const config = migrationConfig({ ...environment, DB_NAME: template }, packages);
   const digest = await timed("digest", () => sourceDigest(config.migrations.directory));
-  const admin = connectTo(testDatabaseName(environment), environment);
+  const admin = await adminConnection(environment);
   try {
     await lockTemplate(admin, template, "exclusive");
     const { rows: [stored] } = await admin.raw("SELECT shobj_description(oid, 'pg_database') AS digest FROM pg_database WHERE datname = ?", [template]);
@@ -216,7 +243,7 @@ export async function prepareTestTemplate(environment = process.env) {
  */
 export async function copyTestTemplate(name, environment = process.env, from = testTemplateName(environment)) {
   const template = testTemplateName(environment);
-  const admin = connectTo(testDatabaseName(environment), environment);
+  const admin = await adminConnection(environment);
   try {
     await lockTemplate(admin, template, "shared");
     await dropDatabase(admin, name);
@@ -243,7 +270,7 @@ function running(pid) {
  */
 export async function dropTestCopies(run, environment = process.env) {
   const prefix = `${stemOf(environment)}_`;
-  const admin = connectTo(testDatabaseName(environment), environment);
+  const admin = await adminConnection(environment);
   try {
     const { rows } = await admin.raw("SELECT datname FROM pg_database WHERE starts_with(datname, ?)", [prefix]);
     for (const { datname: name } of rows) {
