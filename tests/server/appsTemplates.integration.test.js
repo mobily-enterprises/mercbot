@@ -245,9 +245,25 @@ test("every template installs with its sample data, all of them in one home", as
   const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
   const { __testables } = await import("../../packages/apps/src/server/templates.js");
   const problems = [];
+  const installed = [];
   for (const template of __testables.TEMPLATES) {
     const done = await capability.installTemplate(ctx, template.key, { sample: true }).catch((error) => ({ errors: [error.message], skipped: 0 }));
     if (done.errors.length || done.skipped) problems.push(`${template.key}: ${done.skipped} skipped, ${JSON.stringify(done.errors.slice(0, 2))}`);
+    if (done.app) installed.push(done.app.slug);
+  }
+  assert.deepEqual(problems, []);
+  // Each, as its template made it, differs from it in nothing (D-162): the Builder's comparison never invents a change.
+  for (const slug of installed) {
+    const compared = await capability.compareWithTemplate(ctx.options, slug);
+    const differences = [
+      ...["added", "removed"].flatMap((kind) => [...compared.screens[kind].map((key) => `screen ${key} ${kind}`), ...compared.scripts[kind].map((key) => `script ${key} ${kind}`)]),
+      ...compared.screens.changed.map((part) => `screen ${part.key} changed`),
+      ...compared.scripts.changed.map((part) => `script ${part.key} changed`),
+      ...compared.newTables.map((key) => `table ${key} new`),
+      ...compared.newFields.map((entry) => `fields new in ${entry.table}`),
+      ...(compared.otherSettingsChange ? ["its other settings changed"] : [])
+    ];
+    if (differences.length) problems.push(`${slug}: ${differences.slice(0, 4).join(", ")}`);
   }
   assert.deepEqual(problems, []);
   // And each again as a copy that starts fresh (D-141): on tables of its own, the sample in them, none of the first's.
@@ -355,6 +371,14 @@ test("an app takes its template's update only when asked, and a fork is compared
   assert.deepEqual([compared.forked, compared.upToDate, compared.screens.changed.map((part) => part.key)], [true, false, [screen]]);
   assert.deepEqual(compared.screens.changed[0].yours.content[0], { type: "text", value: "My own note" }, "the person's change shows as theirs");
   assert.deepEqual([(await apps.get("budget", { version: "draft" }, options)).version.summary, (await state("budget")).templateUpdate], ["My own change", true], "comparing changed nothing");
+
+  // An update completes the shared tables an app is built on too, and the comparison says which fields it would add:
+  // Contacts without its shared table's Website field.
+  const { app: contactsApp } = await capability.installTemplate(ctx, "contacts");
+  const contactsTable = (await capability.registry.loadTables(options)).find((table) => table.key === "contacts");
+  await apps.removeField(ctx.actor, contactsTable.fields.find((field) => field.key === "website").id, options);
+  const lacking = await capability.compareWithTemplate(options, contactsApp.slug);
+  assert.deepEqual(lacking.newFields.map((entry) => [entry.table, entry.fields.map((field) => field.key)]), [["contacts", ["website"]]]);
 
   // So does a change to its scripts.
   const { __testables } = await import("../../packages/apps/src/server/templates.js");

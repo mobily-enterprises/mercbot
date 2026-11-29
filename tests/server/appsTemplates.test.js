@@ -114,7 +114,7 @@ test("each template that has a natural bot in the library comes with it", () => 
   });
 });
 
-// An app that follows its template takes the bot the template comes with (D-148): the bot is part of the version, as
+// An app updated from its template takes the bot the template comes with (D-148): the bot is part of the version, as
 // scripts are, so a template that gains one has a new version; one without a bot keeps the version it had.
 test("a template's version changes when it comes with a bot, and stays the same without one", () => {
   const { templateVersionOf } = __testables;

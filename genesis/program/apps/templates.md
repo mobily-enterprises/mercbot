@@ -7,6 +7,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - Main: `packages/apps/src/server/templates.js`
 - `packages/apps/src/server/templateFollow.js`
 - `packages/apps/src/server/templateCopies.js`
+- `src/components/apps/AppUpdateDialog.vue`
 - `migrations/20261207120000_apps_forked.cjs`
 - `packages/apps/templates/appointments.json`
 - `packages/apps/templates/assets.json`

@@ -5510,11 +5510,16 @@ person's to choose:
   opens the app's Builder chat with the request ready to send. The Builder's new `template_compare`
   (`compareWithTemplate`) answers the screens and scripts the update adds, removes or changes, each changed one as the
   app has it and as the template has it (compared by content, since stored definitions come back in the database's key
-  order), and the tables and fields it would add. `template_update` now says it comes only after that and the person's
+  order; a script's settings as saving keeps them, its defaults filled in and its table by key without the label
+  shown beside it), and the tables and fields it would add, its shared tables' too. `template_update` now says it comes only after that and the person's
   yes, and the Builder's guide (`building-apps.md`) has the two steps and what it costs.
 - **Tests.** `tests/server/appsTemplates.integration.test.js`: an improved app says so and waits; taking the update
   publishes the new version once; one never published stays a draft; a fork is refused with
-  `apps_template_forked`, and comparing it shows the person's change as theirs and changes nothing.
+  `apps_template_forked`, and comparing it shows the person's change as theirs and changes nothing; a shared table
+  lacking a field the template's shared tables have shows it; every one of the templates, as installed, compares
+  equal to itself (9 showed scripts changed before saving's settings were compared as saved).
+  `tests/server/appsTemplateBots.integration.test.js`: an app updated to a version that brings a bot takes it once,
+  the Activity note the person's who pressed Update.
   `tests/server/appsBotTools.integration.test.js`: `template_compare` on an app as its template made it finds no
   difference, says applying is AI work and isn't counted as a change. `tests/server/appsMemberRoutes.test.js`:
   reading the apps takes no update; a member's request is refused with `apps_template_update_forbidden`, an owner's

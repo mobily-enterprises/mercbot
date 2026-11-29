@@ -63,7 +63,8 @@ test("Household bills and Subscriptions each ask for Billfold by its library tem
   assert.deepEqual([await botOfApp(knex, bills.app.id), await botOfApp(knex, subscriptions.app.id)], [String(billfold[0]), String(billfold[0])]);
 });
 
-test("an app that follows its template takes the bot the template now comes with, once, and the home's Activity says so", async (context) => {
+// Since D-162 an app takes its template's update when an owner or admin presses Update, so the note is theirs.
+test("an app updated to its template's new version takes the bot the template now comes with, once, and the home's Activity says so", async (context) => {
   const { knex, home, asked, actor } = await setup(context);
   const { apps } = home.apps;
   const { app } = await home.apps.installTemplate(home.ctx(actor), "budget", {});
@@ -75,19 +76,19 @@ test("an app that follows its template takes the bot the template now comes with
   await knex("apps").where({ id: app.id }).update({ bot_id: null, template_version: __testables.templateVersionOf(before) });
   asked.length = 0;
 
-  await home.apps.followTemplates(home.options);
+  assert.deepEqual(await home.apps.takeTemplateUpdate(app.slug, actor, home.options), { updated: true, forked: false });
   const nestEgg = String((await knex("bots").where({ workspace_id: home.workspaceId, library_template: "money-check-in" }).first("id")).id);
   assert.deepEqual([asked, await botOfApp(knex, app.id)], [["money-check-in"], nestEgg], "it has the home's Nest Egg");
   const notes = () => knex("audit_events").where({ workspace_id: home.workspaceId, action: "app" }).whereRaw("jsonb_exists(changes, 'appBot')").select("actor", "via", "changes");
   assert.deepEqual(await notes(), [{
-    actor: { type: "system", id: null, name: "Mercbot" },
+    actor: { type: "person", id: String(home.userId), name: "Pat" },
     via: { kind: "app", appId: app.id },
     changes: { appBot: { app: "Budget", bot: "Nest Egg", botId: nestEgg } }
   }]);
 
   // A later version of the template doesn't add it again, nor say so again.
   await knex("apps").where({ id: app.id }).update({ template_version: "older" });
-  await home.apps.followTemplates(home.ctx(actor).options);
+  await home.apps.takeTemplateUpdate(app.slug, actor, home.options);
   assert.deepEqual([asked, (await notes()).length], [["money-check-in"], 1]);
 });
 

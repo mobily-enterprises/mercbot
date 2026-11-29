@@ -235,7 +235,7 @@ export async function updateFromTemplate({ registry, apps, catalog, scripts, con
  * What bringing an app up to its template would change, changing nothing (D-162): the Builder explains it to the person
  * before anything is applied. Compares the app as it is (its draft, else live) with the template's latest version:
  * screens and scripts the update adds, removes or changes, with the app's and the template's versions of each changed
- * one, and the tables and fields it would add (never removed). A fork's own changes show among the changed parts.
+ * one, and the tables and fields it would add (never removed), its shared tables' too. A fork's own changes show among the changed parts.
  * @param {object} parts registry, apps, scripts
  * @param {object} options the call's
  * @param {string} slugOrId the app
@@ -268,16 +268,40 @@ export async function compareWithTemplate({ registry, apps, scripts }, options, 
     };
   };
   const screens = parts(now.definition?.screens || {}, template.definition.screens || {});
-  const { scripts: saved } = await scripts.list(now.app.slug, { runs: 0 }, options);
-  const scriptOf = (script) => ({ kind: script.kind, summary: script.summary, settings: script.settings, code: script.code });
-  const scriptChanges = parts(
-    Object.fromEntries(saved.map((script) => [script.key, scriptOf(script)])),
-    Object.fromEntries((template.scripts || []).map((script) => [script.key, scriptOf(script)]))
-  );
   const tables = await registry.loadTables(options);
+  const { scripts: saved } = await scripts.list(now.app.slug, { runs: 0 }, options);
+  // A script's settings as saving keeps them: its defaults filled in (a job's time zone) and its table named by key,
+  // without the label shown beside it, so a script as its template made it compares equal.
+  const keyOf = (id) => tables.find((table) => table.id === id)?.key ?? id;
+  const tableByKey = (settings) => {
+    if (!settings || typeof settings !== "object") return settings;
+    const { tableLabel: _label, ...rest } = settings;
+    if (rest.table) rest.table = keyOf(rest.table);
+    if (rest.watch?.table) {
+      const { tableLabel: _watchLabel, ...watch } = rest.watch;
+      rest.watch = { ...watch, table: keyOf(watch.table) };
+    }
+    return rest;
+  };
+  const asSaved = (script) => {
+    const checked = scripts.checkScript(script, tables);
+    return checked.errors.length ? script.settings : checked.settings;
+  };
+  const scriptOf = (script, settings) => ({
+    kind: script.kind,
+    summary: script.summary,
+    settings: tableByKey(settings),
+    code: script.code
+  });
+  const scriptChanges = parts(
+    Object.fromEntries(saved.map((script) => [script.key, scriptOf(script, script.settings)])),
+    Object.fromEntries((template.scripts || []).map((script) => [script.key, scriptOf(script, asSaved(script))]))
+  );
   const newTables = [];
   const newFields = [];
-  for (const table of template.tables) {
+  // The shared tables it's built on (D-130) are completed by an update too, as its own are.
+  const shared = (template.uses || []).map((key) => CATALOG.get(key)).filter(Boolean);
+  for (const table of [...shared, ...template.tables]) {
     const existing = tables.find((entry) => !entry.obsolete && entry.key === table.key);
     if (!existing) {
       newTables.push(table.key);
