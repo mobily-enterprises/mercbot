@@ -256,8 +256,10 @@ test("a template installs as a draft and can be published", async ({ page }, tes
     await page.goto(`${home.path}/apps?tab=templates`);
     const crm = page.locator('[data-template="crm"]');
     await expect(crm).toContainText("CRM");
-    // The six apps, with Contacts and To-dos (D-130).
-    await expect(page.locator("[data-template]")).toHaveCount(8);
+    // Every template of the catalogue (D-141), Contacts and To-dos among them (D-130).
+    const { templates } = await (await homeApi(page, home.path)).get("/apps-templates");
+    expect(templates.length).toBeGreaterThan(8);
+    await expect(page.locator("[data-template]")).toHaveCount(templates.length);
     await page.screenshot({ path: testInfo.outputPath("templates.png") });
     await crm.getByRole("button", { name: "With sample data" }).click();
     await expect(page).toHaveURL(/\/apps\/crm[^/]*\?version=draft/u);
