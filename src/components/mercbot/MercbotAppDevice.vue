@@ -1,7 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useAppInstall } from "./appInstall.js";
 import MercbotNotifyNudge from "./MercbotNotifyNudge.vue";
 import { chatTitle } from "./chatView.js";
 import { readShare, waitForChat } from "./sharedIn.js";
@@ -23,7 +22,6 @@ const props = defineProps({
 const emit = defineEmits(["failure"]);
 const route = useRoute();
 const router = useRouter();
-const app = useAppInstall();
 
 /** A failure in the person's words, for the shell's message. */
 const said = (words) => Object.assign(new Error(words), { said: words });
