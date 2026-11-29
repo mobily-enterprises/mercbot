@@ -5,7 +5,7 @@ import { appsApi } from "../apps/appsApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { botsApi } from "./botsApi.js";
-import { TEAM_INTRO, addLabel, appsFor, botsToAdd, teamGroups } from "./teamChoice.js";
+import { TEAM_INTRO, addLabel, appOf, appsFor, botsToAdd, teamGroups } from "./teamChoice.js";
 
 // Teams (D-105), as Add bots' A ready-made set shows them (D-109): first Mercbot's teams as cards under For home and
 // life and For work, each a situation with its line, its bots' faces and how many, and "Want one made to fit?", which
@@ -35,7 +35,6 @@ const looks = computed(() => new Map((gallery.value?.templates || []).map((templ
 const facesOf = (entry) => entry.templates.map((slug) => looks.value.get(slug)).filter(Boolean);
 const adding = computed(() => botsToAdd(team.value, unticked.value));
 const tagOf = (bot) => ({ template: { tag: bot.tag, source: "library", description: bot.description } });
-const appOf = (bot) => (bot.appTemplate ? apps.value.get(bot.appTemplate) || null : null);
 
 async function loadTeams() {
   listFailed.value = false;
@@ -169,9 +168,9 @@ defineExpose({ back, add });
                 <span class="mb-team__line">{{ bot.description }}</span>
               </span>
             </label>
-            <label v-if="appOf(bot) && !bot.inHome && !unticked.has(bot.slug)" class="mb-team__app">
+            <label v-if="appOf(apps, bot) && !bot.inHome && !unticked.has(bot.slug)" class="mb-team__app">
               <input type="checkbox" :checked="!withoutApp.has(bot.slug)" :disabled="busy" @change="tickApp(bot.slug)">
-              <span>Also set up its {{ appOf(bot).name }} app, as a draft for you to review</span>
+              <span>Also set up its {{ appOf(apps, bot).name }} app, as a draft for you to review</span>
             </label>
           </li>
         </ul>

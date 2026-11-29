@@ -34,7 +34,7 @@ async function contacts(page: Page) {
 
 test("a pinned app opens, a record is edited, and Activity shows the change", async ({ page }) => {
   await openShell(page);
-  await shell.sidebar(page).getByRole("link", { name: "Contacts", exact: true }).click();
+  await shell.appRow(page, "Contacts").click();
   await expect(page).toHaveURL(/\/apps\/contacts/u);
   await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage"]);
 
@@ -130,7 +130,8 @@ test.describe("a draft", () => {
 
   test("the Builder's draft card publishes the draft from the chat", async ({ page }) => {
     const api = await homeApi(page);
-    const { app } = await api.post("/apps-templates/stock/install", {});
+    // A copy of its own whatever ran before: a template makes one app in a home, and another only when asked (again).
+    const { app } = await api.post("/apps-templates/stock/install", { again: true });
     const name = `Builder ${Date.now().toString(36)}`;
     const { bot } = await api.post("/bots", { name, color: "#1E86FC" });
     const knex = connectTestDb();
@@ -256,8 +257,10 @@ test("a template installs as a draft and can be published", async ({ page }, tes
     await page.goto(`${home.path}/apps?tab=templates`);
     const crm = page.locator('[data-template="crm"]');
     await expect(crm).toContainText("CRM");
-    // The six apps, with Contacts and To-dos (D-130).
-    await expect(page.locator("[data-template]")).toHaveCount(8);
+    // Every template of the catalogue (D-141), Contacts and To-dos among them (D-130).
+    const { templates } = await (await homeApi(page, home.path)).get("/apps-templates");
+    expect(templates.length).toBeGreaterThan(8);
+    await expect(page.locator("[data-template]")).toHaveCount(templates.length);
     await page.screenshot({ path: testInfo.outputPath("templates.png") });
     await crm.getByRole("button", { name: "With sample data" }).click();
     await expect(page).toHaveURL(/\/apps\/crm[^/]*\?version=draft/u);

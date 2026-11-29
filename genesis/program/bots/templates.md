@@ -116,7 +116,8 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   home and opens New bot with it chosen: everything opened out, then the name and look (the
   template's own to start) and Create (`POST …/bots` with `{ library }`); a bot a person shared is
   added with **Add bot** there, as they made it. Nothing is added before. Owners and admins may also
-  install the paired app as a draft. `POST …/bots/from-template {slug}` makes the
+  install the paired app as a draft, offered only while the home has no app from its template (`teamChoice.js`
+  `appOf`: a template makes one app in a home). `POST …/bots/from-template {slug}` makes the
   bot with the template's name and look, pointing at it (`library_template`; for a template a link
   opens, a new home template made from it, `home_template_id`, its tag from its own or its name made
   free with `freeTag`), with no additions, and greets the person in their direct chat with it with the

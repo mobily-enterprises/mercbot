@@ -38,12 +38,14 @@ const freePort = () => new Promise((resolve, reject) => {
  */
 async function startCopy(env) {
   const port = await freePort();
-  // Started as Mercbot starts, not as one of this run's test files.
-  const own = { ...env, PORT: String(port), APP_PUBLIC_URL: `http://127.0.0.1:${port}` };
-  delete own.NODE_TEST_CONTEXT;
   // It loads .env as Mercbot starts: every setting there but the database's connection is set empty first, so the copy
-  // takes no outside service's key from it.
+  // takes no outside service's key from it. Then the copy's own settings go on top, those .env names too (PORT,
+  // APP_PUBLIC_URL), which the emptying would otherwise leave empty: a copy on .env's port and address.
+  const own = { ...env };
   withoutOutsideSettings(own, path.join(ROOT, ".env"));
+  Object.assign(own, env, { PORT: String(port), APP_PUBLIC_URL: `http://127.0.0.1:${port}` });
+  // Started as Mercbot starts, not as one of this run's test files.
+  delete own.NODE_TEST_CONTEXT;
   const copy = spawn(process.execPath, ["bin/server.js"], {
     cwd: ROOT,
     env: own,

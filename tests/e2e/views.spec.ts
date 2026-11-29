@@ -191,9 +191,9 @@ test("a view shared by an app can't be retired; one that isn't can", async ({ pa
   await page.goto(`${HOME}/apps/contacts-by-stage`);
   await expect(page.getByText("There's no app or view at this address in this home.")).toBeVisible();
 
-  // Nothing is deleted (D-62): it comes back from the Apps area, as it was.
+  // Nothing is deleted (D-62): it comes back from the Apps area's Removed, with the apps removed (D-149), as it was.
   await page.goto(`${HOME}/apps`);
-  await page.getByRole("radio", { name: "Retired" }).or(page.locator(".v-chip", { hasText: "Retired" })).first().click();
+  await page.getByRole("radio", { name: "Removed" }).or(page.locator(".v-chip", { hasText: "Removed" })).first().click();
   await page.getByRole("button", { name: "Bring back" }).first().click();
   await expect(page.locator(".v-snackbar__content")).toContainText("Contacts by stage is back");
   await expect(page.getByText("Contacts by stage", { exact: true })).toBeVisible();

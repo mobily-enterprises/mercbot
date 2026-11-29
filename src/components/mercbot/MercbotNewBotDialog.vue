@@ -16,6 +16,7 @@ import { BOT_COLOURS, BOT_PALETTE } from "@/theme/palettes.js";
 import { isBlack } from "./accent.js";
 import { SHAPES, SPECIAL_SHAPE } from "./avatarShapes.js";
 import { botsApi } from "./botsApi.js";
+import { appOf } from "./teamChoice.js";
 import { useBotPlan } from "./useBotPlan.js";
 
 // Add bots (D-109), which was New bot (D-98, amended 20 November): it opens on Describe what you need, and two ways to
@@ -132,7 +133,8 @@ async function choose(choice) {
   }
   if (detail.value.appTemplate) {
     const { templates = [], canManage } = await appsApi.templates().catch(() => ({}));
-    const app = templates.find((entry) => entry.key === detail.value.appTemplate);
+    // Not an app the home has already (appOf): it's there to use with the bot.
+    const app = appOf(new Map(templates.map((entry) => [entry.key, entry])), detail.value);
     if (app && chosen.value === choice) appChoice.value = { ...app, canManage: Boolean(canManage) };
   }
 }
