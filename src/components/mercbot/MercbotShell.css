@@ -21,6 +21,18 @@
   min-width: 0;
 }
 
+/* Below the invitation to install (D-157), on a phone: the frame takes the height that's left. */
+.mb-shell:has(> .mb-install) {
+  display: flex;
+  flex-direction: column;
+}
+
+.mb-shell:has(> .mb-install) > .mb-shell__frame {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+
 .mb-shell__menu {
   position: absolute;
   top: 12px;

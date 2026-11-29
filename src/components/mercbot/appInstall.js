@@ -2,24 +2,28 @@ import { computed, reactive, readonly } from "vue";
 import { accountApi } from "./accountApi.js";
 
 // Mercbot as an app people install from the website (D-133): the service worker (src/public/sw.js), the browser's
-// offer to install (Chrome and Edge give one; on an iPhone or iPad it's Share → Add to Home Screen, which the shell's
-// guide shows), and notifications on this device, which need the worker and the person's yes.
+// offer to install (Chrome and Edge give one; on an iPhone or iPad it's Share → Add to Home Screen; elsewhere the
+// browser's own menu, which the install guide shows), the invitation to install at the top of the home page on a phone
+// (D-157), and notifications on this device, which need the worker and the person's yes.
 
-const BANNER_KEY = "mercbot.installBanner";
+// A phone, for the invitation to install (D-157): a touch screen no wider than a phone's.
+const PHONE = "(pointer: coarse) and (max-width: 700px)";
 // How long the browser's push service has to answer a subscription.
 const SUBSCRIBE_MS = 20000;
 
 const appleDevice = () => /iPad|iPhone|iPod/u.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const runsInstalled = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 
-// readable-check: allow module-state - shared resource: the page's one service worker and install offer, which the account menu, the banner and Settings read
+// readable-check: allow module-state - shared resource: the page's one service worker and install offer, which the account menu, the install section and Settings read
 const state = reactive({
   installed: false,
   apple: false,
+  // A phone (PHONE), as the screen is now: it follows a turn or a resize.
+  phone: false,
   // The browser's install offer, kept from the moment it comes: it comes once, often before the shell is up.
   offer: null,
-  // The iPhone guide, open.
-  guideOpen: false
+  // The install guide that is open: "apple" (Share → Add to Home Screen), "browser" (the browser's own menu), or none.
+  guide: ""
 });
 // readable-check: allow module-state - shared resource: the page's one service worker registration, null without one
 let worker = Promise.resolve(null);
@@ -28,6 +32,12 @@ let worker = Promise.resolve(null);
 export function startAppInstall() {
   state.installed = runsInstalled();
   state.apple = appleDevice();
+  const phone = window.matchMedia(PHONE);
+  state.phone = phone.matches;
+  // readable-check: allow released-listeners - shared resource: the screen's size, for the page's whole life
+  phone.addEventListener("change", (event) => {
+    state.phone = event.matches;
+  });
   // readable-check: allow released-listeners - shared resource: the browser's install offer, for the page's whole life
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
@@ -43,15 +53,6 @@ export function startAppInstall() {
     console.warn("Mercbot couldn't start its service worker; it works on without being installable.", error);
     return null;
   });
-}
-
-/** Whether the one-time banner on phones was answered: installed, or put away. */
-function bannerAnswered() {
-  try {
-    return Boolean(localStorage.getItem(BANNER_KEY));
-  } catch {
-    return true;
-  }
 }
 
 /** A subscription as the server takes it: its push address and keys, and a name the person recognises the device by. */
@@ -83,34 +84,44 @@ export function notificationsOutcome(outcome) {
   return outcome === "unavailable" ? "This browser's notification service didn't answer. Try again in a moment, or in another browser." : "";
 }
 
-/** The app's install offer and this device's notifications, for the account menu, the banner and Settings. */
+/** The app's install offer and this device's notifications, for the account menu, the install section and Settings. */
 export function useAppInstall() {
   // Installable here: not installed yet, and the browser offers it (Chrome, Edge) or the person adds it (iPhone, iPad).
   const canInstall = computed(() => !state.installed && (Boolean(state.offer) || state.apple));
+  // The invitation to install at the top of the home page (D-157): on every phone, every visit, unless Mercbot runs
+  // as the installed app here. Signed in or not, put away before or not: nothing else counts.
+  const invitesInstall = computed(() => state.phone && !state.installed);
   // Notifications on this device need the worker and PushManager: on an iPhone or iPad, only once it's installed.
   const pushSupported = computed(() => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
   const needsInstallForPush = computed(() => state.apple && !state.installed && !pushSupported.value);
 
-  /** Installs the app: the browser's own sheet where it has one, else the guide. Answers whether it was installed. */
+  /**
+   * Installs the app: the browser's own sheet where it has one (Chrome, Edge), else the guide for this device: Share →
+   * Add to Home Screen on an iPhone or iPad, the browser's own menu anywhere else (Firefox, a private tab, a browser
+   * that hasn't offered it). Answers whether it was installed.
+   */
   async function install() {
-    rememberBanner();
     if (!state.offer) {
-      state.guideOpen = true;
+      openGuide();
       return false;
     }
+    // An offer is good for one sheet: a later Install, after this one is closed, shows the guide, as one the browser
+    // won't show does.
     const offer = state.offer;
     state.offer = null;
-    await offer.prompt();
+    try {
+      await offer.prompt();
+    } catch {
+      openGuide();
+      return false;
+    }
     const { outcome } = await offer.userChoice;
     return outcome === "accepted";
   }
 
-  function rememberBanner() {
-    try {
-      localStorage.setItem(BANNER_KEY, "answered");
-    } catch {
-      // Storage unavailable: the banner may show again on another visit.
-    }
+  /** Shows the install guide for this device. */
+  function openGuide() {
+    state.guide = state.apple ? "apple" : "browser";
   }
 
   /** This device's push subscription, or null: not allowed yet, or no worker. */
@@ -167,16 +178,13 @@ export function useAppInstall() {
   return {
     state: readonly(state),
     canInstall,
+    invitesInstall,
     pushSupported,
     needsInstallForPush,
-    bannerAnswered,
-    rememberBanner,
     install,
-    openGuide: () => {
-      state.guideOpen = true;
-    },
+    openGuide,
     closeGuide: () => {
-      state.guideOpen = false;
+      state.guide = "";
     },
     currentSubscription,
     allowNotifications,

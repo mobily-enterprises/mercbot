@@ -168,35 +168,121 @@ export function expectRefusal(...calls: string[]) {
   for (const call of calls) test.info().annotations.push({ type: REFUSAL, description: call });
 }
 
+/** How long a contrast read waits for the animations and transitions of what it reads to end. */
+const ANIMATIONS_BOUND_MS = 10_000;
+
 /**
- * The contrast ratio (WCAG 2) of an element's text, or of its focus ring, against what shows behind it: for text its own
- * background, else the nearest ancestor's; for the ring, drawn outside the element, its parent's and on. See-through
- * ones are blended down to the first opaque one. Also the ring's style and width, as the page computes them.
+ * Waits until no finite animation or transition runs, or waits for its delay, on the element, its ancestors, its
+ * descendants or anything drawn at it: read part way, a text fading in or a dialog still opening has colours it never
+ * keeps. An infinite one (a progress bar's slide) never ends and isn't waited for. Past ANIMATIONS_BOUND_MS it throws,
+ * naming each still running. It polls from the test, so a page whose clock a test holds (page.clock) still settles.
+ */
+async function settledAnimations(target: Locator) {
+  const deadline = Date.now() + ANIMATIONS_BOUND_MS;
+  for (;;) {
+    const running = await target.evaluate((element) => {
+      const name = (node: Element) => `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ""}${[...node.classList].slice(0, 3).map((name) => `.${name}`).join("")}`;
+      const rect = element.getBoundingClientRect();
+      const drawn = new Set(document.elementsFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+      const related = (node: Element) => node.contains(element) || element.contains(node) || drawn.has(node);
+      return document.getAnimations().flatMap((animation) => {
+        const effect = animation.effect as KeyframeEffect | null;
+        const node = effect?.target;
+        if (!node || !related(node) || effect.getComputedTiming().endTime === Infinity) return [];
+        if (animation.playState !== "running" && !animation.pending) return [];
+        const what = animation instanceof CSSTransition ? `${animation.transitionProperty} transition` : animation instanceof CSSAnimation ? `${animation.animationName} animation` : "animation";
+        return [`${what} on ${name(node)}`];
+      });
+    });
+    if (running.length === 0) return;
+    if (Date.now() > deadline) throw new Error(`Still animating ${ANIMATIONS_BOUND_MS / 1000} s after the contrast read was due: ${running.join("; ")}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+/**
+ * The contrast ratio (WCAG 2) of an element's text, or of its focus ring, against what shows behind it, read once the
+ * animations of what it reads have ended (settledAnimations): the text (or the ring, drawn outside the element) and
+ * each background under it, from its own (for the ring, its parent's) out to the first that leaves nothing showing
+ * through, composed as the browser composes them, each element's opacity on all it holds. Any colour the page computes
+ * (rgb(), color(srgb ...), oklch() ...) is read as the pixel it paints. Also the ring's style and width.
+ *
+ * A contrast it can't decide is not a pass: it throws, saying why, when a background is an image or a gradient, an
+ * element on the way blends or filters what it draws, nothing opaque lies behind the text, or (for text) something
+ * else at the text's first line paints between the text and its background or over it.
  */
 async function contrastBehind(target: Locator, ring: boolean) {
-  return target.evaluate((element, ring) => {
+  await target.scrollIntoViewIfNeeded();
+  await settledAnimations(target);
+  const read = await target.evaluate((element, ring) => {
     type Colour = { r: number; g: number; b: number; a: number };
-    const colour = (value: string): Colour => {
-      const [r, g, b, a = 1] = (value.match(/[\d.]+/gu) || []).map(Number);
-      return { r, g, b, a };
+    const name = (node: Element) => `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ""}${[...node.classList].slice(0, 3).map((name) => `.${name}`).join("")}`;
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    // A colour as the sRGB pixel it paints, premultiplied by its alpha.
+    const pixel = (value: string): Colour => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+      return { r: (r * a) / 255, g: (g * a) / 255, b: (b * a) / 255, a: a / 255 };
     };
-    const over = (top: Colour, under: Colour): Colour => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
-    const layers: Colour[] = [];
-    for (let node: Element | null = ring ? element.parentElement : element; node; node = node.parentElement) {
-      const background = colour(getComputedStyle(node).backgroundColor);
-      if (background.a > 0) layers.push(background);
-      if (background.a >= 1) break;
+    const over = (top: Colour, under: Colour): Colour => ({
+      r: top.r + under.r * (1 - top.a), g: top.g + under.g * (1 - top.a), b: top.b + under.b * (1 - top.a), a: top.a + under.a * (1 - top.a)
+    });
+    const faded = (colour: Colour, opacity: number): Colour => ({ r: colour.r * opacity, g: colour.g * opacity, b: colour.b * opacity, a: colour.a * opacity });
+    const undecided: string[] = [];
+    const own = getComputedStyle(element);
+    let front = pixel(ring ? own.outlineColor : own.color);
+    let behind: Colour = { r: 0, g: 0, b: 0, a: 0 };
+    const chain: Element[] = [];
+    for (let node: Element | null = element; node && behind.a < 1; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      chain.push(node);
+      if (!ring || node !== element) {
+        if (style.backgroundImage !== "none") undecided.push(`${name(node)} has a background image or gradient (${style.backgroundImage.slice(0, 60)})`);
+        const background = pixel(style.backgroundColor);
+        front = over(front, background);
+        behind = over(behind, background);
+      }
+      if (style.filter !== "none" || style.backdropFilter !== "none" || style.mixBlendMode !== "normal") {
+        undecided.push(`${name(node)} blends or filters what it draws (filter ${style.filter}, backdrop-filter ${style.backdropFilter}, mix-blend-mode ${style.mixBlendMode})`);
+      }
+      const opacity = Number(style.opacity);
+      front = faded(front, opacity);
+      behind = faded(behind, opacity);
     }
-    const behind = layers.reduceRight((under, layer) => over(layer, under), { r: 255, g: 255, b: 255, a: 1 });
-    const style = getComputedStyle(element);
-    const front = over(colour(ring ? style.outlineColor : style.color), behind);
-    const luminance = ({ r, g, b }: Colour) => {
+    if (behind.a < 0.999) undecided.push("nothing opaque lies behind it");
+    if (!ring) {
+      // What paints at the middle of the text's first line, from the top: the text's own element and what it holds, then
+      // the elements composed above, down to the opaque one. Anything else that paints there lies over the text or
+      // between it and its background.
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const line = [...range.getClientRects()].find((rect) => rect.width > 0 && rect.height > 0) ?? element.getBoundingClientRect();
+      const last = chain.at(-1)!;
+      for (const node of document.elementsFromPoint(line.left + line.width / 2, line.top + line.height / 2)) {
+        if (node === last) break;
+        if (element.contains(node) || chain.includes(node)) continue;
+        const style = getComputedStyle(node);
+        if (Number(style.opacity) === 0 || style.visibility !== "visible") continue;
+        if (pixel(style.backgroundColor).a === 0 && style.backgroundImage === "none") continue;
+        undecided.push(`${name(node)} paints at the text, over it or between it and its background`);
+        break;
+      }
+    }
+    const opaque = ({ r, g, b, a }: Colour) => ({ r: r / a, g: g / a, b: b / a });
+    const luminance = ({ r, g, b }: { r: number; g: number; b: number }) => {
       const [red, green, blue] = [r, g, b].map((channel) => (channel / 255 <= 0.04045 ? channel / 255 / 12.92 : ((channel / 255 + 0.055) / 1.055) ** 2.4));
       return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
     };
-    const [light, dark] = [luminance(front), luminance(behind)].sort((first, second) => second - first);
-    return { ratio: (light + 0.05) / (dark + 0.05), style: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
+    const [light, dark] = [luminance(opaque(front)), luminance(opaque(behind))].sort((first, second) => second - first);
+    return { undecided, name: name(element), ratio: (light + 0.05) / (dark + 0.05), style: own.outlineStyle, width: Number.parseFloat(own.outlineWidth) };
   }, ring);
+  if (read.undecided.length > 0) throw new Error(`The contrast of ${read.name}${ring ? "'s focus ring" : ""} can't be decided: ${read.undecided.join("; ")}`);
+  return { ratio: read.ratio, style: read.style, width: read.width };
 }
 
 /**

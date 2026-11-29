@@ -45,8 +45,8 @@ function moveTo(to) {
   >
     <div class="flex-grow-1 app-card__words">
       <template v-if="!bar">
-        <div class="text-body-medium app-card__title" :title="dense ? title : undefined">{{ title }}</div>
-        <div v-if="subtitle && !dense" class="text-body-small text-on-surface-variant">{{ subtitle }}</div>
+        <div class="mb-text-13 app-card__title" :title="dense ? title : undefined">{{ title }}</div>
+        <div v-if="subtitle && !dense" class="mb-text-12 text-on-surface-variant">{{ subtitle }}</div>
       </template>
     </div>
     <v-menu content-class="mb-popover" v-if="movable" :model-value="menu" :close-on-content-click="false" @update:model-value="openMenu">

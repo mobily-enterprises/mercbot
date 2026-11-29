@@ -1,7 +1,4 @@
 :root {
-  --v-font-body: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "DejaVu Sans", sans-serif;
-  /* Headings too (docs/ui-style.md, section 2), in place of JSKIT's Roboto Flex. */
-  --v-font-heading: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "DejaVu Sans", sans-serif;
   --mb-shadow-soft: 0 2px 8px rgba(var(--v-theme-shadow), 0.08);
   --mb-shadow-popover: 0 4px 12px rgba(var(--v-theme-shadow), 0.12);
 }
@@ -270,6 +267,12 @@
 .mb-set-pill--dark {
   background: rgb(var(--v-theme-inverse-surface));
   color: rgb(var(--v-theme-inverse-on-surface));
+}
+
+/* A pill as wide as its container: JSKIT's Button role with `block` (MercbotUiButton.vue), such as a sign-in form's. */
+.mb-set-pill--block {
+  width: 100%;
+  justify-content: center;
 }
 
 /* The type scale's sizes as classes (docs/ui-style.md, section 2), for text a component doesn't size in its own CSS. */

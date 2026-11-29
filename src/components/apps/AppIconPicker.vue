@@ -57,7 +57,7 @@ async function draw() {
         <span class="app-icon-picker__name">{{ name }}</span>
       </v-card-title>
       <v-card-text class="pt-0">
-        <div class="text-body-2 text-on-surface-variant mb-2">Colour</div>
+        <div class="text-on-surface-variant mb-2">Colour</div>
         <div class="d-flex flex-wrap ga-2 mb-4" role="radiogroup" aria-label="Colour">
           <button
             v-for="colour in APP_COLOURS"
@@ -84,9 +84,9 @@ async function draw() {
           clearable
           class="mb-3"
         />
-        <div v-if="!groups.length" class="text-body-2 text-on-surface-variant">No picture matches.</div>
+        <div v-if="!groups.length" class="text-on-surface-variant">No picture matches.</div>
         <section v-for="entry in groups" :key="entry.group" class="mb-3">
-          <div class="text-body-2 text-on-surface-variant mb-1">{{ entry.group }}</div>
+          <div class="text-on-surface-variant mb-1">{{ entry.group }}</div>
           <div class="d-flex flex-wrap ga-1">
             <button
               v-for="glyph in entry.names"

@@ -41,11 +41,16 @@ in a UI pass.
 ## 2. Type
 
 - **One font:** the system UI stack, `system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "DejaVu Sans",
-  sans-serif`, for body text and headings alike: `src/styles/mercbot.css` sets `--v-font-body`, and sets
-  `--v-font-heading` to the same stack in place of JSKIT's Roboto Flex.
+  sans-serif`, for body text and headings alike: the theme (`src/theme/index.js`) gives it to JSKIT's material-web as
+  both of Material 3's typefaces (`typography.brand` and `typography.plain`), in place of JSKIT's Roboto Flex, so each
+  light and dark scheme declares it as `--v-font-heading` and `--v-font-body` wherever its class is: `<v-app>`, each
+  dialog and menu, and an app's own theme (`tests/e2e/theme-font.spec.ts`). A font set on `:root` alone reaches only
+  the page's plain text: the scheme's class declares the two variables again on `<v-app>` and on each overlay.
 - **Sizes in px, on this scale only**, set in a component's own CSS or with the scale's classes in
   `src/styles/mercbot.css` (`.mb-text-11`, `-12`, `-13`, `-14`, `-15`, `-18`, `-22`, and `.mb-text-strong` for 600).
-  No Material type classes (`text-body-small`, `text-title-large`, `text-h*`, ...):
+  No Material type classes (`text-body-small`, `text-title-large`, ...), and none of Vuetify 2's (`text-h6`,
+  `text-subtitle-1`, `text-body-2`, `text-caption`, ...), which Vuetify 4 doesn't define, so they do nothing
+  (`tests/server/typeScale.test.js` reads every screen's template for both):
   - 11px: the smallest labels (badges, counts) [14].
   - 12px: secondary text, captions, tooltips, hints, section titles [122]; 16 to 18px line height.
   - 13px: ordinary UI text, buttons, rows [213]; with 18px line height.
@@ -121,6 +126,24 @@ in a UI pass.
   18px on a phone) and close (first on a phone, last otherwise), a body, and a foot with the actions, the main one a `dark` pill; 16px corners. On a phone it fills the
   screen (`:fullscreen="phone"`); otherwise centred, at most 420 to 760px wide, and 900px for Settings. Dialogs built
   another way (a `v-card`, or a layout of their own) move onto this frame when they are next touched.
+- **JSKIT's own screens** (sign-in and registration, password reset, email change, sign-out, two-step sign-in and its
+  setup, and the "Confirm it's you" dialog, which a copy built on Mercbot shows) take Mercbot's parts through JSKIT
+  shell-web's UI kit: `src/shellUi.js`, which `src/main.js` gives to `provideShellUi` before the app mounts
+  (`tests/client/shellUi.vitest.js`). Each role JSKIT names maps onto a part of this guide:
+  - **Button** (`MercbotUiButton.vue`): `emphasis="high"` is the `dark` pill, `medium` and `subtle` the `neutral`
+    pill, `low` a `v-btn variant="text"`; `tone="danger"` is the `danger` pill (a low one is a text button in
+    `error`), and `accent` and `neutral` add nothing. `size="large"` changes nothing (the pill has one height);
+    `block` makes the pill as wide as its form (`.mb-set-pill--block`); `pending` is `v-pending` with a small
+    spinner before the label; `icon` (`$google`, `$refresh`, `$contentCopy`, `$download`) is a leading icon from
+    Mercbot's aliases (16px in a pill); `href` makes it a link. Its class, `form`, `data-testid`, aria attributes and click reach the
+    button itself.
+  - **Dialog** (`MercbotDialogFrame.vue`): the dialog frame above, at its narrowest (420px) and as tall as its body,
+    full screen on a phone; the title heads and names it, its body and actions are made afresh at each opening (so
+    the code field's autofocus takes the focus), and Escape, a click outside and its close ask the view to close it.
+  - **Text roles**, on the type scale of section 2: `title` (a screen's heading) 22px/600, `heading` 18px/600,
+    `subheading` 15px/600, `strong` 13px/600, `lead` 14px, `body` 13px, `caption` 12px.
+  - **Still Vuetify's, drawn by the theme:** the text fields, the Sign in and Register switch, the checkbox, the card
+    that holds the screen and its alerts.
 - **Lists, chips, fields, tabs, menus:** Vuetify's `v-list-item`, `v-chip` (8px corners), `v-text-field` /
   `SelectField` (outlined, `comfortable` density where set, 8px corners), `v-tabs`, `v-menu` with the `mb-popover`
   content class (lint refuses a `v-menu` without it: `vue/no-restricted-syntax` in `eslint.config.mjs`).
@@ -191,6 +214,10 @@ before signing in) are a page design of their own, and may differ from the app i
 
 - **Display sizes:** headlines and a wordmark from 24 to 70px, beside the scale of section 2 for everything else.
 - **Two page breakpoints:** `@media (max-width: 899px)` for a narrow window and the phone's `(max-width: 599px)`.
+
+The invitation to install Mercbot on a phone (`MercbotInstallSection.vue`, D-157), at the top of the home page and of
+the shell, is drawn as such a page's section wherever it shows: its one action is the pill at 48px high, half that
+round, 15px/600, across the section (at most 420px).
 
 Everything else holds as in the app: roles only, 400 and 600 weights, the two shadows, the radii of section 4, the
 pill for filled buttons and the `secondary` focus ring.

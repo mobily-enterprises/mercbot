@@ -1,8 +1,9 @@
-import { HOME, directChat, expect, homeApi, openShell, optInNotifyNudge, shell, skipPause, test, type Page } from "./harness";
+import { HOME, directChat, expect, homeApi, openShell, optInNotifyNudge, shell, test, type Page } from "./harness";
 
 // Mercbot as an app people install from the website (D-133): the manifest and the service worker, the offline page,
 // Install app and the iPhone guide, Settings → General → Notifications on a device whose push service is a stand-in,
-// the offer made once after a first routine, a notification opening its chat, and sharing into a chat.
+// the question as Mercbot opens and the bar while they're off, a notification opening its chat, and sharing into a
+// chat. The invitation to install on a phone is install-section.spec.ts (D-157).
 
 /**
  * A device whose browser can have notifications: the permission is the browser's question, answered yes, and the push
@@ -133,7 +134,7 @@ test.describe("on an iPhone", () => {
     isMobile: true
   });
 
-  test("Install app shows Share → Add to Home Screen, and the banner is offered once", async ({ page }) => {
+  test("Install app shows Share → Add to Home Screen", async ({ page }) => {
     await openShell(page);
     await page.getByRole("button", { name: "Your chats" }).first().click();
     await page.locator(".mb-account").click();
@@ -143,21 +144,6 @@ test.describe("on an iPhone", () => {
     await expect(guide).toContainText("Add to Home Screen");
     await guide.getByRole("button", { name: "Done" }).click();
     await expect(guide).toBeHidden();
-    // Using Install app answered the one-time banner: it doesn't come.
-    expect(await page.evaluate(() => localStorage.getItem("mercbot.installBanner"))).toBe("answered");
-  });
-
-  test("the banner on a phone comes once, a few seconds in, and Not now puts it away for good", async ({ page }) => {
-    await page.addInitScript(() => localStorage.removeItem("mercbot.installBanner"));
-    await page.clock.install();
-    await openShell(page);
-    const banner = page.locator(".mb-app-banner").filter({ hasText: "Install Mercbot" });
-    // Not at once: 8 s in (MercbotAppDevice.vue), which the page's clock skips.
-    await expect(banner).toBeHidden();
-    await skipPause(page, 8000, () => expect(banner).toBeVisible({ timeout: 1_000 }));
-    await banner.getByRole("button", { name: "Not now" }).click();
-    await expect(banner).toBeHidden();
-    expect(await page.evaluate(() => localStorage.getItem("mercbot.installBanner"))).toBe("answered");
   });
 
   test("Settings says notifications need Mercbot on the Home Screen, and shows how", async ({ page }) => {

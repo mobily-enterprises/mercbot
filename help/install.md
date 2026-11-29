@@ -2,25 +2,25 @@
 
 Mercbot installs straight from its own address, on a phone, a tablet or a computer: there's no app store and nothing separate to download. Installed, it opens from its own icon, full screen, without the browser's address bar. It can show notifications when a bot has news, and other apps can share photos, files and links into it. It's the same Mercbot, with the same account, homes, bots and chats, so everything you do there is everywhere you use Mercbot.
 
+On a phone, Mercbot's home page opens with **Install Mercbot** at its top until you open Mercbot as the installed app. Tap it: it does what your phone's browser can, as below.
+
 ## On Android
 
-1. Open Mercbot's address in **Chrome** and sign in.
-2. Open the account menu and choose **Install app**. Chrome shows its own install sheet; tap **Install**.
+1. Open Mercbot's address in **Chrome**.
+2. Tap **Install Mercbot** at the top of the page, or open the account menu and choose **Install app**. Chrome shows its own install sheet; tap **Install**.
 3. Open Mercbot from its icon on your home screen.
 
-On a phone, Mercbot also offers **Install** once, at the top of the screen, a few seconds after you start. **Not now** puts it away for good; **Install app** stays in the account menu.
-
-If neither shows, open Chrome's menu and choose **Add to home screen** or **Install app**.
+In a private or incognito tab, or a browser that doesn't offer it, **Install Mercbot** says how instead: open Mercbot in a normal tab, then open the browser's menu and choose **Install app** or **Add to Home screen**.
 
 ## On an iPhone or iPad
 
 Safari installs Mercbot from its Share menu:
 
-1. Open Mercbot's address in **Safari** and sign in.
+1. Open Mercbot's address in **Safari**.
 2. Tap **Share**, then **Add to Home Screen**, then **Add**.
 3. Open Mercbot from its icon on your Home Screen.
 
-**Install app** in the account menu shows these steps too. Notifications on an iPhone or iPad work only once Mercbot is on your Home Screen, opened from its icon.
+**Install Mercbot** at the top of the page and **Install app** in the account menu show these steps too. Notifications on an iPhone or iPad work only once Mercbot is on your Home Screen, opened from its icon.
 
 ## On a computer
 
@@ -55,6 +55,10 @@ Sharing into Mercbot isn't available on an iPhone or iPad.
 ### Do I need to install Mercbot to use it on my phone?
 
 No. Mercbot works in your phone's browser too. Installing gives it its own icon and window, and on an iPhone or iPad it's what makes notifications possible.
+
+### I've installed it. Why does the browser still show Install Mercbot?
+
+A browser tab can't tell that Mercbot is installed, so it keeps showing **Install Mercbot** at the top of the home page. Open Mercbot from its icon instead: there it doesn't show.
 
 ### How do I uninstall it?
 

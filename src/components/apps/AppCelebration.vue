@@ -26,7 +26,7 @@ const pieces = Array.from({ length: PIECES }, (_, index) => ({
     <div class="app-confetti" aria-hidden="true">
       <span v-for="(piece, index) in pieces" :key="index" :class="`app-confetti__piece app-confetti__piece--${piece.tone}`" :style="piece.style" />
     </div>
-    <div class="app-celebration__words text-headline-small elevation-3">{{ message }}</div>
+    <div class="app-celebration__words mb-text-22 elevation-3">{{ message }}</div>
   </div>
 </template>
 

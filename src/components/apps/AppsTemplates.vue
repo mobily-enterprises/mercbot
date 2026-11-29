@@ -99,7 +99,7 @@ async function install(template, sample, copy = {}) {
     <v-skeleton-loader v-for="index in 6" :key="index" type="card" height="180" />
   </div>
   <div v-else>
-    <div class="text-body-2 text-medium-emphasis mb-4">
+    <div class="text-medium-emphasis mb-4">
       {{ canManage ? "Each installs as a draft: its tables are added (or reused if this home has them already), and you preview it before publishing." : "Ask the Builder to install one; the home's owners and admins can install them here." }}
     </div>
     <div class="d-flex flex-wrap align-center ga-3 mb-4">
@@ -120,7 +120,7 @@ async function install(template, sample, copy = {}) {
         @update:model-value="search = $event || ''"
       />
     </div>
-    <div v-if="!shown.length" class="text-body-2 text-on-surface-variant mb-4">
+    <div v-if="!shown.length" class="text-on-surface-variant mb-4">
       No templates match.
       <v-btn size="small" variant="text" @click="clearFilters">Clear</v-btn>
     </div>
@@ -128,15 +128,15 @@ async function install(template, sample, copy = {}) {
       <v-card v-for="template in shown" :key="template.key" flat class="pa-4 d-flex flex-column" :data-template="template.key">
         <div class="d-flex align-center ga-3 mb-2">
           <AppTile :icon="template.icon" :color="template.color" :size="44" />
-          <span class="text-subtitle-1 apps-templates__name">{{ template.name }}</span>
+          <span class="apps-templates__name">{{ template.name }}</span>
           <v-chip v-if="template.public" size="x-small" variant="tonal">Public</v-chip>
         </div>
-        <div class="text-body-2 mb-2">{{ template.description }}</div>
+        <div class="mb-2">{{ template.description }}</div>
         <div v-if="template.abilities.length" class="d-flex flex-wrap ga-1 mb-2">
           <v-chip v-for="ability in template.abilities.slice(0, 3)" :key="ability" size="x-small" variant="tonal">{{ ABILITIES[ability] }}</v-chip>
         </div>
-        <div v-if="template.needs" class="text-caption text-on-surface-variant mb-2">{{ template.needs }}</div>
-        <div class="text-caption text-on-surface-variant mb-3">{{ template.screens }} screens · tables: {{ template.tables.join(", ") }}</div>
+        <div v-if="template.needs" class="text-on-surface-variant mb-2">{{ template.needs }}</div>
+        <div class="text-on-surface-variant mb-3">{{ template.screens }} screens · tables: {{ template.tables.join(", ") }}</div>
         <v-spacer />
         <div v-if="template.inHome" class="d-flex flex-wrap align-center ga-2">
           <v-chip size="small" variant="tonal" color="primary">In your home</v-chip>
@@ -152,8 +152,8 @@ async function install(template, sample, copy = {}) {
       </v-card>
     </div>
     <section v-if="sharedTables.length" class="mt-8" data-testid="apps-shared-tables">
-      <div class="text-subtitle-1 mb-1">Shared tables</div>
-      <div class="text-body-2 text-on-surface-variant mb-3">
+      <div class="mb-1">Shared tables</div>
+      <div class="text-on-surface-variant mb-3">
         Every bot and app keeps its records in these, so there's one list of contacts, to-dos or places for the whole home. A bot adds one the first time it needs it.
       </div>
       <!-- One row per table, its name and whether the home has it above what it's for: it fits a phone's width. -->
@@ -163,9 +163,9 @@ async function install(template, sample, copy = {}) {
             <router-link v-if="table.inHome" :to="paths.page(`/apps/data/${table.key}`)" class="apps-shared-tables__name">{{ table.label }}</router-link>
             <span v-else class="apps-shared-tables__name">{{ table.label }}</span>
             <v-chip v-if="table.inHome" size="x-small" variant="tonal" color="primary">In this home</v-chip>
-            <span v-else class="text-caption text-on-surface-variant">Not added yet</span>
+            <span v-else class="text-on-surface-variant">Not added yet</span>
           </div>
-          <div class="text-body-2 text-on-surface-variant">
+          <div class="text-on-surface-variant">
             {{ table.description }}
             <span v-if="table.extends"> One row per record of {{ table.extends }}.</span>
             <span v-else-if="table.linksTo.length"> Links to {{ table.linksTo.join(", ") }}.</span>
@@ -191,7 +191,7 @@ async function install(template, sample, copy = {}) {
               <template #label>
                 <div>
                   <div class="font-weight-medium text-on-surface">Share with {{ copying.name }}</div>
-                  <div class="text-body-2 text-on-surface-variant">Both show the same {{ things }}.</div>
+                  <div class="text-on-surface-variant">Both show the same {{ things }}.</div>
                 </div>
               </template>
             </v-radio>
@@ -199,12 +199,12 @@ async function install(template, sample, copy = {}) {
               <template #label>
                 <div>
                   <div class="font-weight-medium text-on-surface">Start fresh</div>
-                  <div class="text-body-2 text-on-surface-variant">It keeps its own {{ things }}, separate from {{ copying.name }}.</div>
+                  <div class="text-on-surface-variant">It keeps its own {{ things }}, separate from {{ copying.name }}.</div>
                 </div>
               </template>
             </v-radio>
           </v-radio-group>
-          <p v-if="copying.fresh && copying.share" class="text-body-2 text-on-surface-variant mt-4">You choose once: this can't be changed later.</p>
+          <p v-if="copying.fresh && copying.share" class="text-on-surface-variant mt-4">You choose once: this can't be changed later.</p>
         </v-card-text>
         <v-card-actions>
           <v-spacer />

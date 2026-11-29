@@ -1,16 +1,15 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import iconUrl from "../../../favicon.svg";
 import { useAppInstall } from "./appInstall.js";
 import MercbotNotifyNudge from "./MercbotNotifyNudge.vue";
 import { chatTitle } from "./chatView.js";
 import { readShare, waitForChat } from "./sharedIn.js";
 
-// Mercbot as an app on this device (D-133): the one-time banner on phones offering to install it, the iPhone and iPad
-// guide (Share → Add to Home Screen), the installed app's shortcuts (?go=new-chat), what another app shares into
+// Mercbot as an app on this device (D-133): the installed app's shortcuts (?go=new-chat), what another app shares into
 // Mercbot (?go=share, kept by the service worker until a chat is chosen) and the unread count on the app's icon. Asking
-// for notifications is MercbotNotifyNudge.vue's, as Mercbot opens.
+// for notifications is MercbotNotifyNudge.vue's, as Mercbot opens. The invitation to install is the shell's install
+// section, and the install guide the whole app's (D-157).
 const props = defineProps({
   // The shell's New chat, the person's chats and their id.
   newChat: { type: Function, required: true },
@@ -25,32 +24,6 @@ const emit = defineEmits(["failure"]);
 const route = useRoute();
 const router = useRouter();
 const app = useAppInstall();
-
-const BANNER_AFTER_MS = 8000;
-
-// The banner: on a phone, once, a few seconds in, while Mercbot can be installed and nobody has answered it.
-const banner = ref(false);
-let bannerTimer = 0;
-onMounted(() => {
-  const phone = window.matchMedia("(pointer: coarse) and (max-width: 700px)").matches;
-  if (!phone || app.bannerAnswered()) return;
-  bannerTimer = window.setTimeout(() => {
-    banner.value = app.canInstall.value;
-  }, BANNER_AFTER_MS);
-});
-onBeforeUnmount(() => window.clearTimeout(bannerTimer));
-function notNow() {
-  banner.value = false;
-  app.rememberBanner();
-}
-function installNow() {
-  banner.value = false;
-  app.install().catch((error) => emit("failure", error));
-}
-const guideOpen = computed({
-  get: () => app.state.guideOpen,
-  set: (value) => (value ? app.openGuide() : app.closeGuide())
-});
 
 /** A failure in the person's words, for the shell's message. */
 const said = (words) => Object.assign(new Error(words), { said: words });
@@ -122,44 +95,6 @@ watch(unreadChats, (count) => {
   <!-- While notifications are off on this device: the question as Mercbot opens, then a bar at the top (notifyNudge.js). -->
   <MercbotNotifyNudge @failure="emit('failure', $event)" />
 
-  <v-snackbar
-    :model-value="banner"
-    location="top"
-    :timeout="-1"
-    vertical
-    class="mb-app-banner"
-    @update:model-value="(value) => !value && notNow()"
-  >
-    <div class="mb-app-banner__body">
-      <img :src="iconUrl" alt="" width="40" height="40" class="mb-app-banner__icon">
-      <div>
-        <p class="mb-app-banner__title">Install Mercbot</p>
-        <p class="mb-app-banner__line">Open it from your home screen, full screen, with notifications.</p>
-      </div>
-    </div>
-    <template #actions>
-      <v-btn @click="notNow">Not now</v-btn>
-      <v-btn @click="installNow">Install</v-btn>
-    </template>
-  </v-snackbar>
-
-  <v-dialog v-model="guideOpen" width="360" scrim="scrim" :opacity="0.5">
-    <div class="mb-app-guide">
-      <button type="button" class="mb-app-guide__close" aria-label="Close" @click="guideOpen = false">
-        <v-icon icon="$close" size="16" />
-      </button>
-      <img :src="iconUrl" alt="" width="56" height="56" class="mb-app-guide__icon">
-      <p class="mb-app-guide__title">Add Mercbot to your Home Screen</p>
-      <ol class="mb-app-guide__steps">
-        <li><span>Tap <strong>Share</strong></span><v-icon icon="$iosShare" size="18" /><span>in Safari's toolbar.</span></li>
-        <li><span>Choose <strong>Add to Home Screen</strong></span><v-icon icon="$add" size="18" /></li>
-        <li><span>Tap <strong>Add</strong>, then open Mercbot from your Home Screen.</span></li>
-      </ol>
-      <p class="mb-app-guide__note">Notifications on an iPhone or iPad work once Mercbot is on your Home Screen.</p>
-      <v-btn variant="tonal" color="primary" block @click="guideOpen = false">Done</v-btn>
-    </div>
-  </v-dialog>
-
   <v-dialog :model-value="Boolean(shared)" width="420" scrim="scrim" :opacity="0.5" @update:model-value="(value) => !value && (shared = null)">
     <div class="mb-app-share">
       <p class="mb-app-share__title">Send to a chat</p>
@@ -179,34 +114,12 @@ watch(unreadChats, (count) => {
 </template>
 
 <style scoped>
-/* The banners are Material 3 snackbars: the inverse surface, its text and inverse-primary actions (JSKIT's defaults). */
-.mb-app-banner__body {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: rgb(var(--v-theme-inverse-on-surface));
-}
-
-.mb-app-banner__icon,
-.mb-app-guide__icon {
-  flex: none;
-  border-radius: 10px;
-}
-
-.mb-app-banner__title,
-.mb-app-guide__title,
 .mb-app-share__title {
   margin: 0;
   font-size: 16px;
   font-weight: 500;
 }
 
-.mb-app-banner__line {
-  margin: 2px 0 0;
-  font-size: 13px;
-}
-
-.mb-app-guide,
 .mb-app-share {
   position: relative;
   padding: 24px;
@@ -215,54 +128,6 @@ watch(unreadChats, (count) => {
   color: rgb(var(--v-theme-on-surface));
 }
 
-.mb-app-guide {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-
-.mb-app-guide__close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 14px;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface-variant));
-  cursor: pointer;
-}
-
-.mb-app-guide__title {
-  margin-top: 12px;
-}
-
-.mb-app-guide__steps {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 16px 0 12px;
-  padding: 0 0 0 20px;
-  font-size: 14px;
-  text-align: left;
-}
-
-.mb-app-guide__steps li span + .v-icon,
-.mb-app-guide__steps li .v-icon + span {
-  margin-left: 6px;
-}
-
-.mb-app-guide__steps .v-icon {
-  vertical-align: -3px;
-  color: rgb(var(--v-theme-primary));
-}
-
-.mb-app-guide__note,
 .mb-app-share__what,
 .mb-app-share__empty {
   margin: 0 0 16px;
