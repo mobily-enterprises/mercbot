@@ -48,3 +48,36 @@ export function checkInput(path, node, { report, checkSteps, variables, onlyShow
     report(`${path}.suggest`, 'is "=data.<list>", a list query of this screen whose records\' titles are offered as the person types.');
   }
 }
+
+// A script's rows (D-166): the server can't read such a row again from a table, so whatever a browser sends of it is
+// only ever handed to a script (which works through the person's access, as every script does) or shown; a step that
+// would change "the row" itself, or make a record from it, is refused.
+const SCRIPT_ROW_STEPS = new Set(["runScript", "go", "notify", "celebrate", "openDialog", "closeDialog", "set", "if"]);
+
+/** The first kind of step in `steps` (an `if`'s branches included) a script's row can't take, or null. */
+export function scriptRowRefusal(steps) {
+  for (const step of Array.isArray(steps) ? steps : []) {
+    const [kind] = Object.keys(step || {});
+    const refused = kind === "if" ? scriptRowRefusal([...(step.if?.then || []), ...(step.if?.else || [])]) : SCRIPT_ROW_STEPS.has(kind) ? null : kind;
+    if (refused) return refused;
+  }
+  return null;
+}
+
+/** Why a step can't run on a script's row, for the save check and the server alike. */
+export const scriptRowMessage = (kind) =>
+  `a script's row isn't a record this screen can change with "${kind}": hand its fields to a script instead, as { "runScript": { "script": "<action>", "input": { "id": "=row.id" } } }.`;
+
+/** The save check of a script's rows' steps: its tap, its row buttons' and its swipe's. */
+export function checkScriptRowSteps(path, node, report) {
+  const lists = [
+    ["onRowClick", node.onRowClick],
+    ...(Array.isArray(node.rowActions) ? node.rowActions.map((action, index) => [`rowActions[${index}].do`, action?.do]) : []),
+    ["swipe.do", node.swipe?.do],
+    ["swipe.undo", node.swipe?.undo]
+  ];
+  for (const [at, steps] of lists) {
+    const refused = scriptRowRefusal(steps);
+    if (refused) report(`${path}.${at}`, scriptRowMessage(refused));
+  }
+}

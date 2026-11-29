@@ -1,0 +1,29 @@
+{
+  "key": "shopping_shops",
+  "label": "Shops",
+  "description": "The shops a home buys its things at, in the order it usually visits them.",
+  "aliases": [
+    "stores",
+    "supermarkets",
+    "grocery shops"
+  ],
+  "fields": [
+    {
+      "key": "name",
+      "type": "text",
+      "label": "Name",
+      "required": true,
+      "unique": true
+    },
+    {
+      "key": "position",
+      "type": "number",
+      "label": "Order"
+    },
+    {
+      "key": "notes",
+      "type": "text",
+      "label": "Notes"
+    }
+  ]
+}

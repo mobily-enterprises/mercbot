@@ -37,6 +37,10 @@ export function bothWhere(first, second) {
 const BLANKS = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a" +
   "\u2028\u2029\u202f\u205f\u3000\ufeff";
 
+// A record's id is a whole number; `id in` takes at most this many (D-166).
+const MAX_IDS = 100;
+const isRecordId = (value) => /^[1-9]\d{0,17}$/u.test(String(value ?? "")) && ["string", "number"].includes(typeof value);
+
 const TRUE = { kind: "true" };
 const FALSE = { kind: "false" };
 
@@ -87,6 +91,14 @@ function build(builder, plan, value, column, knex) {
       return;
     case "compare": {
       const operand = value(plan.value);
+      // A record's own id (D-166, scripts' reads): a whole number, so any other value matches no record.
+      if (plan.field.name === "id") {
+        const valid = isRecordId(operand);
+        if (plan.op === "=" && valid) builder.where(target(plan.field), "=", String(operand));
+        else if (plan.op === "<>" && valid) builder.where(target(plan.field), "<>", String(operand));
+        else if (plan.op !== "<>") builder.whereRaw("false");
+        return;
+      }
       // In formulas an empty field reads as "" (a text, a link, a date and time, D-130), and its slot holds null, or ""
       // for a text; a date and time's, a number's and a yes/no's slot holds a timestamp, a number or a boolean, which
       // "" can't be (PostgreSQL refuses the comparison). Only a "" written in the formula asks for empty fields: an
@@ -136,7 +148,9 @@ function build(builder, plan, value, column, knex) {
       return;
     }
     case "in": {
-      const list = value(plan.value);
+      const given = value(plan.value);
+      if (plan.field.name === "id" && Array.isArray(given) && given.length > MAX_IDS) throw new Error(`id in takes at most ${MAX_IDS} ids.`);
+      const list = plan.field.name === "id" && Array.isArray(given) ? given.filter(isRecordId).map(String) : given;
       if (!Array.isArray(list) || !list.length) {
         builder.whereRaw("false");
       } else {

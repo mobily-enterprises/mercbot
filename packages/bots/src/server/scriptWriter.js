@@ -17,13 +17,15 @@ Only JSON goes in and out. Limits per run: 1 s of running time, 32 MB, 50 record
 Record functions ` +
   `(not in functions; rules only read):
 - await records.list(table, { where: "=formula over the table's fields, values in params", ` +
-  `params: { name: value }, sort: "field" | "-field", limit: up to 100, page: 1 }) → [{ id, field: value, … }]
+  `params: { name: value }, sort: "field" | "-field", limit: up to 100, page: 1, titles?: true }) → [{ id, field: value, … }]; ` +
+  `a where matches records by id with == or in ("=id in params.ids", at most 100 ids; params may hold a list of texts); ` +
+  `titles: true adds titles: { linkField: the linked record's title } to each record, read once per linked table
 - await ` +
-  `records.get(table, id) → record or null
+  `records.get(table, id, { titles?: true }) → record or null
 - await records.totals(table, { groupBy: "field", sum: "field" | avg: "field", where, ` +
   `params }) → [{ key, count, total? }]
 - await records.query({ from: table, groupBy: "field", every: { date: "a date field", amount?: "a number field" }, where, ` +
-  `params }) → { groups: [{ key, count, last, perDay, usualDays, lastsDays, dueOn }], capped }: how often each group runs ` +
+  `params, titles?: true }) → { groups: [{ key, count, last, perDay, usualDays, lastsDays, dueOn, title? }], capped }: how often each group runs ` +
   `out, worked out in the database (perDay: the amounts before the last day over the days from the first to the last; ` +
   `usualDays a unit lasts; lastsDays the last day's amount lasts; dueOn "YYYY-MM-DD"; null with fewer than two days), the ` +
   `soonest due first, at most 100 (capped: there were more); only the tables this app's screens or rules use, and it only reads

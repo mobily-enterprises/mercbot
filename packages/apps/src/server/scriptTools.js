@@ -1,5 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-runtime/server";
-import { checkQuery, toolInputProblems, whereFor } from "./scriptChecks.js";
+import { checkQuery, titlesAsked, toolInputProblems, whereFor } from "./scriptChecks.js";
 import { GateError } from "./validate.js";
 
 // An app's functions as its bot's tools, and scripts' grouped query, how often included (D-164), for scripts.js.
@@ -54,12 +54,27 @@ export function createGroupedQuery({ apps, appScripts, registry, gate }) {
       if (!used.has(table.id)) throw new Error(`records.query reads only the tables this app uses, and ${table.label} isn't one of them.`);
       checkQuery(table, options);
       const id = (key) => table.fields.find((field) => !field.obsolete && field.key === key)?.id ?? null;
-      return gate.every(ctx, table.id, {
+      const answer = await gate.every(ctx, table.id, {
         where: whereFor(table, options.where, options.params),
         groupBy: id(options.groupBy),
         date: id(options.every.date),
         amount: options.every.amount ? id(options.every.amount) : null
       });
+      if (!titlesAsked(table, options)) return answer;
+      // Each group's linked record's title (D-166): one read of the linked table for every group.
+      const link = table.fields.find((field) => !field.obsolete && field.key === options.groupBy && field.type === "link");
+      const keys = link ? answer.groups.map((group) => group.key).filter(Boolean).map(String) : [];
+      const [linked, target] = keys.length
+        ? await Promise.all([
+          gate.getMany(ctx, link.options.target, keys),
+          gate.tableFor(link.options.target, ctx.options).then((found) => found.table)
+        ])
+        : [new Map(), null];
+      const titleOf = (key) => {
+        const record = key === null || key === undefined ? null : linked.get(String(key));
+        return record && target ? (record[target.titleFieldId] ?? null) : null;
+      };
+      return { ...answer, groups: answer.groups.map((group) => ({ ...group, title: titleOf(group.key) })) };
     };
   };
 }

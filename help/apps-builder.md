@@ -79,7 +79,7 @@ A form's link field can offer only some records, such as only the books that are
 ### Lists with headings, swipe and quick add
 
 - A list can show its rows under **headings**, such as a shopping list by aisle. Rows without a value come last, under **Other**.
-- Tapping a row can do the row's main thing, such as ticking an item off.
+- Tapping a row can do the row's main thing, such as ticking an item off. That works on lists an app works out for you too, such as suggestions of what's running low: tapping one runs the app's own logic with that row, as you.
 - A row can be **swiped** left on a phone to do something with it, such as removing it from the list. The same action is a button on each row, so it works with a mouse or keyboard too. For a few seconds after, **Undo** puts it back.
 - A **quick-add** box adds what you type when you press Enter, then empties, ready for the next one. It can suggest matching records from the app's own data as you type: pick one to fill the box.
 - An app can keep the screens you set up once, such as shops or units, behind a **Settings** gear in its bar, so its everyday screens stay in its navigation.

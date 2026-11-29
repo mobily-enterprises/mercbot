@@ -1,0 +1,18 @@
+{
+  "key": "shopping_units",
+  "label": "Units",
+  "description": "What things are bought in: cartons, loaves, kilos, packs.",
+  "aliases": [
+    "shopping units",
+    "units of measure"
+  ],
+  "fields": [
+    {
+      "key": "name",
+      "type": "text",
+      "label": "Name",
+      "required": true,
+      "unique": true
+    }
+  ]
+}

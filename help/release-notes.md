@@ -4,6 +4,8 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 
 ## 29 November 2026
 
+- **Shopping, a whole shopping system:** the Shopping list template is now **Shopping**: your shops, units and usual items, which shops sell each in your order of preference with a note ("Only non-organic"), and where each shop keeps it. Add in one line ("2 milk"), tap to tick off, swipe to remove with **Undo**, and see what's running low from how fast you used it before. **Shop run** says what to get at each of the shops you pick and what you'll miss, and each shop's **Way round** lists it area by area to the tills, ticked off as you go. Ask Pantry "I'm at Coles, what do I buy?" and it answers from the same reckoning. Apps from the old template show **Has updates!**, and **Bring in your old list** brings your list across once.
+- **Tap a worked-out list:** in any app, a list the app works out (such as suggestions) can now be tapped, swiped and given row buttons too.
 - **Ask the app's bot, easier to see:** the button that opens your chat with the app's bot (**Ask Learner** in Study) is now the bar's one filled button, with the bot's face.
 - **Back asks before leaving an app:** your phone's or browser's Back from inside an app asks "Exit Study?" first.
 - **Your chat with an app's bot stays:** if the app is removed, the chat moves to **Archived chats**, still readable.

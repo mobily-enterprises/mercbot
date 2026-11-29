@@ -62,7 +62,12 @@ everything they read or write goes through the data gate, audited as the script.
   10 s) that replaces the worker; 50 record calls and 5 web calls per run; JSON only in and out;
   `console.log` kept with the run. Formula functions run in the main thread (100 ms, 8 MB).
 - Record functions: `records.list/get/totals/create/update/markObsolete`, by field name (links as
-  ids, money in cents); `where` is a formula over the table with `params`.
+  ids, money in cents); `where` is a formula over the table with `params` (texts, numbers, yes/nos, or a list of at most
+  100 texts). A where may match the records' own ids with `==`, `!=` or `in` (D-166: `"=id in params.ids"`, at most 100
+  ids, a value that isn't an id matching none, `sqlPlan.js`), the home's records only, in one statement. `titles: true` on
+  `records.list` and `records.get` adds `titles: { <link field>: <its record's title> }` from the labels the read
+  already has, and on `records.query` each group's `title` from one read of the linked table (`gate.getMany`);
+  without it records keep their shape. A table with a field called `titles` refuses it.
 - `web.fetch(url, options)` reaches only https origins on the home's list (`app_web_access`,
   owners and admins: `GET /api/w/:slug/apps-scripts`, `PUT /api/w/:slug/apps-web-access`), never
   private addresses (checked on the connected address), no redirects, 10 s and 1 MB per call;

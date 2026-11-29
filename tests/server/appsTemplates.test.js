@@ -169,19 +169,69 @@ test("Study tells a book waiting for its file from one whose file is being opene
   assert.equal(state("Problem", "vet-nursing.pdf"), "😕 Problem");
 });
 
-// The Shopping list opens on the list itself (the person, 29 Nov: "It should just show the list when opened, with the
-// + FAB, etc. and search at the very top, small", D-163): its search is the screen's first part, and adding is a
-// floating Add that opens the item's form in a dialog. How many reads as one value, its unit after it.
-test("the Shopping list is its list first, searchable, with Add floating over it", () => {
+// Shopping is a whole shopping system (D-166): its own shared tables, a one-line add at the top of its list, the list
+// under headings with a tap to tick off and a swipe to take off (with Undo), what's running low from its to_buy tool,
+// a shop run and each shop's way round from its tools, and its Settings behind the gear. Its bot's tools are the
+// functions its screens run, so the app and Pantry say the same.
+test("Shopping's list is one line to add, a list to tick off, and what's running low", () => {
   const shopping = TEMPLATES.find((template) => template.key === "shopping_list");
-  const screen = shopping.definition.screens[shopping.definition.home];
-  assert.deepEqual(screen.content.map((part) => part.type), ["table", "text", "table", "dialog", "button"]);
-  assert.deepEqual([screen.content[0].rows, screen.content[0].search], ["=data.open", "Search"]);
-  const add = screen.content.at(-1);
-  assert.deepEqual([add.class, add.do], ["fab", [{ openDialog: "add_item" }]]);
-  const dialog = screen.content[3];
-  assert.deepEqual([dialog.key, dialog.content[0].type, dialog.content[0].buttons[0].do.map((step) => Object.keys(step)[0])], ["add_item", "form", ["create", "closeDialog", "notify"]]);
-  assert.match(shopping.definition.style, /\.x-fab > \.v-btn \{\n {2}position: sticky;/u);
-  const howMany = (quantity, unit) => evaluateFormula({ row: { quantity: "double", unit: "string" } }, screen.content[0].columns[1].value, { row: { quantity, unit } });
-  assert.deepEqual([howMany(2, "kg"), howMany(6, ""), howMany(0, "")], ["2 kg", "6", ""]);
+  const { definition } = shopping;
+  assert.deepEqual(shopping.uses, ["shopping_shops", "shopping_units", "shopping_items", "shopping_item_shops", "shopping_wants", "shopping_purchases", "list_items"]);
+  const list = definition.screens[definition.home];
+  const [add, bringIn, wants] = list.content;
+  assert.deepEqual([add.type, add.onEnter[0].runScript.script, add.onEnter[0].runScript.input.text, add.suggest], ["input", "add", "=input.value", "=data.known"]);
+  assert.deepEqual([bringIn.label, bringIn.showIf, bringIn.do[0].runScript.script], ["Bring in your old list", "=size(data.old) > 0", "import_old_list"]);
+  assert.deepEqual([wants.groupBy, wants.onRowClick[0].runScript.script, wants.swipe.do[0].update.set, wants.swipe.undo[0].update.set], ["=row.section", "bought", { removed: true }, { removed: false }]);
+  const low = list.content.find((part) => part.rows === "=data.low");
+  assert.deepEqual([list.data.low, low.onRowClick[0].runScript], [{ script: "to_buy", input: { only: "low" } }, { script: "add", input: { text: "=row.item", amount: "=row.amount", today: "=today()" } }]);
+});
+
+test("Shopping's shop run and a shop's way round come from its tools, and a way round is ticked off as you go", () => {
+  const { definition, scripts } = TEMPLATES.find((template) => template.key === "shopping_list");
+  const tools = Object.fromEntries(scripts.filter((script) => script.settings.tool).map((script) => [script.key, [script.kind, script.settings.tool.input, Boolean(script.settings.tool.writes)]]));
+  assert.deepEqual(tools, { to_buy: ["source", {}, false], shop_run: ["source", { shops: "list" }, false], shop_route: ["source", { shop: "string" }, false], add: ["action", { text: "string" }, true] });
+  assert.deepEqual(definition.screens.run.data.run, { script: "shop_run", input: { shops: "=state.chosen" } });
+  const route = definition.screens.shop.content.find((part) => part.rows === "=data.route");
+  assert.deepEqual([definition.screens.shop.data.route, route.groupBy], [{ script: "shop_route", input: { shop: "=params.id" } }, "=row.area"]);
+  assert.deepEqual(route.onRowClick[0].runScript, { script: "bought", input: { id: "=row.wantId", item: "=row.itemId", amount: "=row.amount", shop: "=params.id", today: "=today()" } });
+  const settings = definition.navigation.items.filter((item) => item.settings).map((item) => item.screen);
+  assert.deepEqual(settings, ["items", "shops", "units"]);
+  for (const key of ["to_buy", "shop_run", "shop_route"]) assert.match(definition.brief, new RegExp(`\\b${key}\\b`, "u"), `the brief names ${key}`);
+});
+
+test("Shopping's every swipe can be undone, and what can't be undone asks first", () => {
+  const { definition } = TEMPLATES.find((template) => template.key === "shopping_list");
+  const tables = Object.values(definition.screens).flatMap((screen) => screen.content.filter((part) => part.type === "table"));
+  for (const table of tables.filter((part) => part.swipe)) assert.ok(table.swipe.undo?.length, `${table.rows}'s swipe has an Undo`);
+  const units = definition.screens.units.content.find((part) => part.type === "table");
+  assert.deepEqual([units.swipe, units.rowActions[0].confirm, Object.keys(units.rowActions[0].do[0])], [undefined, "Remove this unit?", ["markObsolete"]]);
+});
+
+test("Shopping's shops are picked by a tap that adds or takes a shop off the run", () => {
+  const { definition } = TEMPLATES.find((template) => template.key === "shopping_list");
+  const shops = definition.screens.run.content.find((part) => part.rows === "=data.shops");
+  const tap = (chosen, id) => evaluateFormula({ state: { chosen: "string" }, row: { id: "string" } }, shops.onRowClick[0].set.value, { state: { chosen }, row: { id } });
+  assert.deepEqual([tap("", "4"), tap("4", "7"), tap("4,7", "4"), tap("7", "7")], ["4", "4,7", "7", ""]);
+});
+
+test("Shopping says how many with its unit, plural after more than one", () => {
+  const { definition } = TEMPLATES.find((template) => template.key === "shopping_list");
+  const functions = withNamedFormulas(definition.formulas, null);
+  const howMany = (amount, unit) => evaluateFormula({}, `=how_many(${amount}, "${unit}")`, {}, functions);
+  assert.deepEqual(
+    [howMany(2.0, "carton"), howMany(1.0, "carton"), howMany(2.0, "bunch"), howMany(1.5, "kg"), howMany(3.0, "dozen"), howMany(2.0, "packs"), howMany(2.0, ""), howMany(0.0, "")],
+    ["2 cartons", "1 carton", "2 bunches", "1.5 kg", "3 dozen", "2 packs", "2", ""]
+  );
+  const running = definition.screens.list.content.find((part) => part.rows === "=data.low").columns[1].value;
+  const shown = (row) => evaluateFormula({ row: "map" }, running, { row }, functions);
+  assert.deepEqual([shown({ amount: null, unit: "" }), shown({ amount: 1, unit: "bag" })], ["", "1 bag"], "a script's empty amount stays empty");
+});
+
+test("Meal planner adds to Shopping's list, finding or making the item by name", () => {
+  const meals = TEMPLATES.find((template) => template.key === "meal_planner");
+  assert.deepEqual(meals.uses, ["shopping_wants", "shopping_purchases"]);
+  assert.deepEqual(meals.tables.find((table) => table.key === "shopping_wants").fields, [{ key: "meal", type: "link", label: "For meal", target: "meals" }]);
+  const onMeal = meals.definition.screens.meal.content.find((part) => part.type === "input");
+  assert.deepEqual(onMeal.onEnter[0].runScript, { script: "add_to_list", input: { text: "=input.value", meal: "=params.id", today: "=today()" } });
+  assert.equal(JSON.stringify(meals).includes("list_items"), false, "nothing of the old shared list");
 });

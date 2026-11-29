@@ -27,7 +27,7 @@ export const ON = { create: ["create"], update: ["update"], any: ["create", "upd
 const READS = { list: true, get: true, totals: true, query: true };
 // The order to walk a place in (D-164), worked out without reading anything.
 const ROUTE = { order: true };
-const QUERY_SETTINGS = ["from", "where", "params", "groupBy", "every"];
+const QUERY_SETTINGS = ["from", "where", "params", "groupBy", "every", "titles"];
 const WRITES = { create: true, update: true, markObsolete: true };
 // The host groups a test answers by operation, from its own `ai`, `notify`, `docs`, `computer` and `chat`.
 const ANSWERED = new Set(["ai", "notify", "docs", "computer", "chat"]);
@@ -73,7 +73,9 @@ function checkTool(kind, tool, fail) {
   return { description, input, ...(tool.writes === true ? { writes: true } : {}) };
 }
 
-const typeOf = (value) => (typeof value === "number" ? "double" : typeof value === "boolean" ? "bool" : "string");
+const typeOf = (value) => (Array.isArray(value) ? "list<string>" : typeof value === "number" ? "double" : typeof value === "boolean" ? "bool" : "string");
+// A list of texts as a where's value (ids, names), as many as one `in` takes (D-166).
+const textList = (value) => Array.isArray(value) && value.length <= 100 && value.every((item) => typeof item === "string");
 
 /**
  * What a records.query (D-164) asks of `table` (fields by key), refused with what's wrong: the grouped query a screen
@@ -119,20 +121,49 @@ export function toolInputProblems(tool, given) {
   ];
 }
 
+/**
+ * Whether a read asks for its links' titles (`titles: true`, D-166): refused on a table with a field of that name, whose
+ * value it would hide.
+ */
+export function titlesAsked(table, options) {
+  if (options?.titles === undefined || options.titles === false) return false;
+  if (options.titles !== true) throw new ScriptError("titles is true, for each link's record's title under titles, or left out.");
+  if (table.fields.some((field) => !field.obsolete && field.key === "titles")) {
+    throw new ScriptError(`${table.label} has a field called titles, so its links' titles can't come back under that name.`);
+  }
+  return true;
+}
+
+/** A record's links' titles by field key (D-166), `titleOf(field)` giving each link field's. */
+export const linkTitlesOf = (table, titleOf) =>
+  Object.fromEntries(table.fields.filter((field) => !field.obsolete && field.type === "link").map((field) => [field.key, titleOf(field) ?? null]));
+
+/** Whether a compiled where uses a record's id only as ids are matched: == or != a value, or in a list (D-166). */
+function idsOnlyMatched(plan) {
+  if (plan.items) return plan.items.every(idsOnlyMatched);
+  if (plan.item) return idsOnlyMatched(plan.item);
+  if (plan.kind === "compareExpr") return !JSON.stringify(plan).includes('"name":"id"');
+  if (plan.field?.name !== "id") return true;
+  return !plan.field.lower && (plan.kind === "in" || (plan.kind === "compare" && ["=", "<>"].includes(plan.op)));
+}
+
 /** The where of records.list/totals: a formula over the table's fields, with `params` for values. */
 export function whereFor(table, where, params) {
   if (!where) return null;
   if (!isFormula(where)) throw new ScriptError('where is a formula starting with "=", like "=stage == params.stage".');
   const clean = Object.fromEntries(
-    Object.entries(params || {}).filter(([, value]) => ["string", "number", "boolean"].includes(typeof value))
+    Object.entries(params || {}).filter(([, value]) => ["string", "number", "boolean"].includes(typeof value) || textList(value))
   );
   const variables = { params: Object.fromEntries(Object.entries(clean).map(([name, value]) => [name, typeOf(value)])) };
-  // A filter runs in the database, on stored fields: a calculated one (D-78) isn't there.
-  const keyToId = storedFieldIds(table);
+  // A filter runs in the database, on stored fields: a calculated one (D-78) isn't there. A record's own id is matched
+  // with == or in (D-166).
+  const keyToId = new Map([...storedFieldIds(table), ["id", "id"]]);
   try {
     const plan = compileWhere({ ...celSchema(table), ...variables }, where, { calculated: calculatedFormulas(table) });
+    if (!idsOnlyMatched(plan)) throw new ScriptError('where: a record\'s id is matched with == or in, like "=id in params.ids" or "=id == params.id".');
     return { plan: planToIds(plan, keyToId), variables, values: { params: clean } };
   } catch (error) {
+    if (error instanceof ScriptError) throw error;
     if (error.message !== "needs attention") throw new ScriptError(`where: ${error.message}`);
     const calculated = fieldsIn(where, { bareTable: table.key }).map(([, name]) => name)
       .find((name) => isCalculated(table.fields.find((field) => !field.obsolete && field.key === name)));
@@ -283,9 +314,22 @@ export function createScriptChecks({ pool, ready }) {
       return evaluateFormula({ ...celSchema(table), ...variables }, where, { ...values, id: record.id, params: params || {} }) === true;
     });
     const plain = ({ obsolete, ...record }) => record;
+    // A linked record's title, as a live read gives it (D-166): its table's title field, else its first text field.
+    const titleOf = (field, id) => {
+      const target = tables.find((entry) => entry.id === field.options?.target);
+      if (!target || id === null || id === undefined) return null;
+      const titleField = target.fields.find((entry) => entry.id === target.titleFieldId) || target.fields.find((entry) => !entry.obsolete && entry.type === "text");
+      const linked = rows(target).find((entry) => entry.id === String(id));
+      return linked && titleField ? (linked[titleField.key] ?? null) : null;
+    };
+    const shown = (table, record, options) => {
+      if (!titlesAsked(table, options)) return plain(record);
+      return { ...plain(record), titles: linkTitlesOf(table, (field) => titleOf(field, record[field.key])) };
+    };
     return {
       list: (key, options = {}) => {
         const table = tableNamed(key);
+        const titled = (record) => shown(table, record, options);
         let found = matching(table, options);
         // The sort's text, as a live run takes it (scripts.js): "-amount" and ["-amount"] alike.
         const sort = String(options.sort || "");
@@ -296,11 +340,12 @@ export function createScriptChecks({ pool, ready }) {
         }
         const size = Math.min(Math.max(Number(options.limit) || PAGE, 1), PAGE);
         const page = Math.max(Number(options.page) || 1, 1);
-        return found.slice((page - 1) * size, page * size).map(plain);
+        return found.slice((page - 1) * size, page * size).map(titled);
       },
-      get: (key, id) => {
-        const record = rows(tableNamed(key)).find((entry) => entry.id === String(id));
-        return record ? plain(record) : null;
+      get: (key, id, options = {}) => {
+        const table = tableNamed(key);
+        const record = rows(table).find((entry) => entry.id === String(id));
+        return record ? shown(table, record, options) : null;
       },
       totals: (key, options = {}) => {
         const table = tableNamed(key);
@@ -322,8 +367,12 @@ export function createScriptChecks({ pool, ready }) {
         const table = tableNamed(options.from);
         checkQuery(table, options);
         const every = { groupBy: options.groupBy, date: options.every.date, amount: options.every.amount ?? null };
-        const groups = everyOf(matching(table, options), every);
-        return { groups: groups.slice(0, EVERY_GROUPS), capped: groups.length > EVERY_GROUPS };
+        const groups = everyOf(matching(table, options), every).slice(0, EVERY_GROUPS + 1);
+        const titled = titlesAsked(table, options);
+        const link = titled ? table.fields.find((field) => !field.obsolete && field.key === options.groupBy && field.type === "link") : null;
+        const titleIn = (group) => (titled ? { ...group, title: link ? titleOf(link, group.key) : null } : group);
+        const kept = groups.slice(0, EVERY_GROUPS).map(titleIn);
+        return { groups: kept, capped: groups.length > EVERY_GROUPS };
       },
       create: (key, values) => {
         const table = tableNamed(key);

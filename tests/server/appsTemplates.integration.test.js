@@ -394,9 +394,9 @@ test("an app takes its template's update only when asked, and a fork is compared
   assert.deepEqual(forked, ["budget", "canary"]);
 });
 
-// The shared list (D-141): apps keep their items in one list_items table, each app its own kind of list. Shopping list
-// and Meal planner share the kind "shopping", so each sees the other's items; Packing list sees only its own.
-test("list apps share one table, each seeing its own kind of list", async (context) => {
+// Shared lists (D-141, D-166): Shopping and Meal planner keep the home's one shopping list in Shopping's tables, so
+// each sees the other's things; Packing list keeps its own kind of list in the shared list_items.
+test("list apps share their tables, each seeing its own list", async (context) => {
   const { apps: capability, userId, ctx: ctxOf } = await appsHome(context, { slug: "apps-tpl-lists" });
   const { apps, runtime } = capability;
   const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
@@ -407,12 +407,12 @@ test("list apps share one table, each seeing its own kind of list", async (conte
     await apps.publish(ctx.actor, app.slug, {}, ctx.options);
     live[key] = app.id;
   }
-  const titles = async (key, screen, query) =>
-    (await runtime.query(ctx, { slug: live[key], version: "live", screen, query })).records.map((record) => record.title).sort();
-  const shopping = await titles("shopping_list", "list", "open");
-  assert.deepEqual(await titles("meal_planner", "shopping", "toGet"), shopping, "one shopping list for both apps");
-  assert.ok(shopping.includes("Milk") && shopping.includes("Lasagne sheets"), "each app's items are on it");
-  assert.deepEqual(await titles("packing_list", "list", "open"), ["Passports", "Sun cream", "Swimming goggles"], "packing keeps its own");
+  const names = async (key, screen, query, field) =>
+    (await runtime.query(ctx, { slug: live[key], version: "live", screen, query })).records.map((record) => record[field]).sort();
+  const shopping = await names("shopping_list", "list", "wants", "name");
+  assert.deepEqual(await names("meal_planner", "shopping", "toGet", "name"), shopping, "one shopping list for both apps");
+  assert.ok(shopping.includes("Pasta") && shopping.includes("Lasagne sheets"), "each app's things are on it");
+  assert.deepEqual(await names("packing_list", "list", "open", "title"), ["Passports", "Sun cream", "Swimming goggles"], "packing keeps its own");
 });
 
 // A template that brings scripts (D-141): Canary's job and two buttons are saved into its draft as the person installing

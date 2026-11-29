@@ -8,8 +8,12 @@
     "family",
     "personal"
   ],
-  "description": "Plan the week's meals on a calendar; what each needs goes onto the home's one shopping list, ticked off in the shop.",
+  "description": "Plan the week's meals on a calendar; what each needs goes onto the home's shopping list, Shopping's, typed in one line.",
   "bot": "weekly-meal-planner",
+  "uses": [
+    "shopping_wants",
+    "shopping_purchases"
+  ],
   "tables": [
     {
       "key": "meals",
@@ -50,13 +54,254 @@
       ]
     },
     {
-      "key": "list_items",
+      "key": "shopping_wants",
       "fields": [
         {
           "key": "meal",
           "type": "link",
           "label": "For meal",
           "target": "meals"
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "key": "add_to_list",
+      "kind": "action",
+      "summary": "Adds one typed line (\"2 courgettes\") to the home's shopping list, for the meal when one is given; a new name becomes a new item.",
+      "settings": {},
+      "code": "// One line typed for a meal (or the list): \"milk\", \"2 milk\" or \"milk x2\" goes on the home's shopping list, Shopping's.\n// The item is found by its name (any case) or made new, and goes on with how many (else as many as it's usually\n// bought) and the meal it's for; one already on the list gets the new amount and the meal.\nconst todayOf = (input) => (/^\\d{4}-\\d{2}-\\d{2}$/.test(String((input && input.today) || \"\")) ? input.today : new Date().toISOString().slice(0, 10));\nconst lower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst number = (text) => Number(String(text).replace(\",\", \".\"));\n// \"2 cartons\", as the screens' how_many says it.\nfunction howMany(amount, unit) {\n  if (!unit) return String(amount);\n  if (amount === 1 || /s$/.test(unit) || unit.length <= 2 || unit === \"dozen\") return amount + \" \" + unit;\n  return amount + \" \" + unit + (/(ch|sh|x)$/.test(unit) ? \"es\" : \"s\");\n}\n\nfunction parse(typed) {\n  const text = String(typed || \"\").replace(/\\s+/g, \" \").trim().slice(0, 100);\n  const before = /^(\\d+(?:[.,]\\d+)?)\\s*(?:x\\s+)?(\\S.*)$/i.exec(text);\n  if (before) return { amount: number(before[1]), name: before[2].trim() };\n  const after = /^(.*\\S)\\s+x\\s*(\\d+(?:[.,]\\d+)?)$/i.exec(text);\n  if (after) return { amount: number(after[2]), name: after[1].trim() };\n  return { amount: null, name: text };\n}\n\nasync function main(input) {\n  const parsed = parse(input && input.text);\n  const amount = parsed.amount;\n  const meal = input && input.meal ? String(input.meal) : null;\n  const name = parsed.name;\n  if (!name) return { notify: \"Type what to add, like \\\"2 milk\\\".\" };\n  const [found] = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() == params.name\", params: { name: lower(name) }, limit: 1 });\n  const item = found || (await records.create(\"shopping_items\", { name: name.charAt(0).toUpperCase() + name.slice(1) }));\n  const unit = item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  const how = amount ?? item.usual_amount ?? null;\n  const [listed] = await records.list(\"shopping_wants\", { where: \"=item == params.item && done != true && removed != true\", params: { item: item.id }, limit: 1 });\n  const what = item.name + (how ? \" (\" + howMany(how, unit ? unit.name : \"\") + \")\" : \"\");\n  if (listed) {\n    if (amount !== null || meal) await records.update(\"shopping_wants\", listed.id, { ...(amount !== null ? { amount } : {}), ...(meal ? { meal } : {}) });\n    return { notify: amount !== null ? item.name + \" is on the list: now \" + howMany(amount, unit ? unit.name : \"\") + \".\" : item.name + \" is on the list already.\" };\n  }\n  await records.create(\"shopping_wants\", {\n    name: item.name,\n    item: item.id,\n    amount: how,\n    unit: unit ? unit.name : null,\n    section: item.section || null,\n    added: todayOf(input),\n    done: false,\n    removed: false,\n    meal\n  });\n  return { notify: found ? \"Added \" + what + \".\" : \"Added \" + what + \", new to your items: say where to buy it in Shopping.\" };\n}",
+      "tests": [
+        {
+          "name": "a known item, for the meal",
+          "input": {
+            "text": "1 lasagne sheets",
+            "meal": "1",
+            "today": "2026-11-29"
+          },
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added Lasagne sheets (1 box)."
+          }
+        },
+        {
+          "name": "a new name becomes a new item",
+          "input": {
+            "text": "ricotta",
+            "meal": "1",
+            "today": "2026-11-29"
+          },
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added Ricotta, new to your items: say where to buy it in Shopping."
+          }
+        },
+        {
+          "name": "one already on the list takes the meal",
+          "input": {
+            "text": "courgettes",
+            "meal": "1"
+          },
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Courgettes is on the list already."
+          }
+        }
+      ]
+    },
+    {
+      "key": "bought",
+      "kind": "action",
+      "summary": "Ticks a thing on the shopping list off as bought today and keeps its purchase.",
+      "settings": {},
+      "code": "// Ticked off as bought today: the thing on the list is done, and its purchase kept, so Shopping learns how fast it runs\n// out; where it was bought is Shopping's to say (a shop's way round).\nconst todayOf = (input) => (/^\\d{4}-\\d{2}-\\d{2}$/.test(String((input && input.today) || \"\")) ? input.today : new Date().toISOString().slice(0, 10));\n\nasync function main(input) {\n  const want = await records.get(\"shopping_wants\", String(input && input.id));\n  if (!want || want.removed) return { notify: \"That's no longer on the list.\" };\n  if (want.done) return {};\n  const today = todayOf(input);\n  await records.update(\"shopping_wants\", want.id, { done: true, bought_on: today });\n  await records.create(\"shopping_purchases\", { item: want.item, amount: want.amount || 1, bought_on: today });\n  return { notify: \"Got \" + want.name + \".\" };\n}",
+      "tests": [
+        {
+          "name": "bought today, its purchase kept",
+          "input": {
+            "id": "1",
+            "today": "2026-11-29"
+          },
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Got Courgettes."
+          }
+        },
+        {
+          "name": "a thing taken off the list isn't bought",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": true
+              }
+            ]
+          },
+          "expect": {
+            "notify": "That's no longer on the list."
+          }
         }
       ]
     }
@@ -142,101 +387,94 @@
       "shopping": {
         "data": {
           "toGet": {
-            "from": "list_items",
-            "where": "=kind == \"shopping\" && done != true",
-            "sort": "group"
+            "from": "shopping_wants",
+            "where": "=done != true && removed != true",
+            "sort": "section"
+          },
+          "known": {
+            "from": "shopping_items",
+            "sort": "name"
           }
         },
         "content": [
           {
-            "type": "form",
-            "table": "list_items",
-            "fields": [
+            "type": "input",
+            "label": "Add to the shopping list, like \"2 courgettes\"",
+            "icon": "add",
+            "onEnter": [
               {
-                "field": "title",
-                "label": "Item"
-              },
-              {
-                "field": "quantity",
-                "label": "How many"
-              },
-              "unit",
-              {
-                "field": "group",
-                "label": "Aisle"
+                "runScript": {
+                  "script": "add_to_list",
+                  "input": {
+                    "text": "=input.value",
+                    "today": "=today()"
+                  }
+                }
               }
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add to the list",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "list_items",
-                      "values": "=form.values",
-                      "preset": {
-                        "kind": "shopping",
-                        "done": false
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  }
-                ]
-              }
-            ]
+            "suggest": "=data.known"
           },
           {
             "type": "table",
             "rows": "=data.toGet",
+            "groupBy": "=row.section",
             "columns": [
               {
                 "label": "Item",
-                "value": "=row.title"
+                "value": "=row.name"
               },
               {
                 "label": "How many",
-                "value": "=row.quantity"
-              },
-              {
-                "label": "Unit",
-                "value": "=row.unit"
-              },
-              {
-                "label": "Aisle",
-                "value": "=row.group"
+                "value": "=row.amount > 0.0 ? string(row.amount) + (row.unit != \"\" ? \" \" + row.unit : \"\") : \"\""
               },
               {
                 "label": "For",
                 "value": "=row.meal"
               }
             ],
-            "rowActions": [
+            "onRowClick": [
               {
-                "type": "button",
-                "label": "Got it",
-                "emphasis": "subtle",
-                "icon": "check",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "done": "=true"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Done.\""
+                "runScript": {
+                  "script": "bought",
+                  "input": {
+                    "id": "=row.id",
+                    "today": "=today()"
                   }
-                ]
+                }
               }
-            ]
+            ],
+            "swipe": {
+              "label": "Remove",
+              "icon": "close",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "removed": true
+                    }
+                  }
+                },
+                {
+                  "notify": "=\"Took \" + row.name + \" off the list.\""
+                }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "removed": false
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "text",
+            "value": "Tap a thing once it's in the trolley. Shopping plans the shops and the way round them.",
+            "size": "body"
           }
         ]
       },
@@ -314,6 +552,11 @@
           "item": {
             "record": "meals",
             "id": "=params.id"
+          },
+          "needs": {
+            "from": "shopping_wants",
+            "where": "=meal == params.id && removed != true",
+            "sort": "name"
           }
         },
         "content": [
@@ -366,51 +609,70 @@
             ]
           },
           {
-            "type": "lines",
-            "label": "What to buy for it",
-            "record": "=data.item",
-            "table": "list_items",
-            "link": "meal",
+            "type": "text",
+            "value": "What to buy for it",
+            "size": "title"
+          },
+          {
+            "type": "input",
+            "label": "Add what it needs, like \"2 courgettes\"",
+            "icon": "add",
+            "onEnter": [
+              {
+                "runScript": {
+                  "script": "add_to_list",
+                  "input": {
+                    "text": "=input.value",
+                    "meal": "=params.id",
+                    "today": "=today()"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "rows": "=data.needs",
             "columns": [
               {
                 "label": "Item",
-                "value": "=row.title"
+                "value": "=row.name"
               },
               {
                 "label": "How many",
-                "value": "=row.quantity"
-              },
-              {
-                "label": "Aisle",
-                "value": "=row.group"
+                "value": "=row.amount > 0.0 ? string(row.amount) + (row.unit != \"\" ? \" \" + row.unit : \"\") : \"\""
               },
               {
                 "label": "Got it",
-                "value": "=row.done"
+                "value": "=row.done ? \"✓\" : \"\""
               }
             ],
-            "fields": [
-              {
-                "field": "title",
-                "label": "Item"
-              },
-              {
-                "field": "quantity",
-                "label": "How many"
-              },
-              "unit",
-              {
-                "field": "group",
-                "label": "Aisle"
-              },
-              {
-                "field": "done",
-                "label": "Got it"
-              }
-            ],
-            "preset": {
-              "kind": "shopping",
-              "done": false
+            "swipe": {
+              "label": "Remove",
+              "icon": "close",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "removed": true
+                    }
+                  }
+                },
+                {
+                  "notify": "=\"Took \" + row.name + \" off the list.\""
+                }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "removed": false
+                    }
+                  }
+                }
+              ]
             }
           },
           {
@@ -521,50 +783,118 @@
         "recipe": "https://example.com/tacos"
       }
     ],
-    "list_items": [
+    "shopping_items": [
       {
-        "kind": "shopping",
-        "title": "Lasagne sheets",
-        "quantity": 1.0,
+        "name": "Lasagne sheets",
+        "section": "Pantry",
+        "usual_amount": 1
+      },
+      {
+        "name": "Courgettes",
+        "section": "Fruit and veg",
+        "usual_amount": 2
+      },
+      {
+        "name": "Ricotta",
+        "section": "Dairy and eggs",
+        "usual_amount": 1
+      },
+      {
+        "name": "Maple syrup",
+        "section": "Pantry",
+        "usual_amount": 1
+      },
+      {
+        "name": "Taco shells",
+        "section": "Pantry",
+        "usual_amount": 1
+      }
+    ],
+    "shopping_wants": [
+      {
+        "name": "Lasagne sheets",
+        "item": {
+          "sample": "shopping_items",
+          "name": "Lasagne sheets"
+        },
+        "amount": 1,
         "unit": "box",
-        "group": "Cupboard",
+        "section": "Pantry",
+        "added": "2026-11-28",
         "done": false,
+        "removed": false,
         "meal": {
           "sample": "meals",
           "dish": "Vegetable lasagne"
         }
       },
       {
-        "kind": "shopping",
-        "title": "Courgettes",
-        "quantity": 2.0,
-        "group": "Fruit and veg",
+        "name": "Courgettes",
+        "item": {
+          "sample": "shopping_items",
+          "name": "Courgettes"
+        },
+        "amount": 2,
+        "section": "Fruit and veg",
+        "added": "2026-11-28",
         "done": false,
+        "removed": false,
         "meal": {
           "sample": "meals",
           "dish": "Vegetable lasagne"
         }
       },
       {
-        "kind": "shopping",
-        "title": "Eggs",
-        "quantity": 6.0,
-        "group": "Dairy and eggs",
+        "name": "Ricotta",
+        "item": {
+          "sample": "shopping_items",
+          "name": "Ricotta"
+        },
+        "amount": 1,
+        "unit": "tub",
+        "section": "Dairy and eggs",
+        "added": "2026-11-28",
         "done": false,
+        "removed": false,
+        "meal": {
+          "sample": "meals",
+          "dish": "Vegetable lasagne"
+        }
+      },
+      {
+        "name": "Maple syrup",
+        "item": {
+          "sample": "shopping_items",
+          "name": "Maple syrup"
+        },
+        "amount": 1,
+        "unit": "bottle",
+        "section": "Pantry",
+        "added": "2026-11-28",
+        "done": false,
+        "removed": false,
         "meal": {
           "sample": "meals",
           "dish": "Pancakes"
         }
       },
       {
-        "kind": "shopping",
-        "title": "Washing-up liquid",
-        "group": "Household",
-        "done": false
+        "name": "Taco shells",
+        "item": {
+          "sample": "shopping_items",
+          "name": "Taco shells"
+        },
+        "amount": 1,
+        "unit": "pack",
+        "section": "Pantry",
+        "added": "2026-11-28",
+        "done": false,
+        "removed": false,
+        "meal": {
+          "sample": "meals",
+          "dish": "Chicken tacos"
+        }
       }
     ]
-  },
-  "uses": [
-    "list_items"
-  ]
+  }
 }

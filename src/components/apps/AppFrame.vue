@@ -431,7 +431,8 @@ async function publish() {
               </v-badge>
               <span class="ms-2">Ask {{ appBot.name }}</span>
             </v-btn>
-            <v-btn prepend-icon="$smartToy" variant="text" size="small" @click="askBuilder()">Ask Builder</v-btn>
+            <v-btn v-if="smAndDown" icon="$smartToy" variant="text" size="small" aria-label="Ask Builder" @click="askBuilder()" />
+            <v-btn v-else prepend-icon="$smartToy" variant="text" size="small" @click="askBuilder()">Ask Builder</v-btn>
             <v-btn icon="$adsClick" :variant="pointing ? 'tonal' : 'text'" :color="pointing ? 'primary' : undefined" size="small" aria-label="Point and ask" @click="pointing = !pointing; highlight = null" />
             <v-btn icon="$info" variant="text" size="small" aria-label="App details" @click="details = !details" />
           </template>

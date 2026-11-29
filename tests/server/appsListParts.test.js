@@ -70,15 +70,6 @@ test("a swipe has a label, steps on the row, an optional icon and only those set
   ]);
 });
 
-test("rows from a script can't be swiped", () => {
-  const scripted = app();
-  scripted.screens.list.data.wants = { script: "wanted" };
-  delete scripted.screens.list.content[1].groupBy;
-  assert.deepEqual(messages(scripted, { scripts: [{ key: "wanted", kind: "source" }] }), [
-    "screens.list.content[1].rows: rows from a script can't have onRowClick, rowActions or swipe; use buttons elsewhere on the screen."
-  ]);
-});
-
 test("a quick-add box's Enter adds what was typed, and input.value is only there", () => {
   const unused = app();
   unused.screens.list.content[0].onEnter = [{ create: { table: "items", values: { name: '="Milk"' } } }];
@@ -176,4 +167,40 @@ test("the app's guide tells its bot about the headings, the swipe with its Undo,
     "- list of =data.wants, columns Item, under headings by =row.aisle",
     "  - swiping a row left (or its Remove button) changes =row (done); its Undo changes =row (done)"
   ]) assert.ok(guide.split("\n").includes(line), `${line}\n---\n${guide}`);
+});
+
+// A script's rows (D-166) take a tap, row buttons and a swipe too, but the server can't read such a row again from a
+// table: its steps hand the row's fields to a script, which works through the person's access, and a step that would
+// change "the row" itself is refused at saving.
+const scriptRows = (rowSteps) => ({
+  home: "list",
+  screens: {
+    list: {
+      data: { low: { script: "to_buy" } },
+      content: [{ type: "table", rows: "=data.low", columns: [{ label: "Item", value: "=row.item" }], ...rowSteps }]
+    }
+  }
+});
+const scripts = [{ key: "to_buy", kind: "source" }, { key: "add", kind: "action" }];
+
+test("a script's rows run a script with the row's fields on a tap, a row button and a swipe", () => {
+  const run = [{ runScript: { script: "add", input: { item: "=row.item" } } }, { notify: '="Added " + row.item' }];
+  assert.deepEqual(messages(scriptRows({
+    onRowClick: run,
+    rowActions: [{ type: "button", label: "Add", do: run }],
+    swipe: { label: "Add", do: run, undo: [{ if: { when: "=row.item != \"\"", then: run } }] }
+  }), { scripts }), []);
+});
+
+test("a step that would change a script's row itself is refused, saying to run a script instead", () => {
+  const refusal = (kind) => `a script's row isn't a record this screen can change with "${kind}": hand its fields to a script instead, as { "runScript": { "script": "<action>", "input": { "id": "=row.id" } } }.`;
+  assert.deepEqual(messages(scriptRows({
+    onRowClick: [{ update: { record: "=row", set: { done: true } } }],
+    rowActions: [{ type: "button", label: "Remove", do: [{ markObsolete: { record: "=row" } }] }],
+    swipe: { label: "Remove", do: [{ notify: "Gone" }], undo: [{ if: { when: "=true", then: [{ create: { table: "items", values: { name: "=row.item" } } }] } }] }
+  }), { scripts }), [
+    `screens.list.content[0].onRowClick: ${refusal("update")}`,
+    `screens.list.content[0].rowActions[0].do: ${refusal("markObsolete")}`,
+    `screens.list.content[0].swipe.undo: ${refusal("create")}`
+  ]);
 });

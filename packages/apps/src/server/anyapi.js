@@ -254,6 +254,8 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     const adapter = api.knex.helpers.getStorageAdapter(table.id);
     if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be read here.`);
     const slot = (fieldId) => {
+      // A where may match the records' own ids (D-166).
+      if (fieldId === "id") return adapter.getIdColumn();
       const column = adapter.translateColumn(fieldId);
       if (!column || column === fieldId) throw new Error(`${table.label} has no stored field "${fieldId}".`);
       return column;

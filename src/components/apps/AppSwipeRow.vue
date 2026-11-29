@@ -61,8 +61,10 @@ function click(event) {
 </template>
 
 <style scoped>
-/* A swipe across is the row's; a move up or down still scrolls the page. */
-.app-swipe-row--swipes {
+/* A swipe across is the row's; a move up or down still scrolls the page. touch-action doesn't apply to a table row
+   itself, so its cells carry it (without them the browser takes a sideways move as a scroll and cancels the swipe). */
+.app-swipe-row--swipes,
+.app-swipe-row--swipes > :slotted(td) {
   touch-action: pan-y;
 }
 .app-swipe-row--settling {

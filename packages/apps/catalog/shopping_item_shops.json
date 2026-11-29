@@ -1,0 +1,46 @@
+{
+  "key": "shopping_item_shops",
+  "label": "Item at a shop",
+  "description": "Where a shop sells an item: the home's preference for that shop (1 first), a note (\"Only non-organic\"), the aisle or area, and how far it is from the tills.",
+  "aliases": [
+    "where to buy",
+    "item shops",
+    "item places"
+  ],
+  "fields": [
+    {
+      "key": "area",
+      "type": "text",
+      "label": "Aisle or area"
+    },
+    {
+      "key": "item",
+      "type": "link",
+      "label": "Item",
+      "target": "shopping_items",
+      "required": true
+    },
+    {
+      "key": "shop",
+      "type": "link",
+      "label": "Shop",
+      "target": "shopping_shops",
+      "required": true
+    },
+    {
+      "key": "preference",
+      "type": "number",
+      "label": "Preference"
+    },
+    {
+      "key": "note",
+      "type": "text",
+      "label": "Note"
+    },
+    {
+      "key": "distance",
+      "type": "number",
+      "label": "Metres to the tills"
+    }
+  ]
+}

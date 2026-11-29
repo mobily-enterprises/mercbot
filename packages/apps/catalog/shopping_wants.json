@@ -1,0 +1,60 @@
+{
+  "key": "shopping_wants",
+  "label": "Shopping list",
+  "description": "What the home wants to buy next: the item, how many, and whether it's been bought or taken off.",
+  "aliases": [
+    "shopping list items",
+    "things to buy",
+    "grocery list"
+  ],
+  "fields": [
+    {
+      "key": "name",
+      "type": "text",
+      "label": "Item name",
+      "required": true
+    },
+    {
+      "key": "item",
+      "type": "link",
+      "label": "Item",
+      "target": "shopping_items",
+      "required": true
+    },
+    {
+      "key": "amount",
+      "type": "number",
+      "label": "How many"
+    },
+    {
+      "key": "unit",
+      "type": "text",
+      "label": "Unit"
+    },
+    {
+      "key": "section",
+      "type": "text",
+      "label": "Section"
+    },
+    {
+      "key": "added",
+      "type": "date",
+      "label": "Added"
+    },
+    {
+      "key": "done",
+      "type": "yesno",
+      "label": "Bought"
+    },
+    {
+      "key": "bought_on",
+      "type": "date",
+      "label": "Bought on"
+    },
+    {
+      "key": "removed",
+      "type": "yesno",
+      "label": "Taken off"
+    }
+  ]
+}

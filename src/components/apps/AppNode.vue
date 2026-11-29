@@ -1,6 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, inject, reactive, ref } from "vue";
 import AppForm from "./AppForm.vue";
+import { useDisplay } from "vuetify";
 import AppSwipeRow from "./AppSwipeRow.vue";
 import { groupRows } from "./appLists.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
@@ -133,9 +134,12 @@ const pressButton = () => (props.node.confirm ? (confirming.value = true) : pres
 function press(record = null) {
   const steps = `${props.path}/do`;
   if (form !== NO_APP_FORM) return form.submit(steps);
-  return runtime.run(steps, { row: record?.id ?? props.scope.record?.id ?? null });
+  return runtime.run(steps, { row: record?.id ?? sentRow(props.scope) });
 }
-const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/onRowClick`, { row: record.id });
+// What a row's steps are sent with: a record's id, or a script's row itself (D-166), whose fields only its scripts take.
+const sentRow = (scope) => (!scope?.record ? null : scope.table === null ? scope.record : (scope.record.id ?? null));
+const rowSent = (record) => sentRow(rowScope(record));
+const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/onRowClick`, { row: rowSent(record) });
 
 // A list's headings (D-165): the rows under each value of its `groupBy`, shown by the field's type when it's one field.
 const groups = computed(() => {
@@ -148,9 +152,12 @@ const groups = computed(() => {
 // A row's swipe (D-165), also its button for a mouse or keyboard: its steps on the row, then its label with Undo for
 // 5 seconds, which runs its undo steps on the same row.
 const rowButtons = computed(() => Boolean(props.node.rowActions?.length || props.node.swipe));
+// On a phone, where the swipe is the way, its button is just its icon, named for a screen reader.
+const { smAndDown } = useDisplay();
+const swipeIconOnly = computed(() => smAndDown.value && Boolean(ICON_PATHS[props.node.swipe?.icon]));
 const undo = reactive({ open: false, row: null });
 async function swipeRow(record) {
-  if (await runtime.run(`${props.path}/swipe/do`, { row: record.id })) Object.assign(undo, { open: true, row: record.id });
+  if (await runtime.run(`${props.path}/swipe/do`, { row: rowSent(record) })) Object.assign(undo, { open: true, row: rowSent(record) });
 }
 function undoSwipe() {
   undo.open = false;
@@ -266,7 +273,17 @@ function undoSwipe() {
               </td>
               <td v-if="rowButtons" class="text-right text-no-wrap">
                 <v-btn
-                  v-if="node.swipe"
+                  v-if="node.swipe && swipeIconOnly"
+                  variant="text"
+                  size="small"
+                  :icon="ICON_PATHS[node.swipe.icon]"
+                  :aria-label="node.swipe.label"
+                  :disabled="runtime.busy.value"
+                  class="app-swipe-button"
+                  @click.stop="swipeRow(record)"
+                />
+                <v-btn
+                  v-else-if="node.swipe"
                   variant="text"
                   size="small"
                   :prepend-icon="ICON_PATHS[node.swipe.icon]"

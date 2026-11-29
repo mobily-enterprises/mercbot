@@ -80,11 +80,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 
 - 65 templates (D-141, D-143, D-146), each passing the app check against its own tables and the shared tables it `uses` (D-130),
   which installing makes with `ensureTable`; a table of its own with a shared table's key adds its fields to that
-  table (Meal planner's `meal` on `list_items`). Each has `glyph` (its picture, `APP_ICON_NAMES`) and `audiences`
+  table (Meal planner's `meal` on `shopping_wants`). Each has `glyph` (its picture, `APP_ICON_NAMES`) and `audiences`
   (`corporate`, `business`, `family`, `personal`), optionally `needs` (what an owner or admin must switch on: its
   words in the install notice and the Builder's answer) and `scripts`. Contacts, To-dos and CRM are built on the
-  shared tables; Shopping list, Packing list, Wish list and Meal planner on `list_items` (data.md), each filtering on
-  its `kind`. Contacts and To-dos are every home's starter apps (data.md).
+  shared tables; Packing list and Wish list on `list_items` (data.md), each filtering on its `kind`; Shopping and Meal
+  planner on Shopping's `shopping_*` tables (D-166). Contacts and To-dos are every home's starter apps (data.md).
 - `templateSummaries` answers each template's `icon` (its glyph), `audiences`, `abilities` (lines, board, calendar,
   timeline, public, sends, from its definition), `needs` and `bot` (the library bot it comes with, or null, D-148); the Templates tab filters by kind of use and searches
   (`templateFilter.js`), both kept in the address; the Builder's `template_list` filters by `audience` and `search`
@@ -104,9 +104,22 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   (`study_courses.archived`, a yes/no) from its card or page, off Learn, into the `archived` screen with Unarchive; a
   lesson's `picture` shows under its title, put in by the person or drawn on request by `draw_picture` (`ai.picture`),
   never for every lesson (D-159).
+- **Shopping (D-166)** keeps the template key `shopping_list` (apps from the old list take it through Has updates,
+  D-162) on six shared tables: `shopping_shops`, `shopping_units`, `shopping_items`, `shopping_item_shops` (an item at
+  a shop: preference, note, aisle or area, metres to the tills), `shopping_wants` (the list: name, item, amount, unit,
+  section, added, done, bought on, removed) and `shopping_purchases` (item, shop, amount, bought on), and `list_items`
+  for the old list. Its tools are scripts its screens run too: `to_buy` (the list, then what `every` over purchases says
+  runs out within two days), `shop_run({ shops })` (each thing at its first choice of the shops, then what they miss),
+  `shop_route({ shop })` (`route.order`, areas from the farthest from the tills, unplaced last) and `add({ text })`
+  (writes; "2 milk", a new name a new item). The list is a quick-add box, the wants under section headings with a tap
+  (`bought`) and a swipe (`removed`, Undo), Running low from `to_buy` tapped into `add`, and In the trolley with
+  `put_back`; Shop run picks shops into a screen value; a shop's way round is `shop_route`'s rows, each tapped into
+  `bought` with that shop (D-166's script rows). Shops, Units and Items are Settings (`settings: true`); an item's
+  shops are its lines. `import_old_list` brings `list_items` of kind shopping in once, 14 a press, ticking them off.
+  Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` and ticks off with its own `bought`.
 - **The bot it comes with (D-144, D-148):** a template may name one of the bot library's templates (`"bot": "learner"`);
   every template whose work a library bot naturally does names it (D-148 lists the 28 and those left without), and
-  several may share one (Meal planner, Shopping list and Family recipes: Pantry). A library bot's `appTemplate`, the app
+  several may share one (Meal planner, Shopping and Family recipes: Pantry). A library bot's `appTemplate`, the app
   Add bots offers with it, is one of the apps that come with it (`appsTemplates.test.js` holds it to that). Installing
   asks the bots for the home's bot on it, a working one first, made only when the home has none (`mercbot.app-connected`
   `appBot`), so a home has one Pantry however many of its apps it has; the app remembers it (`apps.bot_id`,
@@ -169,6 +182,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/client/templateFilter.vitest.js`
 - `tests/server/appsBotTools.integration.test.js`
 - `tests/server/appsStudy.integration.test.js`
+- `tests/server/appsShopping.integration.test.js`
 - `tests/server/toolbox/appsLearnToProgram.integration.test.js`
 - `tests/server/toolbox/appsLlmCourse.integration.test.js`
 - `tests/server/teams.integration.test.js`

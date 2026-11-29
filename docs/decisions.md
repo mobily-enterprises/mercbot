@@ -5593,6 +5593,13 @@ Proved by `tests/server/appsScriptTools.test.js`, `appsBotFunctions.integration.
 `appsEvery.integration.test.js`, each guard seen red by breaking it (the home and table scope, the app's tables, a
 private table, the query's settings, the tool mark, its input types, read-only), then restored.
 
+Amended (2026-11-29, D-166). Scripts read records by their own ids: a where matches `id` with `==`, `!=` or `in` (at
+most 100 ids; a value that isn't an id matches nothing; `params` may hold a list of texts), and `titles: true` on
+`records.list`, `records.get` and `records.query` gives each link's record's title (`titles`, or a group's `title`), one
+read per linked table, never one per record. Shopping needed both to name what's running low without keeping copies of
+the items' names.
+
+
 ## D-165 — Lists with headings, swipe and Undo, quick add, and an app's Settings, for every app (2026-11-29)
 
 The Shopping plan's list needs things every app's list wants: headings, a quick way to take an item off with a way back,
@@ -5627,3 +5634,54 @@ Proved by `tests/server/appsListParts.test.js` (the save check, ids, removal and
 `tests/server/appsQuickActions.integration.test.js` (Undo and Enter run with the row and the typed text, red before;
 the swipe's `do` already ran as a row action) and `tests/client/appLists.vitest.js` (headings, the threshold and
 Settings, red against stubs).
+
+Amended (2026-11-29, D-166). A script's rows take a tap, row buttons and a swipe too: their steps hand the row's fields to
+a script, never change "the row" itself, since the server can't read it again from a table. And a finger's swipe now
+reaches the row on a phone: `touch-action` doesn't apply to a table row, so the browser took a sideways move as a scroll
+and cancelled it after a few pixels; the row's cells carry `pan-y` now (`AppSwipeRow.vue`), seen in Preview with a
+touch-emulated swipe before and after.
+
+## D-166 — Shopping, a whole shopping system; a script's rows take taps; scripts read by id (2026-11-29)
+
+The owner: "a whole shopping system", not the shared list: shops, units and common items; for each item, the shops that
+sell it in order of preference with a note per shop ("Only non organic"), and where each shop keeps it ("Fridges at the
+back") and how far that is from the tills; learning how fast things run out from how much is bought; adding that is
+"INCREDIBLY simple"; a shop run across the shops picked, saying what to get, where, and what will be missed; the best
+way round a shop; and Pantry answering "OK I'm at Coles, where do I go and what do I buy?" from the app's own functions.
+
+- **Its own shared tables.** `shopping_shops`, `shopping_units`, `shopping_items`, `shopping_item_shops`,
+  `shopping_wants` and `shopping_purchases` are catalog tables (D-130), so Meal planner adds to the same list.
+  `list_items` no longer answers to "shopping list". The template keeps its key, `shopping_list`, so apps from the old
+  list take it with Has updates (D-162); it is named Shopping. A want keeps the item's name (its title, so the list, its
+  notices and the Data tab name it) and its section (its heading); a purchase keeps only the item, shop, amount and day.
+- **Logic only in its scripts, the same for the screens and Pantry.** `to_buy` (the list, then what `every` over the
+  purchases says runs out within two days, not already listed), `shop_run({ shops })` (each thing at its first choice
+  among the shops picked, by preference, then "You'll miss these"), `shop_route({ shop })` (`route.order`: an area's place
+  is how far its farthest thing is from the tills, so the walk ends there; things without a place there last) and
+  `add({ text })` are its bot's tools (D-164); the screens read the same scripts, so they say the same. Their clock is the
+  server's day, as a bot's call has no screen to give one; a tick uses the person's day.
+- **One line to add, a tap to tick.** "milk", "2 milk" or "milk x2": found by name in any case, or a new item; one
+  already listed takes the new amount. A tap is bought today (`bought`), keeping a purchase, with the shop when it's
+  ticked on a shop's way round, or when only one shop sells it; a swipe takes it off (`removed`, Undo); In the trolley
+  has Put back. Shops are picked on Shop run into a screen value, per person and per visit, rather than a field
+  everyone shares.
+- **Moving in.** `import_old_list`, offered only while the home has `list_items` of kind shopping still to get, brings
+  them in as items and wants and ticks them off, so they come once; 14 a press, as a run has 50 record calls.
+- **A script's rows take taps, row buttons and a swipe** (amends D-165). The plan promised them on every app's lists, and
+  Shopping's Running low and a shop's way round are scripts' rows. The server can't read such a row again, so what the
+  browser sends of it is only ever a script's input or shown: their steps may run a script, go, notify, celebrate, open
+  or close a dialog, set a screen value or branch; `update`, `markObsolete`, `create` and `askBot` are refused at saving
+  and by the server. The script works through the data gate as the person, as every script does, so a row made up in
+  the browser does only what the person could do.
+- **Scripts read by id, with links' titles** (amends D-164): see there.
+
+Proved by `tests/server/appsListParts.test.js` (a script's row steps allowed and refused, red before),
+`tests/server/appsScriptRows.integration.test.js` (a tap, a swipe and its Undo run their scripts with the row; a member
+without access to the private table the script writes is refused and nothing changes; ids, another home's ids, the 100
+limit, titles, and the same queries at 5 and 500 records; red with the runtime's guard taken out),
+`tests/server/appsTemplates.test.js` (Shopping's and Meal planner's shape, the shop toggle and `how_many`, red against
+the old templates), `tests/server/appsShopping.integration.test.js` (one line, swipe and Undo, a tick and its shop,
+`to_buy`'s exact figures, a shop run for two shops, the way round, Pantry's `app_call` equal to the screens, the same
+queries with 5 items and with 305, the way round ticked at that shop, a suggestion tapped, Meal planner, and the old
+list once; red with the way round's shop left out) and `tests/server/appsTemplates.integration.test.js` (every
+template installs and compares equal to itself; Shopping and Meal planner share one list).

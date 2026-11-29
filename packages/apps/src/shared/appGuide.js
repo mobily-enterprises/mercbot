@@ -55,6 +55,12 @@ function queryLine(name, query, tableOf) {
   return `- ${name}: ${what}${details.length ? `, ${details.join(", ")}` : ""}`;
 }
 
+/** The row's fields a script is given, in words (" with the row's item, qty"), or "": a script's row's steps hand them on (D-166). */
+function rowFieldsWords(input) {
+  const fields = Object.values(input || {}).flatMap((value) => [...String(value).matchAll(/\brow\.(\w+)/gu)].map((found) => found[1]));
+  return fields.length ? ` with the row's ${[...new Set(fields)].join(", ")}` : "";
+}
+
 /** What a button's steps do, in words. */
 function stepsWords(steps, scriptOf) {
   return [].concat(steps || []).map((step) => {
@@ -75,7 +81,7 @@ function stepsWords(steps, scriptOf) {
     if (kind === "openDialog") return `opens the dialog ${value}`;
     if (kind === "closeDialog") return `closes the dialog ${value}`;
     if (kind === "askBot") return `asks the bot ${value?.bot ?? "the main bot"} to ${said(value?.task ?? value?.prompt ?? "")}`;
-    if (kind === "runScript") return `runs the script ${value?.script}${scriptOf(value?.script) ? "" : " (not saved yet)"}`;
+    if (kind === "runScript") return `runs the script ${value?.script}${rowFieldsWords(value?.input)}${scriptOf(value?.script) ? "" : " (not saved yet)"}`;
     if (kind === "set") return `sets ${value?.state} to ${said(value?.value)}`;
     if (kind === "if") return `if ${said(value?.when)}: ${stepsWords(value?.then, scriptOf) || "nothing"}${value?.else ? `; else ${stepsWords(value.else, scriptOf)}` : ""}`;
     return kind ? `${kind}` : "";

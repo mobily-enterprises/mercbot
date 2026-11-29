@@ -1,0 +1,41 @@
+{
+  "key": "shopping_items",
+  "label": "Shopping items",
+  "description": "The things a home buys again and again, each with its unit, how many it usually buys and its section (Dairy, Bakery).",
+  "aliases": [
+    "groceries",
+    "pantry items",
+    "usual items",
+    "common items"
+  ],
+  "fields": [
+    {
+      "key": "name",
+      "type": "text",
+      "label": "Name",
+      "required": true,
+      "unique": true
+    },
+    {
+      "key": "unit",
+      "type": "link",
+      "label": "Unit",
+      "target": "shopping_units"
+    },
+    {
+      "key": "usual_amount",
+      "type": "number",
+      "label": "Usually buy"
+    },
+    {
+      "key": "section",
+      "type": "text",
+      "label": "Section"
+    },
+    {
+      "key": "notes",
+      "type": "text",
+      "label": "Notes"
+    }
+  ]
+}

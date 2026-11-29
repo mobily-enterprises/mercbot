@@ -14,6 +14,7 @@ import {
 import { pageParamOf } from "../shared/check.js";
 import { expandLines } from "../shared/lines.js";
 import { isBoard, movedValues } from "../shared/boards.js";
+import { scriptRowMessage, scriptRowRefusal } from "../shared/listParts.js";
 import { sendOnSubmit } from "./submitSends.js";
 import { calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, storedFieldIds, withNamedFormulas } from "../shared/index.js";
 import { NeedsAttention, calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
@@ -297,6 +298,19 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     return { variables: { ...page.variables, me: ME }, values: { ...page.values, me } };
   };
 
+  /**
+   * A script's row as its steps read it (D-166): the fields the browser sent, plain values only (a text cut at 2,000
+   * characters), at most 50 of them; anything else isn't a row.
+   */
+  function scriptRowValues(row) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) throw new GateError(400, "Which row?", { code: "apps_form_row_missing" });
+    const plain = Object.entries(row)
+      .filter(([key, value]) => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/u.test(key) && (value === null || ["string", "number", "boolean"].includes(typeof value)))
+      .slice(0, 50)
+      .map(([key, value]) => [key, typeof value === "string" ? value.slice(0, 2000) : typeof value === "number" && !Number.isFinite(value) ? null : value]);
+    return Object.fromEntries(plain);
+  }
+
   /** The part a path points at ("content/1"), or undefined. */
   function nodeAt(screen, path) {
     let node = screen;
@@ -401,7 +415,15 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     // A step's record: one of the screen's single-record queries, or (in a row's actions) the row itself.
     let rowTarget = null;
     const referenced = (reference) => (reference === "=row" ? rowTarget : recordTables[DATA_REFERENCE.exec(String(reference || ""))?.[1]]);
-    if (tableNode) {
+    const rowsQuery = tableNode ? screen.data?.[DATA_REFERENCE.exec(String(tableNode.rows))?.[1]] : null;
+    if (rowsQuery?.script) {
+      // A script's row (D-166): no table to read it again from, so what the browser sends of it is only ever handed to
+      // a script, which works through the gate as the person, or shown; a step that would change it is refused.
+      const refused = scriptRowRefusal(steps);
+      if (refused) throw new GateError(400, scriptRowMessage(refused), { code: "apps_script_row_step" });
+      variables.row = "map";
+      scope.row = scriptRowValues(rowId);
+    } else if (tableNode) {
       const table =
         referenced(tableNode.rows)?.table ?? loaded.tableNamed(screen.data?.[DATA_REFERENCE.exec(String(tableNode.rows))?.[1]]?.from);
       if (!table || !rowId) throw new GateError(400, "Which row?", { code: "apps_form_row_missing" });

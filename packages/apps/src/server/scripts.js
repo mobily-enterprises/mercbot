@@ -6,7 +6,7 @@ import { isCalculated } from "../shared/calculated.js";
 import { isFileField } from "../shared/formulas.js";
 import { ScriptError, runFunction } from "../shared/sandbox.js";
 import { orderStops } from "../shared/route.js";
-import { LIMITS, PAGE, createScriptChecks, hostFor, whereFor } from "./scriptChecks.js";
+import { LIMITS, PAGE, createScriptChecks, hostFor, linkTitlesOf, titlesAsked, whereFor } from "./scriptChecks.js";
 import { createGroupedQuery, createRunTool, readOnlyRefusal } from "./scriptTools.js";
 import { createScriptAi } from "./scriptAi.js";
 import { createScriptComputer } from "./scriptComputer.js";
@@ -51,12 +51,14 @@ const WHOLE_RUNS = new Set(["action", "job", "source"]);
  * A record as scripts see it: id and fields by name; links and people as their id, tags as the list, a file or
  * picture as { name, size, type } (never where it's stored), money in whole cents, empty values null.
  */
-function scriptRecord(table, record) {
+function scriptRecord(table, record, { titles = false } = {}) {
   if (!record) return null;
   const out = { id: String(record.id) };
   for (const field of table.fields.filter((entry) => !entry.obsolete)) {
     out[field.key] = scriptValue(field, record[field.id] ?? null);
   }
+  // Asked for (titles: true, D-166): each link's record's title, which the read already has, under `titles`.
+  if (titles) out.titles = linkTitlesOf(table, (field) => record[field.id]?.label ?? null);
   return out;
 }
 
@@ -405,6 +407,7 @@ export function createScripts({
       const table = await tableFor(key);
       if (name === "list") {
         const options = rest[0] || {};
+        const titles = titlesAsked(table, options);
         const sort = String(options.sort || "");
         const sortField = table.fields.find((field) => !field.obsolete && field.key === sort.replace(/^-/u, ""));
         if (isCalculated(sortField)) throw new Error(`"${sortField.key}" is calculated, so records can't be sorted by it`);
@@ -414,9 +417,12 @@ export function createScripts({
           sort: sortField ? [{ field: sortField.id, desc: sort.startsWith("-") }] : [],
           page: { size, number: Number(options.page) || 1 }
         });
-        return result.records.map((record) => scriptRecord(table, record));
+        return result.records.map((record) => scriptRecord(table, record, { titles }));
       }
-      if (name === "get") return gate.get(ctx, table.id, String(rest[0])).then((record) => scriptRecord(table, record), () => null);
+      if (name === "get") {
+        const titles = titlesAsked(table, rest[1] || {});
+        return gate.get(ctx, table.id, String(rest[0])).then((record) => scriptRecord(table, record, { titles }), () => null);
+      }
       if (name === "totals") {
         const options = rest[0] || {};
         const id = (fieldKey) => table.fields.find((field) => !field.obsolete && field.key === fieldKey)?.id;

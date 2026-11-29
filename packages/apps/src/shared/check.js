@@ -10,7 +10,7 @@ import { checkBrief } from "./botBrief.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
 import { calculatedOrder, compileWhere } from "./where.js";
 import { everyProblem } from "./rhythm.js";
-import { checkInput, checkSwipe } from "./listParts.js";
+import { checkInput, checkScriptRowSteps, checkSwipe } from "./listParts.js";
 
 // The save check (D-35): an app is saved only when every part, setting, table, field, screen and
 // formula is known and well typed, and every list filter can become SQL. Errors name the exact
@@ -607,9 +607,8 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     if (node.type === "table") {
       const table = records(node.rows, "list", `${path}.rows`);
       const fromScript = Boolean(screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]]?.script);
-      if (fromScript && (node.onRowClick || node.rowActions || node.swipe)) {
-        report(`${path}.rows`, "rows from a script can't have onRowClick, rowActions or swipe; use buttons elsewhere on the screen.");
-      }
+      // A script's rows take a tap, row buttons and a swipe that hand the row's fields to a script (D-166).
+      if (fromScript) checkScriptRowSteps(path, node, report);
       const rowVariables = table ? { ...variables, row: celSchema(table) } : fromScript ? { ...variables, row: "map" } : variables;
       if (table) rowTables.set(rowVariables.row, table);
       if (node.columns !== undefined && !Array.isArray(node.columns)) report(`${path}.columns`, "must be a list of columns.");

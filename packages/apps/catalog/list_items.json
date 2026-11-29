@@ -1,10 +1,8 @@
 {
   "key": "list_items",
   "label": "List items",
-  "description": "Items on simple lists any app keeps: shopping, packing, wishes and the like. Each item names its app's kind of list (kind), so every app sees only its own.",
+  "description": "Items on simple lists any app keeps: packing, wishes and the like. Each item names its app's kind of list (kind), so every app sees only its own.",
   "aliases": [
-    "shopping list",
-    "shopping items",
     "packing list",
     "wish list",
     "list entries"

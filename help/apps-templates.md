@@ -82,14 +82,14 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Home maintenance** | Boiler service, gutters, smoke alarms: what's due when, who does it, what it cost. Press Done to plan the next. | Personal |
 | **Household bills** | Rent, energy, phone and insurance: what each costs, when it's due, and a Paid button that moves it on. | Personal |
 | **Make your own LLM** | A full course from your first line of Python or JavaScript, through counting, chance and the maths, to a tiny language model you train on a book and talk to. | Personal |
-| **Meal planner and shopping list** | Plan the week's meals on a calendar; what each needs goes onto the home's one shopping list, ticked off in the shop. | Personal |
+| **Meal planner and shopping list** | Plan the week's meals on a calendar; what each needs goes onto your Shopping list, typed in one line. | Personal |
 | **Packing list** | What to pack for each trip, and for whom: tick things off as they go in the bag. | Personal |
 | **Pet care** | Your pets, their vet visits, jabs, flea and worm treatments and weight, with what's due next. | Personal |
 | **Plant care** | Your plants and how often each needs water; today's list shows who's thirsty, and Watered plans the next. | Personal |
 | **Pocket money** | Each child's pocket money: allowance in, spending out, their balance and what they're saving for. | — |
 | **Reading list** | Books you want to read, are reading and have read, with ratings, notes and who you lent them to. | Personal |
 | **School and activities** | Homework, trips, forms to sign, payments and clubs for each child, on a calendar and a to-do list. | — |
-| **Shopping list** | One shopping list for the whole home, by aisle: add what's needed, tick it off in the shop. Meal planner adds to the same list. | Personal |
+| **Shopping** | The home's whole shopping: your shops, your usual things and where each shop keeps them. Add in one line, tick off in the shop, see what's running low, plan a shop run and walk each shop to the tills. | Personal |
 | **Study** | Upload your books and say what you want to learn: it reads them, writes their contents and makes you a fun course of units, short lessons and quizzes, with stars and progress, that you can change any time. Needs AI. | Personal |
 | **Trip planner** | Each trip's bookings day by day, its costs against the budget, and a packing list to tick off. | Personal |
 | **Wish list** | Everyone's wishes in one place, with roughly what each costs and where to find it, so presents are easy to choose. | Personal |
@@ -103,7 +103,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Journal** | A private diary: a few lines a day, your mood and what you're grateful for, on a calendar. Best kept private. | — |
 | **Workouts** | Runs, rides, swims and gym sessions: minutes and distance week by week, and how hard each felt. | — |
 
-Every home already has **Contacts** and **To-dos**, ready to use. Contacts, To-dos and CRM are built on the home's shared tables, so they share one list of contacts, and the CRM keeps each contact's sales details beside it rather than in a copy. **Shopping list**, **Packing list**, **Wish list** and **Meal planner** keep their items in the shared **List items** table, each its own kind of list: Shopping list and Meal planner share one shopping list. Below the templates, **Shared tables** lists every shared table, what it's for and whether your home has it.
+Every home already has **Contacts** and **To-dos**, ready to use. Contacts, To-dos and CRM are built on the home's shared tables, so they share one list of contacts, and the CRM keeps each contact's sales details beside it rather than in a copy. **Packing list** and **Wish list** keep their items in the shared **List items** table, each its own kind of list. **Shopping** keeps its shops, items, list and purchases in shared tables of its own, and **Meal planner** adds to the same list. Below the templates, **Shared tables** lists every shared table, what it's for and whether your home has it.
 
 ## Install a template
 
@@ -132,7 +132,7 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 
 | Templates | Their bot |
 |---|---|
-| Meal planner and shopping list, Shopping list, Family recipes | Pantry |
+| Meal planner and shopping list, Shopping, Family recipes | Pantry |
 | Household bills, Subscriptions | Billfold |
 | Budget | Nest Egg |
 | Chores and points | Sweep |
@@ -158,6 +158,19 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 | Meeting notes and actions | Minute Hand |
 
 The other templates use your home's main bot. An app gets its template's bot when it's updated to a version that brings one, and the app's **Activity** says so ("Contact form now comes with Porchlight"). The bot introduces itself as it joins each person's chat with the app.
+
+## Shopping: your list, your shops and the way round them
+
+**Shopping** keeps the home's whole shopping in one place, with **Pantry**, its bot. Its **Settings** gear holds what you set up once: your **Shops** (in the order you usually go), the **Units** things come in, and your **Items**. On an item's page, list the shops that sell it in your order of preference (1 first), each with a note such as "Only non-organic", the aisle or area ("Fridges at the back") and roughly how many metres it is from the tills.
+
+1. **Add in one line.** Type "milk" and press Enter, or "2 milk" for two, or "milk x2". A name you haven't used before becomes a new item, to place in Settings later; one already on the list just takes the new amount.
+2. **Tick off as you shop.** Tap a thing once it's in the trolley: it's bought today, and Shopping remembers it, with the shop when it knows which. **In the trolley** lists today's, with **Put back** for a slip. Swipe a thing left (or press **Remove**) to take it off the list, and **Undo** brings it back.
+3. **Running low.** From how much you bought and when ("2 cartons last 6 days"), Shopping works out when each thing runs out, and lists what runs out within two days and isn't on the list yet. Tap one to put it on the list with as many as last time, or **Add them all**. It needs two purchases on different days to tell.
+4. **Shop run.** Tap the shops you're going to. Shopping says what to get at each, each thing at your first choice of them, with its note and aisle, and what you'll miss because none of them sells it.
+5. **The way round a shop.** **Way round** beside a shop lists what to get there, area by area from the farthest from the tills, ending at the tills; things without a place there yet come last. Tap each as it goes in the trolley: it's bought at that shop.
+6. **Ask Pantry.** "OK I'm at Coles, where do I go and what do I buy?" Pantry answers from the app's own reckoning (what to buy, a shop run, a shop's way round), so it says exactly what the screens say. It can add things to the list for you too.
+
+If your home had the old **Shopping list**, its things still to get come in once with **Bring in your old list**, at the top of the list; the button goes once they're in. **Meal planner** adds what a meal needs to the same list, in one line on the meal's page.
 
 ## Study: courses from your books
 

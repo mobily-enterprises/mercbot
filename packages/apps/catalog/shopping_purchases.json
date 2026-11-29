@@ -1,0 +1,36 @@
+{
+  "key": "shopping_purchases",
+  "label": "Purchases",
+  "description": "What the home bought, when, how many and where: the history that tells how fast each item runs out.",
+  "aliases": [
+    "bought items",
+    "shopping history",
+    "purchase history"
+  ],
+  "fields": [
+    {
+      "key": "item",
+      "type": "link",
+      "label": "Item",
+      "target": "shopping_items",
+      "required": true
+    },
+    {
+      "key": "shop",
+      "type": "link",
+      "label": "Shop",
+      "target": "shopping_shops"
+    },
+    {
+      "key": "amount",
+      "type": "number",
+      "label": "How many"
+    },
+    {
+      "key": "bought_on",
+      "type": "date",
+      "label": "Bought on",
+      "required": true
+    }
+  ]
+}

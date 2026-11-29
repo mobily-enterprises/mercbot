@@ -125,7 +125,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   under "Other" (`appLists.js` `groupRows`). Its `swipe: { label, icon?, do, undo? }` runs `do` on a row swiped left past
   80 px by a finger (`AppSwipeRow.vue`, pointer events, `swipeMove`; the row follows the finger and springs back short of
   it; under reduced motion it stays still and letting go still counts), and is also a button on each row, so a mouse or
-  keyboard has it; then a snackbar shows the label with Undo for 5 s, which runs `undo` on the same row. The server runs
+  keyboard has it (on a phone just its icon, named by its label); then a snackbar shows the label with Undo for 5 s, which runs `undo` on the same row. The server runs
   `…/swipe/undo` only under a table's `swipe` (`stepsAt`). An input with `onEnter` is a quick-add box
   (`AppQuickAdd.vue`): Enter sends `typed`, trimmed, at most 500 characters, refused when empty (400
   `apps_input_empty`), which its steps read as `input.value` (checked: only there, and `onEnter` must use it); it
@@ -135,6 +135,13 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   rail, tabs and bottom bar for a gear (aria-label "Settings") in the frame's bar with a menu of them
   (`navigationParts`, `AppSettingsMenu.vue`). `listParts.js` checks a swipe and a quick-add box; a view's list may have
   headings but no swipe or quick add, and on a public screen their steps are held to a public screen's.
+- **A script's rows (D-166):** a table fed by a source script takes `onRowClick`, `rowActions` and `swipe` too. The
+  browser sends the row itself (`row`: its fields, AppNode's `sentRow`) where a record's row sends its id; the server
+  keeps plain values only (at most 50, texts cut at 2,000, `runtime.js` `scriptRowValues`) as `row` for the steps, and
+  runs only steps that hand them to a script or only show (`runScript`, `go`, `notify`, `celebrate`, open and close a
+  dialog, `set`, `if`): `update`, `markObsolete`, `create` and `askBot` are refused at saving (`listParts.js`
+  `checkScriptRowSteps`) and by the server (400 `apps_script_row_step`). The script then works through the data gate
+  as the person, so a row the browser made up does only what the person could do.
 - **Live screens (D-144):** an app's running screen, as a view's (D-55), follows the home's change stream
   (`useLiveData`): the queries whose tables changed, roll-up parents included, are read again after a quiet second. An
   edit form read again keeps what the person typed and hasn't saved and shows the rest as it is now (`fieldValues.js`

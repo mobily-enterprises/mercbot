@@ -4,11 +4,16 @@ import { CATALOG, catalogMatch, catalogProblems, needsOf } from "../../packages/
 
 // The shared tables' catalog (D-130) is checked as the server starts: every file here passes, and each kind of broken
 // file is named. Names people use find their table, singular or plural.
-test("the catalog is sound: thirteen shared tables, links that resolve, one extension with its one-to-one link", () => {
+test("the catalog is sound: nineteen shared tables, links that resolve, one extension with its one-to-one link", () => {
   assert.deepEqual(catalogProblems([...CATALOG.values()]), []);
   assert.deepEqual([...CATALOG.keys()].sort(), [
-    "contacts", "crm_contacts", "deals", "departments", "event_attendees", "events", "graphics", "list_items", "organisations", "place_categories", "places", "todo_lists", "todos"
+    "contacts", "crm_contacts", "deals", "departments", "event_attendees", "events", "graphics", "list_items", "organisations", "place_categories", "places",
+    "shopping_item_shops", "shopping_items", "shopping_purchases", "shopping_shops", "shopping_units", "shopping_wants", "todo_lists", "todos"
   ]);
+  // Shopping's (D-166): a shopping list's things are its items, and "shopping list" names its list, not list_items.
+  assert.deepEqual(needsOf(CATALOG.get("shopping_wants")), ["shopping_items"]);
+  assert.deepEqual(needsOf(CATALOG.get("shopping_item_shops")), ["shopping_items", "shopping_shops"]);
+  assert.equal(catalogMatch("shopping list"), "shopping_wants");
   assert.deepEqual(needsOf(CATALOG.get("todos")), ["todo_lists", "contacts"], "its own parent link aside");
   assert.equal(CATALOG.get("crm_contacts").extends, "contacts");
   assert.deepEqual(CATALOG.get("todo_lists").seed, [{ name: "General" }]);
