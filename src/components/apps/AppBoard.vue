@@ -42,7 +42,7 @@ function drop(column) {
       @dragover.prevent
       @drop.prevent="drop(column)"
     >
-      <div class="text-title-small px-1">
+      <div class="mb-text-13 mb-text-strong px-1">
         {{ column.label }} <span class="text-on-surface-variant">· {{ column.cards.length }}</span>
       </div>
       <template v-if="loading">
@@ -61,7 +61,7 @@ function drop(column) {
         @move="(to) => move(record, to)"
         @drag="dragged = record"
       />
-      <div v-if="!loading && !column.cards.length" class="text-body-small text-on-surface-variant px-1 py-2">Nothing here.</div>
+      <div v-if="!loading && !column.cards.length" class="mb-text-12 text-on-surface-variant px-1 py-2">Nothing here.</div>
     </section>
   </div>
 </template>

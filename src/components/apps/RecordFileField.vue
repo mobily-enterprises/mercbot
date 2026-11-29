@@ -42,7 +42,7 @@ const picked = (event) => {
 
 <template>
   <div class="record-file mb-4">
-    <div class="record-file__label text-body-small">{{ label }}</div>
+    <div class="record-file__label mb-text-12">{{ label }}</div>
     <UploadCard
       v-if="chosen"
       :name="chosen.name"
@@ -58,9 +58,9 @@ const picked = (event) => {
     <div v-else-if="current" class="d-flex align-center ga-3">
       <v-img v-if="picture" :src="href" :alt="current.name" width="72" height="72" cover rounded="lg" class="flex-grow-0 bg-surface-container-low" />
       <v-icon v-else icon="$attachFile" color="on-surface-variant" />
-      <div class="flex-grow-1 text-body-medium text-truncate">
+      <div class="flex-grow-1 mb-text-13 text-truncate">
         <a :href="href" target="_blank" rel="noopener">{{ current.name }}</a>
-        <div class="text-body-small text-on-surface-variant">{{ formatSize(current.size) }}</div>
+        <div class="mb-text-12 text-on-surface-variant">{{ formatSize(current.size) }}</div>
       </div>
       <v-btn variant="text" size="small" :disabled="busy || disabled" @click="chooser?.click()">Replace</v-btn>
       <v-btn variant="text" size="small" :disabled="busy || disabled" :aria-label="`Remove ${current.name}`" @click="emit('update:current', null)">Remove</v-btn>
@@ -71,7 +71,7 @@ const picked = (event) => {
       </v-btn>
       <v-btn v-if="picture && touch" variant="text" prepend-icon="$photoCameraFilled" :disabled="busy || disabled" @click="camera?.click()">Take a photo</v-btn>
     </div>
-    <div v-if="errorMessages" class="record-file__problem text-body-small text-error" role="alert">{{ errorMessages }}</div>
+    <div v-if="errorMessages" class="record-file__problem mb-text-12 text-error" role="alert">{{ errorMessages }}</div>
     <input
       ref="chooser"
       type="file"

@@ -61,7 +61,7 @@ function drop(day) {
 <template>
   <v-card flat class="app-calendar">
     <div class="d-flex align-center ga-2 mb-2">
-      <div class="text-title-medium flex-grow-1">{{ heading }}</div>
+      <div class="mb-text-18 flex-grow-1">{{ heading }}</div>
       <v-btn variant="text" size="small" @click="goToday">Today</v-btn>
       <v-btn icon="$chevronLeft" size="small" variant="text" :aria-label="week ? 'Previous week' : 'Previous month'" @click="step(-1)" />
       <v-btn icon="$chevronRight" size="small" variant="text" :aria-label="week ? 'Next week' : 'Next month'" @click="step(1)" />
@@ -77,7 +77,7 @@ function drop(day) {
         @dragover.prevent
         @drop.prevent="drop(day)"
       >
-        <div class="text-label-medium mb-1" :class="day === today ? 'text-primary' : 'text-on-surface-variant'">{{ dayLabel(day) }}</div>
+        <div class="mb-text-12 mb-1" :class="day === today ? 'text-primary' : 'text-on-surface-variant'">{{ dayLabel(day) }}</div>
         <div class="d-flex flex-column ga-1">
           <AppBoardCard
             v-for="record in byDay.get(day) || []"
@@ -95,7 +95,7 @@ function drop(day) {
       </section>
     </div>
     <div v-else class="app-calendar__month">
-      <div v-for="name in weekdays" :key="name" class="text-label-medium text-on-surface-variant text-center pb-1">{{ name }}</div>
+      <div v-for="name in weekdays" :key="name" class="mb-text-12 text-on-surface-variant text-center pb-1">{{ name }}</div>
       <section
         v-for="day in days"
         :key="day"
@@ -106,7 +106,7 @@ function drop(day) {
         @dragover.prevent
         @drop.prevent="drop(day)"
       >
-        <div class="text-label-medium" :class="day === today ? 'text-primary' : 'text-on-surface-variant'">{{ Number(day.slice(8)) }}</div>
+        <div class="mb-text-12" :class="day === today ? 'text-primary' : 'text-on-surface-variant'">{{ Number(day.slice(8)) }}</div>
         <AppBoardCard
           v-for="record in byDay.get(day) || []"
           :key="record.id"
