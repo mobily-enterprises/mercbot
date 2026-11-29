@@ -243,10 +243,6 @@ function onKeydown(event) {
   outline: none;
 }
 
-.mb-palette__input::placeholder {
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
 .mb-palette__list {
   flex: 1;
   margin: 0;
