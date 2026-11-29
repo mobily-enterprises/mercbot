@@ -187,7 +187,7 @@ async function createServerWith({ runtimeEnv: givenEnv, providers, gate = true, 
   const app = Fastify({
     ...(gate ? { serverFactory: singleUserServer(loadKey(runtimeEnv)) } : {}),
     trustProxy: trustedProxies(runtimeEnv),
-    logger: buildLoggerOptions(),
+    logger: buildLoggerOptions(runtimeEnv),
     schemaController: {
       compilersFactory: {
         buildSerializer: createCachedResponseSerializerFactory(SerializerSelector())
