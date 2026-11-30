@@ -199,7 +199,7 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
    */
   async function run(ctx, { slug, only = null, tests: given = null }) {
     const started = now();
-    const loaded = await apps.get(slug, { version: "draft", botNames: false }, ctx.options);
+    const loaded = await apps.get(slug, { version: "draft", botNames: false, running: true }, ctx.options);
     let tests = given ?? (Array.isArray(loaded.definition?.tests) ? loaded.definition.tests : []);
     if (only !== null) {
       tests = tests.filter((test) => testKey(test.name) === testKey(only));
@@ -258,7 +258,7 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
    * none, or an app with no draft, passes here (publishing says what's wrong with the draft itself).
    */
   async function mustPass(ctx, slug) {
-    const loaded = await apps.get(slug, { version: "draft", botNames: false }, ctx.options);
+    const loaded = await apps.get(slug, { version: "draft", botNames: false, running: true }, ctx.options);
     if (!loaded.version?.draft || !loaded.definition?.tests?.length) return;
     const outcome = await run(ctx, { slug });
     if (outcome.passed) return;

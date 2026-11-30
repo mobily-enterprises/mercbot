@@ -1,0 +1,223 @@
+import { createSSRApp, h, reactive } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createVuetify } from "vuetify";
+import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { describe, expect, it, vi } from "vitest";
+import { theme } from "../../src/theme/index.js";
+import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import AppNode from "../../src/components/apps/AppNode.vue";
+import { fileUrl } from "../../src/components/mercbot/filesApi.js";
+
+// The library's cards, gallery and feed (D-177): a records piece's kinds that show a table's records as Material 3
+// cards, picture tiles and a stream of entries. Each is AppList's plumbing (its rows, formulas, steps, headings and
+// empty words) in its own layout.
+const FERN = { path: "plants/fern.jpg", name: "fern.jpg", size: 2048, type: "image/jpeg" };
+const PLANTS = [
+  { id: 1, name: "Fern", note: "Likes shade", kind: "Foliage", room: "Kitchen", photo: FERN },
+  { id: 2, name: "Aloe", note: "Water rarely", kind: "Succulent", room: "Bathroom", photo: null },
+  { id: 3, name: "Basil", note: "Pinch the tops", kind: "Herb", room: "Kitchen", photo: null }
+];
+const FIELDS = [
+  { key: "photo", type: "image" },
+  { key: "posted", type: "datetime" },
+  { key: "day", type: "date" }
+];
+
+/** Draws one part on a phone, taking `press` to the part's own bindings (as a tap does) before it is drawn. */
+async function drawn(node, { rows = PLANTS, press = null } = {}) {
+  const run = vi.fn(async () => ({ effects: [] }));
+  const runtime = reactive({
+    data: { all: rows },
+    loading: new Set(),
+    attention: {},
+    lists: { all: { page: 1, sort: "", search: "", total: rows.length, capped: false } },
+    screen: { content: [node], data: { all: { from: "plants" } } },
+    showsPictures: true,
+    run,
+    referenced: (reference) => /^=data\.(\w+)$/u.exec(String(reference || ""))?.[1] ?? null,
+    queryTable: () => null,
+    rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table: { fields: FIELDS } }),
+    evaluate: (setting, scope = {}) => {
+      const key = /^=row\.(\w+)$/u.exec(String(setting))?.[1];
+      return key ? scope.values?.row?.[key] : setting;
+    }
+  });
+  const app = createSSRApp({ render: () => h(AppNode, { node, path: "content/0" }) });
+  app.provide(APP_SCREEN_KEY, runtime);
+  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 390, clientHeight: 800 } }));
+  const name = { cards: "AppCards", gallery: "AppGallery", feed: "AppFeed" }[node.type];
+  if (press) {
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type.__name === name) await press(this.$.setupState);
+      }
+    });
+  }
+  const html = await renderToString(app);
+  return { html, run };
+}
+const words = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
+const count = (html, pattern) => html.match(pattern)?.length ?? 0;
+const pictureSrc = (path) => fileUrl(null, path, { download: false, chat: null }).replaceAll("&", "&amp;");
+const OPEN = [{ openScreen: "plant" }];
+
+describe("cards", () => {
+  const node = { type: "cards", rows: "=data.all", title: "=row.name", supporting: "=row.note", overline: "=row.kind", image: "=row.photo", empty: "No plants yet." };
+
+  it("show each record's overline, title and supporting words", async () => {
+    const { html } = await drawn(node);
+    expect(count(html, /class="[^"]*\bapp-cards__card\b/gu)).toBe(3);
+    expect(words(html)).toBe("Foliage Fern Likes shade Succulent Aloe Water rarely Herb Basil Pinch the tops");
+  });
+
+  it("draw a record's picture from its file's address, and no picture for a record without one", async () => {
+    const { html } = await drawn(node);
+    expect(count(html, /<img\b/gu)).toBe(1);
+    expect(html).toContain(`src="${pictureSrc(FERN.path)}"`);
+  });
+
+  it("say the empty words when there are no records", async () => {
+    const { html } = await drawn(node, { rows: [] });
+    expect(words(html)).toBe("No plants yet.");
+    expect(html).not.toContain("app-cards__card");
+  });
+
+  it("are a button named by the title when the part opens a record, and nothing to press when it doesn't", async () => {
+    const opening = await drawn({ ...node, onOpen: OPEN });
+    expect(count(opening.html, /role="button"/gu)).toBe(3);
+    expect(opening.html).toContain('aria-label="Fern"');
+    expect(opening.html).toContain('tabindex="0"');
+    const still = await drawn(node);
+    expect(still.html).not.toContain('role="button"');
+  });
+
+  it("run onOpen on the tapped record", async () => {
+    const { run } = await drawn({ ...node, onOpen: OPEN }, { press: (setup) => setup.tapItem(PLANTS[1]) });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith("content/0/onOpen", { row: 2 });
+  });
+
+  it("run nothing on a tap when there is no onOpen", async () => {
+    const { run } = await drawn(node, { press: (setup) => setup.tapItem(PLANTS[1]) });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("put a heading over each group of records when they are grouped", async () => {
+    const { html } = await drawn({ ...node, groupBy: "=row.room" });
+    expect(count(html, /class="[^"]*\bapp-cards__heading\b/gu)).toBe(2);
+    expect(words(html)).toBe("Kitchen Foliage Fern Likes shade Herb Basil Pinch the tops Bathroom Succulent Aloe Water rarely");
+  });
+
+  it("have no headings when they are not grouped", async () => {
+    const { html } = await drawn(node);
+    expect(html).not.toContain("app-cards__heading");
+  });
+});
+
+describe("a gallery", () => {
+  const node = { type: "gallery", rows: "=data.all", title: "=row.name", supporting: "=row.note", image: "=row.photo", empty: "No pictures yet." };
+
+  it("shows each record's title and supporting words on its tile", async () => {
+    const { html } = await drawn(node);
+    expect(count(html, /class="[^"]*\bapp-gallery__tile\b/gu)).toBe(3);
+    expect(words(html)).toContain("Fern Likes shade");
+    expect(words(html)).toContain("Aloe Water rarely");
+  });
+
+  it("leaves out the second line when the part has no supporting setting", async () => {
+    const { html } = await drawn({ ...node, supporting: undefined });
+    expect(html).not.toContain("app-gallery__supporting");
+    expect(words(html)).not.toContain("Likes shade");
+  });
+
+  it("draws a picture from its file's address", async () => {
+    const { html } = await drawn(node);
+    expect(count(html, /<img\b/gu)).toBe(1);
+    expect(html).toContain(`src="${pictureSrc(FERN.path)}"`);
+  });
+
+  it("shows a placeholder with the title's first letter for a record without a picture, never a broken image", async () => {
+    const { html } = await drawn(node);
+    const placeholders = [...html.matchAll(/<[^>]*class="[^"]*\bapp-gallery__placeholder\b[^"]*"[^>]*>(.*?)<\/div>/gsu)].map((match) => words(match[1]));
+    expect(placeholders).toEqual(["A", "B"]);
+  });
+
+  it("says the empty words when there are no records", async () => {
+    const { html } = await drawn(node, { rows: [] });
+    expect(words(html)).toBe("No pictures yet.");
+    expect(html).not.toContain("app-gallery__tile");
+  });
+
+  it("is a button named by the title when the part opens a record", async () => {
+    const { html } = await drawn({ ...node, onOpen: OPEN });
+    expect(count(html, /role="button"/gu)).toBe(3);
+    expect(html).toContain('aria-label="Basil"');
+  });
+
+  it("runs onOpen on the tapped record", async () => {
+    const { run } = await drawn({ ...node, onOpen: OPEN }, { press: (setup) => setup.tapItem(PLANTS[0]) });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith("content/0/onOpen", { row: 1 });
+  });
+
+  it("puts a heading over each group of records when they are grouped", async () => {
+    const { html } = await drawn({ ...node, groupBy: "=row.room" });
+    expect(count(html, /class="[^"]*\bapp-gallery__heading\b/gu)).toBe(2);
+  });
+});
+
+describe("a feed", () => {
+  const SAID = "Watered it well.\nThen turned the pot a quarter.";
+  const ENTRIES = [
+    { id: 11, who: "Mia", headline: "Fern", said: SAID, posted: "2026-11-12T09:30:00Z", day: "2026-11-12", photo: FERN },
+    { id: 12, who: "Sam", headline: "Aloe", said: "Left alone.", posted: "2026-11-10T18:05:00Z", day: "2026-11-10", photo: null }
+  ];
+  const node = { type: "feed", rows: "=data.all", time: "posted", by: "=row.who", title: "=row.headline", text: "=row.said", empty: "Nothing posted." };
+  const moment = (iso) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
+  it("shows each entry's by, time, title and text, in the order the rows come", async () => {
+    const { html } = await drawn(node, { rows: ENTRIES });
+    expect(count(html, /class="[^"]*\bapp-feed__entry\b/gu)).toBe(2);
+    expect(words(html)).toBe(`M Mia ${moment(ENTRIES[0].posted)} Fern ${SAID.replace("\n", " ")} S Sam ${moment(ENTRIES[1].posted)} Aloe Left alone.`);
+  });
+
+  it("shows a datetime in friendly words and a date as the person's locale writes it", async () => {
+    const withDay = await drawn({ ...node, time: "day" }, { rows: ENTRIES });
+    const day = (text) => new Date(`${text}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" });
+    expect(withDay.html).toContain(day("2026-11-12"));
+    expect(withDay.html).toContain(day("2026-11-10"));
+    expect(words(withDay.html)).not.toContain("2026-11-12");
+  });
+
+  it("shows the whole text, with its line breaks kept and nothing cut", async () => {
+    const { html } = await drawn(node, { rows: ENTRIES });
+    expect(html).toContain(`>${SAID}</p>`);
+    expect(html).toContain("app-feed__text");
+  });
+
+  it("draws the entry's picture when the part has one, and the first letter of by without", async () => {
+    const withPicture = await drawn({ ...node, image: "=row.photo" }, { rows: ENTRIES });
+    expect(count(withPicture.html, /<img\b/gu)).toBe(1);
+    expect(withPicture.html).toContain(`src="${pictureSrc(FERN.path)}"`);
+    const without = await drawn(node, { rows: ENTRIES });
+    expect(without.html).not.toContain("<img");
+  });
+
+  it("says the empty words when there are no entries", async () => {
+    const { html } = await drawn(node, { rows: [] });
+    expect(words(html)).toBe("Nothing posted.");
+    expect(html).not.toContain("app-feed__entry");
+  });
+
+  it("is a button named by the title when the part opens an entry", async () => {
+    const { html } = await drawn({ ...node, onOpen: OPEN }, { rows: ENTRIES });
+    expect(count(html, /role="button"/gu)).toBe(2);
+    expect(html).toContain('aria-label="Aloe"');
+  });
+
+  it("runs onOpen on the tapped entry", async () => {
+    const { run } = await drawn({ ...node, onOpen: OPEN }, { rows: ENTRIES, press: (setup) => setup.tapItem(ENTRIES[1]) });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith("content/0/onOpen", { row: 12 });
+  });
+});

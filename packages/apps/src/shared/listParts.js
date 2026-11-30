@@ -128,7 +128,9 @@ const LIST_FORMULAS = [
   ["trailing", "button", "showIf"], ["life", "used"], ["life", "days"], ["life", "label"]
 ];
 const CHIP_FORMULAS = [["label"], ["selected"]];
-const formulaPaths = (node) => (node?.type === "list" ? LIST_FORMULAS : node?.type === "chips" ? CHIP_FORMULAS : []);
+const SHOWN_FORMULAS = [["title"], ["supporting"], ["overline"], ["image"], ["by"], ["text"], ["groupBy"]];
+const formulaPaths = (node) =>
+  (node?.type === "list" ? LIST_FORMULAS : node?.type === "chips" ? CHIP_FORMULAS : ["cards", "gallery", "feed"].includes(node?.type) ? SHOWN_FORMULAS : []);
 const valueAt = (node, keys) => keys.reduce((value, key) => (isObject(value) ? value[key] : undefined), node);
 
 /** A list's or chips' row formulas that are there: [their place ("leading.checkbox.checked"), the formula]. */
@@ -151,6 +153,7 @@ export function mapRowFormulas(node, convert) {
  */
 export function rowStepPlaces(node) {
   if (node?.type === "chips") return node.do === undefined ? [] : [["do", node.do]];
+  if (["cards", "gallery", "feed"].includes(node?.type)) return node.onOpen === undefined ? [] : [["onOpen", node.onOpen]];
   if (node?.type !== "list") return [];
   const checkbox = isObject(node.leading) && isObject(node.leading.checkbox) ? node.leading.checkbox : {};
   const trailing = isObject(node.trailing) ? node.trailing : {};
@@ -333,6 +336,7 @@ function checkLife(path, node, { report, formula, rowVariables }) {
  * row's fields its table's) or a script's (D-166: then only the steps that hand them on).
  */
 export function checkRowPart(path, node, parts) {
+  if (SHOWN_RECORDS.has(node.type)) return checkShownRecords(path, node, parts);
   const { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons, scripts = null } = parts;
   const table = records(node.rows, "list", `${path}.rows`);
   const fromScript = Boolean(screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]]?.script);
@@ -341,6 +345,42 @@ export function checkRowPart(path, node, parts) {
   if (table) rowTables.set(rowVariables.row, table);
   if (node.type === "list") checkList(path, node, { report, checkSteps, formula, rowVariables, icons, scripts });
   else checkChips(path, node, { report, checkSteps, formula, rowVariables });
+}
+
+/** The parts that show records besides a list (D-177): cards, picture tiles and a feed of entries. */
+export const SHOWN_RECORDS = new Set(["cards", "gallery", "feed"]);
+const DATED = new Set(["date", "datetime"]);
+
+/**
+ * The save check of cards, a gallery or a feed (D-177), with the screen check's own helpers: their lines and picture
+ * are formulas of the row (or words), a tap opens the record, and they say something when empty. A feed's `time` is
+ * the date or time field its entries are written at.
+ */
+export function checkShownRecords(path, node, parts) {
+  const { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows } = parts;
+  const table = records(node.rows, "list", `${path}.rows`);
+  const fromScript = Boolean(screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]]?.script);
+  if (fromScript && !onlyShows) checkScriptRowSteps(path, node, report);
+  const rowVariables = table ? { ...variables, row: celSchema(table) } : fromScript ? { ...variables, row: "map" } : variables;
+  if (table) rowTables.set(rowVariables.row, table);
+  if (node.title === undefined) report(`${path}.title`, 'is each record\'s first line: words, or a formula of the row such as "=row.name".');
+  if (node.type === "gallery" && node.image === undefined) report(`${path}.image`, 'is each tile\'s picture, a formula of the row such as "=row.photo".');
+  if (node.type === "feed" && node.text === undefined) report(`${path}.text`, 'is each entry\'s words, a formula of the row such as "=row.notes".');
+  for (const key of ["title", "supporting", "overline", "image", "by", "text", "groupBy"]) {
+    if (node[key] === undefined || typeof node[key] === "number") continue;
+    if (typeof node[key] !== "string" || !node[key].trim()) report(`${path}.${key}`, 'is words, or a formula of the row such as "=row.name".');
+    else formula(`${path}.${key}`, node[key], rowVariables);
+  }
+  if (node.type === "feed") {
+    const field = table?.fields.find((entry) => !entry.obsolete && entry.key === node.time);
+    if (table && !(field && DATED.has(field.type))) report(`${path}.time`, "is the date or time field each entry was written at.");
+  }
+  if (node.onOpen !== undefined) {
+    if (!Array.isArray(node.onOpen) || !node.onOpen.length) report(`${path}.onOpen`, "needs at least one step, run on the record tapped.");
+    else checkSteps(`${path}.onOpen`, node.onOpen, rowVariables);
+  }
+  if (node.empty !== undefined) checkEmpty(`${path}.empty`, node.empty, report);
+  else if (!onlyShows) report(`${path}.empty`, 'is what it says when there are no records, in plain words, such as "No plants yet."');
 }
 
 /** A list's or table's empty state (D-167): plain words, shown under an icon when it has no rows. */

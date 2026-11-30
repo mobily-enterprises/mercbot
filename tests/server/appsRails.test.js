@@ -47,12 +47,12 @@ test("the Builder's skill says what a cheap model gets wrong, in rules right for
   const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   const parts = skill.slice(skill.indexOf("Which part for which job"), skill.indexOf("One primary action a screen"));
   for (const phrase of [
-    "Ticking something off (a job done, a thing got, a task finished) is a list's leading checkbox, never a button",
+    "Ticking something off (a job done, a thing got) is a checkbox: a records piece's \"tick\", or a free list's leading checkbox with its \"undo\"; never a button",
     "An action that only makes sense in some states of a row",
     '"showIf" on its trailing button, so a tap means one thing',
     "A second view of the same records",
     "is the list's supporting part, never a second main screen",
-    "One FAB or one quick add a screen is how a screen adds; never an Add button among the content outside a dialog",
+    "One FAB or one quick add a screen; never an Add button among the content",
     "A trailing button that runs a script that changes records has its \"undo\" (refused without)",
     'Give each main screen "suggestions"'
   ]) assert.ok(parts.includes(phrase), phrase);

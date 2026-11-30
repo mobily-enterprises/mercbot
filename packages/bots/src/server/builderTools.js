@@ -2,7 +2,7 @@ import { createTool } from "@jskit-ai/agent/server";
 import { definitionFrom, definitionInput } from "./viewTools.js";
 import { z } from "zod";
 import { FIELD_TYPES } from "@local/apps/server/registry";
-import { APP_ICON_NAMES, TEST_LIMITS, checkAppTests, testKey } from "@local/apps/shared";
+import { APP_ICON_NAMES, TEST_LIMITS, checkAppTests, expandApp, testKey } from "@local/apps/shared";
 import { SCRIPT_GUIDE, writeScript } from "./scriptWriter.js";
 import { buildBuilderTemplateTools } from "./builderTemplateTools.js";
 
@@ -85,7 +85,9 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
   /** Each screen's queries run on the saved draft, as its preview runs them (D-48), on its practice copy (D-71). */
   async function screensThatFail(slug, definition) {
     const problems = [];
-    for (const [screen, body] of Object.entries(definition?.screens || {})) {
+    // Its records pieces' queries too (library.js), as the screens run them.
+    const running = expandApp(definition, await registry.loadTables(call));
+    for (const [screen, body] of Object.entries(running?.screens || {})) {
       for (const query of Object.keys(body?.data || {})) {
         try {
           const loaded = await runtime.query(await ctx(), { slug, version: "draft", screen, query });
@@ -230,7 +232,7 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
         const own = (await appStore.get(slug, { version: "draft" }, call).catch(() => null))?.definition?.tests;
         if (own?.length) definition = { ...definition, tests: own };
       }
-      const result = await appStore.saveDraft(await actor(), slug, definition, summary, call);
+      const result = await appStore.saveDraft(await actor(), slug, definition, summary, call, { builder: true });
       if (result.errors.length) return { status: "not saved", errors: result.errors.slice(0, 30) };
       const app = await appStore.find(slug, call);
       after.splice(0, after.length, ...after.filter((message) => !(message.kind === "app_draft" && message.body.slug === app.slug)));

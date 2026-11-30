@@ -27,6 +27,9 @@ const AppQuickAdd = defineAsyncComponent(() => import("./AppQuickAdd.vue"));
 // Material 3's list and filter chips (D-167) load only on screens that show one.
 const AppList = defineAsyncComponent(() => import("./AppList.vue"));
 const AppChips = defineAsyncComponent(() => import("./AppChips.vue"));
+const AppCards = defineAsyncComponent(() => import("./AppCards.vue"));
+const AppGallery = defineAsyncComponent(() => import("./AppGallery.vue"));
+const AppFeed = defineAsyncComponent(() => import("./AppFeed.vue"));
 
 // One part of an app screen (D-35): only the catalog's parts, drawn with Vuetify and the app's
 // theme, restyled as the app's own CSS likes (`app-node--<type>`, and `.x-<name>` for each name in
@@ -430,6 +433,9 @@ function undoSwipe() {
     <AppDialog v-else-if="node.type === 'dialog'" :node="node" :path="path" :scope="scope" :class="classes" />
 
     <AppList v-else-if="node.type === 'list'" :node="node" :path="path" />
+    <AppCards v-else-if="node.type === 'cards'" :node="node" :path="path" />
+    <AppGallery v-else-if="node.type === 'gallery'" :node="node" :path="path" />
+    <AppFeed v-else-if="node.type === 'feed'" :node="node" :path="path" />
     <AppChips v-else-if="node.type === 'chips'" :node="node" :path="path" />
 
     <!-- A FAB (D-167): the screen's one main action, an extended FAB at the bottom right of the window, clear of a phone's

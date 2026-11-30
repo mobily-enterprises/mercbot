@@ -2,6 +2,7 @@ import { Environment } from "@marcbachmann/cel-js";
 import { BOARD_FIELDS } from "./boards.js";
 import { isFormula } from "./formulas.js";
 import { dottedPlace, mapRowFormulas, rowStepPlaces } from "./listParts.js";
+import { PIECE_FIELDS, PIECE_ROW_FORMULAS } from "./library.js";
 
 // App definitions are stored by permanent table and field ids and shown by name (D-35): the Builder
 // and the renderer always see current names, so renaming a field never touches an app, and
@@ -261,13 +262,28 @@ function convertDefinition(definition, map) {
         // What every new line is given besides its link (a shared list's namespace), by field ids.
         if (item.preset) item.preset = mapValues(item.preset, target, scope, `${path}.preset`);
         inner = { ...scope, row: target, form: target };
-      } else if (item.type === "list" || item.type === "chips") {
+      } else if (item.type === "records") {
+        // A records piece (library.js): its table, its filter over the table's fields, the fields it names, and its
+        // lines, picture, headings, columns and form fields over the record.
+        const [converted, target] = tableRef(item.from, `${path}.from`);
+        item.from = converted;
+        inner = { ...scope, row: target, form: target };
+        if (item.where !== undefined) item.where = formula(item.where, { ...scope, bareTable: target }, `${path}.where`);
+        for (const key of PIECE_FIELDS) {
+          if (typeof item[key] !== "string") continue;
+          const sign = key === "sort" && item[key].startsWith("-") ? "-" : "";
+          item[key] = sign + field(target, item[key].slice(sign.length), `${path}.${key}`);
+        }
+        for (const key of PIECE_ROW_FORMULAS) if (item[key] !== undefined) item[key] = formula(item[key], inner, `${path}.${key}`);
+      } else if (item.type === "list" || item.type === "chips" || ["cards", "gallery", "feed"].includes(item.type)) {
         // A list's or chips' lines, checkbox and steps are over the row (D-167, listParts.js).
         inner = { ...scope, row: queryTable(item.rows, "list") };
         mapRowFormulas(item, (value, place) => formula(value, inner, `${path}.${place}`));
         for (const [place, list] of rowStepPlaces(item)) {
           steps(list, inner, `${path}.${dottedPlace(place)}`);
         }
+        // A feed's time (D-177) is a field of its rows' table.
+        if (item.type === "feed" && typeof item.time === "string") item.time = field(inner.row, item.time, `${path}.time`);
       } else if (BOARD_FIELDS[item.type]) {
         // A board's, calendar's or timeline's fields (boards.js), and its card words over the row.
         inner = { ...scope, row: queryTable(item.rows, "list") };
@@ -282,7 +298,8 @@ function convertDefinition(definition, map) {
           continue;
         }
         if (item.type === "lines" && key === "preset") continue;
-        if ((item.type === "list" || item.type === "chips") && key !== "rows") continue;
+        if ((item.type === "list" || item.type === "chips" || ["cards", "gallery", "feed"].includes(item.type)) && key !== "rows") continue;
+        if (item.type === "records" && ["from", "where", ...PIECE_FIELDS, ...PIECE_ROW_FORMULAS].includes(key)) continue;
         if (BOARD_FIELDS[item.type] && ["title", "subtitle", ...BOARD_FIELDS[item.type]].includes(key)) continue;
         item[key] = formula(value, scope, `${path}.${key}`);
       }
@@ -304,7 +321,7 @@ function convertDefinition(definition, map) {
           return next;
         });
       }
-      const rowParts = item.type === "list" || item.type === "chips"; // their steps are converted above
+      const rowParts = item.type === "list" || item.type === "chips" || ["cards", "gallery", "feed"].includes(item.type); // their steps are converted above
       if (!rowParts) steps(item.do, scope, `${path}.do`);
       steps(item.onRowClick, inner, `${path}.onRowClick`);
       steps(item.onClick, inner, `${path}.onClick`);

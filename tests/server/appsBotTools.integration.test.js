@@ -66,18 +66,19 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
 
   // The Builder's app: refused drafts come back as errors; a good one posts a card.
   assert.equal((await run(builder.appCreate, { name: "Suppliers", icon: "star" })).slug, "suppliers");
-  const definition = { home: "list", screens: { list: { data: { all: { from: "suppliers" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.nmae" }], empty: "Nothing here yet." }] } } };
+  // A table's records are shown with a records piece (D-177).
+  const definition = { home: "list", screens: { list: { content: [{ type: "records", kind: "list", from: "suppliers", title: "=row.nmae", open: false, add: false, empty: "Nothing here yet." }] } } };
   const refused = await run(builder.appSaveDraft, { slug: "suppliers", definition, summary: "First list" });
   assert.equal(refused.status, "not saved");
   assert.match(refused.errors[0].message, /Did you mean "name"/u);
   assert.equal(after.length, 0);
-  definition.screens.list.content[0].columns[0].value = "=row.name";
+  definition.screens.list.content[0].title = "=row.name";
   const good = await run(builder.appSaveDraft, { slug: "suppliers", definition, summary: "First list" });
   assert.deepEqual([good.status, good.checked], ["draft saved", "Every screen's data loads."], "the Builder's draft is checked by loading its screens (D-48)");
   assert.match(good.note, /app_try[\s\S]*Publish/u, "the Builder is told to try the draft, then remind the person to publish");
   // The Builder tries its draft on the practice copy (D-71): it sees what a person would, and the live records stay.
   const tried = await run(builder.appTry, { slug: "suppliers" });
-  assert.deepEqual(tried.shown.parts[0].rows.map((row) => row.cells), [["Bolt"]], JSON.stringify(tried));
+  assert.deepEqual(tried.shown.parts[0].items.map((item) => item.title), ["Bolt"], JSON.stringify(tried));
   // Trying saves practice records, so a reply that says what it saved there has called an Apps tool (botReplies' check).
   assert.equal(attempted.at(-1), "app_try");
   assert.match((await run(builder.appTry, { slug: "suppliers", press: "Save" })).error, /No button "Save" on this screen/u);

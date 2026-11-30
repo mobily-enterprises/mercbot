@@ -14,7 +14,7 @@ import {
 import { pageParamOf } from "../shared/check.js";
 import { expandLines } from "../shared/lines.js";
 import { isBoard, movedValues } from "../shared/boards.js";
-import { checkboxUndo, scriptRowMessage, scriptRowRefusal } from "../shared/listParts.js";
+import { SHOWN_RECORDS, checkboxUndo, scriptRowMessage, scriptRowRefusal } from "../shared/listParts.js";
 import { sendOnSubmit } from "./submitSends.js";
 import { calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, storedFieldIds, withNamedFormulas } from "../shared/index.js";
 import { NeedsAttention, calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
@@ -125,7 +125,7 @@ function listSearch(table, search) {
 export function createRuntime({ apps, gate, scripts, practices }) {
   /** A screen of the app; `given` is the app as apps.get answered it with `botNames: false`, when the caller has it. */
   async function load(slug, version, screenKey, options, given = null) {
-    const loaded = given ?? (await apps.get(slug, { version: version === "draft" ? "draft" : "live", botNames: false }, options));
+    const loaded = given ?? (await apps.get(slug, { version: version === "draft" ? "draft" : "live", botNames: false, running: true }, options));
     // A screen runs as its line items stand for (lines.js), as the browser draws it.
     const screen = expandLines(loaded.definition?.screens?.[screenKey]);
     if (!screen) throw new GateError(404, "That screen doesn't exist.", { code: "apps_screen_not_found" });
@@ -339,7 +339,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     let formNode = null;
     for (const part of parts) {
       if (node === null || typeof node !== "object") break;
-      if (node.type === "table" || node.type === "list" || node.type === "chips" || isBoard(node)) tableNode = node;
+      if (node.type === "table" || node.type === "list" || node.type === "chips" || SHOWN_RECORDS.has(node.type) || isBoard(node)) tableNode = node;
       if (node.type === "form") formNode = node;
       parent = node;
       node = Array.isArray(node) ? node[Number(part)] : Object.hasOwn(node, part) ? node[part] : undefined;
@@ -351,6 +351,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const listed = tableNode?.type === "table" || tableNode?.type === "list";
     const runnable = ["do", "onRowClick", "onClick"].includes(last) || entered ||
       (last === "undo" && parts.at(-2) === "swipe" && listed) ||
+      (SHOWN_RECORDS.has(tableNode?.type) && last === "onOpen") ||
       (tableNode?.type === "list" && (last === "onOpen" || (last === "undo" && (parts.at(-2) === "checkbox" || (parts.at(-2) === "button" && parts.at(-3) === "trailing")))));
     if (!Array.isArray(node) || !runnable) {
       throw new GateError(404, "That isn't a button of this screen.", { code: "apps_button_not_found" });

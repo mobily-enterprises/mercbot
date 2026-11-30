@@ -1,4 +1,4 @@
-import { expandLines } from "./lines.js";
+import { runningScreen } from "./library.js";
 import { stepWords } from "./appTests.js";
 import { checkboxUndo } from "./listParts.js";
 import { barPlaces } from "./screenShape.js";
@@ -210,8 +210,8 @@ const ACTS = {
 };
 
 /** One screen: its title and key, how it opens, what it reads and what it shows. */
-function screenSection(definition, key, { tableOf, scriptOf, brief }) {
-  const screen = expandLines(definition.screens[key]) || {};
+function screenSection(definition, key, { tableOf, scriptOf, brief, tables }) {
+  const screen = runningScreen(definition.screens[key], tables) || {};
   const params = sortedKeys(screen.params);
   const lines = [`### ${screenTitle(definition, key)} (screen ${key})${screen.public === true ? ", public: visitors open it" : ""}`];
   if (params.length) lines.push(`Opened with: ${params.join(", ")}`);
@@ -341,7 +341,7 @@ export function appGuide({ name = "", description = "", definition, tables = [],
       : [])
   ].join("\n");
   const rest = (brief) => [
-    keys.length ? ["## Screens", ...keys.map((key) => screenSection(app, key, { tableOf, scriptOf, brief }))].join("\n\n") : "",
+    keys.length ? ["## Screens", ...keys.map((key) => screenSection(app, key, { tableOf, scriptOf, brief, tables }))].join("\n\n") : "",
     ...(app.public?.home ? [`## What visitors reach\nA public app: visitors start on the screen ${app.public.home} and reach only its public screens.`] : []),
     ["## Tables", ...tablesUsed(app, ordered, tableOf).map((table) => tableSection(table, tableOf))].join("\n\n"),
     toolsSection(ordered),

@@ -5,6 +5,7 @@ export { CALCULATED_TYPES, calculate, calculatedFormulas, calculatedUsing, check
 export { withNamedFormulas } from "./namedFormulas.js";
 export { changesOn, jobSchedule } from "./schedules.js";
 export { expandLines } from "./lines.js";
+export { KINDS, expandApp, runningScreen } from "./library.js";
 export { topLevelScreens } from "./screenShape.js";
 export { CHECKBOX_LEADS, checkboxUndo, rowStepPlaces } from "./listParts.js";
 export { BRIEF_LIMIT, SUGGESTION_LIMITS, briefOf, suggestionsFor } from "./botBrief.js";

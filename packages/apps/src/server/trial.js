@@ -1,6 +1,6 @@
 import { FIELD_REFERENCE, celSchema, evaluateFormula, formulaRecord, isFormula, plainValue, progressPercent, refersToRemovedField, showValue } from "../shared/formulas.js";
 import { withNamedFormulas } from "../shared/index.js";
-import { rowStepPlaces } from "../shared/listParts.js";
+import { SHOWN_RECORDS, rowStepPlaces } from "../shared/listParts.js";
 import { buttonsOf, placeLabel } from "../shared/presses.js";
 import { isBoard } from "../shared/boards.js";
 import { barPlaces } from "../shared/screenShape.js";
@@ -24,7 +24,7 @@ function rowsPartAt(screen, path) {
   let part = null;
   for (const step of String(path || "").split("/").filter(Boolean)) {
     if (node === null || typeof node !== "object") break;
-    if (["table", "list", "chips"].includes(node.type) || isBoard(node)) part = node;
+    if (["table", "list", "chips", ...SHOWN_RECORDS].includes(node.type) || isBoard(node)) part = node;
     node = Array.isArray(node) ? node[Number(step)] : node[step];
   }
   return part;
@@ -197,13 +197,16 @@ export function createTrial({ apps, runtime, scripts }) {
           };
         }
         case "list":
+        case "cards":
+        case "gallery":
+        case "feed":
         case "chips": {
           // A list's first items, each line as shown, and what can be pressed on them (D-167).
           const name = queryOf(node.rows);
           const table = queryTable(name);
           const result = data[name] || {};
           const records = Array.isArray(result.records) ? result.records : [];
-          const lines = node.type === "chips" ? ["label"] : ["overline", "title", "supporting"];
+          const lines = node.type === "chips" ? ["label"] : node.type === "feed" ? ["by", "title", "text"] : ["overline", "title", "supporting"];
           const items = records.slice(0, ROWS_SHOWN).map((record) => {
             const scope = rowScope(table, record);
             const item = { id: record?.id ?? null };
@@ -345,7 +348,7 @@ export function createTrial({ apps, runtime, scripts }) {
    * @param {object} ctx the data gate's ctx of whoever tries it (the Builder)
    */
   async function tryScreen(ctx, { slug, screen: screenKey, params = {}, state = {}, press = null, values = {}, row = null, typed = "" }) {
-    const loaded = await apps.get(slug, { version: "draft", botNames: false }, ctx.options);
+    const loaded = await apps.get(slug, { version: "draft", botNames: false, running: true }, ctx.options);
     if (!loaded.version?.draft) {
       throw new GateError(409, "This app has no draft to try: save one with app_save_draft first.", { code: "apps_draft_missing" });
     }

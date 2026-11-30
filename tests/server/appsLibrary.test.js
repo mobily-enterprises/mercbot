@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { checkApp } from "../../packages/apps/src/shared/check.js";
+import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
+import { expandApp } from "../../packages/apps/src/shared/library.js";
+
+// The library of ready-made pieces (D-177): a records piece shows a table's records in one of nine kinds, checked by
+// names before it's expanded (its kind's settings, and whether the kind fits the table), and runs as the parts it
+// stands for; the Builder is refused a free part a piece would do, with the piece written out.
+const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
+const tables = [{
+  id: "t_items",
+  key: "items",
+  label: "Items",
+  obsolete: false,
+  fields: [
+    field("f_name", "name", "text", { required: true }), field("f_qty", "qty", "number"), field("f_aisle", "aisle", "text"),
+    field("f_status", "status", "choice", { choices: ["new", "done"] }), field("f_bought", "bought_on", "date"),
+    field("f_done", "done", "yesno"), field("f_photo", "photo", "image"), field("f_twice", "twice", "number", { formula: "qty * 2" })
+  ]
+}];
+const app = (content, data = {}) => ({
+  home: "list",
+  navigation: { items: [{ screen: "list", label: "List", icon: "check" }] },
+  screens: {
+    list: { data, content },
+    item: { params: { id: { type: "string" } }, title: "=data.item.name", parent: "list", data: { item: { record: "items", id: "=params.id" } }, content: [{ type: "field", label: "Quantity", value: "=data.item.qty" }] }
+  }
+});
+const messages = (definition, options) => checkApp(definition, tables, options).map((error) => `${error.path}: ${error.message}`);
+const piece = (extra = {}) => ({ type: "records", kind: "list", from: "items", name: "item", title: "=row.name", supporting: "=row.aisle", empty: "Nothing yet.", ...extra });
+const at = "screens.list.content[0]";
+
+test("a records piece of each kind that fits its table is saved", () => {
+  for (const extra of [
+    { tick: "done", remove: true },
+    { add: "quick" },
+    { open: "item", add: false },
+    { kind: "cards", image: "=row.photo" },
+    { kind: "gallery", image: "=row.photo" },
+    { kind: "feed", time: "bought_on", text: "=row.aisle" },
+    { kind: "board", column: "status" },
+    { kind: "calendar", date: "bought_on" },
+    { kind: "timeline", start: "bought_on", end: "bought_on" },
+    { kind: "table", columns: [{ label: "Name", value: "=row.name" }, { label: "Aisle", value: "=row.aisle" }, { label: "Quantity", value: "=row.qty" }] }
+  ]) assert.deepEqual(messages(app([piece(extra)])), [], JSON.stringify(extra));
+});
+
+test("a kind that doesn't fit its table is refused, naming the fields that would fit or the kind to use instead", () => {
+  assert.deepEqual(messages(app([piece({ kind: "board", column: "aisle" })])), [`${at}.column: is the choice field whose choices are the board's columns: items has status.`]);
+  assert.deepEqual(messages(app([piece({ kind: "calendar", date: "name" })])), [`${at}.date: is the date field a calendar places each record on: items has bought_on.`]);
+  assert.deepEqual(messages(app([piece({ kind: "gallery" })])), [`${at}.image: is each tile's picture, such as "=row.photo": items has photo; without pictures, use a list or cards.`]);
+  assert.deepEqual(messages(app([piece({ kind: "table", columns: [{ label: "Name", value: "=row.name" }] })])), [
+    `${at}.columns: is a table's columns, at least three with a figure among them, each { "label": "Cost", "value": "=row.cost" }: a table compares figures across columns; for things to open or tick, use a list.`
+  ]);
+  assert.deepEqual(messages(app([piece({ kind: "map" })])), [`${at}.kind: a map needs a place field and a map service, and this Mercbot has neither yet: use a list or cards.`]);
+  assert.deepEqual(messages(app([piece({ tick: "aisle" })])), [`${at}.tick: is the yes/no field a tick sets: items has done.`]);
+});
+
+test("a setting another kind takes, a missing name or empty words, and a misspelt field are each refused at the piece", () => {
+  assert.deepEqual(messages(app([piece({ column: "status" })])), [`${at}.column: the list kind doesn't take column; board does.`]);
+  assert.deepEqual(messages(app([piece({ name: undefined })])), [`${at}.name: is one record in lowercase words, such as "plant", for its buttons and forms ("Add a plant", "Remove this plant?").`]);
+  assert.deepEqual(messages(app([piece({ empty: undefined })])), [`${at}.empty: is what it says when there are no records, in plain words (at most 120 characters), such as "No plants yet."`]);
+  assert.deepEqual(messages(app([piece({ tick: "dnoe" })])), [`${at}.tick: items has no field "dnoe". Did you mean "done"?`]);
+  // A formula of the row is checked as the part it stands for runs it, and named at the piece.
+  assert.deepEqual(messages(app([piece({ supporting: "=row.aisel" })])), [`${at}.supporting: items has no field "aisel". Did you mean "aisle"?`]);
+  assert.deepEqual(messages(app([piece({ kind: "board", column: "status", supporting: "=row.qty + 'x'" })])).map((line) => line.split(":")[0]), [`${at}.supporting`]);
+});
+
+test("a list piece runs as a list query, a list with its tick and Undo, an edit dialog with Remove, and a FAB with its add form", () => {
+  const screen = expandApp(app([piece({ tick: "done", remove: true })]), tables).screens.list;
+  assert.deepEqual(screen.data, { items_shown: { from: "items", sort: "name" }, items_open: { record: "items", id: "=state.items_open" } });
+  const [list, edit, fab, add] = screen.content;
+  assert.deepEqual(list.leading, { checkbox: { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true } } }] } });
+  assert.deepEqual(list.onOpen, [{ set: { state: "items_open", value: "=row.id" } }, { openDialog: "edit_items" }]);
+  // Its form's fields are the ones people type: a calculated field is left out.
+  assert.deepEqual(edit.content[0].fields, ["name", "qty", "aisle", "status", "bought_on", "done", "photo"]);
+  assert.deepEqual(edit.content[0].buttons.map((button) => [button.label, button.confirm ?? null]), [["Save", null], ["Remove", "Remove this item?"]]);
+  assert.deepEqual([fab.type, fab.label, add.title], ["fab", "Add an item", "Add an item"]);
+  // A quick add types each record's title; a feed is newest first.
+  assert.deepEqual(expandApp(app([piece({ add: "quick" })]), tables).screens.list.content[0].onEnter, [{ create: { table: "items", values: { name: "=input.value" } } }]);
+  assert.equal(expandApp(app([piece({ kind: "feed", time: "bought_on", text: "=row.aisle" })]), tables).screens.list.data.items_shown.sort, "-bought_on");
+});
+
+test("a piece's fields and formulas go to ids and back, so a field's new name carries into the piece", () => {
+  const sent = app([piece({ kind: "board", column: "status", supporting: "=row.aisle", fields: ["name", "status"], where: "=qty > 0" })]);
+  const { definition: stored, errors } = toIds(sent, tables);
+  assert.deepEqual(errors, []);
+  assert.deepEqual([stored.screens.list.content[0].from, stored.screens.list.content[0].column, stored.screens.list.content[0].fields], ["t_items", "f_status", ["f_name", "f_status"]]);
+  const renamed = structuredClone(tables);
+  renamed[0].fields.find((entry) => entry.id === "f_aisle").key = "shelf";
+  const read = toNames(stored, renamed).screens.list.content[0];
+  assert.deepEqual([read.supporting, read.where, read.column], ["=row.shelf", "=qty > 0", "status"]);
+});
+
+test("the Builder is refused a free list of a table's records on a screen it changes, with the piece written out; templates keep theirs", () => {
+  const free = app([{ type: "list", rows: "=data.all", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }], empty: "None." }], { all: { from: "items", sort: "name" } });
+  assert.deepEqual(messages(free, { before: null }), [
+    `${at}: shows a table's records, which a ready-made records piece does, with its form, Add and Undo (D-177): write {"type":"records","kind":"list","from":"items","sort":"name","title":"=row.name","open":"item","add":false,"empty":"None."}, then say how a tap opens a record ("open") and how people add one ("add", with "name").`
+  ]);
+  assert.deepEqual(messages(free), []);
+  // A screen the draft leaves as it was keeps its free parts.
+  assert.deepEqual(messages(free, { before: structuredClone(free) }), []);
+  // A list whose rows come from a script, or whose steps do more than open a record, is the library's to leave be.
+  const scripted = app([{ type: "list", rows: "=data.all", title: "=row.name", trailing: { button: { label: "Remove", icon: "close", do: [{ markObsolete: { record: "=row" } }] } }, empty: "None." }], { all: { from: "items" } });
+  assert.deepEqual(messages(scripted, { before: null }), []);
+});
+
+test("a piece's search box finds records by their title, within its own filter", () => {
+  const screen = expandApp(app([piece({ search: "Find an item", where: "=qty > 0" })]), tables).screens.list;
+  assert.deepEqual(screen.content[0], { type: "input", bind: "state.items_search", label: "Find an item", icon: "search" });
+  assert.equal(screen.data.items_shown.where, '=(qty > 0) && (state.items_search == "" || name.lowerAscii().contains(state.items_search.lowerAscii()))');
+  assert.deepEqual(messages(app([piece({ search: "Find an item" })])), []);
+  assert.deepEqual(messages(app([piece({ kind: "board", column: "status", search: "Find" })])), [`${at}.search: a board shows every record: leave search out.`]);
+});

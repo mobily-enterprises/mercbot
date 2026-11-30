@@ -6,6 +6,7 @@ import { evaluateFormula } from "../../packages/apps/src/shared/formulas.js";
 import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.js";
 import { __testables, templateSummaries } from "../../packages/apps/src/server/templates.js";
 import { CATALOG, needsOf } from "../../packages/apps/src/server/tableCatalog.js";
+import { expandApp } from "../../packages/apps/src/shared/library.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { APP_ICON_NAMES } from "../../packages/apps/src/shared/appIcons.js";
 
@@ -248,12 +249,13 @@ test("Shopping's shop run picks shops with chips, and a shop's way round is tick
 });
 
 test("Shopping's Settings: each item and shop opens its own page, each unit its dialog, and each adds from a FAB's dialog", () => {
-  const { screens } = shoppingTemplate().definition;
+  // Each is a records piece (D-177), checked as the parts it stands for.
+  const { screens } = expandApp(shoppingTemplate().definition, [...CATALOG.values()]);
   const opens = (key) => partOf(screens[key], (part) => part.type === "list").onOpen;
   assert.deepEqual(opens("items"), [{ go: { screen: "item", params: { id: "=row.id" } } }]);
   assert.deepEqual(opens("shops"), [{ go: { screen: "shop_page", params: { id: "=row.id" } } }]);
-  assert.deepEqual(opens("units"), [{ set: { state: "unit", value: "=row.id" } }, { openDialog: "rename_unit" }]);
-  for (const [key, dialog, table] of [["items", "add_item", "shopping_items"], ["shops", "add_shop", "shopping_shops"], ["units", "add_unit", "shopping_units"]]) {
+  assert.deepEqual(opens("units"), [{ set: { state: "shopping_units_open", value: "=row.id" } }, { openDialog: "edit_shopping_units" }]);
+  for (const [key, dialog, table] of [["items", "add_shopping_items", "shopping_items"], ["shops", "add_shopping_shops", "shopping_shops"], ["units", "add_shopping_units", "shopping_units"]]) {
     assert.deepEqual(partOf(screens[key], (part) => part.type === "fab").do, [{ openDialog: dialog }], key);
     assert.equal(partOf(screens[key], (part) => part.key === dialog).content[0].table, table, `${key}: the FAB's dialog adds`);
   }

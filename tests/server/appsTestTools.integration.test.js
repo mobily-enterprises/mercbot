@@ -16,10 +16,10 @@ const PANTRY = {
   home: "list",
   screens: {
     list: {
-      data: { all: { from: "items", sort: "name" } },
       content: [
         { type: "input", label: "Add", icon: "add", onEnter: [{ create: { table: "items", values: { name: "=input.value" } } }, { notify: '="Added " + input.value' }] },
-        { type: "list", rows: "=data.all", title: "=row.name", empty: "Nothing to get." }
+        // A table's records are shown with a records piece (D-177).
+        { type: "records", kind: "list", from: "items", sort: "name", title: "=row.name", open: false, add: false, empty: "Nothing to get." }
       ]
     }
   }

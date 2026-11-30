@@ -4,6 +4,7 @@ import { closest, fieldsIn, isObject, toIds } from "./definitions.js";
 import { callProblem, checkNamedFormulas, filterCallProblem, functionsForCheck, knownCalls } from "./namedFormulas.js";
 import { checkVisitorAccess } from "./visitorAccess.js";
 import { LINES_TABLES, checkLines, expandLines } from "./lines.js";
+import { SHOWN_PARTS, expandApp, pieceAt, pieceNamed, piecedScreen } from "./library.js";
 import { checkOnSubmit } from "./onSubmit.js";
 import { checkComputer } from "./computerCheck.js";
 import { checkBrief } from "./botBrief.js";
@@ -11,7 +12,7 @@ import { checkAppTests } from "./appTests.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
 import { calculatedOrder, compileWhere, idsOnlyMatched } from "./where.js";
 import { everyProblem } from "./rhythm.js";
-import { checkEmpty, checkFab, checkFormFieldWords, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe } from "./listParts.js";
+import { SHOWN_RECORDS, checkEmpty, checkFab, checkFormFieldWords, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe } from "./listParts.js";
 import { PANE_CATALOG, SETTINGS_SCREEN, checkMaterialParts, checkNavigationShape, checkOnePurpose, checkOwnTable, checkScreenPlaces, emptyNeeded } from "./screenShape.js";
 
 export { withCopies } from "./viewCopies.js";
@@ -45,6 +46,7 @@ const CATALOG = {
   view: ["view", "copy", "screen", "params"],
   // Line items (lines.js): the shown record's child records, added, edited and removed in place.
   lines: ["record", "table", "link", "columns", "fields", "label", "add", "preset"],
+  ...SHOWN_PARTS, // records as cards, picture tiles or a feed of entries (D-177, library.js)
   // Boards, calendars and timelines (boards.js); a screen's supporting pane and its bar actions (D-170, screenShape.js).
   ...BOARD_CATALOG,
   ...PANE_CATALOG
@@ -55,6 +57,7 @@ const READ_ONLY = {
   input: ["bind", "label", "icon", "inputType"],
   table: ["rows", "columns", "groupBy", "empty"],
   list: ["rows", "title", "supporting", "overline", "life", "groupBy", "empty"],
+  ...Object.fromEntries(Object.entries(SHOWN_PARTS).map(([type, keys]) => [type, keys.filter((key) => key !== "onOpen")])),
   ...BOARD_READ_ONLY
 };
 const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit", "groupBy", "by", "sum", "avg", "grandTotal", "every"]);
@@ -84,9 +87,10 @@ const LIMITS = { screens: 40, nodes: 400, depth: 12, queries: 12, views: 6, rows
  * kind, and formulas may call its functions. `views`, when given, are the home's views
  * ([{ key, params }]), for view parts. `readOnly` holds every screen to the parts of a view.
  */
-export function checkApp(definition, tables, { bots = null, scripts = null, views = null, readOnly = false } = {}) {
+export function checkApp(definition, tables, { bots = null, scripts = null, views = null, readOnly = false, before = undefined } = {}) {
   const errors = [];
   const report = (path, message) => errors.push({ path, message });
+  const pieceNames = []; // the parts records pieces stand for, reported at the piece under its names (library.js)
   const live = tables.filter((table) => !table.obsolete);
   const tableNamed = (name) => live.find((table) => table.key === name);
 
@@ -134,22 +138,23 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
   // What the app's bot is told for it and offers on each screen (D-147): plain words, kept short.
   checkBrief(definition, { report });
   // The app's own tests (D-175): their shape, their limits, and the screens and buttons they name.
-  checkAppTests(definition, { report });
+  checkAppTests(expandApp(definition, live), { report });
 
   // The app's named formulas (D-78), callable like its script functions from every formula below.
   checkNamedFormulas(definition, { scripts, report });
   const functions = functionsForCheck(definition.formulas, scripts);
   const known = knownCalls(definition.formulas, scripts);
   for (const [screenKey, screen] of Object.entries(screens)) {
-    // A screen is checked as it runs, its line items as the parts they stand for (lines.js), once they're whole.
-    const running = checkLines(`screens.${screenKey}`, screen, { tableNamed, report }) ? expandLines(screen) : screen;
-    checkScreen(`screens.${screenKey}`, running, { screens, tableNamed, report, named, bots, scripts, views, readOnly, functions, known });
+    // A screen is checked as it runs, its records pieces (library.js) and line items (lines.js) as the parts they stand for.
+    const pieced = piecedScreen(`screens.${screenKey}`, screen, { screens, tableNamed, report, named, tables: live, before: before === undefined ? undefined : before?.screens?.[screenKey] ?? null });
+    const running = checkLines(`screens.${screenKey}`, pieced, { tableNamed, report }) ? expandLines(pieced) : pieced;
+    checkScreen(`screens.${screenKey}`, running, { screens, tableNamed, report, named, bots, scripts, views, readOnly, functions, known, pieceNames });
     if (screen?.public === true) checkPublicScreen(`screens.${screenKey}`, running, { screens, report, tableNamed });
     if (isObject(running)) [checkOnePurpose, ...(running.copiedFrom ? [] : [checkMaterialParts])].forEach((check) => check(`screens.${screenKey}`, running, { report }));
   }
   // Titles, parents and the back arrow the platform gives every screen below the top level (D-167).
-  checkScreenPlaces(definition, { report, icons: ICONS, readOnly });
-  return errors;
+  checkScreenPlaces(expandApp(definition, live), { report, icons: ICONS, readOnly });
+  return errors.map((error) => ({ ...error, path: pieceNamed(error.path, pieceNames) }));
 }
 
 // How visitors of an app that asks them to sign in may do it (owner, 2026-10-29); "code" by default.
@@ -273,7 +278,7 @@ function calculatedRefusal(table, name, doing) {
     `${from.length ? ` Use the fields it's worked out from (${from.join(", ")}), or show it in a column.` : ""}`;
 }
 
-function checkScreen(base, screen, { screens, tableNamed, report, named, bots, scripts, views, readOnly, functions, known }) {
+function checkScreen(base, screen, { screens, tableNamed, report, named, bots, scripts, views, readOnly, functions, known, pieceNames }) {
   const onlyShows = readOnly || Boolean(screen.copiedFrom);
   const catalog = onlyShows ? READ_ONLY : CATALOG;
   const script = (path, key, kind) => {
@@ -571,15 +576,16 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
   const checkNodes = (path, nodes, variables, depth) => {
     if (nodes === undefined) return;
     if (!Array.isArray(nodes)) return report(path, "must be a list of parts.");
-    nodes.forEach((node, index) => checkNode(`${path}[${index}]`, node, variables, depth));
+    nodes.forEach((node, index) => checkNode(pieceAt(node, `${path}[${index}]`, pieceNames), node, variables, depth));
   };
 
   const checkNode = (path, node, variables, depth) => {
     count += 1;
     if (count === LIMITS.nodes + 1) report(base, `At most ${LIMITS.nodes} parts per screen.`);
     if (depth > LIMITS.depth) return report(path, `Parts nest at most ${LIMITS.depth} deep.`);
+    if (node?.type === "records") return; // a piece that isn't whole: checkPieces named what's wrong
     const allowed = catalog[node?.type];
-    if (!allowed) return report(path, `"${node?.type}" isn't a known part. Parts: ${Object.keys(catalog).join(", ")}.`);
+    if (!allowed) return report(path, `"${node?.type}" isn't a known part. Parts: records (a ready-made piece showing a table's records), ${Object.keys(catalog).join(", ")}.`);
     for (const [key, value] of Object.entries(node)) {
       if (key === "type") continue;
       if (key === "class") {
@@ -599,7 +605,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       }
       if (isBoard(node) && ROW_FORMULAS.includes(key)) continue; // over the card's record: checkBoard
       if (node.type === "table" && key === "groupBy") continue; // over the row: below
-      if ((node.type === "list" || node.type === "chips") && key !== "rows") continue; // over the row: checkList, checkChips
+      if ((node.type === "list" || node.type === "chips" || SHOWN_RECORDS.has(node.type)) && key !== "rows") continue; // over the row: checkList, checkChips, checkShownRecords
       if (CHOICES[key] && !isFormula(value) && !CHOICES[key].includes(value)) {
         report(`${path}.${key}`, `must be one of: ${CHOICES[key].join(", ")}.`);
       }
@@ -647,7 +653,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       }
     }
     if (node.type === "list" && node.empty === undefined && !onlyShows) report(`${path}.empty`, emptyNeeded("list"));
-    if (node.type === "list" || node.type === "chips") checkRowPart(path, node, { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons: ICONS, scripts });
+    if (node.type === "list" || node.type === "chips" || SHOWN_RECORDS.has(node.type)) checkRowPart(path, node, { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons: ICONS, scripts });
     if (node.type === "fab") {
       checkFab(path, node, { report, checkSteps, variables });
       fabs.push(path);

@@ -173,7 +173,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
   // A view as a part of an app's screen shows it (D-55): its screen, the tables it reads and its style, and
   // none of the rest GET /apps/:slug answers (bots' names, look, functions, copies).
   router.register("GET", `${base}/:slug/part`, home, handle(async (request, ctx) => {
-    const { app, definition, tables } = await apps.get(request.params.slug, { botNames: false }, ctx.options);
+    const { app, definition, tables } = await apps.get(request.params.slug, { botNames: false, running: true }, ctx.options);
     if (app.kind !== "view" || !definition?.screens?.main) {
       throw new GateError(404, `No view "${request.params.slug}".`, { code: "apps_view_not_found", params: { view: request.params.slug } });
     }

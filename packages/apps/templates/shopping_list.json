@@ -8481,92 +8481,23 @@
         "parent": "run"
       },
       "items": {
-        "state": {
-          "search": {
-            "type": "string",
-            "default": ""
-          }
-        },
-        "data": {
-          "all": {
-            "from": "shopping_items",
-            "where": "=state.search == \"\" || name.lowerAscii().contains(state.search.lowerAscii())",
-            "sort": "name"
-          }
-        },
         "content": [
           {
-            "type": "input",
-            "bind": "state.search",
-            "label": "Find an item",
-            "icon": "search"
-          },
-          {
-            "type": "list",
-            "rows": "=data.all",
+            "type": "records",
+            "kind": "list",
+            "from": "shopping_items",
+            "name": "item",
             "title": "=row.name",
-            "onOpen": [
-              {
-                "go": {
-                  "screen": "item",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
+            "search": "Find an item",
+            "open": "item",
+            "fields": [
+              "name",
+              "unit",
+              "usual_amount",
+              "section",
+              "notes"
             ],
             "empty": "No items yet: add the things you buy."
-          },
-          {
-            "type": "fab",
-            "label": "Add an item",
-            "icon": "add",
-            "do": [
-              {
-                "openDialog": "add_item"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "add_item",
-            "title": "Add an item",
-            "content": [
-              {
-                "type": "form",
-                "table": "shopping_items",
-                "fields": [
-                  "name",
-                  "unit",
-                  "usual_amount",
-                  "section",
-                  "notes"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Add",
-                    "icon": "add",
-                    "emphasis": "primary",
-                    "disabled": "=!form.valid",
-                    "do": [
-                      {
-                        "create": {
-                          "table": "shopping_items",
-                          "values": "=form.values"
-                        }
-                      },
-                      {
-                        "closeDialog": "add_item"
-                      },
-                      {
-                        "notify": "Added: say where to buy it on its page."
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
           }
         ]
       },
@@ -8964,12 +8895,6 @@
         "parent": "items"
       },
       "shops": {
-        "data": {
-          "all": {
-            "from": "shopping_shops",
-            "sort": "position"
-          }
-        },
         "content": [
           {
             "type": "text",
@@ -8978,73 +8903,23 @@
             "size": "body"
           },
           {
-            "type": "list",
-            "rows": "=data.all",
+            "type": "records",
+            "kind": "list",
+            "from": "shopping_shops",
+            "sort": "position",
+            "name": "shop",
             "title": "=row.name",
-            "onOpen": [
+            "open": "shop_page",
+            "fields": [
+              "name",
               {
-                "go": {
-                  "screen": "shop_page",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
+                "field": "position",
+                "label": "Order",
+                "hint": "1 comes first"
+              },
+              "notes"
             ],
             "empty": "No shops yet: add the shops you go to."
-          },
-          {
-            "type": "fab",
-            "label": "Add a shop",
-            "icon": "add",
-            "do": [
-              {
-                "openDialog": "add_shop"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "add_shop",
-            "title": "Add a shop",
-            "content": [
-              {
-                "type": "form",
-                "table": "shopping_shops",
-                "fields": [
-                  "name",
-                  {
-                    "field": "position",
-                    "label": "Order",
-                    "hint": "1 comes first"
-                  },
-                  "notes"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Add",
-                    "icon": "add",
-                    "emphasis": "primary",
-                    "disabled": "=!form.valid",
-                    "do": [
-                      {
-                        "create": {
-                          "table": "shopping_shops",
-                          "values": "=form.values"
-                        }
-                      },
-                      {
-                        "closeDialog": "add_shop"
-                      },
-                      {
-                        "notify": "Added."
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
           }
         ]
       },
@@ -9350,22 +9225,6 @@
         "parent": "shops"
       },
       "units": {
-        "state": {
-          "unit": {
-            "type": "string",
-            "default": ""
-          }
-        },
-        "data": {
-          "all": {
-            "from": "shopping_units",
-            "sort": "name"
-          },
-          "unit": {
-            "record": "shopping_units",
-            "id": "=state.unit"
-          }
-        },
         "content": [
           {
             "type": "text",
@@ -9374,131 +9233,19 @@
             "size": "body"
           },
           {
-            "type": "list",
-            "rows": "=data.all",
+            "type": "records",
+            "kind": "list",
+            "from": "shopping_units",
+            "name": "unit",
             "title": "=row.name",
-            "onOpen": [
+            "fields": [
               {
-                "set": {
-                  "state": "unit",
-                  "value": "=row.id"
-                }
-              },
-              {
-                "openDialog": "rename_unit"
+                "field": "name",
+                "label": "Unit"
               }
             ],
+            "remove": true,
             "empty": "No units yet: add cartons, bags or kilos."
-          },
-          {
-            "type": "fab",
-            "label": "Add a unit",
-            "icon": "add",
-            "do": [
-              {
-                "openDialog": "add_unit"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "add_unit",
-            "title": "Add a unit",
-            "content": [
-              {
-                "type": "form",
-                "table": "shopping_units",
-                "fields": [
-                  {
-                    "field": "name",
-                    "label": "Unit"
-                  }
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Add",
-                    "icon": "add",
-                    "emphasis": "primary",
-                    "disabled": "=!form.valid",
-                    "do": [
-                      {
-                        "create": {
-                          "table": "shopping_units",
-                          "values": "=form.values"
-                        }
-                      },
-                      {
-                        "closeDialog": "add_unit"
-                      },
-                      {
-                        "notify": "Added."
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "rename_unit",
-            "title": "Rename unit",
-            "content": [
-              {
-                "type": "form",
-                "record": "=data.unit",
-                "fields": [
-                  {
-                    "field": "name",
-                    "label": "Unit"
-                  }
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "icon": "save",
-                    "emphasis": "primary",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.unit",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "closeDialog": "rename_unit"
-                      },
-                      {
-                        "notify": "Saved."
-                      }
-                    ]
-                  },
-                  {
-                    "type": "button",
-                    "label": "Remove",
-                    "icon": "close",
-                    "emphasis": "subtle",
-                    "confirm": "Remove this unit?",
-                    "do": [
-                      {
-                        "markObsolete": {
-                          "record": "=data.unit"
-                        }
-                      },
-                      {
-                        "closeDialog": "rename_unit"
-                      },
-                      {
-                        "notify": "Removed."
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
           }
         ]
       }

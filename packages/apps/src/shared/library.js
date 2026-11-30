@@ -1,0 +1,389 @@
+import { isObject } from "./definitions.js";
+import { isRollup } from "./calculated.js";
+import { isFormula } from "./formulas.js";
+import { expandLines } from "./lines.js";
+
+// The library of ready-made pieces (D-177): an app's screens are composed freely of parts, and a ready-made piece does a
+// whole job from a few settings, drawn the same way in every app. The first piece shows a table's records in one of
+// nine kinds:
+//   { "type": "records", "kind": "list", "from": "plants", "name": "plant", "title": "=row.name",
+//     "supporting": "=row.room", "tick": "watered", "empty": "No plants yet." }
+// fetches its rows, opens a record in a dialog (or its own screen), adds through a dialog (or a quick add), ticks with
+// Undo, removes with a confirm, and says something when empty. Every screen that runs it, on the server and in the
+// browser, works with what it stands for: the parts screens already have, as a lines part does (lines.js). Each kind
+// fits some tables and not others (a calendar needs a date), and the save check says which kind fits instead.
+
+/** The kinds, each with the settings it takes besides the shared ones, and what it fits. */
+export const KINDS = Object.freeze({
+  list: ["overline", "image", "tick"],
+  cards: ["overline", "image"],
+  gallery: ["image"],
+  table: ["columns"],
+  board: ["column"],
+  calendar: ["date", "end"],
+  timeline: ["start", "end", "lane"],
+  map: ["place"],
+  feed: ["time", "by", "text", "image"]
+});
+const SHARED = ["kind", "from", "where", "sort", "search", "name", "label", "title", "supporting", "groupBy", "open", "add", "fields", "remove", "empty"];
+/** The settings that name a field of the piece's table, and those that are formulas of its row. */
+export const PIECE_FIELDS = ["tick", "column", "date", "end", "start", "lane", "place", "time", "sort"];
+export const PIECE_ROW_FORMULAS = ["title", "supporting", "overline", "image", "groupBy", "by", "text"];
+/** Kinds that show every record at once, laid out by a field, with no words when empty. */
+const LAID_OUT = new Set(["board", "calendar", "timeline"]);
+const DATED = new Set(["date", "datetime"]);
+const ROW_FIELD = /^=row\.([A-Za-z_]\w*)$/u;
+
+/** The parts a records piece of those kinds stands for (the save check's catalog): cards, picture tiles and a feed. */
+export const SHOWN_PARTS = Object.freeze({
+  cards: ["rows", "title", "supporting", "overline", "image", "onOpen", "groupBy", "empty"],
+  gallery: ["rows", "title", "supporting", "image", "onOpen", "groupBy", "empty"],
+  feed: ["rows", "time", "by", "title", "text", "image", "onOpen", "empty"]
+});
+
+/** Where a piece's expanded parts came from (the piece's path) and its settings under their part names. */
+export const PIECE_ORIGINS = new WeakMap();
+const RENAMED = { subtitle: "supporting", groupBy: "column", onClick: "open", onRowClick: "open", onOpen: "open", rows: "from" };
+
+const article = (name) => (/^[aeiou]/iu.test(name) ? "an" : "a");
+const fieldsOf = (table) => (table?.fields || []).filter((field) => !field.obsolete);
+const typed = (table, name) => fieldsOf(table).find((field) => field.key === name) || null;
+const firstText = (table) => fieldsOf(table).find((field) => ["text", "longtext"].includes(field.type) && !field.options?.formula)?.key || null;
+/** The fields people type in a table's form: every field but those worked out (calculated and roll-ups). */
+const typing = (table) => fieldsOf(table).filter((field) => !field.options?.formula && !isRollup(field)).map((field) => field.key);
+
+/** Whether a screen holds a records piece anywhere in its parts. */
+export const hasPieces = (screen) => Boolean(screen) && JSON.stringify(screen.content || []).includes('"records"');
+
+/**
+ * The save check of each records piece of a screen, by names, before it's expanded: its kind and settings, its name,
+ * and whether its kind fits its table. Its formulas and steps are checked as the parts it stands for, at its own path.
+ * Returns whether every piece is whole, so it can be expanded.
+ */
+export function checkPieces(base, screen, { screens = {}, tableNamed, report, named = new Set() }) {
+  let whole = true;
+  const refuse = (path, message) => {
+    whole = false;
+    report(path, message);
+  };
+  const walk = (path, list) => (Array.isArray(list) ? list : []).forEach((node, index) => {
+    const at = `${path}[${index}]`;
+    walk(`${at}.content`, node?.content);
+    (Array.isArray(node?.tabs) ? node.tabs : []).forEach((tab, tabIndex) => walk(`${at}.tabs[${tabIndex}].content`, tab?.content));
+    if (node?.type !== "records") return;
+    // A piece naming a table or field that isn't there is reported by the names check, and not expanded.
+    if ([...named].some((place) => place === at || place.startsWith(`${at}.`))) whole = false;
+    checkPiece(at, node, { screen, screens, tableNamed, refuse });
+  });
+  walk(`${base}.content`, screen?.content);
+  return whole;
+}
+
+function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
+  const kinds = Object.keys(KINDS);
+  if (!kinds.includes(node.kind)) return refuse(`${at}.kind`, `is how the records show, one of: ${kinds.join(", ")}.`);
+  const own = KINDS[node.kind];
+  for (const key of Object.keys(node)) {
+    if (["type", "showIf", "class"].includes(key) || SHARED.includes(key) || own.includes(key)) continue;
+    const others = kinds.filter((kind) => KINDS[kind].includes(key));
+    refuse(`${at}.${key}`, others.length ? `the ${node.kind} kind doesn't take ${key}; ${others.join(", ")} ${others.length === 1 ? "does" : "do"}.` : `isn't a setting of records. Settings: ${[...SHARED, ...own].join(", ")}.`);
+  }
+  if (screen.public === true) return refuse(at, "records are for the home's people: a public screen can't show them; use a form.");
+  const table = tableNamed(node.from);
+  if (!table) return refuse(`${at}.from`, "names the table whose records it shows.");
+  const field = (key, wanted, words, { optional = false } = {}) => {
+    if (node[key] === undefined) return optional ? null : refuse(`${at}.${key}`, words);
+    const found = typed(table, node[key]);
+    if (!found) return null; // an unknown field: the names check says which it may be
+    if (!wanted(found)) refuse(`${at}.${key}`, words);
+    return found;
+  };
+  const named = (types) => fieldsOf(table).filter((entry) => types.includes(entry.type)).map((entry) => entry.key);
+  const fits = (types) => named(types).length ? `: ${table.key} has ${named(types).join(", ")}` : `, and ${table.key} has none`;
+  const instead = "use a list";
+  switch (node.kind) {
+    case "calendar":
+      field("date", (entry) => DATED.has(entry.type), `is the date field a calendar places each record on${fits(["date", "datetime"])}${named(["date", "datetime"]).length ? "" : `: ${instead}`}.`);
+      field("end", (entry) => DATED.has(entry.type), "is the date field it ends on, for records that last several days.", { optional: true });
+      break;
+    case "timeline":
+      field("start", (entry) => DATED.has(entry.type), `is the date field each bar starts on${fits(["date", "datetime"])}.`);
+      field("end", (entry) => DATED.has(entry.type), `is the date field each bar ends on${fits(["date", "datetime"])}: a timeline shows things that last from one date to another; with one date, use a calendar.`);
+      field("lane", (entry) => ["choice", "link", "person", "text"].includes(entry.type), "is the field whose values are the timeline's lanes.", { optional: true });
+      break;
+    case "board":
+      field("column", (entry) => entry.type === "choice", `is the choice field whose choices are the board's columns${fits(["choice"])}${named(["choice"]).length ? "" : `: ${instead}`}.`);
+      break;
+    case "map":
+      refuse(`${at}.kind`, "a map needs a place field and a map service, and this Mercbot has neither yet: use a list or cards.");
+      break;
+    case "feed":
+      field("time", (entry) => DATED.has(entry.type), `is the date or time field each entry was written at, newest first${fits(["date", "datetime"])}.`);
+      if (node.text === undefined) refuse(`${at}.text`, 'is each entry\'s words: a formula of the row such as "=row.notes".');
+      break;
+    case "gallery":
+      if (node.image === undefined) refuse(`${at}.image`, `is each tile's picture, such as "=row.photo"${fits(["image", "file"])}; without pictures, use a list or cards.`);
+      break;
+    case "table":
+      if (!Array.isArray(node.columns) || node.columns.length < 3) refuse(`${at}.columns`, 'is a table\'s columns, at least three with a figure among them, each { "label": "Cost", "value": "=row.cost" }: a table compares figures across columns; for things to open or tick, use a list.');
+      break;
+    default:
+  }
+  if (node.tick !== undefined) field("tick", (entry) => entry.type === "yesno", `is the yes/no field a tick sets${fits(["yesno"])}.`);
+  if (node.title === undefined && !firstText(table)) refuse(`${at}.title`, 'is each record\'s first line, such as "=row.name".');
+  if (!LAID_OUT.has(node.kind) && (typeof node.empty !== "string" || !/^[^=\s].{0,119}$/su.test(node.empty))) {
+    refuse(`${at}.empty`, 'is what it says when there are no records, in plain words (at most 120 characters), such as "No plants yet."');
+  }
+  if (node.open !== undefined && node.open !== false && node.open !== "dialog" && !(typeof node.open === "string" && isObject(screens[node.open]))) {
+    refuse(`${at}.open`, 'is what a tap on a record opens: "dialog" (its form, the default), the key of a screen showing one record by "params.id", or false.');
+  }
+  if (node.add !== undefined && ![false, "button", "quick"].includes(node.add)) refuse(`${at}.add`, 'is how people add a record here: "button" (a floating button opening a form, the default), "quick" (a box that adds on Enter), or false.');
+  if (node.add === "quick" && !ROW_FIELD.test(String(node.title ?? `=row.${firstText(table)}`))) refuse(`${at}.add`, 'a quick add types each record\'s title: its title is "=row.<a text field>".');
+  if (node.search !== undefined && (LAID_OUT.has(node.kind) || typeof node.search !== "string" || !/^[^=\s].{0,39}$/su.test(node.search))) {
+    refuse(`${at}.search`, LAID_OUT.has(node.kind) ? `a ${node.kind} shows every record: leave search out.` : 'is the search box\'s label, such as "Find a plant": it finds records by their title.');
+  } else if (node.search !== undefined && !ROW_FIELD.test(String(node.title ?? `=row.${firstText(table)}`))) {
+    refuse(`${at}.search`, 'a search finds records by their title: its title is "=row.<a text field>".');
+  }
+  if (node.remove !== undefined && typeof node.remove !== "boolean") refuse(`${at}.remove`, "is true to offer Remove in a record's form (with a confirm).");
+  if (node.where !== undefined && !isFormula(node.where)) refuse(`${at}.where`, 'is a formula of the record\'s fields keeping some records, such as "=done != true".');
+  const adds = node.add !== false && !LAID_OUT.has(node.kind);
+  const opensDialog = node.open === undefined || node.open === "dialog";
+  if ((adds || opensDialog) && (typeof node.name !== "string" || !/^[a-z][^=]{0,29}$/u.test(node.name))) {
+    refuse(`${at}.name`, 'is one record in lowercase words, such as "plant", for its buttons and forms ("Add a plant", "Remove this plant?").');
+  }
+  if (node.fields !== undefined && (!Array.isArray(node.fields) || !node.fields.length)) refuse(`${at}.fields`, "lists the fields its form shows, each a field name or { \"field\", \"label\"?, \"hint\"?, \"suffix\"? }.");
+}
+
+/**
+ * A screen with each records piece replaced by what it stands for: its list query, the part for its kind, its quick add
+ * or floating button, and its add and edit dialogs, and the screen values these read; a screen without one comes back
+ * as it is. Each made part is remembered with the piece's path (PIECE_ORIGINS), so the save check names the piece.
+ * @param {object | undefined} screen by names
+ * @param {Array<object>} tables the home's tables (fields by key)
+ * @param {string} [base] the screen's path, "screens.<key>"
+ */
+export function expandPieces(screen, tables, base = "") {
+  if (!hasPieces(screen)) return screen;
+  const data = { ...(screen.data || {}) };
+  const state = { ...(screen.state || {}) };
+  const tail = [];
+  let count = 0;
+  const free = (name) => {
+    let key = name;
+    for (let more = 2; data[key] || state[key]; more += 1) key = `${name}_${more}`;
+    return key;
+  };
+  const remember = (node, path, renames = {}) => {
+    PIECE_ORIGINS.set(node, { path, renames });
+    return node;
+  };
+  const expand = (list, path) => (Array.isArray(list) ? list : []).flatMap((node, index) => {
+    const at = `${path}[${index}]`;
+    if (!isObject(node)) return [node];
+    if (node.type !== "records") {
+      const out = { ...node };
+      if (Array.isArray(node.content)) out.content = expand(node.content, `${at}.content`);
+      if (Array.isArray(node.tabs)) out.tabs = node.tabs.map((tab, tabIndex) => ({ ...tab, content: expand(tab?.content, `${at}.tabs[${tabIndex}].content`) }));
+      return [remember(out, at)];
+    }
+    const table = (tables || []).find((entry) => !entry.obsolete && entry.key === node.from);
+    if (!table || !KINDS[node.kind] || node.kind === "map") return [remember({ ...node }, at)];
+    count += 1;
+    return pieceParts(node, at, { table, data, state, tail, free, remember });
+  });
+  const content = expand(screen.content, `${base}.content`);
+  if (!count) return screen;
+  return { ...screen, data, state, content: [...content, ...tail] };
+}
+
+function pieceParts(node, at, { table, data, state, tail, free, remember }) {
+  const title = node.title ?? `=row.${firstText(table)}`;
+  const titleField = ROW_FIELD.exec(String(title))?.[1] || null;
+  const name = node.name || "record";
+  const rows = free(`${node.from}_shown`);
+  const sort = node.sort ?? (node.kind === "feed" ? `-${node.time}` : node.kind === "calendar" ? node.date : node.kind === "timeline" ? node.start : titleField);
+  // A search box finds records by their title, as the person types (a screen value the list query reads).
+  let where = node.where;
+  let searchBox = null;
+  if (node.search !== undefined && titleField && !LAID_OUT.has(node.kind)) {
+    const typed = free(`${node.from}_search`);
+    state[typed] = { type: "string", default: "" };
+    const finds = `state.${typed} == "" || ${titleField}.lowerAscii().contains(state.${typed}.lowerAscii())`;
+    where = node.where ? `=(${node.where.slice(1)}) && (${finds})` : `=${finds}`;
+    searchBox = { type: "input", bind: `state.${typed}`, label: node.search, icon: "search" };
+  }
+  data[rows] = { from: node.from, ...(where ? { where } : {}), ...(sort ? { sort } : {}) };
+  const fields = Array.isArray(node.fields) ? node.fields : typing(table);
+  const show = (key) => (node[key] === undefined ? {} : { [key]: node[key] });
+  const parts = [];
+  if (node.label) parts.push(remember({ type: "text", value: node.label, size: "title" }, `${at}.label`));
+  if (searchBox) parts.push(remember(searchBox, `${at}.search`));
+
+  // Opening a record: its edit form in a dialog, with Remove when the piece offers it; or its own screen.
+  let onOpen;
+  if (node.open === undefined || node.open === "dialog") {
+    const picked = free(`${node.from}_open`);
+    const dialog = free(`edit_${node.from}`);
+    state[picked] = { type: "string", default: "" };
+    data[picked] = { record: node.from, id: `=state.${picked}` };
+    onOpen = [{ set: { state: picked, value: "=row.id" } }, { openDialog: dialog }];
+    const record = `=data.${picked}`;
+    tail.push(remember({
+      type: "dialog",
+      key: dialog,
+      title: titleField ? `=data.${picked}.${titleField}` : `Edit ${name}`,
+      content: [remember({
+        type: "form",
+        record,
+        fields,
+        buttons: [
+          { type: "button", label: "Save", icon: "save", emphasis: "primary", disabled: "=!form.valid || !form.changed", do: [{ update: { record, set: "=form.values" } }, { closeDialog: dialog }, { notify: "Saved." }] },
+          ...(node.remove ? [{ type: "button", label: "Remove", icon: "close", emphasis: "subtle", confirm: `Remove this ${name}?`, do: [{ markObsolete: { record } }, { closeDialog: dialog }, { notify: "Removed." }] }] : [])
+        ]
+      }, at)]
+    }, at));
+  } else if (typeof node.open === "string") {
+    onOpen = [{ go: { screen: node.open, params: { id: "=row.id" } } }];
+  }
+
+  // Adding: a box that adds on Enter, above the records; or the screen's floating button opening a form.
+  if (node.add === "quick" && titleField) {
+    parts.push(remember({ type: "input", label: `Add ${article(name)} ${name}`, icon: "add", onEnter: [{ create: { table: node.from, values: { [titleField]: "=input.value" } } }] }, `${at}.add`));
+  } else if (node.add !== false && !LAID_OUT.has(node.kind)) {
+    const adding = free(`add_${node.from}`);
+    tail.push(remember({ type: "fab", label: `Add ${article(name)} ${name}`, icon: "add", do: [{ openDialog: adding }] }, `${at}.add`));
+    tail.push(remember({
+      type: "dialog",
+      key: adding,
+      title: `Add ${article(name)} ${name}`,
+      content: [remember({
+        type: "form",
+        table: node.from,
+        fields,
+        buttons: [{ type: "button", label: "Add", icon: "add", emphasis: "primary", disabled: "=!form.valid", do: [{ create: { table: node.from, values: "=form.values" } }, { closeDialog: adding }, { notify: "Added." }] }]
+      }, at)]
+    }, at));
+  }
+
+  const shared = { rows: `=data.${rows}`, ...(node.showIf === undefined ? {} : { showIf: node.showIf }), ...(node.class === undefined ? {} : { class: node.class }) };
+  const open = onOpen ? { onOpen } : {};
+  let part;
+  switch (node.kind) {
+    case "table":
+      part = { type: "table", ...shared, columns: node.columns, ...(onOpen ? { onRowClick: onOpen } : {}), ...show("groupBy"), empty: node.empty };
+      break;
+    case "board":
+      part = { type: "board", ...shared, groupBy: node.column, title, ...(node.supporting === undefined ? {} : { subtitle: node.supporting }), ...(onOpen ? { onClick: onOpen } : {}) };
+      break;
+    case "calendar":
+      part = { type: "calendar", ...shared, date: node.date, ...show("end"), title, ...(node.supporting === undefined ? {} : { subtitle: node.supporting }), ...(onOpen ? { onClick: onOpen } : {}) };
+      break;
+    case "timeline":
+      part = { type: "timeline", ...shared, start: node.start, end: node.end, ...(node.lane === undefined ? {} : { groupBy: node.lane }), title, ...(node.supporting === undefined ? {} : { subtitle: node.supporting }), ...(onOpen ? { onClick: onOpen } : {}) };
+      break;
+    case "cards":
+    case "gallery":
+      part = { type: node.kind, ...shared, title, ...show("supporting"), ...show("overline"), ...show("image"), ...show("groupBy"), ...open, empty: node.empty };
+      break;
+    case "feed":
+      part = { type: "feed", ...shared, time: node.time, ...show("by"), title, text: node.text, ...show("image"), ...open, empty: node.empty };
+      break;
+    default: {
+      const leading = node.tick
+        ? { leading: { checkbox: { checked: `=row.${node.tick}`, do: [{ update: { record: "=row", set: { [node.tick]: true } } }] } } }
+        : node.image === undefined ? {} : { leading: { avatar: node.image } };
+      part = { type: "list", ...shared, title, ...show("supporting"), ...show("overline"), ...leading, ...show("groupBy"), ...open, empty: node.empty };
+    }
+  }
+  parts.push(remember(part, at, RENAMED));
+  return parts;
+}
+
+/** A screen as it runs (by names): its records pieces and line items as the parts they stand for. */
+export const runningScreen = (screen, tables, base = "") => expandLines(expandPieces(screen, tables, base));
+
+/** Each screen of a definition (by names) with its records pieces expanded; the definition itself when it has none. */
+export function expandApp(definition, tables) {
+  const screens = isObject(definition?.screens) ? definition.screens : null;
+  if (!screens || !Object.values(screens).some(hasPieces)) return definition;
+  return { ...definition, screens: Object.fromEntries(Object.entries(screens).map(([key, screen]) => [key, expandPieces(screen, tables, `screens.${key}`)])) };
+}
+
+/**
+ * A free part showing a table's records that a records piece would do (D-177): the piece written out for it, or null
+ * when the part does something a piece can't (rows from a script or totals, its own steps beyond opening a record).
+ * The save check refuses a Builder's free part that has one, showing it.
+ */
+export function pieceFor(node, screen) {
+  const kindOf = { list: "list", table: "table", board: "board", calendar: "calendar", timeline: "timeline" }[node?.type];
+  if (!kindOf) return null;
+  const query = screen?.data?.[/^=data\.(\w+)$/u.exec(String(node.rows || ""))?.[1]];
+  if (!isObject(query) || typeof query.from !== "string" || Object.keys(query).some((key) => !["from", "where", "sort"].includes(key))) return null;
+  const steps = node.onOpen ?? node.onRowClick ?? node.onClick;
+  const go = Array.isArray(steps) && steps.length === 1 && isObject(steps[0]?.go) ? steps[0].go : null;
+  if (steps !== undefined && !(go && typeof go.screen === "string" && isObject(go.params) && Object.keys(go.params).length === 1 && go.params.id === "=row.id")) return null;
+  if (["trailing", "swipe", "rowActions", "life", "search"].some((key) => node[key] !== undefined)) return null;
+  const tick = node.leading?.checkbox;
+  const tickField = tick ? ROW_FIELD.exec(String(tick.checked || ""))?.[1] : null;
+  if (tick && !(tickField && tick.undo === undefined && Array.isArray(tick.do) && tick.do.length === 1 && tick.do[0]?.update?.record === "=row" && tick.do[0].update.set?.[tickField] === true)) return null;
+  if (node.leading !== undefined && !tick && !node.leading.avatar) return null;
+  const piece = { type: "records", kind: kindOf, from: query.from, ...(query.where ? { where: query.where } : {}), ...(query.sort ? { sort: query.sort } : {}) };
+  // Each free part's own words, under the piece's names for them.
+  const words = {
+    board: { groupBy: "column", subtitle: "supporting" },
+    timeline: { start: "start", end: "end", groupBy: "lane", subtitle: "supporting" },
+    calendar: { date: "date", end: "end", subtitle: "supporting" },
+    table: { columns: "columns", groupBy: "groupBy" },
+    list: { supporting: "supporting", overline: "overline", groupBy: "groupBy" }
+  }[kindOf];
+  for (const [from, to] of Object.entries(words)) if (node[from] !== undefined) piece[to] = node[from];
+  if (node.leading?.avatar) piece.image = node.leading.avatar;
+  if (node.title !== undefined) piece.title = node.title;
+  if (tickField) piece.tick = tickField;
+  piece.open = go ? go.screen : false;
+  piece.add = false;
+  if (node.empty !== undefined) piece.empty = node.empty;
+  return piece;
+}
+
+/** A path inside the part a piece stands for, under the piece's own name for the setting ("subtitle" is "supporting"). */
+/** The path the save check names a part at: the piece's, for a part a piece stands for, noting its renamed settings. */
+export function pieceAt(node, path, pieceNames) {
+  const origin = PIECE_ORIGINS.get(node);
+  if (origin && Object.keys(origin.renames).length) pieceNames?.push(origin);
+  return origin?.path ?? path;
+}
+
+export function pieceNamed(path, pieceNames) {
+  for (const { path: at, renames } of pieceNames) {
+    const rest = path.startsWith(`${at}.`) ? path.slice(at.length + 1) : null;
+    const key = rest && /^\w+/u.exec(rest)?.[0];
+    if (key && renames[key]) return `${at}.${renames[key]}${rest.slice(key.length)}`;
+  }
+  return path;
+}
+
+/** Each free list, table, board, calendar or timeline of a screen that a records piece would do, refused with it. */
+function refuseFreeRecords(base, screen, report) {
+  const walk = (path, list) => (Array.isArray(list) ? list : []).forEach((node, index) => {
+    const at = `${path}[${index}]`;
+    walk(`${at}.content`, node?.content);
+    (Array.isArray(node?.tabs) ? node.tabs : []).forEach((tab, tabIndex) => walk(`${at}.tabs[${tabIndex}].content`, tab?.content));
+    const piece = pieceFor(node, screen);
+    if (piece) {
+      report(at, `shows a table's records, which a ready-made records piece does, with its form, Add and Undo (D-177): write ${JSON.stringify(piece)}, then say how a tap opens a record ("open") and how people add one ("add", with "name").`);
+    }
+  });
+  walk(`${base}.content`, screen.content);
+}
+
+/**
+ * A screen of the save check as it runs (D-177): its pieces checked, then expanded once they're whole. The Builder shows
+ * a table's records with a piece: when `before` is given (its draft's screen as it was, null for a new one) and the
+ * screen changed, a free part a piece would do is refused with the piece written out. Templates keep theirs.
+ */
+export function piecedScreen(base, screen, { screens, tableNamed, report, named, tables, before }) {
+  const changed = before !== undefined && isObject(screen) && JSON.stringify(screen) !== JSON.stringify(before);
+  if (changed) refuseFreeRecords(base, screen, report);
+  return checkPieces(base, screen, { screens, tableNamed, report, named }) ? expandPieces(screen, tables, base) : screen;
+}

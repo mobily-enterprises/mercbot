@@ -3,6 +3,7 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { publishIn } from "@local/notices/server/publishIn";
 import { calculatedUsing, isCalculated } from "../shared/calculated.js";
 import { checkApp, viewBody, withCopies } from "../shared/check.js";
+import { expandApp } from "../shared/library.js";
 import { isAppIcon } from "../shared/appIcons.js";
 import { scriptWrites } from "../shared/listParts.js";
 import { checkTheme, effectiveTheme } from "../shared/theme/index.js";
@@ -178,10 +179,8 @@ export function createApps({ resources, records, registry, anyapi, practices, no
 
   /** An app or view of the home by slug or id; a retired view (D-62) keeps its row and key, but nothing finds it any more. */
   async function find(slugOrId, options) {
-    const { records: found } = await appRows.query(
-      { filters: { slugOrId: String(slugOrId), retired: false }, page: { size: 1 } },
-      passedOn(options)
-    );
+    const query = { filters: { slugOrId: String(slugOrId), retired: false }, page: { size: 1 } };
+    const { records: found } = await appRows.query(query, passedOn(options));
     if (!found[0]) throw new RegistryError(404, `No app "${slugOrId}".`, { code: "apps_app_not_found", params: { app: slugOrId } });
     return found[0];
   }
@@ -279,9 +278,9 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   /**
    * version: "live" (default), "draft" (falls back to live), or a version id.
    * Hand-off steps are stored with bot ids; people and the Builder see names. The runtime asks
-   * for ids (`botNames: false`).
+   * for ids (`botNames: false`), and the screens as they run (`running`).
    */
-  async function get(slugOrId, { version = "live", botNames = true } = {}, options) {
+  async function get(slugOrId, { version = "live", botNames = true, running = false } = {}, options) {
     const app = await find(slugOrId, options);
     const versionId =
       version === "draft" ? app.draftVersionId || app.liveVersionId : version === "live" ? app.liveVersionId : version;
@@ -292,7 +291,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     return {
       app: toApp(app),
       version: row ? { id: String(row.id), number: row.number, draft: !row.publishedAt, summary: row.summary } : null,
-      definition,
+      definition: running ? expandApp(definition, tables) : definition, // records pieces as their parts (library.js)
       tables
     };
   }
@@ -336,7 +335,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     return mapBots(definition, (id) => names.get(String(id)) ?? "(removed bot)").definition;
   }
 
-  async function saveDraft(actor, slugOrId, definition, summary = "", options, { fromTemplate = false } = {}) {
+  async function saveDraft(actor, slugOrId, definition, summary = "", options, { fromTemplate = false, builder = false } = {}) {
     const tables = await registry.loadTables(options);
     const bots = await botsOf(options);
     const app = await find(slugOrId, options);
@@ -351,8 +350,9 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       params: script.settings?.params || [],
       writes: scriptWrites(script.code)
     }));
+    const before = builder ? (await get(app.id, { version: "draft" }, options)).definition : undefined; // pieces (D-177)
     const errors = [
-      ...checkApp(expanded, tables, { bots: bots.map((bot) => bot.name), scripts, views }),
+      ...checkApp(expanded, tables, { bots: bots.map((bot) => bot.name), scripts, views, before }),
       ...checkStyle(expanded?.style).errors
     ];
     if (errors.length) return { errors };

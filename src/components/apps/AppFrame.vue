@@ -16,7 +16,7 @@ import { followChatNews, offersChat } from "@/components/apps/appBotChat.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import { appsApi, errorText } from "@/components/apps/appsApi.js";
 import { createScreenRuntime, previewNotice, screenLocation as addressOf, screenParams } from "@/components/apps/appRuntime.js";
-import { expandLines, suggestionsFor, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
+import { expandApp, expandLines, suggestionsFor, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
 import { browserFunctions } from "@/components/apps/scriptFunctions.js";
 import { askBuilder as openBuilderChat } from "@/components/apps/askInChat.js";
 import { useLiveData } from "@/components/apps/useLiveData.js";
@@ -118,7 +118,8 @@ const publishing = ref(false);
 const resetting = ref(false);
 const details = ref(false);
 
-const definition = computed(() => loaded.value?.definition);
+// The app as it runs: its records pieces as the parts they stand for (library.js), as the server runs them.
+const definition = computed(() => expandApp(loaded.value?.definition, loaded.value?.tables || []));
 // A view on its own page (D-55): live, with what people do with a view instead of an app's tools.
 const isView = computed(() => loaded.value?.app?.kind === "view");
 // The catch-all arrives as one string ("person/12") or a list, depending on the route.

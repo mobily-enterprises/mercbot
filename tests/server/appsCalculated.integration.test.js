@@ -22,11 +22,11 @@ const definition = {
   screens: {
     list: {
       data: {
-        orders: { from: "orders", sort: "item" },
         byItem: { from: "orders", groupBy: "item", sum: "total", grandTotal: true }
       },
       content: [
-        { type: "table", rows: "=data.orders", columns: [{ label: "Item", value: "=row.item" }, { label: "Total", value: "=row.total" }, { label: "Caption", value: "=caption(row.item, row.total)" }], empty: "Nothing here yet." },
+        // A table's records are shown with a records piece (D-177).
+        { type: "records", kind: "table", from: "orders", sort: "item", columns: [{ label: "Item", value: "=row.item" }, { label: "Total", value: "=row.total" }, { label: "Caption", value: "=caption(row.item, row.total)" }], open: false, add: false, empty: "Nothing here yet." },
         { type: "totals", label: "By item", rows: "=data.byItem" },
         { type: "form", table: "orders", fields: ["item", "price", "quantity", "total"], buttons: [{ type: "button", label: "Add", do: [{ create: { table: "orders", values: "=form.values" } }] }] }
       ]
@@ -124,7 +124,7 @@ test("calculated fields are worked out on every read, and named formulas run eve
   assert.ok(added.shown.parts[0].rows.some((row) => row.cells[0] === "Lamp" && row.cells[1] === "60.00"), JSON.stringify(added.shown.parts[0]));
   await apps.apps.publish(person, "orders", {}, call);
   const ctx = { options: call, actor: person };
-  const live = await runtime.query(ctx, { slug: "orders", screen: "list", query: "orders" });
+  const live = await runtime.query(ctx, { slug: "orders", screen: "list", query: "orders_shown" }); // the records piece's own query
   assert.deepEqual(live.records.map((record) => [record.item, record.total, record.big]), [["Desk", 25000, true], ["Mug", 12500, true]]);
   const sums = await runtime.query(ctx, { slug: "orders", screen: "list", query: "byItem" });
   assert.equal(sums.grandTotal.total, 37500);

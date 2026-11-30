@@ -51,7 +51,7 @@ test("the Builder knows what apps can do now, and when to use each", async () =>
 
   const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   for (const phrase of [
-    "\"type\": \"lines\"", "rollup", "\"type\": \"board\"", "\"type\": \"calendar\"", "\"type\": \"timeline\"", "\"if\":", "\"confirm\"", "field_checks", "\"onSubmit\"",
+    "\"type\": \"lines\"", "rollup", "\"type\": \"records\"", "- board:", "- calendar:", "- timeline:", "- cards:", "- gallery:", "- feed:", "\"if\":", "\"confirm\"", "field_checks", "\"onSubmit\"",
     "notify.member", "docs.pdf", "attach", "Private tables", "app's draft", "people.me", "\"15min\"", "addDays", "\"by\": \"week\" | \"month\""
   ]) assert.ok(skill.toLowerCase().includes(phrase.toLowerCase()), `skill: ${phrase}`);
 
@@ -155,7 +155,7 @@ test("the Builder's skill says how a whole app is built, and to wait for the ans
   assert.match(parts, /a Start button shows only on what hasn't started \("showIf"\), and a Finish button has its Undo/u);
   const checklist = skill.slice(skill.indexOf("Building a whole app"), skill.indexOf("The definition (names, not ids)"));
   for (const phrase of [
-    "five main screens at most", '"settings": true', "lists, not tables", "one FAB or one quick add a screen", "opens its own page",
+    "five main screens at most", '"settings": true', "records piece of the kind that fits them", "one FAB or one quick add a screen", "opens its own page",
     "bar's actions", '"empty" words', '"brief"', '"suggestions"', "app_try"
   ]) assert.ok(checklist.includes(phrase), `checklist: ${phrase}`);
   const work = skill.slice(skill.indexOf("How to work:"), skill.indexOf("Trying a draft (app_try):"));

@@ -6421,3 +6421,45 @@ chance. Generic, right for any app, never tuned to one:
 
 Proved by `tests/server/appsRails.test.js` (the refusal and what it leaves alone, `scriptWrites`, each guidance rule) and
 `tests/server/appsTemplates.test.js` (the templates pass it), each seen to fail with its rule taken out.
+
+## D-177 — A library of ready-made pieces; the first shows a table's records in one of nine kinds (2026-11-30)
+
+**Context.** The owner, after AppSheet's view types: an app's screens stay free to compose, as they are ("I want to leave
+people freedom"), "but in terms of 'showing data', have several 'types of list'", and "the unified ui would be just a
+library of premade things usable": "pick a template or do whatever". The Builder runs on a cheap model and "is not to be
+trusted because it's stupid", so it doesn't choose freely. Three rounds of a cheap-model Builder building apps went wrong
+mostly where records are shown (tables as lists, missing empty words, a tap meaning two things), and our 65 templates'
+358 screens hold 107 tables, 36 lists, 17 calendars, 16 boards and 5 timelines: the largest group after text.
+
+**Decision.** Two levels. Ready-made pieces do a whole job from a few settings and are drawn the same way in every app;
+free parts stay, for what no piece does. The first piece:
+- `{ "type": "records", "kind", "from", "where"?, "sort"?, "search"?, "name", "label"?, "title", "supporting"?,
+  "groupBy"?, "open"?, "add"?, "fields"?, "remove"?, "empty" }`, plus each kind's own: list `overline`, `image` (its
+  avatar), `tick` (a yes/no field); cards `overline`, `image`; gallery `image`; table `columns`; board `column` (a choice
+  field); calendar `date`, `end`; timeline `start`, `end`, `lane`; feed `time`, `by`, `text`, `image`; map `place`. Nine
+  kinds after AppSheet, Glide, Airtable, Notion and Monday; feed was the one Mercbot lacked.
+- It fetches its rows (its own query, sorted by its title, or its date, or newest first for a feed), opens a record in
+  its form's dialog (Save, and Remove with a confirm when `remove`) or on its own screen (`open`), adds through the
+  screen's FAB and a form or a quick add (`add`), ticks with Undo (the tick's undo is setting the field back), finds by
+  its title (`search`), and says `empty` when there are none.
+- `library.js` checks a piece by names before expanding it: each setting its kind takes (another kind's is refused,
+  naming the kinds that take it), and whether the kind fits the table (a calendar's date field, a timeline's two, a
+  board's choice field, a gallery's picture, a feed's time, a table's three columns), each refusal naming the fields
+  that fit or the kind to use instead. A map is refused until there is a place field and a map service.
+- It runs as the parts it stands for, as a lines part does: `expandPieces` makes them where an app is loaded to run
+  (`apps.get(..., { running: true })` for the runtime, app_try and saved tests; the app frame in the browser) and in
+  the save check, which checks them at the piece's path and under its names (`PIECE_ORIGINS`). Drafts, `app_get` and
+  templates keep the piece; `toIds`/`toNames` convert its table, fields and formulas, so a renamed field carries into it.
+- Three new parts it stands for: cards (Material 3 cards in a responsive grid, the picture on top), gallery (picture
+  tiles with the title on a scrim) and feed (entries with who and when, newest first).
+- The Builder shows a table's records with a piece: on each screen its draft changes, a free list, table, board,
+  calendar or timeline of a plain list query of one table that a piece would do (`pieceFor`) is refused with the piece
+  written out. Rows a script works out, totals, rows with their own buttons, menus, swipes or life rings, and screens a
+  draft leaves as they were, keep their free parts; templates and apps people have keep working unchanged.
+- The Builder's guidance starts with "Ready-made pieces" (the kinds, when each fits, one example) and "Free parts, only
+  for what no piece does"; the old board, calendar and timeline lines went, and the guidance is shorter than before.
+
+Proved by `tests/server/appsLibrary.test.js` (each kind that fits saved, each misfit refused by name, settings of other
+kinds, the expansion, names to ids and back through a rename, the Builder's refusal and what it leaves alone, search),
+`tests/client/appCards.vitest.js` (cards, gallery and feed) and the Builder's own tests moved onto pieces
+(`appsBotTools`, `appsCalculated`, `appsTestTools`).
