@@ -419,72 +419,83 @@
         {
           "screen": "week",
           "label": "This week",
-          "icon": "calendar"
+          "icon": "kitchen"
         },
         {
           "screen": "shopping",
           "label": "Shopping",
-          "icon": "check"
+          "icon": "cart"
         },
         {
-          "screen": "meals",
-          "label": "Meals",
-          "icon": "search"
+          "screen": "calendar",
+          "label": "Calendar",
+          "icon": "calendar"
         }
       ]
     },
     "screens": {
       "week": {
-        "data": {
-          "soon": {
-            "from": "meals",
-            "where": "=day >= addDays(today(), -7)",
-            "sort": "day"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "text",
-                "value": "Drag a meal to another day to swap it.",
-                "size": "body"
-              },
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Plan a meal",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_meal"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "calendar",
-            "rows": "=data.soon",
-            "date": "day",
+            "type": "records",
+            "kind": "list",
+            "from": "meals",
+            "where": "=day >= addDays(today(), -1) && day <= addDays(today(), 7)",
+            "sort": "day",
+            "name": "meal",
             "title": "=row.dish",
-            "subtitle": "=row.meal",
-            "span": "week",
-            "onClick": [
+            "overline": "=row.meal",
+            "supporting": "=row.cook != \"\" ? row.cook + \" cooks\" : \"\"",
+            "groupBy": "=day_group(row.day)",
+            "image": "=row.dish",
+            "colour": "=meal_colour(row.meal)",
+            "open": "meal",
+            "preset": {
+              "day": "=today()",
+              "meal": "Dinner"
+            },
+            "fields": [
+              "dish",
+              "day",
+              "meal",
               {
-                "go": {
-                  "screen": "meal",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
+                "field": "cook",
+                "label": "Who cooks"
+              },
+              {
+                "field": "recipe",
+                "hint": "A link to the recipe"
+              },
+              "notes"
+            ],
+            "empty": "Nothing planned this week: add tonight's dinner with the button."
+          }
+        ]
+      },
+      "calendar": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "calendar",
+            "from": "meals",
+            "date": "day",
+            "name": "meal",
+            "title": "=row.dish",
+            "supporting": "=row.meal",
+            "open": "meal",
+            "fields": [
+              "dish",
+              "day",
+              "meal",
+              {
+                "field": "cook",
+                "label": "Who cooks"
+              },
+              {
+                "field": "recipe",
+                "hint": "A link to the recipe"
+              },
+              "notes"
             ]
           }
         ]
@@ -533,7 +544,7 @@
             "rows": "=data.toGet",
             "groupBy": "=row.section",
             "title": "=row.name",
-            "supporting": "=row.amount > 0.0 ? string(row.amount) + (row.unit != \"\" ? \" \" + row.unit : \"\") : \"\"",
+            "supporting": "=amount_words(row.amount, row.unit)",
             "leading": {
               "checkbox": {
                 "checked": "=row.done",
@@ -635,17 +646,17 @@
           },
           {
             "type": "text",
-            "class": "section-head",
             "value": "Got today",
             "size": "title",
-            "showIf": "=size(data.got) > 0"
+            "showIf": "=size(data.got) > 0",
+            "icon": "done"
           },
           {
             "type": "list",
             "rows": "=data.got",
             "showIf": "=size(data.got) > 0",
             "title": "=row.name",
-            "supporting": "=row.amount > 0.0 ? string(row.amount) + (row.unit != \"\" ? \" \" + row.unit : \"\") : \"\"",
+            "supporting": "=amount_words(row.amount, row.unit)",
             "leading": {
               "checkbox": {
                 "checked": "=row.done",
@@ -675,7 +686,6 @@
           },
           {
             "type": "text",
-            "class": "hint",
             "value": "Tick a thing once it's in the trolley. Shopping plans the shops and the way round them.",
             "size": "body"
           }
@@ -687,82 +697,14 @@
           }
         }
       },
-      "meals": {
-        "data": {
-          "all": {
-            "from": "meals",
-            "sort": "-day"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New meal",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_meal"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Day",
-                "value": "=row.day"
-              },
-              {
-                "label": "Meal",
-                "value": "=row.meal"
-              },
-              {
-                "label": "Dish",
-                "value": "=row.dish"
-              },
-              {
-                "label": "Who cooks",
-                "value": "=row.cook"
-              }
-            ],
-            "search": "Find a dish",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "meal",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No meals planned yet: plan this week's."
-          }
-        ]
-      },
       "meal": {
         "params": {
           "id": {
             "type": "string"
           }
         },
+        "parent": "week",
         "data": {
-          "item": {
-            "record": "meals",
-            "id": "=params.id"
-          },
           "needs": {
             "from": "shopping_wants",
             "where": "=meal == params.id && removed != true",
@@ -771,107 +713,60 @@
         },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "meals",
+            "name": "meal",
+            "title": "=row.dish",
+            "subtitle": "=row.cook != \"\" ? row.cook + \" cooks\" : \"\"",
+            "focus": {
+              "value": "=day_words(row.day)",
+              "label": "=row.meal != \"\" ? row.meal : \"When\"",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "emphasis": "subtle",
-                "do": [
-                  {
-                    "openDialog": "edit_meal"
-                  }
-                ]
+                "value": "=row.meal",
+                "tone": "=meal_colour(row.meal)",
+                "showIf": "=row.meal != \"\""
               }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
+            ],
+            "fields": [
               {
-                "type": "field",
-                "label": "Dish",
-                "value": "=data.item.dish"
-              },
-              {
-                "type": "field",
+                "field": "day",
                 "label": "Day",
-                "value": "=data.item.day"
+                "icon": "calendar"
               },
               {
-                "type": "field",
-                "label": "Meal",
-                "value": "=data.item.meal"
-              },
-              {
-                "type": "field",
-                "label": "Who cooks",
-                "value": "=data.item.cook"
-              },
-              {
-                "type": "field",
+                "field": "recipe",
                 "label": "Recipe",
-                "value": "=data.item.recipe"
+                "icon": "open"
               },
               {
-                "type": "field",
-                "label": "Notes",
-                "value": "=data.item.notes"
+                "field": "notes",
+                "label": "Notes"
               }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_meal",
-            "title": "Edit meal",
-            "content": [
+            ],
+            "edit": [
+              "dish",
+              "day",
+              "meal",
               {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "dish",
-                  "day",
-                  "meal",
-                  "cook",
-                  "recipe",
-                  "notes"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "icon": "save",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "closeDialog": "edit_meal"
-                      },
-                      {
-                        "notify": "=\"Saved.\""
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
+                "field": "cook",
+                "label": "Who cooks"
+              },
+              {
+                "field": "recipe",
+                "hint": "A link to the recipe"
+              },
+              "notes"
+            ],
+            "remove": true
           },
           {
             "type": "text",
             "value": "What to buy for it",
             "size": "title",
-            "class": "section-head"
+            "icon": "cart"
           },
           {
             "type": "input",
@@ -894,7 +789,7 @@
             "type": "list",
             "rows": "=data.needs",
             "title": "=row.name",
-            "supporting": "=row.done ? \"Got it\" : (row.amount > 0.0 ? \"On the list · \" + string(row.amount) + (row.unit != \"\" ? \" \" + row.unit : \"\") : \"On the list\")",
+            "supporting": "=row.done ? \"Got it\" : amount_words(row.amount, row.unit) != \"\" ? \"On the list · \" + amount_words(row.amount, row.unit) : \"On the list\"",
             "swipe": {
               "label": "Remove",
               "icon": "close",
@@ -920,83 +815,149 @@
               ]
             },
             "empty": "Nothing on the list for it yet."
+          }
+        ]
+      }
+    },
+    "brief": "You help with Meal planner. Answer what's for dinner, who cooks and what to buy from the app's own meals (dish, day, meal, cook, recipe) and the home's shopping list, never from memory. Adding what a meal needs puts it on the same shopping list the Shopping app keeps.",
+    "suggestions": {
+      "week": [
+        "What's for dinner tonight?",
+        "Plan dinners for the rest of the week",
+        "What do we need to buy?"
+      ]
+    },
+    "formulas": {
+      "day_group": {
+        "params": [
+          "day"
+        ],
+        "formula": "=daysBetween(today(), day) == 0 ? \"Today\" : daysBetween(today(), day) == 1 ? \"Tomorrow\" : daysBetween(today(), day) == -1 ? \"Yesterday\" : formatDate(day, \"d MMM\")"
+      },
+      "day_words": {
+        "params": [
+          "day"
+        ],
+        "formula": "=daysBetween(today(), day) == 0 ? \"Today\" : daysBetween(today(), day) == 1 ? \"Tomorrow\" : daysBetween(today(), day) == -1 ? \"Yesterday\" : formatDate(day, \"d MMM\")"
+      },
+      "meal_colour": {
+        "params": [
+          "meal"
+        ],
+        "formula": "=meal == \"Breakfast\" ? \"amber\" : meal == \"Lunch\" ? \"green\" : meal == \"Dinner\" ? \"indigo\" : meal == \"Snack\" ? \"pink\" : \"grey\""
+      },
+      "amount_words": {
+        "params": [
+          "amount",
+          "unit"
+        ],
+        "formula": "=amount > 0.0 ? string(amount) + (unit != \"\" ? \" \" + unit : \"\") : \"\""
+      }
+    },
+    "tests": [
+      {
+        "name": "This week shows tonight's dinner and tomorrow's lunch under their days",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "meals",
+            "values": {
+              "dish": "Vegetable lasagne",
+              "day": "2026-06-08",
+              "meal": "Dinner",
+              "cook": "Dad"
+            }
           },
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this meal? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "meals"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.dish"
-      },
-      "new_meal": {
-        "content": [
-          {
-            "type": "form",
             "table": "meals",
-            "fields": [
-              "dish",
-              "day",
-              "meal",
-              "cook",
-              "recipe",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "meals",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "week"
-                    }
-                  }
-                ]
-              }
-            ]
+            "values": {
+              "dish": "Soup",
+              "day": "2026-06-09",
+              "meal": "Lunch"
+            }
           }
         ],
-        "title": "New meal"
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Today",
+                "Vegetable lasagne",
+                "Dinner",
+                "Dad cooks",
+                "Tomorrow",
+                "Soup",
+                "Lunch"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Adding a meal puts it under tonight",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "press": "Add a meal"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "dish": "Chicken tacos"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "meals",
+                  "action": "create",
+                  "values": {
+                    "dish": "Chicken tacos",
+                    "day": "2026-06-08",
+                    "meal": "Dinner"
+                  }
+                }
+              ],
+              "shows": [
+                "Today",
+                "Chicken tacos"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A meal's page says when it is",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "meals",
+            "values": {
+              "dish": "Pancakes",
+              "day": "2026-06-09",
+              "meal": "Breakfast",
+              "cook": "Maya"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "dish": "Pancakes"
+            },
+            "expect": {
+              "screen": "meal",
+              "shows": [
+                "Tomorrow",
+                "Breakfast",
+                "Maya cooks",
+                "Nothing on the list for it yet."
+              ]
+            }
+          }
+        ]
       }
-    }
+    ]
   },
   "sample": {
     "meals": [
