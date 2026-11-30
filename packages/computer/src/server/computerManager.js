@@ -282,6 +282,9 @@ export function createComputerManager({
     });
     const profile = path.join(dataDir, "computers", `bot-${computer.computerId}`);
     await mkdir(profile, { recursive: true });
+    // Before the sandbox starts, which shows Chrome the folder as it was then: one put there after was gone (D-19).
+    const saved = await state.restore(computer.computerId, profile);
+    computer.profile = profile;
     const { program: chrome, debugPort, cdpSocket, chromeLog } = (await browser(computer.computerId, { profile, display })) || {};
     if (!chrome) throw new Error("This server can't sandbox the bot's browser, so its computer can't start.");
     computer.chromeLog = chromeLog;
@@ -298,8 +301,6 @@ export function createComputerManager({
       launchers
     });
     await startScreen(computer, displayEnv);
-    const saved = await state.restore(computer.computerId, profile);
-    computer.profile = profile;
     // Chrome starts in the computer's gVisor sandbox (D-47); Stagehand connects to it there.
     computer.chromeProcess = spawn(chrome, chromeArgs({ debugPort, profile, display }), { stdio: ["ignore", "ignore", "pipe"] });
     computer.chromeProcess.once("error", () => {});
