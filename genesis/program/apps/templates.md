@@ -71,7 +71,6 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `packages/apps/templates/trips.json`
 - `packages/apps/templates/visitor_log.json`
 - `packages/apps/templates/watchlist.json`
-- `packages/apps/templates/wish_list.json`
 - `packages/apps/templates/work_orders.json`
 - `packages/apps/templates/workouts.json`
 - `packages/apps/catalog/list_items.json`

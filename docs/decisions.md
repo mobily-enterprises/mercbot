@@ -6650,3 +6650,11 @@ What the merge is for: an accepted quote's Make the invoice makes its invoice, a
 days, with the quote's lines (`invoice_from_quote`; `appsInvoicesTemplate.integration.test.js`). The every-template
 install test moved to its own file (`appsTemplatesInstallAll.integration.test.js`): a minute of real work on its own,
 it had taken its file to the 120 s bound under load.
+
+### D-162, amended: Gift ideas, with Wish list merged in (2026-11-30)
+
+Gift ideas keeps its key and table and gains Wish list's wishes: the shared list items whose kind is wishes, on a
+Wishes screen of their own, ticked off once given with Undo. A wish stays a wish rather than becoming a gift idea, since
+whose wish it is is someone in the home and a gift is for a contact. Wish list's own template file is gone (no
+production use; apps made from it keep working, with no update offered). Proved by
+`appsGiftIdeasTemplate.integration.test.js`.

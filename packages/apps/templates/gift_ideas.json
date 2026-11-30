@@ -8,9 +8,10 @@
     "family",
     "personal"
   ],
-  "description": "Gift ideas for the people in your contacts, from idea to bought, wrapped and given, and what you spent.",
+  "description": "Gift ideas for the people in your contacts, from idea to bought, wrapped and given, everyone's wishes beside them, and what you spent.",
   "uses": [
-    "contacts"
+    "contacts",
+    "list_items"
   ],
   "tables": [
     {
@@ -73,147 +74,88 @@
     }
   ],
   "definition": {
-    "home": "board",
+    "home": "gifts",
     "navigation": {
       "items": [
         {
-          "screen": "board",
-          "label": "Board",
+          "screen": "gifts",
+          "label": "Gifts",
           "icon": "star"
         },
         {
-          "screen": "gifts",
-          "label": "All gifts",
-          "icon": "search"
+          "screen": "wishes",
+          "label": "Wishes",
+          "icon": "idea"
         },
         {
           "screen": "spending",
           "label": "Spending",
-          "icon": "chart"
+          "icon": "money"
         }
       ]
     },
     "screens": {
-      "board": {
-        "data": {
-          "open": {
-            "from": "gifts",
-            "where": "=status != \"Given\" || when >= addDays(today(), -30)",
-            "sort": "when"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New idea",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_gift"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "board",
-            "rows": "=data.open",
-            "groupBy": "status",
-            "title": "=row.idea",
-            "subtitle": "=row.occasion",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "gift",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      },
       "gifts": {
-        "data": {
-          "all": {
-            "from": "gifts",
-            "sort": "when"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "gifts",
+            "where": "=status == \"\" || status != \"Given\"",
+            "sort": "when",
+            "name": "gift idea",
+            "title": "=row.idea",
+            "overline": "=row.occasion",
+            "supporting": "=row.for_whom",
+            "groupBy": "=when_group(row.when)",
+            "image": "=row.for_whom",
+            "colour": "=occasion_colour(row.occasion)",
+            "chip": {
+              "value": "=gift_status(row.status)",
+              "tone": "=status_tone(gift_status(row.status))"
+            },
+            "open": "gift",
+            "preset": {
+              "status": "Idea"
+            },
+            "fields": [
+              "idea",
+              "for_whom",
+              "occasion",
+              "when",
+              "price",
               {
-                "type": "spacer"
+                "field": "link",
+                "label": "Where to buy it"
               },
-              {
-                "type": "button",
-                "label": "New gift",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_gift"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Idea",
-                "value": "=row.idea"
-              },
-              {
-                "label": "For",
-                "value": "=row.for_whom"
-              },
-              {
-                "label": "Occasion",
-                "value": "=row.occasion"
-              },
-              {
-                "label": "When",
-                "value": "=row.when"
-              },
-              {
-                "label": "Price",
-                "value": "=row.price"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
+              "notes"
             ],
             "search": "Find a gift",
-            "onRowClick": [
+            "empty": "No gift ideas yet: add one for someone in your contacts."
+          },
+          {
+            "type": "supporting",
+            "label": "Given",
+            "narrow": "hidden",
+            "content": [
               {
-                "go": {
-                  "screen": "gift",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "type": "records",
+                "kind": "list",
+                "from": "gifts",
+                "where": "=status == \"Given\"",
+                "sort": "-when",
+                "label": "Given",
+                "icon": "done",
+                "name": "gift idea",
+                "title": "=row.idea",
+                "supporting": "=row.for_whom",
+                "image": "=row.for_whom",
+                "colour": "=occasion_colour(row.occasion)",
+                "open": "gift",
+                "add": false,
+                "empty": "Gifts you give show here."
               }
-            ],
-            "empty": "No gift ideas yet: jot one down."
+            ]
           }
         ]
       },
@@ -223,130 +165,246 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "gifts",
-            "id": "=params.id"
-          }
-        },
+        "parent": "gifts",
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "idea",
-              "for_whom",
-              "occasion",
-              "when",
-              "price",
-              "link",
-              "status",
-              "notes"
-            ],
-            "buttons": [
+            "type": "record",
+            "from": "gifts",
+            "name": "gift idea",
+            "title": "=row.idea",
+            "subtitle": "=row.for_whom",
+            "focus": {
+              "value": "=when_words(row.when)",
+              "label": "=row.occasion != \"\" ? row.occasion : \"When\"",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
+                "value": "=gift_status(row.status)",
+                "tone": "=status_tone(gift_status(row.status))"
+              },
+              {
+                "value": "=row.occasion",
+                "tone": "=occasion_colour(row.occasion)",
+                "showIf": "=row.occasion != \"\""
+              }
+            ],
+            "notices": [
+              {
+                "tone": "warning",
+                "text": "It's soon and not bought yet.",
+                "showIf": "=gift_status(row.status) == \"Idea\" && row.when != \"\" && daysBetween(today(), row.when) >= 0 && daysBetween(today(), row.when) <= 14"
+              }
+            ],
+            "fields": [
+              {
+                "field": "price",
+                "label": "Price",
+                "icon": "money"
+              },
+              {
+                "field": "link",
+                "label": "Where to buy it",
+                "icon": "open"
+              },
+              {
+                "field": "when",
+                "label": "When",
+                "icon": "calendar"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Bought",
+                "icon": "cart",
+                "showIf": "=gift_status(row.status) == \"Idea\"",
                 "do": [
                   {
                     "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "gifts"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this gift? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "gifts"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.idea"
-      },
-      "new_gift": {
-        "content": [
-          {
-            "type": "form",
-            "table": "gifts",
-            "fields": [
-              "idea",
-              "for_whom",
-              "occasion",
-              "when",
-              "price",
-              "link",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "gifts",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Idea"
+                      "record": "=row",
+                      "set": {
+                        "status": "Bought"
                       }
                     }
                   },
                   {
-                    "notify": "=\"Added.\""
+                    "notify": "=row.idea + \" is \" + \"bought\""
+                  }
+                ]
+              },
+              {
+                "label": "Wrapped",
+                "icon": "box",
+                "showIf": "=row.status == \"Bought\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Wrapped"
+                      }
+                    }
                   },
                   {
-                    "go": {
-                      "screen": "board"
+                    "notify": "=row.idea + \" is \" + \"wrapped\""
+                  }
+                ]
+              },
+              {
+                "label": "Given",
+                "icon": "done",
+                "showIf": "=row.status == \"Bought\" || row.status == \"Wrapped\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Given"
+                      }
                     }
+                  },
+                  {
+                    "notify": "=row.idea + \" is \" + \"given\""
                   }
                 ]
               }
+            ],
+            "edit": [
+              "idea",
+              "for_whom",
+              "occasion",
+              "when",
+              "price",
+              {
+                "field": "link",
+                "label": "Where to buy it"
+              },
+              "notes",
+              "status"
+            ],
+            "remove": true
+          }
+        ]
+      },
+      "wishes": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "list_items",
+            "where": "=kind == \"wishes\" && done != true",
+            "sort": "title",
+            "name": "wish",
+            "title": "=row.title",
+            "chip": {
+              "value": "=row.amount > 0 ? \"About \" + money(row.amount) : \"\"",
+              "tone": "teal"
+            },
+            "supporting": "=row.person",
+            "tick": {
+              "checked": "=row.done == true",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "done": true
+                    }
+                  }
+                },
+                {
+                  "notify": "=row.title + \" is given\""
+                }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "done": false
+                    }
+                  }
+                }
+              ]
+            },
+            "preset": {
+              "kind": "wishes",
+              "done": false
+            },
+            "fields": [
+              {
+                "field": "title",
+                "label": "Wish"
+              },
+              {
+                "field": "person",
+                "label": "Whose wish"
+              },
+              {
+                "field": "amount",
+                "label": "About how much"
+              },
+              {
+                "field": "link",
+                "label": "Where to find it"
+              },
+              "notes"
+            ],
+            "search": "Find a wish",
+            "empty": "No wishes yet: add what people would love."
+          },
+          {
+            "type": "supporting",
+            "label": "Already given",
+            "narrow": "hidden",
+            "content": [
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "list_items",
+                "where": "=kind == \"wishes\" && done == true",
+                "sort": "title",
+                "label": "Already given",
+                "icon": "done",
+                "name": "wish",
+                "title": "=row.title",
+                "overline": "=row.person",
+                "tick": {
+                  "checked": "=row.done == true",
+                  "do": [
+                    {
+                      "update": {
+                        "record": "=row",
+                        "set": {
+                          "done": true
+                        }
+                      }
+                    },
+                    {
+                      "notify": "=row.title + \" is given\""
+                    }
+                  ],
+                  "undo": [
+                    {
+                      "update": {
+                        "record": "=row",
+                        "set": {
+                          "done": false
+                        }
+                      }
+                    }
+                  ]
+                },
+                "add": false,
+                "empty": "Nothing given yet: tick a wish once it's given."
+              }
             ]
           }
-        ],
-        "title": "New gift"
+        ]
       },
       "spending": {
         "data": {
@@ -379,7 +437,189 @@
           }
         ]
       }
-    }
+    },
+    "brief": "You help with Gift ideas. Answer what's planned for whom, what's still to buy or wrap, what people wish for and what was spent, from the app's own gifts (idea, for_whom, occasion, when, price, link, status) and the home's wishes (list_items with kind wishes: title, person, amount, link, done), never from memory. Money is in cents.",
+    "suggestions": {
+      "gifts": [
+        "What's still to buy for Christmas?",
+        "What could I give Grandma?"
+      ],
+      "wishes": [
+        "What does everyone wish for?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "gift_status": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Idea\" : status"
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Given\" ? \"success\" : status == \"Wrapped\" ? \"purple\" : status == \"Bought\" ? \"primary\" : \"neutral\""
+      },
+      "occasion_colour": {
+        "params": [
+          "occasion"
+        ],
+        "formula": "=occasion == \"Birthday\" ? \"pink\" : occasion == \"Christmas\" ? \"green\" : occasion == \"Anniversary\" ? \"purple\" : occasion == \"Wedding\" ? \"indigo\" : occasion == \"New baby\" ? \"amber\" : occasion == \"Thank you\" ? \"teal\" : \"grey\""
+      },
+      "when_group": {
+        "params": [
+          "when"
+        ],
+        "formula": "=when == \"\" ? \"Some day\" : daysBetween(today(), when) < 0 ? \"Already past\" : daysBetween(today(), when) <= 31 ? \"This month\" : \"Later\""
+      },
+      "when_words": {
+        "params": [
+          "when"
+        ],
+        "formula": "=when == \"\" ? \"No date\" : daysBetween(today(), when) == 0 ? \"Today\" : daysBetween(today(), when) == 1 ? \"Tomorrow\" : daysBetween(today(), when) < 0 ? formatDate(when, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), when)) + \" days\""
+      }
+    },
+    "tests": [
+      {
+        "name": "Gifts coming up this month say who they're for and how far along they are",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Grandma Rose"
+            }
+          },
+          {
+            "table": "gifts",
+            "values": {
+              "idea": "Framed photo",
+              "for_whom": "Grandma Rose",
+              "occasion": "Birthday",
+              "when": "2026-06-20",
+              "status": "Bought"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "This month",
+                "Framed photo",
+                "Birthday",
+                "Grandma Rose",
+                "Bought"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A gift moves on from bought to wrapped",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Grandma Rose"
+            }
+          },
+          {
+            "table": "gifts",
+            "values": {
+              "idea": "Framed photo",
+              "for_whom": "Grandma Rose",
+              "occasion": "Birthday",
+              "when": "2026-06-20",
+              "status": "Bought"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "idea": "Framed photo"
+            },
+            "expect": {
+              "screen": "gift",
+              "shows": [
+                "In 12 days",
+                "Bought"
+              ]
+            }
+          },
+          {
+            "press": "Wrapped",
+            "expect": {
+              "saved": [
+                {
+                  "table": "gifts",
+                  "action": "update",
+                  "values": {
+                    "status": "Wrapped"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Ticking a wish moves it to given",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "list_items",
+            "values": {
+              "kind": "wishes",
+              "done": false,
+              "title": "Bike helmet",
+              "amount": 4500
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "wishes",
+            "expect": {
+              "shows": [
+                "Bike helmet",
+                "About 45.00"
+              ]
+            }
+          },
+          {
+            "press": "content/1/leading/checkbox/do",
+            "row": {
+              "title": "Bike helmet"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "list_items",
+                  "action": "update",
+                  "values": {
+                    "done": true
+                  }
+                }
+              ],
+              "hides": [
+                "About 45.00"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "contacts": [
@@ -394,7 +634,10 @@
     "gifts": [
       {
         "idea": "A framed family photo",
-        "for_whom": { "sample": "contacts", "name": "Grandma Rose" },
+        "for_whom": {
+          "sample": "contacts",
+          "name": "Grandma Rose"
+        },
         "occasion": "Birthday",
         "when": "2026-12-09",
         "price": 3500,
@@ -402,12 +645,36 @@
       },
       {
         "idea": "Climbing lessons voucher",
-        "for_whom": { "sample": "contacts", "name": "Sam Okoro" },
+        "for_whom": {
+          "sample": "contacts",
+          "name": "Sam Okoro"
+        },
         "occasion": "Christmas",
         "when": "2026-12-25",
         "price": 6000,
         "status": "Idea",
         "link": "https://example.com/climbing"
+      }
+    ],
+    "list_items": [
+      {
+        "kind": "wishes",
+        "done": false,
+        "title": "Bike helmet",
+        "amount": 4500,
+        "link": "https://example.com/helmet"
+      },
+      {
+        "kind": "wishes",
+        "done": false,
+        "title": "Watercolour set",
+        "amount": 2500
+      },
+      {
+        "kind": "wishes",
+        "done": false,
+        "title": "Board game night",
+        "notes": "Any cooperative game"
       }
     ]
   }

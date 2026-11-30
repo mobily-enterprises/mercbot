@@ -76,7 +76,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Family health** | Each person's appointments, vaccinations, prescriptions and results, with what's due next. Best kept private. | Personal |
 | **Family recipes** | The family's recipes with photos, ingredients, method and ratings, searchable and sorted by course. | Personal |
 | **Films and shows** | Films and series to watch, where to watch them, who suggested them and what you thought. | Personal |
-| **Gift ideas** | Gift ideas for the people in your contacts, from idea to bought, wrapped and given, and what you spent. | Personal |
+| **Gift ideas** | Gift ideas for the people in your contacts, from idea to bought, wrapped and given, everyone's wishes beside them, and what you spent. | Personal |
 | **Home maintenance** | Boiler service, gutters, smoke alarms: what's due when, who does it, what it cost. Press Done to plan the next. | Personal |
 | **Meal planner and shopping list** | Plan the week's meals on a calendar; what each needs goes onto your Shopping list, typed in one line. | Personal |
 | **Packing list** | What to pack for each trip, and for whom: tick things off as they go in the bag. | Personal |
@@ -88,7 +88,6 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Shopping** | The home's whole shopping: your shops, your usual things and where each shop keeps them. Add in one line, tick off in the shop, see what's running low, plan a shop run and walk each shop to the tills. | Personal |
 | **Study** | Upload your books and say what you want to learn: it reads them, writes their contents and makes you a fun course of units, short lessons and quizzes, with stars and progress, that you can change any time. Needs AI. | Personal |
 | **Trip planner** | Each trip's bookings day by day, its costs against the budget, and a packing list to tick off. | Personal |
-| **Wish list** | Everyone's wishes in one place, with roughly what each costs and where to find it, so presents are easy to choose. | Personal |
 
 ### Personal
 
