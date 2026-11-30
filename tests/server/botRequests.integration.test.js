@@ -300,6 +300,82 @@ test("the person cancels a request; a late answer is ignored", async (context) =
   await assert.rejects(f.turns.cancelRequest(request.id, memberOptions({ userId: kim, homeId: f.homeId })), /isn't yours/u);
 });
 
+/** How long the asked bot's model call would stream: a Cancel must end it long before. */
+const STREAMS_FOR_MS = 20_000;
+
+/**
+ * A Cancel pressed while the asked bot works, against a stand-in of its model call: it streams for STREAMS_FOR_MS unless
+ * its signal stops it, and then asks for save_skill, a tool that changes data, and says it's done, as a turn left
+ * running after Cancel would. `cancelFrom(kit)` is the turns the person's Cancel reaches (this server or another).
+ * Answers what the turn saw and did, and how long its stop took after the Cancel.
+ */
+async function cancelWhileStreaming(context, { cancelFrom, ...options } = {}) {
+  context.mock.method(console, "warn", () => {});
+  const seen = { started: false, stoppedBy: null, stoppedAfter: null, saved: [], told: null };
+  let cancelledAt = null;
+  const reply = (f) => async (current, _history, tools, _state, prompt, { signal }) => {
+    if (String(current.id) === String(f.bots.Builder.id)) {
+      seen.started = true;
+      seen.stoppedBy = await new Promise((resolve) => {
+        const late = setTimeout(() => resolve(null), STREAMS_FOR_MS);
+        signal?.addEventListener("abort", () => {
+          clearTimeout(late);
+          resolve(signal.reason);
+        }, { once: true });
+      });
+      if (seen.stoppedBy) {
+        seen.stoppedAfter = performance.now() - cancelledAt;
+        throw seen.stoppedBy;
+      }
+      await tools.saveSkill.execute({ name: "Plant app", description: "Makes the plant app.", instructions: "Make it." });
+      return { text: "Made the app anyway.", transcript: [] };
+    }
+    if (!prompt) await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make an app." });
+    if (prompt.includes("cancelled")) seen.told = prompt;
+    return { text: prompt.includes("cancelled") ? "Cancelled, as you asked." : "OK.", transcript: [] };
+  };
+  const integrations = { createSkill: async (skill) => (seen.saved.push(skill.name), { ...skill, id: "skill-1" }) };
+  const f = await setup(context, ["Asker", "Builder"], { integrations, reply: (...args) => reply(f)(...args), ...options });
+  await f.ask("Ask the Builder for an app");
+  const stepping = f.turns.requests.runDue();
+  for (let waited = 0; !seen.started && waited < 5000; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(seen.started, "the Builder started its turn");
+  const turns = await cancelFrom(f, reply);
+  const request = await requestOf(f);
+  cancelledAt = performance.now();
+  await turns.cancelRequest(request.id, f.as);
+  await stepping;
+  await settle(f);
+  return { f, seen, request };
+}
+
+/** What a Cancel that stopped the asked bot's turn leaves: nothing it would do or say after, and the asking bot told. */
+async function assertStopped({ f, seen, request }) {
+  assert.equal(seen.stoppedBy?.message, `Bot request ${request.id} was cancelled by the person it's for, so its step stopped.`, "the Cancel ended its model call");
+  assert.ok(seen.stoppedAfter < STREAMS_FOR_MS / 4, `long before the call would have ended (${Math.round(seen.stoppedAfter)} ms)`);
+  assert.deepEqual(seen.saved, [], "the tool it would have called next never ran");
+  assert.equal(await lastText(f, f.bots.Builder), undefined, "nothing it would have said is posted");
+  const after = await requestOf(f);
+  assert.deepEqual([after.status, after.answer, after.attempts, after.next_step], ["cancelled", null, 0, null], "cancelled, not a failed attempt, and nothing left to run");
+  assert.ok(seen.told, "the asking bot hears it was cancelled");
+  assert.equal(await lastText(f, f.bots.Asker), "Cancelled, as you asked.");
+  assert.equal(await f.knex("agent_runs").whereIn("conversation_id", f.seats).first(), undefined, "no turn is left claimed");
+}
+
+test("the person's Cancel stops the asked bot's turn at once, mid model call: the tool it would call next never runs, and nothing it would say is posted", async (context) => {
+  await assertStopped(await cancelWhileStreaming(context, { cancelFrom: (f) => f.turns }));
+});
+
+test("a Cancel on another server stops the asked bot's turn at its next heartbeat, mid model call", async (context) => {
+  await assertStopped(await cancelWhileStreaming(context, {
+    runLimits: { staleSeconds: 60, heartbeatMs: 200 },
+    cancelFrom: async (f, reply) => {
+      const other = await startChatTurns(context, { requestLimits: FAST, reply: (...args) => reply(f)(...args) });
+      return other.turns;
+    }
+  }));
+});
+
 test("a step whose server stopped is picked up by another server", async (context) => {
   const f = await setup(context, ["Asker", "Builder"], {
     reply: async (current, _history, tools, _state, prompt) => {
