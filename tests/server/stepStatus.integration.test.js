@@ -73,8 +73,10 @@ test("a turn's status line walks its steps, told once per change to every person
   await until(() => opening.length === 1, "the page to start opening");
   assert.deepEqual(said(), ["(working)", "Thinking it over…", "Opening facebook.com…"], "the site it opens, from its address");
   const openingAt = working().at(-1).at;
-  assert.deepEqual(await read(kim), [[scout, { status: "Opening facebook.com…", at: openingAt }]], "Kim's page, opened now, shows it");
-  assert.deepEqual(await read(pat), [[scout, { status: "Opening facebook.com…", at: openingAt }]], "and Pat's");
+  // Each read names whom the bot works for (D-171): Pat, who asked, whose Stop ends it.
+  assert.deepEqual(await read(kim), [[scout, { status: "Opening facebook.com…", at: openingAt, forUserId: pat }]], "Kim's page, opened now, shows it");
+  assert.deepEqual(await read(pat), [[scout, { status: "Opening facebook.com…", at: openingAt, forUserId: pat }]], "and Pat's");
+  assert.ok(working().every((event) => event.forUserId === pat), "each working event names Pat too");
   assert.equal((await knex("agent_runs").where({ conversation_id: seat }).first("doing")).doing, "Opening facebook.com…");
 
   await clock.advance(20000);
