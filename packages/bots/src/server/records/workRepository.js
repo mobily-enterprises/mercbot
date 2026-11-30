@@ -58,6 +58,14 @@ export const ROUTINE_SEARCH = Object.freeze({
       query.where(column("enabled"), true).whereIn(column("chatBotId"), ids.map(String));
     }
   },
+  // The routines of the bots in chats given with a run in progress: what a person's Stop there reaches (D-171).
+  runningIn: {
+    type: "array",
+    items: { type: "id" },
+    applyFilter(query, ids, { column }) {
+      query.whereNotNull(column("runId")).whereIn(column("chatBotId"), ids.map(String));
+    }
+  },
   // The routines still running that one person made: what their leaving the home pauses.
   enabledMadeBy: {
     type: "id",
@@ -232,7 +240,7 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
       );
       if (!due) return null;
       const nextRunAt = nextRunOf(due);
-      const run = { runId: randomUUID(), runAttempts: 1, runSteps: null };
+      const run = { runId: randomUUID(), runAttempts: 1, runSteps: null, runStopAskedAt: null };
       await botRoutines.patchWhere(
         { id: due.id },
         { nextRunAt, ...run, runLeaseUntil: secondsFromNow(leaseSeconds) },
@@ -301,6 +309,40 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
   function endRoutineRun(run, { failed }, options) {
     const failures = failed ? botRoutines.raw("?? + 1", [botRoutines.column("failures")]) : 0;
     return changeRoutineRun(run, { ...NO_RUN, failures }, options);
+  }
+
+  /**
+   * The person's Stop (D-171) on the runs in progress of the routines they made in these seats: each run is marked, for
+   * the server holding it to read at its next heartbeat (routineStopAsked). Answers how many it marked.
+   * @param {string[]} chatBotIds
+   * @param {string} userId
+   * @param {CallOptions} options the person's
+   */
+  async function askRoutineStops(chatBotIds, userId, options) {
+    if (!chatBotIds.length) return 0;
+    const filters = { runningIn: chatBotIds.map(String), madeBy: String(userId) };
+    return Number(await botRoutines.patchWhere(filters, { runStopAskedAt: now() }, { ...options, returning: "count" })) || 0;
+  }
+
+  /**
+   * Whether the person asked to stop this run of a routine (askRoutineStops), while it is still this run.
+   * @param {{ id: string, runId: string }} run
+   * @param {CallOptions} options
+   */
+  async function routineStopAsked({ id, runId }, options) {
+    const [run] = await botRoutines.queryAll({ filters: { id: String(id), runId: String(runId) }, fields: ["runStopAskedAt"] }, options);
+    return Boolean(run?.runStopAskedAt);
+  }
+
+  /**
+   * Whether a routine of these seats has a run in progress, whoever made it.
+   * @param {string[]} chatBotIds
+   * @param {CallOptions} options
+   */
+  async function anyRoutineRunningIn(chatBotIds, options) {
+    if (!chatBotIds.length) return false;
+    const { records } = await botRoutines.query({ filters: { runningIn: chatBotIds.map(String) }, fields: ["id"], page: { size: 1 } }, options);
+    return records.length > 0;
   }
 
   /**
@@ -445,6 +487,9 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
     changeRoutineRun,
     renewRoutineRun,
     endRoutineRun,
+    askRoutineStops,
+    routineStopAsked,
+    anyRoutineRunningIn,
     routinesOf,
     routinesIn,
     routinesOfHome,
@@ -471,4 +516,4 @@ const ROUTINE_FIELDS = Object.freeze([
   "runId", "runLeaseUntil", "runSteps", "schedule", "timezone"
 ]);
 /** A routine with no run in progress. */
-const NO_RUN = Object.freeze({ runId: null, runAttempts: 0, runLeaseUntil: null, runSteps: null });
+const NO_RUN = Object.freeze({ runId: null, runAttempts: 0, runLeaseUntil: null, runSteps: null, runStopAskedAt: null });

@@ -89,6 +89,8 @@ A run that couldn't finish posts a short message saying so, and the routine trie
 
 If Mercbot restarts while a routine or a watch is running, another of its servers picks the run up where it got to and finishes it, once: you get one result, not two.
 
+To end a run that's under way, select **Stop** on the bot's status line in the chat (only the person it runs for can). The run ends with a **Stopped** line, it doesn't count as a failure, and the routine runs again at its next scheduled time. See [Stop the bot](/help/messaging#stop-the-bot).
+
 ### Time zones
 
 Routines use your time zone, which you can set in **Settings** > **General** > **Timezone**. You can name another one ("9am New York time"), and the bot confirms the zone each time it sets up or changes a routine.

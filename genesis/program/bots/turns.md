@@ -261,6 +261,25 @@ task:
   carries it on straight away, instead of after the staleness and its next scan (`replyHandover.js`, which also keeps
   the reply's hold on its run). A connect follow-up's reply is handed over with its follow-up (below). A runner told
   while it scans looks again before the scan ends, so no notice is lost to a scan in progress.
+- **Stopped by its person** (D-171, `workStops.js`): Stop on the working line (`POST
+  /api/w/:workspaceSlug/chats/:chatId/stop`, `chat.stopWork`) stops every turn of the chat's bots running for the
+  person who presses it: a reply, a goal round, a connect follow-up's reply, a held computer's warning turn (their
+  runs claimed `stoppable` on `agent_runs`), a routine's run and an Apps task's run (a watch's, a button's hand-off, a
+  finished command's). It marks each run's own row (`agent_runs.stop_asked_at`, `bot_routines.run_stop_asked_at`,
+  `app_jobs.stop_asked_at`), only where the run is the person's; the turn reads its mark at its start and at every
+  heartbeat after, and one on the server the Stop reaches stops at once. Either way its model call ends there, mid
+  stream, and a tool call under way is no longer waited for (`stopWithTurn`; each call also gets the stop as its
+  `abortSignal`), so the tool it would call next never runs and nothing it would say, and no card it would show, is
+  posted. The server holding the run then ends it, never handing it over: one "Stopped" line ("Pat stopped Chef's work
+  here before it finished."), what its tools did before stays, a reply's run is let go (a stopped run that the resumer
+  takes over from a server that went away is ended the same way at once), a routine's or a task's run ends unfailed
+  (a routine runs again at its next time; a one-off is removed as after any run), and a goal open in the seat pauses,
+  so no round takes the work up again. Nothing more of the person's turn starts after it: the bots they asked after
+  the stopped one, a follow-up round and a message that arrived meanwhile wait for them to ask again. The Stop answers how many runs it reached (`{ stopped }`); with only other
+  people's work running there it is refused, 403 `bots_stop_not_yours`, "Only the person a bot is working for can stop
+  it.", and marks nothing. A request's step and a discussion's turn aren't on it: their cards' Cancel and Stop end
+  them. A tool's own work on its far side is not undone: a computer step, a shell command, an app's call or a picture
+  being made finishes there, and only its answer is dropped.
 - **Messages mid-reply:** what the person writes while a reply works reaches the bot with its next tool result, when
   the message is for that bot (R3), and that reply then counts as answering it.
 - **To-do list and job notes:** `update_todos` keeps one `todos` card per job, updated in place
@@ -363,16 +382,20 @@ which may hold a password); a step still going after 20 seconds says how long it
 each minute ("Still waiting for facebook.com to open (1 min)…"); a finished step says what comes after it ("Reading the
 page…"), told behind the step's answer, which goes back to the bot at once (a request the step made is never held up
 by the line); the reply written, "Writing the reply…" until it's posted (not for a PASS). Side by side, the line
-follows the oldest step. Each change is said once, in order, a `working` event with `status` and `at` (when the line started
-saying it) to everyone in the chat (`chatSeats.js` `doing`), and kept on the seat's run while the turn holds it
+follows the oldest step. Each change is said once, in order, a `working` event with `status`, `at` (when the line started
+saying it) and `forUserId` (the person the work is for, whose Stop ends it) to everyone in the chat (`chatSeats.js`
+`doing`), and kept on the seat's run while the turn holds it
 (`agent_runs.doing`, `doing_at`, through the reply's hold, so a run another server took over keeps nothing of this
 one); the posting transaction clears it (`settle`), and once the turn is over nothing more is said. A failure to say
-it is logged, never the turn's. A chat as every route answers it has each bot's `working` (`{ status, at }`, null when
-it isn't): a run that still beats and has said something, so a bot deciding whether to join in (D-129) shows nothing.
+it is logged, never the turn's. A chat as every route answers it has each bot's `working` (`{ status, at, forUserId }`,
+null when it isn't): a run that still beats and has said something, so a bot deciding whether to join in (D-129) shows nothing.
 The page shows the newest step it heard; its first list, a chat read and a reconnect's list rebuild it from the server
 (`useChatWork.js` `chatFromServer`), skipping a step older than one heard and a bot heard stopping after the read was
 sent, and a reconnect's list, the server's whole word, stops a bot whose end the page missed. A routine's or an Apps
-task's run shows its steps live, but isn't kept: a page opened during one shows it from its next step.
+task's run shows its steps live, but isn't kept: a page opened during one shows it from its next step. While a bot
+works for the person on the page, the line ends with Stop (`MercbotTimeline.vue`, a neutral pill named for the bots
+it stops, beside the line's live region, not in it; `useChatWork.js` `worksFor`); nobody else sees it. A Stop with
+nothing left to end says so, and a refused one says why (`useChatActions.js` `stopWork`).
 
 **For a copy built on Mercbot:** `bots.answerOnce(botId, { question, purpose }, options)` gives one answer the
 person's bot writes in its own voice, kept nowhere (refused work throws the refusal, D-73; any other failure answers
@@ -402,6 +425,9 @@ chat (`chatId`).
 - `tests/client/discussionCard.vitest.js`
 - `tests/server/findInChat.integration.test.js`
 - `tests/server/botRequests.integration.test.js`
+- `tests/server/workStops.integration.test.js`
+- `tests/client/stopWork.vitest.js`
+- `tests/e2e/stop-work.spec.ts`
 - `tests/server/botRequestsBrief.integration.test.js`
 - `tests/server/connectFollowUps.integration.test.js`
 - `tests/server/compaction.integration.test.js`

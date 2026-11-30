@@ -257,6 +257,8 @@ export const botRoutineResource = defineTableResource({
     runId: { type: "string", maxLength: 36, noTrim: true, nullable: true, search: true },
     runLeaseUntil: { type: "dateTime", nullable: true },
     runSteps: { type: "array", nullable: true },
+    // When the person who made it asked its run in progress to stop (D-171).
+    runStopAskedAt: { type: "dateTime", nullable: true },
     schedule: { type: "string", maxLength: 120, noTrim: true, required: true },
     timezone: { type: "string", maxLength: 64, noTrim: true },
     workspaceId: { type: "id", hidden: true, search: true }

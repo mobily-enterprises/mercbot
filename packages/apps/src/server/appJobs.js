@@ -132,6 +132,41 @@ export function createAppJobs({ appJobs }) {
     }, options).catch(() => false);
 
   /**
+   * The person's Stop (D-171) on the running tasks of the bots in chats given that run for them: each is marked, for
+   * the server running it to read at its next heartbeat (stopAsked). Answers how many it marked.
+   * @param {string[]} chatBotIds
+   * @param {string} userId
+   * @param {object} options the person's
+   */
+  async function askStops(chatBotIds, userId, options) {
+    if (!chatBotIds.length) return 0;
+    const filters = { runningIn: chatBotIds.map(String), userId: String(userId) };
+    return Number(await appJobs.patchWhere(filters, { stopAskedAt: appJobs.raw("now()") }, { ...passedOn(options), returning: "count" })) || 0;
+  }
+
+  /**
+   * Whether the person asked to stop a job's run (askStops), while it is still this server's.
+   * @param {{ id: string, runId: string }} job
+   * @param {object} options
+   */
+  async function stopAsked(job, options) {
+    const filters = { id: String(job.id), runId: String(job.runId), status: "running" };
+    const [run] = await appJobs.queryAll({ filters, fields: ["stopAskedAt"] }, passedOn(options));
+    return Boolean(run?.stopAskedAt);
+  }
+
+  /**
+   * Whether a task of the bots in chats given is running, whoever it runs for.
+   * @param {string[]} chatBotIds
+   * @param {object} options
+   */
+  async function anyRunningIn(chatBotIds, options) {
+    if (!chatBotIds.length) return false;
+    const { records } = await appJobs.query({ filters: { runningIn: chatBotIds.map(String) }, fields: ["id"], page: { size: 1 } }, passedOn(options));
+    return records.length > 0;
+  }
+
+  /**
    * AI work that can't go on (D-136): failed now, with why in words for the app's people, if its run is still this
    * server's; the runner's own finish then changes nothing.
    * @param {{ id: string, runId: string }} job
@@ -150,6 +185,9 @@ export function createAppJobs({ appJobs }) {
     saveSteps,
     finish,
     fail,
+    askStops,
+    stopAsked,
+    anyRunningIn,
     isAiWork
   });
 }

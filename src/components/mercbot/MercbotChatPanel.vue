@@ -54,6 +54,8 @@ const props = defineProps({
   columnWidth: { type: Number, required: true },
   findOpen: { type: Boolean, default: false },
   statusBots: { type: Array, default: () => [] },
+  // Whether a bot working now works for the person: Stop on the status line ends it (D-171).
+  stoppable: { type: Boolean, default: false },
   unreadAfter: { type: String, default: null },
   // The signed-in person: their own messages are on the right.
   me: { type: String, default: "" },
@@ -70,7 +72,7 @@ const props = defineProps({
 const emit = defineEmits([
   "open-details", "close-find", "voice-ended", "send", "choose", "connect",
   "react", "copy", "copy-image", "retry", "teach", "update:draft", "answer",
-  "take-over", "use-computer", "secure-form", "settle-draft", "manage-rules", "settle-handover", "open-skill", "cancel-request", "discuss",
+  "take-over", "use-computer", "secure-form", "settle-draft", "manage-rules", "settle-handover", "open-skill", "cancel-request", "stop-work", "discuss",
   "failure", "open-page", "close-page", "open-direct", "open-chat",
   "new-chat", "new-bot", "menu", "unarchive-bot", "unarchive-chat", "invite", "continue-with-others", "leave"
 ]);
@@ -357,6 +359,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
           :status-mood="statusMood"
           :unread-after="unreadAfter"
           :status-bots="statusBots"
+          :stoppable="stoppable"
           :me="me"
           :people="people"
           :bots="teamBots"
@@ -366,6 +369,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
           @focus-composer="focusComposer"
           @open-skill="emit('open-skill', $event)"
           @cancel-request="emit('cancel-request', $event)"
+          @stop-work="emit('stop-work')"
           @take-over="emit('take-over', $event)"
           @use-computer="emit('use-computer', $event)"
           @secure-form="emit('secure-form', $event)"

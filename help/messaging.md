@@ -61,6 +61,16 @@ The bot sees your message as soon as it finishes the step it's on, and changes c
 
 A long job carries on by itself: if the bot runs out of time or steps in one go, it says where it got to and keeps working in the background, without you asking. If it runs into trouble, or the job goes on for too long, it stops and tells you plainly what it did and what's left, so you can decide what to do next.
 
+### Stop the bot
+
+While a bot is working for you, the status line ends with **Stop**. Select it and the bot stops within a few seconds, even part-way through a step: it takes no further step, and nothing it was about to say is posted. The chat shows a **Stopped** line saying who stopped it. If the job was carrying on by itself, that stops too, until you ask the bot to carry on, and so do the other bots you'd asked in the same message.
+
+Stop works the same for a routine's run and a watch's run that's working for you. A routine that's stopped runs again at its next scheduled time.
+
+- Only the person a bot is working for sees **Stop** and can use it. Someone else's request keeps going.
+- What the bot already did stays done. A step that was already under way somewhere else, such as a page loading on its computer or a command running, finishes there, but the bot doesn't use its answer.
+- A request between bots stops with **Cancel** on its card, and a discussion with **Stop** on its card.
+
 ## Answer the bot's questions
 
 Bots ask rather than guess when a choice is yours. Their questions appear as cards in the chat.
@@ -212,7 +222,7 @@ Yes. Replies run on Mercbot's servers. When you come back, the reply is in the c
 
 ### Can I stop a bot in the middle of a reply?
 
-There's no stop button. Send a message with what you want instead, such as "Stop, that's enough"; the bot sees it after the step it's on and changes course.
+Yes: select **Stop** at the end of the status line while it works for you. To change course instead, send a message with what you want; the bot sees it after the step it's on. See [Stop the bot](/help/messaging#stop-the-bot).
 
 ### Why did only one bot answer?
 

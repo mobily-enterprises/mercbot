@@ -105,15 +105,17 @@ export const FAILURES_BEFORE_PAUSE = 5;
  * saved, if it was taken over, and its ending, which `settle` writes with the run's result, in one
  * transaction, so the result is posted once, by the server holding the run.
  * @param {{ what: string, steps?: object[] | null, attempts?: number, signal: AbortSignal | null,
- *   save: (steps: object[]) => Promise<void>, end: import("./types.js").RunCheckpoint["end"] }} run
+ *   stopAsked?: () => Promise<boolean>, save: (steps: object[]) => Promise<void>,
+ *   end: import("./types.js").RunCheckpoint["end"] }} run
  * @returns {import("./types.js").RunCheckpoint}
  */
-function checkpointOf({ what, steps, attempts = 1, signal, save, end }) {
+function checkpointOf({ what, steps, attempts = 1, signal, stopAsked, save, end }) {
   return {
     what,
     steps: attempts > 1 && Array.isArray(steps) ? steps : [],
     givenUp: attempts > RUN_LEASE.attempts,
     signal,
+    ...(stopAsked ? { stopAsked } : {}),
     save,
     end,
     async settle(options, outcome) {
@@ -152,6 +154,7 @@ export function routineCheckpoint(work, routine, call, signal = null) {
     steps: routine.runSteps,
     attempts: routine.runAttempts,
     signal,
+    stopAsked: () => work.routineStopAsked(routine, call),
     save: (steps) => work.changeRoutineRun(routine, { runSteps: steps }, call).then(() => {}),
     end
   });
@@ -199,6 +202,7 @@ export function jobCheckpoint(jobs, job, options, signal = null) {
     steps: job.steps,
     attempts: job.attempts,
     signal,
+    stopAsked: () => jobs.stopAsked(job, options),
     save: (steps) => jobs.saveSteps(job, steps, options),
     end: async ({ failed }, txOptions) => ((await jobs.finish(job, failed ? "failed" : "done", txOptions)) ? { paused: false, messages: [] } : null)
   });

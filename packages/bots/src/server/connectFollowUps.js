@@ -149,7 +149,7 @@ export function createConnectFollowUps({
       await followUps.waitAgain(id, system());
       return;
     }
-    if (!(await chatHistory.claimReply(seat))) {
+    if (!(await chatHistory.claimReply(seat, { stoppable: true }))) {
       if (!(await followUps.closeIfOlder(id, CONNECT_WAIT_MINUTES, system()))) await followUps.defer(id, SWEEP_MS / 1000, system());
       return;
     }

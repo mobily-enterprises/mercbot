@@ -6224,3 +6224,47 @@ list's swipe named with its item), `tests/client/appNavigation.vitest.js` (Setti
 (`narrow`, the guide), `tests/server/appsKitchen.test.js` (the script's own tests: its last day, past it, one item's;
 the screen, Use first, the item's page) and `tests/server/appsKitchen.integration.test.js`; and in Preview at 390, 800
 and 1400 px, light and dark.
+
+## D-172 — Stop on a bot's working line ends its work on the server (2026-11-30)
+
+A bot's reply could not be stopped: the help said "There's no stop button", and the only way to stop one was to write
+to it and wait for its next step. JSKIT's assistant chat had just shown the class of bug a Stop can hide: its Stop ended
+the browser's request while the server's turn ran on, tool calls that changed data included. The owner asked for a
+Stop that really stops, for replies and for everything else a bot runs in a chat for its person.
+
+- **What it stops.** Stop on the working line (`POST /api/w/:workspaceSlug/chats/:chatId/stop`) reaches every turn of
+  the chat's bots running for the person pressing it: a reply, a goal round, a connect follow-up's reply, a held
+  computer's warning turn, a routine's run and an Apps task's run (a watch's, a button's hand-off, a finished
+  command's). They share one runner shape (botReplies' `replyTurn`), so they share one way of stopping
+  (`workStops.js`). A request's step and a discussion's turn keep their cards' Cancel and Stop, which already stop them
+  on the server (D-46, D-115): a second way of stopping them would be two owners of one ending.
+- **A mark on the run's own row, read at every heartbeat.** The Stop writes `stop_asked_at` on the run it reaches
+  (`agent_runs` for a run claimed `stoppable`, `bot_routines.run_stop_asked_at`, `app_jobs.stop_asked_at`), only where
+  the run is the person's, in the same write that checks it. The server running the turn reads its mark when the turn
+  starts and at every heartbeat after (20 seconds), and the server the Stop reaches stops its own turns at once. A
+  mark on the row, not a time to compare or a per-seat flag, so a later run is never stopped by an earlier Stop: each
+  claim starts with no mark.
+- **Stopped means ended, never handed over.** The turn's model call ends there (the agent loop's abort signal), and a
+  tool call under way is no longer waited for (`stopWithTurn`), so no further tool runs and nothing the turn would say
+  is posted. The server holding the run ends it in one transaction with one "Stopped" line naming who stopped it: a
+  reply's run is let go, a routine's or a task's run ends unfailed, and a goal open in the seat is paused, so no round
+  carries the work on until the person asks; the bots asked after the stopped one in the same turn don't start. A
+  stopped reply whose server went away is taken over by the resumer and ended the same way at once. A one-off routine
+  is removed after a stopped run as after any other.
+- **Only the person it works for.** Nobody else may stop it, a manager included: Stop with only other people's work
+  running is refused, 403 `bots_stop_not_yours`, and marks nothing; with nothing running it answers `{ stopped: 0 }`,
+  which the page says. The working events and a chat's read name the person each bot works for (`forUserId`), so only
+  they see Stop.
+- **Tools.** Each tool call gets the turn's stop in its `abortSignal`, beside the engine's, and the turn stops waiting
+  for it the moment the Stop lands. No tool reads that signal yet: a computer step (its helper process, within its
+  2-minute limit), a shell command, a connected app's or an integration's fetch (each with its own timeout, set where
+  the request is made, below the tool), a picture being made and a file's conversion all finish on their far side,
+  and only their answers are dropped. Ending those mid-call means handing the turn's signal down to where each request
+  is made, a change of its own.
+
+Proved by `tests/server/workStops.integration.test.js` (a stand-in model that streams for 20 seconds and then saves a
+skill: stopped on the same server and from another, a reply, a goal round, a routine's run and a watch's run, the skill
+never saved; another person's Stop refused; a Stop during a tool call that never answers), `tests/client/stopWork.vitest.js`
+(the button, its name and place beside the live region, whom each bot works for, what pressing it says) and
+`tests/e2e/stop-work.spec.ts` (the button only for the person the bot works for, pressed from the keyboard, marking the
+run).

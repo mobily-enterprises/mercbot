@@ -30,7 +30,7 @@ export function createHoldWarning({ records, systemContext, seats, chatHistory, 
     );
     if (!found?.seat.waiting_task) return true;
     const { seat, call } = found;
-    if (!(await chatHistory.claimReply(seat))) return false;
+    if (!(await chatHistory.claimReply(seat, { stoppable: true }))) return false;
     await meter.track(
       { userId: seat.user_id, botId: seat.id, workspaceId: seat.workspace_id },
       () => runReply(seat, { holdEnding: seat.waiting_task }, call)

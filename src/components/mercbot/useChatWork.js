@@ -11,6 +11,8 @@ const REPLY_GIVE_UP_MS = 20 * 60 * 1000;
 export function useChatWork({ store }) {
   const workByChat = ref({});
   const speakersByChat = ref({});
+  // Whom each working bot works for, by chat and bot: its person's Stop ends it (D-171), so only they see Stop.
+  const workingForByChat = ref({});
   const moodByChat = ref({});
   const moodTimers = new Map();
   // When the server's status line started saying what each chat's line shows (stepLine.js `at`): a chat read that answers
@@ -40,16 +42,27 @@ export function useChatWork({ store }) {
   // before then may still show it working, and is older news.
   const stoppedAt = new Map();
 
-  /** A bot started or finished working in a chat (the "working" event): the bots shown working there. */
-  function botWorking(chatId, botId, working) {
+  /**
+   * A bot started or finished working in a chat (the "working" event): the bots shown working there, and whom each
+   * works for (`forUserId`, when the server named them).
+   */
+  function botWorking(chatId, botId, working, forUserId = null) {
     const now = new Set(speakersByChat.value[chatId] || []);
-    if (working) now.add(String(botId));
-    else {
+    const workingFor = { ...(workingForByChat.value[chatId] || {}) };
+    if (working) {
+      now.add(String(botId));
+      if (forUserId) workingFor[String(botId)] = String(forUserId);
+    } else {
       now.delete(String(botId));
+      delete workingFor[String(botId)];
       stoppedAt.set(`${chatId} ${botId}`, performance.now());
     }
     speakersByChat.value = { ...speakersByChat.value, [chatId]: [...now] };
+    workingForByChat.value = { ...workingForByChat.value, [chatId]: workingFor };
   }
+
+  /** Whether a bot works for `userId` in the chat now: their Stop there has something to end (D-171). */
+  const worksFor = (chatId, userId) => Boolean(userId) && Object.values(workingForByChat.value[chatId] || {}).includes(String(userId));
 
   // A long reply finishes on the server in the background. Its page waits for the events to say it's done, and asks
   // again every 30 seconds in case the server running it went away (another then takes it over).
@@ -148,7 +161,7 @@ export function useChatWork({ store }) {
    * performance.now() when it was sent; 0 for the page's first list, read before it listened). With `whole`, the read
    * is the server's whole word on these chats (the page's first list, a reconnect's): a bot it doesn't name stops
    * showing as working there, as one whose end this page didn't hear.
-   * @param {Array<{ id: string, bots?: Array<{ botId: string, working?: { status: string | null, at: string | null } | null }> }>} chats
+   * @param {Array<{ id: string, bots?: Array<{ botId: string, working?: { status: string | null, at: string | null, forUserId?: string } | null }> }>} chats
    * @param {{ whole?: boolean, sentAt?: number }} [options]
    */
   function chatFromServer(chats, { whole = false, sentAt = 0 } = {}) {
@@ -165,7 +178,7 @@ export function useChatWork({ store }) {
         }
       }
       if (!working.length) continue;
-      for (const bot of working) botWorking(chatId, bot.botId, true);
+      for (const bot of working) botWorking(chatId, bot.botId, true, bot.working.forUserId ?? null);
       if (!["attention", "thinking", "working"].includes(moodByChat.value[chatId])) playMood(chatId, [["working", Infinity]]);
       const newest = working.filter((bot) => bot.working.status && bot.working.at).sort((a, b) => (a.working.at < b.working.at ? 1 : -1))[0];
       if (newest && !(saidAt.get(chatId) >= newest.working.at)) setWork(chatId, newest.working.status, newest.working.at);
@@ -176,6 +189,7 @@ export function useChatWork({ store }) {
   return {
     workByChat,
     speakersByChat,
+    worksFor,
     moodByChat,
     setWork,
     playMood,

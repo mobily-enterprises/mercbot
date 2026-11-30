@@ -222,6 +222,8 @@ const statusBots = computed(() => (speakersByChat.value[currentChatId()] || [])
   .map((botId) => currentChat.value?.bots.find((bot) => String(bot.botId) === String(botId)))
   .filter(Boolean)
   .map(botFace));
+// Stop on the status line (D-171): shown while a bot works here for this person, whose Stop ends it.
+const stoppable = computed(() => Boolean(currentChat.value) && work.worksFor(currentChatId(), me.value));
 const statusMood = computed(() => {
   const mood = moodByChat.value[currentChatId()];
   return mood === "thinking" || mood === "attention" ? mood : "working";
@@ -358,7 +360,7 @@ provide(MERCBOT_CHAT_KEY, Object.freeze({
 
 // The welcome chat's "what is this home for?" opens Add bots on Describe what you need ("start") or on its teams.
 const openAddBots = (screen) => (screen === "teams" ? openTeams() : openNewBot("", "start"));
-const { send, retry, react, answerChoice, settleDraft, answerSecureForm, endVoiceConversation, discuss, cancelRequest, copyToClipboard, copyMessage, copyPicture } =
+const { send, retry, react, answerChoice, settleDraft, answerSecureForm, endVoiceConversation, discuss, stopWork, cancelRequest, copyToClipboard, copyMessage, copyPicture } =
   useChatActions({ currentChat, store, work, reportFailure, notify, openAddBots, me: () => me.value });
 
 // Cards a change in a card rewrote, such as a page deleted from a bot's Library, in their chat.
@@ -569,6 +571,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         :status="status"
         :status-mood="statusMood"
         :status-bots="statusBots"
+        :stoppable="stoppable"
         :placeholder="placeholder"
         :unread-after="currentChat ? unreadAfterByChat[currentChat.id] || null : null"
         :column-width="geometry.columnWidth"
@@ -605,6 +608,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         @teach="teach({ ...$event, chatId: currentChat.id })"
         @open-skill="openSkill"
         @cancel-request="cancelRequest"
+        @stop-work="stopWork(currentChat.id)"
         @discuss="discuss"
         @choose="chooseName"
         @connect="explainConnect"

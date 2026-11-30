@@ -10,9 +10,13 @@ const AGENT_TABLES = agentResources({
     // chat shows it, also one opened while the run works.
     runs: {
       bot_id: { type: "id", required: true },
-      user_id: { type: "id", required: true },
+      user_id: { type: "id", required: true, search: true },
       doing: { type: "string", noTrim: true, nullable: true },
-      doing_at: { type: "dateTime", nullable: true }
+      doing_at: { type: "dateTime", nullable: true },
+      // Whether its person may stop it (D-171): a reply, a goal round, a connect follow-up, a held computer's warning
+      // turn; not a request's step nor a discussion's turn, which their cards stop. And when they asked it to.
+      stoppable: { type: "boolean", search: true },
+      stop_asked_at: { type: "dateTime", nullable: true }
     },
     goals: {
       workspace_id: { type: "id", required: true },
@@ -49,16 +53,17 @@ export function lookingRuns(runs, agentRuns, options) {
   }
   /**
    * Which of the seats `conversationIds` (chat_bots ids, from chats the caller may open) have a turn under way that's
-   * still beating, each with the step it's on: `{ status, at }`. A run shows from its turn's first words (stepLine.js)
+   * still beating, each with the step it's on and the person it works for (whose Stop ends it, D-171):
+   * `{ status, at, forUserId }`. A run shows from its turn's first words (stepLine.js)
    * until its reply is posted (settle): not while a bot decides whether to join in (D-129), which shows nothing. One
    * read, and a second only when one is found, for any number of seats.
    * @param {string[]} conversationIds
-   * @returns {Promise<Map<string, { status: string | null, at: string | null }>>}
+   * @returns {Promise<Map<string, { status: string | null, at: string | null, forUserId: string }>>}
    */
   async function working(conversationIds) {
     const ids = [...new Set(conversationIds.map(String))];
     if (!ids.length) return new Map();
-    const read = await agentRuns.queryAll({ filters: { id: ids }, fields: ["id", "doing", "doing_at"] }, options);
+    const read = await agentRuns.queryAll({ filters: { id: ids }, fields: ["id", "doing", "doing_at", "user_id"] }, options);
     // readable-check: allow narrow-in-query - every row: one run at most per seat shown, and agent-runtime's runs have no filter for a step said
     const found = read.filter((run) => run.doing);
     if (!found.length) return new Map();
@@ -69,7 +74,7 @@ export function lookingRuns(runs, agentRuns, options) {
     const gone = new Set(stale.map((run) => String(run.id)));
     return new Map(found.filter((run) => !gone.has(String(run.id))).map((run) => [
       String(run.id),
-      { status: run.doing, at: run.doing_at ? new Date(run.doing_at).toISOString() : null }
+      { status: run.doing, at: run.doing_at ? new Date(run.doing_at).toISOString() : null, forUserId: String(run.user_id) }
     ]));
   }
   /** The runs' own system context in a caller's transaction (txOptions), which the handle joins. */
@@ -127,12 +132,49 @@ export function lookingRuns(runs, agentRuns, options) {
       handOver: () => whileHeld((txOptions) => agentRuns.patch(id, { heartbeat_at: agentRuns.raw("to_timestamp(0)") }, joined(txOptions)))
     });
   }
+  /**
+   * Claims the seat's one turn at a time for `owner` (its bot, its person, whether they may stop it). A run whose server
+   * stopped (its heartbeat stale) is taken over by agent-runtime with that stale row's own columns, so they are this
+   * claim's again here, before its turn shows anywhere: its person's Stop (D-171) and none asked of the turn before.
+   * @param {string} conversationId
+   * @param {{ bot_id: string, user_id: string, stoppable?: boolean }} owner
+   */
+  async function claim(conversationId, owner) {
+    if ((await running(conversationId)) || !(await runs.claim(conversationId, owner))) return false;
+    await agentRuns.patch(String(conversationId), { ...owner, stoppable: Boolean(owner.stoppable), stop_asked_at: null }, { ...options, missing: "skip" });
+    return true;
+  }
+  /**
+   * The person's Stop (D-171) on the turns they may stop in these seats: each is marked, for the server running it to
+   * read at its next heartbeat (stopAsked). Only the person a turn works for reaches it. Answers how many it marked.
+   * @param {string[]} conversationIds
+   * @param {string} userId
+   */
+  async function askStop(conversationIds, userId) {
+    if (!conversationIds.length) return 0;
+    const filters = { id: conversationIds.map(String), user_id: String(userId), stoppable: true };
+    return Number(await agentRuns.patchWhere(filters, { stop_asked_at: agentRuns.raw("now()") }, { ...options, returning: "count" })) || 0;
+  }
+  /** Whether the person asked to stop the seat's turn (askStop). */
+  async function stopAsked(conversationId) {
+    const run = await agentRuns.get(String(conversationId), { fields: ["stop_asked_at"] }, { ...options, missing: "skip" });
+    return Boolean(run?.stop_asked_at);
+  }
+  /** Whether a turn a person may stop is under way in any of these seats, whoever it works for. */
+  async function anyStoppableIn(conversationIds) {
+    if (!conversationIds.length) return false;
+    const filters = { id: conversationIds.map(String), stoppable: true };
+    return (await agentRuns.query({ filters, fields: ["id"], page: { size: 1 } }, options)).records.length > 0;
+  }
   return Object.freeze({
     ...runs,
-    claim: async (conversationId, owner) => !(await running(conversationId)) && runs.claim(conversationId, owner),
+    claim,
     settle,
     show,
     working,
-    hold
+    hold,
+    askStop,
+    stopAsked,
+    anyStoppableIn
   });
 }

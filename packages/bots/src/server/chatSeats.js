@@ -62,7 +62,8 @@ export function createChatSeats({ records, systemContext, notices }) {
 
   /**
    * The chat's people hear of it on bot-events (R9), every page of each: "messages" { chatId } and "working" { chatId,
-   * botId, working, status, at }, `at` when the bot's status line started saying `status` (stepLine.js).
+   * botId, forUserId, working, status, at }, `forUserId` the person the work is for (whose Stop ends it, D-171), `at`
+   * when the bot's status line started saying `status` (stepLine.js).
    */
   async function tell(chatId, event, options) {
     try {
@@ -74,10 +75,11 @@ export function createChatSeats({ records, systemContext, notices }) {
   }
 
   const working = (seat, isWorking, status, options) =>
-    tell(seat.chat_id, { type: "working", botId: seat.id, working: isWorking, ...(status ? { status } : {}) }, options);
+    tell(seat.chat_id, { type: "working", botId: seat.id, forUserId: String(seat.user_id), working: isWorking, ...(status ? { status } : {}) }, options);
 
   /** The step a working bot is on, as its status line says it from `at` (stepLine.js). */
-  const doing = (seat, words, at, options) => tell(seat.chat_id, { type: "working", botId: seat.id, working: true, status: words, at }, options);
+  const doing = (seat, words, at, options) =>
+    tell(seat.chat_id, { type: "working", botId: seat.id, forUserId: String(seat.user_id), working: true, status: words, at }, options);
 
   /**
    * A bot's seat for background work, as the person who set the work up (R4): a routine's maker, a watch's creator, an

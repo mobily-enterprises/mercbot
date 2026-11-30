@@ -16,6 +16,7 @@ import { createChatSeats } from "./chatSeats.js";
 import { createWorkPause } from "./workPause.js";
 import { createJoiningIn } from "./joiningIn.js";
 import { createDiscussions } from "./discussions.js";
+import { createWorkStops } from "./workStops.js";
 
 /**
  * The turns of the bots in chats (D-112, step 2's A): who speaks (R3), what each bot reads (D12, R5) and may use (R4),
@@ -101,6 +102,8 @@ export function createChatTurns({
     runLimits,
     background: background.add
   });
+  // The person's Stop on their bot's work in a chat (D-171): its replies, goal rounds, routines and Apps tasks there.
+  const workStops = createWorkStops({ records, runs: chatHistory.runs, jobs: apps?.jobs ?? null });
 
   // Bots asking bots (O22): botRequests.js keeps each request and runs its steps.
   const requests = createBotRequests({
@@ -127,7 +130,8 @@ export function createChatTurns({
     find: goalSeat,
     // Late-bound, a cycle: the replies below run goals, and a goal round replies through them.
     respond: (seat, options) => replies.respond(seat, { ...options, call: seats.readerOf(seat) }),
-    claim: chatHistory.claimReply,
+    // A goal round is its person's to stop (D-171).
+    claim: (seat) => chatHistory.claimReply(seat, { stoppable: true }),
     record: (seat, { text, detail }) => seats.say(seat, [{ kind: "event", role: "system", body: { text, icon: "goal", detail } }], seats.readerOf(seat)),
     // Its "working" events name the seat's bot, as every working event does (seats.working).
     notify: (seat, event) => (event.type === "working"
@@ -198,7 +202,8 @@ export function createChatTurns({
     followUps: () => connectFollowUps,
     notices,
     // Each bot's decision whether to reply to a message that doesn't call it, in a chat whose bots join in (D-115, D-129).
-    joiningIn: createJoiningIn({ records, meter, model })
+    joiningIn: createJoiningIn({ records, meter, model }),
+    workStops
   });
   // Discuss (D-115): the bots of a chat talk a question over in rounds, each round from a person's press.
   const discussions = createDiscussions({
@@ -257,7 +262,9 @@ export function createChatTurns({
       discussMore: discussions.nextRound,
       wrapUpDiscussion: discussions.wrapUp,
       cancelDiscussion: discussions.cancel,
-      stopDiscussion: discussions.stop
+      stopDiscussion: discussions.stop,
+      // The person's Stop on their bots' work in the chat (D-171).
+      stopWork: workStops.stop
     }),
     skillsFor: chat.skillsFor,
     answerOnce: chat.answerOnce,
