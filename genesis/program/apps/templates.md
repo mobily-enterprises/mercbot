@@ -150,8 +150,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   (`computer.files`, read-only in `/work`, scripts.md). Learn to program (`prog_*`, with its bot Coach) has Coach plan
   and write a course to the person's wishes in Python or JavaScript, and runs each lesson's solution against its tests
   (and its starting code, which must fail one) on the computer before it opens, sending a failing one back to Coach at
-  most twice; a person's answer is checked there and a failure explained by Coach. Make your own LLM (`llm_*`, no bot)
-  is written in the template: 14 lessons with their checks and solutions (`course/`), each person's passed code their
+  most twice; a person's answer is checked there and a failure explained by Coach. Make your own LLM (`llm_*`, its
+  scripts `llm_…`, its screens `llm`, `l01`–`l14` and `model`) is folded into Learn to program as a ready-made course
+  (its own template retired, 30 Nov: apps made from it keep working, with no update offered), written in the template: 14 lessons with their checks and solutions (`course/`), each person's passed code their
   library, and a model trained on their book on the computer, kept on their record, that answers in their chat. Their
   attempts, progress, answers, work, learners and messages are each person's own.
 - An installed app remembers its template and version (`apps.template_key`, `template_version`:

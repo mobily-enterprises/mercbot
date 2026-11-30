@@ -6587,3 +6587,18 @@ Pet care added two:
   (`tests/client/appRowChips.vitest.js`, red without it).
 - The app's link colour no longer reaches a Vuetify part drawn as a link: "Open the draft", a filled button with `to`,
   had link blue on its fill, since the link rule sits outside Vuetify's layer (`src/styles/mercbot.css`).
+
+### D-146, amended: Make your own LLM is a ready-made course in Learn to program (2026-11-30)
+
+The owner chose to fold Make your own LLM into Learn to program rather than keep two course apps. Its tables
+(`llm_*`), its computer files and its screens move into Learn to program, which gains a Make an LLM tab: its home is
+the `llm` screen (its old `course` key clashed with Learn to program's), its lessons keep `l01`–`l14` and `model`,
+and its scripts take an `llm_` prefix (its `open` and `check` clashed). Its own template file is gone: no home uses it
+in production, an app already made from it keeps its own definition and scripts and goes on working, and none is
+offered an update. An app on Learn to program takes the update with Has updates and keeps every course, lesson and
+person's progress (`tests/server/appsLearnToProgramTemplate.integration.test.js`); the course's checks on the computer
+(`tests/server/toolbox/appsLlmCourse.integration.test.js`) and its chat (`appsCourseChats`) now run in Learn to program.
+
+Both courses are reshaped as Study was (D-179): no emoji standing in for icons, no restyled platform parts, colours
+from the theme (Python blue, JavaScript amber), a record page with a focal value for a course and a lesson, notices for
+right, wrong and working, and a lettered list of a quiz's answers.

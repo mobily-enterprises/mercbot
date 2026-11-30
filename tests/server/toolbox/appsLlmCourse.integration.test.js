@@ -10,7 +10,7 @@ import { connectTestDatabase, earlierTransactionsEnded } from "../../support/tes
 import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 
-// "Make your own LLM" (D-146): a course written in the template, whose every lesson's checks run on the computer. Its own
+// "Make your own LLM" (D-146), now a ready-made course in Learn to program: a course written in the template, whose every lesson's checks run on the computer. Its own
 // solutions pass every lesson's checks in Python and in JavaScript and its starting code doesn't; and, as a person uses
 // the app, a lesson's answer is checked (wrong, then right), a model is trained on a short book with their passed code,
 // kept on their record, and answers in their chat. Everything is the real thing but the bots and the meter.
@@ -18,9 +18,9 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const SKIP = toolboxSkip(["gvisor"]);
 
-const template = JSON.parse(await readFile(new URL("../../../packages/apps/templates/llm_course.json", import.meta.url), "utf8"));
+const template = JSON.parse(await readFile(new URL("../../../packages/apps/templates/learn_to_program.json", import.meta.url), "utf8"));
 const FILES = template.definition.computer.files;
-const STARTERS = JSON.parse(/const STARTERS = (.*);\nconst ORDER/u.exec(template.scripts.find((script) => script.key === "open").code)[1]);
+const STARTERS = JSON.parse(/const STARTERS = (.*);\nconst ORDER/u.exec(template.scripts.find((script) => script.key === "llm_open").code)[1]);
 const KEYS = Object.keys(STARTERS);
 /** A language's own solution of each lesson: the part of its reference file under the lesson's marker. */
 const solutions = (file, marker) => Object.fromEntries(
@@ -84,13 +84,13 @@ test("the course in use: a lesson checked wrong then right, a model trained on a
 
   const actor = { type: "person", id: userId, name: "Pat" };
   const ctx = home.ctx(actor);
-  const { app, errors } = await home.apps.installTemplate(ctx, "llm_course", {});
+  const { app, errors } = await home.apps.installTemplate(ctx, "learn_to_program", {});
   assert.deepEqual(errors, []);
   await earlierTransactionsEnded(knex);
   await apps.publish(actor, app.slug, {}, options);
   const appId = (await apps.find(app.slug, options)).id;
   const press = (key, input) => scripts.runNamed("action", appId, key, input, { kind: "button" }, null, options);
-  const lessons = async () => (await runtime.query(ctx, { slug: app.slug, screen: "course", query: "lessons" })).records;
+  const lessons = async () => (await runtime.query(ctx, { slug: app.slug, screen: "llm", query: "lessons" })).records;
   const work = async () => {
     for (let round = 0; round < 3; round += 1) {
       await earlierTransactionsEnded(knex);
@@ -99,8 +99,8 @@ test("the course in use: a lesson checked wrong then right, a model trained on a
   };
 
   // ---- Python: a lesson, wrong and then right ----
-  assert.deepEqual(await press("start", { language: "Python" }), { notify: "🐍 Python it is! Lesson 1 is waiting." });
-  const opened = await press("open", { lesson: "l10" });
+  assert.deepEqual(await press("llm_start", { language: "Python" }), { notify: "🐍 Python it is! Lesson 1 is waiting." });
+  const opened = await press("llm_open", { lesson: "l10" });
   assert.equal(opened.go.screen, "l10");
   const workId = opened.go.params.work;
   const [learner] = (await gate.read(ctx, "llm_learners", {})).records.map((row) => row.id);
@@ -112,7 +112,7 @@ test("the course in use: a lesson checked wrong then right, a model trained on a
   };
   assert.equal((await fieldsOf("llm_work", workId)).code, STARTERS.l10.Python, "a lesson starts from its starting code");
   const wrong = "def vocabulary(text):\n    return list(text)\n\ndef encode(text, vocab):\n    return []\n\ndef decode(ids, vocab):\n    return ''";
-  assert.deepEqual(await press("check", { work: workId, code: wrong }), { notify: "0 of 3 checks passed. See below what to fix." });
+  assert.deepEqual(await press("llm_check", { work: workId, code: wrong }), { notify: "0 of 3 checks passed. See below what to fix." });
   const failed = await fieldsOf("llm_work", workId);
   assert.deepEqual([failed.passed, failed.tries, failed.code], [false, 1, wrong]);
   assert.equal(failed.result, [
@@ -123,10 +123,10 @@ test("the course in use: a lesson checked wrong then right, a model trained on a
     "0 of 3 checks passed."
   ].join("\n"));
   const right = LANGUAGES.Python.solutions.l10.trim();
-  assert.deepEqual(await press("check", { work: workId, code: right }), { celebrate: "🎉 Every check passed!" });
+  assert.deepEqual(await press("llm_check", { work: workId, code: right }), { celebrate: "🎉 Every check passed!" });
   const passed = await fieldsOf("llm_work", workId);
   assert.deepEqual([passed.passed, passed.tries, passed.passed_code], [true, 2, right]);
-  assert.equal((await lessons()).find((row) => row.key === "l10").state, "✅ Passed");
+  assert.equal((await lessons()).find((row) => row.key === "l10").state, "Passed");
 
   // ---- Its model: a book, trained on the computer with the person's own code, kept on their record ----
   const source = path.join(dir, "lighthouse.txt");
@@ -141,23 +141,23 @@ test("the course in use: a lesson checked wrong then right, a model trained on a
   assert.deepEqual([model.vocab.length, model.K, model.D, model.E.length, model.Wo.length], [30, 8, 24, 30, 24]);
 
   // ---- A chat: the person's words and the model's reply, made of the book's characters ----
-  assert.deepEqual(await press("reply", { learner, text: "The cat sat by the" }), {});
+  assert.deepEqual(await press("llm_reply", { learner, text: "The cat sat by the" }), {});
   const chat = async () => (await runtime.query(ctx, { slug: app.slug, screen: "model", query: "messages", params: { id: learner } })).records;
   const [reply, said] = await chat();
   assert.deepEqual([said.who, said.text, reply.who], ["You", "The cat sat by the", "Model"]);
   assert.ok(reply.text.length > 0 && [...reply.text].every((char) => model.vocab.includes(char)), `a reply in the book's characters: ${reply.text}`);
 
   // ---- JavaScript: the same model trained and talking in the other language, with the course's code ----
-  await press("start", { language: "JavaScript" });
+  await press("llm_start", { language: "JavaScript" });
   await gate.update(ctx, "llm_learners", learner, { status: "Training" });
   await work();
   const again = await fieldsOf("llm_learners", learner);
   assert.deepEqual([again.status, again.model_language], ["Ready", "JavaScript"]);
   assert.match(again.note, /^Read 554 characters: 30 different ones, 546 examples\.\nTrained for 1,500 steps in \d+ s: the loss went from \d\.\d\d to \d\.\d\d\.\nIt used the course's code: pass lessons and it uses yours\.$/u);
-  await press("reply", { learner, text: "The ships saw" });
+  await press("llm_reply", { learner, text: "The ships saw" });
   const [answer] = await chat();
   assert.equal(answer.who, "Model");
   assert.ok(answer.text.length > 0 && !answer.text.startsWith("(It couldn't answer"), `a reply: ${answer.text}`);
-  assert.deepEqual(await press("clear_chat", {}), { notify: "Your chat is cleared." });
+  assert.deepEqual(await press("llm_clear_chat", {}), { notify: "Your chat is cleared." });
   assert.deepEqual(await chat(), []);
 });

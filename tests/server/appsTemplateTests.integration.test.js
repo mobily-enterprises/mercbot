@@ -21,6 +21,8 @@ for (const template of withTests) {
   test(`${template.name}: its ${template.definition.tests.length} tests pass on a fresh install`, async (context) => {
     const cleanup = cleanupStack(context);
     const home = await appsHome(cleanup, { slug: `tpl-tests-${template.key}`.slice(0, 40) });
+    // Its person is a member, as a home's owner always is, so "the person using it" (me) can be named in a record.
+    await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
     const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
     const { app, errors } = await home.apps.installTemplate(ctx, template.key);
     assert.deepEqual(errors, []);
