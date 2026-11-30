@@ -235,17 +235,17 @@ function upgradeFailed(app, upgrade, error, ran) {
  * transaction of its own, and every later read of the home's tables (the registry's cache) is outside the caller's.
  * So they're made first, each as it always was: only ever added, never a record changed, and found there by the next
  * try. Then one transaction holds the rest: the upgrades, each recorded as it's run, the scripts, the draft, the
- * version, and (`then`, Has updates' publishing) what follows. Any failure rolls it all back, the records and the app
- * exactly as they were: an upgrade that fails throws apps_template_upgrade_failed, naming it, its step and why; with
- * `strict`, a draft or script that doesn't pass throws UpdateDoesntFit. The bot it comes with is made before, as its
- * making locks the home, which the transaction holds shared.
+ * version, and (`then`, Has updates' publishing) what follows. The new version's tests run before it ends (D-175). Any failure
+ * rolls it all back, the records and the app exactly as they were: an upgrade that fails throws apps_template_upgrade_failed,
+ * naming it, its step and why; with `strict`, a draft or script that doesn't pass, or a test that fails, throws UpdateDoesntFit.
+ * The bot it comes with is made before, as its making locks the home, which the transaction holds shared.
  * @param {object} parts registry, apps, catalog, scripts, gate, connected
  * @param {{ actor: object, options: object }} ctx a gate ctx
  * @param {string} slugOrId the app
  * @param {{ strict?: boolean, then?: (txOptions: object) => Promise<unknown> }} [how]
  */
 export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false, then = null } = {}) {
-  const { registry, apps, catalog, scripts, gate, connected } = parts;
+  const { registry, apps, catalog, scripts, gate, connected, appTests } = parts;
   const { options, actor } = ctx;
   const before = await apps.get(slugOrId, { version: "draft" }, options);
   const found = templateOfApp(before.app);
@@ -280,12 +280,20 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
     });
     const errors = [...scriptErrors, ...draftErrors];
     if (strict && errors.length) throw new UpdateDoesntFit(errors);
+    // The new version's own tests (D-175), run on the draft just saved, on practice data of their own: an update whose
+    // tests fail doesn't go through, as one whose upgrade fails doesn't; the Builder's own update (not strict) is
+    // told which fail, and Publish waits for them.
+    const testing = { ...ctx, options: txOptions, txOptions, via: { kind: "template", template: template.key } };
+    const tests = appTests ? await appTests.run(testing, { slug: before.app.slug }) : null;
+    if (strict && tests && !tests.passed) {
+      throw new UpdateDoesntFit([{ message: `its tests don't pass in this home: ${appTests.failureOf(tests)}` }]);
+    }
     const cameWith = bot ? { actor, app: before.app.name, bot } : null;
     const done = [...new Set([...(before.app.templateUpgrades || []), ...pending.map((upgrade) => upgrade.id)])];
     const marked = { key: template.key, version: templateVersionOf(found.template), botId: bot?.id, cameWith, upgrades: done };
     await apps.markTemplate(before.app.id, marked, txOptions);
     if (then) await then(txOptions);
-    return { app: before.app, template: template.key, errors, previous: before.definition, upgrades };
+    return { app: before.app, template: template.key, errors, previous: before.definition, upgrades, tests };
   });
 }
 

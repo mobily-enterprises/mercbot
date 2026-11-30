@@ -194,11 +194,37 @@ const TRAILING = 'is one of { "text": "=row.amount" }, { "button": { "label": "R
 export const CHECKBOX_LEADS =
   "a checkbox is the item's leading control, and the rest of the item opens it, so the two never overlap (Material 3): put it in leading.";
 
+// A script that changes records (D-176): its code calls one of the sandbox's writers. The save check holds a button that runs
+// one to an undo, since a tap that changes things can slip.
+const WRITES = /\brecords\.(?:create|update|markObsolete|restore|attach\w*)\b/u;
+
+/** Whether a script's code changes records or makes a file. */
+export const scriptWrites = (code) => WRITES.test(String(code ?? ""));
+
+/** The scripts (of `scripts`, [{ key, writes }]) that `steps` run and that change records, by key; none when the scripts aren't known. */
+export function scriptsThatWrite(steps, scripts) {
+  if (!Array.isArray(scripts)) return [];
+  const found = [];
+  const walk = (list) => {
+    for (const step of Array.isArray(list) ? list : []) {
+      const name = step?.runScript?.script;
+      if (name && scripts.some((script) => script.key === name && script.writes === true)) found.push(name);
+      if (step?.if) [step.if.then, step.if.else].forEach(walk);
+    }
+  };
+  walk(steps);
+  return [...new Set(found)];
+}
+
+/** What the save check says of a button that changes records with a script and can't be taken back (D-176). */
+export const undoWanted = (names) =>
+  `runs ${names.length > 1 ? "scripts that write" : "a script that writes"} (${names.join(", ")}) but has no "undo": give it "undo" steps so a slip can be undone, such as { "undo": [{ "runScript": { "script": "<the script that puts it back>", "input": { "id": "=row.id" } } }] }.`;
+
 /**
  * The save check of a list part (D-167), past what every part gets: `rowVariables` are the row's, `formula` and
  * `checkSteps` the screen check's own.
  */
-export function checkList(path, node, { report, checkSteps, formula, rowVariables, icons }) {
+export function checkList(path, node, { report, checkSteps, formula, rowVariables, icons, scripts = null }) {
   const line = (at, value) => {
     if (typeof value === "number") return;
     if (typeof value !== "string" || !value.trim()) report(at, 'is a line of each item: words, or a formula of the row such as "=row.name".');
@@ -219,6 +245,9 @@ export function checkList(path, node, { report, checkSteps, formula, rowVariable
     if (typeof value.label !== "string" || !PLAIN_WORDS.test(value.label)) report(`${at}.label`, 'is the action\'s name in plain words, 1 to 40 characters, such as "Remove".');
     if (value.icon !== undefined && !icons.includes(value.icon)) report(`${at}.icon`, `must be one of: ${icons.join(", ")}.`);
     steps(`${at}.do`, value.do, "");
+    // A button that changes records by a script is a tap that may slip: it has its undo (D-176).
+    const writing = trailing && value.undo === undefined ? scriptsThatWrite(value.do, scripts) : [];
+    if (writing.length) report(`${at}.undo`, undoWanted(writing));
     if (trailing && value.undo !== undefined) steps(`${at}.undo`, value.undo, ", undoing it");
     if (trailing && value.showIf !== undefined) {
       if (typeof value.showIf !== "string" || !value.showIf.startsWith("=")) report(`${at}.showIf`, 'is a formula of the row saying whether the button shows on it, such as "=!row.open".');
@@ -303,13 +332,14 @@ function checkLife(path, node, { report, formula, rowVariables }) {
  * The save check of a list or chips part (D-167), with the screen check's own helpers: its rows are a list query's (the
  * row's fields its table's) or a script's (D-166: then only the steps that hand them on).
  */
-export function checkRowPart(path, node, { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons }) {
+export function checkRowPart(path, node, parts) {
+  const { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons, scripts = null } = parts;
   const table = records(node.rows, "list", `${path}.rows`);
   const fromScript = Boolean(screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]]?.script);
   if (fromScript && !onlyShows) checkScriptRowSteps(path, node, report);
   const rowVariables = table ? { ...variables, row: celSchema(table) } : fromScript ? { ...variables, row: "map" } : variables;
   if (table) rowTables.set(rowVariables.row, table);
-  if (node.type === "list") checkList(path, node, { report, checkSteps, formula, rowVariables, icons });
+  if (node.type === "list") checkList(path, node, { report, checkSteps, formula, rowVariables, icons, scripts });
   else checkChips(path, node, { report, checkSteps, formula, rowVariables });
 }
 

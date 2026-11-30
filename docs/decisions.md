@@ -6333,3 +6333,91 @@ got nothing.
 
 Proved by `tests/server/awakeBots.test.js`, `tests/server/joinInChats.integration.test.js` (awake for 29 minutes,
 asleep at 31, woken by a call; Chorus, never called, decides nothing) and `tests/client/asleepNote.vitest.js`.
+
+## D-175 — A BotApp keeps its own light tests, replayed with no AI and no browser (2026-11-30)
+
+Amends D-71 (trying drafts), D-139 (what Publish copies) and D-169 (an update that can't go through). The Builder, on a
+cheap model, tries each draft with `app_try` (D-71) and the tryouts were thrown away. The owner: "They must be light, and
+must be fast and focussed, without ever ending up like bloated endless browser test hell." So a tryout can be kept as a
+test of the app itself, and replayed whenever the app changes.
+
+- **Shape.** An app definition, and so a template's, may carry `tests: [{ name, steps, expect?, given? }]`: stored with the
+  definition, so it versions, forks and publishes with the app. A step is `app_try`'s own inputs, in order: `{ screen?,
+  params?, state?, press?, values?, row?, typed?, expect? }`; a step goes on from the screen the one before ended on, with the
+  screen values its presses set (a chosen chip stays chosen). A row is named by what it shows, `{ "name": "Milk" }`, resolved on
+  the test's own copy, so a test never holds an id. `expect`, on a step or on the test (for its last step), holds `saved`
+  (`[{ table, action: create | update | markObsolete, values? }]`, each matched against what that step changed, a link by the
+  title it shows; `[]` says nothing was saved), `shows` and `hides` (texts of the resulting screen, case ignored), `notify` (the
+  notice) and `screen` (where it ended). The save check (`shared/appTests.js`, called from `check.js`) refuses, in words: more
+  than 20 tests, more than 10 steps in a test, duplicate names, a screen or a button that doesn't exist (with the buttons
+  there are), a test that checks nothing, and anything else malformed. Tables and fields inside `expect.saved` and `given` go
+  by ids like the rest of the definition (`definitions.js`), so a rename reaches them; a step's `values` and `row` are what
+  the screen shows and stay as written.
+- **`given`, which the owner didn't ask for.** A test starts with no records: its copy is empty, so it never depends on what
+  a home holds, and "add 2 milk" can't fail because the home already has Milk. What it needs is `given: [{ table, values }]`,
+  made first through the gate (a link field takes the title of a record given before it). Without it Shopping's shop run
+  needed a dozen steps; with it, a data upgrade's test starts from the records as the upgrade leaves them. An upgrade itself
+  is not replayed: a test shows what the screens do with the upgraded records.
+- **The runner** (`server/appTests.js`, on `trial.js`) runs each test on a practice copy of its own: AnyAPI's tenant
+  `ws:<home>:p:x_<time>_<random>` (`practice.js` `forTest`), with no `app_practices` row, empty, every table of the home marked
+  as copied so it never takes the live records, emptied between two tests and dropped when the run ends. It is never the draft's
+  own copy, which a person may be looking at. Practice mode holds as ever: nothing is sent, no AI, nothing audited, no live record
+  changed; a button that would ask a bot is only recorded as `wouldHave`. A test copy's id carries its start, so the sweep (which
+  clears records under a copy with no row) leaves one alone for ten minutes, on every server, and clears what a crash left after.
+  Budget, counted on a `now` the runner takes: 2 seconds a test and 15 an app, checked before each step (a step begun is not
+  cut: a script holds its own limits). A test past its seconds fails naming the step, a run past its own stops and says so, and
+  the tests it didn't reach count as not passing. It answers `{ passed, total, ran, line, results: [{ name, ok, step?, why?,
+  wouldHave? }], stopped? }`, with the first thing wrong in plain words: `Test "Ticking records a purchase", step 2: expected a
+  create in purchases with item Milk; none was saved.` A screen with a failing query or formula fails the step.
+- **When they run.** On every `app_save_draft` (the answer carries `tests`: "Tests: 4 of 5 pass" and the first failure; a
+  definition sent without `tests` keeps the draft's own, `"tests": []` clears them). Before Publish: `publishDraft`, the one
+  path the draft card's and the preview banner's Publish take, is refused while a test fails, 409 `apps_tests_failing`, naming
+  the test and its step. On a template update (D-169): Has updates (`takeUpdate`) runs the new version's tests in the update's
+  own transaction, where the copy is written too, and a test that fails is an update that doesn't fit: the app is unchanged
+  and still follows its template, the person is warned in the tests' words, and the Builder takes over by the same hand-off. The
+  Builder's own `template_update` has already stepped in, so it saves the draft and answers `tests` (its line and the first
+  failure) to be fixed with `app_test_save`; Publish waits for them, so the live app never changes to an app whose tests fail
+  (the upgrades it ran on the records, as before, stay).
+- **Builder tools.** `app_test_save({ slug, name, steps, expect, given })` adds or replaces (by name) a test in the draft; it
+  runs the test first and keeps it only when it passes. `app_test_run({ slug, name? })` runs one or all. Only the home's
+  Builder has them, as it has the other builder tools; no other bot's turn is given them. The Builder's skill has a "Tests"
+  section (after a tryout works, keep it; one test for each main action: add, tick, edit, remove; one for each data upgrade; what
+  a person does and sees, never how it looks; few) with one small example, which its test holds to the save check; `appGuide.js`
+  gives an app a "Tests" section of one line each.
+- **Templates.** Shopping carries five (`add by typing "2 milk"`, tick and Undo, a shop run for two shops, the Kitchen's Open,
+  an item's edit in Settings), a reference of a small few. `tests/server/appsTemplateTests.integration.test.js` installs
+  every template that has tests and runs them, so a template change that breaks one fails the suite. A template's tests change
+  its version, as its screens do, so a Shopping app is offered the update.
+- **`app_try` follows a press that sets a screen value** (a chip chosen): the screen it answers is the one the person would
+  see next, with that value set, as a test's last step needs.
+
+Proved by `tests/server/appsTests.test.js` (the shape, the limits and their words, names by ids and back, the app guide, the
+skill's example), `tests/server/appsTests.integration.test.js` (a test that passes; a failing expectation in words; two tests
+that don't see each other, nothing real changed, nothing left; practice mode sending nothing; the 2 and 15 seconds; Publish
+refused with `apps_tests_failing` then allowed; an update whose tests fail handed to the Builder with the app unchanged, and one
+whose tests pass), `tests/server/appsTestTools.integration.test.js` (both tools, the failing tryout not kept, replacement,
+the save's answer, tests kept across a save, and no other bot with the tools), `tests/server/builderInstructions.test.js` (the
+rules, the skill, the tool descriptions) and `tests/server/appsTemplateTests.integration.test.js`, each seen to fail with its
+rule taken out.
+
+## D-176 — More rails for what a cheap model builds: an item's button that writes has its undo (2026-11-30)
+
+Amends D-173. A second run of the Builder on a cheap model (the coordinator's round 2) showed what the guidance still left to
+chance. Generic, right for any app, never tuned to one:
+
+- **Save check.** A list item's trailing button whose steps run a script that changes records (its code calls
+  `records.create`, `update`, `markObsolete`, `restore` or an `attach…`; `scriptWrites`, `listParts.js`) and has no `undo` is
+  refused: `runs a script that writes (<script>) but has no "undo": give it "undo" steps so a slip can be undone`, with the shape of
+  one. A menu's buttons and a table's row buttons have no `undo` to give, so they are left as they were; a button whose steps are
+  the app's own (update, markObsolete) is its author's to undo. The save passes the scripts' `writes` to the check, and so does
+  the templates' test. Shopping's running-low Add gained `take_off`, its undo (a script with three tests of its own); no other
+  template ran into it (Canary's picture-drawing isn't a record's write).
+- **Guidance** (`building-apps.md`, "Which part for which job"): ticking something off is a leading checkbox, never a button;
+  an action that only makes sense in some states of a row has `showIf` on its trailing button; a second view of the same
+  records is the supporting pane, never a second main screen; one FAB or one quick add a screen, never an Add button among the
+  content outside a dialog; a trailing button that writes has its `undo`; each main screen has `suggestions`.
+- **Not done:** a soft warning for a main screen with no `suggestions`. The save check has errors only, no channel for
+  warnings, and a second one for a hint wasn't worth building; the skill's checklist (D-173) already asks for them.
+
+Proved by `tests/server/appsRails.test.js` (the refusal and what it leaves alone, `scriptWrites`, each guidance rule) and
+`tests/server/appsTemplates.test.js` (the templates pass it), each seen to fail with its rule taken out.

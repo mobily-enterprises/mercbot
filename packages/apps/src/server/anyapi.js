@@ -243,6 +243,21 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     drop(keyOf(workspaceId, copyId));
   }
 
+  /**
+   * Empties a practice copy's records, and with `drop` its slots and this server's instance too, in the caller's
+   * transaction (`txOptions.trx`): a saved test's copy (D-175), emptied between its tests and dropped when they're done. A
+   * test run inside a transaction (a template's update runs its tests in its own) writes the copy there, and so clears it there.
+   */
+  async function clearPractice(workspaceId, copyId, txOptions, { drop: dropping = false } = {}) {
+    const tenant = practiceTenantOf(workspaceId, copyId);
+    await txOptions.trx("any_links").where({ tenant_id: tenant }).del();
+    await txOptions.trx("any_records").where({ tenant_id: tenant }).del();
+    if (dropping) {
+      await txOptions.trx("any_resource_configs").where({ tenant_id: tenant }).del();
+      drop(keyOf(workspaceId, copyId));
+    }
+  }
+
   /** Every practice copy AnyAPI holds slots for, as { workspaceId, copyId }: for the sweep's leftovers. */
   async function practiceCopies() {
     const tenants = await knex("any_resource_configs").distinct("tenant_id").whereLike("tenant_id", `ws:%${PRACTICE_MARK}%`).pluck("tenant_id");
@@ -340,6 +355,7 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     copyTable,
     dropPractice,
     practiceCopies,
+    clearPractice,
     declare,
     drop,
     registry

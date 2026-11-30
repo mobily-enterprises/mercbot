@@ -1,0 +1,279 @@
+import { checkAppTests, sameValue, setsOf, testKey } from "../shared/appTests.js";
+import { GateError } from "./validate.js";
+
+// An app's own tests, replayed (D-175). A test is the Builder's tryouts (trial.js, D-71) kept: its steps are app_try's
+// own inputs, in order, and it passes while what they save and what the screen then shows is what the test says. Each
+// test runs, with no AI and no browser, on a copy of the app's data of its own: empty (it starts from what it
+// `given`), isolated (the next test never sees it), made for the run and dropped after it, and never the person's real
+// data or the draft's own practice copy, which a person may be looking at. It is practice mode, so a button that would ask
+// a bot or send something is only recorded as "would have", never run.
+//
+// The budget keeps them light: 2 seconds a test and 15 a run, counted on the clock `now` gives, and checked before each
+// step, so a step that has begun finishes (a script holds its own limits). A test that goes past its own seconds fails,
+// naming the step; a run that goes past its own stops there and says so.
+const TEST_MS = 2000;
+const RUN_MS = 15000;
+// What the screen's description holds besides what it shows: where to press, what to type into, where it sits.
+const NOT_SHOWN = new Set(["press", "presses", "bind", "enter", "rowClick", "swipe", "undo", "where", "in", "form", "id", "table", "list", "chips", "chart", "totals", "screen", "params", "dialog", "view"]);
+const ACTION_WORDS = { create: "a create", update: "an update", markObsolete: "a mark obsolete" };
+
+/** Every text a screen's description shows (parts the screen hides left out), for `shows` and `hides`. */
+export function shownTexts(shown) {
+  const texts = [];
+  const walk = (value, key = null) => {
+    if (typeof value === "string") {
+      if (!NOT_SHOWN.has(key) && value.trim()) texts.push(value);
+    } else if (Array.isArray(value)) {
+      value.forEach((item) => walk(item, key));
+    } else if (value && typeof value === "object" && value.hidden !== true) {
+      for (const [entry, inner] of Object.entries(value)) if (!NOT_SHOWN.has(entry)) walk(inner, entry);
+    }
+  };
+  walk(shown?.parts);
+  return texts;
+}
+
+/** What a save made, by field: a create's values, an update's new values (the trial shows each as [before, after]). */
+const madeOf = (saved) => (saved.action === "update"
+  ? Object.fromEntries(Object.entries(saved.changed ?? {}).map(([key, change]) => [key, Array.isArray(change) ? change[1] : change]))
+  : saved.values ?? {});
+
+const valuesWords = (values) => Object.entries(values || {}).sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => `${key} ${value === null ? "empty" : typeof value === "string" ? value : JSON.stringify(value)}`).join(" and ");
+
+/**
+ * An app's tests, run (see above).
+ * @param {object} dependencies
+ * @param {import("./types.js").AppStore} dependencies.apps
+ * @param {import("./types.js").Trial} dependencies.trial
+ * @param {import("./types.js").DataGate} dependencies.gate
+ * @param {import("./types.js").Practices} dependencies.practices
+ * @param {() => number} [dependencies.now] the clock the budgets are counted on, in milliseconds
+ */
+export function createAppTests({ apps, trial, gate, practices, now = () => performance.now() }) {
+  /**
+   * Whether a save the step made is what the test expected: its table and action, and each value it names, a link by the
+   * title it shows.
+   */
+  async function matchesSaved(pctx, tables, expected, saved) {
+    if (saved.table !== expected.table || saved.action !== expected.action) return false;
+    const table = tables.find((entry) => entry.key === saved.table);
+    const made = madeOf(saved);
+    for (const [key, wanted] of Object.entries(expected.values || {})) {
+      if (sameValue(made[key], wanted)) continue;
+      const field = table?.fields.find((entry) => entry.key === key);
+      const target = field?.type === "link" ? tables.find((entry) => entry.id === field.options?.target) : null;
+      const linked = target && made[key] ? await gate.get(pctx, target.id, made[key]).catch(() => null) : null;
+      if (!linked || !sameValue(linked[target.titleFieldId], wanted)) return false;
+    }
+    return true;
+  }
+
+  /** What a step's `expect` finds wrong with what happened, in a sentence, or null when it holds. */
+  async function unmet(expect, { pctx, tables, result }) {
+    const saved = result.pressed?.saved ?? [];
+    if (expect.saved !== undefined) {
+      if (!expect.saved.length && saved.length) {
+        return `expected nothing to be saved; it saved ${saved.map((entry) => `${ACTION_WORDS[entry.action] ?? entry.action} in ${entry.table}`).join(", ")}.`;
+      }
+      for (const wanted of expect.saved) {
+        let found = false;
+        for (const entry of saved) found = found || await matchesSaved(pctx, tables, wanted, entry);
+        if (found) continue;
+        const asked = `${ACTION_WORDS[wanted.action] ?? wanted.action} in ${wanted.table}${wanted.values && Object.keys(wanted.values).length ? ` with ${valuesWords(wanted.values)}` : ""}`;
+        const instead = saved.map((entry) => `${ACTION_WORDS[entry.action] ?? entry.action} in ${entry.table}${valuesWords(madeOf(entry)) ? ` (${valuesWords(madeOf(entry))})` : ""}`);
+        return `expected ${asked}; ${saved.length ? `it saved ${instead.join(", ")} instead` : "none was saved"}.`;
+      }
+    }
+    const texts = shownTexts(result.shown);
+    const lower = texts.map((text) => text.toLowerCase());
+    const sees = (text) => lower.some((line) => line.includes(String(text).trim().toLowerCase()));
+    const brief = () => `${texts.slice(0, 8).map((text) => `"${text.length > 40 ? `${text.slice(0, 40)}…` : text}"`).join(", ") || "nothing"}${texts.length > 8 ? ", …" : ""}`;
+    for (const text of expect.shows ?? []) if (!sees(text)) return `expected the screen ${result.shown.screen} to show "${text}"; it shows ${brief()}.`;
+    for (const text of expect.hides ?? []) if (sees(text)) return `expected the screen ${result.shown.screen} not to show "${text}", but it does.`;
+    if (expect.notify !== undefined) {
+      const notices = (result.pressed?.effects ?? []).filter((effect) => effect.notify).map((effect) => String(effect.notify));
+      if (!notices.some((notice) => notice.toLowerCase().includes(expect.notify.trim().toLowerCase()))) {
+        return `expected the notice "${expect.notify}"; ${notices.length ? `it said ${notices.map((notice) => `"${notice}"`).join(", ")}` : "there was none"}.`;
+      }
+    }
+    if (expect.screen !== undefined && result.shown.screen !== expect.screen) return `expected to end on the screen ${expect.screen}; it ended on ${result.shown.screen}.`;
+    return null;
+  }
+
+  /** The records a test starts with, made as a person's own through the gate; a link by the title of one made before it. */
+  async function seed(pctx, tables, given) {
+    const made = new Map();
+    for (const [index, entry] of given.entries()) {
+      const table = tables.find((candidate) => !candidate.obsolete && candidate.key === entry.table);
+      const at = `starting record ${index + 1} (${entry.table})`;
+      if (!table) throw new Error(`${at}: there is no table "${entry.table}".`);
+      const values = { ...entry.values };
+      for (const [key, value] of Object.entries(values)) {
+        const field = table.fields.find((candidate) => candidate.key === key);
+        if (field?.type !== "link" || typeof value !== "string" || !value) continue;
+        const target = tables.find((candidate) => candidate.id === field.options?.target);
+        const title = target?.fields.find((candidate) => candidate.id === target.titleFieldId)?.key;
+        const earlier = (made.get(target?.key) ?? []).find((row) => sameValue(row.values[title], value));
+        if (!earlier) throw new Error(`${at}: no earlier starting record of ${target?.key ?? "the linked table"} is called "${value}" for ${key} to link to.`);
+        values[key] = earlier.id;
+      }
+      try {
+        const record = await gate.create(pctx, table.key, values);
+        made.set(table.key, [...(made.get(table.key) ?? []), { values, id: String(record.id) }]);
+      } catch (error) {
+        throw new Error(`${at} couldn't be added: ${error.message}`);
+      }
+    }
+    pctx.practice.changes.length = 0;
+  }
+
+  /** One test, on the copy: `{ name, ok, step?, why?, wouldHave? }`. */
+  async function runOne(ctx, { slug, home, tables, test, copy, deadline }) {
+    const started = now();
+    const wouldHave = [];
+    const failed = (step, words) => ({
+      name: test.name,
+      ok: false,
+      ...(step ? { step } : {}),
+      why: `Test "${test.name}"${step ? `, step ${step}` : ""}: ${words}`,
+      ...(wouldHave.length ? { wouldHave } : {})
+    });
+    // Inside a caller's transaction (ctx.txOptions, as a script run's) the copy is read and written there, so a step sees its own writes.
+    const tctx = { ...ctx, testCopy: copy };
+    const pctx = { ...tctx, practice: copy.practice() };
+    // Where the test is, as a person in the app would be: the screen, its parameters and what its parts hold, which a press carries on.
+    let at = { screen: home, params: {}, state: {} };
+    try {
+      await seed(pctx, tables, test.given ?? []);
+    } catch (error) {
+      return failed(null, error.message);
+    }
+    for (const [index, step] of test.steps.entries()) {
+      const place = index + 1;
+      if (now() - started > TEST_MS) return failed(place, `it took longer than its ${TEST_MS / 1000} seconds, so it was stopped before this step: keep a test to one thing.`);
+      if (now() > deadline) return failed(place, `the app's tests ran out of their ${RUN_MS / 1000} seconds before this step.`);
+      const screen = step.screen ?? at.screen;
+      const same = screen === at.screen;
+      const state = { ...(same ? at.state : {}), ...step.state };
+      let result;
+      try {
+        result = await trial.tryScreen(tctx, {
+          slug,
+          screen,
+          params: step.params ?? (same ? at.params : {}),
+          state,
+          press: step.press,
+          values: step.values,
+          row: step.row,
+          typed: step.typed
+        });
+      } catch (error) {
+        return failed(place, error?.message || String(error));
+      }
+      const { pressed, shown } = result;
+      for (const sent of pressed?.wouldSend ?? []) wouldHave.push(`asked ${sent.bot}: ${sent.task}`);
+      for (const sent of pressed?.simulated ?? []) wouldHave.push(typeof sent === "string" ? sent : JSON.stringify(sent));
+      if (pressed && !pressed.ok) return failed(place, `pressing "${pressed.button}" was refused: ${pressed.error}`);
+      const broken = [...(shown.queryErrors ?? []).map((entry) => `${entry.query}: ${entry.error}`), ...(shown.formulaErrors ?? []).map((entry) => `${entry.at}: ${entry.error}`)];
+      if (broken.length) return failed(place, `the screen ${shown.screen} has a problem: ${broken.slice(0, 3).join("; ")}.`);
+      const final = index === test.steps.length - 1;
+      for (const expect of [step.expect, ...(final ? [test.expect] : [])].filter(Boolean)) {
+        const words = await unmet(expect, { pctx, tables, result });
+        if (words) return failed(place, words);
+      }
+      // A press that goes to a screen starts it afresh; any other leaves the screen as it was, with what the press set.
+      const went = (pressed?.effects ?? []).some((effect) => effect.go);
+      at = { screen: shown.screen, params: shown.params ?? {}, state: went ? {} : { ...state, ...setsOf(pressed?.effects) } };
+    }
+    if (now() - started > TEST_MS) return failed(test.steps.length, `it took longer than its ${TEST_MS / 1000} seconds: keep a test to one thing.`);
+    return { name: test.name, ok: true, ...(wouldHave.length ? { wouldHave } : {}) };
+  }
+
+  /**
+   * Runs an app's tests on its draft: all of them, one by name (`only`), or the `tests` given instead of the stored ones
+   * (a test being saved). Answers `{ passed, total, ran, results, line, stopped? }`: `results` has one entry for each test,
+   * with the first thing wrong in plain words, `line` is "Tests: 4 of 5 pass", and `stopped` says why a run ended before
+   * its last test. Changes nothing of the app's data.
+   * @param {object} ctx the data gate's ctx of whoever runs them
+   * @param {{ slug: string, only?: string | null, tests?: object[] | null }} how
+   */
+  async function run(ctx, { slug, only = null, tests: given = null }) {
+    const started = now();
+    const loaded = await apps.get(slug, { version: "draft", botNames: false }, ctx.options);
+    let tests = given ?? (Array.isArray(loaded.definition?.tests) ? loaded.definition.tests : []);
+    if (only !== null) {
+      tests = tests.filter((test) => testKey(test.name) === testKey(only));
+      if (!tests.length) {
+        const names = (loaded.definition?.tests ?? []).map((test) => `"${test.name}"`).join(", ");
+        throw new GateError(404, `This app has no test "${only}". Its tests: ${names || "none"}.`, { code: "apps_test_not_found" });
+      }
+    }
+    const done = (results, stopped = null) => {
+      const ok = results.filter((entry) => entry.ok).length;
+      return {
+        passed: results.length === tests.length && ok === tests.length,
+        total: tests.length,
+        ran: results.length,
+        results,
+        line: `Tests: ${ok} of ${tests.length} pass`,
+        ...(stopped ? { stopped } : {})
+      };
+    };
+    if (!tests.length) return done([]);
+    if (!loaded.version?.draft) throw new GateError(409, "This app has no draft to test: save one with app_save_draft first.", { code: "apps_draft_missing" });
+    // A test that doesn't hold to the save check (a screen it names has since gone) fails in words, never crashes the run.
+    const shape = [];
+    checkAppTests({ ...loaded.definition, tests }, { report: (path, message) => shape.push(`${path} ${message}`) });
+    const live = loaded.tables.filter((table) => !table.obsolete);
+    const copy = practices.forTest(loaded.tables, ctx.options);
+    const results = [];
+    let stopped = null;
+    try {
+      for (const [index, test] of tests.entries()) {
+        if (now() - started > RUN_MS) {
+          stopped = `Stopped after ${RUN_MS / 1000} seconds: ${results.length} of ${tests.length} tests ran, and the rest didn't.`;
+          break;
+        }
+        if (index) await copy.empty();
+        const bad = shape.find((problem) => problem.startsWith(`tests[${tests.indexOf(test)}]`));
+        results.push(bad
+          ? { name: test.name, ok: false, why: `Test "${test.name}" isn't a sound test: ${bad}` }
+          : await runOne(ctx, { slug, home: loaded.definition.home, tables: live, test, copy, deadline: started + RUN_MS }));
+      }
+    } finally {
+      await copy.drop();
+    }
+    const ran = results.length;
+    for (const test of tests.slice(ran)) {
+      results.push({ name: test.name, ok: false, why: `Test "${test.name}" didn't run: the app's tests ran out of their ${RUN_MS / 1000} seconds.` });
+    }
+    return { ...done(results, stopped), ran };
+  }
+
+  /** The first test that failed, in its own words, or null. */
+  const failureOf = (outcome) => outcome.results.find((entry) => !entry.ok)?.why ?? null;
+
+  /**
+   * Before Publish (D-175): the draft's tests must all pass, else it is refused, naming the first that fails. A draft with
+   * none, or an app with no draft, passes here (publishing says what's wrong with the draft itself).
+   */
+  async function mustPass(ctx, slug) {
+    const loaded = await apps.get(slug, { version: "draft", botNames: false }, ctx.options);
+    if (!loaded.version?.draft || !loaded.definition?.tests?.length) return;
+    const outcome = await run(ctx, { slug });
+    if (outcome.passed) return;
+    const failing = outcome.results.find((entry) => !entry.ok);
+    throw new GateError(409, `Not published: ${failureOf(outcome)} ${outcome.line}. Fix the app or the test, then publish again.`, {
+      code: "apps_tests_failing",
+      params: { test: failing.name, step: failing.step ?? null, why: failing.why, line: outcome.line }
+    });
+  }
+
+  return Object.freeze({
+    run,
+    mustPass,
+    failureOf
+  });
+}
+
+export { TEST_MS, RUN_MS };

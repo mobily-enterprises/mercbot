@@ -223,7 +223,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
     "POST",
     `${base}/:slug/publish`,
     home,
-    appRoute((request, ctx) => apps.publish(ctx.actor, request.params.slug, { canManage: ctx.canManage }, ctx.options))
+    appRoute((request, ctx) => appsRuntime.publishDraft(ctx, request.params.slug, { canManage: ctx.canManage }))
   );
   // A page of an app's versions, newest first; `before` (the last one shown) asks for the next.
   router.register(

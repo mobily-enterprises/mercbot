@@ -1,4 +1,5 @@
 import { expandLines } from "./lines.js";
+import { stepWords } from "./appTests.js";
 import { checkboxUndo } from "./listParts.js";
 import { barPlaces } from "./screenShape.js";
 
@@ -307,6 +308,17 @@ function toolsSection(scripts) {
   return ["## Tools", 'Call them with app_call { app: "<this app\'s slug>", tool, input }.', ...tools.map(line)].join("\n");
 }
 
+/** The app's own tests (D-175), a line each: what they are for, and that the Builder keeps them. */
+function testsSection(tests) {
+  const list = (Array.isArray(tests) ? tests : []).filter((test) => test && typeof test.name === "string");
+  if (!list.length) return "";
+  return [
+    "## Tests",
+    "Its tests replay what a person does and see what they get, on their own practice data, with each save and before Publish; the Builder keeps them with app_test_save and app_test_run.",
+    ...list.map((test) => `- ${said(test.name)} (${stepWords(test)})`)
+  ].join("\n");
+}
+
 /**
  * The guide of one app version. `app` is { name, description, definition (by names, as the Builder writes it), tables
  * (the home's, as the registry has them), scripts ([{ key, kind, summary, settings }], the version's) }.
@@ -333,6 +345,7 @@ export function appGuide({ name = "", description = "", definition, tables = [],
     ...(app.public?.home ? [`## What visitors reach\nA public app: visitors start on the screen ${app.public.home} and reach only its public screens.`] : []),
     ["## Tables", ...tablesUsed(app, ordered, tableOf).map((table) => tableSection(table, tableOf))].join("\n\n"),
     toolsSection(ordered),
+    testsSection(app.tests),
     ordered.length ? ["## Scripts", ...ordered.map((script) => `- ${script.key} (${script.kind}, ${scriptWhen(script)}): ${said(script.summary || "")}`)].join("\n") : ""
   ].filter(Boolean).join("\n\n");
   let text = `${head}\n\n${rest(false)}`;

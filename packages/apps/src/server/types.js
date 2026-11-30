@@ -9,6 +9,7 @@
 /** @typedef {ReturnType<typeof import("./appJobs.js").createAppJobs>} AppJobs */
 /** @typedef {ReturnType<typeof import("./runtime.js").createRuntime>} AppRuntime */
 /** @typedef {ReturnType<typeof import("./trial.js").createTrial>} Trial */
+/** @typedef {ReturnType<typeof import("./appTests.js").createAppTests>} AppTests */
 /** @typedef {ReturnType<typeof import("./views.js").createViews>} Views */
 /** @typedef {ReturnType<typeof import("./scripts.js").createScripts>} Scripts */
 /** @typedef {ReturnType<typeof import("./appsRepository.js").createAppsRepository>} AppsRepository */

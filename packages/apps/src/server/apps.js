@@ -4,6 +4,7 @@ import { publishIn } from "@local/notices/server/publishIn";
 import { calculatedUsing, isCalculated } from "../shared/calculated.js";
 import { checkApp, viewBody, withCopies } from "../shared/check.js";
 import { isAppIcon } from "../shared/appIcons.js";
+import { scriptWrites } from "../shared/listParts.js";
 import { checkTheme, effectiveTheme } from "../shared/theme/index.js";
 import { checkStyle } from "./appStyle.js";
 import { mapBots, mapViews, toIds, toNames } from "../shared/definitions.js";
@@ -344,7 +345,12 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     const expanded = withCopies(definition, views);
     // The draft's scripts (D-139): what the draft's buttons and screens run.
     const drafted = asDrafted(await appScripts.queryAll({ filters: { appId: app.id } }, passedOn(options)));
-    const scripts = drafted.map((script) => ({ key: script.key, kind: script.kind, params: script.settings?.params || [] }));
+    const scripts = drafted.map((script) => ({
+      key: script.key,
+      kind: script.kind,
+      params: script.settings?.params || [],
+      writes: scriptWrites(script.code)
+    }));
     const errors = [
       ...checkApp(expanded, tables, { bots: bots.map((bot) => bot.name), scripts, views }),
       ...checkStyle(expanded?.style).errors

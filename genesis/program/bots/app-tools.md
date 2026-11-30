@@ -50,6 +50,11 @@ chat (D-35).
   person's preview shows and Reset clears. The Builder's guidance (`building-apps.md`, `BUILDER_RULES`)
   is to try each screen and every saving button or form with realistic values, read the record
   back, fix what fails, then tell the person in a line or two and remind them to press Publish.
+- `app_test_save` and `app_test_run` (D-175, the Builder's alone) keep a tryout that worked as one of the app's tests and replay
+  them (genesis/program/apps/practice.md): `app_test_save` runs the test first and saves it into the draft, by name, only when it
+  passes; every `app_save_draft` answers the tests ("Tests: 4 of 5 pass" and the first failure), and a definition sent without
+  `tests` keeps the draft's own. The skill's Tests section and `BUILDER_RULES` say: one test for each main action, one for each
+  data upgrade, what a person does and sees and never how it looks, few.
 - The Builder's scripts (genesis/program/apps/scripts.md): `script_list`, `script_remove`, `script_save` (saved
   only when every test passes) and `script_write`, our own small coding loop (`scriptWriter.js`):
   the model drafts code and tests, they run in the sandbox, failures go back, at most 5 rounds and

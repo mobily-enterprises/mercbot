@@ -52,6 +52,7 @@ const BUILDER_RULES = [
   "After saving a draft, try it with app_try on its practice data, as a person would: each screen, and every button or form that saves, with realistic values, " +
     "checking the record then shows where it should; fix what fails. You can't see the screens, so this is how you find what a person would. " +
     "Then tell the person in one or two lines what you tried and that it worked, and remind them plainly to press Publish to start using the app.",
+  "Keep each tryout that worked as a light test with app_test_save (read Tests in the skill): one for each main action of an app, never how things look, and few. Every save replays them, and the person can't publish while one fails.",
   "Scripts give apps abilities screens and formulas don't have; use one whenever an app needs logic a formula can't express. " +
     "Write one with script_write: describe the job in your own precise words (the person won't mention scripts; deciding that one is needed is your job) and a small coding loop writes the code and its tests, runs them in the sandbox, fixes failures and saves it only when every test passes. Use script_save for small changes to an existing script (script_list shows them, with their code, tests and recent errors). The kinds:",
   "- action: a button runs it ({ runScript: { script, input } }); it reads and changes records and returns a message, a screen to open or a dialog.",

@@ -8,7 +8,7 @@ import AppEmpty from "./AppEmpty.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { groupRows } from "./appLists.js";
 import { bleedsToKeyline, initialOf, itemTap, keepsLeadingSlot, lineCount, listEntries, opensScreen, rowMoves, tickPlace, tickSnackbar, undoWords } from "./appListItems.js";
-import { FIELD_REFERENCE, ICON_PATHS, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, showValue } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 import { APP_PANE_KEY, NO_APP_PANE } from "./appPanes.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
@@ -50,7 +50,9 @@ function shown(setting, record) {
   const field = key && scope.table?.fields.find((entry) => entry.key === key);
   if (field) return showValue(field, record[key]);
   const result = runtime.evaluate(setting, scope);
-  return result === undefined || result === null ? "" : String(result);
+  if (result === undefined || result === null) return "";
+  // A script's day ("2026-12-03") reads as the person's locale writes it, as a date field's does.
+  return isDay(result) ? dayText(result) : String(result);
 }
 const lines = computed(() => lineCount(props.node));
 const tap = computed(() => itemTap(props.node));
@@ -335,8 +337,10 @@ const empty = computed(() => {
          (--app-snackbar-bottom, useAppPanes.js), 8px clear; Vuetify keeps it clear of the home bar itself. -->
     <v-snackbar v-if="node.swipe || trailing.button?.undo || tickUndoes" v-model="undo.open" timeout="5000" class="app-snackbar" :style="{ marginBottom: 'calc(8px + var(--app-snackbar-bottom, 0px))' }">
       {{ undo.label }}
-      <template v-if="node.swipe?.undo || trailing.button?.undo || tickUndoes" #actions>
-        <v-btn variant="text" :disabled="!undo.place" @click="undoLast">Undo</v-btn>
+      <!-- Undo only when what just ran has a way back: a swipe without undo steps beside a button with them says what
+           happened and nothing more, never an Undo that does nothing. -->
+      <template v-if="undo.place" #actions>
+        <v-btn variant="text" @click="undoLast">Undo</v-btn>
       </template>
     </v-snackbar>
   </div>

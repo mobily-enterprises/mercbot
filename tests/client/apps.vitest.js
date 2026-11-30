@@ -8,10 +8,23 @@ import { toYaml } from "../../src/components/apps/yaml.js";
 
 // App screens are forgiving (D-35): missing values show "—", removed fields are skipped, links show
 // their label, and formulas always get typed values.
+/** The browser's locale for the work: dates are written with whatever `toLocaleDateString(undefined, ...)` gives. */
+function inBritain(work) {
+  const original = Date.prototype.toLocaleDateString;
+  const spy = vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (_default, options) {
+    return original.call(this, "en-GB", options);
+  });
+  try {
+    return work();
+  } finally {
+    spy.mockRestore();
+  }
+}
+
 describe("apps screen helpers", () => {
   it("shows values by field type", () => {
     expect(showValue({ type: "money" }, 123456)).toBe("1,234.56");
-    expect(showValue({ type: "date" }, "2021-03-03")).toBe("3 Mar 2021");
+    expect(inBritain(() => showValue({ type: "date" }, "2021-03-03"))).toBe("3 Mar 2021");
     expect(showValue({ type: "yesno" }, false)).toBe("No");
     expect(showValue({ type: "link" }, { id: "3", label: "Carla", obsolete: true })).toBe("Carla (obsolete)");
     expect(showValue({ type: "link" }, "3")).toBe("#3");
@@ -150,7 +163,7 @@ describe("apps chart data", () => {
     const money = chartData({ kind: "bar", rows: [{ key: "Won", count: 2, total: 125050 }, { key: null, count: 1, total: 100 }], field: { type: "choice" }, measureField: { type: "money" }, measure: "total" });
     expect(money.points).toEqual([{ label: "Won", value: 1250.5, text: "1,250.50" }, { label: "(none)", value: 1, text: "1.00" }]);
     expect(money.format(1250.5)).toBe("1,250.50");
-    const line = chartData({ kind: "line", rows: [{ key: "2026-10-03", count: 1 }, { key: "2026-10-01", count: 4 }], field: { type: "date" } });
+    const line = inBritain(() => chartData({ kind: "line", rows: [{ key: "2026-10-03", count: 1 }, { key: "2026-10-01", count: 4 }], field: { type: "date" } }));
     expect(line.points.map((point) => [point.label, point.value])).toEqual([["1 Oct 2026", 4], ["3 Oct 2026", 1]]);
     const linked = chartData({ rows: [{ key: "7", label: "Ana Ruiz", count: 3 }, { key: "9", count: 1 }], field: { type: "link" } });
     expect(linked.points.map((point) => point.label)).toEqual(["Ana Ruiz", "#9"]);

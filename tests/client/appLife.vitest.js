@@ -156,9 +156,17 @@ describe("a list item's life indicator", () => {
     trailing: { button: { label: "Opened", icon: "unlock", showIf: "=!row.open", do: [{ notify: "Opened" }], undo: [{ notify: "Not opened" }] } },
     swipe: { label: "Used up", icon: "done", do: [{ notify: "Used up" }], undo: [{ notify: "Back" }] }
   };
-  async function render(dark = false, width = 1400) {
+  // `after` works the list's own state before it is drawn (a press, as a tap does).
+  async function render(dark = false, width = 1400, after = null) {
     const app = createSSRApp({ render: () => h(AppTheme, { theme: { ...DEFAULT_THEME, color: "#0B7A5B" } }, { default: () => h(AppList, { node, path: "content/0" }) }) });
     app.provide(APP_SCREEN_KEY, runtime());
+    if (after) {
+      app.mixin({
+        async serverPrefetch() {
+          if (this.$.type === AppList) await after(this.$.setupState);
+        }
+      });
+    }
     const vuetify = vuetifyFor(dark, width);
     app.use(vuetify);
     const html = await renderToString(app);
@@ -309,7 +317,7 @@ describe("a list item's life indicator", () => {
   });
 
   it("offers Undo after a trailing button that can be undone", async () => {
-    const { html } = await render();
+    const { html } = await render(false, 1400, (setup) => setup.pressButton(ROWS[2]));
     const snackbar = /<div class="v-snackbar app-snackbar"[^>]*>[\s\S]*$/u.exec(html)?.[0] ?? "";
     expect(text(snackbar)).toContain("Undo");
   });

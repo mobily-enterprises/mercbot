@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
+import { scriptWrites } from "../../packages/apps/src/shared/listParts.js";
 import { evaluateFormula } from "../../packages/apps/src/shared/formulas.js";
 import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.js";
 import { __testables, templateSummaries } from "../../packages/apps/src/server/templates.js";
@@ -46,7 +47,7 @@ test("each template is a valid app on its own tables", () => {
       fields: table.fields.map((field) => ({ id: `f_${table.key}_${field.key}`, key: field.key, label: field.key, type: field.type, options: { required: field.required, choices: field.choices, target: field.target && `t_${field.target}`, ...(field.options?.owner ? { owner: true } : {}) }, obsolete: false }))
     }));
     // With the scripts it brings (D-141): its buttons and data name them, and its formulas call its functions (D-143).
-    const scripts = (template.scripts || []).map((script) => ({ key: script.key, kind: script.kind, params: script.settings?.params || [] }));
+    const scripts = (template.scripts || []).map((script) => ({ key: script.key, kind: script.kind, params: script.settings?.params || [], writes: scriptWrites(script.code) }));
     const problems = checkApp(template.definition, tables, { scripts });
     assert.deepEqual(problems, [], `${template.key}: ${JSON.stringify(problems.slice(0, 3))}`);
     for (const [key, rows] of Object.entries(template.sample || {})) {
@@ -194,7 +195,7 @@ test("Shopping's list is one line to add, a checklist with a box to tick, and wh
   assert.deepEqual([wants.swipe.do[0].update.set, wants.swipe.undo[0].update.set], [{ removed: true }, { removed: false }]);
   assert.equal(wants.empty, "Nothing to buy. Type what you need above.");
   const low = partOf(list, (part) => part.rows === "=data.low");
-  assert.deepEqual([list.data.low, low.type, low.trailing.button], [{ script: "to_buy", input: { only: "low" } }, "list", { label: "Add", do: [{ runScript: { script: "add", input: { text: "=row.item", amount: "=row.amount" } } }] }]);
+  assert.deepEqual([list.data.low, low.type, low.trailing.button], [{ script: "to_buy", input: { only: "low" } }, "list", { label: "Add", do: [{ runScript: { script: "add", input: { text: "=row.item", amount: "=row.amount" } } }], undo: [{ runScript: { script: "take_off", input: { item: "=row.item" } } }] }]);
 });
 
 test("Shopping's checkbox ticks a thing bought and its undo puts it back, in the list and in Got today", () => {

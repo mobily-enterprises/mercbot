@@ -46,10 +46,18 @@ function screenRuntime(rows = ROWS) {
     }
   });
 }
-async function render(component, props) {
+// `after` works the rendered component's own state before it is drawn (a tick, as a tap does).
+async function render(component, props, after = null, rows = ROWS) {
   const app = createSSRApp({ render: () => h(component, props) });
-  app.provide(APP_SCREEN_KEY, screenRuntime());
+  app.provide(APP_SCREEN_KEY, screenRuntime(rows));
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280, clientHeight: 800 } }));
+  if (after) {
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type === component) await after(this.$.setupState);
+      }
+    });
+  }
   return renderToString(app);
 }
 const text = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
@@ -70,15 +78,30 @@ describe("a table's row buttons", () => {
   });
 });
 
+describe("a table's cells", () => {
+  it("write a script's whole-value day in the person's locale, and any other text as it is", async () => {
+    const original = Date.prototype.toLocaleDateString;
+    const spy = vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (_default, options) {
+      return original.call(this, "en-GB", options);
+    });
+    const table = { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }, { label: "Due", value: "=row.qty" }] };
+    const html = await render(AppNode, { node: table, path: "content/0" }, null, [{ id: "1", name: "Milk", qty: "2026-12-03" }, { id: "2", name: "Bread", qty: "2 loaves" }]);
+    spy.mockRestore();
+    expect(text(html)).toContain("Milk 3 Dec 2026");
+    expect(text(html)).toContain("Bread 2 loaves");
+  });
+});
+
 describe("a list's checkbox tick", () => {
   const withUndo = { type: "list", rows: "=data.all", title: "=row.name", leading: { checkbox: { checked: "=row.done", do: [{ notify: "Got it" }], undo: [{ notify: "Not got" }] } } };
   const setsDone = { type: "list", rows: "=data.all", title: "=row.name", leading: { checkbox: { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true } } }, { notify: '=row.name + " bought"' }] } } };
   const runsAScript = { type: "list", rows: "=data.all", title: "=row.name", leading: { checkbox: { checked: "=row.done", do: [{ runScript: { script: "buy", input: { id: "=row.id" } } }] } } };
 
   it("offers Undo when its steps can be undone: its own undo, or setting back the field it set", async () => {
-    expect(text(snackbarOf(await render(AppList, { node: withUndo, path: "content/0" })))).toContain("Undo");
-    expect(text(snackbarOf(await render(AppList, { node: setsDone, path: "content/0" })))).toContain("Undo");
-    expect(snackbarOf(await render(AppList, { node: runsAScript, path: "content/0" }))).toBe("");
+    const ticked = (node) => render(AppList, { node, path: "content/0" }, (setup) => setup.tick(ROWS[0]));
+    expect(text(snackbarOf(await ticked(withUndo)))).toContain("Undo");
+    expect(text(snackbarOf(await ticked(setsDone)))).toContain("Undo");
+    expect(snackbarOf(await ticked(runsAScript))).toBe("");
   });
 
   it("says what happened, with Undo unticking it, or nothing when it can't be taken back", () => {

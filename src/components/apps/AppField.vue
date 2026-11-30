@@ -1,14 +1,17 @@
 <script setup>
 import { computed, inject } from "vue";
-import { FIELD_REFERENCE, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, dayText, isDay, showValue } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
+import { isFileField } from "@local/apps/shared";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
 
 // A `field` part (D-35) as Material 3's value-first read view (D-170): the value as the line's headline (15px, as a
 // list item's title) and the field's label under it as its supporting text (12px, `on-surface-variant`), so a record's
 // page reads as what it is ("2 bags", Unit) rather than as a form's labels. Its words start on the screen's keyline,
 // where the list items' words do. A plain reference to a field is shown by its type; a picture field shows the picture.
-// Read by people as label then value: the label comes first in the page, the value first on screen.
+// Read by people as label then value: the label comes first in the page, the value first on screen. A date is written in
+// the person's own locale, a script's whole-value day too; a field with nothing in it says "Not set", quietly, in the
+// value's place, so the page keeps its rows and no dash stands for it.
 const props = defineProps({
   node: { type: Object, required: true },
   scope: { type: Object, default: () => ({}) }
@@ -27,12 +30,18 @@ const field = computed(() => {
   return key && source.value?.record && source.value.table ? source.value.table.fields.find((entry) => entry.key === key) || null : null;
 });
 const label = computed(() => String(runtime.evaluate(props.node.label, props.scope) ?? ""));
+// What is stored, as a record or a formula gives it: empty is nothing, "", or a list or file without anything in it.
+const stored = computed(() => (field.value ? source.value.record[field.value.key] : runtime.evaluate(props.node.value, props.scope)));
+const empty = computed(() => {
+  if (field.value?.type === "yesno") return false; // never set is off, as its switch shows it: "No"
+  const raw = stored.value;
+  return raw === undefined || raw === null || raw === "" || (Array.isArray(raw) && !raw.length) || (field.value && isFileField(field.value) && !raw?.name && !raw?.path);
+});
 const value = computed(() => {
-  // A yes/no never set is off, as its switch shows it: "No", never a dash.
-  if (field.value?.type === "yesno") return source.value.record[field.value.key] === true ? "Yes" : "No";
-  if (field.value) return showValue(field.value, source.value.record[field.value.key]);
-  const result = runtime.evaluate(props.node.value, props.scope);
-  return result === undefined || result === null || result === "" ? "—" : String(result);
+  if (empty.value) return "Not set";
+  if (field.value?.type === "yesno") return stored.value === true ? "Yes" : "No";
+  if (field.value) return showValue(field.value, stored.value);
+  return isDay(stored.value) ? dayText(stored.value) : String(stored.value);
 });
 const picture = computed(() => {
   const stored = field.value?.type === "image" && runtime.showsPictures ? source.value.record[field.value.key] : null;
@@ -44,8 +53,8 @@ const picture = computed(() => {
   <v-skeleton-loader v-if="loading" type="list-item-two-line" class="app-field app-field--loading" />
   <dl v-else class="app-field">
     <dt class="app-field__label">{{ label }}</dt>
-    <dd class="app-field__value">
-      <v-img v-if="picture" :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="bg-surface-container-low" />
+    <dd class="app-field__value" :class="{ 'app-field__value--empty': empty }">
+      <v-img v-if="picture && !empty" :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="bg-surface-container-low" />
       <template v-else>{{ value }}</template>
     </dd>
   </dl>
@@ -71,6 +80,10 @@ const picture = computed(() => {
   line-height: 22px;
   color: rgb(var(--v-theme-on-surface));
   overflow-wrap: anywhere;
+}
+/* Nothing in it: the words stay at the value's size, so the row keeps its height, but quiet, as a caption is. */
+.app-field__value--empty {
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 .app-field__label {
   font-size: 12px;

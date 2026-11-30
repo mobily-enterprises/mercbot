@@ -100,6 +100,10 @@ const AppsFeature = defineFeature({
         appRemoval: apps.appRemoval,
         runtime: apps.runtime,
         trial: apps.trial,
+        // An app's own tests (D-175): run(ctx, { slug, only?, tests? }) on practice data of their own, and the rest of what Publish
+        // asks of them; publishDraft(ctx, slug, { canManage }) is Publish, refused while a test fails.
+        appTests: apps.appTests,
+        publishDraft: apps.publishDraft,
         watches: apps.watches,
         scripts: apps.scripts,
         // The home's time zone for its apps (D-140), which "today" is in: zoneOf(options).

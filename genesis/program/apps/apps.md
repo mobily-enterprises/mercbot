@@ -44,6 +44,14 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   suggestion, or stores the draft. `publish` and `restore` are people's actions: the draft (or an
   old version) becomes the next numbered live version, and publishing clears the draft's practice
   copy in the same transaction (practice.md). Creation and publishing are audited.
+- An app's own tests (D-175; `packages/apps/src/shared/appTests.js` and `server/appTests.js`) are `tests` in its definition,
+  stored, forked and published with it: `[{ name, steps, expect?, given? }]`, at most 20 tests of at most 10 steps, each step
+  `app_try`'s own inputs with a row named by what it shows, `expect` holding `saved`, `shows`, `hides`, `notify` and `screen`.
+  The save check refuses what's malformed, duplicate names and a screen or button that doesn't exist, in words, and the
+  definition's names go by ids as the rest do (`expect.saved`, `given`). They run on every `app_save_draft` (its answer
+  carries `tests`), and `publishDraft`, the one path of the draft card's and the preview's Publish, is refused while one
+  fails (409 `apps_tests_failing`, naming it). A template update runs the new version's tests in its own transaction, and
+  a failure hands the app to the Builder as an update that doesn't fit does (templates.md, practice.md).
 - App Center (`AppsHome.vue`, the sidebar's App Center row, D-158) has no New app button: apps are made by talking to
   the Builder. Its first tile, "Create an app" (`appsIntro.js` `showsCreateTile`), opens a dialog saying so, with
   examples, and Talk to <Builder> opens the person's direct chat with the Builder (an owner or admin picks one when

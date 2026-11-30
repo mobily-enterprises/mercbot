@@ -7,6 +7,7 @@ import { LINES_TABLES, checkLines, expandLines } from "./lines.js";
 import { checkOnSubmit } from "./onSubmit.js";
 import { checkComputer } from "./computerCheck.js";
 import { checkBrief } from "./botBrief.js";
+import { checkAppTests } from "./appTests.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
 import { calculatedOrder, compileWhere, idsOnlyMatched } from "./where.js";
 import { everyProblem } from "./rhythm.js";
@@ -132,6 +133,8 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
   if (definition.computer !== undefined) checkComputer(definition.computer, { report, isPublic });
   // What the app's bot is told for it and offers on each screen (D-147): plain words, kept short.
   checkBrief(definition, { report });
+  // The app's own tests (D-175): their shape, their limits, and the screens and buttons they name.
+  checkAppTests(definition, { report });
 
   // The app's named formulas (D-78), callable like its script functions from every formula below.
   checkNamedFormulas(definition, { scripts, report });
@@ -644,7 +647,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       }
     }
     if (node.type === "list" && node.empty === undefined && !onlyShows) report(`${path}.empty`, emptyNeeded("list"));
-    if (node.type === "list" || node.type === "chips") checkRowPart(path, node, { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons: ICONS });
+    if (node.type === "list" || node.type === "chips") checkRowPart(path, node, { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons: ICONS, scripts });
     if (node.type === "fab") {
       checkFab(path, node, { report, checkSteps, variables });
       fabs.push(path);

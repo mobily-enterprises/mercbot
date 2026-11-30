@@ -202,7 +202,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   transaction (`gate.withTransaction`), runs the upgrades the app hasn't, records their ids, saves the scripts and the
   draft, marks the version and runs `then` (Has updates' publish): a failure rolls all of it back, 409
   `apps_template_upgrade_failed` naming the upgrade, step and why (with `strict`, Has updates', a draft or script that
-  doesn't pass throws `UpdateDoesntFit`). The bot it comes with is made before that transaction (its making locks the
+  doesn't pass, or a test of the new version that fails (D-175), throws `UpdateDoesntFit`: the tests run on the saved draft,
+  inside that transaction, on a practice copy of their own written in it; the Builder's own `template_update` isn't
+  strict, so it saves the draft and answers `tests` for the Builder to fix, and Publish waits for them). The bot it comes with is made before that transaction (its making locks the
   home). Has updates that fails answers `{ updated: false, failed: true, warning, failure?, builder? }` (`failure` for
   an upgrade; a draft that doesn't fit, `UpdateDoesntFit` or a table's refusal, has the check's words in `warning`): the
   app is as it was, at the version it had and still following its template, and `connected().builderTakesOver` posts the failure as the person's message in the

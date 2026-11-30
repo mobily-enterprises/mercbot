@@ -94,7 +94,8 @@ describe("Chat details", () => {
       "Everyone in Rossi family can open it, and its bots remember what's said here in their other chats."
     );
     expect(membersIn(kitchen, "People")).toEqual(["Ben Rossi (you)", "Anna Rossi", "Cara Bianchi"]);
-    expect(membersIn(kitchen, "Bots")).toEqual(["Chef"]);
+    // With the switch off and no reply of Chef's in the page's messages, Chef is asleep (D-174).
+    expect(membersIn(kitchen, "Bots")).toEqual(["Chef · asleep"]);
 
     const secret = await details({ chat: chatOf({ kind: "private", title: null, people: [ANNA, BEN] }) });
     expect(text(/<h2 class="mb-chat-details__title">[\s\S]*?<\/h2>/u.exec(secret)[0])).toBe("Anna and Chef");
@@ -208,7 +209,7 @@ describe("Chat details", () => {
       return row ? { words: text(/mb-chat-details__routine-text">([\s\S]*?)<\/span><\/span>/u.exec(row)?.[1] ?? ""), on: /\schecked(?=[\s>=]|$)/u.test(input), held: /\sdisabled(?=[\s>=]|$)/u.test(input) } : null;
     };
     expect(joinIn(await details({ chat: KITCHEN, me: "1" }))).toEqual({
-      words: "Bots join in when useful On: a bot may reply without being called. Off: only when called.",
+      words: "Bots join in when useful On: a bot may reply without being called. Off: only when called, then it listens for 30 minutes.",
       on: false,
       held: false
     });

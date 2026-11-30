@@ -102,6 +102,14 @@ const pick = (title) => {
 .app-quick-add {
   max-width: 360px;
 }
+/* A hint wraps and is never cut off (Material 3's body-small, 12/16): Vuetify's 12px lines in a box that hides what
+   overflows it lost the foot of a second line. */
+.app-quick-add :deep(.v-messages__message) {
+  line-height: 16px;
+}
+.app-quick-add :deep(.v-input__details) {
+  overflow: visible;
+}
 .app-quick-add__suggestions {
   margin-top: 4px;
   border: 1px solid rgb(var(--v-theme-outline-variant));

@@ -266,6 +266,18 @@ describe("a form's field with a hint and a suffix", () => {
     expect(/\.app-form :deep\(\.v-switch \.v-input__details\) \{([^}]*)\}/u.exec(source)?.[1].trim()).toBe("padding-inline: 0;");
   });
 
+  // Vuetify sets a message at 12px/12px inside a box that hides what overflows it: a hint that wrapped to a second line
+  // (a phone's dialog, seen in Plant Care's Last watered) lost its last line's foot. Helper text wraps at Material 3's
+  // body-small 12/16 and its box grows with it.
+  it("wraps a long hint on a second line, whole: 16px lines in a box that grows, never cuts it off", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/apps/AppForm.vue", import.meta.url), "utf8");
+    expect(/\.app-form :deep\(\.v-messages__message\) \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("line-height: 16px;");
+    expect(/\.app-form :deep\(\.v-input__details\) \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("overflow: visible;");
+    const html = await render([{ field: "title", label: "Last watered", hint: "Type a day if you watered it before this app; Undo watering takes back a watering tapped by mistake" }]);
+    expect(/<div class="v-messages__message"[^>]*>([^<]*)</u.exec(html)?.[1]).toBe("Type a day if you watered it before this app; Undo watering takes back a watering tapped by mistake");
+  });
+
   it("has neither without them", async () => {
     const html = await render(["title"]);
     expect(html).not.toContain("v-text-field__suffix");

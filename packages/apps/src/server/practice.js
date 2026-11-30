@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { homeIdOf } from "./callOptions.js";
@@ -16,6 +17,13 @@ const IDLE_DAYS = 7;
 const TOUCH_MS = 60 * 60 * 1000;
 // Copies the sweep clears per run, each in its own transaction.
 const SWEEP_MAX = 50;
+// A saved test's copy (D-175) has no row: its id is `x_<its start in base 36>_<random>`, and the sweep leaves one alone
+// for this long, however many servers sweep, so it never clears a copy a test is using; a copy a crash left is cleared after.
+const TEST_COPY_MS = 10 * 60 * 1000;
+const testCopyInUse = (copyId) => {
+  const started = /^x_([0-9a-z]+)_/u.exec(String(copyId))?.[1];
+  return started !== undefined && Date.now() - parseInt(started, 36) < TEST_COPY_MS;
+};
 
 /**
  * Practice copies of drafts' records (see above). A practice, as the gate's ctx carries it, is
@@ -145,13 +153,35 @@ export function createPractices({ resources, anyapi, systemContext }) {
     const kept = new Set(
       (await appPractices.queryAll({ filters: { id: held.map((copy) => copy.copyId) }, fields: ["id"] }, options)).map((row) => row.id)
     );
-    for (const copy of held.filter((entry) => !kept.has(entry.copyId))) {
+    for (const copy of held.filter((entry) => !kept.has(entry.copyId) && !testCopyInUse(entry.copyId))) {
       await appPractices.withTransaction(options, (txOptions) => anyapi.dropPractice(copy.workspaceId, copy.copyId, txOptions));
     }
   }
 
+  /**
+   * A copy for an app's saved tests (D-175): its own, with no row (a test run holds nothing the sweep or Reset could take
+   * from it), empty, every table of the home in it as copied, so it never takes the live records. The gate gets
+   * `practice()` for each call, which fills in what the call changed; `empty` between two tests; `drop` when done.
+   * @param {object[]} tables the home's tables (the registry's)
+   */
+  function forTest(tables, options) {
+    const homeId = homeIdOf(options);
+    const id = `x_${Date.now().toString(36)}_${randomBytes(5).toString("hex")}`;
+    const copied = tables.map((table) => table.id);
+    return Object.freeze({
+      id,
+      practice: () => ({ id, homeId, copied, changes: [], simulated: [] }),
+      // In the caller's transaction when it has one (a template's update runs its tests in its own), else in one of its own.
+      empty: () => appPractices.withTransaction(passedOn(options), (txOptions) => anyapi.clearPractice(homeId, id, txOptions)),
+      drop: () => appPractices.withTransaction(passedOn(options), (txOptions) => (
+        anyapi.clearPractice(homeId, id, txOptions, { drop: true })
+      ))
+    });
+  }
+
   return Object.freeze({
     of,
+    forTest,
     ensure,
     remove,
     reset,

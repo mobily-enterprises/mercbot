@@ -4,6 +4,7 @@ import { createTemplateFollow } from "./templateFollow.js";
 import { createApps } from "./apps.js";
 import { createAppBots } from "./appBots.js";
 import { createAppRemoval } from "./appRemoval.js";
+import { createAppTests } from "./appTests.js";
 import { createAppsRepository } from "./appsRepository.js";
 import { createDataGate } from "./dataGate.js";
 import { createHomeZone } from "./homeZone.js";
@@ -104,6 +105,8 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const connectedMailboxes = (options) => connected().mailboxes(options);
   const runtime = zoned(createRuntime({ apps, gate, scripts, practices }), ["query", "action", "linkChoices", "move"]);
   const trial = createTrial({ apps, runtime, scripts });
+  // An app's own tests (D-175), replayed on practice data of their own: on each save, before Publish and on a template update.
+  const appTests = createAppTests({ apps, trial, gate, practices });
   const views = createViews({ resources, records, systemContext, registry, apps, runtime });
   // Removing an app and bringing it back (D-149), as views are retired.
   const appRemoval = createAppRemoval({ resources, systemContext, records, apps });
@@ -113,7 +116,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     installTemplate({ registry, apps, gate, catalog, scripts, connected, connectedAccess }, ctx, key, options);
   // The home's apps made from templates and whether each is up to date; one brought up to date as a draft (D-130).
   const templateStatusFor = (options) => templateStatus({ apps }, options);
-  const updating = { registry, apps, catalog, scripts, gate, connected };
+  const updating = { registry, apps, catalog, scripts, gate, connected, appTests };
   const updateFromTemplateFor = (ctx, slugOrId) => updateFromTemplate(updating, ctx, slugOrId);
   // What an app's template update would change, changing nothing (D-162), and what it would do to its records (D-169).
   const compareWithTemplateFor = (options, slugOrId) => compareWithTemplate({ registry, apps, scripts, gate }, options, slugOrId);
@@ -128,6 +131,11 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     apps,
     ensureTable: (ctx, key) => catalog.ensureTable(ctx, key)
   });
+  // Publishing is a person's action, and an app whose tests fail isn't published (D-175, apps_tests_failing).
+  const publishDraft = async (ctx, slug, { canManage = false } = {}) => {
+    await appTests.mustPass(ctx, slug);
+    return apps.publish(ctx.actor, slug, { canManage }, ctx.options);
+  };
   return Object.freeze({
     anyapi,
     registry,
@@ -140,6 +148,8 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     appRemoval,
     runtime,
     trial,
+    appTests,
+    publishDraft,
     watches,
     scripts,
     connectedAccess,

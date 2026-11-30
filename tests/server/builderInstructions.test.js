@@ -161,3 +161,62 @@ test("the Builder's skill says how a whole app is built, and to wait for the ans
   const work = skill.slice(skill.indexOf("How to work:"), skill.indexOf("Trying a draft (app_try):"));
   assert.match(work, /When you ask the person something \(ask_with_options, or a question in words\), stop and wait for their answer: never build, guess or carry on while your own question is unanswered\./u);
 });
+
+// An app's own light tests (D-175): the Builder is told to keep each tryout that worked as one, how, and how many; the two
+// tools say what a cheap model needs to give them; and the skill's one example is a test that passes the save check.
+test("the Builder is told to keep tryouts as a few light tests, with the tools that say how", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { checkApp } = await import("../../packages/apps/src/shared/check.js");
+  const builder = instructionsFor({ id: "1", name: "Bea", isBuilder: true });
+  assert.ok(builder.includes("Keep each tryout that worked as a light test with app_test_save"), "rules: tests");
+  assert.ok(!instructionsFor({ id: "2", name: "Otto" }).includes("app_test_save"), "only the Builder keeps tests");
+  const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
+  const section = skill.slice(skill.indexOf("Tests (an app keeps a few light tests"), skill.indexOf("Building a whole app"));
+  for (const phrase of [
+    "app_test_save { slug, name, steps, expect }", "only when it passes", "never checks how things look", "Name a row by what it shows", "never by an id",
+    "A test starts with no records", '"given"', "[] says nothing was", "Give each main action of an app (add, tick or check off, edit, remove) one test",
+    "Give each data upgrade a test of the upgraded records", "20 at most, 10 steps each", "the person can't publish while one fails", "app_test_run"
+  ]) assert.ok(section.includes(phrase), `skill: ${phrase}`);
+  // Its example is a test that passes the save check, on a screen with the button and the table it names.
+  const from = section.indexOf('"tests": [{') + '"tests": '.length;
+  const example = JSON.parse(section.slice(from, section.indexOf("\n", from)));
+  // And its first-use example, a new record that shows in the list of what's due, with the tests written from what was asked.
+  const first = section.indexOf('{ "name": "A new record with no history is due"');
+  const firstUse = JSON.parse(section.slice(first, section.indexOf("\n", first)));
+  for (const phrase of [
+    "Write tests from what the person asked for, edge cases included, not only from what the app already does", "a brand-new record with no history yet shows where the person expects it (due, running low, to do)",
+    "the first day of use, with nothing done yet", "the boundary day, when something becomes due today or overdue", "written before you call the app done",
+    "fix the app, never the test, unless the test itself contradicts what the person asked"
+  ]) assert.ok(section.includes(phrase), `skill: ${phrase}`);
+  assert.ok(!/plant/iu.test(section), "generic: no one app's words");
+  const field = (id, key, type) => ({ id, key, label: key, type, options: {}, obsolete: false });
+  const wants = { id: "t_wants", key: "wants", label: "Wants", obsolete: false, fields: [field("f_name", "name", "text"), field("f_done", "done", "yesno")] };
+  const definition = {
+    home: "list",
+    screens: { list: { data: { all: { from: "wants" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name", leading: { checkbox: { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true } } }] } }, empty: "Nothing yet." }] } },
+    tests: example
+  };
+  assert.equal(example.length, 1);
+  assert.deepEqual(checkApp(definition, [wants]), []);
+  const tasks = { id: "t_tasks", key: "tasks", label: "Tasks", obsolete: false, fields: [field("t_name", "name", "text")] };
+  const withDue = { home: "due", screens: { due: { data: { all: { from: "tasks" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name", empty: "Nothing due." }] } }, tests: [firstUse] };
+  assert.deepEqual(checkApp(withDue, [tasks]), [], "the first-use example passes the save check on a screen that lists what is due");
+  assert.match(skill.slice(skill.indexOf("Building a whole app"), skill.indexOf("The definition (names, not ids)")), /each main action has a test kept with app_test_save/u);
+
+  const tools = buildBuilderTools({ apps: {}, call: {}, actor: async () => null, ctx: async () => null, failed: (error) => ({ error }), after: [], scriptModel: null });
+  const shown = (tool) => `${tool.description}\n${JSON.stringify(toolSchema(tool.inputSchema))}`;
+  for (const phrase of [
+    "keep a tryout that worked as one of the app's tests", "no AI and no browser", "the same inputs as app_try", "Name a row by what it shows", "never by an id",
+    "A test starts with no records", "given", "saved [{ table, action: create | update | markObsolete, values? }]", "[] means nothing was", "Every test needs at least one expect",
+    "saved only if it passes", "replaces that test", "At most 20 tests in an app and 10 steps in a test", "never how it looks", "Example: { slug:"
+  ]) assert.ok(shown(tools.appTestSave).includes(phrase), `app_test_save: ${phrase}`);
+  for (const phrase of ["one of an app's saved tests (give its name), or all of them", "practice data of its own", "nothing real changes and nothing is sent", "the person can't publish while one fails"]) {
+    assert.ok(shown(tools.appTestRun).includes(phrase), `app_test_run: ${phrase}`);
+  }
+  const schema = toolSchema(tools.appTestSave.inputSchema);
+  assert.deepEqual(schema.required.sort(), ["name", "slug", "steps"]);
+  const step = { press: "Add (Enter)", expect: { notify: "x" } };
+  assert.ok(tools.appTestSave.inputSchema.safeParse({ slug: "pantry", name: "Ten", steps: Array.from({ length: 10 }, () => step) }).success);
+  assert.ok(!tools.appTestSave.inputSchema.safeParse({ slug: "pantry", name: "Eleven", steps: Array.from({ length: 11 }, () => step) }).success, "at most 10 steps");
+  assert.ok(!tools.appTestSave.inputSchema.safeParse({ slug: "pantry", name: "None", steps: [] }).success, "at least one step");
+});

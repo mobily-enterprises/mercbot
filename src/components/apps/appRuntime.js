@@ -1,5 +1,5 @@
 import { getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
-import { APP_ICONS, FIELD_REFERENCE, ME, celSchema, evaluateFormula, formatMoney, formulaRecord, isFormula, plainValue, refersToRemovedField, showValue } from "@local/apps/shared";
+import { APP_ICONS, FIELD_REFERENCE, ME, celSchema, evaluateFormula, formatMoney, formulaRecord, isFormula, plainValue, refersToRemovedField, showValue as showSharedValue } from "@local/apps/shared";
 import { appsApi } from "./appsApi.js";
 
 // The browser side of an app screen (D-35): page values, query results, formulas and buttons.
@@ -41,7 +41,16 @@ const DATA_REFERENCE = /^=data\.(\w+)$/u;
 
 // Field references, removed fields, formula records and how values show are shared with the server,
 // which shows a tried draft so (trial.js).
-export { FIELD_REFERENCE, formulaRecord, refersToRemovedField, showValue };
+export { FIELD_REFERENCE, formulaRecord, refersToRemovedField };
+
+// A day ("2026-11-30") as the person's own locale writes it ("30 Nov 2026", "11/30/2026" medium), never as stored. The
+// stored day has no moment: it is read as a UTC date and written in UTC, so no time zone moves it.
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/u;
+export const isDay = (text) => typeof text === "string" && DAY.test(text) && !Number.isNaN(new Date(`${text}T00:00:00Z`).getTime());
+export const dayText = (text) => new Date(`${text}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" });
+
+/** How a plain field value is shown, by type, as the shared words have it, with a date in the person's locale. */
+export const showValue = (field, value) => (field?.type === "date" && isDay(value) ? dayText(value) : showSharedValue(field, value));
 
 // A totals group's name: a link group's title, else the key shown by the field's type.
 export const groupLabel = (field, item) => item.label ?? (item.key === null || item.key === undefined || item.key === "" ? "(none)" : field?.type === "link" ? `#${item.key}` : showValue(field, item.key));

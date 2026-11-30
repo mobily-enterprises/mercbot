@@ -109,21 +109,25 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
   }
   async function templateUpdate({ app: slug }) {
     try {
-      const { app, errors, previous, upgrades } = await apps.updateFromTemplate(await ctx(), slug);
+      const { app, errors, previous, upgrades, tests } = await apps.updateFromTemplate(await ctx(), slug);
       if (!errors.length) {
         after.push({ kind: "app_draft", role: "bot", body: { slug: app.slug, name: app.name, summary: `Updated from the ${app.name} template` } });
       }
+      const failing = tests && !tests.passed;
       return {
-        status: errors.length ? "updated; the draft needs fixing" : "draft saved",
+        status: errors.length ? "updated; the draft needs fixing" : failing ? "updated; its tests fail" : "draft saved",
         slug: app.slug,
         errors,
+        // The new version's own tests (D-175): the draft is saved either way, and can't be published while one fails.
+        ...(tests?.total ? { tests: { line: tests.line, ...(failing ? { failure: apps.appTests.failureOf(tests) } : {}) } } : {}),
         previousScreens: previous,
         // What each upgrade it ran did to the records (D-169), each once and never again.
         upgrades,
         note:
           "The draft is now the template's latest version. Compare it with previousScreens: anything the person changed " +
           "themselves (a field, a screen, a column, wording) is carried over into the draft with app_get and app_save_draft, " +
-          "then tell the person what changed, what upgrades did to their records (their counts), and that it's live once they publish."
+          "then tell the person what changed, what upgrades did to their records (their counts), and that it's live once they publish. " +
+          "If tests failed, fix the draft (or the test with app_test_save) until app_test_run passes: it can't be published while one fails."
       };
     } catch (error) {
       if (error?.code !== "apps_template_upgrade_failed") return failed(error);

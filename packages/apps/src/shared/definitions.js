@@ -319,6 +319,21 @@ function convertDefinition(definition, map) {
     };
     listOf(screen.content).forEach((item, index) => node(item, { records }, `${base}.content[${index}]`));
   }
+  // An app's tests name tables and fields in what they expect saved and what they start with (D-175): converted as the rest.
+  const testRecords = (list, path) => listOf(list).forEach((entry, index) => {
+    if (!isObject(entry) || typeof entry.table !== "string") return;
+    const [converted, target] = tableRef(entry.table, `${path}[${index}].table`);
+    entry.table = converted;
+    if (isObject(entry.values)) {
+      entry.values = Object.fromEntries(Object.entries(entry.values).map(([key, value]) => [field(target, key, `${path}[${index}].values.${key}`), value]));
+    }
+  });
+  listOf(out.tests).forEach((test, index) => {
+    if (!isObject(test)) return;
+    testRecords(test.given, `tests[${index}].given`);
+    testRecords(test.expect?.saved, `tests[${index}].expect.saved`);
+    listOf(test.steps).forEach((step, place) => testRecords(step?.expect?.saved, `tests[${index}].steps[${place}].expect.saved`));
+  });
   // Visitor access names tables, an owner field, a rows formula over the table's fields and lists
   // of fields; the earlier visitor rules, a read formula instead.
   if (out.public?.tables && typeof out.public.tables === "object") {

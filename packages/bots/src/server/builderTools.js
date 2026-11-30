@@ -2,7 +2,7 @@ import { createTool } from "@jskit-ai/agent/server";
 import { definitionFrom, definitionInput } from "./viewTools.js";
 import { z } from "zod";
 import { FIELD_TYPES } from "@local/apps/server/registry";
-import { APP_ICON_NAMES } from "@local/apps/shared";
+import { APP_ICON_NAMES, TEST_LIMITS, checkAppTests, testKey } from "@local/apps/shared";
 import { SCRIPT_GUIDE, writeScript } from "./scriptWriter.js";
 import { buildBuilderTemplateTools } from "./builderTemplateTools.js";
 
@@ -203,10 +203,33 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
       return failed(error);
     }
   }
-  async function appSaveDraft({ slug, definition: given, summary }) {
+  /**
+   * An app's tests run on its draft (D-175), as the save answers them: `{ line, failure?, results }`, or null when the app
+   * has none. A run that can't be made says so rather than failing the save.
+   */
+  async function testsOf(slug, how = {}) {
     try {
-      const definition = definitionFrom(given);
+      const outcome = await apps.appTests.run(await ctx(), { slug, ...how });
+      if (!outcome.total) return null;
+      return {
+        line: outcome.line,
+        ...(outcome.passed ? {} : { failure: apps.appTests.failureOf(outcome) }),
+        ...(outcome.stopped ? { stopped: outcome.stopped } : {}),
+        results: outcome.results.map(({ name, ok, why }) => ({ name, ok, ...(ok ? {} : { why }) }))
+      };
+    } catch (error) {
+      return { line: "Tests: couldn't run", failure: error?.message || String(error) };
+    }
+  }
+  async function appSaveDraft({ slug, definition: sent, summary }) {
+    try {
+      let definition = definitionFrom(sent);
       if (!definition) return { status: "not saved", errors: [{ path: "definition", message: "This isn't a JSON object. Send the definition as an object." }] };
+      // The app's tests belong to it (D-175): a definition sent without `tests` keeps the draft's own ("tests": [] clears them).
+      if (definition.tests === undefined) {
+        const own = (await appStore.get(slug, { version: "draft" }, call).catch(() => null))?.definition?.tests;
+        if (own?.length) definition = { ...definition, tests: own };
+      }
       const result = await appStore.saveDraft(await actor(), slug, definition, summary, call);
       if (result.errors.length) return { status: "not saved", errors: result.errors.slice(0, 30) };
       const app = await appStore.find(slug, call);
@@ -222,13 +245,17 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
           note: "Fix these and save the draft again before telling the person it's ready."
         };
       }
+      const tests = await testsOf(app.slug);
       return {
         status: "draft saved",
         checked: "Every screen's data loads.",
+        // The app's own tests, replayed on practice data of their own with each save (D-175).
+        ...(tests ? { tests } : {}),
         note:
+          (tests?.failure ? "A test fails: fix the app, or the test with app_test_save, and save again; the person can't publish while one fails. " : "") +
           "Now try it with app_try: each screen, and every button or form that saves, with realistic values, then check the " +
-          "record shows where it should. Fix what fails and save again. Then tell the person in one or two lines what you " +
-          "tried and that it worked, and remind them to press Publish on the draft card to start using it."
+          "record shows where it should. Fix what fails and save again. Once a tryout works, keep it as a test with app_test_save. " +
+          "Then tell the person in one or two lines what you tried and that it worked, and remind them to press Publish on the draft card to start using it."
       };
     } catch (error) {
       return failed(error);
@@ -237,6 +264,65 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
   async function appTry({ slug, screen, press, values, row, params, state, typed }) {
     try {
       return await trial.tryScreen(await ctx(), { slug, screen, press, values, row, params, state, typed });
+    } catch (error) {
+      return failed(error);
+    }
+  }
+  /**
+   * Keeps a tryout as a test (D-175): it runs first, on practice data of its own, and is saved into the draft, with the
+   * app's other tests, only when it passes. A test with the name of one the draft has takes its place.
+   */
+  async function appTestSave({ slug, name, steps, expect, given }) {
+    try {
+      const { definition, version } = await appStore.get(slug, { version: "draft" }, call);
+      if (!version?.draft) return { error: "This app has no draft yet: save one with app_save_draft first, then keep a tryout as a test." };
+      const test = { name, ...(given?.length ? { given } : {}), steps, ...(expect && Object.keys(expect).length ? { expect } : {}) };
+      const own = Array.isArray(definition.tests) ? definition.tests : [];
+      const replaces = own.some((entry) => testKey(entry.name) === testKey(name));
+      const tests = replaces ? own.map((entry) => (testKey(entry.name) === testKey(name) ? test : entry)) : [...own, test];
+      const problems = [];
+      checkAppTests({ ...definition, tests }, { report: (path, message) => problems.push({ path, message }) });
+      if (problems.length) return { status: "not saved", errors: problems.slice(0, 20), note: "Fix these and send the test again." };
+      const outcome = await apps.appTests.run(await ctx(), { slug, tests: [test] });
+      const [result] = outcome.results;
+      if (!result.ok) {
+        return {
+          status: "not saved: the test fails",
+          failure: result.why,
+          note: "A test is saved only when it passes. Fix the app (app_save_draft), or what the test presses or expects (try it with app_try first), and send it again."
+        };
+      }
+      const saved = await appStore.saveDraft(await actor(), slug, { ...definition, tests }, `Test: ${name}`.slice(0, 300), call);
+      if (saved.errors.length) return { status: "not saved", errors: saved.errors.slice(0, 20) };
+      return {
+        status: replaces ? "test replaced" : "test saved",
+        test: name,
+        tests: tests.length,
+        ...(result.wouldHave ? { wouldHave: result.wouldHave } : {}),
+        note: `It passes, and it's in the draft with the app's other ${tests.length - 1} test${tests.length === 2 ? "" : "s"}; it runs with each save and before the person publishes. Keep tests few: one for each thing a person does.`
+      };
+    } catch (error) {
+      return failed(error);
+    }
+  }
+  /** Runs one of the app's tests, or all of them, on the draft, as a save does (D-175). */
+  async function appTestRun({ slug, name }) {
+    try {
+      const { definition } = await appStore.get(slug, { version: "draft" }, call);
+      if (!definition?.tests?.length) return { status: "no tests", note: "This app has no tests yet: after a tryout with app_try works, keep it with app_test_save." };
+      const outcome = await apps.appTests.run(await ctx(), { slug, ...(name ? { only: name } : {}) });
+      return {
+        status: outcome.passed ? "all pass" : "some fail",
+        line: outcome.line,
+        results: outcome.results.map(({ name: testName, ok, why, wouldHave }) => ({
+          name: testName,
+          ok,
+          ...(ok ? {} : { why }),
+          ...(wouldHave ? { wouldHave } : {})
+        })),
+        ...(outcome.stopped ? { stopped: outcome.stopped } : {}),
+        note: outcome.passed ? "Every test passes." : "Fix the app with app_save_draft, or the test with app_test_save, until they pass: the person can't publish while one fails."
+      };
     } catch (error) {
       return failed(error);
     }
@@ -463,6 +549,53 @@ ${SCRIPT_GUIDE}`,
           state: z.record(z.string(), z.any()).optional().describe("The screen's state values, e.g. a search box's text")
         }),
         execute: (input, options) => appTry(input, options)
+      })
+    ),
+    appTestSave: createTool(
+      Object.freeze({
+        id: "app_test_save",
+        description:
+          "Builder: keep a tryout that worked as one of the app's tests, so it can be replayed with no AI and no browser: on every save, before the " +
+          "person publishes, and when the app is updated from its template. Give the app's slug, a short name in words people read (\"Ticking an item buys it\"), " +
+          "and steps: the same inputs as app_try, in order, each { screen?, press?, typed?, values?, row?, params?, state?, expect? }. A step goes on from the screen " +
+          "the one before ended on, so give screen only for the first step when it isn't the home screen. Name a row by what it shows, { \"name\": \"Milk\" }, never by an id. " +
+          "A test starts with no records: put the ones it needs in given, [{ table, values }] (a link field takes the title of a record given earlier). " +
+          "expect says what to check, on a step or, for the last step, on the whole test: saved [{ table, action: create | update | markObsolete, values? }] " +
+          "(each must have been saved by that step; [] means nothing was), shows [texts the screen must show], hides [texts it must not], notify (the notice) and screen (where it ended). " +
+          "Every test needs at least one expect. The test runs first on practice data of its own, and is saved only if it passes; otherwise the failure comes back. " +
+          "A name you've used replaces that test. At most 20 tests in an app and 10 steps in a test: keep them few, one for each thing a person does, and test what a person does and sees, never how it looks. " +
+          "Example: { slug: \"shopping\", name: \"Typing 2 milk adds it\", steps: [{ press: \"Add to the list (Enter)\", typed: \"2 milk\", expect: { saved: [{ table: \"wants\", action: \"create\", values: { amount: 2 } }], notify: \"Added Milk\" } }], expect: { shows: [\"Milk\"] } }",
+        inputSchema: z.object({
+          slug: z.string().min(1).max(64).describe("The app's slug"),
+          name: z.string().min(1).max(TEST_LIMITS.name).describe("What the test proves, in words people read; the same name replaces that test"),
+          steps: z.array(z.object({
+            screen: z.string().max(64).optional().describe("The screen's key: only for the first step when it isn't the home screen"),
+            press: z.string().max(200).optional().describe("A button's label, or its press path from app_try's answer"),
+            typed: z.string().max(500).optional().describe("What's typed into a quick-add box before its Enter is pressed"),
+            values: z.record(z.string(), z.any()).optional().describe("A form's values by field name"),
+            row: z.union([z.record(z.string(), z.any()), z.string().max(64)]).optional().describe("The row a press is on, named by what it shows: { \"name\": \"Milk\" }"),
+            params: z.record(z.string(), z.any()).optional(),
+            state: z.record(z.string(), z.any()).optional(),
+            expect: z.record(z.string(), z.any()).optional().describe("What to check after this step: saved, shows, hides, notify, screen")
+          }).passthrough()).min(1).max(TEST_LIMITS.steps).describe("The steps, in order: at most 10"),
+          expect: z.record(z.string(), z.any()).optional().describe("What to check after the last step, as a step's expect"),
+          given: z.array(z.object({ table: z.string().min(1).max(64), values: z.record(z.string(), z.any()) })).max(TEST_LIMITS.given).optional().describe("The records the test starts with")
+        }),
+        execute: (input, options) => appTestSave(input, options)
+      })
+    ),
+    appTestRun: createTool(
+      Object.freeze({
+        id: "app_test_run",
+        description:
+          "Builder: run one of an app's saved tests (give its name), or all of them (leave the name out), on the draft, with no AI and no browser, each on practice data of its own: " +
+          "nothing real changes and nothing is sent. It answers which pass and, for the first that fails, what went wrong in plain words. " +
+          "Run it after changing an app that has tests; the person can't publish while one fails.",
+        inputSchema: z.object({
+          slug: z.string().min(1).max(64).describe("The app's slug"),
+          name: z.string().max(TEST_LIMITS.name).optional().describe("One test's name; all of the app's tests when left out")
+        }),
+        execute: (input, options) => appTestRun(input, options)
       })
     ),
     tableCreate: createTool(

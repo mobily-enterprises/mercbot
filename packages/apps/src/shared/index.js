@@ -9,6 +9,8 @@ export { topLevelScreens } from "./screenShape.js";
 export { CHECKBOX_LEADS, checkboxUndo, rowStepPlaces } from "./listParts.js";
 export { BRIEF_LIMIT, SUGGESTION_LIMITS, briefOf, suggestionsFor } from "./botBrief.js";
 export { GUIDE_LIMIT, appGuide } from "./appGuide.js";
+export { SAVED_ACTIONS, TEST_LIMITS, checkAppTests, sameValue, setsOf, stepWords, testKey } from "./appTests.js";
+export { buttonsOf, pressNames } from "./presses.js";
 export { BOARD_FIELDS, isBoard, shiftDays } from "./boards.js";
 export { limitProblem } from "./fieldChecks.js";
 export { EVERY_GROUPS } from "./rhythm.js";

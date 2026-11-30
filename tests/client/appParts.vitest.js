@@ -347,6 +347,88 @@ describe("a field part", () => {
   });
 });
 
+// A record's page (a cheap model's Plant Care, 30 Nov): its dates read as the person's own locale writes them, in a
+// field and in a list alike, and a field with nothing in it says "Not set" quietly instead of a dash.
+describe("a record page's field values", () => {
+  const FIELDS = [
+    { key: "last", label: "Last watered", type: "date" },
+    { key: "notes", label: "Notes", type: "longtext" },
+    { key: "photo", label: "Photo", type: "image" },
+    { key: "done", label: "Done", type: "yesno" }
+  ];
+  const one = { last: "2026-11-30", notes: null, photo: null, done: false, text: "2026-12-03", mixed: "next on 2026-12-03", blank: "" };
+  /** A screen runtime holding one record under `data.one`, whose table has FIELDS, and formulas reading `=data.one.<name>`. */
+  const recordRuntime = () => ({
+    ...screenRuntime(),
+    data: { one, all: [one] },
+    lists: { all: { page: 1, sort: "", search: "", total: 1, capped: false } },
+    queryTable: (name) => (name === "one" ? { fields: FIELDS } : null),
+    rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table: { fields: FIELDS } }),
+    evaluate: (setting, scope = {}) => {
+      const read = /^=data\.one\.(\w+)$/u.exec(String(setting))?.[1];
+      if (read) return one[read];
+      const key = /^=row\.(\w+)$/u.exec(String(setting))?.[1];
+      return key ? scope.values?.row?.[key] : setting;
+    }
+  });
+  const fieldHtml = async (setting) => {
+    const html = await render(AppNode, { node: { type: "field", label: "Shown", value: setting }, path: "content/0" }, { runtime: recordRuntime() });
+    return /<dl class="app-field"[\s\S]*?<\/dl>/u.exec(html)?.[0] ?? "";
+  };
+  const valueOf = (field) => text(/<dd class="app-field__value[^"]*"[\s\S]*?<\/dd>/u.exec(field)?.[0] ?? "");
+  /** The browser's locale for a moment: dates are written with whatever `toLocaleDateString(undefined, ...)` gives. */
+  async function inLocale(locale, work) {
+    const original = Date.prototype.toLocaleDateString;
+    const spy = vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (_default, options) {
+      return original.call(this, locale, options);
+    });
+    try {
+      return await work();
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it("shows a date field in the person's locale, not as the stored 2026-11-30", async () => {
+    expect(await inLocale("en-GB", async () => valueOf(await fieldHtml("=data.one.last")))).toBe("30 Nov 2026");
+    expect(await inLocale("de-DE", async () => valueOf(await fieldHtml("=data.one.last")))).toBe("30.11.2026");
+  });
+
+  it("shows a script's whole-value day (2026-12-03) the same way, and leaves any other text as it is", async () => {
+    expect(await inLocale("en-GB", async () => valueOf(await fieldHtml("=data.one.text")))).toBe("3 Dec 2026");
+    expect(valueOf(await fieldHtml("=data.one.mixed"))).toBe("next on 2026-12-03");
+  });
+
+  it("shows a date in a list's items the way a field shows it", async () => {
+    const node = { type: "list", rows: "=data.all", title: "=row.last" };
+    const html = await inLocale("en-GB", () => render(AppList, { node, path: "content/0" }, { runtime: recordRuntime() }));
+    expect(text(html)).toBe("30 Nov 2026");
+  });
+
+  it("shows a script's whole-value day in a list's items too, a title and supporting text alike, and other text as it is", async () => {
+    const node = { type: "list", rows: "=data.all", title: "=row.text", supporting: "=row.mixed" };
+    const html = await inLocale("en-GB", () => render(AppList, { node, path: "content/0" }, { runtime: recordRuntime() }));
+    expect(text(html)).toBe("3 Dec 2026 next on 2026-12-03");
+  });
+
+  it("says Not set, quietly, for a field with nothing in it: text, a picture, or a formula with no value", async () => {
+    for (const setting of ["=data.one.notes", "=data.one.photo", "=data.one.blank", "=data.one.missing"]) {
+      const field = await fieldHtml(setting);
+      expect(valueOf(field)).toBe("Not set");
+      expect(field).toContain("app-field__value--empty");
+    }
+  });
+
+  it("keeps a value that is set at full strength, a yes/no that is off included", async () => {
+    for (const setting of ["=data.one.done", "=data.one.last"]) expect(await fieldHtml(setting)).not.toContain("app-field__value--empty");
+    expect(valueOf(await fieldHtml("=data.one.done"))).toBe("No");
+  });
+
+  it("draws the Not set words in on-surface-variant, the label's colour", () => {
+    expect(rule(styleOf("AppField.vue"), ".app-field__value--empty")).toEqual({ color: "rgb(var(--v-theme-on-surface-variant))" });
+  });
+});
+
 // A list stops at its query's page; read as if it were whole, the rest went missing silently. At its end it says how
 // many of how many it shows and has Show more, which reads the next page into the list (the runtime's showMore); a
 // grouped list keeps one heading a group however many pages it spans.
@@ -382,5 +464,14 @@ describe("an input with a hint and a suffix", () => {
     expect(await render(AppQuickAdd, { node: { type: "input", label: "Add to the list", icon: "add", onEnter: [{ notify: "Added" }] }, path: "content/0" })).not.toContain("v-messages__message");
     const box = await render(AppNode, { node: { type: "input", bind: "state.days", label: "Keeps for", inputType: "number", suffix: "days" }, path: "content/0" });
     expect(/<span class="v-text-field__suffix__text"[^>]*>([^<]*)</u.exec(box)?.[1]).toBe("days");
+  });
+
+  // A hint wraps and is never cut off: Material 3's body-small 12/16 lines in a box that grows with them.
+  it("wraps a long hint whole, in a quick add and in a box alike", () => {
+    for (const [file, base] of [["AppQuickAdd.vue", ".app-quick-add"], ["AppNode.vue", ".app-input"]]) {
+      const css = styleOf(file);
+      expect(rule(css, `${base} :deep(.v-messages__message)`)).toEqual({ "line-height": "16px" });
+      expect(rule(css, `${base} :deep(.v-input__details)`)).toEqual({ overflow: "visible" });
+    }
   });
 });

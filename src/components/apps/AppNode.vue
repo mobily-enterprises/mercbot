@@ -9,7 +9,7 @@ import { groupRows } from "./appLists.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { EVERY_GROUPS, isCalculated, progressPercent } from "@local/apps/shared";
-import { FIELD_REFERENCE, ICON_PATHS, groupLabel, refersToRemovedField, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, ICON_PATHS, dayText, groupLabel, isDay, refersToRemovedField, showValue } from "./appRuntime.js";
 import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
@@ -69,7 +69,8 @@ function shown(setting, scope = props.scope, record = null, table = null) {
     if (field) return showValue(field, record[field.key]);
   }
   const result = value(setting, scope);
-  return result === undefined || result === null || result === "" ? "—" : String(result);
+  if (result === undefined || result === null || result === "") return "—";
+  return isDay(result) ? dayText(result) : String(result);
 }
 
 // A plain reference to a picture field shows the picture, small, where the person can open the home's files.
@@ -454,6 +455,14 @@ function undoSwipe() {
 }
 .app-input {
   max-width: 360px;
+}
+/* A hint wraps and is never cut off (Material 3's body-small, 12/16): Vuetify's 12px lines in a box that hides what
+   overflows it lost the foot of a second line. */
+.app-input :deep(.v-messages__message) {
+  line-height: 16px;
+}
+.app-input :deep(.v-input__details) {
+  overflow: visible;
 }
 .app-sort {
   padding: 0;

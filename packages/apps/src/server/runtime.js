@@ -280,7 +280,10 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     if (ctx.visitor && loaded.screen.public !== true) {
       throw new GateError(404, "That screen doesn't exist.", { code: "apps_screen_not_found" });
     }
-    const practice = !ctx.visitor && version === "draft" && loaded.version?.draft ? await practices.of(loaded.app, loaded.version.id, ctx.options) : null;
+    // A saved test's own copy (D-175) is handed in by the runner; any other draft call works on the draft's.
+    const practice = !ctx.visitor && version === "draft" && loaded.version?.draft
+      ? (ctx.testCopy ? ctx.testCopy.practice() : await practices.of(loaded.app, loaded.version.id, ctx.options))
+      : null;
     const via = { kind: ctx.visitor ? "public" : "screen", appId: loaded.app.id, screen: screenKey };
     return { loaded, actx: { ...ctx, via, ...(practice ? { practice } : {}) } };
   }

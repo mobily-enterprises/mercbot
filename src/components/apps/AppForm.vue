@@ -435,6 +435,14 @@ provide(APP_FORM_KEY, {
 .app-form :deep(.app-form__hinted) {
   padding-bottom: 8px;
 }
+/* A hint wraps and is never cut off (Material 3's body-small, 12/16): Vuetify's 12px lines in a box that hides what
+   overflows it lost the foot of a second line. */
+.app-form :deep(.v-messages__message) {
+  line-height: 16px;
+}
+.app-form :deep(.v-input__details) {
+  overflow: visible;
+}
 /* A switch has no outline for its message line to sit inside: its hint starts under its label, on the form's keyline. */
 .app-form :deep(.v-switch .v-input__details) {
   padding-inline: 0;

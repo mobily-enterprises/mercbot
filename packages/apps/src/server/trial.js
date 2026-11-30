@@ -1,8 +1,10 @@
 import { FIELD_REFERENCE, celSchema, evaluateFormula, formulaRecord, isFormula, plainValue, progressPercent, refersToRemovedField, showValue } from "../shared/formulas.js";
 import { withNamedFormulas } from "../shared/index.js";
 import { rowStepPlaces } from "../shared/listParts.js";
+import { buttonsOf, placeLabel } from "../shared/presses.js";
 import { isBoard } from "../shared/boards.js";
 import { barPlaces } from "../shared/screenShape.js";
+import { sameValue, setsOf } from "../shared/appTests.js";
 import { GateError } from "./validate.js";
 
 // Trying a draft (D-71). The Builder can't see a screen, so it runs one as a person's preview runs
@@ -15,18 +17,6 @@ const ROWS_SHOWN = 5;
 const GROUPS_SHOWN = 8;
 const DATA_REFERENCE = /^=data\.(\w+)$/u;
 const STATE_TYPES = new Set(["string", "double", "bool"]);
-
-/** What a list's or chips' place is called when the Builder presses it (D-167). */
-function placeLabel(node, place) {
-  if (place === "onOpen") return "(open an item)";
-  if (place === "leading/checkbox/do") return "(tick)";
-  if (place === "leading/checkbox/undo") return "(untick)";
-  if (place === "trailing/button/do") return node.trailing.button.label;
-  if (place.startsWith("trailing/menu/")) return node.trailing.menu[Number(place.split("/")[2])]?.label;
-  if (place === "swipe/do") return node.swipe.label;
-  if (place === "swipe/undo") return `${node.swipe.label} (Undo)`;
-  return "(chip)";
-}
 
 /** The part whose rows a press at `path` runs on (a table, list, chips or board), as the runtime finds it, or null. */
 function rowsPartAt(screen, path) {
@@ -48,37 +38,6 @@ function rowsPartAt(screen, path) {
  * @param {import("./types.js").Scripts} dependencies.scripts the app's formula functions
  */
 export function createTrial({ apps, runtime, scripts }) {
-  /**
-   * Every button of a screen a person can press, with where it sits (the runtime's path), whether
-   * it needs a row, and its label as written.
-   */
-  function buttonsOf(screen) {
-    const found = [];
-    const walk = (nodes, at, inRow = false) => {
-      (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
-        if (!node || typeof node !== "object") return;
-        const path = `${at}/${index}`;
-        if (node.type === "button" || node.type === "fab") found.push({ label: node.label, press: `${path}/do`, row: inRow });
-        // A list's item and its controls, and a chip (D-167), each on a row.
-        for (const [place] of rowStepPlaces(node)) found.push({ label: placeLabel(node, place), press: `${path}/${place}`, row: true });
-        if (node.type === "form") (node.buttons || []).forEach((button, place) => found.push({ label: button?.label, press: `${path}/buttons/${place}/do`, form: true }));
-        // A quick-add box's Enter (D-165): pressed with what's typed.
-        if (node.type === "input" && node.onEnter) found.push({ label: `${node.label || "(quick add)"} (Enter)`, press: `${path}/onEnter`, typed: true });
-        if (node.type === "table") {
-          if (node.onRowClick) found.push({ label: "(row click)", press: `${path}/onRowClick`, row: true });
-          // A row's swipe and its Undo (D-165).
-          if (node.swipe?.do) found.push({ label: node.swipe.label, press: `${path}/swipe/do`, row: true });
-          if (node.swipe?.undo) found.push({ label: `${node.swipe.label} (Undo)`, press: `${path}/swipe/undo`, row: true });
-          walk(node.rowActions, `${path}/rowActions`, true);
-        }
-        if (node.type === "tabs") (node.tabs || []).forEach((tab, place) => walk(tab?.content, `${path}/tabs/${place}/content`, inRow));
-        walk(node.content, `${path}/content`, inRow);
-      });
-    };
-    walk(screen.content, "content");
-    return found;
-  }
-
   /** The button `press` names: its path, or its label (one button with it on the screen). */
   function buttonNamed(screen, press) {
     const buttons = buttonsOf(screen);
@@ -344,15 +303,31 @@ export function createTrial({ apps, runtime, scripts }) {
   }
 
   /**
-   * The row a press on a script's rows runs on (D-166): the browser sends such a row whole, so the Builder names it by its
-   * `id` among the script's rows as the screen reads them now, or by its place (1 for the first). A table's row is its
-   * record's id, as given.
+   * The row a press on rows runs on. The browser sends a script's row whole (D-166), so the Builder names it by its `id` among
+   * the script's rows as the screen reads them now, or by its place (1 for the first). A table's row is its record's id, as
+   * given. A saved test (D-175) names a row by what it shows, `{ "name": "Milk" }`, on any rows, so it never holds an id:
+   * the first row whose values those are.
    */
-  async function scriptRow(ctx, slug, loaded, screenKey, path, row, state, params) {
+  async function rowOf(ctx, slug, loaded, screenKey, path, row, state, params) {
     const name = DATA_REFERENCE.exec(String(rowsPartAt(loaded.definition.screens[screenKey], path)?.rows || ""))?.[1];
-    if (!name || !loaded.definition.screens[screenKey].data?.[name]?.script) return row;
+    const script = Boolean(name && loaded.definition.screens[screenKey].data?.[name]?.script);
+    const byValues = row !== null && typeof row === "object";
+    if (!byValues && !script) return row;
+    if (!name) {
+      throw new GateError(400, "This press isn't on a list or table's rows, so it has no row to name.", { code: "apps_try_row_missing", params: { query: null } });
+    }
     const { records = [] } = await runtime.query(ctx, { slug, version: "draft", screen: screenKey, query: name, state, params, loaded });
     const rows = Array.isArray(records) ? records : [];
+    if (byValues) {
+      const matches = (entry) => entry && typeof entry === "object" && Object.entries(row).every(([key, wanted]) => sameValue(entry[key], wanted));
+      const found = rows.find(matches);
+      if (found) return script ? found : String(found.id);
+      const shown = rows.slice(0, 5).map((entry) => JSON.stringify(Object.fromEntries(Object.keys(row).map((key) => [key, entry?.[key] ?? null])))).join(", ");
+      throw new GateError(400, `No row with ${JSON.stringify(row)} in ${name}'s rows (${rows.length}${rows.length ? `, such as ${shown}` : ""}).`, {
+        code: "apps_try_row_missing",
+        params: { query: name }
+      });
+    }
     const place = /^[1-9]\d*$/u.test(String(row ?? "")) ? Number(row) : null;
     const byId = rows.find((entry) => entry?.id !== undefined && entry?.id !== null && String(entry.id) === String(row));
     const found = byId ?? (place ? rows[place - 1] : undefined);
@@ -385,7 +360,7 @@ export function createTrial({ apps, runtime, scripts }) {
     if (press) {
       const button = buttonNamed(screens[key], press);
       try {
-        const pressedRow = button.row ? await scriptRow(ctx, slug, loaded, key, button.press, row, state, params) : row;
+        const pressedRow = button.row ? await rowOf(ctx, slug, loaded, key, button.press, row, state, params) : row;
         const result = await runtime.action(ctx, { slug, version: "draft", screen: key, path: button.press, row: pressedRow, values, typed, state, params, loaded });
         const practice = result.practice || { changes: [], wouldSend: [], simulated: [] };
         pressed = {
@@ -401,6 +376,9 @@ export function createTrial({ apps, runtime, scripts }) {
           key = go.screen;
           shownParams = go.params || {};
           shownState = {};
+        } else {
+          // What the press set on the screen (a chosen chip, a record picked) is what the screen shows next.
+          shownState = { ...state, ...setsOf(result.effects) };
         }
       } catch (error) {
         if (!(error?.statusCode < 500)) throw error;

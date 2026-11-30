@@ -44,6 +44,8 @@ export const APP_ACTIONS = [
   "app_save_draft",
   // Trying a draft saves and changes records in its practice data (D-71).
   "app_try",
+  // Keeping a tryout as a test changes the draft (D-175); running tests changes nothing real.
+  "app_test_save",
   "view_save",
   "template_install",
   "template_update",

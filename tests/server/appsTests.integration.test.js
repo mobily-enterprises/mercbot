@@ -1,0 +1,236 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { __testables as anyapiTestables } from "../../packages/apps/src/server/anyapi.js";
+import { createAppTests } from "../../packages/apps/src/server/appTests.js";
+import { __testables } from "../../packages/apps/src/server/templates.js";
+import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
+import { appsHome, botsOf } from "../support/appsHome.mjs";
+import { startBotRecords } from "../support/botRecords.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { connectTestDatabase } from "../support/testDatabase.mjs";
+
+// An app's own tests (D-175), replayed on the test database: each on a practice copy of its own that no other test and
+// no person's preview ever sees, with nothing sent, within a budget; Publish waits for them, and so does a template's
+// update.
+assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
+assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+
+const { practiceTenantOf, tenantOf } = anyapiTestables;
+
+/** A pantry: things to buy, typed in and ticked off, and a button that asks a bot. */
+const PANTRY = Object.freeze({
+  home: "list",
+  screens: {
+    list: {
+      data: { all: { from: "items", where: "=got != true", sort: "name" } },
+      content: [
+        { type: "input", label: "Add", icon: "add", onEnter: [{ create: { table: "items", values: { name: "=input.value", got: false } } }, { notify: '="Added " + input.value' }] },
+        {
+          type: "list",
+          rows: "=data.all",
+          title: "=row.name",
+          leading: { checkbox: { checked: "=row.got", do: [{ update: { record: "=row", set: { got: true } } }], undo: [{ update: { record: "=row", set: { got: false } } }] } },
+          trailing: { button: { label: "Ask", do: [{ askBot: { bot: "Otto", task: '="Where is the " + row.name' } }] } },
+          empty: "Nothing to get."
+        }
+      ]
+    },
+    done: { content: [{ type: "text", value: "All done", size: "body" }] }
+  }
+});
+const tickTest = { name: "Ticking milk gets it", given: [{ table: "items", values: { name: "Milk", got: false } }], steps: [{ press: "(tick)", row: { name: "Milk" }, expect: { saved: [{ table: "items", action: "update", values: { got: true } }] } }], expect: { hides: ["Milk"] } };
+const addTest = { name: "Typing milk adds it", steps: [{ press: "Add (Enter)", typed: "milk", expect: { saved: [{ table: "items", action: "create", values: { name: "milk", got: false } }], notify: "Added milk" } }], expect: { shows: ["milk"] } };
+
+/** A home with the pantry's table and a bot named Otto, and the app saved as a draft with `tests`. */
+async function pantryHome(context, slug, tests = [addTest, tickTest]) {
+  const cleanup = cleanupStack(context);
+  const knex = await connectTestDatabase();
+  cleanup.after(() => knex.destroy());
+  const home = await appsHome(cleanup, { slug, knex, records: botsOf(knex) });
+  const { userId, workspaceId, options, apps: capability } = home;
+  await knex("bots").insert({ made_by: userId, workspace_id: workspaceId, name: "Otto", color: "#1E86FC" });
+  const person = { type: "person", id: String(userId), name: "Pat" };
+  const ctx = { options, userId, actor: person, via: { kind: "data" } };
+  await capability.registry.createTable(person, { key: "items", fields: [{ key: "name", type: "text", required: true }, { key: "got", type: "yesno" }] }, options);
+  await capability.apps.createApp(person, { name: "Pantry" }, options);
+  const save = async (definition = { ...PANTRY, tests }, summary = "Pantry") => {
+    const saved = await capability.apps.saveDraft(person, "pantry", definition, summary, options);
+    assert.deepEqual(saved.errors, []);
+  };
+  await save();
+  const count = async (table, where = {}) => Number((await knex(table).where(where).count("* as n").first()).n);
+  return { ...home, knex, capability, person, ctx, save, count };
+}
+
+test("a test that passes: its steps press and type, and what they save and show is what it says", async (context) => {
+  const { capability, ctx } = await pantryHome(context, "tests-pass");
+  const outcome = await capability.appTests.run(ctx, { slug: "pantry" });
+  assert.deepEqual(outcome, {
+    passed: true,
+    total: 2,
+    ran: 2,
+    line: "Tests: 2 of 2 pass",
+    results: [{ name: "Typing milk adds it", ok: true }, { name: "Ticking milk gets it", ok: true }]
+  });
+});
+
+test("a failing expectation comes back in words: the test, its step, what was expected and what happened", async (context) => {
+  const wrong = { name: "Typing bread adds it", steps: [{ press: "Add (Enter)", typed: "milk", expect: { saved: [{ table: "items", action: "create", values: { name: "Bread" } }] } }] };
+  const { capability, ctx } = await pantryHome(context, "tests-fail", [wrong, { name: "Nothing is saved by looking", steps: [{ screen: "list", expect: { saved: [{ table: "items", action: "create" }] } }] }, addTest]);
+  const outcome = await capability.appTests.run(ctx, { slug: "pantry" });
+  assert.deepEqual(outcome.results, [
+    { name: "Typing bread adds it", ok: false, step: 1, why: 'Test "Typing bread adds it", step 1: expected a create in items with name Bread; it saved a create in items (got false and name milk) instead.' },
+    { name: "Nothing is saved by looking", ok: false, step: 1, why: 'Test "Nothing is saved by looking", step 1: expected a create in items; none was saved.' },
+    { name: "Typing milk adds it", ok: true }
+  ]);
+  assert.deepEqual([outcome.passed, outcome.line, capability.appTests.failureOf(outcome)], [false, "Tests: 1 of 3 pass", outcome.results[0].why]);
+  const shown = await capability.appTests.run(ctx, { slug: "pantry", tests: [{ name: "Sees bread", steps: [{ press: "Add (Enter)", typed: "milk", expect: { shows: ["bread"] } }] }, { name: "Hides milk", steps: [{ press: "Add (Enter)", typed: "milk", expect: { hides: ["milk"], notify: "Added bread" } }] }, { name: "Ends elsewhere", steps: [{ press: "Add (Enter)", typed: "milk", expect: { screen: "done" } }] }] });
+  assert.deepEqual(shown.results.map((result) => result.why), [
+    'Test "Sees bread", step 1: expected the screen list to show "bread"; it shows "Add", "milk".',
+    'Test "Hides milk", step 1: expected the screen list not to show "milk", but it does.',
+    'Test "Ends elsewhere", step 1: expected to end on the screen done; it ended on list.'
+  ]);
+  const notice = await capability.appTests.run(ctx, { slug: "pantry", tests: [{ name: "Wrong notice", steps: [{ press: "Add (Enter)", typed: "milk", expect: { notify: "Added bread" } }] }] });
+  assert.equal(notice.results[0].why, 'Test "Wrong notice", step 1: expected the notice "Added bread"; it said "Added milk".');
+});
+
+test("two tests don't see each other's changes, and nothing real changes: not the records, the audit trail or the draft's own practice copy", async (context) => {
+  const { capability, ctx, knex, workspaceId, count } = await pantryHome(context, "tests-isolated", [
+    addTest,
+    { name: "The next test starts empty", steps: [{ screen: "list", expect: { hides: ["milk"] } }] },
+    { name: "Even after a tick", given: [{ table: "items", values: { name: "Eggs", got: false } }], steps: [{ press: "(tick)", row: { name: "Eggs" }, expect: { saved: [{ table: "items", action: "update" }] } }] },
+    { name: "Eggs are gone from it", steps: [{ screen: "list", expect: { hides: ["Eggs"], shows: ["Nothing to get."] } }] }
+  ]);
+  const { practices } = capability;
+  // The person's own preview of the draft has practice records, which a run must leave as they are.
+  const draft = await capability.apps.get("pantry", { version: "draft" }, ctx.options);
+  const mine = await practices.of(draft.app, draft.version.id, ctx.options);
+  await capability.trial.tryScreen(ctx, { slug: "pantry", press: "Add (Enter)", typed: "bread" });
+  const tenantRows = async () => count("any_records", { tenant_id: practiceTenantOf(workspaceId, mine.id) });
+  const [practiceBefore, auditsBefore] = [await tenantRows(), await count("audit_events", { workspace_id: workspaceId })];
+  assert.equal(practiceBefore, 1);
+  const outcome = await capability.appTests.run(ctx, { slug: "pantry" });
+  assert.deepEqual(outcome.results.map((result) => [result.name, result.ok]), [
+    ["Typing milk adds it", true],
+    ["The next test starts empty", true],
+    ["Even after a tick", true],
+    ["Eggs are gone from it", true]
+  ]);
+  assert.equal(await tenantRows(), practiceBefore, "the person's practice copy is as it was");
+  assert.equal(await count("audit_events", { workspace_id: workspaceId }), auditsBefore, "nothing was audited");
+  assert.equal(await count("any_records", { tenant_id: tenantOf(workspaceId) }), 0, "no live record was made");
+  // A test's own copy is dropped when the run ends: none of its records or slots are left.
+  const left = await knex("any_resource_configs").whereLike("tenant_id", `${tenantOf(workspaceId)}:p:x_%`).count("* as n").first();
+  assert.equal(Number(left.n), 0);
+  const strays = await knex("any_records").whereLike("tenant_id", `${tenantOf(workspaceId)}:p:x_%`).count("* as n").first();
+  assert.equal(Number(strays.n), 0);
+});
+
+test("practice mode: a button that would ask a bot sends nothing, and the test says it would have", async (context) => {
+  const asks = { name: "Asking Otto", given: [{ table: "items", values: { name: "Milk", got: false } }], steps: [{ press: "Ask", row: { name: "Milk" }, expect: { saved: [] } }] };
+  const { capability, ctx, count, workspaceId } = await pantryHome(context, "tests-practice", [asks]);
+  const outcome = await capability.appTests.run(ctx, { slug: "pantry" });
+  assert.deepEqual(outcome.results, [{ name: "Asking Otto", ok: true, wouldHave: ["asked Otto: Where is the Milk"] }]);
+  assert.equal(await count("app_jobs", { workspace_id: workspaceId }), 0, "no task was queued");
+});
+
+test("the budget: a test past its 2 seconds stops, and the run past its 15 stops there and says so", async (context) => {
+  const tests = Array.from({ length: 10 }, (_, index) => ({ name: `Typing ${index}`, steps: [{ press: "Add (Enter)", typed: `milk ${index}`, expect: { notify: "Added" } }] }));
+  const slow = { name: "A slow one", steps: [{ press: "Add (Enter)", typed: "a", expect: { notify: "Added" } }, { press: "Add (Enter)", typed: "b", expect: { notify: "Added" } }, { press: "Add (Enter)", typed: "c", expect: { notify: "Added" } }] };
+  const { capability, ctx } = await pantryHome(context, "tests-budget", [slow, ...tests]);
+  // The clock the budgets are counted on moves with each step, as a slow screen would: a step takes 1.9 seconds.
+  let clock = 0;
+  const stepTakes = (ms) => ({ ...capability.trial, tryScreen: async (...args) => { const answer = await capability.trial.tryScreen(...args); clock += ms; return answer; } });
+  const timed = (ms) => createAppTests({ apps: capability.apps, trial: stepTakes(ms), gate: capability.gate, practices: capability.practices, now: () => clock });
+  const outcome = await timed(1100).run(ctx, { slug: "pantry", only: "A slow one" });
+  assert.deepEqual(outcome.results, [{ name: "A slow one", ok: false, step: 3, why: 'Test "A slow one", step 3: it took longer than its 2 seconds, so it was stopped before this step: keep a test to one thing.' }]);
+  clock = 0;
+  const whole = await timed(1900).run(ctx, { slug: "pantry", tests: tests });
+  assert.equal(whole.passed, false);
+  assert.equal(whole.ran, 8);
+  assert.equal(whole.stopped, "Stopped after 15 seconds: 8 of 10 tests ran, and the rest didn't.");
+  assert.equal(whole.line, "Tests: 8 of 10 pass");
+  assert.deepEqual(whole.results.slice(8), [
+    { name: "Typing 8", ok: false, why: 'Test "Typing 8" didn\'t run: the app\'s tests ran out of their 15 seconds.' },
+    { name: "Typing 9", ok: false, why: 'Test "Typing 9" didn\'t run: the app\'s tests ran out of their 15 seconds.' }
+  ]);
+});
+
+test("Publish is refused while a test fails, naming it with its code, and goes through once it's fixed", async (context) => {
+  const broken = { name: "Typing bread adds it", steps: [{ press: "Add (Enter)", typed: "milk", expect: { saved: [{ table: "items", action: "create", values: { name: "Bread" } }] } }] };
+  const { capability, ctx, save, options } = await pantryHome(context, "tests-publish", [addTest, broken]);
+  await assert.rejects(capability.publishDraft(ctx, "pantry", {}), (error) => {
+    assert.equal(error.code, "apps_tests_failing");
+    assert.equal(error.statusCode, 409);
+    assert.match(error.message, /^Not published: Test "Typing bread adds it", step 1: expected a create in items with name Bread; it saved a create in items \(got false and name milk\) instead\. Tests: 1 of 2 pass\. Fix the app or the test, then publish again\.$/u);
+    assert.deepEqual(error.params, { test: "Typing bread adds it", step: 1, why: 'Test "Typing bread adds it", step 1: expected a create in items with name Bread; it saved a create in items (got false and name milk) instead.', line: "Tests: 1 of 2 pass" });
+    return true;
+  });
+  assert.equal((await capability.apps.get("pantry", {}, options)).definition, null, "still not published");
+  await save({ ...PANTRY, tests: [addTest, { ...broken, steps: [{ ...broken.steps[0], expect: { saved: [{ table: "items", action: "create", values: { name: "milk" } }] } }] }] });
+  const published = await capability.publishDraft(ctx, "pantry", {});
+  assert.equal(published.number, 1);
+  assert.equal((await capability.apps.get("pantry", {}, options)).definition.tests.length, 2, "the tests were published with the app");
+});
+
+// A template's update (D-169): the new version's tests run on its draft; one that fails changes nothing and the Builder steps in.
+const { TEMPLATES } = __testables;
+const labTemplate = (key, tests) => {
+  const template = {
+    key,
+    name: `Lab ${key}`,
+    glyph: "science",
+    color: "#1E86FC",
+    audiences: ["personal"],
+    description: "A template of the tests' update.",
+    tables: [{ key: "lab_notes", fields: [{ key: "name", type: "text", required: true }] }],
+    definition: { home: "main", screens: { main: { data: { all: { from: "lab_notes", sort: "name" } }, content: [{ type: "input", label: "Note", icon: "add", onEnter: [{ create: { table: "lab_notes", values: { name: "=input.value" } } }] }, { type: "list", rows: "=data.all", title: "=row.name", empty: "No notes." }] } }, ...(tests ? { tests } : {}) },
+    upgrades: []
+  };
+  TEMPLATES.push(template);
+  return template;
+};
+const LAB_PASSES = { name: "A note is added", steps: [{ press: "Note (Enter)", typed: "Call Ana", expect: { saved: [{ table: "lab_notes", action: "create", values: { name: "Call Ana" } }], shows: ["Call Ana"] } }] };
+const LAB_FAILS = { name: "A note is shouted", steps: [{ press: "Note (Enter)", typed: "Call Ana", expect: { shows: ["CALL ANA!"] } }] };
+
+async function labHome(context, slug) {
+  const turns = [];
+  const cleanup = cleanupStack(context);
+  const knex = await connectTestDatabase();
+  cleanup.after(() => knex.destroy());
+  const connected = { ...NO_CONNECTED_APPS, builderTakesOver: async (options, turn) => turns.push(turn) };
+  const home = await appsHome(cleanup, { slug, knex, records: await startBotRecords(knex, cleanup), extras: { inputs: { "mercbot.app-connected": connected } } });
+  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const template = labTemplate(slug);
+  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const { app } = await home.apps.installTemplate(ctx, template.key);
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  return { ...home, knex, template, ctx, app, turns, appRow: () => knex("apps").where({ id: app.id }).first("template_version", "forked_at", "live_version_id", "draft_version_id") };
+}
+
+test("a template update whose new tests fail changes nothing, warns the person and hands the app to the Builder", async (context) => {
+  const lab = await labHome(context, "tests-update-fails");
+  const before = await lab.appRow();
+  lab.template.definition = { ...lab.template.definition, tests: [LAB_PASSES, LAB_FAILS] };
+  const result = await lab.apps.takeTemplateUpdate(lab.app.slug, lab.ctx.actor, lab.options);
+  assert.equal(result.updated, false);
+  assert.equal(result.failed, true);
+  assert.match(result.warning, /^Lab tests-update-fails's update doesn't fit this home as it is, so nothing changed: Lab tests-update-fails and its records are as they were\. What didn't fit: its tests don't pass in this home: Test "A note is shouted", step 1: expected the screen main to show "CALL ANA!"; it shows "Note", "Call Ana"\./u);
+  assert.equal(lab.turns.length, 1, "the Builder was handed the update");
+  assert.match(lab.turns[0].text, /its template's new version doesn't fit this home as it is, so nothing changed[\s\S]*What didn't fit: its tests don't pass in this home: Test "A note is shouted"/u);
+  const after = await lab.appRow();
+  assert.deepEqual([after.live_version_id, after.draft_version_id, after.template_version, after.forked_at], [before.live_version_id, null, before.template_version, null], "the app is as it was");
+  assert.equal((await lab.apps.apps.get(lab.app.slug, {}, lab.options)).definition.tests, undefined);
+});
+
+test("a template update whose new tests pass goes through, with its tests in the app", async (context) => {
+  const lab = await labHome(context, "tests-update-passes");
+  lab.template.definition = { ...lab.template.definition, tests: [LAB_PASSES] };
+  const result = await lab.apps.takeTemplateUpdate(lab.app.slug, lab.ctx.actor, lab.options);
+  assert.deepEqual(result, { updated: true, forked: false });
+  assert.deepEqual((await lab.apps.apps.get(lab.app.slug, {}, lab.options)).definition.tests, [LAB_PASSES]);
+  assert.equal(lab.turns.length, 0);
+  // The tests ran in the update's own transaction, and left no copy of theirs behind.
+  const left = await lab.knex("any_records").whereLike("tenant_id", `${tenantOf(lab.workspaceId)}:p:x_%`).count("* as n").first();
+  assert.equal(Number(left.n), 0);
+});

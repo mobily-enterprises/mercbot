@@ -4641,6 +4641,157 @@
       ]
     },
     {
+      "key": "take_off",
+      "kind": "action",
+      "summary": "Takes a thing just put on the list off it again: the undo of the running-low Add.",
+      "settings": {},
+      "code": "// Taken back: a thing just put on the list (by its name, as the running-low Add's row has it) comes off it again, so a\n// slip is undone.\nasync function main(input) {\n  const name = String((input && input.item) || \"\").trim().toLowerCase();\n  if (!name) return {};\n  const wants = await records.list(\"shopping_wants\", { where: \"=done != true && removed != true\", limit: 200 });\n  const want = wants.filter((entry) => String(entry.name).toLowerCase() === name).pop();\n  if (!want) return {};\n  await records.update(\"shopping_wants\", want.id, { removed: true });\n  return { notify: \"Taken off the list: \" + want.name + \".\" };\n}",
+      "tests": [
+        {
+          "name": "a thing on the list comes off it",
+          "input": {
+            "item": "milk"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Bread",
+                "section": "Bakery"
+              }
+            ],
+            "shopping_item_shops": [],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 2,
+                "added": "2026-11-29",
+                "done": false,
+                "removed": false,
+                "unit": "carton"
+              },
+              {
+                "name": "Bread",
+                "item": "2",
+                "amount": 1,
+                "added": "2026-11-29",
+                "done": false,
+                "removed": false
+              }
+            ],
+            "shopping_purchases": []
+          },
+          "expect": {
+            "notify": "Taken off the list: Milk."
+          }
+        },
+        {
+          "name": "one already ticked off stays as it is",
+          "input": {
+            "item": "Milk"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Bread",
+                "section": "Bakery"
+              }
+            ],
+            "shopping_item_shops": [],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 1,
+                "added": "2026-11-29",
+                "done": true,
+                "removed": false,
+                "bought_on": "2026-11-29"
+              }
+            ],
+            "shopping_purchases": []
+          },
+          "expect": {}
+        },
+        {
+          "name": "nothing named takes nothing off",
+          "input": {},
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Bread",
+                "section": "Bakery"
+              }
+            ],
+            "shopping_item_shops": [],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 1,
+                "added": "2026-11-29",
+                "done": false,
+                "removed": false
+              }
+            ],
+            "shopping_purchases": []
+          },
+          "expect": {}
+        }
+      ]
+    },
+    {
       "key": "bought",
       "kind": "action",
       "summary": "Ticks a thing off as bought today (on the list, or on a shop's way round) and keeps its purchase, with its shop.",
@@ -7988,6 +8139,16 @@
                           }
                         }
                       }
+                    ],
+                    "undo": [
+                      {
+                        "runScript": {
+                          "script": "take_off",
+                          "input": {
+                            "item": "=row.item"
+                          }
+                        }
+                      }
                     ]
                   }
                 },
@@ -9342,7 +9503,349 @@
         ]
       }
     },
-    "style": "/* Shopping: the platform lays out its screens. The quick-add box stays at the top as the list scrolls; hints are the\n   supporting text's colour. A part's own box is its first child (the part's wrapper only names it). */\n.x-quick-add {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: rgb(var(--v-theme-surface));\n}\n.x-hint > span {\n  color: rgb(var(--v-theme-on-surface-variant));\n}\n"
+    "style": "/* Shopping: the platform lays out its screens. The quick-add box stays at the top as the list scrolls; hints are the\n   supporting text's colour. A part's own box is its first child (the part's wrapper only names it). */\n.x-quick-add {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: rgb(var(--v-theme-surface));\n}\n.x-hint > span {\n  color: rgb(var(--v-theme-on-surface-variant));\n}\n",
+    "tests": [
+      {
+        "name": "Typing 2 milk adds it to the list",
+        "given": [
+          {
+            "table": "shopping_units",
+            "values": {
+              "name": "carton"
+            }
+          },
+          {
+            "table": "shopping_items",
+            "values": {
+              "name": "Milk",
+              "unit": "carton"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "Add to the list (Enter)",
+            "typed": "2 milk",
+            "expect": {
+              "saved": [
+                {
+                  "table": "shopping_wants",
+                  "action": "create",
+                  "values": {
+                    "name": "Milk",
+                    "amount": 2
+                  }
+                }
+              ],
+              "notify": "Added Milk (2 cartons)."
+            }
+          }
+        ],
+        "expect": {
+          "shows": [
+            "Milk",
+            "2 cartons"
+          ]
+        }
+      },
+      {
+        "name": "Ticking Milk gets it, and Undo puts it back",
+        "given": [
+          {
+            "table": "shopping_items",
+            "values": {
+              "name": "Milk"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "Add to the list (Enter)",
+            "typed": "milk",
+            "expect": {
+              "shows": [
+                "Milk"
+              ],
+              "hides": [
+                "Nothing to buy. Type what you need above."
+              ]
+            }
+          },
+          {
+            "press": "content/2/leading/checkbox/do",
+            "row": {
+              "name": "Milk"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "shopping_wants",
+                  "action": "update",
+                  "values": {
+                    "done": true
+                  }
+                },
+                {
+                  "table": "shopping_purchases",
+                  "action": "create",
+                  "values": {
+                    "item": "Milk"
+                  }
+                }
+              ],
+              "notify": "Got Milk.",
+              "shows": [
+                "Nothing to buy. Type what you need above."
+              ]
+            }
+          },
+          {
+            "press": "content/4/content/4/leading/checkbox/undo",
+            "row": {
+              "name": "Milk"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "shopping_purchases",
+                  "action": "markObsolete"
+                },
+                {
+                  "table": "shopping_wants",
+                  "action": "update",
+                  "values": {
+                    "done": false
+                  }
+                }
+              ],
+              "notify": "Back on the list: Milk.",
+              "hides": [
+                "Nothing to buy. Type what you need above."
+              ]
+            }
+          }
+        ],
+        "expect": {
+          "shows": [
+            "Milk"
+          ]
+        }
+      },
+      {
+        "name": "A shop run for two shops lists what each shop has",
+        "given": [
+          {
+            "table": "shopping_shops",
+            "values": {
+              "name": "Coles",
+              "position": 1
+            }
+          },
+          {
+            "table": "shopping_shops",
+            "values": {
+              "name": "Aldi",
+              "position": 2
+            }
+          },
+          {
+            "table": "shopping_items",
+            "values": {
+              "name": "Milk"
+            }
+          },
+          {
+            "table": "shopping_items",
+            "values": {
+              "name": "Bananas"
+            }
+          },
+          {
+            "table": "shopping_item_shops",
+            "values": {
+              "item": "Milk",
+              "shop": "Coles",
+              "preference": 1,
+              "area": "Fridges"
+            }
+          },
+          {
+            "table": "shopping_item_shops",
+            "values": {
+              "item": "Bananas",
+              "shop": "Aldi",
+              "preference": 1,
+              "area": "Veggie section"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "Add to the list (Enter)",
+            "typed": "milk",
+            "expect": {
+              "saved": [
+                {
+                  "table": "shopping_wants",
+                  "action": "create",
+                  "values": {
+                    "name": "Milk"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "press": "Add to the list (Enter)",
+            "typed": "bananas",
+            "expect": {
+              "saved": [
+                {
+                  "table": "shopping_wants",
+                  "action": "create",
+                  "values": {
+                    "name": "Bananas"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "screen": "run",
+            "press": "content/1/do",
+            "row": {
+              "name": "Coles"
+            },
+            "expect": {
+              "shows": [
+                "Walk round Coles",
+                "Milk",
+                "Fridges"
+              ],
+              "hides": [
+                "Walk round Aldi"
+              ]
+            }
+          },
+          {
+            "press": "content/1/do",
+            "row": {
+              "name": "Aldi"
+            }
+          }
+        ],
+        "expect": {
+          "shows": [
+            "Walk round Coles",
+            "Walk round Aldi",
+            "Milk",
+            "Fridges",
+            "Bananas",
+            "Veggie section"
+          ]
+        }
+      },
+      {
+        "name": "Opening milk in the Kitchen says it's opened",
+        "given": [
+          {
+            "table": "shopping_items",
+            "values": {
+              "name": "Milk"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "Add to the list (Enter)",
+            "typed": "milk"
+          },
+          {
+            "press": "content/2/leading/checkbox/do",
+            "row": {
+              "name": "Milk"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "shopping_purchases",
+                  "action": "create"
+                }
+              ]
+            }
+          },
+          {
+            "screen": "kitchen",
+            "press": "Open",
+            "row": {
+              "item": "Milk"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "shopping_purchases",
+                  "action": "update"
+                }
+              ],
+              "notify": "Milk opened",
+              "shows": [
+                "Milk",
+                "opened today"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Editing an item in Settings renames it",
+        "given": [
+          {
+            "table": "shopping_items",
+            "values": {
+              "name": "Milk"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "items",
+            "press": "(open an item)",
+            "row": {
+              "name": "Milk"
+            },
+            "expect": {
+              "screen": "item"
+            }
+          },
+          {
+            "press": "Edit"
+          },
+          {
+            "press": "content/2/content/0/buttons/0/do",
+            "values": {
+              "name": "Whole milk"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "shopping_items",
+                  "action": "update",
+                  "values": {
+                    "name": "Whole milk"
+                  }
+                }
+              ],
+              "notify": "Saved."
+            }
+          }
+        ],
+        "expect": {
+          "shows": [
+            "Whole milk"
+          ]
+        }
+      }
+    ]
   },
   "upgrades": [
     {

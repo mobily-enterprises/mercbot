@@ -7,6 +7,9 @@ instead of the live ones, so Save works in a preview without touching the live a
 
 - Main: `packages/apps/src/server/practice.js`
 - `packages/apps/src/server/trial.js`
+- `packages/apps/src/server/appTests.js`
+- `packages/apps/src/shared/appTests.js`
+- `packages/apps/src/shared/presses.js`
 - `migrations/20261113120000_baseline.cjs`
 
 ## Public contract
@@ -38,6 +41,16 @@ instead of the live ones, so Save works in a preview without touching the live a
   button, by its path or label, with a row and form values first: what was saved, record by record,
   a refusal's message, effects and what was only reported. It follows a `go` to the screen it ends on.
 
+- An app's saved tests (D-175, `appTests.js`) run on a practice copy of their own: `practices.forTest(tables, options)` makes
+  an id `x_<start in base 36>_<random>` with no `app_practices` row, every table of the home marked copied (so it starts empty and
+  never takes live records), handed to the runtime as `ctx.testCopy` (`screenFor` takes its `practice()` for each call);
+  `empty` clears it between two tests and `drop` when the run ends (`anyapi.clearPractice`, in the caller's transaction when it
+  has one: a template update's). The sweep leaves a test copy younger than ten minutes alone (`testCopyInUse`). A test is
+  `trial.tryScreen` steps (a row named by values, `rowOf`) with `given` records made first through the gate, `expect` checked
+  after each step, 2 s a test and 15 s a run on a clock the runner takes. `tryScreen` shows the screen with what the press set.
+
 ## Proved by
 
 - `tests/server/appsPractice.integration.test.js`
+- `tests/server/appsTests.integration.test.js`, `tests/server/appsTestTools.integration.test.js` and
+  `tests/server/appsTemplateTests.integration.test.js` (saved tests, D-175)
