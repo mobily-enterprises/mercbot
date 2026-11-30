@@ -158,11 +158,11 @@ test("an archived bot is read-only: its reads answer, and only the routes that t
   assert.equal(ran.length, writes.length);
 });
 
-test("an archived chat is read-only: it reads, and only leaving, its place, unarchiving, deleting it and stopping a discussion change anything", async () => {
+test("an archived chat is read-only: it reads, and only leaving, its place, unarchiving, deleting it and stopping a discussion or its bots' work change anything", async () => {
   const ran = [];
   const service = recording(ran, ["chat.sendMessage", "chat.reply", "chats.addPerson", "chats.change", "chats.archive", "handOverNote",
     "chat.discuss", "chat.startDiscussion", "chat.discussMore", "chat.wrapUpDiscussion", "chat.cancelDiscussion",
-    "chat.messages", "chats.leave", "chats.changePlace", "chats.markRead", "chats.unarchive", "chats.remove", "chat.stopDiscussion"]);
+    "chat.messages", "chats.leave", "chats.changePlace", "chats.markRead", "chats.unarchive", "chats.remove", "chat.stopDiscussion", "chat.stopWork"]);
   const params = { workspaceSlug: "home-3", chatId: "40", messageId: "5" };
   const writes = [
     "POST /api/w/:workspaceSlug/chats/:chatId/messages",
@@ -184,7 +184,8 @@ test("an archived chat is read-only: it reads, and only leaving, its place, unar
     "POST /api/w/:workspaceSlug/chats/:chatId/read",
     "POST /api/w/:workspaceSlug/chats/:chatId/unarchive",
     "DELETE /api/w/:workspaceSlug/chats/:chatId",
-    "POST /api/w/:workspaceSlug/chats/:chatId/discussions/:messageId/stop"
+    "POST /api/w/:workspaceSlug/chats/:chatId/discussions/:messageId/stop",
+    "POST /api/w/:workspaceSlug/chats/:chatId/stop"
   ];
   const archived = routesWith(() => null, service, (chatId) => ({ id: chatId, archived_at: "2026-11-21T10:00:00.000Z" }));
   for (const key of writes) {
@@ -193,7 +194,7 @@ test("an archived chat is read-only: it reads, and only leaving, its place, unar
   }
   assert.deepEqual(ran, [], "none of their work ran");
   for (const key of taking) assert.equal((await archived.call(key, params, {})).status, 200, key);
-  assert.deepEqual(ran, ["chat.messages", "chats.leave", "chats.changePlace", "chats.markRead", "chats.unarchive", "chats.remove", "chat.stopDiscussion"]);
+  assert.deepEqual(ran, ["chat.messages", "chats.leave", "chats.changePlace", "chats.markRead", "chats.unarchive", "chats.remove", "chat.stopDiscussion", "chat.stopWork"]);
 
   ran.length = 0;
   const open = routesWith(() => null, service);

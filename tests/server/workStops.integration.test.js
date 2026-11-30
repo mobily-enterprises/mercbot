@@ -1,0 +1,321 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import { createTestResourceRuntime } from "@jskit-ai/resource-runtime/test";
+import { claimedWork } from "../support/botRecords.mjs";
+import { seedChat } from "../support/chatFixtures.mjs";
+import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { createAppJobs } from "../../packages/apps/src/server/appJobs.js";
+import { withPlatformSearch } from "../../packages/apps/src/server/platformTables.js";
+import { appJobResource } from "../../packages/apps/src/server/tableResources.js";
+
+// The person's Stop on their bot's work in a chat (D-171): a reply, a goal round, a routine's run and a watch's run each
+// stop on the server, mid model call, on the server the Stop reaches at once and on another at the run's next heartbeat.
+// The tool the turn would call next never runs, nothing it would say is posted, one "Stopped" line is, and nobody
+// carries the run on. Only the person a bot works for stops it. Against the disposable test database; the model is a
+// stand-in that streams for 20 seconds unless its signal stops it, then saves a skill (a tool that changes data) and
+// says it's done, as a turn left running after Stop would. Goal rounds and stalled replies are taken up across the
+// whole test database, so another file's may run here: only this test's bots answer (the rest stay quiet), nothing here
+// asks for a round, and stalled replies are resumed once, straight after this test leaves its own.
+assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
+assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+
+const STREAMS_FOR_MS = 20_000;
+// The runs' heartbeat on the server running the work, as runLimits sets it, so a Stop from another server lands in
+// time: the turns' look for a Stop keeps to it.
+const BEATING = { staleSeconds: 60, heartbeatMs: 200 };
+
+/**
+ * Pat and Kim's room with Pat's bot Chef, the turns of the server running its work (with `more`: runLimits, apps), and
+ * what Chef's model call saw. `before(tools, prompt)` runs at the start of each of Chef's calls; one it answers (a
+ * reply) ends the call there, without streaming.
+ */
+async function setup(context, { before = async () => null, ...more } = {}) {
+  context.mock.method(console, "warn", () => {});
+  const seen = { calls: 0, bots: [], started: false, stoppedBy: null, stoppedAfter: null, stopAt: null, saved: [] };
+  const mine = new Set();
+  const integrations = { createSkill: async (skill) => (seen.saved.push(skill.name), { ...skill, id: "skill-1" }) };
+  const reply = async (bot, _timeline, tools, _state, prompt, { signal }) => {
+    if (!mine.has(String(bot.id))) return { text: "", transcript: [] };
+    seen.calls += 1;
+    seen.bots.push(bot.name);
+    const answered = await before(tools, prompt);
+    if (answered) return answered;
+    seen.started = true;
+    seen.stoppedBy = await new Promise((resolve) => {
+      const late = setTimeout(() => resolve(null), STREAMS_FOR_MS);
+      signal?.addEventListener("abort", () => {
+        clearTimeout(late);
+        resolve(signal.reason);
+      }, { once: true });
+    });
+    if (seen.stoppedBy) {
+      seen.stoppedAfter = performance.now() - seen.stopAt;
+      throw seen.stoppedBy;
+    }
+    await tools.saveSkill.execute({ name: "Plant app", description: "Makes the plant app.", instructions: "Make it." });
+    return { text: "Made the app anyway.", transcript: [] };
+  };
+  const kit = await startChatTurns(context, { reply, integrations, ...more });
+  const { homeId, people: [pat, kim] } = await homeOfPeople(kit, ["Pat", "Kim"]);
+  const [chef] = await botsOf(kit, homeId, pat, ["Chef"]);
+  mine.add(chef);
+  const { id: chat, chatBotIds } = await seedChat(kit.knex, { homeId, title: "Plants", people: [pat, kim], bots: [chef] });
+  const seat = chatBotIds.get(chef);
+  /** Another server of the same copy, on the same database: the turns a Stop that lands there reaches. */
+  const otherServer = async (options = {}) => (await startChatTurns(context, { reply, integrations, ...options })).turns;
+  return {
+    ...kit,
+    seen,
+    homeId,
+    pat,
+    kim,
+    chef,
+    chat,
+    seat,
+    otherServer,
+    mine,
+    reply,
+    integrations,
+    /** `person`'s Stop through `turns` (this server's unless given), timed from now. */
+    stop: (person, turns = kit.turns) => {
+      seen.stopAt = performance.now();
+      return turns.chat.stopWork(chat, kit.as(person, homeId));
+    },
+    /** Waits for Chef's model call to be under way. */
+    async streaming() {
+      for (let waited = 0; !seen.started && waited < 5000; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.ok(seen.started, "Chef's model call is under way");
+    }
+  };
+}
+
+/** Pat asks Chef in the room; the reply runs on (its request answers once it's done or after a while). */
+async function patAsks(f, text = "make the plant app") {
+  const options = f.as(f.pat, f.homeId);
+  const sent = await f.turns.chat.sendMessage(f.chat, { text: `<@bot:${f.chef}> ${text}` }, options);
+  return f.turns.chat.reply(f.chat, { afterMessageId: sent.messages.at(-1).id }, undefined, options);
+}
+
+const STOPPED_LINE = { text: "Stopped", detail: "Pat stopped Chef's work here before it finished.", stopped: true };
+const botTexts = async (f) => (await f.knex("messages").where({ conversation_id: f.chat, role: "bot", kind: "text" }).orderBy("id")).map((row) => row.body.text);
+const lastEvent = async (f) => (await f.knex("messages").where({ conversation_id: f.chat, kind: "event" }).orderBy("id", "desc").first())?.body;
+
+/** What a Stop that ended Chef's model call leaves: no tool run after it, nothing said, the line, no run left. */
+async function assertStopped(f) {
+  assert.equal(f.seen.stoppedBy?.message, `Bot ${f.chef}'s work in chat ${f.chat} was stopped by the person it works for.`, "the Stop ended its model call");
+  assert.ok(f.seen.stoppedAfter < STREAMS_FOR_MS / 4, `long before the call would have ended (${Math.round(f.seen.stoppedAfter)} ms)`);
+  assert.deepEqual(f.seen.saved, [], "the tool it would have called next never ran");
+  assert.deepEqual(await lastEvent(f), STOPPED_LINE, "one line says who stopped it");
+  assert.equal(await f.knex("agent_runs").where({ conversation_id: f.seat }).first(), undefined, "its run is let go, for nobody to carry on");
+}
+
+test("Pat's Stop ends Chef's reply at once on this server, mid model call: the tool never runs, nothing is said, the goal it opened pauses, and nobody carries it on", async (context) => {
+  const f = await setup(context, {
+    // The reply opens a goal first, which would carry the work on in rounds.
+    before: async (tools, prompt) => {
+      if (!prompt) await tools.createGoal.execute({ objective: "Build the plant app." });
+      return null;
+    }
+  });
+  const replying = patAsks(f);
+  await f.streaming();
+  assert.deepEqual(await f.stop(f.pat), { stopped: 1 });
+  await replying;
+  await f.drain();
+  await assertStopped(f);
+  assert.deepEqual(await botTexts(f), [], "nothing Chef would have said");
+  const goal = await f.knex("agent_goals").where({ conversation_id: f.seat }).first();
+  assert.deepEqual([goal.status, goal.rounds, goal.round_at], ["paused", 0, null], "its goal paused, no round run or queued");
+  assert.equal(f.seen.calls, 1, "nothing carries the reply or its goal on");
+});
+
+test("a Stop ends the person's whole turn in the chat: a bot they asked after the stopped one doesn't start", async (context) => {
+  const f = await setup(context);
+  const [shopper] = await botsOf(f, f.homeId, f.pat, ["Shopper"]);
+  f.mine.add(shopper);
+  await f.knex("chat_bots").insert({ conversation_id: f.chat, workspace_id: f.homeId, bot_id: shopper, position: 1 });
+  const replying = patAsks(f, `and <@bot:${shopper}>, make the plant app`);
+  await f.streaming();
+  assert.deepEqual(await f.stop(f.pat), { stopped: 1 });
+  await replying;
+  await f.drain();
+  await assertStopped(f);
+  assert.deepEqual(f.seen.bots, ["Chef"], "Shopper, asked next, never started");
+  assert.deepEqual(await botTexts(f), []);
+});
+
+test("a Stop on another server ends Chef's reply at its next heartbeat, mid model call", async (context) => {
+  const f = await setup(context, { runLimits: BEATING });
+  const replying = patAsks(f);
+  await f.streaming();
+  assert.deepEqual(await f.stop(f.pat, await f.otherServer()), { stopped: 1 });
+  await replying;
+  await f.drain();
+  await assertStopped(f);
+  assert.deepEqual(await botTexts(f), []);
+  assert.equal(f.seen.calls, 1);
+});
+
+test("a stopped reply whose server went away is ended by the server that takes it over: the tool never runs, and its run is let go", async (context) => {
+  const f = await setup(context);
+  const sent = await f.turns.chat.sendMessage(f.chat, { text: `<@bot:${f.chef}> make the plant app` }, f.as(f.pat, f.homeId));
+  // What a server that went away mid-reply leaves behind, its Stop asked: no step finished, a heartbeat gone quiet.
+  await f.knex("agent_runs").insert({
+    conversation_id: f.seat,
+    bot_id: f.chef,
+    user_id: f.pat,
+    stoppable: true,
+    stop_asked_at: f.knex.fn.now(),
+    heartbeat_at: f.knex.raw("now() - interval '5 minutes'"),
+    input: JSON.stringify({ prompt: "", human: true, goalTurn: false, timeZone: "UTC", language: "", answers: Number(sent.messages.at(-1).id) })
+  });
+  await f.turns.resumeStalled();
+  await f.drain();
+  assert.deepEqual(f.seen.saved, [], "the tool never ran");
+  assert.deepEqual(await botTexts(f), [], "nothing said");
+  assert.deepEqual(await lastEvent(f), STOPPED_LINE);
+  assert.equal(await f.knex("agent_runs").where({ conversation_id: f.seat }).first(), undefined, "its run is let go");
+});
+
+test("only the person a bot works for stops it: Kim's Stop of Chef's reply for Pat is refused and marks nothing, and Pat's own ends it", async (context) => {
+  const f = await setup(context, { runLimits: BEATING });
+  const replying = patAsks(f);
+  await f.streaming();
+  await assert.rejects(f.stop(f.kim), { statusCode: 403, code: "bots_stop_not_yours", message: "Only the person a bot is working for can stop it." });
+  const run = await f.knex("agent_runs").where({ conversation_id: f.seat }).first();
+  assert.deepEqual([String(run.user_id), run.stoppable, run.stop_asked_at], [f.pat, true, null], "Pat's reply, its Stop not asked");
+  assert.equal(f.seen.stoppedBy, null, "the reply goes on");
+  assert.deepEqual(await f.stop(f.pat), { stopped: 1 });
+  await replying;
+  await f.drain();
+  await assertStopped(f);
+});
+
+test("a Stop ends Chef's goal round mid model call: the tool never runs, the goal pauses, and no round follows", async (context) => {
+  const f = await setup(context, {
+    goalLimits: { retryMs: 200 },
+    // Pat's reply opens the goal and answers; its round streams.
+    before: async (tools, prompt) => {
+      if (prompt) return null;
+      await tools.createGoal.execute({ objective: "Build the plant app." });
+      return { text: "I'll get going.", transcript: [] };
+    }
+  });
+  // The reply lets its run go, and its goal's round starts.
+  await patAsks(f);
+  await f.streaming();
+  assert.deepEqual(await f.stop(f.pat), { stopped: 1 });
+  await f.drain();
+  await assertStopped(f);
+  assert.deepEqual(await botTexts(f), ["I'll get going."]);
+  const goal = await f.knex("agent_goals").where({ conversation_id: f.seat }).first();
+  assert.deepEqual([goal.status, goal.rounds, goal.round_at], ["paused", 1, null], "paused, no round queued after it");
+  assert.equal(f.seen.calls, 2, "the reply and its one round");
+});
+
+test("a Stop on another server ends a routine's run at its next heartbeat: the tool never runs, and the routine stays on, its run ended unfailed", async (context) => {
+  const f = await setup(context, { runLimits: BEATING });
+  const [row] = await f.knex("bot_routines").insert({
+    workspace_id: f.homeId,
+    chat_bot_id: f.seat,
+    made_by: f.pat,
+    name: "Plant check",
+    schedule: "Every day at 8",
+    instructions: "Check the plants.",
+    cron: "0 8 * * *",
+    timezone: "UTC",
+    next_run_at: f.knex.raw("now() + interval '1 day'"),
+    run_id: randomUUID(),
+    run_attempts: 1,
+    run_lease_until: f.knex.raw("now() + interval '90 seconds'")
+  }).returning("*");
+  const running = f.turns.runRoutine(claimedWork(row));
+  await f.streaming();
+  assert.deepEqual(await f.stop(f.pat, await f.otherServer()), { stopped: 1 });
+  await running;
+  await assertStopped(f);
+  assert.deepEqual(await botTexts(f), [], "no result, and no failure said");
+  const routine = await f.knex("bot_routines").where({ id: row.id }).first();
+  assert.deepEqual([routine.enabled, routine.run_id, routine.failures, routine.run_stop_asked_at], [true, null, 0, null]);
+});
+
+test("a Stop on another server ends a watch's run at its next heartbeat: the tool never runs, and its task ends done", async (context) => {
+  // The servers' Apps tasks (apps.jobs, as AppsFeature makes them on the bots' records): the turns are made first, so
+  // they reach them through a stand-in that forwards each call.
+  let jobs = null;
+  const forwarded = new Proxy({}, { get: (_target, name) => (name === "then" ? undefined : (...args) => jobs[name](...args)) });
+  const f = await setup(context, { runLimits: BEATING, apps: { jobs: forwarded } });
+  const runtime = await createTestResourceRuntime({ knex: f.knex });
+  const { appJobs } = await runtime.own("mercbot.apps", withPlatformSearch([appJobResource]), { requires: { records: f.records } });
+  jobs = createAppJobs({ appJobs });
+  const [watch] = await f.knex("app_watches").insert({
+    workspace_id: f.homeId,
+    chat_bot_id: f.seat,
+    created_by: f.pat,
+    name: "New orders",
+    table_id: "orders",
+    on: "create",
+    instructions: "Tell me about each new order.",
+    cursor: f.knex.raw("pg_current_xact_id()")
+  }).returning("id");
+  const [row] = await f.knex("app_jobs").insert({
+    workspace_id: f.homeId,
+    kind: "watch",
+    bot_id: f.chef,
+    chat_bot_id: f.seat,
+    user_id: f.pat,
+    watch_id: watch.id,
+    title: "Watch: New orders",
+    prompt: "A new order came in.",
+    status: "running",
+    run_id: randomUUID(),
+    attempts: 1,
+    lease_until: f.knex.raw("now() + interval '90 seconds'")
+  }).returning("*");
+  const running = f.turns.runAppTask(claimedWork(row));
+  await f.streaming();
+  assert.deepEqual(await f.stop(f.pat, await f.otherServer({ apps: { jobs: forwarded } })), { stopped: 1 });
+  await running;
+  await assertStopped(f);
+  assert.deepEqual(await botTexts(f), [], "no result, and no failure said");
+  const job = await f.knex("app_jobs").where({ id: row.id }).first();
+  assert.deepEqual([job.status, job.lease_until], ["done", null], "its task ended, for no server to take over");
+});
+
+test("a Stop while a tool call is under way ends the turn at once, without waiting for the call", async (context) => {
+  let finish;
+  const hanging = new Promise((resolve) => (finish = resolve));
+  context.after(() => finish());
+  const asked = [];
+  const f = await setup(context, {
+    // The skill's save never answers; once it's asked, the call is under way.
+    integrations: {
+      createSkill: async (skill) => {
+        asked.push(skill.name);
+        f.seen.started = true;
+        await hanging;
+        return { ...skill, id: "skill-1" };
+      }
+    },
+    // The reply's call asks for the skill straight away.
+    before: async (tools) => {
+      try {
+        await tools.saveSkill.execute({ name: "Plant app", description: "Makes the plant app.", instructions: "Make it." });
+      } catch (error) {
+        f.seen.stoppedBy = error;
+        f.seen.stoppedAfter = performance.now() - f.seen.stopAt;
+        throw error;
+      }
+      return { text: "Saved it.", transcript: [] };
+    }
+  });
+  const replying = patAsks(f);
+  await f.streaming();
+  assert.deepEqual(await f.stop(f.pat), { stopped: 1 });
+  await replying;
+  await f.drain();
+  assert.deepEqual(asked, ["Plant app"], "the call had started");
+  await assertStopped(f);
+  assert.deepEqual(await botTexts(f), [], "nothing said, though the call never answered");
+});
