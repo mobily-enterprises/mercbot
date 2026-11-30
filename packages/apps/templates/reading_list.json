@@ -77,12 +77,7 @@
         {
           "screen": "shelf",
           "label": "Shelf",
-          "icon": "star"
-        },
-        {
-          "screen": "books",
-          "label": "All books",
-          "icon": "search"
+          "icon": "document"
         },
         {
           "screen": "year",
@@ -93,304 +88,89 @@
     },
     "screens": {
       "shelf": {
-        "data": {
-          "all": {
-            "from": "books",
-            "where": "=status != \"Finished\" || finished >= addDays(today(), -90)",
-            "sort": "title"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "text",
-                "value": "Move a book along as you read it.",
-                "size": "body"
-              },
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Add a book",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_book"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "board",
-            "rows": "=data.all",
-            "groupBy": "status",
+            "type": "records",
+            "kind": "list",
+            "from": "books",
+            "where": "=status == \"Reading\"",
+            "sort": "title",
+            "name": "book",
             "title": "=row.title",
-            "subtitle": "=row.author",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "book",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "books": {
-        "data": {
-          "all": {
-            "from": "books",
-            "sort": "title"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New book",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_book"
-                    }
-                  }
-                ]
-              }
-            ]
+            "supporting": "=row.author",
+            "overline": "=row.lent_to != \"\" ? \"Lent to \" + row.lent_to : \"\"",
+            "image": "=row.cover",
+            "colour": "teal",
+            "chip": {
+              "value": "Reading",
+              "tone": "teal"
+            },
+            "open": "book",
+            "add": false,
+            "search": "Find a book",
+            "empty": "Nothing on the go: start one from Want to read below."
           },
           {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Title",
-                "value": "=row.title"
-              },
-              {
-                "label": "Author",
-                "value": "=row.author"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              },
-              {
-                "label": "Rating",
-                "value": "=row.rating"
-              },
-              {
-                "label": "Finished",
-                "value": "=row.finished"
-              },
-              {
-                "label": "Lent to",
-                "value": "=row.lent_to"
-              }
-            ],
-            "search": "Find a book",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "book",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No books yet: add one you're reading or want to read."
-          }
-        ]
-      },
-      "book": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "books",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
+            "type": "records",
+            "kind": "list",
+            "from": "books",
+            "where": "=status == \"\" || status == \"Want to read\"",
+            "sort": "title",
+            "label": "Want to read",
+            "icon": "star",
+            "name": "book",
+            "title": "=row.title",
+            "supporting": "=row.author",
+            "image": "=row.cover",
+            "colour": "purple",
+            "open": "book",
+            "preset": {
+              "status": "Want to read"
+            },
             "fields": [
               "title",
               "author",
               "status",
-              "started",
-              "finished",
-              "rating",
               "pages",
-              "lent_to",
+              {
+                "field": "lent_to",
+                "label": "Lent to"
+              },
               "tags",
               "cover",
               "notes"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "books"
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Start reading",
-                "showIf": "=data.item.status == \"Want to read\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": {
-                        "status": "Reading",
-                        "started": "=today()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Enjoy it.\""
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Finished it",
-                "icon": "check",
-                "showIf": "=data.item.status == \"Reading\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": {
-                        "status": "Finished",
-                        "finished": "=today()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Finished. Give it a rating.\""
-                  }
-                ]
-              }
-            ]
+            "empty": "Nothing waiting: add the next book you'd like to read."
           },
           {
-            "type": "row",
+            "type": "supporting",
+            "label": "Finished lately",
+            "narrow": "below",
             "content": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this book? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "books"
-                    }
-                  }
-                ]
+                "type": "records",
+                "kind": "list",
+                "from": "books",
+                "where": "=status == \"Finished\" && finished >= addDays(today(), -365)",
+                "sort": "-finished",
+                "label": "Finished lately",
+                "icon": "done",
+                "name": "book",
+                "title": "=row.title",
+                "supporting": "=row.author",
+                "image": "=row.cover",
+                "colour": "green",
+                "chip": {
+                  "value": "=stars(row.rating)",
+                  "tone": "success"
+                },
+                "open": "book",
+                "add": false,
+                "empty": "Books you finish show here."
               }
             ]
           }
-        ],
-        "title": "=data.item.title"
-      },
-      "new_book": {
-        "content": [
-          {
-            "type": "form",
-            "table": "books",
-            "fields": [
-              "title",
-              "author",
-              "pages",
-              "tags",
-              "cover",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "books",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Want to read"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "shelf"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New book"
+        ]
       },
       "year": {
         "data": {
@@ -420,8 +200,257 @@
             "rows": "=data.pages"
           }
         ]
+      },
+      "book": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "shelf",
+        "content": [
+          {
+            "type": "record",
+            "from": "books",
+            "name": "book",
+            "title": "=row.title",
+            "subtitle": "=row.author",
+            "image": "=row.cover",
+            "focus": {
+              "value": "=row.status == \"\" ? \"Want to read\" : row.status",
+              "label": "=row.status == \"Finished\" && row.rating > 0.0 ? \"Rated \" + stars(row.rating) : \"On the shelf\"",
+              "tone": "primary"
+            },
+            "notices": [
+              {
+                "tone": "warning",
+                "text": "=\"Lent to \" + row.lent_to + \": ask for it back when you want it.\"",
+                "showIf": "=row.lent_to != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "started",
+                "label": "Started",
+                "icon": "calendar"
+              },
+              {
+                "field": "finished",
+                "label": "Finished",
+                "icon": "done"
+              },
+              {
+                "field": "pages",
+                "label": "Pages",
+                "icon": "document"
+              },
+              {
+                "field": "rating",
+                "label": "Rating",
+                "icon": "star"
+              },
+              {
+                "field": "tags",
+                "label": "Tags"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Start reading",
+                "icon": "open",
+                "showIf": "=row.status == \"\" || row.status == \"Want to read\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Reading",
+                        "started": "=today()"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Enjoy it!"
+                  }
+                ]
+              },
+              {
+                "label": "Finished",
+                "icon": "done",
+                "showIf": "=row.status == \"Reading\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Finished",
+                        "finished": "=today()"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Finished: give it a rating if you like."
+                  }
+                ]
+              },
+              {
+                "label": "Put it down",
+                "icon": "close",
+                "showIf": "=row.status == \"Reading\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Gave up"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Put down."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "title",
+              "author",
+              "status",
+              "pages",
+              {
+                "field": "lent_to",
+                "label": "Lent to"
+              },
+              "tags",
+              "cover",
+              "notes",
+              "started",
+              "finished",
+              "rating"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with the Reading list. Answer what's being read, what's next, what was finished and who has a lent book from the app's own books (title, author, status, started, finished, rating, pages, lent_to), never from memory.",
+    "suggestions": {
+      "shelf": [
+        "What should I read next?",
+        "How many books did I finish this year?"
+      ]
+    },
+    "formulas": {
+      "shelf_group": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Reading\" ? \"Reading now\" : status == \"Want to read\" ? \"Want to read\" : status == \"Finished\" ? \"Finished\" : status == \"Gave up\" ? \"Put down\" : \"Want to read\""
+      },
+      "status_colour": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Reading\" ? \"teal\" : status == \"Finished\" ? \"green\" : status == \"Gave up\" ? \"grey\" : \"purple\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Reading\" ? \"teal\" : status == \"Finished\" ? \"success\" : status == \"Gave up\" ? \"neutral\" : \"purple\""
+      },
+      "stars": {
+        "params": [
+          "rating"
+        ],
+        "formula": "=rating >= 1.0 ? string(int(rating)) + \" of 5\" : \"\""
+      }
+    },
+    "tests": [
+      {
+        "name": "The shelf groups what's being read and what's next",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "books",
+            "values": {
+              "title": "The Dispossessed",
+              "author": "Ursula K. Le Guin",
+              "status": "Reading"
+            }
+          },
+          {
+            "table": "books",
+            "values": {
+              "title": "Earthsea",
+              "author": "Ursula K. Le Guin",
+              "status": "Want to read"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "The Dispossessed",
+                "Ursula K. Le Guin",
+                "Reading",
+                "Want to read",
+                "Earthsea"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Starting a book dates it today",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "books",
+            "values": {
+              "title": "Earthsea",
+              "author": "Ursula K. Le Guin",
+              "status": "Want to read"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/3/onOpen",
+            "row": {
+              "title": "Earthsea"
+            },
+            "expect": {
+              "screen": "book",
+              "shows": [
+                "Earthsea",
+                "Want to read"
+              ]
+            }
+          },
+          {
+            "press": "Start reading",
+            "expect": {
+              "saved": [
+                {
+                  "table": "books",
+                  "action": "update",
+                  "values": {
+                    "status": "Reading",
+                    "started": "2026-06-08"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "books": [

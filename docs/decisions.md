@@ -6665,3 +6665,9 @@ Trip planner already kept a packing list for each trip (`packing_items`), so Pac
 by trip name in the shared list items, adds nothing beside it: its template file is gone (no production use; apps made
 from it keep working, with no update offered), and the shared-lists test now proves Gift ideas' wishes keep their own
 kind of list. Trip planner's packing list is ticked off on each trip's page, a thing to pack typed in one line.
+
+### D-177, amended: a record page may show no rows of fields (2026-11-30)
+
+A record piece's `fields` is optional: a page that says all it needs in its head, focal value, chips and notices (a
+budget category's) has no grid, where it used to stop the save check with an error. Proved by
+`tests/server/appsLibrary.test.js` (red without it).

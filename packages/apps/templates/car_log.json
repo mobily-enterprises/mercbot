@@ -134,85 +134,57 @@
         {
           "screen": "vehicles",
           "label": "Vehicles",
-          "icon": "star"
+          "icon": "place"
         },
         {
           "screen": "costs",
           "label": "Costs",
-          "icon": "chart"
+          "icon": "money"
         }
       ]
     },
     "screens": {
       "vehicles": {
-        "data": {
-          "all": {
-            "from": "vehicles",
-            "sort": "name"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "vehicles",
+            "sort": "name",
+            "name": "vehicle",
+            "title": "=row.name",
+            "supporting": "=row.make_model",
+            "overline": "=row.plate",
+            "image": "=row.photo",
+            "chip": {
+              "value": "=next_thing(row.service_due, row.insurance_renews, row.tax_due)",
+              "tone": "=due_tone(next_date(row.service_due, row.insurance_renews, row.tax_due))"
+            },
+            "open": "vehicle",
+            "fields": [
+              "name",
+              "plate",
               {
-                "type": "spacer"
+                "field": "make_model",
+                "label": "Make and model"
+              },
+              "year",
+              {
+                "field": "service_due",
+                "label": "Service due"
               },
               {
-                "type": "button",
-                "label": "New vehicle",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_vehicle"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Vehicle",
-                "value": "=row.name"
+                "field": "insurance_renews",
+                "label": "Insurance renews"
               },
               {
-                "label": "Plate",
-                "value": "=row.plate"
+                "field": "tax_due",
+                "label": "Tax due"
               },
-              {
-                "label": "Service due",
-                "value": "=row.service_due"
-              },
-              {
-                "label": "Insurance renews",
-                "value": "=row.insurance_renews"
-              },
-              {
-                "label": "Tax due",
-                "value": "=row.tax_due"
-              },
-              {
-                "label": "Costs",
-                "value": "=row.costs"
-              }
+              "photo",
+              "notes"
             ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "vehicle",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No vehicles yet: add the cars you look after."
+            "empty": "No vehicles yet: add yours with the button."
           }
         ]
       },
@@ -222,11 +194,8 @@
             "type": "string"
           }
         },
+        "parent": "vehicles",
         "data": {
-          "item": {
-            "record": "vehicles",
-            "id": "=params.id"
-          },
           "spent": {
             "from": "vehicle_events",
             "where": "=vehicle == params.id && on >= addDays(today(), -365)",
@@ -237,150 +206,113 @@
         },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "vehicles",
+            "name": "vehicle",
+            "title": "=row.name",
+            "subtitle": "=row.make_model",
+            "image": "=row.photo",
+            "focus": {
+              "value": "=money(row.costs)",
+              "label": "Spent on it",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "emphasis": "primary",
-                "do": [
-                  {
-                    "openDialog": "edit_item"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "Name",
-                "value": "=data.item.name"
-              },
-              {
-                "type": "field",
-                "label": "Number plate",
-                "value": "=data.item.plate"
-              },
-              {
-                "type": "field",
-                "label": "Make and model",
-                "value": "=data.item.make_model"
-              },
-              {
-                "type": "field",
-                "label": "Year",
-                "value": "=data.item.year"
-              },
-              {
-                "type": "field",
-                "label": "Service due",
-                "value": "=data.item.service_due"
-              },
-              {
-                "type": "field",
-                "label": "Insurance renews",
-                "value": "=data.item.insurance_renews"
-              },
-              {
-                "type": "field",
-                "label": "Tax or inspection due",
-                "value": "=data.item.tax_due"
-              },
-              {
-                "type": "field",
-                "label": "Photo",
-                "value": "=data.item.photo"
-              },
-              {
-                "type": "field",
-                "label": "Notes",
-                "value": "=data.item.notes"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_item",
-            "title": "Edit item",
-            "content": [
-              {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "name",
-                  "plate",
-                  "make_model",
-                  "year",
-                  "service_due",
-                  "insurance_renews",
-                  "tax_due",
-                  "photo",
-                  "notes"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "icon": "save",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "notify": "=\"Saved.\""
-                      },
-                      {
-                        "go": {
-                          "screen": "vehicles"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "lines",
-            "label": "Log",
-            "record": "=data.item",
-            "table": "vehicle_events",
-            "link": "vehicle",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.on"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind"
-              },
-              {
-                "label": "Odometer",
-                "value": "=row.odometer"
-              },
-              {
-                "label": "Cost",
-                "value": "=row.cost"
-              },
-              {
-                "label": "Where",
-                "value": "=row.garage"
+                "value": "=row.plate",
+                "tone": "neutral",
+                "showIf": "=row.plate != \"\""
               }
             ],
+            "notices": [
+              {
+                "tone": "warning",
+                "text": "=\"Service due \" + due_words(row.service_due) + \".\"",
+                "showIf": "=row.service_due != \"\" && daysBetween(today(), row.service_due) <= 30"
+              },
+              {
+                "tone": "warning",
+                "text": "=\"Insurance renews \" + due_words(row.insurance_renews) + \".\"",
+                "showIf": "=row.insurance_renews != \"\" && daysBetween(today(), row.insurance_renews) <= 30"
+              },
+              {
+                "tone": "warning",
+                "text": "=\"Tax due \" + due_words(row.tax_due) + \".\"",
+                "showIf": "=row.tax_due != \"\" && daysBetween(today(), row.tax_due) <= 30"
+              }
+            ],
+            "fields": [
+              {
+                "field": "service_due",
+                "label": "Service due",
+                "icon": "calendar"
+              },
+              {
+                "field": "insurance_renews",
+                "label": "Insurance renews",
+                "icon": "document"
+              },
+              {
+                "field": "tax_due",
+                "label": "Tax due",
+                "icon": "money"
+              },
+              {
+                "field": "year",
+                "label": "Year"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "edit": [
+              "name",
+              "plate",
+              {
+                "field": "make_model",
+                "label": "Make and model"
+              },
+              "year",
+              {
+                "field": "service_due",
+                "label": "Service due"
+              },
+              {
+                "field": "insurance_renews",
+                "label": "Insurance renews"
+              },
+              {
+                "field": "tax_due",
+                "label": "Tax due"
+              },
+              "photo",
+              "notes"
+            ],
+            "remove": true
+          },
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "vehicle_events",
+            "where": "=vehicle == params.id",
+            "sort": "-on",
+            "label": "Log",
+            "icon": "notes",
+            "name": "log entry",
+            "title": "=row.kind",
+            "overline": "=formatDate(row.on, \"d MMM yyyy\")",
+            "supporting": "=row.odometer > 0.0 ? string(int(row.odometer)) + \" miles\" + (row.garage != \"\" ? \" · \" + row.garage : \"\") : row.garage",
+            "image": "=row.kind",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=row.cost > 0 ? money(row.cost) : \"\"",
+              "tone": "neutral"
+            },
+            "preset": {
+              "vehicle": "=params.id",
+              "on": "=today()"
+            },
             "fields": [
               "on",
               "kind",
@@ -389,92 +321,15 @@
               "garage",
               "receipt",
               "notes"
-            ]
+            ],
+            "empty": "Nothing logged yet: add fuel, a service or a repair."
           },
           {
             "type": "totals",
             "label": "The last year, by kind",
             "rows": "=data.spent"
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this vehicle? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "vehicles"
-                    }
-                  }
-                ]
-              }
-            ]
           }
-        ],
-        "title": "=data.item.name",
-        "parent": "vehicles"
-      },
-      "new_vehicle": {
-        "content": [
-          {
-            "type": "form",
-            "table": "vehicles",
-            "fields": [
-              "name",
-              "plate",
-              "make_model",
-              "year",
-              "service_due",
-              "insurance_renews",
-              "tax_due",
-              "photo",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "vehicles",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "vehicles"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New vehicle",
-        "parent": "vehicles"
+        ]
       },
       "costs": {
         "data": {
@@ -521,7 +376,135 @@
           }
         ]
       }
-    }
+    },
+    "brief": "You help with the Car log. Answer when each vehicle's service, insurance and tax are due, what it costs and its fuel, from the app's own vehicles (name, plate, service_due, insurance_renews, tax_due, costs) and their events (on, kind, odometer, cost, garage), never from memory. Money is in cents.",
+    "suggestions": {
+      "vehicles": [
+        "What's due for the car soon?",
+        "What did we spend on fuel this year?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "kind_colour": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind == \"Fuel\" ? \"orange\" : kind == \"Charging\" ? \"green\" : kind == \"Service\" ? \"blue\" : kind == \"Repair\" ? \"red\" : kind == \"Tyres\" ? \"brown\" : kind == \"Insurance\" ? \"purple\" : kind == \"Tax\" ? \"indigo\" : kind == \"Parking\" ? \"teal\" : \"grey\""
+      },
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "next_thing": {
+        "params": [
+          "service",
+          "insurance",
+          "tax"
+        ],
+        "formula": "=service != \"\" && (insurance == \"\" || service <= insurance) && (tax == \"\" || service <= tax) ? \"Service \" + due_words(service) : insurance != \"\" && (tax == \"\" || insurance <= tax) ? \"Insurance \" + due_words(insurance) : tax != \"\" ? \"Tax \" + due_words(tax) : \"\""
+      },
+      "next_date": {
+        "params": [
+          "service",
+          "insurance",
+          "tax"
+        ],
+        "formula": "=service != \"\" && (insurance == \"\" || service <= insurance) && (tax == \"\" || service <= tax) ? service : insurance != \"\" && (tax == \"\" || insurance <= tax) ? insurance : tax"
+      }
+    },
+    "tests": [
+      {
+        "name": "A vehicle says what's due next",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "vehicles",
+            "values": {
+              "name": "The blue car",
+              "plate": "AB12 CDE",
+              "make_model": "Skoda Octavia",
+              "tax_due": "2026-06-20",
+              "service_due": "2027-01-20"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "The blue car",
+                "AB12 CDE",
+                "Skoda Octavia",
+                "Tax In 12 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A vehicle's page warns of tax due this month and logs fuel",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "vehicles",
+            "values": {
+              "name": "The blue car",
+              "plate": "AB12 CDE",
+              "make_model": "Skoda Octavia",
+              "tax_due": "2026-06-20",
+              "service_due": "2027-01-20"
+            }
+          },
+          {
+            "table": "vehicle_events",
+            "values": {
+              "vehicle": "The blue car",
+              "on": "2026-06-01",
+              "kind": "Fuel",
+              "odometer": 61240,
+              "cost": 6280
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "name": "The blue car"
+            },
+            "expect": {
+              "screen": "vehicle",
+              "shows": [
+                "Tax due In 12 days.",
+                "Fuel",
+                "61240 miles",
+                "62.80"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "vehicles": [
@@ -537,7 +520,10 @@
     ],
     "vehicle_events": [
       {
-        "vehicle": { "sample": "vehicles", "name": "The blue car" },
+        "vehicle": {
+          "sample": "vehicles",
+          "name": "The blue car"
+        },
         "on": "2026-11-18",
         "kind": "Fuel",
         "odometer": 61240,
@@ -545,7 +531,10 @@
         "garage": "Station on the ring road"
       },
       {
-        "vehicle": { "sample": "vehicles", "name": "The blue car" },
+        "vehicle": {
+          "sample": "vehicles",
+          "name": "The blue car"
+        },
         "on": "2026-10-04",
         "kind": "Tyres",
         "odometer": 60110,

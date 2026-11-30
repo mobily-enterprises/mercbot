@@ -87,12 +87,8 @@
   "definition": {
     "suggestions": {
       "recipes": [
-        "What can I cook tonight?",
-        "Something quick and vegetarian"
-      ],
-      "recipe": [
-        "Scale this for 6 people",
-        "What can I swap in?"
+        "What can I make in 30 minutes?",
+        "What's a good dessert?"
       ]
     },
     "home": "recipes",
@@ -101,12 +97,7 @@
         {
           "screen": "recipes",
           "label": "Recipes",
-          "icon": "search"
-        },
-        {
-          "screen": "favourites",
-          "label": "Favourites",
-          "icon": "star"
+          "icon": "kitchen"
         },
         {
           "screen": "summary",
@@ -117,257 +108,64 @@
     },
     "screens": {
       "recipes": {
-        "data": {
-          "all": {
-            "from": "recipes",
-            "sort": "name"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "recipes",
+            "sort": "name",
+            "name": "recipe",
+            "title": "=row.name",
+            "overline": "=row.course",
+            "supporting": "=time_words(row.minutes, row.serves)",
+            "image": "=row.photo",
+            "colour": "=course_colour(row.course)",
+            "chip": {
+              "value": "=row.favourite ? \"Favourite\" : \"\"",
+              "tone": "pink"
+            },
+            "open": "recipe",
+            "fields": [
+              "name",
+              "course",
+              "minutes",
+              "serves",
+              "ingredients",
+              "method",
               {
-                "type": "spacer"
+                "field": "from_whom",
+                "label": "Whose recipe"
               },
-              {
-                "type": "button",
-                "label": "New recipe",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_recipe"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Recipe",
-                "value": "=row.name"
-              },
-              {
-                "label": "Course",
-                "value": "=row.course"
-              },
-              {
-                "label": "Minutes",
-                "value": "=row.minutes"
-              },
-              {
-                "label": "Serves",
-                "value": "=row.serves"
-              },
-              {
-                "label": "Rating",
-                "value": "=row.rating"
-              },
-              {
-                "label": "Whose",
-                "value": "=row.from_whom"
-              }
+              "source",
+              "tags",
+              "photo"
             ],
             "search": "Find a recipe",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "recipe",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No recipes yet: add the ones you cook."
-          }
-        ]
-      },
-      "recipe": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "recipes",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "course",
-              "minutes",
-              "serves",
-              "ingredients",
-              "method",
-              "from_whom",
-              "source",
-              "rating",
-              "favourite",
-              "tags",
-              "photo"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "recipes"
-                    }
-                  }
-                ]
-              }
-            ]
+            "empty": "No recipes yet: add the family's favourites."
           },
           {
-            "type": "row",
+            "type": "supporting",
+            "label": "Favourites",
+            "narrow": "below",
             "content": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this recipe? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "recipes"
-                    }
-                  }
-                ]
+                "type": "records",
+                "kind": "list",
+                "from": "recipes",
+                "where": "=favourite == true",
+                "sort": "name",
+                "label": "Favourites",
+                "icon": "star",
+                "name": "recipe",
+                "title": "=row.name",
+                "supporting": "=time_words(row.minutes, row.serves)",
+                "image": "=row.photo",
+                "colour": "=course_colour(row.course)",
+                "open": "recipe",
+                "add": false,
+                "empty": "Mark a recipe a favourite and it shows here."
               }
             ]
-          }
-        ],
-        "title": "=data.item.name"
-      },
-      "new_recipe": {
-        "content": [
-          {
-            "type": "form",
-            "table": "recipes",
-            "fields": [
-              "name",
-              "course",
-              "minutes",
-              "serves",
-              "ingredients",
-              "method",
-              "from_whom",
-              "source",
-              "rating",
-              "favourite",
-              "tags",
-              "photo"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "recipes",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "recipes"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New recipe",
-        "parent": "recipes"
-      },
-      "favourites": {
-        "data": {
-          "faves": {
-            "from": "recipes",
-            "where": "=favourite == true",
-            "sort": "name"
-          }
-        },
-        "content": [
-          {
-            "type": "table",
-            "rows": "=data.faves",
-            "columns": [
-              {
-                "label": "Recipe",
-                "value": "=row.name"
-              },
-              {
-                "label": "Course",
-                "value": "=row.course"
-              },
-              {
-                "label": "Minutes",
-                "value": "=row.minutes"
-              },
-              {
-                "label": "Photo",
-                "value": "=row.photo"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "recipe",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No favourites yet: mark the recipes you love."
           }
         ]
       },
@@ -386,8 +184,206 @@
             "rows": "=data.byCourse"
           }
         ]
+      },
+      "recipe": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "recipes",
+        "content": [
+          {
+            "type": "record",
+            "from": "recipes",
+            "name": "recipe",
+            "title": "=row.name",
+            "subtitle": "=row.from_whom != \"\" ? row.from_whom + \"'s\" : \"\"",
+            "image": "=row.photo",
+            "focus": {
+              "value": "=row.minutes > 0.0 ? string(int(row.minutes)) + \" minutes\" : \"Any time\"",
+              "label": "=row.serves > 0.0 ? \"Serves \" + string(int(row.serves)) : \"Time\"",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=row.course",
+                "tone": "=course_colour(row.course)",
+                "showIf": "=row.course != \"\""
+              },
+              {
+                "value": "Favourite",
+                "tone": "pink",
+                "showIf": "=row.favourite == true"
+              }
+            ],
+            "fields": [
+              {
+                "field": "ingredients",
+                "label": "Ingredients"
+              },
+              {
+                "field": "method",
+                "label": "Method"
+              },
+              {
+                "field": "source",
+                "label": "From",
+                "icon": "open"
+              },
+              {
+                "field": "tags",
+                "label": "Tags"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Favourite",
+                "icon": "star",
+                "showIf": "=row.favourite != true",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "favourite": true
+                      }
+                    }
+                  },
+                  {
+                    "notify": "A favourite now."
+                  }
+                ]
+              },
+              {
+                "label": "Not a favourite",
+                "icon": "close",
+                "showIf": "=row.favourite == true",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "favourite": false
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Not a favourite."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "name",
+              "course",
+              "minutes",
+              "serves",
+              "ingredients",
+              "method",
+              {
+                "field": "from_whom",
+                "label": "Whose recipe"
+              },
+              "source",
+              "tags",
+              "photo",
+              "rating"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with Family recipes. Answer what to cook, how long it takes, who it serves and whose recipe it is from the app's own recipes (name, course, minutes, serves, ingredients, method, from_whom, rating, favourite), never from memory.",
+    "formulas": {
+      "course_colour": {
+        "params": [
+          "course"
+        ],
+        "formula": "=course == \"Breakfast\" ? \"amber\" : course == \"Starter\" ? \"teal\" : course == \"Main\" ? \"indigo\" : course == \"Side\" ? \"green\" : course == \"Dessert\" ? \"pink\" : course == \"Baking\" ? \"brown\" : course == \"Drink\" ? \"blue\" : course == \"Snack\" ? \"orange\" : \"grey\""
+      },
+      "time_words": {
+        "params": [
+          "minutes",
+          "serves"
+        ],
+        "formula": "=(minutes > 0.0 ? string(int(minutes)) + \" minutes\" : \"\") + (minutes > 0.0 && serves > 0.0 ? \" · \" : \"\") + (serves > 0.0 ? \"serves \" + string(int(serves)) : \"\")"
+      }
+    },
+    "tests": [
+      {
+        "name": "A recipe says its course, time and how many it serves",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "recipes",
+            "values": {
+              "name": "Tomato sauce",
+              "course": "Main",
+              "minutes": 60,
+              "serves": 6,
+              "favourite": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Tomato sauce",
+                "Main",
+                "60 minutes · serves 6",
+                "Favourite"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking a recipe a favourite",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "recipes",
+            "values": {
+              "name": "Pancakes",
+              "course": "Breakfast",
+              "minutes": 20
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Pancakes"
+            },
+            "expect": {
+              "screen": "recipe",
+              "shows": [
+                "20 minutes",
+                "Breakfast"
+              ]
+            }
+          },
+          {
+            "press": "Favourite",
+            "expect": {
+              "saved": [
+                {
+                  "table": "recipes",
+                  "action": "update",
+                  "values": {
+                    "favourite": true
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "recipes": [

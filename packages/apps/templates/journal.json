@@ -61,7 +61,7 @@
         {
           "screen": "entries",
           "label": "Entries",
-          "icon": "edit"
+          "icon": "notes"
         },
         {
           "screen": "calendar",
@@ -77,232 +77,67 @@
     },
     "screens": {
       "entries": {
-        "data": {
-          "all": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
             "from": "journal_entries",
-            "sort": "-day"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New entry",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_entry"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "text",
-            "value": "Only you should read this: ask an owner or admin to make Journal entries private (Data → Who can see it).",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Day",
-                "value": "=row.day"
-              },
-              {
-                "label": "Title",
-                "value": "=row.title"
-              },
-              {
-                "label": "Mood",
-                "value": "=row.mood",
-                "display": "chip"
-              },
-              {
-                "label": "Grateful for",
-                "value": "=row.grateful_for"
-              }
-            ],
-            "search": "Search your journal",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "entry",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No entries yet: write today's."
-          }
-        ]
-      },
-      "entry": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "journal_entries",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
+            "sort": "-day",
+            "name": "entry",
+            "title": "=entry_title(row.title, row.day)",
+            "overline": "=row.title != \"\" ? formatDate(row.day, \"d MMM yyyy\") : \"\"",
+            "supporting": "=row.grateful_for != \"\" ? \"Grateful for \" + row.grateful_for : \"\"",
+            "groupBy": "=formatDate(row.day, \"MMM yyyy\")",
+            "image": "=row.mood",
+            "colour": "=mood_colour(row.mood)",
+            "chip": {
+              "value": "=row.mood",
+              "tone": "=mood_tone(row.mood)"
+            },
+            "open": "entry",
+            "preset": {
+              "day": "=today()"
+            },
             "fields": [
               "day",
               "title",
               "mood",
               "entry",
-              "grateful_for",
+              {
+                "field": "grateful_for",
+                "label": "Grateful for"
+              },
               "tags",
               "photo"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "entries"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this entry? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "entries"
-                    }
-                  }
-                ]
-              }
-            ]
+            "empty": "No entries yet: write today's with the button."
           }
-        ],
-        "title": "=data.item.title"
+        ]
       },
-      "new_entry": {
+      "calendar": {
         "content": [
           {
-            "type": "form",
-            "table": "journal_entries",
+            "type": "records",
+            "kind": "calendar",
+            "from": "journal_entries",
+            "date": "day",
+            "name": "entry",
+            "title": "=entry_title(row.title, row.day)",
+            "open": "entry",
+            "preset": {
+              "day": "=today()"
+            },
             "fields": [
+              "day",
               "title",
               "mood",
               "entry",
-              "grateful_for",
+              {
+                "field": "grateful_for",
+                "label": "Grateful for"
+              },
               "tags",
               "photo"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save today's entry",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "journal_entries",
-                      "values": "=form.values",
-                      "preset": {
-                        "day": "=today()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "entries"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New entry",
-        "parent": "entries"
-      },
-      "calendar": {
-        "data": {
-          "recent": {
-            "from": "journal_entries",
-            "where": "=day >= addDays(today(), -62)",
-            "sort": "day"
-          }
-        },
-        "content": [
-          {
-            "type": "calendar",
-            "rows": "=data.recent",
-            "date": "day",
-            "title": "=row.mood",
-            "subtitle": "=row.title",
-            "span": "month",
-            "move": false,
-            "onClick": [
-              {
-                "go": {
-                  "screen": "entry",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
             ]
           }
         ]
@@ -323,8 +158,160 @@
             "rows": "=data.moods"
           }
         ]
+      },
+      "entry": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "entries",
+        "title": "Journal entry",
+        "content": [
+          {
+            "type": "record",
+            "from": "journal_entries",
+            "name": "entry",
+            "title": "=entry_title(row.title, row.day)",
+            "subtitle": "=row.title != \"\" ? formatDate(row.day, \"d MMM yyyy\") : \"\"",
+            "image": "=row.photo",
+            "chips": [
+              {
+                "value": "=row.mood",
+                "tone": "=mood_tone(row.mood)",
+                "showIf": "=row.mood != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "entry",
+                "label": "Entry"
+              },
+              {
+                "field": "grateful_for",
+                "label": "Grateful for",
+                "icon": "star"
+              },
+              {
+                "field": "tags",
+                "label": "Tags"
+              }
+            ],
+            "edit": [
+              "day",
+              "title",
+              "mood",
+              "entry",
+              {
+                "field": "grateful_for",
+                "label": "Grateful for"
+              },
+              "tags",
+              "photo"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with the Journal. Answer what happened, how the days felt and what the person was grateful for from their own entries (day, title, mood, entry, grateful_for, tags), never from memory. Be gentle.",
+    "suggestions": {
+      "entries": [
+        "How has my mood been this month?",
+        "What was I grateful for last week?"
+      ]
+    },
+    "formulas": {
+      "mood_colour": {
+        "params": [
+          "mood"
+        ],
+        "formula": "=mood == \"Great\" ? \"green\" : mood == \"Good\" ? \"teal\" : mood == \"Okay\" ? \"blue\" : mood == \"Low\" ? \"orange\" : mood == \"Bad\" ? \"red\" : \"grey\""
+      },
+      "mood_tone": {
+        "params": [
+          "mood"
+        ],
+        "formula": "=mood == \"Great\" ? \"green\" : mood == \"Good\" ? \"teal\" : mood == \"Okay\" ? \"blue\" : mood == \"Low\" ? \"orange\" : mood == \"Bad\" ? \"red\" : \"neutral\""
+      },
+      "entry_title": {
+        "params": [
+          "title",
+          "day"
+        ],
+        "formula": "=title != \"\" ? title : formatDate(day, \"d MMM yyyy\")"
+      }
+    },
+    "tests": [
+      {
+        "name": "Entries, newest first, each with its mood",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "journal_entries",
+            "values": {
+              "day": "2026-06-05",
+              "mood": "Good",
+              "entry": "A quiet day.",
+              "title": "First swim"
+            }
+          },
+          {
+            "table": "journal_entries",
+            "values": {
+              "day": "2026-06-07",
+              "mood": "Low",
+              "entry": "A quiet day."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Jun 2026",
+                "7 Jun 2026",
+                "Low",
+                "First swim",
+                "Good"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Writing an entry dates it today",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "press": "Add an entry"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "entry": "Sunny walk by the river.",
+              "mood": "Great"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "journal_entries",
+                  "action": "create",
+                  "values": {
+                    "day": "2026-06-08",
+                    "mood": "Great"
+                  }
+                }
+              ],
+              "shows": [
+                "8 Jun 2026",
+                "Great"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "journal_entries": [

@@ -73,8 +73,8 @@
   "definition": {
     "suggestions": {
       "log": [
-        "How did my week go?",
-        "Plan my next workout"
+        "How much did I train this week?",
+        "What's my fastest run?"
       ]
     },
     "home": "log",
@@ -83,7 +83,7 @@
         {
           "screen": "log",
           "label": "Log",
-          "icon": "search"
+          "icon": "notes"
         },
         {
           "screen": "weeks",
@@ -100,10 +100,6 @@
     "screens": {
       "log": {
         "data": {
-          "all": {
-            "from": "workouts",
-            "sort": "-on"
-          },
           "thisWeek": {
             "from": "workouts",
             "where": "=on >= startOfWeek(today())",
@@ -114,201 +110,52 @@
         },
         "content": [
           {
-            "type": "row",
+            "type": "records",
+            "kind": "list",
+            "from": "workouts",
+            "sort": "-on",
+            "name": "workout",
+            "title": "=row.kind",
+            "overline": "=formatDate(row.on, \"d MMM\")",
+            "supporting": "=workout_line(row.minutes, row.distance_km)",
+            "groupBy": "=\"Week of \" + formatDate(startOfWeek(row.on), \"d MMM\")",
+            "image": "=row.kind",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=row.effort",
+              "tone": "=effort_tone(row.effort)"
+            },
+            "open": "workout",
+            "preset": {
+              "on": "=today()"
+            },
+            "fields": [
+              "on",
+              "kind",
+              "minutes",
+              {
+                "field": "distance_km",
+                "label": "Distance",
+                "suffix": "km"
+              },
+              "effort",
+              "notes"
+            ],
+            "empty": "No workouts yet: log today's with the button."
+          },
+          {
+            "type": "supporting",
+            "label": "This week",
+            "narrow": "below",
             "content": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New workout",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_workout"
-                    }
-                  }
-                ]
+                "type": "totals",
+                "label": "This week, in minutes",
+                "rows": "=data.thisWeek"
               }
             ]
-          },
-          {
-            "type": "totals",
-            "label": "Minutes this week",
-            "rows": "=data.thisWeek"
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.on"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind",
-                "display": "chip"
-              },
-              {
-                "label": "Minutes",
-                "value": "=row.minutes"
-              },
-              {
-                "label": "Km",
-                "value": "=row.distance_km"
-              },
-              {
-                "label": "Min/km",
-                "value": "=row.pace"
-              },
-              {
-                "label": "Effort",
-                "value": "=row.effort"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "workout",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No workouts yet: log your first one."
           }
         ]
-      },
-      "workout": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "workouts",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "on",
-              "kind",
-              "minutes",
-              "distance_km",
-              "effort",
-              "pace",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "log"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this workout? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "log"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "Workout"
-      },
-      "new_workout": {
-        "content": [
-          {
-            "type": "form",
-            "table": "workouts",
-            "fields": [
-              "on",
-              "kind",
-              "minutes",
-              "distance_km",
-              "effort",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "workouts",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "log"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New workout",
-        "parent": "log"
       },
       "weeks": {
         "data": {
@@ -362,34 +209,188 @@
         ]
       },
       "calendar": {
-        "data": {
-          "recent": {
-            "from": "workouts",
-            "where": "=on >= addDays(today(), -45)",
-            "sort": "on"
-          }
-        },
         "content": [
           {
-            "type": "calendar",
-            "rows": "=data.recent",
+            "type": "records",
+            "kind": "calendar",
+            "from": "workouts",
             "date": "on",
-            "title": "=row.kind + \" \" + string(int(row.minutes)) + \" min\"",
-            "span": "month",
-            "onClick": [
+            "name": "workout",
+            "title": "=row.kind + \" · \" + string(int(row.minutes)) + \" min\"",
+            "open": "workout",
+            "preset": {
+              "on": "=today()"
+            },
+            "fields": [
+              "on",
+              "kind",
+              "minutes",
               {
-                "go": {
-                  "screen": "workout",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
+                "field": "distance_km",
+                "label": "Distance",
+                "suffix": "km"
+              },
+              "effort",
+              "notes"
             ]
           }
         ]
+      },
+      "workout": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "log",
+        "content": [
+          {
+            "type": "record",
+            "from": "workouts",
+            "name": "workout",
+            "title": "=row.kind",
+            "subtitle": "=formatDate(row.on, \"d MMM yyyy\")",
+            "focus": {
+              "value": "=string(int(row.minutes)) + \" minutes\"",
+              "label": "=row.distance_km > 0.0 ? string(row.distance_km) + \" km\" : \"Time\"",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=row.kind",
+                "tone": "=kind_colour(row.kind)",
+                "showIf": "=row.kind != \"\""
+              },
+              {
+                "value": "=row.effort",
+                "tone": "=effort_tone(row.effort)",
+                "showIf": "=row.effort != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "pace",
+                "label": "Minutes a km",
+                "icon": "clock"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "edit": [
+              "on",
+              "kind",
+              "minutes",
+              {
+                "field": "distance_km",
+                "label": "Distance",
+                "suffix": "km"
+              },
+              "effort",
+              "notes"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with Workouts. Answer how much the person trained, how far, how hard and how it compares with other weeks from their own workouts (on, kind, minutes, distance_km, effort, pace), never from memory.",
+    "formulas": {
+      "kind_colour": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind == \"Run\" ? \"orange\" : kind == \"Walk\" ? \"green\" : kind == \"Cycle\" ? \"blue\" : kind == \"Swim\" ? \"teal\" : kind == \"Gym\" ? \"indigo\" : kind == \"Yoga\" ? \"purple\" : kind == \"Sport\" ? \"red\" : \"grey\""
+      },
+      "effort_tone": {
+        "params": [
+          "effort"
+        ],
+        "formula": "=effort == \"Easy\" ? \"green\" : effort == \"Steady\" ? \"blue\" : effort == \"Hard\" ? \"orange\" : effort == \"All out\" ? \"red\" : \"neutral\""
+      },
+      "workout_line": {
+        "params": [
+          "minutes",
+          "km"
+        ],
+        "formula": "=string(int(minutes)) + \" minutes\" + (km > 0.0 ? \" · \" + string(km) + \" km\" : \"\")"
+      }
+    },
+    "tests": [
+      {
+        "name": "Workouts by week, each with its time, distance and effort",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "workouts",
+            "values": {
+              "on": "2026-06-08",
+              "kind": "Run",
+              "minutes": 32,
+              "distance_km": 5.2,
+              "effort": "Steady"
+            }
+          },
+          {
+            "table": "workouts",
+            "values": {
+              "on": "2026-06-02",
+              "kind": "Gym",
+              "minutes": 45,
+              "effort": "Hard"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Week of 8 Jun",
+                "Run",
+                "32 minutes · 5.2 km",
+                "Steady",
+                "Week of 1 Jun",
+                "Gym",
+                "Hard"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Logging a workout dates it today",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "press": "Add a workout"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "kind": "Swim",
+              "minutes": 40
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "workouts",
+                  "action": "create",
+                  "values": {
+                    "on": "2026-06-08",
+                    "kind": "Swim"
+                  }
+                }
+              ],
+              "shows": [
+                "Swim",
+                "40 minutes"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "workouts": [

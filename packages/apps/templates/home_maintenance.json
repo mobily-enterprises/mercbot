@@ -93,258 +93,110 @@
         {
           "screen": "spending",
           "label": "Spending",
-          "icon": "chart"
+          "icon": "money"
         }
       ]
     },
     "screens": {
       "jobs": {
-        "data": {
-          "all": {
-            "from": "home_jobs",
-            "sort": "next_due"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New job",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_job"
+            "type": "records",
+            "kind": "list",
+            "from": "home_jobs",
+            "sort": "next_due",
+            "name": "job",
+            "title": "=row.task",
+            "overline": "=row.area",
+            "supporting": "=every_words(row.every_months)",
+            "groupBy": "=due_group(row.next_due)",
+            "chip": {
+              "value": "=due_words(row.next_due)",
+              "tone": "=due_tone(row.next_due)"
+            },
+            "tick": {
+              "checked": "=row.last_done != \"\" && daysBetween(row.last_done, today()) == 0",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "last_done": "=today()",
+                      "next_due": "=next_after(row.every_months, row.next_due)"
                     }
                   }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Next due",
-                "value": "=row.next_due"
-              },
-              {
-                "label": "Job",
-                "value": "=row.task"
-              },
-              {
-                "label": "Area",
-                "value": "=row.area"
-              },
-              {
-                "label": "Last done",
-                "value": "=row.last_done"
-              },
-              {
-                "label": "Who",
-                "value": "=row.who_does_it"
-              }
-            ],
-            "search": "Find a job",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "job",
-                  "params": {
-                    "id": "=row.id"
+                },
+                {
+                  "notify": "=row.task + \": done\""
+                }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "last_done": "=row.last_done",
+                      "next_due": "=row.next_due"
+                    }
                   }
                 }
-              }
+              ]
+            },
+            "open": "job",
+            "fields": [
+              "task",
+              "area",
+              {
+                "field": "every_months",
+                "label": "How often",
+                "suffix": "months"
+              },
+              {
+                "field": "next_due",
+                "label": "Next due"
+              },
+              {
+                "field": "who_does_it",
+                "label": "Who does it"
+              },
+              "cost",
+              "notes",
+              "receipt"
             ],
-            "empty": "No jobs yet: add the house's regular jobs."
+            "search": "Find a job",
+            "empty": "No jobs yet: add the boiler service, the gutters and the rest."
           }
         ]
       },
-      "job": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "home_jobs",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "task",
-              "area",
-              "every_months",
-              "last_done",
-              "next_due",
-              "who_does_it",
-              "cost",
-              "notes",
-              "receipt"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "jobs"
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Done today",
-                "icon": "done",
-                "showIf": "=data.item.every_months > 0.0",
-                "confirm": "Record it done today and plan the next one?",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": {
-                        "last_done": "=today()",
-                        "next_due": "=addMonths(today(), data.item.every_months)"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Done: the next one is planned.\""
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this job? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "jobs"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.task"
-      },
-      "new_job": {
-        "content": [
-          {
-            "type": "form",
-            "table": "home_jobs",
-            "fields": [
-              "task",
-              "area",
-              "every_months",
-              "last_done",
-              "next_due",
-              "who_does_it",
-              "cost",
-              "notes",
-              "receipt"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "home_jobs",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "jobs"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New job",
-        "parent": "jobs"
-      },
       "calendar": {
-        "data": {
-          "soon": {
-            "from": "home_jobs",
-            "where": "=next_due >= addDays(today(), -60)",
-            "sort": "next_due"
-          }
-        },
         "content": [
           {
-            "type": "calendar",
-            "rows": "=data.soon",
+            "type": "records",
+            "kind": "calendar",
+            "from": "home_jobs",
             "date": "next_due",
+            "name": "job",
             "title": "=row.task",
-            "subtitle": "=row.area",
-            "span": "month",
-            "onClick": [
+            "open": "job",
+            "fields": [
+              "task",
+              "area",
               {
-                "go": {
-                  "screen": "job",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
+                "field": "every_months",
+                "label": "How often",
+                "suffix": "months"
+              },
+              {
+                "field": "next_due",
+                "label": "Next due"
+              },
+              {
+                "field": "who_does_it",
+                "label": "Who does it"
+              },
+              "cost",
+              "notes",
+              "receipt"
             ]
           }
         ]
@@ -372,8 +224,230 @@
             "rows": "=data.byArea"
           }
         ]
+      },
+      "job": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "jobs",
+        "content": [
+          {
+            "type": "record",
+            "from": "home_jobs",
+            "name": "job",
+            "title": "=row.task",
+            "subtitle": "=every_words(row.every_months)",
+            "focus": {
+              "value": "=due_words(row.next_due)",
+              "label": "Next due",
+              "tone": "=due_tone(row.next_due) == \"danger\" ? \"danger\" : \"primary\""
+            },
+            "chips": [
+              {
+                "value": "=row.area",
+                "tone": "=area_colour(row.area)",
+                "showIf": "=row.area != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "last_done",
+                "label": "Last done",
+                "icon": "done"
+              },
+              {
+                "field": "who_does_it",
+                "label": "Who does it",
+                "icon": "person"
+              },
+              {
+                "field": "cost",
+                "label": "Cost",
+                "icon": "money"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              },
+              {
+                "field": "receipt",
+                "label": "Receipt",
+                "icon": "document"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Done today",
+                "icon": "done",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "last_done": "=today()",
+                        "next_due": "=next_after(row.every_months, row.next_due)"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Done: moved to its next date."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "task",
+              "area",
+              {
+                "field": "every_months",
+                "label": "How often",
+                "suffix": "months"
+              },
+              {
+                "field": "next_due",
+                "label": "Next due"
+              },
+              {
+                "field": "who_does_it",
+                "label": "Who does it"
+              },
+              "cost",
+              "notes",
+              "receipt",
+              "last_done"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with Home maintenance. Answer what's due, what's overdue, who does each job and what it cost, from the app's own jobs (task, area, every_months, last_done, next_due, who_does_it, cost), never from memory. Ticking a job done moves it to its next date.",
+    "suggestions": {
+      "jobs": [
+        "What's due this month?",
+        "When is the boiler service?"
+      ]
+    },
+    "formulas": {
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "area_colour": {
+        "params": [
+          "area"
+        ],
+        "formula": "=area == \"Kitchen\" ? \"orange\" : area == \"Bathroom\" ? \"teal\" : area == \"Heating\" ? \"red\" : area == \"Electrics\" ? \"amber\" : area == \"Plumbing\" ? \"blue\" : area == \"Roof and gutters\" ? \"brown\" : area == \"Garden\" ? \"green\" : area == \"Safety\" ? \"purple\" : area == \"Appliances\" ? \"indigo\" : \"grey\""
+      },
+      "next_after": {
+        "params": [
+          "months",
+          "fallback"
+        ],
+        "formula": "=months > 0.0 ? addMonths(today(), int(months)) : fallback"
+      },
+      "every_words": {
+        "params": [
+          "months"
+        ],
+        "formula": "=months == 1.0 ? \"Every month\" : months == 12.0 ? \"Every year\" : months > 0.0 ? \"Every \" + string(int(months)) + \" months\" : \"Once\""
+      }
+    },
+    "tests": [
+      {
+        "name": "A job overdue says how late",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "home_jobs",
+            "values": {
+              "task": "Boiler service",
+              "area": "Heating",
+              "every_months": 12,
+              "next_due": "2026-06-01"
+            }
+          },
+          {
+            "table": "home_jobs",
+            "values": {
+              "task": "Gutters",
+              "area": "Heating",
+              "every_months": 6,
+              "next_due": "2026-06-10"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Overdue",
+                "Boiler service",
+                "7 days late",
+                "Every year",
+                "This week",
+                "Gutters",
+                "Every 6 months"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Ticking a job done moves it to its next date",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "home_jobs",
+            "values": {
+              "task": "Test the smoke alarms",
+              "area": "Heating",
+              "every_months": 1,
+              "next_due": "2026-06-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/leading/checkbox/do",
+            "row": {
+              "task": "Test the smoke alarms"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "home_jobs",
+                  "action": "update",
+                  "values": {
+                    "last_done": "2026-06-08",
+                    "next_due": "2026-07-08"
+                  }
+                }
+              ],
+              "shows": [
+                "In 30 days"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "home_jobs": [

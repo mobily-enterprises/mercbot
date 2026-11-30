@@ -95,82 +95,43 @@
         {
           "screen": "moves",
           "label": "All money",
-          "icon": "search"
+          "icon": "money"
         }
       ]
     },
     "screens": {
       "kids": {
-        "data": {
-          "all": {
-            "from": "kids",
-            "sort": "name"
-          },
-          "balances": {
-            "from": "money_moves",
-            "groupBy": "kid",
-            "sum": "change"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "kids",
+            "rows": {
+              "script": "kids_money"
+            },
+            "name": "child",
+            "title": "=row.name",
+            "supporting": "=row.saving_for != \"\" ? \"Saving for \" + row.saving_for : \"\"",
+            "image": "=row.name",
+            "chip": {
+              "value": "=money(row.balance)",
+              "tone": "=row.balance < 0 ? \"danger\" : row.goal > 0 && row.left == 0 ? \"success\" : \"primary\""
+            },
+            "open": "kid",
+            "fields": [
+              "name",
               {
-                "type": "spacer"
+                "field": "weekly",
+                "label": "Weekly allowance"
               },
               {
-                "type": "button",
-                "label": "New child",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_kid"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
+                "field": "saving_for",
+                "label": "Saving for"
               },
-              {
-                "label": "Weekly",
-                "value": "=row.weekly"
-              },
-              {
-                "label": "Saving for",
-                "value": "=row.saving_for"
-              },
-              {
-                "label": "Goal",
-                "value": "=row.goal"
-              }
+              "goal",
+              "photo"
             ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "kid",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No children yet: add each child."
-          },
-          {
-            "type": "totals",
-            "label": "Balances",
-            "rows": "=data.balances"
+            "empty": "No children yet: add each one with their weekly allowance."
           }
         ]
       },
@@ -180,6 +141,7 @@
             "type": "string"
           }
         },
+        "parent": "kids",
         "data": {
           "item": {
             "record": "kids",
@@ -194,289 +156,248 @@
         },
         "content": [
           {
-            "type": "totals",
-            "label": "Balance",
-            "rows": "=data.balance"
-          },
-          {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "kids",
+            "name": "child",
+            "title": "=row.name",
+            "subtitle": "=row.saving_for != \"\" ? \"Saving for \" + row.saving_for : \"\"",
+            "image": "=row.photo",
+            "focus": {
+              "value": "=money(size(data.balance) > 0 ? data.balance[0].total : 0)",
+              "label": "Saved",
+              "tone": "primary"
+            },
+            "fields": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "emphasis": "primary",
-                "do": [
-                  {
-                    "openDialog": "edit_item"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "Name",
-                "value": "=data.item.name"
-              },
-              {
-                "type": "field",
+                "field": "weekly",
                 "label": "Weekly allowance",
-                "value": "=data.item.weekly"
+                "icon": "money"
               },
               {
-                "type": "field",
-                "label": "Saving for",
-                "value": "=data.item.saving_for"
-              },
-              {
-                "type": "field",
+                "field": "goal",
                 "label": "Goal",
-                "value": "=data.item.goal"
-              },
-              {
-                "type": "field",
-                "label": "Photo",
-                "value": "=data.item.photo"
+                "icon": "star"
               }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_item",
-            "title": "Edit item",
-            "content": [
+            ],
+            "actions": [
               {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "name",
-                  "weekly",
-                  "saving_for",
-                  "goal",
-                  "photo"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "icon": "save",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "notify": "=\"Saved.\""
-                      },
-                      {
-                        "go": {
-                          "screen": "kids"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
                 "label": "Pay this week's allowance",
                 "icon": "add",
-                "showIf": "=data.item.weekly > 0.0",
-                "confirm": "Add this week's allowance?",
+                "showIf": "=row.weekly > 0",
                 "do": [
                   {
                     "create": {
                       "table": "money_moves",
                       "values": {
-                        "kid": "=params.id",
+                        "kid": "=row.id",
                         "on": "=today()",
                         "kind": "Allowance",
-                        "amount": "=data.item.weekly",
+                        "amount": "=row.weekly",
                         "note": "Weekly allowance"
                       }
                     }
                   },
                   {
-                    "notify": "=\"Allowance added.\""
+                    "notify": "Allowance added."
                   }
                 ]
               }
-            ]
+            ],
+            "edit": [
+              "name",
+              {
+                "field": "weekly",
+                "label": "Weekly allowance"
+              },
+              {
+                "field": "saving_for",
+                "label": "Saving for"
+              },
+              "goal",
+              "photo"
+            ],
+            "remove": true
           },
           {
-            "type": "lines",
+            "type": "progress",
+            "label": "=\"Towards \" + data.item.saving_for",
+            "value": "=size(data.balance) > 0 ? data.balance[0].total : 0",
+            "max": "=data.item.goal",
+            "showIf": "=data.item.goal > 0"
+          },
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "money_moves",
+            "where": "=kid == params.id",
+            "sort": "-on",
             "label": "Money in and out",
-            "record": "=data.item",
-            "table": "money_moves",
-            "link": "kid",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.on"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind"
-              },
-              {
-                "label": "Amount",
-                "value": "=row.amount"
-              },
-              {
-                "label": "Note",
-                "value": "=row.note"
-              }
-            ],
+            "icon": "money",
+            "name": "money move",
+            "title": "=row.note != \"\" ? row.note : row.kind",
+            "overline": "=row.kind",
+            "supporting": "=formatDate(row.on, \"d MMM yyyy\")",
+            "image": "=row.kind",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=signed(row.kind, row.amount)",
+              "tone": "=row.kind == \"Spent\" ? \"orange\" : \"green\""
+            },
+            "preset": {
+              "kid": "=params.id",
+              "on": "=today()"
+            },
             "fields": [
               "on",
               "kind",
               "amount",
               "note"
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this child? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "kids"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.name"
-      },
-      "new_kid": {
-        "content": [
-          {
-            "type": "form",
-            "table": "kids",
-            "fields": [
-              "name",
-              "weekly",
-              "saving_for",
-              "goal",
-              "photo"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "kids",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "kids"
-                    }
-                  }
-                ]
-              }
-            ]
+            "empty": "Nothing in or out yet."
           }
-        ],
-        "title": "New kid",
-        "parent": "kids"
+        ]
       },
       "moves": {
-        "data": {
-          "all": {
-            "from": "money_moves",
-            "sort": "-on"
-          }
-        },
         "content": [
           {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.on"
-              },
-              {
-                "label": "Who",
-                "value": "=row.kid"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind"
-              },
-              {
-                "label": "Amount",
-                "value": "=row.amount"
-              },
-              {
-                "label": "Note",
-                "value": "=row.note"
-              }
+            "type": "records",
+            "kind": "list",
+            "from": "money_moves",
+            "sort": "-on",
+            "name": "money move",
+            "title": "=row.kid",
+            "overline": "=row.kind",
+            "supporting": "=row.note",
+            "image": "=row.kind",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=signed(row.kind, row.amount)",
+              "tone": "=row.kind == \"Spent\" ? \"orange\" : \"green\""
+            },
+            "preset": {
+              "on": "=today()"
+            },
+            "fields": [
+              "kid",
+              "on",
+              "kind",
+              "amount",
+              "note"
             ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "kid",
-                  "params": {
-                    "id": "=row.kid"
-                  }
-                }
-              }
-            ],
-            "empty": "No money in or out yet."
+            "empty": "Nothing in or out yet."
           }
         ]
       }
-    }
+    },
+    "brief": "You help with Pocket money. Answer how much each child has, what they're saving for and how close they are, and what came in and went out, from the app's own children (name, weekly, saving_for, goal) and money moves (kid, on, kind, amount, note), never from memory. Money is in cents.",
+    "suggestions": {
+      "kids": [
+        "How much has Maya saved?",
+        "How long until Theo reaches his goal?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "kind_colour": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind == \"Allowance\" ? \"blue\" : kind == \"Earned\" ? \"green\" : kind == \"Gift\" ? \"purple\" : kind == \"Spent\" ? \"orange\" : \"grey\""
+      },
+      "signed": {
+        "params": [
+          "kind",
+          "amount"
+        ],
+        "formula": "=(kind == \"Spent\" ? \"−\" : \"+\") + formatMoney(double(amount))"
+      }
+    },
+    "tests": [
+      {
+        "name": "Each child shows what they've saved",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "kids",
+            "values": {
+              "name": "Maya",
+              "weekly": 500,
+              "saving_for": "A skateboard",
+              "goal": 6000
+            }
+          },
+          {
+            "table": "money_moves",
+            "values": {
+              "kid": "Maya",
+              "on": "2026-06-01",
+              "kind": "Gift",
+              "amount": 2000
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Maya",
+                "Saving for A skateboard",
+                "20.00"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Paying the allowance adds it",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "kids",
+            "values": {
+              "name": "Theo",
+              "weekly": 300
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "name": "Theo"
+            },
+            "expect": {
+              "screen": "kid",
+              "shows": [
+                "Theo",
+                "0.00"
+              ]
+            }
+          },
+          {
+            "press": "Pay this week's allowance",
+            "expect": {
+              "saved": [
+                {
+                  "table": "money_moves",
+                  "action": "create",
+                  "values": {
+                    "kind": "Allowance",
+                    "amount": 300,
+                    "on": "2026-06-08"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "kids": [
@@ -495,33 +416,118 @@
     ],
     "money_moves": [
       {
-        "kid": { "sample": "kids", "name": "Maya" },
+        "kid": {
+          "sample": "kids",
+          "name": "Maya"
+        },
         "on": "2026-11-21",
         "kind": "Allowance",
         "amount": 500,
         "note": "Weekly allowance"
       },
       {
-        "kid": { "sample": "kids", "name": "Maya" },
+        "kid": {
+          "sample": "kids",
+          "name": "Maya"
+        },
         "on": "2026-11-22",
         "kind": "Gift",
         "amount": 2000,
         "note": "From Grandpa"
       },
       {
-        "kid": { "sample": "kids", "name": "Maya" },
+        "kid": {
+          "sample": "kids",
+          "name": "Maya"
+        },
         "on": "2026-11-24",
         "kind": "Spent",
         "amount": 350,
         "note": "Comic"
       },
       {
-        "kid": { "sample": "kids", "name": "Theo" },
+        "kid": {
+          "sample": "kids",
+          "name": "Theo"
+        },
         "on": "2026-11-21",
         "kind": "Allowance",
         "amount": 300,
         "note": "Weekly allowance"
       }
     ]
-  }
+  },
+  "scripts": [
+    {
+      "key": "kids_money",
+      "kind": "source",
+      "summary": "Each child with their balance, what they're saving for and how far along they are.",
+      "settings": {},
+      "code": "// Each child with their balance (money in less money spent), what they're saving for and how far along they are.\nasync function main() {\n  const kids = await records.list(\"kids\", { sort: \"name\", limit: 50 });\n  if (!kids.length) return [];\n  const moves = await records.list(\"money_moves\", { limit: 5000 });\n  return kids.map((kid) => {\n    const balance = moves.filter((move) => move.kid === kid.id).reduce((sum, move) => sum + (move.kind === \"Spent\" ? -1 : 1) * Number(move.amount || 0), 0);\n    const goal = Number(kid.goal || 0);\n    return { id: kid.id, name: kid.name, photo: kid.photo || null, saving_for: kid.saving_for || \"\", goal, balance, left: Math.max(0, goal - balance) };\n  });\n}\n",
+      "tests": [
+        {
+          "name": "each child's balance and what's left to their goal",
+          "input": null,
+          "records": {
+            "kids": [
+              {
+                "name": "Maya",
+                "saving_for": "A skateboard",
+                "goal": 6000
+              },
+              {
+                "name": "Theo"
+              }
+            ],
+            "money_moves": [
+              {
+                "kid": "1",
+                "on": "2026-06-01",
+                "kind": "Allowance",
+                "amount": 500
+              },
+              {
+                "kid": "1",
+                "on": "2026-06-02",
+                "kind": "Spent",
+                "amount": 200
+              },
+              {
+                "kid": "2",
+                "on": "2026-06-02",
+                "kind": "Gift",
+                "amount": 1000
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Maya",
+              "photo": null,
+              "saving_for": "A skateboard",
+              "goal": 6000,
+              "balance": 300,
+              "left": 5700
+            },
+            {
+              "id": "2",
+              "name": "Theo",
+              "photo": null,
+              "saving_for": "",
+              "goal": 0,
+              "balance": 1000,
+              "left": 0
+            }
+          ]
+        },
+        {
+          "name": "no children, no rows",
+          "input": null,
+          "records": {},
+          "expect": []
+        }
+      ]
+    }
+  ]
 }

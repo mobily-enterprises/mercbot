@@ -96,9 +96,8 @@
   "definition": {
     "suggestions": {
       "month": [
-        "What did I spend most on?",
-        "Am I over budget?",
-        "Compare with last month"
+        "How much is left for groceries?",
+        "Where did most of our money go this month?"
       ]
     },
     "home": "month",
@@ -112,7 +111,7 @@
         {
           "screen": "transactions",
           "label": "Transactions",
-          "icon": "search"
+          "icon": "money"
         },
         {
           "screen": "trend",
@@ -122,142 +121,107 @@
         {
           "screen": "categories",
           "label": "Categories",
-          "icon": "star"
+          "icon": "tag",
+          "settings": true
         }
       ]
     },
     "screens": {
       "month": {
         "data": {
-          "spent": {
-            "from": "transactions",
-            "where": "=direction == \"Out\" && on >= startOfMonth(today())",
-            "groupBy": "category",
-            "sum": "amount",
-            "grandTotal": true
-          },
           "earned": {
             "from": "transactions",
             "where": "=direction == \"In\" && on >= startOfMonth(today())",
             "groupBy": "category",
             "sum": "amount",
             "grandTotal": true
+          },
+          "spent": {
+            "from": "transactions",
+            "where": "=direction == \"Out\" && on >= startOfMonth(today())",
+            "groupBy": "category",
+            "sum": "amount",
+            "grandTotal": true
           }
         },
         "content": [
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Add a transaction",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_transaction"
-                    }
-                  }
-                ]
-              }
-            ]
+            "type": "records",
+            "kind": "list",
+            "from": "budget_categories",
+            "rows": {
+              "script": "month_categories"
+            },
+            "name": "category",
+            "title": "=row.name",
+            "supporting": "=row.limit > 0 ? money(row.spent) + \" of \" + money(row.limit) : \"\"",
+            "image": "=row.name",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=left_words(double(row.limit), double(row.spent))",
+              "tone": "=left_tone(double(row.limit), double(row.spent))"
+            },
+            "open": "category",
+            "add": false,
+            "empty": "No categories yet: add them under Settings, with a monthly limit for each."
           },
           {
-            "type": "grid",
-            "columns": 2,
+            "type": "supporting",
+            "label": "This month",
+            "narrow": "below",
             "content": [
               {
                 "type": "chart",
                 "kind": "pie",
-                "label": "Spent this month",
+                "label": "Spent, by category",
                 "rows": "=data.spent",
                 "measure": "total"
               },
               {
                 "type": "totals",
-                "label": "Spent this month, by category",
-                "rows": "=data.spent"
+                "label": "In this month",
+                "rows": "=data.earned"
               }
             ]
-          },
-          {
-            "type": "totals",
-            "label": "In this month",
-            "rows": "=data.earned"
           }
         ]
       },
       "transactions": {
-        "data": {
-          "all": {
-            "from": "transactions",
-            "sort": "-on"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "transactions",
+            "sort": "-on",
+            "name": "transaction",
+            "title": "=row.description",
+            "overline": "=row.category",
+            "supporting": "=formatDate(row.on, \"d MMM\") + (row.account != \"\" ? \" · \" + row.account : \"\")",
+            "groupBy": "=formatDate(row.on, \"MMM yyyy\")",
+            "chip": {
+              "value": "=signed(row.direction, row.amount)",
+              "tone": "=row.direction == \"In\" ? \"green\" : \"neutral\""
+            },
+            "open": "transaction",
+            "preset": {
+              "on": "=today()",
+              "direction": "Out"
+            },
+            "fields": [
+              "on",
+              "description",
+              "category",
               {
-                "type": "spacer"
+                "field": "direction",
+                "label": "In or out"
               },
-              {
-                "type": "button",
-                "label": "New transaction",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_transaction"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.on"
-              },
-              {
-                "label": "What",
-                "value": "=row.description"
-              },
-              {
-                "label": "Category",
-                "value": "=row.category"
-              },
-              {
-                "label": "In or out",
-                "value": "=row.direction",
-                "display": "chip"
-              },
-              {
-                "label": "Amount",
-                "value": "=row.amount"
-              }
+              "amount",
+              "account",
+              "receipt",
+              "notes"
             ],
             "search": "Find a transaction",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "transaction",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No transactions yet: add what comes in and goes out."
+            "empty": "No transactions yet: add what you spend and earn."
           }
         ]
       },
@@ -267,129 +231,51 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "transactions",
-            "id": "=params.id"
-          }
-        },
+        "parent": "transactions",
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
+            "type": "record",
+            "from": "transactions",
+            "name": "transaction",
+            "title": "=row.description",
+            "subtitle": "=row.category",
+            "focus": {
+              "value": "=signed(row.direction, row.amount)",
+              "label": "=formatDate(row.on, \"d MMM yyyy\")",
+              "tone": "=row.direction == \"In\" ? \"primary\" : \"neutral\""
+            },
             "fields": [
-              "on",
-              "description",
-              "category",
-              "direction",
-              "amount",
-              "account",
-              "receipt",
-              "notes"
-            ],
-            "buttons": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "transactions"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
+                "field": "account",
+                "label": "Paid with",
+                "icon": "money"
               },
               {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this transaction? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "transactions"
-                    }
-                  }
-                ]
+                "field": "notes",
+                "label": "Notes"
+              },
+              {
+                "field": "receipt",
+                "label": "Receipt",
+                "icon": "picture"
               }
-            ]
-          }
-        ],
-        "title": "=data.item.description"
-      },
-      "new_transaction": {
-        "content": [
-          {
-            "type": "form",
-            "table": "transactions",
-            "fields": [
+            ],
+            "edit": [
               "on",
               "description",
               "category",
-              "direction",
+              {
+                "field": "direction",
+                "label": "In or out"
+              },
               "amount",
               "account",
               "receipt",
               "notes"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "transactions",
-                      "values": "=form.values",
-                      "preset": {}
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "month"
-                    }
-                  }
-                ]
-              }
-            ]
+            "remove": true
           }
-        ],
-        "title": "New transaction"
+        ]
       },
       "trend": {
         "data": {
@@ -426,63 +312,31 @@
         ]
       },
       "categories": {
-        "data": {
-          "all": {
-            "from": "budget_categories",
-            "sort": "name"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "budget_categories",
+            "sort": "name",
+            "name": "category",
+            "title": "=row.name",
+            "supporting": "=row.kind",
+            "image": "=row.name",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=row.monthly_limit > 0 ? money(row.monthly_limit) + \" a month\" : \"\"",
+              "tone": "neutral"
+            },
+            "open": "category",
+            "fields": [
+              "name",
+              "kind",
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New category",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_category"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Category",
-                "value": "=row.name"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind",
-                "display": "chip"
-              },
-              {
-                "label": "Monthly limit",
-                "value": "=row.monthly_limit"
+                "field": "monthly_limit",
+                "label": "A month, at most"
               }
             ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "category",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No categories yet: add one for each kind of spending."
+            "empty": "No categories yet: add groceries, bills, fun and the rest."
           }
         ]
       },
@@ -492,168 +346,193 @@
             "type": "string"
           }
         },
+        "parent": "month",
         "data": {
-          "item": {
-            "record": "budget_categories",
-            "id": "=params.id"
-          },
           "spent": {
             "from": "transactions",
             "where": "=category == params.id && direction == \"Out\" && on >= startOfMonth(today())",
             "groupBy": "category",
             "sum": "amount"
-          },
-          "recent": {
-            "from": "transactions",
-            "where": "=category == params.id",
-            "sort": "-on",
-            "limit": 20
           }
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
+            "type": "record",
+            "from": "budget_categories",
+            "name": "category",
+            "title": "=row.name",
+            "subtitle": "=row.kind",
+            "focus": {
+              "value": "=money(size(data.spent) > 0 ? data.spent[0].total : 0)",
+              "label": "=row.monthly_limit > 0 ? \"Spent this month, of \" + money(row.monthly_limit) : \"Spent this month\"",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=row.kind",
+                "tone": "=kind_colour(row.kind)",
+                "showIf": "=row.kind != \"\""
+              }
+            ],
+            "edit": [
               "name",
               "kind",
-              "monthly_limit"
-            ],
-            "buttons": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "categories"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "totals",
-            "label": "Spent this month",
-            "rows": "=data.spent"
-          },
-          {
-            "type": "table",
-            "rows": "=data.recent",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.on"
-              },
-              {
-                "label": "What",
-                "value": "=row.description"
-              },
-              {
-                "label": "Amount",
-                "value": "=row.amount"
+                "field": "monthly_limit",
+                "label": "A month, at most"
               }
             ],
-            "onRowClick": [
+            "remove": true
+          },
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "transactions",
+            "where": "=category == params.id",
+            "sort": "-on",
+            "label": "Its transactions",
+            "icon": "money",
+            "name": "transaction",
+            "title": "=row.description",
+            "supporting": "=formatDate(row.on, \"d MMM yyyy\")",
+            "chip": {
+              "value": "=signed(row.direction, row.amount)",
+              "tone": "=row.direction == \"In\" ? \"green\" : \"neutral\""
+            },
+            "open": "transaction",
+            "preset": {
+              "category": "=params.id",
+              "on": "=today()",
+              "direction": "Out"
+            },
+            "fields": [
+              "on",
+              "description",
+              "category",
               {
-                "go": {
-                  "screen": "transaction",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
+                "field": "direction",
+                "label": "In or out"
+              },
+              "amount",
+              "account",
+              "receipt",
+              "notes"
             ],
             "empty": "Nothing in this category yet."
+          }
+        ]
+      }
+    },
+    "brief": "You help with the Budget. Answer what's been spent this month, what's left in each category and how months compare from the app's own categories (name, kind, monthly_limit) and transactions (on, description, category, direction, amount), never from memory. Money is in cents.",
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "kind_colour": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind == \"Needs\" ? \"blue\" : kind == \"Wants\" ? \"orange\" : kind == \"Savings\" ? \"green\" : kind == \"Income\" ? \"teal\" : \"grey\""
+      },
+      "left_words": {
+        "params": [
+          "limit",
+          "spent"
+        ],
+        "formula": "=limit > 0.0 ? (spent > limit ? formatMoney(spent - limit) + \" over\" : formatMoney(limit - spent) + \" left\") : formatMoney(spent) + \" spent\""
+      },
+      "left_tone": {
+        "params": [
+          "limit",
+          "spent"
+        ],
+        "formula": "=limit > 0.0 ? (spent > limit ? \"danger\" : spent > limit * 0.8 ? \"warning\" : \"success\") : \"neutral\""
+      },
+      "signed": {
+        "params": [
+          "direction",
+          "amount"
+        ],
+        "formula": "=(direction == \"In\" ? \"+\" : \"−\") + formatMoney(double(amount))"
+      }
+    },
+    "tests": [
+      {
+        "name": "This month says what's left in each category",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "budget_categories",
+            "values": {
+              "name": "Groceries",
+              "kind": "Needs",
+              "monthly_limit": 40000
+            }
           },
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this category? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "categories"
-                    }
-                  }
-                ]
-              }
-            ]
+            "table": "transactions",
+            "values": {
+              "on": "2026-06-03",
+              "description": "Supermarket",
+              "category": "Groceries",
+              "direction": "Out",
+              "amount": 6420
+            }
           }
         ],
-        "title": "=data.item.name",
-        "parent": "categories"
-      },
-      "new_category": {
-        "content": [
+        "steps": [
           {
-            "type": "form",
+            "expect": {
+              "shows": [
+                "Groceries",
+                "64.20 of 400.00",
+                "335.80 left"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A transaction shows in or out",
+        "today": "2026-06-08",
+        "given": [
+          {
             "table": "budget_categories",
-            "fields": [
-              "name",
-              "kind",
-              "monthly_limit"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "budget_categories",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "categories"
-                    }
-                  }
-                ]
-              }
-            ]
+            "values": {
+              "name": "Groceries",
+              "kind": "Needs",
+              "monthly_limit": 40000
+            }
+          },
+          {
+            "table": "transactions",
+            "values": {
+              "on": "2026-06-03",
+              "description": "Supermarket",
+              "category": "Groceries",
+              "direction": "Out",
+              "amount": 6420
+            }
           }
         ],
-        "title": "New category",
-        "parent": "categories"
+        "steps": [
+          {
+            "screen": "transactions",
+            "expect": {
+              "shows": [
+                "Jun 2026",
+                "Supermarket",
+                "Groceries",
+                "−64.20"
+              ]
+            }
+          }
+        ]
       }
-    }
+    ]
   },
   "sample": {
     "budget_categories": [
@@ -676,7 +555,10 @@
       {
         "on": "2026-11-25",
         "description": "Supermarket",
-        "category": { "sample": "budget_categories", "name": "Groceries" },
+        "category": {
+          "sample": "budget_categories",
+          "name": "Groceries"
+        },
         "direction": "Out",
         "amount": 6420,
         "account": "Card"
@@ -684,7 +566,10 @@
       {
         "on": "2026-11-22",
         "description": "Pizza with friends",
-        "category": { "sample": "budget_categories", "name": "Eating out" },
+        "category": {
+          "sample": "budget_categories",
+          "name": "Eating out"
+        },
         "direction": "Out",
         "amount": 2850,
         "account": "Card"
@@ -692,11 +577,66 @@
       {
         "on": "2026-11-25",
         "description": "November salary",
-        "category": { "sample": "budget_categories", "name": "Salary" },
+        "category": {
+          "sample": "budget_categories",
+          "name": "Salary"
+        },
         "direction": "In",
         "amount": 285000,
         "account": "Bank transfer"
       }
     ]
-  }
+  },
+  "scripts": [
+    {
+      "key": "month_categories",
+      "kind": "source",
+      "summary": "Each spending category with what's been spent in it this month, against its monthly limit.",
+      "settings": {},
+      "code": "// Each spending category with what's been spent in it this month (money out), against its monthly limit.\nasync function main() {\n  const categories = await records.list(\"budget_categories\", { sort: \"name\", limit: 200 });\n  if (!categories.length) return [];\n  const first = today().slice(0, 8) + \"01\";\n  const out = await records.list(\"transactions\", { where: \"=direction == \\\"Out\\\" && on >= params.first\", params: { first }, limit: 5000 });\n  return categories.filter((category) => category.kind !== \"Income\").map((category) => {\n    const spent = out.filter((row) => row.category === category.id).reduce((sum, row) => sum + Number(row.amount || 0), 0);\n    return { id: category.id, name: category.name, kind: category.kind || \"\", limit: Number(category.monthly_limit || 0), spent };\n  });\n}\n",
+      "tests": [
+        {
+          "name": "each spending category, income and last year left out",
+          "input": null,
+          "records": {
+            "budget_categories": [
+              {
+                "name": "Groceries",
+                "kind": "Needs",
+                "monthly_limit": 40000
+              },
+              {
+                "name": "Salary",
+                "kind": "Income"
+              }
+            ],
+            "transactions": [
+              {
+                "on": "2020-01-01",
+                "description": "Old",
+                "category": "1",
+                "direction": "Out",
+                "amount": 999
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Groceries",
+              "kind": "Needs",
+              "limit": 40000,
+              "spent": 0
+            }
+          ]
+        },
+        {
+          "name": "no categories, no rows",
+          "input": null,
+          "records": {},
+          "expect": []
+        }
+      ]
+    }
+  ]
 }

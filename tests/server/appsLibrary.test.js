@@ -212,6 +212,15 @@ test("a record page's own actions go in its top bar before Edit and Remove, thei
   assert.match(messages(definition({ actions: [{ label: "Watered" }] })).join("\n"), /actions: is the record's own actions in the top bar/u);
 });
 
+// A record's page may show only its head, focal value, chips and notices: with no rows of fields, it has no grid.
+test("a record piece without fields shows its record without a grid", () => {
+  const item = { ...app([]).screens.item, content: [{ type: "record", from: "items", name: "item", focus: { value: "=row.qty", label: "Left" } }] };
+  const definition = { ...app([piece()]), screens: { ...app([piece()]).screens, item } };
+  assert.deepEqual(messages(definition), []);
+  const parts = expandApp(definition, tables).screens.item.content.map((part) => part.type);
+  assert.deepEqual([parts.includes("header"), parts.includes("focus"), parts.includes("grid")], [true, true, false]);
+});
+
 test("a piece's filter that can't run in the database is named at the piece's own where", () => {
   const worked = { ...tables[0], fields: [...tables[0].fields, field("f_low", "low", "yesno", { formula: "=qty < 1.0" })] };
   const refused = checkApp(app([piece({ where: "=low" })]), [worked]).map((error) => error.path);

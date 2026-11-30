@@ -361,7 +361,7 @@ function checkRecordPiece(at, node, { screen, tableNamed, refuse }) {
   if (screen.params?.id?.type !== "string") refuse(at, 'a record page shows the record its screen opens with: give the screen "params": { "id": { "type": "string" } }.');
   if (node.title === undefined && !firstText(table)) refuse(`${at}.title`, 'is the record\'s name, such as "=row.name".');
   const entry = (item) => typeof item === "string" || (isObject(item) && (typeof item.field === "string" || isFormula(item.value)) && (item.value === undefined || typeof item.label === "string") && (item.always === undefined || typeof item.always === "boolean"));
-  if (!Array.isArray(node.fields) || !node.fields.length || !node.fields.every(entry)) {
+  if (node.fields !== undefined && (!Array.isArray(node.fields) || !node.fields.length || !node.fields.every(entry))) {
     refuse(`${at}.fields`, 'lists what the page shows, each a field\'s name, { "field", "label"?, "icon"? }, or { "value": "=row.…", "label", "icon"? }.');
   }
   if (node.focus !== undefined && !(isObject(node.focus) && node.focus.value !== undefined && typeof node.focus.label === "string")) {
@@ -400,15 +400,15 @@ function recordParts(node, at, { table, screen, data, tail, free, remember, titl
   if (node.chips?.length) parts.push(remember({ type: "row", content: node.chips.map((chip, index) => remember({ type: "chip", value: read(chip.value), tone: read(chip.tone ?? "neutral"), ...(chip.showIf === undefined ? {} : { showIf: read(chip.showIf) }) }, `${at}.chips[${index}]`)) }, `${at}.chips`));
   // Every row has an icon, so its words line up: its type's (the platform picks it), else one that fits what it holds.
   const iconOf = (entry) => entry.icon ?? (entry.field ? { text: "notes", number: "tag", link: "box" }[typed(table, entry.field)?.type] : "tag");
-  const rows = node.fields.map((item, index) => {
+  const rows = (node.fields || []).map((item, index) => {
     const entry = typeof item === "string" ? { field: item } : item;
     const shown = entry.field ? { label: entry.label ?? label(entry.field), value: `=data.${query}.${entry.field}` } : { label: entry.label, value: read(entry.value) };
     const icon = iconOf(entry);
     // A row with nothing in it is left out, unless the page says it always shows ("always": true).
     return remember({ type: "field", ...shown, ...(icon === undefined ? {} : { icon }), ...(entry.always ? {} : { hideEmpty: true }) }, `${at}.fields[${index}]`);
   });
-  parts.push(remember({ type: "grid", columns: 2, content: rows }, `${at}.fields`));
-  const shownFields = node.fields.map((item) => (typeof item === "string" ? item : item.field)).filter((key) => key && typing(table).includes(key));
+  if (rows.length) parts.push(remember({ type: "grid", columns: 2, content: rows }, `${at}.fields`));
+  const shownFields = (node.fields || []).map((item) => (typeof item === "string" ? item : item.field)).filter((key) => key && typing(table).includes(key));
   const editable = Array.isArray(node.edit) ? node.edit : shownFields;
   // Its own actions first, in the bar, their formulas over the shown record; then Edit and Remove.
   const over = (value) => (value === "=row" ? record : read(value));

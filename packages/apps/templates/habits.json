@@ -82,85 +82,60 @@
         },
         {
           "screen": "week",
-          "label": "This week",
+          "label": "Weeks",
           "icon": "chart"
         },
         {
           "screen": "habits",
           "label": "Habits",
-          "icon": "star"
+          "icon": "notes",
+          "settings": true
         }
       ]
     },
     "screens": {
       "today": {
-        "data": {
-          "active": {
-            "from": "habits",
-            "where": "=active == true",
-            "sort": "name"
-          }
-        },
         "content": [
           {
-            "type": "text",
-            "value": "=\"Today is \" + formatDate(today(), \"EEEE d MMMM\") + \". Press Done for each habit you kept.\"",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.active",
-            "columns": [
-              {
-                "label": "Habit",
-                "value": "=row.name"
-              },
-              {
-                "label": "Why",
-                "value": "=row.why"
-              },
-              {
-                "label": "Times a week",
-                "value": "=row.per_week"
-              },
-              {
-                "label": "Ticks",
-                "value": "=row.ticks"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "habit",
-                  "params": {
-                    "id": "=row.id"
+            "type": "records",
+            "kind": "list",
+            "from": "habits",
+            "rows": {
+              "script": "today_habits"
+            },
+            "name": "habit",
+            "title": "=row.name",
+            "supporting": "=row.why",
+            "chip": {
+              "value": "=week_words(row.this_week, row.per_week)",
+              "tone": "=week_tone(row.this_week, row.per_week)"
+            },
+            "tick": {
+              "checked": "=row.done_today",
+              "do": [
+                {
+                  "runScript": {
+                    "script": "check_in",
+                    "input": {
+                      "habit": "=row.id"
+                    }
                   }
                 }
-              }
-            ],
-            "rowActions": [
-              {
-                "type": "button",
-                "label": "Done today",
-                "icon": "done",
-                "emphasis": "primary",
-                "do": [
-                  {
-                    "create": {
-                      "table": "habit_checks",
-                      "values": {
-                        "habit": "=row.id",
-                        "day": "=today()"
-                      }
+              ],
+              "undo": [
+                {
+                  "runScript": {
+                    "script": "check_out",
+                    "input": {
+                      "habit": "=row.id"
                     }
-                  },
-                  {
-                    "notify": "=\"Well done.\""
                   }
-                ]
-              }
-            ],
-            "empty": "No habits yet: add one to start ticking it off."
+                }
+              ]
+            },
+            "open": "habit",
+            "add": false,
+            "empty": "No habits yet: add one in Habits, under Settings."
           }
         ]
       },
@@ -193,68 +168,33 @@
         ]
       },
       "habits": {
-        "data": {
-          "all": {
-            "from": "habits",
-            "sort": "name"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "habits",
+            "sort": "name",
+            "name": "habit",
+            "title": "=row.name",
+            "supporting": "=row.why",
+            "chip": {
+              "value": "=row.active ? \"Active\" : \"Paused\"",
+              "tone": "=row.active ? \"success\" : \"neutral\""
+            },
+            "open": "habit",
+            "preset": {
+              "active": true,
+              "started": "=today()"
+            },
+            "fields": [
+              "name",
+              "why",
               {
-                "type": "spacer"
+                "field": "per_week",
+                "label": "Times a week"
               },
-              {
-                "type": "button",
-                "label": "New habit",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_habit"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Habit",
-                "value": "=row.name"
-              },
-              {
-                "label": "Times a week",
-                "value": "=row.per_week"
-              },
-              {
-                "label": "Active",
-                "value": "=row.active"
-              },
-              {
-                "label": "Since",
-                "value": "=row.started"
-              },
-              {
-                "label": "Ticks",
-                "value": "=row.ticks"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "habit",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
+              "active",
+              "started"
             ],
             "empty": "No habits yet: add the first one."
           }
@@ -266,6 +206,7 @@
             "type": "string"
           }
         },
+        "parent": "today",
         "data": {
           "item": {
             "record": "habits",
@@ -280,97 +221,84 @@
         },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "habits",
+            "name": "habit",
+            "title": "=row.name",
+            "subtitle": "=row.why",
+            "focus": {
+              "value": "=string(int(row.ticks))",
+              "label": "Days done",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "spacer"
+                "value": "=row.per_week > 0.0 ? string(int(row.per_week)) + \" times a week\" : \"\"",
+                "tone": "neutral",
+                "showIf": "=row.per_week > 0.0"
               },
               {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "emphasis": "primary",
+                "value": "Paused",
+                "tone": "neutral",
+                "showIf": "=row.active != true"
+              }
+            ],
+            "fields": [
+              {
+                "field": "started",
+                "label": "Since",
+                "icon": "calendar"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Pause",
+                "icon": "close",
+                "showIf": "=row.active == true",
                 "do": [
                   {
-                    "openDialog": "edit_item"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "Name",
-                "value": "=data.item.name"
-              },
-              {
-                "type": "field",
-                "label": "Why it matters",
-                "value": "=data.item.why"
-              },
-              {
-                "type": "field",
-                "label": "Times a week",
-                "value": "=data.item.per_week"
-              },
-              {
-                "type": "field",
-                "label": "Active",
-                "value": "=data.item.active"
-              },
-              {
-                "type": "field",
-                "label": "Started",
-                "value": "=data.item.started"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_item",
-            "title": "Edit item",
-            "content": [
-              {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "name",
-                  "why",
-                  "per_week",
-                  "active",
-                  "started"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "icon": "save",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "notify": "=\"Saved.\""
-                      },
-                      {
-                        "go": {
-                          "screen": "habits"
-                        }
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "active": false
                       }
-                    ]
+                    }
+                  },
+                  {
+                    "notify": "Paused."
+                  }
+                ]
+              },
+              {
+                "label": "Start again",
+                "icon": "open",
+                "showIf": "=row.active != true",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "active": true
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Back on."
                   }
                 ]
               }
-            ]
+            ],
+            "edit": [
+              "name",
+              "why",
+              {
+                "field": "per_week",
+                "label": "Times a week"
+              },
+              "active",
+              "started"
+            ],
+            "remove": true
           },
           {
             "type": "chart",
@@ -398,85 +326,61 @@
               "day",
               "note"
             ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this habit? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "habits"
-                    }
-                  }
-                ]
-              }
-            ]
           }
-        ],
-        "title": "=data.item.name"
-      },
-      "new_habit": {
-        "content": [
-          {
-            "type": "form",
-            "table": "habits",
-            "fields": [
-              "name",
-              "why",
-              "per_week",
-              "started"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "habits",
-                      "values": "=form.values",
-                      "preset": {
-                        "active": true
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "habits"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New habit",
-        "parent": "habits"
+        ]
       }
-    }
+    },
+    "brief": "You help with the Habit tracker. Answer what's done today, how each habit is going this week and over the weeks from the person's own habits (name, why, per_week, active) and their days done (habit_checks: habit, day, note), never from memory. Be encouraging.",
+    "suggestions": {
+      "today": [
+        "How am I doing this week?",
+        "Which habit am I keeping best?"
+      ]
+    },
+    "formulas": {
+      "week_words": {
+        "params": [
+          "done",
+          "goal"
+        ],
+        "formula": "=goal > 0.0 ? string(int(done)) + \" of \" + string(int(goal)) + \" this week\" : string(int(done)) + \" this week\""
+      },
+      "week_tone": {
+        "params": [
+          "done",
+          "goal"
+        ],
+        "formula": "=goal > 0.0 && done >= goal ? \"success\" : done > 0.0 ? \"primary\" : \"neutral\""
+      }
+    },
+    "tests": [
+      {
+        "name": "Today lists each habit with how its week is going",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "habits",
+            "values": {
+              "name": "Walk 30 minutes",
+              "why": "Clearer head",
+              "per_week": 5,
+              "active": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Walk 30 minutes",
+                "Clearer head",
+                "0 of 5 this week"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "habits": [
@@ -496,18 +400,156 @@
     ],
     "habit_checks": [
       {
-        "habit": { "sample": "habits", "name": "Walk 30 minutes" },
+        "habit": {
+          "sample": "habits",
+          "name": "Walk 30 minutes"
+        },
         "day": "2026-11-24"
       },
       {
-        "habit": { "sample": "habits", "name": "Walk 30 minutes" },
+        "habit": {
+          "sample": "habits",
+          "name": "Walk 30 minutes"
+        },
         "day": "2026-11-25",
         "note": "Along the river"
       },
       {
-        "habit": { "sample": "habits", "name": "Read before bed" },
+        "habit": {
+          "sample": "habits",
+          "name": "Read before bed"
+        },
         "day": "2026-11-25"
       }
     ]
-  }
+  },
+  "scripts": [
+    {
+      "key": "today_habits",
+      "kind": "source",
+      "summary": "The active habits, each with whether it's done today and how many days it's done this week.",
+      "settings": {},
+      "code": "// The active habits, each with whether it's done today and its days done this week (from Monday).\nasync function main() {\n  const habits = await records.list(\"habits\", { where: \"=active == true\", sort: \"name\", limit: 100 });\n  if (!habits.length) return [];\n  const day = today();\n  const monday = new Date(day + \"T00:00:00Z\");\n  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));\n  const checks = await records.list(\"habit_checks\", { where: \"=day >= params.monday\", params: { monday: monday.toISOString().slice(0, 10) }, limit: 1000 });\n  return habits.map((habit) => {\n    const mine = checks.filter((check) => check.habit === habit.id);\n    return { id: habit.id, name: habit.name, why: habit.why || \"\", per_week: Number(habit.per_week || 0), done_today: mine.some((check) => check.day === day), this_week: mine.length };\n  });\n}\n",
+      "tests": [
+        {
+          "name": "each active habit, with nothing done this week",
+          "input": null,
+          "records": {
+            "habits": [
+              {
+                "name": "Walk",
+                "per_week": 5,
+                "active": true
+              },
+              {
+                "name": "Read",
+                "per_week": 7,
+                "active": true
+              },
+              {
+                "name": "Old",
+                "active": false
+              }
+            ],
+            "habit_checks": [
+              {
+                "habit": "1",
+                "day": "2020-01-01"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "2",
+              "name": "Read",
+              "why": "",
+              "per_week": 7,
+              "done_today": false,
+              "this_week": 0
+            },
+            {
+              "id": "1",
+              "name": "Walk",
+              "why": "",
+              "per_week": 5,
+              "done_today": false,
+              "this_week": 0
+            }
+          ]
+        },
+        {
+          "name": "no habits, no rows",
+          "input": null,
+          "records": {},
+          "expect": []
+        }
+      ]
+    },
+    {
+      "key": "check_in",
+      "kind": "action",
+      "summary": "Ticks a habit done today, once.",
+      "settings": {},
+      "code": "// A habit done today: its day ticked once, however often it's pressed.\nasync function main(input) {\n  const habit = await records.get(\"habits\", String((input && input.habit) || \"\"));\n  if (!habit) return { notify: \"That habit is no longer there.\" };\n  const day = today();\n  const [had] = await records.list(\"habit_checks\", { where: \"=habit == params.habit && day == params.day\", params: { habit: habit.id, day }, limit: 1 });\n  if (!had) await records.create(\"habit_checks\", { habit: habit.id, day });\n  return { notify: habit.name + \": done today.\" };\n}\n",
+      "tests": [
+        {
+          "name": "ticks a habit done today",
+          "input": {
+            "habit": "1"
+          },
+          "records": {
+            "habits": [
+              {
+                "name": "Walk",
+                "active": true
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Walk: done today."
+          }
+        },
+        {
+          "name": "a habit that isn't there",
+          "input": {
+            "habit": "9"
+          },
+          "records": {},
+          "expect": {
+            "notify": "That habit is no longer there."
+          }
+        }
+      ]
+    },
+    {
+      "key": "check_out",
+      "kind": "action",
+      "summary": "Takes back today's tick of a habit.",
+      "settings": {},
+      "code": "// Today's tick of a habit taken back (Undo).\nasync function main(input) {\n  const habit = String((input && input.habit) || \"\");\n  const day = today();\n  const ticks = await records.list(\"habit_checks\", { where: \"=habit == params.habit && day == params.day\", params: { habit, day }, limit: 5 });\n  for (const check of ticks) await records.markObsolete(\"habit_checks\", check.id);\n  return {};\n}\n",
+      "tests": [
+        {
+          "name": "today's tick taken back",
+          "input": {
+            "habit": "1"
+          },
+          "records": {
+            "habits": [
+              {
+                "name": "Walk",
+                "active": true
+              }
+            ],
+            "habit_checks": [
+              {
+                "habit": "1",
+                "day": "2020-01-01"
+              }
+            ]
+          },
+          "expect": {}
+        }
+      ]
+    }
+  ]
 }
