@@ -25,8 +25,8 @@ export async function askInChat(router, { chat, botId, line }) {
 }
 
 /**
- * Ask Builder (D-41): the app's chat with the Builder, made the first time anyone asks, with a first line. A refusal
- * (no Builder, 409 apps_builder_missing; an app that isn't there, 404) is the caller's to explain.
+ * Ask Builder (D-41): the app's chat with the Builder, which every home has (D-169), made the first time anyone asks,
+ * with a first line. A refusal (an app that isn't there, 404) is the caller's to explain.
  * @param {import("vue-router").Router} router
  * @param {{ chat: string, appSlug: string, line: string }} where `chat` is the home's chat page.
  */

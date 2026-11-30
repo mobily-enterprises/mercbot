@@ -106,7 +106,6 @@
   "definition": {
     "home": "claims",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "claims",

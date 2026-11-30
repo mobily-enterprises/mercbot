@@ -145,23 +145,75 @@ in a UI pass.
   - **Still Vuetify's, drawn by the theme:** the text fields, the Sign in and Register switch, the checkbox, the card
     that holds the screen and its alerts.
 - **An app's screens** (`src/components/apps`, D-167) are Material 3 inside this guide's roles, type scale and radii:
-  - **List** (`AppList.vue`): Vuetify's `v-list` with one, two or three lines an item (title 15px, supporting and
-    overline 12px `on-surface-variant`), `v-list-subheader` headings (12px/600), a leading `v-checkbox-btn`, 24px icon
-    or 40px avatar (`secondary-container`), and trailing 12px text, an icon button named by its label, or a `$moreVert`
-    menu (`mb-popover`). A tap on the item opens it, ending in a `$chevronRight` when it goes to a screen; in a
-    checklist without an open it ticks. The checkbox and trailing controls are their own targets. A ticked item's title
-    is struck through in `on-surface-variant`.
+  - **Its colours** (`AppTheme.vue`): Material 3's whole light and dark scheme generated from the app's one colour, as
+    the main theme's is from its seed (JSKIT material-web's tonal spot scheme; a colour with next to no hue, such as
+    `#1C1C1C`, takes Material's monochrome scheme, so a black app is drawn in greys, not teal). Every role, containers
+    and surfaces included, comes from it, at WCAG AA in both schemes (`tests/client/appParts.vitest.js`); the link blue
+    keeps its hue. Any colour works in either mode: the scheme's tones are drawn, never the colour itself. Light or dark
+    follows the person's own choice (section 11) unless the home's look fixes one.
+  - **Its corners**: the look's (8px when soft) on buttons with words, fields and cards, in its dialogs too (their
+    fields take it from the app's theme, `--v-app-corner`, since Vuetify starts a dialog's defaults afresh); icon
+    buttons are circles at every corner choice.
+  - **One keyline**: a screen's own list reaches into the screen's margin (`margin-inline: -16px`), so its items' words,
+    its subheaders, the screen's headings, chips and fields start on one line, in a supporting pane too; a list without a
+    leading control keeps the leading slot (24px) when another list in the same section of the same pane has one (a
+    section title starts a section), so their words line up.
+  - **List** (`AppList.vue`): Vuetify's `v-list` with one, two or three lines an item, 56, 72 and 88px high (title
+    15px/24px; supporting text Material 3's body-medium, 14px/20px `on-surface-variant`, which a two-line item lets
+    wrap to a second line, making it an 88px three-line item; overline 12px), `v-list-subheader` headings in Material 3's
+    title-small (14px/20px/600, `on-surface-variant`; a table's group headings the same, `.app-subheader`), a leading
+    `v-checkbox-btn`, 24px icon or 40px avatar (`secondary-container`), and trailing 12px text, an icon button named by
+    its label, a 40px text button (48px target, 14px label) or a `$moreVert` menu (`mb-popover`, `role="menu"`, 48px
+    items). Supporting text was 12px here until 2026-11-30; it moved to 14/20 because Material 3's list gives it
+    body-medium, and at 12px under a 15px title the item read as one line of text with a caption. A tap on the item
+    opens it, ending in a `$chevronRight` when it goes to a screen; in a checklist without an open it ticks. The
+    checkbox and trailing controls are their own targets. A ticked item's title is struck through in
+    `on-surface-variant`. A swipe's button is an icon button named by its label, with it as its tooltip
+    (`MercbotTooltip`), at every width, in a list and a table alike; only a swipe without an icon shows its label as a
+    text button. While a press's steps run, the control pressed (checkbox, trailing button, menu, swipe button, chip,
+    button or FAB) alone is `v-pending` (`aria-disabled`, a second press ignored), never disabled, so nothing fades for
+    the moment the steps take and every other control stays usable; a quick-add box shows its own loading line. The
+    Undo after a swipe opens over the page as every app snackbar does, 8px above the frame's `--app-snackbar-bottom`
+    (a phone's navigation bar and a FAB, `useAppPanes.js`); Vuetify keeps it clear of the home bar. In a list pane
+    (list-detail), the item open beside it is the list's selected (`active`) item.
+  - **Section titles** (a text part of size `title`): Material 3's title-medium, 16px/24px/600; one style for them,
+    and one (title-small) for subheaders.
+  - **Search and quick add**: a search (an input whose icon is `search`, and a table's search) is Material 3's search
+    bar: 56px, a full pill on `surface-container-high`, the search icon leading, `role="search"`, up to 720px wide. A
+    quick-add box is an outlined text field with a leading add icon in the look's field shape, never a pill.
+  - **Focus**: every control in an app's parts and its overlays takes section 10's ring on `:focus-visible` (buttons,
+    chips, links, a checkbox's 40px target), and a list's row the inset one (`AppTheme.vue`).
   - **Filter chips** (`AppChips.vue`): `v-chip`, outlined when off, filled `secondary-container` with `$check` when on,
-    with `aria-pressed`.
-  - **FAB**: `v-fab extended` in `primary-container`, 16px from the bottom right, above a phone's bottom bar (56px) and
-    clear of the open chat; at most one a screen; the screen's end scrolls clear of it.
-  - **The app's bar below its top level**: one top app bar. Its leading control is the shell's (`ShellUpButton`): on
-    the app's top level the app's close (an X named for where it goes), below it the shell's Up (`$arrowBack`); after it
-    the app's logo or tile and name on the top level, the screen's title below it (`AppBarHeading.vue`, 18px/600, one
-    line, ellipsis); the app's actions stay at the end. Tabs navigation hides below the top level.
-  - **Full-screen dialog** (`AppDialog.vue`): a dialog holding a form fills a phone's screen, square, with a sticky 56px
-    bar: `$close` named "Close", the title (18px/600) and the form's main button as a `primary` text button; wider, it
-    stays a 560px dialog with 16px corners.
+    with `aria-pressed`; 32px with 48px targets, rows of them 16px apart (8px across), so the targets meet and never
+    overlap. The suggested questions in an app's chat are 32px chips spaced the same way.
+  - **FAB**: `v-fab extended` in `primary-container`, 16px from the bottom right of the window, above a phone's bottom
+    bar (80px) and clear of the open chat, in the frame's layer outside the app's area (section 7); at most one a
+    screen; the screen's end scrolls clear of it.
+  - **The app's bar**: one Material 3 small top app bar (section 7). Its leading control is the shell's
+    (`ShellUpButton`): on the app's main screens the app's close (an X named for where it goes), on Settings, its
+    screens and below them the shell's Up (`$arrowBack`); after it the app's logo or tile and name on the main screens
+    (the name alone on a phone), the screen's title elsewhere (`AppBarHeading.vue`, 22px/28px/400, one line, ellipsis,
+    and the page's one `h1` on every screen); the app's actions stay at the end, and on a phone the More menu is a
+    `role="menu"` of 48px `menuitem` rows, the bar's one overflow menu. In a compact window a screen's bar actions are
+    its first as an icon, then the Ask pill and the ⋮ menu holding the rest, the destructive one last in `error`, then
+    the platform's entries; a divider only between two groups that both have entries. The app's chat panel heads with one 64px line: the bot, its name (15px/600)
+    and a one-line subtitle (12px) that ends in "…". The bar is the shown screen's: during a move it stays the one before's until the
+    next screen shows.
+  - **Dialogs** (`AppDialog.vue`): a dialog holding a long form (more than two fields, a file or picture field, or line
+    items) fills a compact window's screen, square, with a sticky 56px
+    bar: `$close` named "Close", the title (18px/600) and the form's main button as a `primary` text button. A short
+    form's dialog in a compact window is the basic dialog below, 16px from the window's top and never taller than what
+    the keyboard leaves of it, its content scrolling between its title and its actions. Wider, it is Material 3's basic
+    dialog in this guide's frame (D-170): at most 560px, 16px corners, 24px in, its title
+    headline-small on the type scale (22px/28px at 400) 16px over the content, and, holding a form, Cancel then the
+    form's main action as text buttons at its foot on the right, 24px under the content and 8px apart (the main one
+    `primary`); the form's other buttons (a Remove that asks first) stay in the form. Every app dialog opens over the page, centred on the window, never inside
+    the app's area, whose CSS fence would hold it there (D-168). A form in a dialog, full screen or not, puts its fields straight on the
+    dialog's surface: no card of its own (`AppForm.vue`, a `text` card without padding). A field's helper text (`hint`)
+    sits under it, always shown until a problem takes its line, and its unit (`suffix`) after its value; fields stand
+    8px apart, so a hint never touches the next field's floating label.
+  - **A long list** ends with "N of M" (12px, `on-surface-variant`, tabular figures, a polite live region) and a Show
+    more text button (`$expand`) on one 48px line, adding the next page at the end.
   - **Empty state** (`AppEmpty.vue`): a 32px icon (`$inbox`; `$lock`, `$warning`, `$searchOff` for why) over one 13px
     line in `on-surface-variant`, centred, for lists and tables, in the part's own `empty` words.
 - **Lists, chips, fields, tabs, menus:** Vuetify's `v-list-item`, `v-chip` (8px corners), `v-text-field` /
@@ -187,6 +239,38 @@ in a UI pass.
   choosing a chat (`MercbotDrawer.vue`, `drawerSwipe.js`).
 - **Breakpoints:** one phone breakpoint, written `@media (max-width: 599px)` everywhere in CSS. Any other width comes
   only from `shellGeometry.js`'s named sizes, never a number of its own.
+
+### An app's navigation (D-168)
+
+The reference for an app's frame (`src/components/apps`): Material 3's, drawn by the platform for every app, chosen by
+the window and never by the app (a definition's `navigation.style` changes nothing). Sizes in px, measured in Preview;
+colours are theme roles (section 1), weights this guide's (section 2: Material 3's medium label is 400 here, the
+current destination's 600).
+
+- **Which, where.** On a phone (Vuetify's `smAndDown`) a navigation bar at the bottom, on the main screens only (the
+  app's first and its everyday navigation's), with two to five destinations; wider a navigation rail on the left on
+  every screen, with two destinations or Settings. Fewer: none. Settings and every screen below the main ones show the
+  bar's Up and no bottom bar (`AppNavigation.vue`, `appNavigation.js`).
+- **A destination** (`AppNavDestination.vue`), in the bar and the rail alike: a link, `aria-current="page"` when
+  current; its 24px icon centred in a 32px-high active indicator pill (16px corners), 64px wide in the bar and 56px in
+  the rail; its label 4px under the pill, 12px/16px, one line with ellipsis. Inactive: icon and label
+  `on-surface-variant`, label 400. Current: the pill `secondary-container`, the icon `on-secondary-container` (filled
+  where it has a filled form: `$personFilled`, `$settingsFilled`), the label `on-surface` at 600. The pill grows in from
+  its centre (`scaleX`) in 200ms on `cubic-bezier(0.2, 0, 0, 1)`, still with reduced motion; it carries the state layer
+  in its content's colour (hover 8%, focus and press 10%) and the focus ring (section 10).
+- **Navigation bar:** 80px high (plus the home bar's `env(safe-area-inset-bottom)`), fixed across the window's foot on
+  `surface-container`, 12px top and 16px bottom padding, 8px between destinations, each an equal share; the screen's
+  end and a FAB sit above it, never under it.
+- **Navigation rail:** 80px wide on `surface`, no border, sticky from under the top app bar to the window's foot;
+  destinations from 12px down, 56px each and 12px apart, Settings (`$settings`) pinned to its foot, 16px up.
+- **Top app bar:** Material 3's small one, at least 64px, on `surface`, sticky at the top of the window and
+  `surface-container` once the page scrolls under it (200ms); its leading control 16px in (4px on a phone), its title
+  title-large, 22px/28px at 400; icon actions Vuetify's default 40px buttons (48px targets).
+- **Settings page** (`AppSettingsPage.vue`, `/apps/<slug>/settings`): one-line list items 56px high, each its leading
+  icon (`on-surface-variant`), its label (15px) and a trailing `$chevronRight`; one group, so no section title. The
+  phone's More menu has one Settings entry for it; the rail's last destination is it.
+- **Outside the app's area.** The bar, the rail, dialogs and a screen's FAB sit outside the app's area (its CSS fence,
+  `contain: paint`, would hold anything fixed to the area), so an app's CSS styles its screens only.
 
 ## 8. Motion
 
@@ -218,7 +302,8 @@ in a UI pass.
 ## 11. Dark mode
 
 - Light, dark or system, system by default, in Settings → Preferences (`useShellTheme.js`); the same roles in both
-  schemes. Content colours don't change; a black bot draws near-white (`accent.js` `resolveBotColor`).
+  schemes. Content colours don't change; a black bot draws near-white (`accent.js` `resolveBotColor`). An app follows
+  the same choice (its look's "system", the default), unless the home's look fixes light or dark.
 
 ## 12. Phone widths
 

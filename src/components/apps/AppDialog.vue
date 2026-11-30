@@ -1,15 +1,23 @@
 <script setup>
-import { computed, inject, provide, shallowRef } from "vue";
+import { computed, inject, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
 import { useDisplay } from "vuetify";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import AppNode from "./AppNode.vue";
-import { APP_DIALOG_KEY, APP_SCREEN_KEY, useAppArea } from "./screenKeys.js";
-import { mainButtonIndex } from "./appDialogs.js";
+import { APP_DIALOG_KEY, APP_SCREEN_KEY } from "./screenKeys.js";
+import { longForm, mainButtonIndex } from "./appDialogs.js";
 
-// A dialog part (D-35). Holding a form, it is Material 3's full-screen dialog on a phone (D-167): a top bar with Close,
-// its title and the form's main action as a text button, which the form offers it (AppForm). Wider, and without a form,
-// it stays an ordinary dialog inside the app's area. Full screen it covers the whole screen, the app's bars and its
-// navigation too, as Material 3 draws it. It opens with openDialog and closes with closeDialog, Close, Escape or a
-// tap outside.
+// A dialog part (D-35). Holding a long or complex form (more than two fields, a file or picture, line items:
+// appDialogs.js `longForm`), it is Material 3's full-screen dialog on a phone (D-167): a top bar with Close, its title
+// and the form's main action as a text button, which the form offers it (AppForm). A short form's dialog on a phone is
+// the basic one below, at the window's top and never taller than what the keyboard leaves of it, so its fields and its
+// actions stay in sight as the person types (the body scrolls when they don't fit). Wider it is Material 3's
+// basic dialog in Mercbot's frame (D-170, docs/ui-style.md): 16px corners, 24px in, its title headline-small on the type
+// scale (22px at 400), and, holding a form, the actions at its foot on the right as text buttons: Cancel, which closes
+// it, then the form's main action, offered as on a phone. Either way it opens over the whole page, where Vuetify puts it
+// (D-168): inside the app's area, whose CSS fence (`contain: paint`, appStyle.js) holds a fixed overlay, it was centred
+// on the area's whole height and opened below the window on a long screen. Full screen it covers the app's bars and
+// navigation too, as Material 3 draws it. It opens with openDialog and closes with closeDialog, Close, Cancel, Escape or
+// a tap outside.
 const props = defineProps({
   node: { type: Object, required: true },
   path: { type: String, required: true },
@@ -18,7 +26,6 @@ const props = defineProps({
 
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
-const appArea = useAppArea();
 const key = computed(() => `dialog:${props.node.key}`);
 const open = computed({
   get: () => Boolean(runtime.dialogs[key.value]),
@@ -26,12 +33,31 @@ const open = computed({
     runtime.dialogs[key.value] = next;
   }
 });
-const { smAndDown } = useDisplay();
+const { xs } = useDisplay();
 const holdsForm = computed(() => (props.node.content || []).some((child) => child?.type === "form"));
-const fullscreen = computed(() => smAndDown.value && holdsForm.value);
+const tableOf = (form) => (form.table ? runtime.tableNamed(form.table) : runtime.queryTable(runtime.referenced(form.record))) || null;
+const fullscreen = computed(() => xs.value && holdsForm.value && longForm(props.node.content, tableOf));
+// A short form's dialog on a phone: as tall as the visible window at most, which the keyboard shortens.
+const keyboardSafe = computed(() => xs.value && holdsForm.value && !fullscreen.value);
+const visible = ref(null);
+const measure = () => {
+  visible.value = window.visualViewport ? Math.round(window.visualViewport.height) : null;
+};
+watch([open, keyboardSafe], ([shown, safe]) => {
+  const viewport = typeof window === "undefined" ? null : window.visualViewport;
+  if (!viewport) return;
+  viewport.removeEventListener("resize", measure);
+  if (shown && safe) {
+    measure();
+    viewport.addEventListener("resize", measure);
+  }
+}, { immediate: true });
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined") window.visualViewport?.removeEventListener("resize", measure);
+});
 const title = computed(() => String(runtime.evaluate(props.node.title, props.scope) ?? ""));
-// The form's main action, in the top bar while the dialog fills the screen: its words from the form's button as it's
-// written, until the form offers it with its own state ({ label, disabled, press }).
+// The form's main action, in the top bar while the dialog fills the screen and at its foot otherwise: its words from the
+// form's button as it's written, until the form offers it with its own state ({ label, disabled, press }).
 const action = shallowRef(null);
 const main = computed(() => {
   const form = (props.node.content || []).find((child) => child?.type === "form");
@@ -41,6 +67,8 @@ const main = computed(() => {
 const barLabel = computed(() => action.value?.label ?? String(runtime.evaluate(main.value?.label, props.scope) ?? ""));
 provide(APP_DIALOG_KEY, {
   fullscreen,
+  // A form here offers its main action to the dialog, full screen or not.
+  takesMain: holdsForm,
   offer(next) {
     action.value = next;
   }
@@ -48,26 +76,40 @@ provide(APP_DIALOG_KEY, {
 </script>
 
 <template>
-  <v-dialog v-model="open" :fullscreen="fullscreen" :max-width="fullscreen ? undefined : 560" :attach="fullscreen ? undefined : appArea || undefined" class="app-dialog">
-    <v-card :rounded="fullscreen ? 0 : 'lg'" :class="fullscreen ? 'app-dialog__full' : 'pa-4'">
-      <header v-if="fullscreen" class="app-dialog__bar">
+  <v-dialog v-model="open" :fullscreen="fullscreen" :max-width="fullscreen ? undefined : 560" :scrollable="keyboardSafe" :content-class="keyboardSafe ? 'app-dialog__content--keyboard' : undefined" class="app-dialog">
+    <v-card v-if="fullscreen" :rounded="0" class="app-dialog__full">
+      <header class="app-dialog__bar">
         <v-btn icon="$close" variant="text" aria-label="Close" @click="open = false" />
         <span class="app-dialog__title mb-text-18 mb-text-strong">{{ title }}</span>
-        <v-btn v-if="main" variant="text" color="primary" :disabled="!action || action.disabled" class="app-dialog__action" @click="action.press()">{{ barLabel }}</v-btn>
+        <v-btn v-if="main" v-pending="Boolean(action?.pending)" variant="text" color="primary" :disabled="!action || action.disabled" class="app-dialog__action" @click="!action.pending && action.press()">{{ barLabel }}</v-btn>
       </header>
-      <div v-else-if="node.title" class="mb-3 mb-text-18 mb-text-strong">{{ title }}</div>
-      <div class="d-flex flex-column ga-4" :class="{ 'app-dialog__body': fullscreen }">
+      <div class="d-flex flex-column ga-4 app-dialog__body">
         <AppNode v-for="(child, index) in node.content" :key="index" :node="child" :path="`${path}/content/${index}`" :scope="scope" />
+      </div>
+    </v-card>
+    <v-card v-else class="app-dialog__card" :class="{ 'app-dialog__card--keyboard': keyboardSafe }" :style="keyboardSafe && visible ? { maxHeight: `${visible - 32}px` } : undefined">
+      <h2 v-if="node.title" class="app-dialog__headline mb-text-22">{{ title }}</h2>
+      <div class="d-flex flex-column ga-4 app-dialog__content">
+        <AppNode v-for="(child, index) in node.content" :key="index" :node="child" :path="`${path}/content/${index}`" :scope="scope" />
+      </div>
+      <div v-if="holdsForm" class="app-dialog__actions">
+        <v-btn variant="text" class="app-dialog__cancel" @click="open = false">Cancel</v-btn>
+        <v-btn v-if="main" v-pending="Boolean(action?.pending)" variant="text" color="primary" :disabled="!action || action.disabled" class="app-dialog__action" @click="!action.pending && action.press()">{{ barLabel }}</v-btn>
       </div>
     </v-card>
   </v-dialog>
 </template>
 
 <style scoped>
+/* A full-screen dialog is its bar over a body that scrolls on its own, so a field focused as it opens (or scrolled to)
+   lands below the bar, never under it. */
+.app-dialog__full {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
 .app-dialog__bar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -83,7 +125,55 @@ provide(APP_DIALOG_KEY, {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Material 3's basic dialog in Mercbot's frame: 16px corners (docs/ui-style.md, section 4), 24px in, the headline 16px
+   over the content and the actions 24px under it, at the right, 8px apart. */
+.app-dialog__card {
+  padding: 24px;
+  border-radius: 16px;
+}
+.app-dialog__headline {
+  margin: 0 0 16px;
+  font-weight: 400;
+  line-height: 28px;
+}
+.app-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+/* A short form's dialog on a phone: its headline and actions stay put and its content scrolls between them, within what
+   the keyboard leaves of the window (its height set from the visual viewport while open; the dynamic viewport before). */
+.app-dialog__card--keyboard {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+}
+.app-dialog__card--keyboard > .app-dialog__headline,
+.app-dialog__card--keyboard > .app-dialog__actions {
+  flex: 0 0 auto;
+}
+.app-dialog__card--keyboard > .app-dialog__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* Room for a focused field's floating label and its focus ring inside the scrolling box. */
+  padding-top: 8px;
+  margin-top: -8px;
+}
 .app-dialog__body {
-  padding: 8px 16px 24px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 16px 24px;
+}
+</style>
+
+<style>
+/* At the window's top on a phone, where the keyboard never reaches (Vuetify centres a dialog, which the keyboard covers). */
+.v-overlay__content.app-dialog__content--keyboard {
+  align-self: flex-start;
+  margin-block: 16px;
+  max-height: calc(100% - 32px);
 }
 </style>

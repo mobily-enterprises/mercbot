@@ -1,0 +1,526 @@
+// readable-check: allow no-direct-knex - infrastructure: an upgrade's fill and its marks are one UPDATE of a home's AnyAPI runtime table each (no table resource describes those tables), through AnyAPI's own storage adapter
+// readable-check: allow no-transaction-reader - infrastructure: those UPDATEs run in the transaction of the update they belong to, which AnyAPI takes as its own Knex transaction
+import { CATALOG, needsOf } from "./tableCatalog.js";
+import { OBSOLETE, STORAGE_TYPES } from "./anyapi.js";
+import { applyPlan } from "./sqlPlan.js";
+import { GateError, cleanRecord, cleanValueOf } from "./validate.js";
+import { refuse } from "./visitorAccess.js";
+import { celSchema } from "../shared/formulas.js";
+import { compileWhere, planToIds } from "../shared/where.js";
+
+// Moving an app's data along with a new version of it (D-169): the owner, "not full on migrations etc -- this is simple
+// stuff. But it needs to be simple and bullet proof." A template's `upgrades` are a short list, in order, each
+// `{ id, note, steps }`, of two kinds of step on the home's records:
+// - fill: `{ fill: { table, field, value | from, where? } }` sets `field` on the table's live records where it's empty,
+//   to a constant or to another field of the same record, in one statement.
+// - copy: `{ copy: { from, where?, to, values, markSource? } }` makes one record in `to` for each live `from` record
+//   `where` keeps (at most COPY_MAX a step), its values by `to` field: a `from` field's name, "id" (the source record,
+//   for a link to it) or a constant (`{ "value": … }`, or any number or yes/no); a link is carried over by id, and a
+//   link to a record an earlier copy of the same upgrade copied goes to its copy. `markSource` sets constants on the
+//   source records copied (done: yes).
+// Every step goes through the data gate's fences (the home, private tables the person may not change, each person's own
+// tables) and is checked against the tables before anything runs; a run is one transaction, all or nothing.
+
+export const UPGRADES_MAX = 20;
+export const STEPS_MAX = 5;
+export const COPY_MAX = 10000;
+const ID = /^[a-z0-9][a-z0-9_.-]{0,63}$/u;
+const NOTE_MAX = 300;
+// What a step's formula may read: the record's own fields, never a screen's or a person's.
+const PAGE_WORDS = /\b(state|params|me|visitor)\s*\./u;
+const NO_VALUE = ["file", "image", "link", "person"];
+
+/** The words of a value the person reads: "Name", "Shopping items". */
+const tableWords = (table) => table.label || table.key;
+
+/** Fields by key, as the checks read them. */
+const fieldsByKey = (fields) => new Map(fields.map((field) => [field.key, fieldShape(field, field.target)]));
+
+/**
+ * A table as the checks read it: its key, words, whether it's each person's own, and its live fields by key, each
+ * `{ key, label, type, target (a table key), choices, required, unique, owner, computed }`.
+ */
+const fieldShape = (field, targetKey) => ({
+  key: field.key,
+  label: field.label || field.key,
+  type: field.type,
+  target: field.type === "link" ? targetKey : null,
+  choices: field.choices || field.options?.choices || null,
+  required: Boolean(field.required ?? field.options?.required),
+  unique: Boolean(field.unique ?? field.options?.unique),
+  owner: Boolean(field.options?.owner),
+  computed: Boolean(field.formula || field.rollup || field.options?.formula || field.options?.rollup)
+});
+
+/** The home's live tables (the registry's) as the checks read them, by key. */
+export function homeShapes(tables) {
+  const keyOf = new Map(tables.map((table) => [table.id, table.key]));
+  return new Map(tables.filter((table) => !table.obsolete).map((table) => {
+    const fields = table.fields.filter((field) => !field.obsolete);
+    return [table.key, {
+      key: table.key,
+      label: table.label,
+      personal: fields.some((field) => field.options?.owner === true),
+      fields: new Map(fields.map((field) => [field.key, fieldShape(field, keyOf.get(field.options?.target) ?? null)]))
+    }];
+  }));
+}
+
+/**
+ * The tables a template's app has once its update made them (its own, the shared ones it uses with those they need), and
+ * every other shared table, which a copy may read from: `made` says which an upgrade may write.
+ */
+export function templateShapes(template) {
+  const shapes = new Map();
+  const add = (entry, made) => {
+    const extra = template.tables.find((table) => table.key === entry.key);
+    const fields = [...entry.fields, ...(extra?.fields || []).filter((field) => !entry.fields.some((known) => known.key === field.key))];
+    const old = shapes.get(entry.key);
+    if (old && (old.made || !made)) return;
+    shapes.set(entry.key, { key: entry.key, label: entry.label, made, personal: false, fields: fieldsByKey(fields) });
+  };
+  const used = new Set();
+  const use = (key) => {
+    if (used.has(key) || !CATALOG.has(key)) return;
+    used.add(key);
+    needsOf(CATALOG.get(key)).forEach(use);
+  };
+  (template.uses || []).forEach(use);
+  for (const key of used) add(CATALOG.get(key), true);
+  for (const table of template.tables) {
+    if (CATALOG.has(table.key)) {
+      add(CATALOG.get(table.key), true);
+      continue;
+    }
+    const whose = table.personal ? [{ key: "whose", type: "person", options: { owner: true } }] : [];
+    const fields = [...table.fields, ...whose];
+    shapes.set(table.key, { key: table.key, label: table.key, made: true, personal: Boolean(table.personal), fields: fieldsByKey(fields) });
+  }
+  for (const entry of CATALOG.values()) add(entry, false);
+  return shapes;
+}
+
+/** Whether a `from` field's values fit a `to` field as they are: the same kind of value, and every one the field takes. */
+function fits(to, from) {
+  if (STORAGE_TYPES[to.type] !== STORAGE_TYPES[from.type]) return false;
+  if (to.type === from.type) {
+    if (to.type === "link") return to.target === from.target;
+    if (to.type === "choice" || (to.type === "tags" && to.choices?.length)) return (from.choices || []).length > 0 && from.choices.every((choice) => to.choices.includes(choice));
+    return true;
+  }
+  // Words go into words: a short text takes any short value, notes take any but a link or a person.
+  if (to.type === "text") return ["email", "phone", "url", "choice"].includes(from.type);
+  if (to.type === "longtext") return ["text", "email", "phone", "url", "choice"].includes(from.type);
+  return false;
+}
+
+/** A constant's problem for a field, or null: as the field cleans it, and never empty. */
+function valueProblem(field, value) {
+  if (NO_VALUE.includes(field.type)) return `${field.label} is a ${field.type} field, which takes no constant: give a field instead.`;
+  if (value === null || value === undefined || value === "") return `${field.label}: an upgrade sets a value, never an empty one.`;
+  try {
+    cleanValueOf({ key: field.key, label: field.label, type: field.type, options: { choices: field.choices || undefined } }, value);
+    return null;
+  } catch (error) {
+    return error.message;
+  }
+}
+
+/** A step's `where`'s problem over `table`, or null: a formula ("=…") over the record's own fields that the database runs. */
+function whereProblem(table, where) {
+  if (where === undefined || where === null) return null;
+  if (typeof where !== "string" || !where.startsWith("=")) return `its where is a formula starting with "=", over ${tableWords(table)}'s fields.`;
+  if (PAGE_WORDS.test(where)) return "its where reads only the record's own fields, never a screen's state, params, me or visitor.";
+  try {
+    whereOf(table, where);
+    return null;
+  } catch (error) {
+    return `its where can't be run: ${error?.message || error}`;
+  }
+}
+
+/** A `where` formula over a table's fields by key as the record store's where, its fields by `ids` (key → field id). */
+function whereOf(table, source, ids = null) {
+  const schema = celSchema({ fields: [...table.fields.values()].map((field) => ({ key: field.key, type: field.type })) });
+  const plan = compileWhere(schema, source);
+  const keyed = ids ?? new Map([...table.fields.keys()].map((key) => [key, key]));
+  return { plan: planToIds(plan, keyed), variables: {}, values: {} };
+}
+
+/**
+ * The problems of an upgrade's steps, each a sentence naming the step: their shape, the tables and fields they name, that
+ * the values fit, and (with `written`) that what they change is a table they may change. Empty when they're sound.
+ * @param {unknown} steps
+ * @param {Map<string, object>} tables homeShapes' or templateShapes'
+ * @param {{ at?: string, writable?: (table: object) => string | null, fromMissing?: "problem" | "skip" }} [how] `writable` answers
+ *   why a table can't be changed by these steps, or null; `fromMissing: "skip"` lets a copy read a table the home lacks
+ *   (it copies nothing).
+ */
+export function stepProblems(steps, tables, { at = "", writable = () => null, fromMissing = "problem" } = {}) {
+  const problems = [];
+  if (!Array.isArray(steps) || !steps.length || steps.length > STEPS_MAX) {
+    return [`${at}its steps are a list of 1 to ${STEPS_MAX}.`];
+  }
+  // Each earlier copy's tables, for links carried over to the copies it made.
+  const copied = [];
+  steps.forEach((step, index) => {
+    const where = `${at}step ${index + 1}`;
+    const fail = (problem) => problems.push(`${where}: ${problem}`);
+    const kinds = step && typeof step === "object" ? Object.keys(step) : [];
+    if (kinds.length !== 1 || !["fill", "copy"].includes(kinds[0]) || !step[kinds[0]] || typeof step[kinds[0]] !== "object") {
+      fail('a step is { "fill": { … } } or { "copy": { … } }.');
+      return;
+    }
+    const table = (key) => tables.get(String(key ?? ""));
+    const written = (target) => {
+      const why = writable(target);
+      if (why) fail(why);
+    };
+    if (kinds[0] === "fill") {
+      const { table: key, field: fieldKey, value, from, where: filter, ...extra } = step.fill;
+      if (Object.keys(extra).length) return fail(`a fill has no "${Object.keys(extra)[0]}".`);
+      const target = table(key);
+      if (!target) return fail(`there's no table "${key}".`);
+      written(target);
+      const field = target.fields.get(String(fieldKey ?? ""));
+      if (!field) return fail(`${tableWords(target)} has no field "${fieldKey}".`);
+      if (field.computed || field.owner) return fail(`${field.label} is worked out by the app, so an upgrade can't set it.`);
+      if (field.unique) return fail(`${field.label} is unique, so no upgrade fills it: each record's own value is given by hand.`);
+      if (["file", "image"].includes(field.type)) return fail(`${field.label} holds files, which an upgrade can't fill.`);
+      if ((value === undefined) === (from === undefined)) return fail("a fill sets either a value or from (another field), one of them.");
+      if (value !== undefined) {
+        const problem = valueProblem(field, value);
+        if (problem) fail(problem);
+      } else {
+        const source = target.fields.get(String(from));
+        if (!source || source.computed) return fail(`${tableWords(target)} has no stored field "${from}" to fill from.`);
+        if (source.key === field.key) return fail("a fill takes from another field.");
+        if (!fits(field, source)) return fail(`${source.label} (${source.type}) doesn't fit ${field.label} (${field.type}).`);
+      }
+      const problem = whereProblem(target, filter);
+      if (problem) fail(problem);
+      return;
+    }
+    const { from: fromKey, to: toKey, where: filter, values, markSource, ...extra } = step.copy;
+    if (Object.keys(extra).length) return fail(`a copy has no "${Object.keys(extra)[0]}".`);
+    const source = table(fromKey);
+    const target = table(toKey);
+    if (!source && fromMissing === "problem") return fail(`there's no table "${fromKey}" to copy from.`);
+    if (!target) return fail(`there's no table "${toKey}" to copy to.`);
+    if (String(fromKey) === String(toKey)) return fail("a copy goes to another table.");
+    written(target);
+    if (target.personal || source?.personal) return fail("each person's own records stay theirs: an upgrade copies no personal table.");
+    if (!values || typeof values !== "object" || Array.isArray(values) || !Object.keys(values).length) return fail("a copy's values name the fields it sets.");
+    copied.push({ from: String(fromKey), to: String(toKey) });
+    if (!source) return;
+    const earlier = copied.slice(0, -1);
+    const carried = (fromTable, toTable) => fromTable === toTable || earlier.some((copy) => copy.from === fromTable && copy.to === toTable);
+    for (const [toField, given] of Object.entries(values)) {
+      const field = target.fields.get(toField);
+      if (!field) {
+        fail(`${tableWords(target)} has no field "${toField}".`);
+        continue;
+      }
+      if (field.computed || field.owner) {
+        fail(`${field.label} is worked out by the app, so a copy can't set it.`);
+        continue;
+      }
+      if (["file", "image"].includes(field.type)) {
+        fail(`${field.label} holds files, which a copy can't carry.`);
+        continue;
+      }
+      if (given === "id") {
+        if (field.type !== "link" || !carried(source.key, field.target)) fail(`${field.label}: "id" is the source record, for a link to ${tableWords(source)}.`);
+        continue;
+      }
+      if (typeof given === "string") {
+        const from = source.fields.get(given);
+        if (!from || from.computed) {
+          fail(`${tableWords(source)} has no stored field "${given}": a word written as it is goes in { "value": "${given}" }.`);
+          continue;
+        }
+        const linked = field.type === "link" && from.type === "link" && carried(from.target, field.target);
+        if (!linked && !fits(field, from)) fail(`${from.label} (${from.type}) doesn't fit ${field.label} (${field.type}).`);
+        continue;
+      }
+      const constant = given && typeof given === "object" && !Array.isArray(given) ? given.value : given;
+      const problem = valueProblem(field, constant);
+      if (problem) fail(problem);
+    }
+    for (const field of target.fields.values()) {
+      if (field.required && !field.computed && !Object.hasOwn(values, field.key)) fail(`${tableWords(target)}'s ${field.label} is required, so the copy sets it.`);
+    }
+    const problem = whereProblem(source, filter);
+    if (problem) fail(problem);
+    if (markSource !== undefined) {
+      if (!markSource || typeof markSource !== "object" || Array.isArray(markSource) || !Object.keys(markSource).length) {
+        return fail("markSource sets fields of the records copied: { \"<field>\": value }.");
+      }
+      written(source);
+      for (const [key, value] of Object.entries(markSource)) {
+        const field = source.fields.get(key);
+        if (!field || field.computed || field.owner || field.unique) {
+          fail(`markSource: ${tableWords(source)} has no field "${key}" an upgrade may set.`);
+          continue;
+        }
+        const wrong = valueProblem(field, value);
+        if (wrong) fail(`markSource: ${wrong}`);
+      }
+    }
+  });
+  return problems;
+}
+
+/**
+ * The problems of a template's `upgrades`, each a sentence naming the template, the upgrade and the step: at most
+ * UPGRADES_MAX, each with an id never used twice, a note for people and its steps, which change only tables the template
+ * makes. Empty when they're sound, or when it has none.
+ * @param {object} template
+ */
+export function upgradesProblems(template) {
+  const at = `Template "${template.key}"`;
+  if (template.upgrades === undefined) return [];
+  const { upgrades } = template;
+  if (!Array.isArray(upgrades) || upgrades.length > UPGRADES_MAX) return [`${at}: its upgrades are a list of at most ${UPGRADES_MAX}.`];
+  const tables = templateShapes(template);
+  const writable = (table) => (table.made ? null : `${tableWords(table)} isn't one of this template's tables, so its upgrades can't change it.`);
+  const seen = new Set();
+  return upgrades.flatMap((upgrade, index) => {
+    const id = upgrade?.id;
+    const named = `${at}, upgrade ${ID.test(String(id ?? "")) ? `"${id}"` : index + 1}`;
+    const problems = [];
+    if (!ID.test(String(id ?? ""))) problems.push(`${named}: its id is a–z, 0–9, ".", "-" and "_", at most 64.`);
+    else if (seen.has(id)) problems.push(`${named}: its id is used twice; an id is never used again.`);
+    seen.add(id);
+    const note = typeof upgrade?.note === "string" ? upgrade.note.trim() : "";
+    if (!note || note.length > NOTE_MAX) problems.push(`${named}: its note says what it does, for people, in at most ${NOTE_MAX} characters.`);
+    const extra = Object.keys(upgrade || {}).filter((key) => !["id", "note", "steps"].includes(key));
+    if (extra.length) problems.push(`${named}: an upgrade has no "${extra[0]}".`);
+    return [...problems, ...stepProblems(upgrade?.steps, tables, { at: `${named}, `, writable })];
+  });
+}
+
+/** A template's upgrade ids, in order. */
+export const upgradeIds = (template) => (template.upgrades || []).map((upgrade) => upgrade.id);
+
+/** The upgrades an app hasn't run, in order: those whose id isn't among `done`. */
+export const pendingUpgrades = (template, done = []) => (template.upgrades || []).filter((upgrade) => !done.includes(upgrade.id));
+
+/** A template's upgrades as copy `rename` of it has its tables (templateCopies.js ownCopy). */
+export function renamedUpgrades(upgrades, rename) {
+  return (upgrades || []).map((upgrade) => ({
+    ...upgrade,
+    steps: upgrade.steps.map((step) => (step.fill
+      ? { fill: { ...step.fill, table: rename(step.fill.table) } }
+      : { copy: { ...step.copy, from: rename(step.copy.from), to: rename(step.copy.to) } }))
+  }));
+}
+
+/** A step in words, for the person and the Builder: "fill Shopping items' Unit", "copy List items to Shopping items". */
+export function stepWords(step, tables = new Map()) {
+  const words = (key) => (tables.get(key) ? tableWords(tables.get(key)) : key);
+  return step.fill ? `fill ${words(step.fill.table)}'s ${step.fill.field}` : `copy ${words(step.copy.from)} to ${words(step.copy.to)}`;
+}
+
+/** A new record's audit changes: each value set, from nothing. */
+const fromNothing = (values) =>
+  Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null).map(([fieldId, value]) => [fieldId, [null, value]]));
+
+/** A record's audit changes: each value set, from what it was (`before`, by field id). */
+const fromTo = (before, values) =>
+  Object.fromEntries(Object.entries(values).map(([fieldId, value]) => [fieldId, [before?.[fieldId] ?? null, value]]));
+
+/** A dry run's end: what its steps did, thrown so its transaction rolls them back. */
+class DryRun extends Error {
+  constructor(done) {
+    super("dry run");
+    this.done = done;
+  }
+}
+
+/**
+ * The data gate's upgrades (D-169): steps run on the home's records as the ctx's person, through the gate's fences.
+ * @param {object} gate the gate's own parts
+ * @param {Function} gate.loadTables the home's tables (the registry's)
+ * @param {object} gate.guard tableGuard.js
+ * @param {Function} gate.apiFor the record store for a ctx and table
+ * @param {Function} gate.withTransaction the gate's
+ * @param {Function} gate.audited a change's audit entries and notice, many at once: (ctx, table, rows, txOptions)
+ * @param {Function} gate.followed roll-ups over records just written
+ * @param {Function} gate.uniqueTakenIn new records' unique values against each other and the table
+ */
+export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn }) {
+  /** The live table of the call's home by key, held to the person's fences (403 for a private one they can't change). */
+  async function tableOf(ctx, tables, key, forWrite) {
+    const table = tables.find((entry) => !entry.obsolete && entry.key === key);
+    if (!table) return null;
+    return (await guard.tableAs(ctx, table.id, { forWrite })).table;
+  }
+  const fieldOf = (table, key) => table.fields.find((field) => !field.obsolete && field.key === key);
+  const idsOf = (table) => new Map(table.fields.filter((field) => !field.obsolete).map((field) => [field.key, field.id]));
+  const shapeOf = (shapes, table) => shapes.get(table.key);
+
+  /** One fill, in one statement: the field set where it's empty (and its source isn't), on live records `where` keeps. */
+  async function fill(ctx, tables, shapes, step) {
+    const table = await tableOf(ctx, tables, step.table, true);
+    const field = fieldOf(table, step.field);
+    const api = await apiFor(ctx, tables, table);
+    const db = ctx.txOptions.trx;
+    const adapter = api.knex.helpers.getStorageAdapter(table.id);
+    const slot = (fieldId) => (fieldId === "id" ? adapter.getIdColumn() : adapter.translateColumn(fieldId));
+    const source = step.from === undefined ? null : fieldOf(table, step.from);
+    const value = source ? null : cleanValueOf(field, step.value);
+    const set = source ? { [slot(field.id)]: db.ref(slot(source.id)) } : adapter.toStorageRow({ [field.id]: value });
+    const links = table.fields.filter((entry) => entry.type === "link" && !entry.obsolete);
+    const query = adapter.buildBaseQuery({ transaction: db }).whereNull(slot(OBSOLETE)).whereNull(slot(field.id));
+    if (source) query.whereNotNull(slot(source.id));
+    const where = step.where ? whereOf(shapeOf(shapes, table), step.where, idsOf(table)) : null;
+    if (where) query.where((builder) => applyPlan(builder, where.plan, where, slot, db));
+    const returned = await query.update(set).returning([
+      { id: adapter.getIdColumn() },
+      { value: slot(field.id) },
+      ...links.map((link) => ({ [`l_${link.id}`]: slot(link.id) }))
+    ]);
+    const rows = returned.map((row) => ({ id: String(row.id), values: { [field.id]: source ? row.value : value }, links: Object.fromEntries(links.map((link) => [link.id, row[`l_${link.id}`] ?? null])) }));
+    await audited(ctx, table, rows.map((row) => ({ id: row.id, changes: { [field.id]: [null, row.values[field.id]] } })), ctx.txOptions);
+    await followed(ctx, api, tables, table, rows.map((row) => [row.links, row.links]), ctx.txOptions);
+    return { fill: `${table.label}: ${field.label}`, filled: rows.length };
+  }
+
+  /**
+   * One copy: the source's live records `where` keeps, read at once (at most COPY_MAX, refused past it), then made in
+   * `to` in AnyAPI's batches with their audit entries together, and the sources marked in one statement. `carried` maps
+   * each earlier copy of the upgrade (`from` → `to`) and its records' ids, for links to them.
+   */
+  async function copy(ctx, tables, shapes, step, carried) {
+    const source = await tableOf(ctx, tables, step.from, Boolean(step.markSource));
+    const target = await tableOf(ctx, tables, step.to, true);
+    if (!source) return { copy: `${step.from} to ${target.label}`, copied: 0, marked: 0, note: `This home has no ${step.from}, so there was nothing to copy.` };
+    const sourceApi = await apiFor(ctx, tables, source);
+    const targetApi = await apiFor(ctx, tables, target);
+    const trx = ctx.txOptions.trx;
+    const where = step.where ? whereOf(shapeOf(shapes, source), step.where, idsOf(source)) : null;
+    const { data: rows } = await sourceApi.resources[source.id].query(
+      { pageSizeLimit: COPY_MAX + 1, queryParams: { sort: ["id"], page: { size: COPY_MAX + 1 } }, transaction: trx },
+      { where }
+    );
+    if (rows.length > COPY_MAX) {
+      throw new GateError(409, `It would copy more than ${COPY_MAX.toLocaleString("en")} records of ${source.label} to ${target.label}, and a step copies at most ${COPY_MAX.toLocaleString("en")}: narrow it with a where, and copy the rest in another step.`, {
+        code: "apps_upgrade_copy_too_many",
+        params: { from: source.label, to: target.label, max: COPY_MAX }
+      });
+    }
+    const valueFor = (toField, given, row) => {
+      if (given === "id") return carried.get(`${source.id}>${toField.options.target}`)?.get(String(row.id)) ?? String(row.id);
+      if (typeof given === "string") {
+        const from = fieldOf(source, given);
+        const value = row[from.id] ?? null;
+        // A link to a record an earlier copy copied goes to its copy.
+        const mapped = from.type === "link" && value !== null ? carried.get(`${from.options.target}>${toField.options.target}`)?.get(String(value)) : null;
+        return mapped ?? value;
+      }
+      return given && typeof given === "object" && !Array.isArray(given) ? given.value : given;
+    };
+    const checked = rows.map((row) => cleanRecord(target, Object.fromEntries(Object.entries(step.values).map(([key, given]) => {
+      const toField = fieldOf(target, key);
+      return [toField.id, valueFor(toField, given, row)];
+    })), { creating: true }));
+    const taken = await uniqueTakenIn(ctx, targetApi, target, checked, ctx.txOptions);
+    if (taken.length) throw taken[0].error;
+    const created = checked.length
+      ? (await targetApi.resources[target.id].postMany({ data: checked, returning: "minimal", transaction: trx }, { includeObsolete: true })).data
+      : [];
+    const made = new Map(rows.map((row, index) => [String(row.id), String(created[index].id)]));
+    carried.set(`${source.id}>${target.id}`, made);
+    await audited(ctx, target, checked.map((values, index) => ({
+      id: String(created[index].id),
+      action: "create",
+      changes: fromNothing(values)
+    })), ctx.txOptions);
+    await followed(ctx, targetApi, tables, target, checked.map((values) => [null, values]), ctx.txOptions);
+    let marked = 0;
+    if (step.markSource && rows.length) {
+      const values = cleanRecord(source, step.markSource);
+      const adapter = sourceApi.knex.helpers.getStorageAdapter(source.id);
+      const ids = rows.map((row) => String(row.id));
+      const changed = await adapter.buildBaseQuery({ transaction: trx }).whereIn(adapter.getIdColumn(), ids)
+        .update(adapter.toStorageRow(values)).returning([{ id: adapter.getIdColumn() }]);
+      marked = changed.length;
+      const before = new Map(rows.map((row) => [String(row.id), row]));
+      await audited(ctx, source, changed.map((row) => ({
+        id: String(row.id),
+        changes: fromTo(before.get(String(row.id)), values)
+      })), ctx.txOptions);
+    }
+    return { copy: `${source.label} to ${target.label}`, copied: checked.length, marked };
+  }
+
+  /**
+   * Runs `steps` on the home's records as the ctx's person, in order, in the ctx's transaction (`ctx.txOptions`) or one
+   * of its own: all of them, or, at the first that fails, none (a GateError naming the step and why, with what the steps
+   * before it did, `params.done`). They're checked against the home's tables first, and `writable` (a table → why it
+   * can't be changed, or null) narrows what they change. A `dryRun` runs them and undoes them, answering the same counts.
+   * Answers `{ steps }`, each step's counts.
+   * @param {object} ctx a gate ctx
+   * @param {object[]} steps
+   * @param {{ dryRun?: boolean, writable?: (table: object) => string | null }} [how]
+   */
+  async function run(ctx, steps, { dryRun = false, writable = () => null } = {}) {
+    const tables = await loadTables(ctx.options);
+    const shapes = homeShapes(tables);
+    const problems = stepProblems(steps, shapes, { writable, fromMissing: "skip" });
+    if (problems.length) {
+      throw new GateError(400, `These steps can't run on this home's tables: ${problems.slice(0, 5).join(" ")}`, {
+        code: "apps_upgrade_steps_invalid",
+        params: { problems: problems.slice(0, 20) }
+      });
+    }
+    const work = async (txOptions) => {
+      const inside = { ...ctx, options: txOptions, txOptions };
+      const done = [];
+      const carried = new Map();
+      for (const [index, step] of steps.entries()) {
+        try {
+          done.push(step.fill ? await fill(inside, tables, shapes, step.fill) : await copy(inside, tables, shapes, step.copy, carried));
+        } catch (error) {
+          const why = error?.message || String(error);
+          throw new GateError(Number.isInteger(error?.statusCode) && error.statusCode < 500 ? error.statusCode : 409, `Step ${index + 1} (${stepWords(step, shapes)}) failed: ${why}`, {
+            code: "apps_upgrade_step_failed",
+            params: { step: index + 1, what: stepWords(step, shapes), why, done }
+          });
+        }
+      }
+      if (dryRun) throw new DryRun(done);
+      return { steps: done };
+    };
+    try {
+      return ctx.txOptions && !dryRun ? await work(ctx.txOptions) : await withTransaction(ctx, work);
+    } catch (error) {
+      if (error instanceof DryRun) return { dryRun: true, steps: error.done };
+      throw error;
+    }
+  }
+
+  return Object.freeze({ run });
+}
+
+/**
+ * The data gate's `upgrade(ctx, steps, how)` (createDataUpgrades' run), given the gate's own parts: never a visitor's,
+ * nor on a draft's practice copy. Each change's audit entries are written together, and its table's notice once.
+ * @param {object} gate registry, guard, apiFor, withTransaction, auditEvents, auditRow, dataChanged, followed, uniqueTakenIn
+ */
+export function gateUpgrades({ registry, guard, apiFor, withTransaction, auditEvents, auditRow, dataChanged, followed, uniqueTakenIn }) {
+  async function audited(ctx, table, rows, txOptions) {
+    if (!rows.length) return;
+    const entries = rows.map((row) => auditRow(ctx, table.id, row.id, row.action || "update", row.changes));
+    await auditEvents.createMany(entries, { ...txOptions, returning: "none" });
+    await dataChanged(txOptions, ctx, table);
+  }
+  const loadTables = (options) => registry.loadTables(options);
+  const upgrades = createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn });
+  return function upgrade(ctx, steps, how) {
+    refuse(ctx);
+    if (ctx.practice) throw new GateError(409, "An upgrade moves the home's own records, never a draft's practice copy.", { code: "apps_upgrade_practice" });
+    return upgrades.run(ctx, steps, how);
+  };
+}

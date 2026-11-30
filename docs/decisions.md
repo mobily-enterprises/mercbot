@@ -3948,6 +3948,9 @@ Decided:
 
 ## D-122 — Every bot knows about apps; cards that start rooms (2026-11-23)
 
+*Amended by D-169 (2026-11-30): every home has a Builder, its main bot until another is chosen, made with the home's
+first need of it, so no bot is told what to say in a home without one.*
+
 Amends D-35 and D-113. The owner, 23 November, after a bot with a cats template answered "make a database of animals"
 with a spreadsheet: every bot should know about Mercbot's apps and databases and that only the home's Builder makes
 them; a requested database or app is never replaced by a spreadsheet unless the person directly asks for one; a bot
@@ -5501,6 +5504,10 @@ shell's as before. `tests/client/apps.vitest.js` (red before); in Preview at 390
 Learn to Progress from below the top each keep the screen before where it was until the next shows at its top.
 - **Amended by D-167:** the one record, `[slug]/[[...path]].vue`, declares `parent: "/apps/:slug"`, so the shell's Up
   has the app's first screen as the parent of every screen below it; the frame still stays mounted between all of them.
+- **Amended (2026-11-29, D-167's review):** the shell's Up comes back to where the person was. JSKIT keeps the position
+  of the screen Up returns to in the history entry's state (`restoreScroll`); a move between the app's screens waited
+  for the next one and then went to its top, so Up to a long list lost the person's place. Now it waits as before and
+  then goes to that position, any other move to the top (`appScroll.js`; `tests/client/apps.vitest.js`, red before).
 
 ## D-162 — An app takes its template's update only when asked (2026-11-29)
 
@@ -5583,7 +5590,8 @@ the list should learn how fast things run out. Both are platform pieces every ap
   amount? }` (a screen's, and scripts' new `records.query`). People buy N units that last M days, so with a group's
   purchases by day d1..dn and amounts a1..an (one each without an amount): `perDay` = (a1 + … + a(n-1)) / (dn − d1), as
   the last purchase isn't used up yet; `usualDays` = 1 / perDay, the days one unit lasts; `lastsDays` = an / perDay,
-  the days the last purchase lasts; `dueOn` = dn + lastsDays, to the nearest day; `last` = dn; `count` = n. The same
+  the days the last purchase lasts; `dueOn` = dn + lastsDays, to the nearest day; `last` = dn; `count` = the group's
+  dated records, each purchase counted, same-day ones too ("bought 5 times"). The same
   day's purchases are one (an is that day's total). Fewer than two different days give nulls. The database works it out
   in one statement however many groups (`anyapi.js` `everyGroups`), held as every list is (the home, the table, private
   and personal tables, a visitor's access), the soonest due first, at most 100 groups with `capped` saying there were
@@ -5630,7 +5638,9 @@ and the Builder get them.
   of its records' titles; picking one fills the box. The screens' tables now say their title field (`titleField`).
   The Builder's `app_try` presses it with `typed`.
 - **An app's Settings.** Navigation items with `settings: true` leave the rail, tabs and bottom bar for one gear,
-  named "Settings", in the app's bar, with a menu of them (`navigationParts`, `AppSettingsMenu.vue`).
+  named "Settings", in the app's bar, with a menu of them (`navigationParts`, `AppSettingsMenu.vue`). **Amended by
+  D-168:** they are listed on the platform's Settings page, the rail's last destination and the phone's More menu's
+  Settings; the gear went.
 - Public screens hold the new steps to a public screen's rules; a view has no swipe or quick add. `listParts.js`
   checks both, with exact errors; the Builder's skill and the app's guide describe them.
 
@@ -5672,7 +5682,7 @@ way round a shop; and Pantry answering "OK I'm at Coles, where do I go and what 
   lists what's ticked today, unticked to put back. Shops are picked on Shop run into a screen value, per person and per visit, rather than a field
   everyone shares.
 - **Moving in.** `import_old_list`, offered only while the home has `list_items` of kind shopping still to get, brings
-  them in as items and wants and ticks them off, so they come once; 14 a press, as a run has 50 record calls.
+  them in as items and wants and ticks them off, so they come once; 12 a press (amended below), as a run has 50 record calls.
 - **A script's rows take taps, row buttons and a swipe** (amends D-165). The plan promised them on every app's lists, and
   Shopping's Running low and a shop's way round are scripts' rows. The server can't read such a row again, so what the
   browser sends of it is only ever a script's input or shown: their steps may run a script, go, notify, celebrate, open
@@ -5729,6 +5739,24 @@ template or with the template or runtime broken), `tests/server/appsMaterialScre
 check out), `tests/client/apps.vitest.js` and `tests/client/appMaterial.vitest.js` (a value's change reads only its
 readers; Other; red before), and in Preview at 390 and 1280.
 
+Amended (2026-11-29, Senior review). Fixed, each red first:
+- **A way round keeps today's ticks.** Ticking a thing made it vanish, so a slip in the shop couldn't be undone; the
+  things got there today now stay at its end under "Got here today", ticked, and unticking runs `put_back` (which also
+  takes `{ item, shop }` for a running-low thing never on the list). Meal planner's Shopping list tab ticks the same way.
+- **Running low is never cut short.** `toBuy` stopped at 30 without saying so; it no longer does. Add them all adds 40 a
+  press ("Press it again for the rest"), under a run's 50 record calls; when how often's 100 groups are all due
+  (`capped`), `to_buy` ends with a "More running low" row and the list says so.
+- **Words as typed.** "7 Up" tapped from Running low stays "7 Up"; a number joined to a name ("7up") is the name, as an
+  amount needs a space or "x" ("2 milk", "2x milk", "milk x2"); a name with capitals beyond A to Z ("ÉCLAIR") finds its
+  item whatever the database's locale folds; a shop asked for by name is one shop (its id, its exact name, else the first
+  in the home's order). The old list's import reads only the wants of the items it matched, 12 a press.
+- **An area with no distance** keeps its name in the way round, walked after the measured areas.
+- **Stopped things drop off Running low** (the owner, 29 Nov: "Yes, drop it after twice its usual gap"): a thing
+  overdue by more than twice its usual gap is taken as stopped and not suggested; it stays in Items and can be added by
+  name. `toBuy`'s `stopped(group)`; a script test in the template (bought weekly, last two months ago: not suggested;
+  overdue 16 days on a 10-day gap: still suggested), red before.
+- **Shop run's icon** is a cart (`cart`, new among the parts' icons), not "opens elsewhere".
+
 ## D-167 — Screens that make sense: Material 3 lists, chips, a FAB, the shell's Up in apps, one purpose a screen (2026-11-29)
 
 The owner, on the Shopping template's Settings > Items > an item: one long page with an edit form (Save and "← Items"
@@ -5741,7 +5769,8 @@ bought it (how many?), in the "items" settings (which looks identical) it means 
 should provide really REALLY rock solid material 3 elements and ideas, and provide guidance to use it." So the platform
 gives every app the parts and the navigation, and the save check holds apps to them, each refusal in words.
 - **The back arrow is the shell's Up, and the title the platform's.** Top-level screens are the app's first and those
-  in `navigation.items`, Settings ones included. The app's one bar leads with JSKIT's `ShellUpButton`: on the top level
+  in `navigation.items`, Settings ones included (**amended by D-168:** the app's close is claimed only on its main
+  screens, the first and the everyday navigation's; Settings and its screens have Up, and tabs no longer navigate). The app's one bar leads with JSKIT's `ShellUpButton`: on the top level
   the app claims it as its close (an X, D-106); below it, it doesn't (`useAppExit` `closes`), so it is the shell's Up,
   and the bar shows the screen's `title` (words, or a formula such as `"=data.item.name"`; else its name) where the
   app's name was (`AppBarHeading.vue`). A button's `go` now pushes a history entry (amends D-163's replace), so JSKIT's
@@ -5791,3 +5820,276 @@ the empty state, the FAB, the phone's full-screen dialog, the bar's title and it
 `tests/client/appFrameBar.vitest.js` and `tests/client/appExit.vitest.js` (the app's close claimed on the top level and
 given back below it; red with either side broken) and
 `tests/server/appsTemplates.test.js` with `appsTemplates.integration.test.js` (every template passes and installs).
+
+Amended (2026-11-29, a review of D-167's work):
+- **The bar is the shown screen's.** While the next screen reads (D-161) the bar followed the address: the ← and the
+  next screen's fallback title ("Item") showed over the list still on show. Its leading control, title and tabs now
+  follow the screen on show (`AppFrame.vue` `shownKey`).
+- **A draft stays a draft on Up.** With no trail (a draft's inner screen opened by a link) Up goes to the declared
+  parent, `/apps/:slug`, without `?version=draft`, so it landed on the live app. A move within the app keeps the draft
+  (`AppFrame.vue`, `onBeforeRouteUpdate`); only Publish goes live.
+- **Controls stay where the keyboard is.** While a tap's steps run, a list's checkbox, trailing button, menu and swipe
+  button, the chips, the FAB and a table's swipe button are `v-pending` (JSKIT's: unavailable to a screen reader, a
+  press ignored), not disabled, which dropped a focused control's focus to the page; a ticked box without undo stays
+  disabled. A swipe's button is an icon button named by its label, with it as its tooltip, at every width (its label
+  as words only without an icon), as Material 3's row actions are.
+- **A form in a dialog has no card of its own:** its fields sit on the dialog's surface, full screen or not
+  (`AppForm.vue`).
+- **Late answers never show.** Reads of one query overlap (a screen value, a write's quiet read, a live update): only the
+  newest's answer shows, and a record stays loading until it is in (`appRuntime.js` `load`). The screen values' watcher
+  stops with the frame, its waiting read too.
+- **The save check:** a button that hands this screen's own param back under the name its opener gave it
+  (`{ "id": "=params.item" }` to the item that opened it with `{ "item": "=params.id" }`) only goes back, and is refused.
+  The Builder's skill's chips and How many examples are now ones the save check takes as written.
+Proved by `tests/client/apps.vitest.js` (late answers, the watcher with the frame), `tests/client/appFrameBar.vitest.js`
+(the bar during a move, the draft on Up), `tests/client/appMaterial.vitest.js` (pending controls, the swipe's button,
+the form in a dialog) and `tests/server/appsMaterialScreens.test.js` (the renamed param, every example in the skill),
+each red before.
+Also in that review: the screens' and scripts' reads no longer trust an app the browser sends (`registerRoutes.js`
+`screenAsk` drops a request's `loaded`, which once let a member run a made-up app, its sending switched on); app_try
+presses a script's row by its id or place; more than 100 ids is a 400 with words; a script's list `params` are held to
+the same rule in its tests and its runs; how often's figures are bounded (100 years, amounts clamped, NaN and Infinity
+as one) in SQL and in JavaScript alike; and a caseless compare or unique check folds both sides in the database, so an
+exact repeat with a capital beyond A to Z ("Éclair") is refused whatever the database's locale. Proved by
+`tests/server/appsMemberRoutes.test.js`, `tests/server/appsScriptRows.integration.test.js`,
+`tests/server/appsEvery.test.js`, `tests/server/appsEvery.integration.test.js`, `tests/server/appsForms.integration.test.js`
+and `tests/client/appIcons.vitest.js` (every icon the save check takes is drawn), each red before.
+
+## D-168 — An app's navigation is the platform's, chosen by the window; Settings is a page of its own (2026-11-29)
+
+The owner, on 29 Nov, looking at the Shopping app: "Shouldn't "List" and "Shop run" be at the bottom on phones, and on
+the left as a menu in larger screens? Isn't that what Material 3 masterclass apps do? What should actually happen with
+"Settings"? Neither is selected right? And isn't their selection supposed to be more evident? I keep on asking for these
+Bot Apps to be really material design masterclass... ALSO, this is what "Edit shop" looks like, the screen is not
+visible." And then: "THIS NEEDS TO BE MATERIAL 3 MASTERCLASS. From this app, we will set the guidance and the framework
+so that all apps will look amazing." A wide window showed the app's `navigation.style: "tabs"` as text tabs at the
+top; on a Settings screen neither tab was selected; and Edit shop's dialog opened below the window.
+
+- **The window picks the navigation, never the app** (Material 3's window size classes, `AppNavigation.vue`,
+  `appNavigation.js` `navigationKind`). On a phone (`smAndDown`) a navigation bar at the bottom, on the main screens only,
+  with two everyday destinations at least (five at most); wider a navigation rail on the left on every screen, whenever
+  it has two destinations or Settings. Each destination (`AppNavDestination.vue`) is its icon in an active indicator
+  pill (`secondary-container`, the icon `on-secondary-container`, filled where it has a filled form) with its label
+  under it (12px; the current one's 600 in `on-surface`, the others 400 in `on-surface-variant`); the pill grows in
+  from its centre in 200ms on Material 3's standard easing (still with reduced motion) and carries the state layer
+  (hover 8%, focus and press 10%) and the focus ring; `aria-current="page"` names the current one. Their sizes are
+  docs/ui-style.md section 7's. `navigation.style` is still accepted in a definition and changes nothing; the save
+  check no longer asks for it, and the templates lost it. The `tabs` part inside a screen is unchanged. The rail, like
+  the bar, sits outside the app's area, so an app's CSS styles its screens, never the platform's navigation.
+- **Settings is a page of its own**, the platform's, at `/apps/<slug>/settings` (`AppSettingsPage.vue`): Material 3's
+  one-line list items, 56px, each a Settings screen's icon, label and a chevron, opening it as a page below (pushed,
+  so its Up comes back), titled "Settings" in the bar. The save check refuses a definition's own screen named
+  `settings`, saying why (`check.js` `SETTINGS_SCREEN`); one saved before is still its own. Wider, Settings is the
+  rail's last destination, with the gear, pinned to its foot; on a phone the bar's More menu has one Settings entry
+  (`AppMoreMenu.vue`), pushed, in place of one entry a screen. The bar's gear (`AppSettingsMenu.vue`) went.
+- **Main screens and Up** (amends D-167). The main screens are the app's first and its everyday navigation's
+  (`mainScreens`): there the app claims the page's close and a phone has its bottom bar. Settings, its screens and
+  every screen below show the shell's Up and no bottom bar. Up goes along JSKIT's trail; with none (a link opened
+  afresh) it goes to the route's declared parent, the app's first screen at the app's own address, which the frame's
+  route guard turns into the Settings page when Up leaves a Settings screen (`upInstead`), never on a step back through
+  history.
+- **Where you are.** The rail's current destination is the screen's own, Settings for the Settings page and its
+  screens, and below them the destination the screen was reached from (the nearest of this app's screens in JSKIT's
+  trail), else the nearest along its `parent` chain, else none (`destinationOf`).
+- **The top app bar** is Material 3's small one: 64px, on `surface`, staying at the top of the window and taking
+  `surface-container` once the page scrolls under it; its title is title-large, 22px at 400 (`AppBarHeading.vue`); on a
+  phone the app's mark gives its room to the name. Its icon actions are Vuetify's default 40px buttons (48px targets in
+  Material 3's own terms), no longer `small`.
+- **Dialogs open over the page.** A dialog that didn't fill the screen was attached inside the app's area
+  (`useAppArea`), whose CSS fence, `contain: paint` (`appStyle.js`, kept), is the containing block of the overlay's
+  fixed position: on a long screen it was centred on the area's whole height, in a 1400×600 window Coles' Edit shop at
+  top 421, 326px tall. Every app dialog now opens where Vuetify puts it, as the full-screen ones already did, centred
+  on the window; `useAppArea` and `APP_AREA_KEY` went, and an app's CSS no longer reaches its dialogs.
+
+Proved by `tests/client/appNavigation.vitest.js` (the bar on a phone and the rail wider with the indicator on the
+current screen, Settings selected on the Settings page, its screens and below, the trail and none, no bottom bar off the
+main screens, the Settings page's list, the More menu's Settings, the dialog not attached in the app's area),
+`tests/client/appFrameBar.vitest.js` (the close on main screens, Up on Settings and its screens, Up from a Settings
+screen with no trail to the Settings page) and `tests/server/appsCheck.test.js` (a `settings` screen refused, `style`
+accepted and ignored), each seen to fail with its behaviour broken or reverted; and in Preview at 390, 800 and 1400px.
+
+## D-169 — An app's records move with its template's new versions; the Builder takes over an update that fails (2026-11-30)
+
+Amends D-130, D-162 and D-122. The owner, on template updates: "check that when upgrading an app by hand the bot gets
+data guidance. But when updating an app automatically, we MUST provide some kind of way to migrate the data, otherwise
+an automatic update will end up with old data. AGAIN, not full on migrations etc -- this is simple stuff. But it needs to
+be simple and bullet proof." And: "The manual update is less of a problem, but even then the bot should be able to just
+run the "migration"." Then, on an update that fails: "NO! If it fails, the user is warned and the dev bot steps in." And,
+on a home without a Builder: "This should be impossible."
+- **Upgrades, two kinds of step.** A template may list `upgrades`, in order, each `{ id, note, steps }`: an id never used
+  again, a note for people, at most 5 steps; at most 20 upgrades. A `fill` sets a field on a table's live records where
+  it's empty, to a constant or to another field of the same record, maybe only where a formula over the record says,
+  in one statement. A `copy` makes one record in a table for each live record of another that its formula keeps,
+  its values a source field's name, "id" (a link to the source record) or `{ "value": … }`; a link to a record an
+  earlier copy of the same upgrade copied goes to its copy; `markSource` sets constants on the records copied. At most
+  10,000 records a step, refused past that in words. Nothing more: no renames, no deletes, no code.
+- **Checked before anything runs.** As the server starts, every template's upgrades are checked against the tables the
+  template makes and the shared catalog (tables and fields that exist, values that fit their fields, ids unique, the
+  limits, written tables the template's own, never a person's own table copied, a formula reading only the record), and
+  a problem stops the server, naming the template, the upgrade and the step. As they run, they're checked again against
+  the home's own tables.
+- **Through the data gate, all or nothing.** Steps run as the person, through the gate's fences: the home's records
+  only, never a private table the person may not change, every change audited (`via upgrade`) with roll-ups following,
+  in batches whose statements are as many for 500 records as for 5. An app keeps the ids of the upgrades it has run
+  (`apps.template_upgrades`, migration `20261210120000_apps_template_upgrades.cjs`, add-only); an install records all of
+  its template's; an update runs those it hasn't, in order, and records them in the same transaction, so each runs once.
+- **One transaction, and why tables come first.** A table's or field's making can't join the update's transaction:
+  AnyAPI gives a new field its slots in a transaction of its own, and the registry's reads of the home's tables, which
+  every later step makes, are outside the caller's transaction, so a table made inside it would be invisible to them.
+  So the tables are made first, as they always were: only ever added, never a record changed, and found there by the
+  next try. Then one transaction holds everything else: the upgrades, the ids recorded, the scripts, the draft, the
+  version, and Has updates' publishing. Any failure rolls all of it back, the records and the app exactly as they were;
+  only empty new fields or tables can stay, which the next try reuses. The bot a template comes with is made before that
+  transaction, as its making takes the home's lock, which the transaction holds shared.
+- **When it fails, the person is warned and the Builder steps in.** Has updates whose upgrade fails changes nothing,
+  makes the app a fork at the version it had, and answers a warning in plain words (what failed, at which step, why,
+  that nothing changed, and that the Builder is taking over, AI work counted in Spending). The failure is posted as
+  the person's own message in the app's chat with the Builder, which answers it by itself: it explains, then finishes
+  the update by hand with template_compare, template_update and app_data_upgrade (a dry run first), changing nothing
+  until the person says yes. The dialog shows the warning and opens that chat. The Builder's own template_update, when
+  an upgrade fails, says what failed and which tool comes next.
+- **The Builder runs the migration.** `app_data_upgrade({ app, steps, dry_run })` runs the same two kinds of step on the
+  app's own tables (its screens', draft and live, and its template's; a copy may read any table the person may), all
+  or nothing; a dry run runs them and undoes them, answering the same counts. Only for an owner or admin, as Has
+  updates is. template_compare's `data` says what happens to the records: new fields left empty, with how many; tables
+  the new version no longer uses that keep their records, with how many; the upgrades that will run. The Builder's
+  skill says to tell the person before an update, to carry records over a merged fork with a dry run first or say
+  what stays behind, and that whoever changes a template adds an upgrade whenever a new version moves or reshapes data.
+- **Every home has a Builder.** The home's main bot is its Builder until an owner or admin chooses another, and a home
+  without one (nobody has opened it yet) gets it with its first need of one (Ask Builder, an app's Builder chat, an
+  update's hand-off), made as the welcome chat makes it (`bots.ensureMain`, the one way, under the home's lock, so two at
+  once make one), its people told. The welcome chat still starts its setup for the person it was made for. The words
+  and code for a home without a Builder are gone: `apps_builder_missing`, the bots' instruction and state note line,
+  and the client's.
+- **Shopping keeps "Bring in your old list".** Its import finds or makes each item by name, caseless (shopping_items'
+  names are unique), and puts what's still to get on the list; a copy makes one record for each source record and
+  never finds one, so two old lines of milk would make two items, or stop at the unique name. It doesn't fit the two
+  kinds of step exactly, so the button stays as it is.
+Proved by `tests/server/appsUpgrades.test.js` (every template's upgrades pass; each kind of problem refused in words;
+the version takes upgrades only when there are some; a fresh copy's on its own tables),
+`tests/server/appsUpgrades.integration.test.js` (a fill only where empty, from a constant and from a field; a copy
+once, links to the copies, sources marked; an update runs each once; an install marks all done; a failing second step,
+after an upgrade that went through, leaves both and the update undone; the 10,000 cap in words; the home and private
+tables; the compare's data; the same statements at 5 and 500 records; Has updates' warning and the Builder's chat
+given the failure, in a home with no bots, whose main bot is made; app_data_upgrade's dry run, its app's tables only,
+and its refusal for a member), `tests/server/builderTakeover.test.js` (the message posted as the person's, the reply
+started after it, unwaited), `tests/server/appChats.integration.test.js` (a home with no bots gets one main bot as its
+Builder, however many ask at once), `tests/server/welcomeChat.integration.test.js` (a main bot made for a Builder still
+starts its setup for whom it was made), `tests/client/appUpdateDialog.vitest.js` (the warning shown, the Builder's chat opened),
+`tests/server/appsRules.test.js`, `tests/server/standInRooms.test.js` and
+`tests/server/startRoomCard.integration.test.js`, each seen to fail with its rule taken out.
+
+## D-170 — An app's screens in Material 3's canonical layouts, actions in the bar, and dialogs in Mercbot's frame (2026-11-30)
+
+The owner wants an app's screens to be a Material 3 masterclass, with Shopping the reference. An independent audit of
+Shopping found: at 1400 px every screen was one 712 px column on the left, 42% of the canvas empty; at 390 px the tick's
+snackbar (y 788 to 836) covered the 80 px navigation bar (764 to 844); the screen's margin was 24 px at every width; a
+wider dialog had 8 px corners, 16 px padding, an 18/600 title and a lone Save with an icon; a record's Edit was a row of
+its own and Remove a black text button; and a record's fields read label first. The platform now gives every app:
+
+- **List-detail.** On an expanded window (the app's area 840 px or more beside the open chat), a screen below the top
+  level whose `parent`, else the screen Up returns to, has a list or table opening it shows beside that list: the list
+  pane 360 px (400 from 1200), a runtime of the list screen's own (`AppScreenPane.vue`), its FAB at the pane's foot; the
+  detail fills the rest; the address stays the detail's, so a link opens both. A tap in the pane replaces the entry, so
+  Up, along the trail or with none (the frame's route guard sends it to the list), closes the detail. Moving from the
+  list to a detail moves the list's runtime into the pane, and Up from the detail shows the pane's runtime as the
+  screen: neither reads again (D-161). The pane tells its lists which item is shown beside them (`APP_PANE_KEY`
+  `selected`). Compact and medium windows keep one screen with Up. JSKIT's own `ShellListDetail` hides the Up arrow while
+  the list shows; here Up stays, as the owner's brief asks, and an app's screens share one route, which that component
+  doesn't serve.
+- **The supporting pane.** A part `{ "type": "supporting", "label"?, "content": [parts] }` in a screen's own content is
+  a 360 px pane on its right on an expanded window without a list pane, and under its content otherwise.
+- **Bar actions.** A part `{ "type": "actions", "content": [buttons] }` in a screen's own content is drawn in its top app
+  bar (`AppBarActions.vue`): the first two that put nothing away as icon buttons named by their labels, the rest in the
+  bar's overflow menu, a destructive one (it marks a record obsolete) always there, last, in `error`, asking first; on a
+  phone that menu also holds the platform's entries, so the bar has one. Both new things are parts, not screen keys as
+  first asked, as a FAB is: every walker of a screen (names to ids, a removed field's clean-up, `app_try`'s places, the
+  server's steps by path, line items) already follows a part's `content`, and none follows a new screen key. The save
+  check (`screenShape.js` `checkPanes`) holds each to the screen's own content, once, never on a public screen or in a
+  view; a bar action is a button with an icon and a name in words, without emphasis, at most six, and a destructive one
+  needs `confirm`.
+- **Width and margins.** A screen fills its pane, its frame's 1200 px cap gone; a text-only screen stops at 720 px. The
+  margin is 16 px in a compact window and 24 px wider; a list in a screen's own content reaches 16 px into it (AppList),
+  so its words start on the keyline.
+- **Snackbars** sit `--app-snackbar-bottom` above Vuetify's own place: 80 px over a phone's navigation bar, 72 more over a
+  FAB, on the page's root while the app is open, since a snackbar opens over the page.
+- **Dialogs.** A wider dialog holding a form is Material 3's basic dialog in Mercbot's frame (docs/ui-style.md): 16 px
+  corners, 24 px in, its title headline-small on the type scale (22/28 at 400), and Cancel then the form's main action as
+  text buttons at its foot, the main action offered by the form as on a phone. Phones keep the full-screen dialog.
+- **Value first.** `AppField.vue` draws a field part as a two-line list item, the value as its headline (15 px) and the
+  label under it (12 px, `on-surface-variant`), the label still first in the page.
+- **Ask <bot>** keeps its filled pill (D-163: "WAY MORE EVIDENT"), saying "Ask" with the bot's face in a compact window.
+  The audit found it the heaviest element, competing with the FAB and quick add; the owner decides.
+- The frame no longer asks for a Builder before Ask Builder: every home has one (D-169).
+
+Proved by `tests/client/appLayouts.vitest.js` (list-detail at 1400 with the item selected and Up closing the detail, one
+screen at 390; the supporting pane right at 1400 and below at 390; the snackbar's offset; the bar's icons, overflow and
+destructive action in `error`; the value-first field), `tests/client/appMaterial.vitest.js` (the dialog's anatomy, its
+corners and padding) and `tests/server/appsPanes.test.js` (each check, the guide, the skill's example), each seen to fail
+with its behaviour broken; and in Preview at 390, 800 and 1400 px.
+
+Amended (2026-11-30, Shopping on the new parts and the Builder's guidance). The owner: "a simple deepseek 4.1flash with
+reasoning has enough guidance and enough tools to come up 'forcefully' with decent material 3 apps." So:
+- **Shopping** uses them: Running low and Got today are the list's `supporting` part (Running low always, with its empty
+  words); an item's and a shop's Edit and Remove are `actions` (Remove asks first, in the overflow); Shop run's hint
+  sits above its chips and its ways round say what to do before a shop is picked; Items, Shops and Units wear a box, a
+  shop and a tag (new part icons, `box`, `shop`, `tag`); its style lost the frame's 760 px cap, the 16 px insets and
+  the quick add's pill.
+- **The Builder's skill** ("Screens that make sense") says what the platform draws so the Builder never does, which
+  part for which job, one primary action, value-first records, words, and the audit's ten rules, each "the platform
+  does this, so don't" or the Builder's to do; every JSON example there, its small complete example and its style's
+  example pass the save check as written.
+- **The save check refuses**, each saying what to do instead: a one-column table whose rows open a screen (a list), on
+  a screen that isn't public and without its search; a primary button outside a form beside a FAB; a quick add with
+  the search icon; and an app's style setting width, margin or padding on its area (`:root`, `html`, `body`) or the
+  frame's and panes' classes (`appStyle.js`). Colours outside the theme's roles aren't refused: three course templates
+  draw fixed gradients. app_try describes the supporting pane and which bar action is an icon and which is in the
+  menu, as the app guide now does.
+Proved by `tests/server/appsMaterialRules.test.js` (each refusal and what still passes), `tests/server/appsTemplates.test.js`
+and `tests/server/appsShopping.integration.test.js` (Shopping's panes, actions, icons, Shop run and style; the bar's
+Edit and Remove pressed), `tests/server/appsListRows.integration.test.js` (app_try's panes),
+`tests/server/appsPanes.test.js` (the guide's places) and `tests/server/appsMaterialScreens.test.js` (the skill's
+examples), each seen to fail first.
+
+Amended (2026-11-30, six platform defects Shopping showed in Preview). Each fixed in the platform's parts, so every app
+gets it, and each red first:
+- **A phone's record bar.** At 390 px an item's page showed no title: Ask Builder, Point and ask and App details stood
+  in the bar beside the screen's actions, so the bar ran off the screen. In a compact window the bar is now Up, the
+  title (ending in "…"), the screen's first action as an icon, the Ask pill and one ⋮ menu holding the rest: the screen's
+  other actions, the destructive one last in `error`, then the platform's entries (`AppBarActions.vue`, `AppMoreMenu.vue`,
+  `appPanes.js` `COMPACT_BAR_ICONS`, `platformEntries`). A medium window keeps two icons.
+- **Which dialogs fill a phone.** Material 3 keeps the full-screen dialog for long or complex forms: a form of more than
+  two fields, a file or picture field, or line items (`appDialogs.js` `longForm`). A short form's dialog on a phone is the
+  basic dialog, Cancel and its main action at its foot, at the window's top and no taller than what the keyboard leaves
+  of it (the visual viewport), its content scrolling between its title and its actions. "A phone" is now Material 3's
+  compact window (under 600 px); a medium one gets the basic dialog.
+- **The leading slot holds within one section of one pane.** A list without a leading control kept a 24 px slot when any
+  list on the screen had one, so Running low's items sat 40 px past their title in the supporting pane, lined up with
+  the main list's checkboxes. Now only lists in the same pane and the same section (a section title, alone or in a row,
+  starts one) line up (`appListItems.js` `keepsLeadingSlot`), and a supporting pane's list reaches into its margin as a
+  screen's does, so its words start on the pane's keyline (`bleedsToKeyline`).
+- **Dividers only between groups.** The overflow menu drew a divider under Remove at 1400 px with nothing after it (the
+  platform's entries' slot was there, empty); a divider now sits only between two groups that both have entries.
+- **Helper text and suffixes.** A form's field `{ field, label, hint?, suffix? }` and an input take `hint` (Material 3's
+  helper text under the field, an example or what to type; a problem takes its line) and `suffix` (the unit after the
+  value). The save check takes them as plain words (120 and 12 characters at most), refuses them on a search bar, and
+  refuses a label holding an example or a unit (a quoted example, ", like", "e.g.", a bracketed note other than
+  "(optional)"), saying where each goes (`listParts.js` `checkFieldWords`). The app guide says each field's unit and
+  hint; the Builder's skill teaches them by example. Shopping's "Add to the list, like "2 milk"" is "Add to the list"
+  with the hint Like "2 milk" or "milk x2"; "Metres to the tills" is "Distance to the tills" with the suffix m; "Choice
+  (1 first)" is "Preference" with the hint "1 is your first choice"; its Note and a shop's Order the same way; Meal
+  planner's and Learn to program's labels too. Fields in a form stand 8 px apart, so a hint never touches the next
+  field's floating label.
+- **A long list shows more.** A list stopped at its query's page (100) and said "The first 100 of 250" with no way on.
+  A list part now ends with "N of M" (a polite live region) and Show more, which reads the next page and adds it at the
+  end (`appRuntime.js` `showMore`); a quiet read again (a write, a live update) reads every page shown, a new search or
+  screen value starts from the first, and a record two pages both hold shows once. Grouped lists keep one heading a
+  group, as the query sorts by it. The database's order holds across pages (by id after the screen's sort).
+Proved by `tests/client/appLayouts.vitest.js` (the phone's and medium bar, the menu's groups and dividers),
+`tests/client/appMaterial.vitest.js` (which dialogs fill a phone), `tests/client/appParts.vitest.js` (the slot by pane
+and section, the pane's keyline, Show more, an input's hint and suffix), `tests/client/appForm.vitest.js` (a field's hint
+and suffix, the gap), `tests/client/apps.vitest.js` (Show more's pages, kept through a quiet read, a new search),
+`tests/server/appsMaterialRules.test.js` (the save check's words, the guide, the skill's examples),
+`tests/server/appsTemplates.test.js` (Shopping's labels, hints and suffixes; red against the old template, whose labels
+the new check refuses) and `tests/server/appsListRows.integration.test.js` (250 records as three pages, each once, in
+order); and in Preview at 390, 800 and 1400 px, light and dark.

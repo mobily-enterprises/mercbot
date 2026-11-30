@@ -11,7 +11,7 @@ import { createPractices } from "./practice.js";
 import { createRegistry } from "./registry.js";
 import { createRuntime } from "./runtime.js";
 import { createScripts } from "./scripts.js";
-import { compareWithTemplate, installTemplate, templateStatus, templateSummaries, updateFromTemplate } from "./templates.js";
+import { compareWithTemplate, installTemplate, templateStatus, templateSummaries, updateFromTemplate, upgradeAppData } from "./templates.js";
 import { createTableCatalog } from "./tableCatalog.js";
 import { createStarterApps } from "./starterApps.js";
 import { createTrial } from "./trial.js";
@@ -113,11 +113,15 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     installTemplate({ registry, apps, gate, catalog, scripts, connected, connectedAccess }, ctx, key, options);
   // The home's apps made from templates and whether each is up to date; one brought up to date as a draft (D-130).
   const templateStatusFor = (options) => templateStatus({ apps }, options);
-  const updateFromTemplateFor = (ctx, slugOrId) => updateFromTemplate({ registry, apps, catalog, scripts, connected }, ctx, slugOrId);
-  // What an app's template update would change, changing nothing (D-162).
-  const compareWithTemplateFor = (options, slugOrId) => compareWithTemplate({ registry, apps, scripts }, options, slugOrId);
-  // An app that follows its template takes its new version when an owner or admin says so (D-141, D-162).
-  const templateFollow = createTemplateFollow({ resources, apps, updating: { registry, apps, catalog, scripts, connected } });
+  const updating = { registry, apps, catalog, scripts, gate, connected };
+  const updateFromTemplateFor = (ctx, slugOrId) => updateFromTemplate(updating, ctx, slugOrId);
+  // What an app's template update would change, changing nothing (D-162), and what it would do to its records (D-169).
+  const compareWithTemplateFor = (options, slugOrId) => compareWithTemplate({ registry, apps, scripts, gate }, options, slugOrId);
+  // An app's records moved by the Builder merging a fork by hand, with the upgrades' two kinds of step (D-169).
+  const upgradeAppDataFor = (ctx, slugOrId, steps, how) => upgradeAppData({ apps, gate, roleOf: people.roleOf }, ctx, slugOrId, steps, how);
+  // An app that follows its template takes its new version when an owner or admin says so (D-141, D-162); when its data
+  // can't come along, the home's Builder takes it over (D-169).
+  const templateFollow = createTemplateFollow({ resources, apps, updating, connected });
   const starterApps = createStarterApps({
     appSettings: resources.appSettings,
     installTemplate: installTemplateFor,
@@ -145,6 +149,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     templateStatus: templateStatusFor,
     updateFromTemplate: updateFromTemplateFor,
     compareWithTemplate: compareWithTemplateFor,
+    upgradeAppData: upgradeAppDataFor,
     takeTemplateUpdate: templateFollow.takeUpdate,
     catalog,
     starterApps,

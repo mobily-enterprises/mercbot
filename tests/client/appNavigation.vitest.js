@@ -1,0 +1,174 @@
+import { computed, createSSRApp, defineComponent, h, reactive, unref } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createVuetify } from "vuetify";
+import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { describe, expect, it, vi } from "vitest";
+import { theme } from "../../src/theme/index.js";
+import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import AppNavigation from "../../src/components/apps/AppNavigation.vue";
+import AppSettingsPage from "../../src/components/apps/AppSettingsPage.vue";
+import AppMoreMenu from "../../src/components/apps/AppMoreMenu.vue";
+import AppDialog from "../../src/components/apps/AppDialog.vue";
+import { platformEntries } from "../../src/components/apps/appPanes.js";
+import { SETTINGS, belowTop, destinationOf } from "../../src/components/apps/appNavigation.js";
+
+// An app's navigation is the platform's, chosen by the window (D-168): Material 3's navigation bar on a phone, on the
+// main screens only, and its navigation rail wider, with the app's Settings page as the rail's last destination.
+// On the server Vuetify's overlays render nothing: a menu here renders its activator and its list in place, and a
+// dialog its content, with where it is attached.
+vi.mock("vuetify/components/VMenu", async () => {
+  const { defineComponent: define, h: render } = await import("vue");
+  return { VMenu: define({ name: "VMenu", setup: (_props, { slots }) => () => render("div", { class: "v-menu" }, [slots.activator?.({ props: {} }), slots.default?.()]) }) };
+});
+vi.mock("vuetify/components/VDialog", async () => {
+  const { defineComponent: define, h: render } = await import("vue");
+  return {
+    VDialog: define({
+      name: "VDialog",
+      props: { attach: { type: [String, Boolean, Object], default: undefined }, fullscreen: { type: Boolean, default: false } },
+      setup: (props, { slots }) => () => render("div", { class: "v-dialog", "data-attach": props.attach === undefined ? "none" : String(props.attach) }, slots.default?.())
+    })
+  };
+});
+
+// The router's link, as the app's router registers it: a destination's address and its move, and Vuetify's links'.
+const RouterLink = Object.assign(defineComponent({
+  name: "RouterLink",
+  props: { to: { type: Object, required: true }, replace: { type: Boolean, default: false }, custom: { type: Boolean, default: false } },
+  setup: (props, { slots }) => () => (props.custom ? slots.default?.({ href: props.to.path, navigate: () => {} }) : h("a", { href: props.to.path }, slots.default?.()))
+}), {
+  useLink: ({ to }) => ({
+    route: computed(() => ({ href: unref(to).path, query: {} })),
+    navigate: () => {},
+    isActive: computed(() => false),
+    isExactActive: computed(() => false)
+  })
+});
+
+// Shopping's shape: two everyday screens, two Settings screens, an item's page under Items and a page nothing names.
+const DEFINITION = {
+  home: "list",
+  navigation: {
+    items: [
+      { screen: "list", label: "List", icon: "check" },
+      { screen: "run", label: "Shop run", icon: "cart" },
+      { screen: "items", label: "Items", icon: "star", settings: true },
+      { screen: "shops", label: "Shops", icon: "cart", settings: true }
+    ]
+  },
+  screens: {
+    list: { content: [] },
+    run: { content: [] },
+    items: { content: [] },
+    shops: { content: [] },
+    item: { params: { id: { type: "string" } }, parent: "items", content: [] },
+    wanted: { params: { id: { type: "string" } }, content: [] }
+  }
+};
+const locationOf = (key) => ({ path: `/apps/shop/${key}`, query: {} });
+
+async function render(component, props, { width = 1280, provide = {} } = {}) {
+  const app = createSSRApp({ render: () => h(component, props) });
+  app.component("RouterLink", RouterLink);
+  for (const [key, value] of Object.entries(provide)) app.provide(key, value);
+  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: width, clientHeight: 800 } }));
+  return renderToString(app);
+}
+const text = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
+/** The destinations a navigation draws: each one's label, address and whether it is the current one. */
+const destinations = (html) => [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gu)]
+  .filter(([, attributes]) => attributes.includes("app-nav-destination"))
+  .map(([, attributes, inside]) => ({
+    label: text(inside),
+    to: /href="([^"]*)"/u.exec(attributes)?.[1],
+    current: attributes.includes('aria-current="page"'),
+    indicated: attributes.includes("app-nav-destination--active")
+  }));
+const navigation = (screen, { width, trail = [] } = {}) => render(AppNavigation, { definition: DEFINITION, screen, trail, locationOf }, { width });
+
+describe("an app's navigation, chosen by the window", () => {
+  it("is a navigation bar at the bottom of a phone, the current screen's destination in its active indicator", async () => {
+    const html = await navigation("run", { width: 390 });
+    expect(html).toContain('class="app-nav-bar"');
+    expect(html).not.toContain("app-nav-rail");
+    expect(destinations(html)).toEqual([
+      { label: "List", to: "/apps/shop/list", current: false, indicated: false },
+      { label: "Shop run", to: "/apps/shop/run", current: true, indicated: true }
+    ]);
+  });
+
+  it("is a navigation rail wider, a tablet's too, ending with Settings pinned to its foot", async () => {
+    for (const width of [800, 1280]) {
+      const html = await navigation("list", { width });
+      expect(html).toContain('class="app-nav-rail"');
+      expect(html).not.toContain("app-nav-bar");
+      expect(destinations(html)).toEqual([
+        { label: "List", to: "/apps/shop/list", current: true, indicated: true },
+        { label: "Shop run", to: "/apps/shop/run", current: false, indicated: false },
+        { label: "Settings", to: "/apps/shop/settings", current: false, indicated: false }
+      ]);
+      expect(/class="app-nav-rail__foot"[^>]*>(?:\s|<!--[^>]*-->)*<a\b[^>]*>[\s\S]*?Settings/u.test(html)).toBe(true);
+    }
+  });
+});
+
+describe("where the person is, on the rail", () => {
+  it("is Settings on the Settings page, on a Settings screen and on a screen below one", async () => {
+    for (const screen of [SETTINGS, "items", "item"]) {
+      const current = destinations(await navigation(screen, { width: 1280 })).filter((destination) => destination.current);
+      expect(current.map((destination) => destination.label), screen).toEqual(["Settings"]);
+    }
+  });
+
+  it("below the top level, is the main screen or Settings it was reached from, else none", () => {
+    expect(destinationOf(DEFINITION, "wanted", ["list", "run"])).toBe("run");
+    expect(destinationOf(DEFINITION, "item", ["run"])).toBe("run");
+    expect(destinationOf(DEFINITION, "wanted", ["items"])).toBe(SETTINGS);
+    // An older step from another app, or none, says nothing; a screen with no parent then belongs nowhere.
+    expect(destinationOf(DEFINITION, "wanted", ["list", null])).toBe(null);
+    expect(destinationOf(DEFINITION, "wanted", [])).toBe(null);
+  });
+});
+
+describe("the bottom bar on a phone", () => {
+  it("shows only on the main screens: Settings, its screens and the screens below have the bar's Up instead", async () => {
+    for (const screen of [SETTINGS, "items", "item", "wanted"]) {
+      expect(belowTop(DEFINITION, screen), screen).toBe(true);
+      expect(await navigation(screen, { width: 390 }), screen).not.toContain("app-nav-bar");
+    }
+    expect(belowTop(DEFINITION, "run")).toBe(false);
+  });
+});
+
+describe("the app's Settings page", () => {
+  it("lists the Settings screens as list items, each its icon, its label and a chevron, opening its screen", async () => {
+    const items = DEFINITION.navigation.items.filter((item) => item.settings);
+    const html = await render(AppSettingsPage, { items, locationOf });
+    const rows = [...html.matchAll(/<a\b[^>]*class="[^"]*v-list-item[^"]*"[^>]*>[\s\S]*?<\/a>/gu)].map(([row]) => row);
+    expect(rows.map((row) => text(row))).toEqual(["Items", "Shops"]);
+    for (const row of rows) {
+      expect(row.match(/class="[^"]*v-list-item__prepend/gu), "its icon").toHaveLength(1);
+      expect(row.match(/class="[^"]*v-list-item__append/gu), "its chevron").toHaveLength(1);
+    }
+  });
+});
+
+describe("the phone's More menu", () => {
+  it("has one Settings entry, opening the Settings page, and none for each Settings screen", async () => {
+    const html = await render(AppMoreMenu, { groups: platformEntries({ settings: locationOf(SETTINGS), pointing: false }) }, { width: 390 });
+    const entries = [...html.matchAll(/<(?:a|div)\b[^>]*class="[^"]*v-list-item(?:\s|")[^>]*>[\s\S]*?v-list-item-title[^>]*>([^<]*)</gu)].map(([, label]) => label.trim());
+    expect(entries).toEqual(["Settings", "Ask Builder", "Point and ask", "App details"]);
+    expect(html).toContain('href="/apps/shop/settings"');
+  });
+});
+
+// A dialog opened inside the app's area, whose CSS fence (`contain: paint`) holds its fixed overlay, was centred on the
+// whole area and opened below the window on a long screen: it opens over the page, as Vuetify puts it.
+describe("an app's dialog", () => {
+  it("isn't attached in the app's area", async () => {
+    const runtime = reactive({ dialogs: { "dialog:edit": true }, evaluate: (value) => value });
+    const node = { type: "dialog", key: "edit", title: "Edit shop", content: [] };
+    const html = await render(AppDialog, { node, path: "content/0" }, { provide: { [APP_SCREEN_KEY]: runtime, appArea: computed(() => '[data-app-style="1"]') } });
+    expect(html).toContain('data-attach="none"');
+  });
+});

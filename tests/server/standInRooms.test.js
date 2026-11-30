@@ -7,7 +7,7 @@ import { startStandInModel } from "../../tools/standInModel.mjs";
 
 // The stand-in model plays a bot asked for a database or a spreadsheet (D-122), so the flow can be tried in a Preview:
 // a bot that isn't the Builder proposes a private room with the Builder (start_room), and says so once the card is up;
-// with no Builder it says so; a request that names a spreadsheet starts one, with no room. It also decides, for a bot a
+// the Builder, which every home has (D-169), would build it; a request that names a spreadsheet starts one, with no room. It also decides, for a bot a
 // message in a shared chat doesn't call, whether that bot replies (D-129). Through its HTTP API, as the app calls it.
 
 let standIn;
@@ -44,10 +44,10 @@ test("asked for a database, a bot that isn't the Builder proposes a private room
   assert.match(then.content, /Mercbot, this home's Builder, makes databases and apps\. .*waiting for your OK on the card below/u);
 });
 
-test("with no Builder, the bot says so and where one is chosen; the Builder itself would build it", async () => {
-  const none = await step("Make a database of my cats.", "- This home has no Builder set: the home's owners and admins choose one in Settings, under Main bot and Builder.");
-  assert.deepEqual(called(none), []);
-  assert.match(none.content, /no Builder yet.*Settings, under Main bot and Builder/u);
+test("the Builder itself would build it, and the home's main bot, its Builder by default, is named as any Builder is", async () => {
+  const main = await step("Make a database of my cats.", "- This home's Builder: Mercbot.");
+  assert.deepEqual(called(main).map(([tool]) => tool), ["start_room"]);
+  assert.ok(!/no Builder/u.test(main.content ?? ""), "never a home without one");
   const builder = await step("Make a database of my cats.", "- You are this home's Builder.");
   assert.deepEqual(called(builder), []);
   assert.match(builder.content, /I'm this home's Builder/u);

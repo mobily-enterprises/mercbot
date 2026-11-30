@@ -82,7 +82,7 @@ A form's link field can offer only some records, such as only the books that are
 - Tapping a row can do the row's main thing, such as ticking an item off. That works on lists an app works out for you too, such as suggestions of what's running low: tapping one runs the app's own logic with that row, as you.
 - A row can be **swiped** left on a phone to do something with it, such as removing it from the list. The same action is a button on each row, so it works with a mouse or keyboard too. For a few seconds after, **Undo** puts it back.
 - A **quick-add** box adds what you type when you press Enter, then empties, ready for the next one. It can suggest matching records from the app's own data as you type: pick one to fill the box.
-- An app can keep the screens you set up once, such as shops or units, behind a **Settings** gear in its bar, so its everyday screens stay in its navigation.
+- An app can keep the screens you set up once, such as shops or units, on its own **Settings** page, so its everyday screens stay in its navigation. On a computer Settings is the last item of the app's rail; on a phone it's in the **⋮** menu of the app's bar.
 
 Ask the Builder for any of these, for example "group the list by aisle, and let me swipe an item away".
 
@@ -92,12 +92,16 @@ Apps follow Material 3, Google's design for phone and computer screens, so every
 
 - **A tap opens.** Tapping something in a list opens its own page; a **›** at the end of a row says so. Other actions on a row are its own buttons, or a **⋮** menu.
 - **Back is always there.** On every page below an app's main screens, the app's bar starts with a **←** back arrow and the page's title, such as the item's name. It goes back to where you came from, else to the app's first screen; on the main screens the same place holds the **×** that leaves the app. Apps don't draw their own Back buttons.
-- **One thing a page.** A record's page shows the record; **Edit** opens its form in a dialog, which fills the screen on a phone, with **×**, its title and its **Save** at the top. Adding is a round **+** button at the bottom right, or a button beside the list.
+- **One thing a page.** A record's page shows the record, each value with its name under it. Its **Edit** (✎) is in the app's bar, and **Remove** is in the bar's **⋮** menu, in red, asking first. Edit opens its form in a dialog: on a phone it fills the screen, with **×**, its title and its **Save** at the top; on a computer it's a dialog with **Cancel** and **Save** at its foot. Adding is a round **+** button at the bottom right, or a button beside the list.
+- **Wide screens use the room.** On a computer, a record's page opens beside the list it came from, with that item marked, and a screen's extras (such as a shopping list's Running low and Got today) sit in a column on its right. On a phone each is one screen, the extras under the list.
 - **Checklists have checkboxes.** Ticking the box does just that; it never opens the item.
 - **Choosing several** things, such as the shops of a trip, is a row of chips you tap on and off.
+- **Search and add look different.** Finding things is a rounded search bar; adding by typing a line is a plain box with a **+**.
+- **Each place has its own icon** in the app's navigation and Settings, so you can tell them apart at a glance.
 - **Empty lists say so**, with a small picture and a line about what would be there.
+- **Your light or dark choice holds.** Every app takes its colours from its one colour, in light and dark alike.
 
-The Builder keeps to this: when an app breaks one of these rules, saving it says which and why, and the Builder fixes it.
+The Builder keeps to this: when an app breaks one of these rules, saving it says which and why, and the Builder fixes it. That includes a table with one column of things to open (it becomes a list), a page with both a **+** button and another main button, a search icon on an add box, and an app's own style setting the screen's width or margins.
 
 ## Preview, then publish
 
@@ -202,7 +206,6 @@ The Builder checks every draft before saving it. If something is wrong, such as 
 
 ## If it doesn't work
 
-- **"Choose a Builder first"** when you press **Ask Builder**: your home has no Builder, which happens only when it has no main bot. An owner or admin picks one in **Settings** > **Main bot and Builder**.
 - **"This app hasn't been published yet."**: the app only has a draft. Open it with **Preview the draft** and publish it.
 - **"This app has no draft."**: the draft was already published, or there wasn't one. You're looking at the live app.
 - **"This practice data was just reset or cleared. Reload the preview to start again."**: someone pressed **Reset**, or the practice data was cleared after a week unused. Reload the page.

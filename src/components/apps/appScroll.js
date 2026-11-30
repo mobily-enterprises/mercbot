@@ -10,10 +10,14 @@ let openApp = null;
 // readable-check: allow module-state - shared resource: the router's moves waiting for the app frame's next screen
 let waiting = [];
 
-function settle(position) {
+/**
+ * The moves waiting, once the next screen shows (`shown`), go where the shell sends them: the top, or where Up returns to,
+ * which the shell restores once the page is drawn that far; or nowhere (the app was left).
+ */
+function settle(shown) {
   const done = waiting;
   waiting = [];
-  for (const resolve of done) resolve(position);
+  for (const { resolve, place } of done) resolve(shown ? place() : false);
 }
 
 /** The app whose screens the frame shows now, by its address (null once it goes): a move left waiting goes nowhere. */
@@ -22,14 +26,16 @@ export function followAppScreens(base) {
   openApp = base || null;
 }
 
-/** The frame shows the next screen: a move waiting for it goes to the top. */
-export const screenShown = () => settle({ top: 0 });
+/** The frame shows the next screen: a move waiting for it goes where the shell sends it. */
+export const screenShown = () => settle(true);
 
 /**
  * The router's scroll behaviour: `shell`'s (JSKIT's `shellScrollBehavior`), but a move between two screens of the open
- * app waits for the next screen to show.
+ * app waits for the next screen to show before the shell's scroll runs.
  */
 export const appScrollBehavior = (shell) => (to, from, savedPosition) => {
   if (savedPosition || !openApp || to.path === from.path || !insideApp(to.path, openApp) || !insideApp(from.path, openApp)) return shell(to, from, savedPosition);
-  return new Promise((resolve) => waiting.push(resolve));
+  // Then the shell's own: Up's way back to where the person was (JSKIT keeps it in the entry's state, and waits for the
+  // page to be drawn that far), else the next screen from its top.
+  return new Promise((resolve) => waiting.push({ resolve, place: () => shell(to, from, null) }));
 };

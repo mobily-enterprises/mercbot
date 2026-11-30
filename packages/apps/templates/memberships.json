@@ -75,7 +75,6 @@
   "definition": {
     "home": "members",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "members",

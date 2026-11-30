@@ -98,7 +98,6 @@
       }
     },
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "events",

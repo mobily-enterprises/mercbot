@@ -67,7 +67,6 @@
   "definition": {
     "home": "todo",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "todo",

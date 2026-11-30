@@ -103,7 +103,6 @@
   "definition": {
     "home": "contracts",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "contracts",

@@ -135,7 +135,6 @@
   "definition": {
     "home": "schedule",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "schedule",

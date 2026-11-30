@@ -71,7 +71,7 @@
       "kind": "action",
       "summary": "Adds one typed line (\"2 courgettes\") to the home's shopping list, for the meal when one is given; a new name becomes a new item.",
       "settings": {},
-      "code": "// One line typed for a meal (or the list): \"milk\", \"2 milk\" or \"milk x2\" goes on the home's shopping list, Shopping's.\n// The item is found by its name (any case) or made new, and goes on with how many (else as many as it's usually\n// bought) and the meal it's for; one already on the list gets the new amount and the meal.\nconst lower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst number = (text) => Number(String(text).replace(\",\", \".\"));\n// \"2 cartons\", as the screens' how_many says it.\nfunction howMany(amount, unit) {\n  if (!unit) return String(amount);\n  if (amount === 1 || /s$/.test(unit) || unit.length <= 2 || unit === \"dozen\") return amount + \" \" + unit;\n  return amount + \" \" + unit + (/(ch|sh|x)$/.test(unit) ? \"es\" : \"s\");\n}\n\nfunction parse(typed) {\n  const text = String(typed || \"\").replace(/\\s+/g, \" \").trim().slice(0, 100);\n  const before = /^(\\d+(?:[.,]\\d+)?)\\s*(?:x\\s+)?(\\S.*)$/i.exec(text);\n  if (before) return { amount: number(before[1]), name: before[2].trim() };\n  const after = /^(.*\\S)\\s+x\\s*(\\d+(?:[.,]\\d+)?)$/i.exec(text);\n  if (after) return { amount: number(after[2]), name: after[1].trim() };\n  return { amount: null, name: text };\n}\n\nasync function main(input) {\n  const parsed = parse(input && input.text);\n  const amount = parsed.amount;\n  const meal = input && input.meal ? String(input.meal) : null;\n  const name = parsed.name;\n  if (!name) return { notify: \"Type what to add, like \\\"2 milk\\\".\" };\n  const [found] = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() == params.name\", params: { name: lower(name) }, limit: 1 });\n  const item = found || (await records.create(\"shopping_items\", { name: name.charAt(0).toUpperCase() + name.slice(1) }));\n  const unit = item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  const how = amount ?? item.usual_amount ?? null;\n  const [listed] = await records.list(\"shopping_wants\", { where: \"=item == params.item && done != true && removed != true\", params: { item: item.id }, limit: 1 });\n  const what = item.name + (how ? \" (\" + howMany(how, unit ? unit.name : \"\") + \")\" : \"\");\n  if (listed) {\n    if (amount !== null || meal) await records.update(\"shopping_wants\", listed.id, { ...(amount !== null ? { amount } : {}), ...(meal ? { meal } : {}) });\n    return { notify: amount !== null ? item.name + \" is on the list: now \" + howMany(amount, unit ? unit.name : \"\") + \".\" : item.name + \" is on the list already.\" };\n  }\n  await records.create(\"shopping_wants\", {\n    name: item.name,\n    item: item.id,\n    amount: how,\n    unit: unit ? unit.name : null,\n    section: item.section || null,\n    added: today(),\n    done: false,\n    removed: false,\n    meal\n  });\n  return { notify: found ? \"Added \" + what + \".\" : \"Added \" + what + \", new to your items: say where to buy it in Shopping.\" };\n}",
+      "code": "// One line typed for a meal (or the list): \"milk\", \"2 milk\" or \"milk x2\" goes on the home's shopping list, Shopping's.\n// The item is found by its name (any case) or made new, and goes on with how many (else as many as it's usually\n// bought) and the meal it's for; one already on the list gets the new amount and the meal.\n// Names in any case. The gate's lowerAscii() is the database's lower(), which folds all of Unicode or, in a database\n// with the C locale, only A to Z; so a name is looked for both ways, and one with other letters that have a case\n// (\"éclair\" for \"Éclair\"), not found so, among all the items, compared here over the whole of Unicode.\nconst lower = (text) => String(text).toLowerCase();\nconst asciiLower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst foldings = (name) => [...new Set([asciiLower(name), lower(name)])];\nconst casedBeyondAscii = (name) => [...String(name)].some((letter) => letter > \"\\x7f\" && letter.toLowerCase() !== letter.toUpperCase());\n\nasync function allItems() {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"shopping_items\", { limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The item named so, in any case, or null.\nasync function itemNamed(name) {\n  const [found] = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in \" + JSON.stringify(foldings(name)), limit: 1 });\n  if (found || !casedBeyondAscii(name)) return found || null;\n  return (await allItems()).find((item) => lower(item.name) === lower(name)) || null;\n}\nconst number = (text) => Number(String(text).replace(\",\", \".\"));\n// \"2 cartons\", as the screens' how_many says it.\nfunction howMany(amount, unit) {\n  if (!unit) return String(amount);\n  if (amount === 1 || /s$/.test(unit) || unit.length <= 2 || unit === \"dozen\") return amount + \" \" + unit;\n  return amount + \" \" + unit + (/(ch|sh|x)$/.test(unit) ? \"es\" : \"s\");\n}\n\nfunction parse(typed) {\n  const text = String(typed || \"\").replace(/\\s+/g, \" \").trim().slice(0, 100);\n  const before = /^(\\d+(?:[.,]\\d+)?)(?:\\s*x\\s+|\\s+)(\\S.*)$/i.exec(text);\n  if (before) return { amount: number(before[1]), name: before[2].trim() };\n  const after = /^(.*\\S)\\s+x\\s*(\\d+(?:[.,]\\d+)?)$/i.exec(text);\n  if (after) return { amount: number(after[2]), name: after[1].trim() };\n  return { amount: null, name: text };\n}\n\nasync function main(input) {\n  const parsed = parse(input && input.text);\n  const amount = parsed.amount;\n  const meal = input && input.meal ? String(input.meal) : null;\n  const name = parsed.name;\n  if (!name) return { notify: \"Type what to add, like \\\"2 milk\\\".\" };\n  const found = await itemNamed(name);\n  const item = found || (await records.create(\"shopping_items\", { name: name.charAt(0).toUpperCase() + name.slice(1) }));\n  const unit = item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  const how = amount ?? item.usual_amount ?? null;\n  const [listed] = await records.list(\"shopping_wants\", { where: \"=item == params.item && done != true && removed != true\", params: { item: item.id }, limit: 1 });\n  const what = item.name + (how ? \" (\" + howMany(how, unit ? unit.name : \"\") + \")\" : \"\");\n  if (listed) {\n    if (amount !== null || meal) await records.update(\"shopping_wants\", listed.id, { ...(amount !== null ? { amount } : {}), ...(meal ? { meal } : {}) });\n    return { notify: amount !== null ? item.name + \" is on the list: now \" + howMany(amount, unit ? unit.name : \"\") + \".\" : item.name + \" is on the list already.\" };\n  }\n  await records.create(\"shopping_wants\", {\n    name: item.name,\n    item: item.id,\n    amount: how,\n    unit: unit ? unit.name : null,\n    section: item.section || null,\n    added: today(),\n    done: false,\n    removed: false,\n    meal\n  });\n  return { notify: found ? \"Added \" + what + \".\" : \"Added \" + what + \", new to your items: say where to buy it in Shopping.\" };\n}",
       "tests": [
         {
           "name": "a known item, for the meal",
@@ -206,6 +206,51 @@
           "expect": {
             "notify": "Courgettes is on the list already."
           }
+        },
+        {
+          "name": "a number joined to a name is part of the name",
+          "input": {
+            "text": "7up",
+            "meal": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added 7up, new to your items: say where to buy it in Shopping."
+          }
         }
       ]
     },
@@ -304,12 +349,72 @@
           }
         }
       ]
+    },
+    {
+      "key": "put_back",
+      "kind": "action",
+      "summary": "Puts a thing ticked by mistake back on the shopping list, and that day's purchase of it away.",
+      "settings": {},
+      "code": "// Ticked by mistake: back on the list, and that day's purchase of it put away, so it doesn't count.\nasync function main(input) {\n  const given = input || {};\n  const want = await records.get(\"shopping_wants\", String(given.id));\n  if (!want || !want.done) return {};\n  const [bought] = await records.list(\"shopping_purchases\", { where: \"=item == params.item && bought_on == params.day\", params: { item: want.item, day: want.bought_on || \"\" }, limit: 1 });\n  if (bought) await records.markObsolete(\"shopping_purchases\", bought.id);\n  await records.update(\"shopping_wants\", want.id, { done: false, bought_on: null });\n  return { notify: \"Back on the list: \" + want.name + \".\" };\n}",
+      "tests": [
+        {
+          "name": "back on the list, its purchase put away",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": true,
+                "removed": false,
+                "bought_on": "2026-11-29"
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 2,
+                "bought_on": "2026-11-29"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Back on the list: Courgettes."
+          }
+        }
+      ]
     }
   ],
   "definition": {
     "home": "week",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "week",
@@ -398,12 +503,17 @@
           "picked": {
             "record": "shopping_wants",
             "id": "=state.picked"
+          },
+          "got": {
+            "from": "shopping_wants",
+            "where": "=done == true && removed != true && bought_on == today()",
+            "sort": "name"
           }
         },
         "content": [
           {
             "type": "input",
-            "label": "Add to the shopping list, like \"2 courgettes\"",
+            "label": "Add to the shopping list",
             "icon": "add",
             "onEnter": [
               {
@@ -415,7 +525,8 @@
                 }
               }
             ],
-            "suggest": "=data.known"
+            "suggest": "=data.known",
+            "hint": "Like \"2 courgettes\""
           },
           {
             "type": "list",
@@ -430,6 +541,16 @@
                   {
                     "runScript": {
                       "script": "bought",
+                      "input": {
+                        "id": "=row.id"
+                      }
+                    }
+                  }
+                ],
+                "undo": [
+                  {
+                    "runScript": {
+                      "script": "put_back",
                       "input": {
                         "id": "=row.id"
                       }
@@ -511,6 +632,45 @@
                 ]
               }
             ]
+          },
+          {
+            "type": "text",
+            "class": "section-head",
+            "value": "Got today",
+            "size": "title",
+            "showIf": "=size(data.got) > 0"
+          },
+          {
+            "type": "list",
+            "rows": "=data.got",
+            "showIf": "=size(data.got) > 0",
+            "title": "=row.name",
+            "supporting": "=row.amount > 0.0 ? string(row.amount) + (row.unit != \"\" ? \" \" + row.unit : \"\") : \"\"",
+            "leading": {
+              "checkbox": {
+                "checked": "=row.done",
+                "do": [
+                  {
+                    "runScript": {
+                      "script": "bought",
+                      "input": {
+                        "id": "=row.id"
+                      }
+                    }
+                  }
+                ],
+                "undo": [
+                  {
+                    "runScript": {
+                      "script": "put_back",
+                      "input": {
+                        "id": "=row.id"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
           },
           {
             "type": "text",
@@ -713,7 +873,7 @@
           },
           {
             "type": "input",
-            "label": "Add what it needs, like \"2 courgettes\"",
+            "label": "Add what it needs",
             "icon": "add",
             "onEnter": [
               {
@@ -725,7 +885,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "hint": "Like \"2 courgettes\""
           },
           {
             "type": "list",

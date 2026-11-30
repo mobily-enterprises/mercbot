@@ -47,6 +47,8 @@ export const APP_ACTIONS = [
   "view_save",
   "template_install",
   "template_update",
+  // An app's records moved by hand (D-169); a dry run changes nothing, but is noted as a try at a change.
+  "app_data_upgrade",
   "table_create",
   "field_add",
   "field_rename",

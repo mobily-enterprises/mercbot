@@ -2139,7 +2139,6 @@
     },
     "home": "learn",
     "navigation": {
-      "style": "rail",
       "items": [
         {
           "screen": "learn",

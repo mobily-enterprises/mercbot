@@ -9,7 +9,8 @@ An app is a set of screens on top of one or more tables of records. A stock app 
 Every app has:
 
 - its own name, icon and colour
-- its own navigation: a side rail or tabs on a computer, and a bar along the bottom on a phone
+- its own navigation, drawn the same way in every app: a rail down the left on a computer, and a bar along the bottom of a phone's main screens, with the screen you're on marked
+- its own **Settings** page for what you set up once, when it has any: the last item of the rail, or **⋮** then **Settings** on a phone
 - real addresses, so you can bookmark a screen or a single record
 - a details panel that shows how it's put together, its versions and what has changed through it
 

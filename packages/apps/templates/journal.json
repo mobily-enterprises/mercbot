@@ -57,7 +57,6 @@
   "definition": {
     "home": "entries",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "entries",

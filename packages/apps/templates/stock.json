@@ -40,7 +40,6 @@
   "definition": {
     "home": "items",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "items",

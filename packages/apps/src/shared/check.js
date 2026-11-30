@@ -10,8 +10,8 @@ import { checkBrief } from "./botBrief.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
 import { calculatedOrder, compileWhere, idsOnlyMatched } from "./where.js";
 import { everyProblem } from "./rhythm.js";
-import { checkEmpty, checkFab, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe } from "./listParts.js";
-import { checkOnePurpose, checkScreenPlaces } from "./screenShape.js";
+import { checkEmpty, checkFab, checkFormFieldWords, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe } from "./listParts.js";
+import { PANE_CATALOG, SETTINGS_SCREEN, checkMaterialParts, checkOnePurpose, checkScreenPlaces } from "./screenShape.js";
 
 export { withCopies } from "./viewCopies.js";
 
@@ -25,8 +25,8 @@ const CATALOG = {
   chip: ["value", "tone"],
   spacer: [],
   button: ["label", "icon", "emphasis", "disabled", "do", "confirm"],
-  // A quick-add box (D-165): `onEnter` steps add what was typed ("=input.value"); `suggest` offers a list's titles.
-  input: ["bind", "label", "icon", "inputType", "onEnter", "suggest"],
+  // A quick-add box (D-165): `onEnter` adds what was typed; `suggest` offers a list's titles; `hint` and `suffix` (D-170).
+  input: ["bind", "label", "icon", "inputType", "onEnter", "suggest", "hint", "suffix"],
   // `groupBy` heads the rows by a formula of the row; `swipe` is a row's left swipe (and its button), with Undo (D-165).
   table: ["rows", "columns", "onRowClick", "rowActions", "search", "groupBy", "swipe", "empty"],
   // Material 3's list, filter chips and FAB (D-167, listParts.js): an item's tap opens it; its checkbox and its trailing
@@ -44,8 +44,9 @@ const CATALOG = {
   view: ["view", "copy", "screen", "params"],
   // Line items (lines.js): the shown record's child records, added, edited and removed in place.
   lines: ["record", "table", "link", "columns", "fields", "label", "add", "preset"],
-  // Boards, calendars and timelines (boards.js): cards moved to change their records.
-  ...BOARD_CATALOG
+  // Boards, calendars and timelines (boards.js); a screen's supporting pane and its bar actions (D-170, screenShape.js).
+  ...BOARD_CATALOG,
+  ...PANE_CATALOG
 };
 // What a view (D-55) and an app's copy of one may hold: parts that only show things.
 const READ_ONLY = {
@@ -60,7 +61,7 @@ const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit
 const GROUP_PERIODS = ["day", "week", "month", "year"];
 const VIEW_SETTINGS = new Set(["params", "state", "data", "content", "style"]);
 const STEPS = ["go", "create", "update", "markObsolete", "notify", "celebrate", "openDialog", "closeDialog", "askBot", "runScript", "set", "if"];
-export const ICONS = ["search", "edit", "back", "save", "add", "open", "check", "close", "person", "mail", "phone", "calendar", "chart", "star"];
+export const ICONS = ["search", "edit", "back", "save", "add", "open", "check", "close", "person", "mail", "phone", "calendar", "chart", "star", "cart", "box", "shop", "tag"];
 const CHOICES = {
   size: ["headline", "title", "body"],
   tone: ["success", "neutral", "warning", "danger", "primary"],
@@ -100,9 +101,11 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
   for (const key of screenKeys) if (!KEY.test(key)) report(`screens.${key}`, "Screen names use a–z, 0–9, _ and -, starting with a letter.");
   if (!screens[definition.home]) report("home", `"${definition.home ?? ""}" must name one of the screens: ${screenKeys.join(", ")}.`);
   if (screens[definition.home]?.copiedFrom) report("home", "a copy of a view can't be the app's first screen.");
+  // The platform's Settings page has the address /apps/<app>/settings (D-168): no screen of the app's own takes it.
+  if (Object.hasOwn(screens, "settings")) report("screens.settings", SETTINGS_SCREEN);
   if (definition.navigation) {
-    const { style, items } = definition.navigation;
-    if (!["rail", "tabs"].includes(style)) report("navigation.style", "must be rail or tabs.");
+    // The platform picks the navigation by the window (D-168): an older definition's `style` is accepted, and ignored.
+    const { items } = definition.navigation;
     (items || []).forEach((item, index) => {
       if (!screens[item.screen]) report(`navigation.items[${index}].screen`, `screen "${item.screen}" doesn't exist.`);
       if (screens[item.screen]?.copiedFrom) report(`navigation.items[${index}].screen`, "a copy of a view shows inside a screen, not on its own.");
@@ -110,9 +113,9 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
       if (item.icon !== undefined && !ICONS.includes(item.icon)) {
         report(`navigation.items[${index}].icon`, `must be one of: ${ICONS.join(", ")}`);
       }
-      // The app's own Settings (D-165): behind the gear in the app's bar, apart from its everyday screens.
+      // The app's own Settings (D-165, D-168): listed on the platform's Settings page, apart from its everyday screens.
       if (item.settings !== undefined && typeof item.settings !== "boolean") {
-        report(`navigation.items[${index}].settings`, "is true to put this screen behind the app's Settings gear, apart from its everyday screens.");
+        report(`navigation.items[${index}].settings`, "is true to list this screen on the app's Settings page, apart from its everyday screens.");
       }
     });
   }
@@ -153,10 +156,10 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
     const running = checkLines(`screens.${screenKey}`, screen, { tableNamed, report }) ? expandLines(screen) : screen;
     checkScreen(`screens.${screenKey}`, running, { screens, tableNamed, report, named, bots, scripts, views, readOnly, functions, known });
     if (screen?.public === true) checkPublicScreen(`screens.${screenKey}`, running, { screens, report, tableNamed });
-    if (isObject(running)) checkOnePurpose(`screens.${screenKey}`, running, { report });
+    if (isObject(running)) [checkOnePurpose, ...(running.copiedFrom ? [] : [checkMaterialParts])].forEach((check) => check(`screens.${screenKey}`, running, { report }));
   }
   // Titles, parents and the back arrow the platform gives every screen below the top level (D-167).
-  checkScreenPlaces(definition, { report });
+  checkScreenPlaces(definition, { report, icons: ICONS });
   return errors;
 }
 
@@ -689,8 +692,8 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
         (node.fields || []).forEach((entry, index) => {
           const item = typeof entry === "string" ? { field: entry } : entry;
           for (const key of ["showIf", "required"]) formula(`${path}.fields[${index}].${key}`, item[key], formVariables, "bool");
-          // A form's own name for a field ("Aisle" for a shared list's Group): plain words, never a formula.
-          if (item.label !== undefined && !/^[^=\s].{0,59}$/su.test(String(item.label))) report(`${path}.fields[${index}].label`, "is the form's own name for the field: plain words, 1 to 60 characters.");
+          // A form's own name for a field ("Aisle" for a shared list's Group), its hint and its suffix: plain words.
+          checkFormFieldWords(`${path}.fields[${index}]`, item, report);
           // Left out of what the app's bot is shown of the screen (D-147).
           if (item.private !== undefined && typeof item.private !== "boolean") report(`${path}.fields[${index}].private`, "is true to leave the field out of what the app's bot is shown of the screen.");
           // A link field's choices (D-144): one of the screen's lists of the table it links to, never its totals.

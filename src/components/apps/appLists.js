@@ -1,4 +1,4 @@
-// An app's lists with headings and swipe, and its Settings screens (D-165): the pure pieces the screen's parts use.
+// An app's lists with headings and swipe, and its Settings screens (D-165, D-168): the pure pieces the screen's parts use.
 
 /** The heading of rows with no value under their list's `groupBy`. */
 export const OTHER_HEADING = "Other";
@@ -50,8 +50,8 @@ export function swipeMove({ dx, dy, axis = null }) {
 }
 
 /**
- * An app's navigation in two: its everyday screens (the rail, tabs or bottom bar) and its Settings, the items marked
- * `settings: true`, behind the gear in the app's bar.
+ * An app's navigation in two: its everyday screens (the phone's bottom bar, the rail wider) and its Settings, the items
+ * marked `settings: true`, which the platform's Settings page lists (D-168).
  * @param {Array<{ screen: string, label: string, icon?: string, settings?: boolean }>} items
  */
 export function navigationParts(items = []) {

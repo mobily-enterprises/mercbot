@@ -108,6 +108,12 @@ watch(record, (next, previous) => {
 }, { immediate: true });
 
 const typedIn = (entry) => !isFileField(entry.def) && !isWorkedOut(entry.def);
+// Material 3's text field (D-170 amended): its helper text under it, shown until a problem takes its place, and its
+// suffix (the unit) after the value; the label only names the field.
+const helper = (entry) => ({
+  ...(entry.hint ? { hint: String(entry.hint), persistentHint: true } : {}),
+  ...(entry.suffix ? { suffix: String(entry.suffix) } : {})
+});
 
 /** How much of the file going up has gone, in percent, which its field shows. */
 const uploading = (percent) => {
@@ -230,20 +236,26 @@ async function submit(steps) {
   if (chosen.length) await runtime.reloadChanged([table.value.id]);
 }
 /**
- * In a dialog filling a phone's screen (D-167), the form's main button (its primary one, else its first) is the dialog's
- * top-bar action, and leaves the form's own row; one that asks first stays in the row, where it asks.
+ * In a dialog (D-167, D-170), the form's main button (its primary one, else its first) is the dialog's own action: in the
+ * top bar of one filling a phone's screen, at the foot of any other after its Cancel. It leaves the form's own row; one
+ * that asks first stays in the row, where it asks.
  * @type {import("../../types.js").AppDialog}
  */
 const dialog = inject(APP_DIALOG_KEY, NO_APP_DIALOG);
 const mainIndex = computed(() => mainButtonIndex(props.node));
-const inBar = computed(() => dialog.fullscreen.value && mainIndex.value >= 0);
+const inBar = computed(() => (dialog.takesMain ?? dialog.fullscreen).value && mainIndex.value >= 0);
+// In a dialog, full screen or not, the fields sit straight on the dialog's surface (Material 3): the form has no card of
+// its own there, tinted and inset inside the dialog's.
+const inDialog = dialog !== NO_APP_DIALOG;
 watch(inBar, (offered) => {
   if (!offered) return dialog.offer(null);
   const button = props.node.buttons[mainIndex.value];
   const steps = `${props.path}/buttons/${mainIndex.value}/do`;
   dialog.offer(reactive({
     label: computed(() => (attaching.steps === steps && fileGoingUp.value ? "Waiting for the file…" : String(runtime.evaluate(button.label, buttonScope.value) ?? ""))),
-    disabled: computed(() => runtime.evaluate(button.disabled, buttonScope.value) === true || runtime.busy.value || fileGoingUp.value),
+    // Its own rule disables it; while steps run or a file goes up it is pending (v-pending), never disabled.
+    disabled: computed(() => runtime.evaluate(button.disabled, buttonScope.value) === true),
+    pending: computed(() => runtime.busy.value || fileGoingUp.value),
     press: () => submit(steps)
   }));
 }, { immediate: true });
@@ -257,7 +269,15 @@ provide(APP_FORM_KEY, {
 </script>
 
 <template>
-  <v-card flat class="pa-4 app-form">
+  <!-- In a dialog the form is the dialog's own content: no card of its own, the text the surface's, and room above for a
+       field's floating label (a card clips what pokes out of it). -->
+  <v-card
+    flat
+    :variant="inDialog ? 'text' : undefined"
+    :color="inDialog ? 'on-surface' : undefined"
+    class="app-form"
+    :class="inDialog ? 'app-form--in-dialog' : 'pa-4'"
+  >
     <template v-if="loading">
       <v-skeleton-loader v-for="index in entries.length || 3" :key="index" type="text" class="mb-4" />
     </template>
@@ -282,6 +302,7 @@ provide(APP_FORM_KEY, {
             <!-- readable-check: allow selection-field - data: the home's people come with the app, read once when it opens -->
             <v-select
               v-else-if="entry.def.type === 'person'"
+              v-bind="helper(entry)"
               v-model="draft[entry.field]"
               :items="personChoices(runtime.people || [], record?.[entry.field])"
               item-title="name"
@@ -296,6 +317,7 @@ provide(APP_FORM_KEY, {
             <!-- readable-check: allow selection-field - data: a tags field's allowed tags are part of its table's definition, read with the form -->
             <v-combobox
               v-else-if="entry.def.type === 'tags'"
+              v-bind="helper(entry)"
               v-model="draft[entry.field]"
               :items="entry.def.options?.choices || []"
               :label="labelOf(entry)"
@@ -309,6 +331,7 @@ provide(APP_FORM_KEY, {
             />
             <v-textarea
               v-else-if="entry.def.type === 'longtext'"
+              v-bind="helper(entry)"
               v-model="draft[entry.field]"
               :label="labelOf(entry)"
               :error-messages="shownProblem(entry)"
@@ -321,6 +344,7 @@ provide(APP_FORM_KEY, {
             <!-- readable-check: allow selection-field - data: a choice field's options are part of its table's definition, read with the form -->
             <v-select
               v-else-if="entry.def.type === 'choice'"
+              v-bind="helper(entry)"
               v-model="draft[entry.field]"
               :items="entry.def.options?.choices || []"
               :label="labelOf(entry)"
@@ -359,6 +383,7 @@ provide(APP_FORM_KEY, {
             <v-switch v-else-if="entry.def.type === 'yesno'" v-model="draft[entry.field]" :label="entry.def.label" color="primary" inset hide-details class="mb-4" />
             <SelectField
               v-else-if="entry.def.type === 'link'"
+              v-bind="helper(entry)"
               v-model="draft[entry.field]"
               :items="linkItems(entry.field)"
               :loading="Boolean(links.loading[entry.field])"
@@ -374,6 +399,7 @@ provide(APP_FORM_KEY, {
             />
             <v-text-field
               v-else
+              v-bind="helper(entry)"
               v-model="draft[entry.field]"
               :type="TEXT_INPUT[entry.def.type] || 'text'"
               :step="entry.def.type === 'money' ? '0.01' : undefined"
@@ -386,7 +412,7 @@ provide(APP_FORM_KEY, {
           </template>
         </template>
       </v-defaults-provider>
-      <div class="d-flex justify-end ga-2">
+      <div v-if="(node.buttons || []).length > (inBar ? 1 : 0)" class="d-flex justify-end ga-2">
         <template v-for="(button, index) in node.buttons" :key="index">
           <AppNode v-if="!(inBar && index === mainIndex)" :node="button" :path="`${path}/buttons/${index}`" :scope="buttonScope" />
         </template>
@@ -398,5 +424,14 @@ provide(APP_FORM_KEY, {
 <style scoped>
 .app-form {
   max-width: 640px;
+}
+/* A field's message line holds its hint or its problem, and the next outlined field's label rides on its top edge: 8px
+   between fields keeps the two apart. */
+.app-form :deep(.v-input + .v-input) {
+  margin-top: 8px;
+}
+.app-form--in-dialog {
+  overflow: visible;
+  padding-top: 8px;
 }
 </style>

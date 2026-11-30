@@ -87,7 +87,6 @@
   "definition": {
     "home": "incidents",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "incidents",

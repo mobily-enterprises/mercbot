@@ -8,12 +8,18 @@ import { isCalculated } from "./calculated.js";
 //   usualDays = 1 / perDay                         the days one unit lasts
 //   lastsDays = an / perDay                        the days the last day's amount lasts
 //   dueOn     = dn + lastsDays, to the nearest day (half a day up), as YYYY-MM-DD
-// with `last` = dn and `count` = n (its dated records). Records bought on the same day are one purchase: an is all the
-// last day's amounts. With fewer than two different days (or nothing used before the last) the figures are null. The
+// with `last` = dn and `count` the group's dated records (each purchase, same-day ones too: "bought 5 times"), and
+// usualDays and lastsDays from 0 to EVERY_DAYS_MAX (below). For the rate, records bought on the same day are one purchase:
+// an is all the last day's amounts. With fewer than two different days (or nothing used before the last) the figures are null. The
 // database works it out in one statement (anyapi.js everyGroups); everyOf here is the same for a script's tests.
 
 /** The most groups an `every` answers: the soonest due first; past it the answer says it was cut (`capped`). */
 export const EVERY_GROUPS = 100;
+// One odd record never takes a list down: `usualDays` and `lastsDays` are at most 100 years (and `dueOn` with them), and
+// an amount counts as at most a million billion either way, so the sums stay numbers; an amount that isn't a number
+// (NaN, Infinity) counts as one, as an empty one does. anyapi.js everyGroups holds the same bounds.
+export const EVERY_DAYS_MAX = 36500;
+export const EVERY_AMOUNT_MAX = 1e15;
 const DAY = 86400000;
 const SETTINGS = ["date", "amount"];
 
@@ -58,8 +64,10 @@ export function rhythmFigures({ firstDay, lastDay, total, lastAmount }) {
   const usedBefore = total - lastAmount;
   if (!(lastDay > firstDay) || !(usedBefore > 0)) return { perDay: null, usualDays: null, lastsDays: null, dueOn: null };
   const perDay = usedBefore / (lastDay - firstDay);
-  const lastsDays = lastAmount / perDay;
-  return { perDay, usualDays: 1 / perDay, lastsDays, dueOn: isoDay(lastDay + Math.floor(lastsDays + 0.5)) };
+  // The days `units` last, from none to the bound, never divided out past it.
+  const lasting = (units) => (units <= 0 ? 0 : units >= EVERY_DAYS_MAX * perDay ? EVERY_DAYS_MAX : units / perDay);
+  const lastsDays = lasting(lastAmount);
+  return { perDay, usualDays: lasting(1), lastsDays, dueOn: isoDay(lastDay + Math.floor(lastsDays + 0.5)) };
 }
 
 /**
@@ -75,7 +83,8 @@ export function everyOf(records, { groupBy, date, amount = null }) {
     const day = dayOf(record[date]);
     if (day === null) continue;
     const key = record[groupBy] ?? null;
-    const units = amount && typeof record[amount] === "number" ? record[amount] : 1;
+    const given = amount ? record[amount] : null;
+    const units = Number.isFinite(given) ? Math.min(Math.max(given, -EVERY_AMOUNT_MAX), EVERY_AMOUNT_MAX) : 1;
     const group = groups.get(key) || { key, count: 0, firstDay: day, lastDay: day, total: 0, lastAmount: 0 };
     groups.set(key, group);
     group.count += 1;

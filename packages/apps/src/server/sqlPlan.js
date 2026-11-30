@@ -1,4 +1,5 @@
 import { evaluateFormula } from "../shared/formulas.js";
+import { GateError } from "./validate.js";
 
 /**
  * Applies a compiled `where` plan (shared/where.js) to a Knex builder. Parts that don't mention
@@ -131,7 +132,8 @@ function build(builder, plan, value, column, knex) {
         }
         return;
       }
-      builder.where(target(plan.field), plan.op, operand);
+      // Text without case is folded by the database on both sides, so it matches whatever the database's locale folds.
+      builder.where(target(plan.field), plan.op, plan.field.lower && typeof operand === "string" ? knex.raw("lower(?)", [operand]) : operand);
       return;
     }
     case "compareExpr": {
@@ -149,12 +151,20 @@ function build(builder, plan, value, column, knex) {
     }
     case "in": {
       const given = value(plan.value);
-      if (plan.field.name === "id" && Array.isArray(given) && given.length > MAX_IDS) throw new Error(`id in takes at most ${MAX_IDS} ids.`);
+      // A refusal the person or script is told, whatever sent the list (a screen value, a script's params).
+      if (plan.field.name === "id" && Array.isArray(given) && given.length > MAX_IDS) {
+        throw new GateError(400, `id in takes at most ${MAX_IDS} ids.`, { code: "apps_ids_too_many", params: { max: MAX_IDS } });
+      }
       const list = plan.field.name === "id" && Array.isArray(given) ? given.filter(isRecordId).map(String) : given;
       if (!Array.isArray(list) || !list.length) {
         builder.whereRaw("false");
       } else {
-        builder.whereIn(target(plan.field), list);
+        // Text without case: the list folded by the database too, as a compare's value is.
+        if (plan.field.lower && list.every((item) => typeof item === "string")) {
+          builder.whereIn(target(plan.field), list.map((item) => knex.raw("lower(?)", [item])));
+        } else {
+          builder.whereIn(target(plan.field), list);
+        }
       }
       return;
     }

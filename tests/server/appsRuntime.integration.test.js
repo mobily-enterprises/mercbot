@@ -21,7 +21,7 @@ const definition = {
         {
           type: "table",
           rows: "=data.people",
-          columns: [{ label: "Name", value: "=row.name" }],
+          columns: [{ label: "Name", value: "=row.name" }, { label: "Status", value: "=row.status" }],
           onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }],
           rowActions: [{ type: "button", label: "Archive", do: [{ create: { table: "notes", values: { text: '="Archived " + row.name' } } }, { notify: '="Archived " + row.name' }] }]
         },

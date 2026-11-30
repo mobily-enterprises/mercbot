@@ -34,7 +34,10 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `src/components/apps/appLists.js`
 - `src/components/apps/AppSwipeRow.vue`
 - `src/components/apps/AppQuickAdd.vue`
-- `src/components/apps/AppSettingsMenu.vue`
+- `src/components/apps/AppNavigation.vue`
+- `src/components/apps/AppNavDestination.vue`
+- `src/components/apps/AppSettingsPage.vue`
+- `src/components/apps/AppMoreMenu.vue`
 - `packages/apps/src/shared/listParts.js`
 - `packages/apps/src/shared/screenShape.js`
 - `src/components/apps/AppList.vue`
@@ -45,6 +48,16 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `src/components/apps/AppEmpty.vue`
 - `src/components/apps/AppBarHeading.vue`
 - `src/components/apps/appNavigation.js`
+- `src/components/apps/appPanes.js`
+- `src/components/apps/useAppPanes.js`
+- `src/components/apps/AppPane.vue`
+- `src/components/apps/AppScreenPane.vue`
+- `src/components/apps/AppBarActions.vue`
+- `src/components/apps/AppField.vue`
+- `src/components/apps/AppAskBot.vue`
+- `src/components/apps/AppNeedsAi.vue`
+- `src/components/apps/AppCopyUpdate.vue`
+- `src/components/apps/usePointAndAsk.js`
 
 ## Public contract
 
@@ -62,20 +75,52 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   audited or sent. An app without a draft still only reports what a button would do (`dryRun`).
 - Screens that make sense (D-167, `screenShape.js`, `listParts.js`): Material 3's `list` (one to three lines, a
   leading icon, avatar or checkbox, trailing text, button or menu, `onOpen` with a chevron when it goes to a screen,
-  headings, swipe, `empty`), filter `chips` and one `fab` a screen. Below the top level (the first screen and the
-  navigation's) the frame's one bar leads with the shell's Up (the app doesn't claim the page's close there,
-  `useAppExit` `closes`) and shows the screen's `title` (`AppBarHeading.vue`); Up follows JSKIT's trail of the app's
-  screens (a `go` pushes, `appNavigation.js` `MOVES`), else the route's parent, the app's first screen
-  (`[slug]/[[...path]].vue`: `parent: "/apps/:slug"`). `parent` in a definition is the Builder's model and the save
-  check's; the runtime doesn't read it. Tabs hide below the top level. A dialog holding a form
-  fills a phone's screen (`AppDialog.vue`) with Close, its title and the form's main button. The save check refuses a
-  hand-made back button, two forms outside dialogs, and a form beside a list whose rows are changed in place; a
+  headings, swipe, `empty`), filter `chips` and one `fab` a screen. Off the main screens (the first screen and the everyday navigation's, `appNavigation.js` `mainScreens`, D-168) the
+  frame's one bar leads with the shell's Up (the app doesn't claim the page's close there, `useAppExit` `closes`) and
+  shows the screen's `title` (`AppBarHeading.vue`); Up follows JSKIT's trail of the app's screens (a `go` pushes,
+  `appNavigation.js` `MOVES`), else the route's parent, the app's first screen (`[slug]/[[...path]].vue`: `parent:
+  "/apps/:slug"`), which from a Settings screen the frame's route guard turns into the Settings page (`upInstead`).
+  `parent` in a definition is the Builder's model, the save check's, and the rail's way to the destination a screen
+  belongs to with no trail (`destinationOf`). The bar's control, title and navigation are the shown screen's (`shownKey`): during a move they stay the one before's until the next screen shows. In a draft's preview a
+  move within the app keeps `?version=draft` (`onBeforeRouteUpdate`), so Up to the declared parent, which knows no
+  draft, stays in the draft; only Publish goes live. A dialog holding a form fills a phone's screen (`AppDialog.vue`) with Close, its title and the form's main button;
+  every app dialog opens over the page, never inside the app's area, whose `contain: paint` would hold it to the area
+  (D-168), and a screen's FAB sits in the frame's layer outside the area (`APP_LAYER_KEY`); a form in a dialog, full
+  screen or not, has no card of its own (`AppForm.vue`). While a tap's steps run, the list's checkbox, trailing button,
+  menu and swipe button, the chips, the FAB and a table's swipe button are `v-pending`, not disabled, so focus stays.
+  The save check refuses a
+  hand-made back button (one handing this screen's own params back, under their names or under those its opener gave
+  them), two forms outside dialogs, and a form beside a list whose rows are changed in place; a
   `lines` part's add form sits in its own dialog behind Add line.
+- **Canonical layouts and bar actions (D-170, `appPanes.js`, `useAppPanes.js`):** by the width the app's area has
+  beside the open chat. Expanded (840 and over): a screen below the top level whose `parent`, else the screen Up returns
+  to, has a list or table opening it shows beside that list (list-detail): the list pane 360 px (400 from 1200), the list
+  screen's own runtime (`AppScreenPane.vue`), its opened item marked (`APP_PANE_KEY` `selected`, for `AppList`), its FAB
+  at the pane's foot; the address stays the detail's. A tap in the pane replaces the entry (`MOVES.navigation`), so Up,
+  along the trail or with none (the frame's route guard, `toList`), closes the detail; from detail to list the pane's
+  runtime is shown as it is and the list's runtime is reused on the way in, so neither reads again (D-161). A screen's
+  `{ "type": "supporting", "label"?, "content" }` part is a 360 px pane on its right on an expanded window without a
+  list pane, else under its content. Compact and medium windows show one screen with Up. A pane's margin is 16 px in a
+  compact window and 24 px wider, the screen fills its pane (a text-only screen stops at 720 px), and a list in the
+  pane's own content reaches 16 px past the margin, so its items' words start on the keyline. A screen's
+  `{ "type": "actions", "content": [buttons] }` part is drawn in its top app bar (`AppBarActions.vue`): the first two
+  that put nothing away as icon buttons named by their labels, the rest, and last any that marks a record obsolete (in
+  `error`, asking first), in the bar's overflow menu, which on a phone also holds the platform's entries. Both parts sit
+  only in the screen's own content, once, never on a public screen or in a view (`screenShape.js` `checkPanes`). Every
+  app snackbar sits `--app-snackbar-bottom` above Vuetify's own place (80 px over a phone's navigation bar, 72 more over
+  a FAB), set on the page's root while the app is open. A wider dialog holding a form is Material 3's basic dialog in
+  Mercbot's frame: 16 px corners, 24 px in, a 22 px title, and Cancel then the form's main action as text buttons at its
+  foot (`AppDialog.vue`, offered by `AppForm.vue`). `AppField.vue` is the field part's value-first read view.
 - Parts include `chart` (bar, line or pie of a totals query, Chart.js loaded only with a chart)
   and create forms (`form.table`). Steps include `askBot` (see automation.md). Totals grouped by a
   link are named by the linked record's title, the groups' records read in one query.
-- The frame at `/w/<home>/apps/<app>/<screen>/<id>` shows the app's own navigation (rail, tabs,
-  bottom bar on phones), the catalog's parts with skeleton loading, values by field type, a draft
+- The frame at `/w/<home>/apps/<app>/<screen>/<id>` shows the platform's navigation of the app, chosen by the window,
+  never by the definition (D-168, `AppNavigation.vue`, `navigationKind`): Material 3's navigation bar on a phone's main
+  screens, its navigation rail wider with Settings pinned to its foot, the current destination in its active indicator
+  (`AppNavDestination.vue`, sizes in docs/ui-style.md section 7); `navigation.style` is accepted and ignored. The
+  Settings page, `/apps/<app>/settings` (`AppSettingsPage.vue`, never a definition's screen: the save check refuses
+  one named `settings`), lists the Settings screens; on a phone the bar's More menu opens it (`AppMoreMenu.vue`). The
+  frame shows the catalog's parts with skeleton loading, values by field type, a draft
   banner ("Practice data: …") with Reset and Publish, Ask Builder, Point and ask, and the details panel. Parts that point at a
   removed field are skipped and the panel says so. A screen's reads still on their way stop, with those of the views
   on it (`appRuntime.js` `stop()` and `signal`, an aborted fetch), when another screen opens and before Reset or
@@ -84,14 +129,17 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - **A screen value's change (D-167, amended):** `appRuntime.js` `followState` reads again only the queries that read
   the value that changed (`state.<name>` in their definition): a list after a short pause, quietly, keeping what it
   shows until the answer, so chips and the other lists never flash into skeletons; one record (a dialog's, picked by a
-  tap's `set`) at once, loading until it's in. A list query matches records by their own id with `==`, `!=` or `in`
+  tap's `set`) at once, loading until it's in. Reads of one query may overlap (a value, a write's quiet read, a live
+  update): only the newest's answer shows (`load`'s turn), and a record stays loading until it's in. The watcher starts
+  in the frame's scope, so it stops, its waiting read too, when the frame goes. A list query matches records by their own id with `==`, `!=` or `in`
   (`"=id in state.chosen.split(\",\")"`), as scripts' do (`where.js` `idsOnlyMatched`, checked at saving, mapped by
   `runtime.js`). A list's heading of an empty field is Other, as a table's (`AppList.vue`), and a leading checkbox's box
   lines up with the item's edge, the words 16 px after it.
 - Moving between screens (D-161): all of an app's screens share one route record (`[slug]/[[...path]].vue`, its parent
   the app's first screen, D-167), so the frame stays mounted between them. The screen on show stays until the next screen's first
   answers are all in (`AppFrame.vue` `openScreen`, a newer move winning), then the next one shows whole; a thin
-  progress line shows once a move takes 300 ms. A button whose `go` leaves the screen reads nothing again; any other
+  progress line shows once a move takes 300 ms. The page stays where it is meanwhile, then goes to the next screen's top,
+  or, on the shell's Up, back to where the person was on it (the entry's `restoreScroll`, `appScroll.js`). A button whose `go` leaves the screen reads nothing again; any other
   reads its screen again quietly (`appRuntime.js` `run`), so no part flashes into a skeleton.
 - Leaving (D-106, D-123, D-158, D-167): the app's navigation and live to draft replace the open history entry; a
   button's `go` pushes one, so the shell's Up and the browser's Back return along the app's screens. The shell's
@@ -99,7 +147,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   page close `useAppExit.js` claims, given the app's address): an X named for where it goes (Back to App Center, Back to <room or bot>, Back to Home files, Back
   to Mercbot). One click, or Ctrl+[, goes back one level through JSKIT's `finish()` to the nearest trail step outside
   the app (`openerOf`), with its query: App Center when it was opened there, else the room or chat, else the home's
-  chat. On a phone the app's bottom bar (56 px, fixed) is cleared by the screen's own bottom padding
+  chat. On a phone the app's bottom bar (80 px, fixed) is cleared by the screen's own bottom padding
   (`app-frame__main--above-bar`, with the safe area), so a screen's end is never under it. The name as text in the bar, and
   skipping Apps' entry too, wait for JSKIT's `leave()` (D-106, Later).
 - Ask Builder opens the app's chat with the Builder with a first line naming the app, screen and part
@@ -154,15 +202,15 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   under "Other" (`appLists.js` `groupRows`). Its `swipe: { label, icon?, do, undo? }` runs `do` on a row swiped left past
   80 px by a finger (`AppSwipeRow.vue`, pointer events, `swipeMove`; the row follows the finger and springs back short of
   it; under reduced motion it stays still and letting go still counts), and is also a button on each row, so a mouse or
-  keyboard has it (on a phone just its icon, named by its label); then a snackbar shows the label with Undo for 5 s, which runs `undo` on the same row. The server runs
+  keyboard has it (an icon button named by its label, with it as its tooltip, at every width; words only without an
+  icon); then a snackbar shows the label with Undo for 5 s, which runs `undo` on the same row. The server runs
   `…/swipe/undo` only under a table's `swipe` (`stepsAt`). An input with `onEnter` is a quick-add box
   (`AppQuickAdd.vue`): Enter sends `typed`, trimmed, at most 500 characters, refused when empty (400
   `apps_input_empty`), which its steps read as `input.value` (checked: only there, and `onEnter` must use it); it
   clears once they ran. Its `suggest: "=data.<list>"` searches that list on the server as the person types
   (`runtime.browse`, as a list's search box) and shows up to six of its records' titles (the table's title field,
   `titleField` in the screen's tables); picking one fills the box. Navigation items with `settings: true` leave the
-  rail, tabs and bottom bar for a gear (aria-label "Settings") in the frame's bar with a menu of them
-  (`navigationParts`, `AppSettingsMenu.vue`). `listParts.js` checks a swipe and a quick-add box; a view's list may have
+  everyday navigation for the app's Settings page (`navigationParts`, D-168). `listParts.js` checks a swipe and a quick-add box; a view's list may have
   headings but no swipe or quick add, and on a public screen their steps are held to a public screen's.
 - **A script's rows (D-166):** a table fed by a source script takes `onRowClick`, `rowActions` and `swipe` too. The
   browser sends the row itself (`row`: its fields, AppNode's `sentRow`) where a record's row sends its id; the server
@@ -222,3 +270,5 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `tests/client/appLists.vitest.js`
 - `tests/client/appSnapshot.vitest.js`
 - `tests/client/appBotChat.vitest.js`
+- `tests/client/appLayouts.vitest.js`
+- `tests/server/appsPanes.test.js`

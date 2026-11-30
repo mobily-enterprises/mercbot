@@ -168,6 +168,10 @@ export const linkTitlesOf = (table, titleOf) =>
 export function whereFor(table, where, params) {
   if (!where) return null;
   if (!isFormula(where)) throw new ScriptError('where is a formula starting with "=", like "=stage == params.stage".');
+  // A list the where reads is at most 100 texts (D-166); any other would be left out of params and read as missing.
+  const badList = Object.entries(params || {}).find(([name, value]) =>
+    Array.isArray(value) && !textList(value) && new RegExp(`\\bparams\\.${name.replace(/[^\w]/gu, "")}\\b`, "u").test(where));
+  if (badList) throw new ScriptError(`where: params.${badList[0]} is a list of at most 100 texts (ids are texts, as records give them).`);
   const clean = Object.fromEntries(
     Object.entries(params || {}).filter(([, value]) => ["string", "number", "boolean"].includes(typeof value) || textList(value))
   );

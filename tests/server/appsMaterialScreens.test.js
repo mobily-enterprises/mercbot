@@ -74,7 +74,7 @@ test("a list's lines, leading, trailing, open and empty are each said wrong in w
     "screens.list.content[0].leading.checkbox.checked: is a formula of the row saying whether it's ticked, such as \"=row.done\".",
     "screens.list.content[0].leading.checkbox.do: needs at least one step, run on the item's row, ticking it.",
     'screens.list.content[0].trailing.menu[0].label: is the action\'s name in plain words, 1 to 40 characters, such as "Remove".',
-    "screens.list.content[0].trailing.menu[0].icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star."
+    "screens.list.content[0].trailing.menu[0].icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star, cart, box, shop, tag."
   ]);
 });
 
@@ -175,6 +175,21 @@ test("below the top level, a button that only goes to the screen's parent or to 
   assert.deepEqual(messages(app([list(), { type: "button", label: "Items", do: [{ go: { screen: "item", params: { id: "=state.picked" } } }] }])), []);
 });
 
+// A page of an item's place (its own id, and its item's) whose "Back to item" hands the item back under the name the item
+// screen takes: still only the way back.
+test("below the top level, a button going back to its opener with this screen's own params under other names is refused", () => {
+  const nested = itemScreen([{ type: "button", label: "Where", do: [{ go: { screen: "place", params: { item: "=params.id", place: "=data.item.id" } } }] }]);
+  nested.screens.place = {
+    params: { item: { type: "string" }, place: { type: "string" } },
+    title: "Where to buy it",
+    content: [{ type: "button", label: "Back to item", do: [{ go: { screen: "item", params: { id: "=params.item" } } }] }]
+  };
+  assert.deepEqual(messages(nested), [`screens.place.content[0].do: this button only goes back to "item": ${BACK}`]);
+  // Another record of the screen that opens it is somewhere else.
+  nested.screens.place.content[0].do[0].go.params.id = "=params.place";
+  assert.deepEqual(messages(nested), []);
+});
+
 test("a screen's title is words or a formula of its records, and its parent another screen it can open", () => {
   const titled = app();
   titled.screens.item.title = "=data.item.shelf";
@@ -238,4 +253,77 @@ test("the app's guide tells its bot about a list's taps, chips, a FAB and a scre
     'Its title: =data.item.name',
     "It sits under the screen list"
   ]) assert.ok(guide.includes(line), line);
+});
+
+// The Builder's skill (building-apps.md) teaches these screens by example; a model copies them as they are written, so
+// every part its "Screens that make sense" shows passes the save check as written, on the screen it belongs on (a
+// record's page for its fields, its Edit and its bar actions), with the data, values and dialogs it names; and so do its
+// small complete example and its style's example.
+const skillText = async () => (await import("node:fs/promises")).readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
+/** Every JSON object in a text that starts with `opening` (such as '{ "type"'), parsed. */
+function examplesIn(text, opening) {
+  const found = [];
+  for (let start = text.indexOf(opening); start >= 0; start = text.indexOf(opening, start + 1)) {
+    let depth = 0;
+    let end = start;
+    for (let quoted = false; end < text.length; end += 1) {
+      const character = text[end];
+      if (quoted) {
+        if (character === "\\") end += 1;
+        else if (character === '"') quoted = false;
+      } else if (character === '"') quoted = true;
+      else if (character === "{") depth += 1;
+      else if (character === "}" && --depth === 0) break;
+    }
+    found.push(JSON.parse(text.slice(start, end + 1)));
+    start = end;
+  }
+  return found;
+}
+
+test("every part the Builder's skill shows for screens that make sense passes the save check as written", async () => {
+  const skill = await skillText();
+  const section = skill.slice(skill.indexOf("Screens that make sense"), skill.indexOf("- Parts: list ("));
+  // A screen value's declaration ({ "type": "string", "default": "" }) is no part.
+  const parts = examplesIn(section, '{ "type"').filter((found) => !("default" in found));
+  assert.deepEqual(parts.map((part) => part.type), ["list", "list", "table", "chips", "fab", "dialog", "input", "input", "actions", "supporting", "field", "text", "dialog"]);
+  const own = [
+    { id: "t_items", key: "items", label: "Items", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_aisle", "aisle", "text"), field("f_qty", "qty", "number")] },
+    { id: "t_chores", key: "chores", label: "Chores", obsolete: false, fields: [field("c_name", "name", "text", { required: true }), field("c_done", "done", "yesno")] },
+    { id: "t_shops", key: "shops", label: "Shops", obsolete: false, fields: [field("s_name", "name", "text", { required: true })] }
+  ];
+  for (const part of parts) {
+    const written = JSON.stringify(part);
+    // The dialogs it opens that it doesn't hold itself.
+    const opened = [...written.matchAll(/"openDialog":"(\w+)"/gu)].map((match) => match[1]).filter((key) => key !== part.key);
+    const dialogs = [...new Set(opened)].map((key) => ({ type: "dialog", key, content: [{ type: "text", value: key }] }));
+    const onRecord = part.type === "actions" || written.includes("data.item.") || written.includes('"=data.item"');
+    const definition = {
+      home: "items",
+      navigation: { items: [{ screen: "items", label: "Items", icon: "box" }] },
+      screens: {
+        items: {
+          state: { chosen: { type: "string", default: "" }, picked: { type: "string", default: "" }, search: { type: "string", default: "" } },
+          data: { items: { from: "items" }, known: { from: "items" }, low: { from: "items", where: "=qty < 1.0" }, chores: { from: "chores" }, shops: { from: "shops" }, picked_item: { record: "items", id: "=state.picked" } },
+          content: onRecord ? [{ type: "list", rows: "=data.items", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }] }] : [part, ...dialogs]
+        },
+        item: { params: { id: { type: "string" } }, title: "=data.item.name", parent: "items", data: { item: { record: "items", id: "=params.id" } }, content: onRecord ? [part, ...dialogs] : [{ type: "text", value: "=data.item.aisle" }] }
+      }
+    };
+    assert.deepEqual(checkApp(definition, own).map((error) => `${error.path}: ${error.message}`), [], written);
+  }
+});
+
+test("the Builder's skill's small complete example and its style's example pass the save check as written", async () => {
+  const skill = await skillText();
+  const example = skill.slice(skill.indexOf("A small complete example"), skill.indexOf("Calculated fields (a table's own formulas"));
+  const [definition] = examplesIn(example, '{ "home"');
+  const contacts = { id: "t_contacts", key: "contacts", label: "Contacts", obsolete: false, fields: [field("k_name", "name", "text", { required: true }), field("k_email", "email", "email"), field("k_phone", "phone", "phone")] };
+  assert.deepEqual(checkApp(definition, [contacts]).map((error) => `${error.path}: ${error.message}`), []);
+  assert.deepEqual(Object.keys(definition.screens), ["people", "person"]);
+  const { checkStyle } = await import("../../packages/apps/src/server/appStyle.js");
+  const look = skill.slice(skill.indexOf("The app's own look:"));
+  const style = JSON.parse(`"${/- Example: "style": "((?:[^"\\\\]|\\\\.)*)"/u.exec(look)[1]}"`);
+  assert.deepEqual(checkStyle(style).errors, []);
+  assert.equal(/#[0-9a-f]{3,6}\b/iu.test(style), false, "its colours are the theme's roles");
 });

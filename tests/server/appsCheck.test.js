@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
+import { SETTINGS_SCREEN } from "../../packages/apps/src/shared/screenShape.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { isListed, listedAccess, listedStored, narrowed, publicScripts, widening, withoutRemoved } from "../../packages/apps/src/shared/visitorAccess.js";
 
@@ -63,6 +64,21 @@ const app = () => ({
 
 test("a correct app passes the save check", () => {
   assert.deepEqual(checkApp(app(), tables), []);
+});
+
+// D-168: the platform picks an app's navigation by the window and draws its Settings page at /apps/<slug>/settings.
+test("a definition's own screen named settings is refused, saying the platform's Settings page has that address", () => {
+  const definition = app();
+  definition.screens.settings = { content: [{ type: "text", value: "Shops" }] };
+  assert.deepEqual(checkApp(definition, tables), [{ path: "screens.settings", message: SETTINGS_SCREEN }]);
+});
+
+test("navigation.style is accepted and ignored: left out, rail, tabs or any other word", () => {
+  for (const style of [undefined, "rail", "tabs", "bottom"]) {
+    const definition = app();
+    definition.navigation = { ...(style ? { style } : {}), items: definition.navigation.items };
+    assert.deepEqual(checkApp(definition, tables), [], String(style));
+  }
 });
 
 test("mistakes are reported where they are, with suggestions", () => {

@@ -78,6 +78,21 @@ test("someone new in a home that has its main bot is greeted by it in a welcome 
   assert.equal(asked.chat.onboardingStep, null);
 });
 
+// A home's main bot is also made with its first need of a Builder (D-169), the same way: the person it was made for still
+// starts its setup in their welcome chat, and someone else is greeted as a newcomer.
+test("a main bot made for a Builder before anyone opened the home still starts its setup for whom it was made", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { homeId, anna, as } = await seedHome(knex, context);
+  const made = await kit.records.directory.ensureMainBot(as("anna"));
+  const [main] = await knex("bots").where({ workspace_id: homeId });
+  assert.deepEqual([made.id, made.made, main.name, main.is_main, String(main.made_by), main.library_template], [String(main.id), true, "Mercbot", true, anna, "general"]);
+  assert.equal((await kit.records.directory.ensureMainBot(as("ben"))).made, false, "made once");
+  const annas = await kit.onboarding.welcome(as("anna"));
+  assert.deepEqual([annas.chat.directBotId, annas.chat.onboardingStep], [String(main.id), "start"]);
+  assert.equal((await kit.onboarding.welcome(as("ben"))).chat.onboardingStep, "intro-greet");
+  assert.equal((await knex("bots").where({ workspace_id: homeId })).length, 1);
+});
+
 test("the script names the bot, asks what the home is for, then whether anyone else will use it, making the everyone chat", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { homeId, anna, ben, as } = await seedHome(knex, context, { name: "Rossi family" });

@@ -16,7 +16,6 @@
   "definition": {
     "home": "month",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "month",

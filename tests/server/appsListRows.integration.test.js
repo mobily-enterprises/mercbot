@@ -40,7 +40,13 @@ test("a list's checkbox, open, trailing button and menu run their steps on the i
           rows: "=data.all",
           title: "=row.name",
           trailing: { button: { label: "Say", icon: "mail", do: [{ notify: '="It\'s " + row.name' }] } }
-        }]
+        }, {
+          type: "chips",
+          rows: "=data.all",
+          label: "=row.name",
+          selected: "=row.done",
+          do: [{ update: { record: "=row", set: { note: '="Picked " + row.name' } } }]
+        }, { type: "fab", label: "New chore", icon: "add", do: [{ notify: "Add one" }] }]
       },
       chore: { params: { id: { type: "string" } }, title: "=data.chore.name", parent: "list", data: { chore: { record: "chores", id: "=params.id" } }, content: [{ type: "field", label: "Note", value: "=data.chore.note" }] }
     }
@@ -80,6 +86,17 @@ test("a list's checkbox, open, trailing button and menu run their steps on the i
     assert.deepEqual(await read(dishes), { done: false, note: "Seen Dishes" });
   });
 
+  await context.test("a chip's tap runs on its row, read again by its id, and a whole row is refused", async () => {
+    await press("content/2/do", bins.id);
+    assert.deepEqual(await read(bins), { done: false, note: "Picked Bins" });
+    await assert.rejects(press("content/2/do", { id: bins.id, name: "Bins", note: "made up" }), { statusCode: 400, code: "apps_form_row_missing" });
+    assert.deepEqual(await read(bins), { done: false, note: "Picked Bins" });
+  });
+
+  await context.test("a FAB's steps run without a row", async () => {
+    assert.deepEqual((await press("content/3/do")).effects, [{ notify: "Add one" }]);
+  });
+
   await context.test("a place that isn't one of the list's steps is no button", async () => {
     await assert.rejects(press("content/0/title", dishes.id), { code: "apps_button_not_found" });
     await assert.rejects(press("content/0/leading/checkbox/checked", dishes.id), { code: "apps_button_not_found" });
@@ -97,7 +114,64 @@ test("a list's checkbox, open, trailing button and menu run their steps on the i
       { label: "Remove", press: "content/0/trailing/menu/1/do" }
     ]);
     assert.deepEqual(first.items.map((item) => [item.title, item.checked]), [["Dishes", false]]);
+    assert.deepEqual(tried.shown.parts.slice(2), [
+      { chips: "all", items: [{ id: String(dishes.id), label: "Dishes", selected: false }], total: 1, presses: [{ label: "(chip)", press: "content/2/do" }] },
+      { fab: "New chore", press: "content/3/do" }
+    ]);
+    assert.deepEqual((await trial.tryScreen(ctx, { slug: "chores", screen: "list", press: "New chore" })).pressed, { button: "New chore", ok: true, saved: [], effects: [{ notify: "Add one" }] });
     const opened = await trial.tryScreen(ctx, { slug: "chores", screen: "list", press: "(open an item)", row: dishes.id });
     assert.deepEqual(opened.shown.screen, "chore");
   });
+
+  // The platform's layouts (D-170): the Builder can't see where the supporting pane and the bar's actions are drawn, so
+  // app_try says it, and which of the bar's actions is an icon and which is in its ⋮ menu.
+  await context.test("trying the draft describes a screen's supporting pane and its bar's actions, each pressable", async () => {
+    const panes = structuredClone(definition);
+    panes.screens.list.content.push({ type: "supporting", label: "Done lately", content: [{ type: "text", value: "Done lately" }, { type: "list", rows: "=data.all", title: "=row.name" }] });
+    panes.screens.chore.content.push(
+      { type: "actions", content: [{ type: "button", label: "Remove", confirm: "Remove this chore?", do: [{ markObsolete: { record: "=data.chore" } }] }, { type: "button", label: "Edit", icon: "edit", do: [{ openDialog: "edit" }] }] },
+      { type: "dialog", key: "edit", title: "Edit chore", content: [{ type: "text", value: "Edit" }] }
+    );
+    assert.deepEqual((await apps.saveDraft(person, "chores", panes, "v3", options)).errors, []);
+    const pane = (await trial.tryScreen(ctx, { slug: "chores", screen: "list" })).shown.parts.at(-1);
+    assert.deepEqual([pane.supporting, pane.where, pane.parts[0], pane.parts[1].list], ["Done lately", "beside the screen on a wide window, under it on a phone", { text: "Done lately" }, "all"]);
+    const chore = await trial.tryScreen(ctx, { slug: "chores", screen: "chore", params: { id: String(dishes.id) } });
+    assert.deepEqual(chore.shown.parts.find((part) => part.actions), {
+      actions: "in the top bar",
+      parts: [{ button: "Edit", press: "content/1/content/1/do", in: "the bar, as an icon" }, { button: "Remove", press: "content/1/content/0/do", in: "the bar's ⋮ menu" }]
+    });
+    const pressed = await trial.tryScreen(ctx, { slug: "chores", screen: "chore", params: { id: String(dishes.id) }, press: "Edit" });
+    assert.deepEqual(pressed.pressed, { button: "Edit", ok: true, saved: [], effects: [{ openDialog: "edit" }] });
+  });
+});
+
+// A list's Show more (D-170 amended) reads its query a page at a time: 250 records come as 100, 100 and 50, each once,
+// in the list's own order, with the whole count, even where many share the sort's value (the database's order is
+// stable across pages, by id after the screen's sort).
+test("a long list's pages hold every record once, in its order, with the whole count", async (context) => {
+  const home = await appsHome(context, { slug: "apps-list-pages" });
+  const { userId, options } = home;
+  const { registry, gate, apps, runtime } = home.apps;
+  const person = { type: "person", id: userId, name: "Pat" };
+  const ctx = home.ctx(person);
+  await registry.createTable(person, { key: "things", fields: [{ key: "name", type: "text", required: true }, { key: "aisle", type: "text" }] }, options);
+  const AISLES = ["Bakery", "Dairy", "Pantry"];
+  for (let start = 0; start < 250; start += 25) {
+    await Promise.all(Array.from({ length: 25 }, (_, index) => gate.create(ctx, "things", { name: `Thing ${String(start + index + 1).padStart(3, "0")}`, aisle: AISLES[(start + index) % 3] })));
+  }
+  await apps.createApp(person, { name: "Things" }, options);
+  const definition = {
+    home: "list",
+    screens: { list: { data: { all: { from: "things", sort: "aisle" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name", groupBy: "=row.aisle" }] } }
+  };
+  assert.deepEqual((await apps.saveDraft(person, "things", definition, "v1", options)).errors, []);
+  await apps.publish(person, "things", {}, options);
+  const page = (number) => runtime.query(ctx, { slug: "things", version: "live", screen: "list", query: "all", page: number });
+  const pages = [await page(1), await page(2), await page(3)];
+  assert.deepEqual(pages.map((each) => [each.records.length, each.total]), [[100, 250], [100, 250], [50, 250]]);
+  const shown = pages.flatMap((each) => each.records);
+  assert.equal(new Set(shown.map((record) => String(record.id))).size, 250);
+  // Grouped by aisle in the query's order, so each aisle's heading comes once however the pages fall.
+  const aisles = shown.map((record) => record.aisle);
+  assert.deepEqual(aisles.filter((aisle, index) => aisle !== aisles[index - 1]), AISLES);
 });

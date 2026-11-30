@@ -15,6 +15,7 @@ import { internalOnly } from "./appConnectedAccess.js";
 import { RegistryError, keepOwnerField, newId } from "./registry.js";
 import { asDrafted, createScriptDrafts } from "./scriptDrafts.js";
 import { versionGuide } from "./appBots.js";
+import { createBuilderOf } from "./appBuilder.js";
 
 const COLOR = /^#[0-9a-f]{6}$/iu;
 // How many versions a page of an app's version list holds.
@@ -54,6 +55,8 @@ const toApp = (record) => ({
   themeOverride: record.theme ?? null,
   templateKey: record.templateKey ?? null,
   templateVersion: record.templateVersion ?? null,
+  // Its template's upgrades it has run, by id (D-169).
+  templateUpgrades: record.templateUpgrades ?? [],
   // Changed from its template, so it no longer follows it (D-141).
   forked: Boolean(record.forkedAt),
   // A copy that started fresh, with its own tables: its number (templateCopies.js).
@@ -139,8 +142,9 @@ const templateAppsOf = (appRows) => async (options, key = null) => {
  * @param {object} dependencies
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} dependencies.resources the apps
  *   feature's handles
- * @param {{ directory: { listHomeBots: Function, findBot: Function }, chats: { appChat: Function, changeAppBuilder: Function,
- *   peopleOf: Function }, messages: { append: Function } }} dependencies.records mercbot.bots.records
+ * @param {{ directory: { listHomeBots: Function, findBot: Function, homeBotFaces: Function, ensureMainBot: Function }, chats: {
+ *   appChat: Function, changeAppBuilder: Function, peopleOf: Function, everyoneIn: Function }, messages: { append: Function } }}
+ *   dependencies.records mercbot.bots.records
  * @param {import("@local/notices/server/types").Notices} dependencies.notices an app chat's people hear its Builder changed
  * @param {import("./types.js").Registry} dependencies.registry
  * @param {import("./types.js").Anyapi} dependencies.anyapi
@@ -250,10 +254,14 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   /**
    * Notes the ready-made template an app was made or last updated from, and that template's version (D-130), and the
    * bot it comes with; `cameWith` ({ actor, app, bot }), an app that takes its bot on an update, says so in the home's
-   * Activity (D-148).
+   * Activity (D-148). `upgrades`, the ids of its template's upgrades it has run (D-169), replaces those it had.
    */
-  async function markTemplate(appId, { key, version, botId, copy, cameWith = null }, options) {
-    const extra = { ...(botId ? { botId: String(botId) } : {}), ...(copy ? { templateCopy: copy } : {}) };
+  async function markTemplate(appId, { key, version, botId, copy, upgrades, cameWith = null }, options) {
+    const extra = {
+      ...(botId ? { botId: String(botId) } : {}),
+      ...(copy ? { templateCopy: copy } : {}),
+      ...(upgrades ? { templateUpgrades: upgrades } : {})
+    };
     await appRows.patch(String(appId), { templateKey: key, templateVersion: version, ...extra }, { ...passedOn(options), returning: "none" });
     if (!cameWith) return;
     const appBot = { app: cameWith.app, bot: cameWith.bot.name, botId: String(cameWith.bot.id) };
@@ -464,29 +472,18 @@ export function createApps({ resources, records, registry, anyapi, practices, no
 
   const setPins = pinsSetter(appRows, appPins);
 
-  /**
-   * The Builder is one bot of the home at a time (D-35): the one an owner or admin chose, else the home's main bot, its
-   * first (the owner, 23 Nov: "The first bot should automatically be the builder"), so a new home can build apps at once.
-   */
-  async function builder(options) {
-    const { records: [settings] } = await appSettings.query({ page: { size: 1 } }, passedOn(options));
-    const chosen = settings?.builderBotId ? await records.directory.findBot(String(settings.builderBotId), passedOn(options)) : null;
-    if (chosen) return { id: String(chosen.id), name: chosen.name, color: chosen.color };
-    const main = (await records.directory.homeBotFaces(passedOn(options))).find((bot) => bot.main && !bot.archived);
-    return main ? { id: main.id, name: main.name, color: main.color } : null;
-  }
+  // The home's Builder, which every home has (appBuilder.js, D-35, D-169).
+  const builder = createBuilderOf({ appSettings, records, notices });
 
   /**
    * The app's chat with the Builder (D-41), which Ask Builder opens: made the first time anyone asks, Public, named
    * after the app, with the Builder and the person who asked in it, and found again after that, also when two pages
-   * ask at once (records.chats.appChat). An app of another home is a 404; a view (D-66) has none, and a home without a
-   * Builder can't have one.
+   * ask at once (records.chats.appChat). An app of another home is a 404; a view (D-66) has none.
    */
   async function appChat(slug, options) {
     const app = await find(slug, options);
     notAView(app, "have a Builder chat");
     const bot = await builder(options);
-    if (!bot) throw new RegistryError(409, "This home has no Builder yet: an owner or admin chooses one first.", { code: "apps_builder_missing" });
     return records.chats.appChat({ appId: String(app.id), botId: bot.id, title: app.name }, passedOn(options));
   }
 

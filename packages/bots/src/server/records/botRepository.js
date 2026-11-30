@@ -1,5 +1,6 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { BotsError } from "../botsError.js";
+import { MAIN_BOT } from "../mainBot.js";
 import { createCallerReaders, fieldsOf, isId } from "./recordRows.js";
 
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} CallOptions */
@@ -56,6 +57,23 @@ export function createBotRepository({ resources, workspaces, homeTemplates }) {
     return found ? (await withSummaries([found], options))[0] : null;
   }
 
+  /**
+   * The home's main bot, made now when it has none (D-169: a home always has one, so always a Builder), in the caller's
+   * transaction (`txOptions`), under the home's lock, so two first needs at once make one: the one way it's made, for
+   * the welcome chat and the Builder alike. `madeBy`, the person whose need made it. Answers `{ main, made }`, `made`
+   * whether this call made it.
+   * @param {CallOptions} txOptions
+   * @param {{ madeBy?: string | null }} [made]
+   */
+  async function ensureMain(txOptions, { madeBy = null } = {}) {
+    await lockHome(txOptions);
+    const found = await main(txOptions);
+    if (found) return { main: found, made: false };
+    const { name, color, template } = MAIN_BOT;
+    const columns = { made_by: madeBy, name, color, is_main: true, library_template: template, template_since: new Date().toISOString() };
+    return { main: await create(columns, txOptions), made: true };
+  }
+
   /** A new bot, given in its columns' names (made_by: who made it), read back. */
   async function create(columns, options) {
     const id = await bots.create(fieldsOf(columns), { ...passedOn(options), returning: "id" });
@@ -89,6 +107,7 @@ export function createBotRepository({ resources, workspaces, homeTemplates }) {
     byIds,
     first,
     main,
+    ensureMain,
     create,
     update,
     clearMain,

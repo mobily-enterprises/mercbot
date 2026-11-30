@@ -151,7 +151,6 @@
   "definition": {
     "home": "urgent",
     "navigation": {
-      "style": "rail",
       "items": [
         {
           "screen": "urgent",

@@ -133,7 +133,6 @@
   "definition": {
     "home": "pets",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "pets",

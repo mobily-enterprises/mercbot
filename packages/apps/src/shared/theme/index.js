@@ -1,15 +1,14 @@
 // Themes for apps (D-35, stage 3): fixed choices, never CSS. A home has a look; an app can change
-// its colour and density. The colour must stand out from the page so buttons and links can be seen
-// (3:1 against the light or dark background, WCAG non-text contrast); text on it is white or black,
-// whichever reads better.
+// its colour and density. The colour is the seed of the app's whole Material 3 scheme, light and dark (AppTheme.vue),
+// whose tones are readable on its own surfaces in both, so any colour works in either mode. Light or dark follows each
+// person's own choice (system, the default) unless the home's look fixes one.
 export const THEME_CHOICES = {
   mode: ["light", "dark", "system"],
   font: ["system", "classic", "serif", "rounded"],
   corners: ["square", "soft", "round"],
   density: ["comfortable", "compact"]
 };
-export const DEFAULT_THEME = { color: "#1C1C1C", mode: "light", font: "system", corners: "soft", density: "comfortable", logo: null };
-const BACKGROUND = { light: "#FCFCFC", dark: "#121212" };
+export const DEFAULT_THEME = { color: "#1C1C1C", mode: "system", font: "system", corners: "soft", density: "comfortable", logo: null };
 const HEX = /^#[0-9a-f]{6}$/iu;
 const LOGO = /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/iu;
 const LOGO_MAX_BYTES = 200 * 1024;
@@ -41,16 +40,7 @@ export function checkTheme(theme = {}, { partial = false } = {}) {
     }
   }
   if (theme.color !== undefined && theme.color !== null) {
-    if (!HEX.test(String(theme.color))) {
-      problems.push("The colour must look like #1E86FC.");
-    } else {
-      const modes = theme.mode === "system" || theme.mode === undefined ? ["light", "dark"] : [theme.mode];
-      for (const mode of modes) {
-        if (contrast(theme.color, BACKGROUND[mode]) < 3) {
-          problems.push(`That colour is too hard to see on a ${mode} page; pick a ${mode === "light" ? "darker" : "lighter"} one.`);
-        }
-      }
-    }
+    if (!HEX.test(String(theme.color))) problems.push("The colour must look like #1E86FC.");
   } else if (!partial) {
     problems.push("Choose a colour.");
   }

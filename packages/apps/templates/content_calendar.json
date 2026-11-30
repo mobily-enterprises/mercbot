@@ -80,7 +80,6 @@
   "definition": {
     "home": "calendar",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "calendar",

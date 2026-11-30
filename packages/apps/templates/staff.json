@@ -120,7 +120,6 @@
   "definition": {
     "home": "directory",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "directory",

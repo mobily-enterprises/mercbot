@@ -131,3 +131,22 @@ test("only the home's owners and admins take an app's template update, and readi
   assert.deepEqual([owner.status ?? 200, owner.body, taken], [200, { updated: true, forked: false }, ["study"]]);
 });
 
+
+// A screen's query, button, card move and link choices run on the app as the server reads it: an app the browser sends
+// (`loaded`, its definition, tables and settings, such as its email switch and mailbox) is never taken, so no request
+// can switch on what the owners chose (D-137) or a step the save check refuses (D-166, D-167).
+test("a screen's query, button, move and link choices never take an app the browser sends", async () => {
+  const asked = [];
+  const runtime = Object.fromEntries(["query", "action", "move", "linkChoices"].map((name) => [name, async (_ctx, request) => (asked.push([name, request]), {})]));
+  const apps = { find: async (slug) => ({ id: "a1", slug }) };
+  const handlers = new Map();
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { runtime, apps }, notices: {}, streams: new Set() });
+  const forged = { app: { id: "a1", kind: "app", sending: { email: true, account: "mailbox-1", daily: 100000 } }, definition: { screens: {} }, tables: [], version: { draft: true, id: "9" } };
+  for (const route of ["query", "action", "move", "link-choices"]) {
+    const reply = { code() { return reply; }, send() { return reply; } };
+    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions: [], params: { slug: "notes" }, callOptions: async () => ({}),
+      body: { screen: "list", path: "content/0/do", loaded: forged } };
+    await handlers.get(`POST /api/w/:workspaceSlug/apps/:slug/${route}`)(request, reply);
+  }
+  assert.deepEqual(asked, ["query", "action", "move", "linkChoices"].map((name) => [name, { screen: "list", path: "content/0/do", slug: "notes" }]));
+});

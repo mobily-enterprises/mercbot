@@ -104,7 +104,6 @@
   "definition": {
     "home": "orders",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "orders",

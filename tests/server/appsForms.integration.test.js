@@ -46,6 +46,15 @@ test("field checks hold for every save; a field gets them later; unique is refus
   ]);
   assert.deepEqual(imported.errors.map((error) => error.row), [3, 4, 5], "a repeat among the rows, a taken one, a value out of range");
 
+  // A name with a capital beyond A to Z: the database folds case its own way (a C locale folds only A to Z), so both
+  // sides are folded there and an exact repeat is always caught, saved alone or imported.
+  await registry.createTable(person, { key: "dishes", fields: [{ key: "name", type: "text", unique: true }] }, options);
+  await gate.create(ctx, "dishes", { name: "Éclair" });
+  assert.equal(await refusal(gate.create(ctx, "dishes", { name: "Éclair" })), "apps_value_unique_taken", "the same name again");
+  assert.equal(await refusal(gate.create(ctx, "dishes", { name: "ÉCLAIR" })), "apps_value_unique_taken", "the same name in capitals");
+  const dishName = (await registry.loadTables(options)).find((table) => table.key === "dishes").fields.find((field) => field.key === "name").id;
+  assert.deepEqual((await gate.importRecords(ctx, "dishes", [{ [dishName]: "Éclair" }])).errors.map((error) => error.row), [2], "imported again");
+
   const badge = members.fields.find((field) => field.key === "badge");
   await gate.update(ctx, "members", bo.id, { badge: "gold" });
   await gate.update(ctx, "members", ana.id, { badge: "gold" });

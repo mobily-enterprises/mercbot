@@ -86,6 +86,12 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
   });
   const base = "/api/w/:workspaceSlug/apps";
   const body = (request) => request.body || {};
+  // What a screen asks of its app: never the app itself (`loaded`, which only the server's own callers hand on), so a
+  // browser can't send a definition, tables or settings (an email switch and mailbox, D-137) of its own making.
+  const screenAsk = (request) => {
+    const { loaded: _loaded, ...asked } = body(request);
+    return { ...asked, slug: request.params.slug };
+  };
 
   router.register(
     "GET",
@@ -182,27 +188,27 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
     "POST",
     `${base}/:slug/query`,
     home,
-    appRoute((request, ctx) => runtime.query(ctx, { ...body(request), slug: request.params.slug }))
+    appRoute((request, ctx) => runtime.query(ctx, screenAsk(request)))
   );
   router.register(
     "POST",
     `${base}/:slug/action`,
     home,
-    appRoute((request, ctx) => runtime.action(ctx, { ...body(request), slug: request.params.slug }))
+    appRoute((request, ctx) => runtime.action(ctx, screenAsk(request)))
   );
   // A card moved on a board, calendar or timeline: its record changes through the gate (D-140).
   router.register(
     "POST",
     `${base}/:slug/move`,
     home,
-    appRoute((request, ctx) => runtime.move(ctx, { ...body(request), slug: request.params.slug }))
+    appRoute((request, ctx) => runtime.move(ctx, screenAsk(request)))
   );
   // The records a form's link field can be set to, through the gate (its first 100, or those whose title has `search`).
   router.register(
     "POST",
     `${base}/:slug/link-choices`,
     home,
-    appRoute((request, ctx) => runtime.linkChoices(ctx, { ...body(request), slug: request.params.slug }))
+    appRoute((request, ctx) => runtime.linkChoices(ctx, screenAsk(request)))
   );
   // Reset: the draft preview's practice data starts again from the live records as they are now (D-71).
   router.register("POST", `${base}/:slug/practice/reset`, home, appRoute(async (request, ctx) => {

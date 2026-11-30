@@ -1,4 +1,4 @@
-import { reactive, ref, watch } from "vue";
+import { getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
 import { APP_ICONS, FIELD_REFERENCE, ME, celSchema, evaluateFormula, formatMoney, formulaRecord, isFormula, plainValue, refersToRemovedField, showValue } from "@local/apps/shared";
 import { appsApi } from "./appsApi.js";
 
@@ -25,6 +25,10 @@ export const ICON_PATHS = {
   calendar: "$calendar",
   chart: "$barChart",
   star: "$star",
+  cart: appGlyph("shoppingCart"),
+  box: appGlyph("inventory2"),
+  shop: appGlyph("storefront"),
+  tag: appGlyph("sell"),
   apps: "$gridView"
 };
 
@@ -182,34 +186,54 @@ export function createScreenRuntime({
   const stop = () => reading.abort();
 
   // A list's page, sort and search, as the person set them; `total` is how many records the list has in all, and
-  // `capped` whether a how-often query had more groups than its answer holds (D-164).
+  // `capped` whether a how-often query had more groups than its answer holds (D-164). `more` is how many pages after
+  // `page` a list part shows too, added by its Show more (`showMore`), and `extending` whether one is on its way.
   const lists = reactive({});
-  const listOf = (name) => (lists[name] ||= { page: 1, sort: "", search: "", total: null, capped: false });
+  const listOf = (name) => (lists[name] ||= { page: 1, more: 0, extending: false, sort: "", search: "", total: null, capped: false });
+  const ask = (name, list, page) => api.query(
+    slug,
+    { version, screen: screenKey, query: name, state: { ...state }, params, page, sort: list.sort, search: list.search },
+    { signal: reading.signal }
+  );
+  // Records shown once only, as a page read later may hold one the page before held too (a record added meanwhile).
+  const joined = (pages) => {
+    const seen = new Set();
+    return pages.flat().filter((record) => {
+      const key = record?.id;
+      if (key === undefined || key === null) return true;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
 
-  // `quiet` keeps what's shown until the new answer arrives, and through a failed try: a live update.
+  // `quiet` keeps what's shown until the new answer arrives, and through a failed try: a live update. Reads of one query
+  // can overlap (a screen value's change, a write's quiet read, a live update): only the last one started shows, so an
+  // older answer arriving later never brings back what was before (the record picked before, a list before a write).
+  const latest = {};
   async function load(name, { quiet = false } = {}) {
     if (reading.signal.aborted) return;
+    const turn = (latest[name] = (latest[name] || 0) + 1);
     if (!quiet) loading.add(name);
     const list = listOf(name);
     try {
-      const result = await api.query(
-        slug,
-        { version, screen: screenKey, query: name, state: { ...state }, params, page: list.page, sort: list.sort, search: list.search },
-        { signal: reading.signal }
-      );
+      // A list showing more than its first page reads each page it shows again, so none goes from view.
+      const pages = Array.from({ length: list.more + 1 }, (_, index) => list.page + index);
+      const [result, ...later] = await Promise.all(pages.map((page) => ask(name, list, page)));
+      if (latest[name] !== turn) return;
       attention[name] = Boolean(result.needsAttention);
-      data[name] = "record" in result ? result.record : result.totals || result.records || [];
+      data[name] = "record" in result ? result.record : result.totals || (later.length ? joined([result, ...later].map((each) => each.records || [])) : result.records || []);
       list.total = Number.isInteger(result.total) ? result.total : null;
       list.capped = result.capped === true;
       grandTotals[name] = result.grandTotal || null;
     } catch (error) {
-      if (!quiet && !reading.signal.aborted) {
+      if (!quiet && !reading.signal.aborted && latest[name] === turn) {
         // A private table's records (D-138) aren't the person's to see: the list says so, rather than "needs attention".
         attention[name] = error?.status === 403 ? "private" : true;
         data[name] = screen.data[name]?.record ? null : [];
       }
     } finally {
-      loading.delete(name);
+      if (latest[name] === turn) loading.delete(name);
     }
   }
   const loadAll = (options) => Promise.all(Object.keys(screen.data || {}).map((name) => load(name, options)));
@@ -224,8 +248,31 @@ export function createScreenRuntime({
   /** Changes a list's page, sort or search (a new sort or search starts again at page 1) and reads it again. */
   function browse(name, change) {
     const list = listOf(name);
-    Object.assign(list, change, "page" in change ? {} : { page: 1 });
+    Object.assign(list, change, "page" in change ? {} : { page: 1 }, { more: 0 });
     return load(name, { quiet: true });
+  }
+
+  /**
+   * A list part's Show more: reads the page after those shown and adds its records at the end, so a long list is never
+   * cut at its query's page without a way on. A read of the list started meanwhile answers instead, with what it read.
+   */
+  async function showMore(name) {
+    const list = listOf(name);
+    const shown = Array.isArray(data[name]) ? data[name].length : 0;
+    if (list.extending || !(Number.isInteger(list.total) && list.total > shown) || reading.signal.aborted) return;
+    const turn = (latest[name] = (latest[name] || 0) + 1);
+    list.extending = true;
+    try {
+      const result = await ask(name, list, list.page + list.more + 1);
+      if (latest[name] !== turn) return;
+      data[name] = joined([data[name] || [], result.records || []]);
+      list.more += 1;
+      list.total = Number.isInteger(result.total) ? result.total : list.total;
+    } catch (error) {
+      if (!reading.signal.aborted && latest[name] === turn) onError(error);
+    } finally {
+      list.extending = false;
+    }
   }
 
   /** The records a form's link field can be set to: the first 100, or those whose title has `search`. */
@@ -279,7 +326,7 @@ export function createScreenRuntime({
   // A screen value that changed reads again only the queries that read it (D-167, amended): a list after a short pause
   // (typing in a search box), quietly, keeping what it shows until the new answer, so chips and the other lists never
   // flash into skeletons; one record (a dialog's, picked by a tap) at once, loading until it's in, so its dialog never
-  // shows the record before. Returns stop().
+  // shows the record before. Returns stop(), which the scope it starts in (the app's frame) also calls when it ends.
   const readers = (name) => Object.keys(screen.data || {}).filter((key) => new RegExp(`\\bstate\\.${name}\\b`, "u").test(JSON.stringify(screen.data[key])));
   function followState() {
     let timer = null;
@@ -299,14 +346,21 @@ export function createScreenRuntime({
         if (stopped) return;
         const lists = [...waiting];
         waiting.clear();
-        lists.forEach((name) => load(name, { quiet: true }));
+        // A new screen value is a new list: it starts again from its first page.
+        lists.forEach((name) => {
+          listOf(name).more = 0;
+          load(name, { quiet: true });
+        });
       }, 250);
     }, { deep: true });
-    return () => {
+    const stopFollowing = () => {
       stopped = true;
       clearTimeout(timer);
       stop();
     };
+    // Followed in a scope (the app's frame), it stops when the scope ends: leaving the app reads nothing more.
+    if (getCurrentScope()) onScopeDispose(stopFollowing);
+    return stopFollowing;
   }
 
   // A member on the live app adds files and pictures to records (D-130); a visitor doesn't, nor a draft's practice data.
@@ -322,7 +376,7 @@ export function createScreenRuntime({
   const moves = Boolean(api.move) && !readOnly;
   return {
     slug, state, data, grandTotals, attention, loading, busy, dialogs, forms, tables, people, screen, screenKey, screens, tableNamed, queryTable, referenced, evaluate,
-    rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, lists, browse, followState, stop, signal: reading.signal, version,
+    rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, lists, browse, showMore, followState, stop, signal: reading.signal, version,
     attachesFiles, filesOnNew, attachNew, showsPictures
   };
 }

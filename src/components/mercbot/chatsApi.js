@@ -78,7 +78,7 @@ export const chatsApi = {
   // A person's [Message] and their row in People: the private chat of just the two of them, made on first use: { chat }.
   personDirect: (userId) => post(`/people/${encodeURIComponent(userId)}/direct`),
   // An app's chat with the Builder (D-41: Ask Builder), public and named after the app, made the first time anyone asks:
-  // { chat }; 409 apps_builder_missing while the home has no Builder.
+  // { chat }. Every home has a Builder (D-169).
   appChat: (appSlug) => post(`/apps/${encodeURIComponent(appSlug)}/chat`),
   // The person's welcome chat, their direct chat with the home's main bot, made once at their first visit (a new home's
   // main bot with it): { chat }.

@@ -97,7 +97,6 @@
     },
     "home": "recipes",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "recipes",

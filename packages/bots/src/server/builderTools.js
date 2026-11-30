@@ -4,7 +4,7 @@ import { z } from "zod";
 import { FIELD_TYPES } from "@local/apps/server/registry";
 import { APP_ICON_NAMES } from "@local/apps/shared";
 import { SCRIPT_GUIDE, writeScript } from "./scriptWriter.js";
-import { LIBRARY } from "./templates.js";
+import { buildBuilderTemplateTools } from "./builderTemplateTools.js";
 
 // The home's Builder's own apps tools (D-35, D-48), beyond the records and watches every bot has:
 // it makes tables, fields, apps and scripts; its app changes are drafts a person previews and
@@ -65,29 +65,6 @@ export const fieldInput = z.object({
 const PRIVATE_PICTURE =
   "That file is in this private chat, and an app's tile is the whole home's: draw the picture with make_picture here, or copy the file to /files/shared with transfer_file first, which asks the person.";
 
-// template_compare's answer (D-162): each changed part's two versions cut to what a turn can read (app_get has the
-// rest), and what the Builder does with it.
-const PART_CHARS = 3000;
-function comparedForBuilder(compared) {
-  const cut = (value) => {
-    const text = JSON.stringify(value ?? null);
-    return text.length > PART_CHARS ? { cut: true, start: text.slice(0, PART_CHARS) } : value;
-  };
-  const shown = (changes) => ({
-    ...changes,
-    changed: changes.changed.map((part) => ({ key: part.key, yours: cut(part.yours), template: cut(part.template) }))
-  });
-  return {
-    ...compared,
-    screens: shown(compared.screens),
-    scripts: shown(compared.scripts),
-    note:
-      "Nothing has changed. Explain to the person, in plain words, what bringing the app up to its template would do: " +
-      "what's new, what changes and how, and which of their own changes (in 'yours') would need carrying over or would " +
-      "go. Then ask whether to apply it, saying that applying it is AI work, counted in Spending; only on their yes, " +
-      "template_update, then carry their changes over."
-  };
-}
 
 /**
  * The Builder's tools, given what they share with the rest of the apps tools.
@@ -141,71 +118,6 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
         app: { slug: app.slug, name: app.name },
         version: version ? { draft: version.draft, number: version.number } : null,
         definition
-      };
-    } catch (error) {
-      return failed(error);
-    }
-  }
-  /**
-   * The ready-made templates, short: by kind of use (audience) and words searched for, each its key, name, purpose, kinds
-   * of use, what it needs switched on (D-141) and the library bot it comes with, by name (D-148), so 60 of them stay a
-   * short answer.
-   */
-  async function templateList({ audience, search } = {}) {
-    const words = String(search || "").toLowerCase().split(/\s+/u).filter(Boolean);
-    const templates = apps.templateSummaries()
-      .filter((entry) => !audience || entry.audiences.includes(audience))
-      .filter((entry) => words.every((word) => `${entry.name} ${entry.description} ${entry.tables.join(" ")}`.toLowerCase().includes(word)))
-      .map(({ key, name, description, audiences, needs, bot }) => ({
-        key, name, description, audiences, ...(needs ? { needs } : {}), ...(bot ? { comesWith: LIBRARY.get(bot)?.name ?? bot } : {})
-      }));
-    return { templates };
-  }
-  async function templateInstall({ key, sample, again, fresh }) {
-    try {
-      const settings = { sample: sample === true, again: again === true, fresh: fresh === true };
-      const { app, errors } = await apps.installTemplate(await ctx(), key, settings);
-      if (!errors.length) {
-        after.push({ kind: "app_draft", role: "bot", body: { slug: app.slug, name: app.name, summary: `From the ${app.name} template` } });
-      }
-      // What the template needs an owner or admin to switch on (Canary: Gmail and AI), for the bot to say.
-      const needs = apps.templateSummaries().find((entry) => entry.key === key)?.needs;
-      return { status: errors.length ? "installed; the draft needs fixing" : "draft saved", slug: app.slug, errors, ...(needs ? { needs } : {}) };
-    } catch (error) {
-      return failed(error);
-    }
-  }
-  // Apps made from templates, kept up to date with them (D-130): which have an update, and one brought up to date as a
-  // draft the person previews and publishes, with the screens it had, to carry the person's own changes over.
-  async function templateCheck() {
-    try {
-      return { apps: await apps.templateStatus(call) };
-    } catch (error) {
-      return failed(error);
-    }
-  }
-  async function templateCompare({ app: slug }) {
-    try {
-      return comparedForBuilder(await apps.compareWithTemplate(call, slug));
-    } catch (error) {
-      return failed(error);
-    }
-  }
-  async function templateUpdate({ app: slug }) {
-    try {
-      const { app, errors, previous } = await apps.updateFromTemplate(await ctx(), slug);
-      if (!errors.length) {
-        after.push({ kind: "app_draft", role: "bot", body: { slug: app.slug, name: app.name, summary: `Updated from the ${app.name} template` } });
-      }
-      return {
-        status: errors.length ? "updated; the draft needs fixing" : "draft saved",
-        slug: app.slug,
-        errors,
-        previousScreens: previous,
-        note:
-          "The draft is now the template's latest version. Compare it with previousScreens: anything the person changed " +
-          "themselves (a field, a screen, a column, wording) is carried over into the draft with app_get and app_save_draft, " +
-          "then tell the person what changed and that it's live once they publish."
       };
     } catch (error) {
       return failed(error);
@@ -421,68 +333,7 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
         execute: (input, options) => appGet(input, options)
       })
     ),
-    templateList: createTool(
-      Object.freeze({
-        id: "template_list",
-        description:
-          "Find ready-made app templates (about 60: invoices, quotes, helpdesk, shopping list, chores, budget…) by kind of use and words; prefer installing one when it fits what the person asks for.",
-        inputSchema: z.object({
-          audience: z.enum(["corporate", "business", "family", "personal"]).optional().describe("Corporate, small business, family or personal use"),
-          search: z.string().max(80).optional().describe("Words a template's name, purpose or tables should have")
-        }),
-        execute: (input, options) => templateList(input, options)
-      })
-    ),
-    templateInstall: createTool(
-      Object.freeze({
-        id: "template_install",
-        description:
-          "Install a ready-made app as a draft: its tables are reused when this home already has them (only missing fields are added) or made new. Optionally add its sample records. Then adapt it with app_get and app_save_draft; the person previews and publishes.",
-        inputSchema: z.object({
-          key: z.string().min(1).max(40),
-          sample: z.boolean().optional(),
-          again: z.boolean().optional().describe("Another copy of a template the home has an app from already (\"<name> copy 2\"): only when the person asks for a second one, after saying so"),
-          fresh: z.boolean().optional().describe("With again: the copy starts with its own things instead of sharing the first app's; ask the person which, it can't be changed later")
-        }),
-        execute: (input, options) => templateInstall(input, options)
-      })
-    ),
-    templateCheck: createTool(
-      Object.freeze({
-        id: "template_check",
-        description:
-          "Check this home's apps made from ready-made templates: for each, its template and whether an update is ready (the " +
-          "template has improved since), it's up to date, or you can't tell (an older app, matched by its name: confirm with the person). " +
-          "An app that follows its template (not a fork) needs no AI: an owner or admin takes its update with Has updates in App " +
-          "Center. A fork (its screens or scripts changed) is merged by you: template_compare first, then template_update when the person says so.",
-        inputSchema: z.object({}),
-        execute: (input, options) => templateCheck(input, options)
-      })
-    ),
-    templateCompare: createTool(
-      Object.freeze({
-        id: "template_compare",
-        description:
-          "See what bringing an app up to its template's latest version would change, changing nothing: the screens and " +
-          "scripts it adds, removes or changes (each changed one as the app has it, 'yours', and as the template has it), and " +
-          "the tables and fields it would add. Use it first whenever the person asks about an app's template update, and " +
-          "explain the differences before anything is applied.",
-        inputSchema: z.object({ app: z.string().min(1).max(64) }),
-        execute: (input, options) => templateCompare(input, options)
-      })
-    ),
-    templateUpdate: createTool(
-      Object.freeze({
-        id: "template_update",
-        description:
-          "Only after template_compare and the person's yes, since it is AI work, counted in Spending. " +
-          "Bring an app made from a template up to the template's latest version, as a draft: tables gain what it needs (nothing " +
-          "removed), the draft takes the template's screens, and the live app is unchanged until the person publishes. Then carry " +
-          "over anything the person had changed themselves, from previousScreens, with app_get and app_save_draft.",
-        inputSchema: z.object({ app: z.string().min(1).max(64) }),
-        execute: (input, options) => templateUpdate(input, options)
-      })
-    ),
+    ...buildBuilderTemplateTools({ apps, call, ctx, failed, after }),
     scriptList: createTool(
       Object.freeze({
         id: "script_list",
@@ -602,7 +453,7 @@ ${SCRIPT_GUIDE}`,
           screen: z.string().max(64).optional().describe("The screen's key; the app's home screen when left out"),
           press: z.string().max(200).optional().describe("A button's label, or its press path from an earlier answer"),
           values: z.record(z.string(), z.any()).optional().describe("A form's values by field name, e.g. { name: \"Ada Lovelace\" }"),
-          row: z.string().max(64).optional().describe("The record id a table row's button, row click or swipe needs"),
+          row: z.string().max(64).optional().describe("The record id a row's button, tap, swipe or checkbox needs; on a script's rows, the row's id or its place (1 for the first)"),
           typed: z.string().max(500).optional().describe("What's typed in a quick-add box before its Enter is pressed (its onEnter)"),
           params: z.record(z.string(), z.string()).optional().describe("The screen's parameters, e.g. { id: \"12\" }"),
           state: z.record(z.string(), z.any()).optional().describe("The screen's state values, e.g. a search box's text")

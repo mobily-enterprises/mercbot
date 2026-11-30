@@ -7,15 +7,17 @@ import { theme } from "../../src/theme/index.js";
 
 // Live screens (D-144): an app's running screen, like a view's (D-55), is what the home's change stream keeps current, so
 // records a job, a bot or someone else changes show on an open screen without reloading. The frame's collaborators are
-// stand-ins; useLiveData is caught to see what the frame hands it.
+// stand-ins; useLiveData is caught to see what the frame hands it first: the screen on show (the list pane beside a
+// detail, D-170, is handed over after it).
 // The page the frame runs on: its history entry and storage, as a browser has them.
 vi.stubGlobal("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
 const caught = vi.hoisted(() => ({ live: null, kind: "app" }));
-vi.mock("../../src/components/apps/useLiveData.js", () => ({ useLiveData: (screen) => { caught.live = screen; return { catchUp: () => {} }; } }));
+vi.mock("../../src/components/apps/useLiveData.js", () => ({ useLiveData: (screen) => { caught.live ??= screen; return { catchUp: () => {} }; } }));
 vi.mock("vue-router", () => ({
   useRoute: () => ({ params: { workspaceSlug: "home", slug: "study", path: [] }, query: {}, fullPath: "/w/home/apps/study", path: "/w/home/apps/study" }),
   useRouter: () => ({ replace: () => {}, push: () => {}, afterEach: () => () => {}, options: { history: { listen: () => () => {} } } }),
-  onBeforeRouteLeave: () => {}
+  onBeforeRouteLeave: () => {},
+  onBeforeRouteUpdate: () => {}
 }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));

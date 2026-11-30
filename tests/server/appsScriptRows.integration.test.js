@@ -6,6 +6,7 @@ import { queriesDuring } from "../support/queryCount.mjs";
 import { __testables as anyapiTestables } from "../../packages/apps/src/server/anyapi.js";
 import { createRuntime } from "../../packages/apps/src/server/runtime.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
+import { createTrial } from "../../packages/apps/src/server/trial.js";
 
 // A script's rows take a tap, row buttons and a swipe (D-166): their steps hand the row's fields to a script, which works
 // through the data gate as the person. And scripts read records by id (D-166: id == and id in, at most 100 ids), and a
@@ -35,13 +36,22 @@ const definition = {
         rows: "=data.low",
         columns: [{ label: "Item", value: "=row.item" }],
         onRowClick: [{ runScript: { script: "add", input: { item: "=row.item", qty: "=row.qty" } } }],
-        rowActions: [{ type: "button", label: "Keep it quiet", do: [{ runScript: { script: "add_secret", input: { item: "=row.item" } } }] }],
+        rowActions: [
+          { type: "button", label: "Keep it quiet", do: [{ runScript: { script: "add_secret", input: { item: "=row.item" } } }] },
+          { type: "button", label: "Say it", do: [{ notify: "=row.item" }] }
+        ],
         swipe: {
           label: "Add",
           do: [{ runScript: { script: "add", input: { item: "=row.item", qty: "=row.qty" } } }],
           undo: [{ runScript: { script: "take_back", input: { item: "=row.item" } } }]
         }
       }]
+    },
+    // The records picked in a screen value, by their ids (D-166).
+    picked: {
+      state: { chosen: { type: "string", default: "" } },
+      data: { picked: { from: "items", where: '=id in state.chosen.split(",")', sort: "name" } },
+      content: [{ type: "table", rows: "=data.picked", columns: [{ label: "Item", value: "=row.name" }] }]
     }
   }
 };
@@ -108,6 +118,8 @@ test("a script's rows, and scripts reading records by id with their links' title
     { name: "keeps", input: { item: "Tea" }, records: { secret_buys: [] }, expect: { notify: "Kept Tea" } }));
   await saved(source("named", 'async function main(input) { return (await records.list("items", { where: "=id in " + JSON.stringify(input.ids), sort: "name" })).map((row) => row.name) }',
     { name: "by id", input: { ids: ["1", "3"] }, records: ITEMS, expect: ["Milk", "Rice"] }));
+  await saved(source("named_params", 'async function main(input) { return (await records.list("items", { where: "=id in params.ids", params: { ids: input.ids }, sort: "name" })).map((row) => row.name) }',
+    { name: "by ids in params", input: { ids: ["1", "3"] }, records: ITEMS, expect: ["Milk", "Rice"] }));
   await saved(source("one", 'async function main(input) { return (await records.list("items", { where: "=id == params.id", params: { id: input.id } })).map((row) => row.name) }',
     { name: "by its id", input: { id: "2" }, records: ITEMS, expect: ["Eggs"] }));
   await saved(source("bought", 'async function main() { return (await records.list("purchases", { titles: true, sort: "bought_on", limit: 5 })).map((row) => [row.item, row.titles.item, row.qty]) }',
@@ -122,6 +134,7 @@ test("a script's rows, and scripts reading records by id with their links' title
   const press = (path, row, as = ctx) => runtime.action(as, { slug: "pantry", version: "live", screen: "list", path, row });
   const kept = async (table, as = ctx) => (await gate.read(as, table, {})).records.map((record) => [record[ids[`${table}.item`]], record[ids[`${table}.qty`]]]);
   const run = (key, input = {}) => scripts.runNamed("source", appId, key, input, { kind: "screen" }, null, options);
+  const trial = createTrial({ apps, runtime, scripts });
 
   await context.test("tapping a script's row runs its script with that row's fields", async () => {
     const pressed = await press("content/0/onRowClick", { item: "Milk", qty: 2 });
@@ -134,6 +147,33 @@ test("a script's rows, and scripts reading records by id with their links' title
     assert.deepEqual(await kept("buys"), [["Milk", 2], ["Eggs", 1]]);
     assert.deepEqual((await press("content/0/swipe/undo", { item: "Eggs", qty: 1 })).effects, []);
     assert.deepEqual(await kept("buys"), [["Milk", 2]]);
+  });
+
+  await context.test("a script's row is at most 50 plain fields, each text cut at 2,000 characters", async () => {
+    assert.deepEqual((await press("content/0/rowActions/1/do", { item: "x".repeat(2500), qty: 1 })).effects, [{ notify: "x".repeat(2000) }]);
+    const crowded = { ...Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`extra_${index}`, index])), item: "Milk" };
+    await assert.rejects(press("content/0/rowActions/1/do", crowded), /No such key: item/u);
+  });
+
+  await context.test("trying the draft presses a script's row, named by its place among the script's rows", async () => {
+    await apps.saveDraft(owner, "pantry", definition, "v2", options);
+    const tried = await trial.tryScreen(ctx, { slug: "pantry", screen: "list", press: "Say it", row: "2" });
+    assert.deepEqual(tried.pressed, { button: "Say it", ok: true, saved: [], effects: [{ notify: "Eggs" }] });
+    const missing = await trial.tryScreen(ctx, { slug: "pantry", screen: "list", press: "Say it", row: "3" });
+    assert.deepEqual(missing.pressed, { button: "Say it", ok: false, error: "No row 3 in low's rows: give a row's id, or its place among them (1 for the first of 2)." });
+  });
+
+  await context.test("a screen's id in takes at most 100 ids, and says so", async () => {
+    const pick = (ids) => runtime.query(ctx, { slug: "pantry", version: "live", screen: "picked", query: "picked", state: { chosen: ids.join(",") } });
+    assert.deepEqual((await pick([rice.id, milk.id, theirs.id])).records.map((record) => record.name), ["Milk", "Rice"]);
+    await assert.rejects(pick(Array.from({ length: 101 }, (_, index) => String(index + 1))), { statusCode: 400, message: "id in takes at most 100 ids." });
+  });
+
+  await context.test("a script's params hold a list of at most 100 texts, and say so past it", async () => {
+    assert.deepEqual(await run("named_params", { ids: [rice.id, milk.id] }), ["Milk", "Rice"]);
+    await assert.rejects(run("named_params", { ids: Array.from({ length: 101 }, (_, index) => String(index + 1)) }),
+      /where: params\.ids is a list of at most 100 texts \(ids are texts, as records give them\)/u);
+    await assert.rejects(run("named_params", { ids: [1, 3] }), /where: params\.ids is a list of at most 100 texts/u);
   });
 
   await context.test("a script's row is its fields, never a record's id", async () => {

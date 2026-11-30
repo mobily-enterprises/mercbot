@@ -81,7 +81,6 @@
   "definition": {
     "home": "policies",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "policies",

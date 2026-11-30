@@ -1,0 +1,337 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { __testables } from "../../packages/apps/src/server/templates.js";
+import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
+import { appsHome } from "../support/appsHome.mjs";
+import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
+import { startBotRecords } from "../support/botRecords.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { queriesDuring } from "../support/queryCount.mjs";
+import { connectTestDatabase } from "../support/testDatabase.mjs";
+
+// An app's records move with its template's new versions (D-169): a template's upgrades, fills and copies, run once each
+// by the update that first meets them, in the update's own transaction, all or nothing; Has updates warns the person
+// and hands a failure to the Builder; the Builder runs the same steps by hand. On the test database, through the apps
+// feature as the server starts it.
+assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
+assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+
+const { TEMPLATES } = __testables;
+
+/**
+ * A ready-made template of the test's own, `key`, in the templates the server reads (this file's process only): old
+ * tables (groups and items, as an earlier version kept them), the new ones its upgrades move them to, and codes, unique.
+ * Its `upgrades` change as the test "releases" a new version.
+ */
+function labTemplate(key) {
+  const template = {
+    key,
+    name: `Lab ${key}`,
+    glyph: "science",
+    color: "#1E86FC",
+    audiences: ["personal"],
+    description: "A template of the upgrades' tests.",
+    tables: [
+      { key: "lab_old_groups", fields: [{ key: "name", type: "text", required: true }, { key: "moved", type: "yesno" }] },
+      { key: "lab_old_items", fields: [{ key: "title", type: "text", required: true }, { key: "group", type: "link", target: "lab_old_groups" }] },
+      { key: "lab_groups", fields: [{ key: "name", type: "text", required: true }] },
+      { key: "lab_things", fields: [{ key: "name", type: "text", required: true }, { key: "kind", type: "choice", choices: ["Food", "Other"] }, { key: "place", type: "text" }, { key: "label", type: "text" }, { key: "group", type: "link", target: "lab_groups" }] },
+      { key: "lab_codes", fields: [{ key: "code", type: "text", unique: true }] }
+    ],
+    definition: { home: "main", screens: { main: { content: [{ type: "text", value: "Lab" }] } } },
+    upgrades: []
+  };
+  TEMPLATES.push(template);
+  return template;
+}
+
+// The upgrades a new version of the lab brings.
+const MOVE_OLD = Object.freeze({
+  id: "move-old-lists",
+  note: "The old groups and items move to the new tables.",
+  steps: [
+    { copy: { from: "lab_old_groups", to: "lab_groups", values: { name: "name" }, markSource: { moved: true } } },
+    { copy: { from: "lab_old_items", where: "=title != 'skip me'", to: "lab_things", values: { name: "title", group: "group", kind: { value: "Food" } } } }
+  ]
+});
+const PLACES = Object.freeze({
+  id: "places",
+  note: "Things without a place are in the pantry.",
+  steps: [{ fill: { table: "lab_things", field: "place", value: "Pantry", where: "=name != 'Nowhere'" } }]
+});
+// Two old items of the same title, copied to a unique code: its second step fails as it runs.
+const CODES = Object.freeze({
+  id: "codes",
+  note: "Every thing gets its code.",
+  steps: [
+    { fill: { table: "lab_things", field: "place", value: "Shelf" } },
+    { copy: { from: "lab_old_items", to: "lab_codes", values: { code: "title" } } }
+  ]
+});
+
+/** A home for one test with the lab installed and published, as its owner, and the reads the checks make. */
+async function labHome(context, slug, { key, records, extras } = {}) {
+  const cleanup = cleanupStack(context);
+  const knex = await connectTestDatabase();
+  cleanup.after(() => knex.destroy());
+  const botRecords = records === "real" ? await startBotRecords(knex, cleanup) : undefined;
+  const home = await appsHome(cleanup, { slug, knex, ...(botRecords ? { records: botRecords } : {}), extras });
+  const { workspaceId, userId, options, apps: capability } = home;
+  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const template = labTemplate(key ?? slug);
+  const ctx = home.ctx({ type: "person", id: String(userId), name: "Pat" });
+  const { app } = await capability.installTemplate(ctx, template.key);
+  await capability.apps.publish(ctx.actor, app.slug, { canManage: true }, options);
+  /** A table's live records by field key (and their id), links by id, in id order. */
+  const rows = async (table) => {
+    const tables = await capability.registry.loadTables(options);
+    const shape = tables.find((entry) => !entry.obsolete && entry.key === table);
+    const { records: found } = await capability.gate.read(ctx, table, { page: { size: 200 }, sort: [] });
+    return found
+      .sort((a, b) => Number(a.id) - Number(b.id))
+      .map((record) => ({ id: record.id, ...Object.fromEntries(shape.fields.filter((field) => !field.obsolete).map((field) => [field.key, record[field.id]?.id ?? record[field.id]])) }));
+  };
+  const add = (table, values) => capability.gate.create(ctx, table, values);
+  const appRow = () => knex("apps").where({ id: app.id }).first("template_version", "template_upgrades", "forked_at", "live_version_id", "draft_version_id");
+  return { ...home, knex, cleanup, capability, template, ctx, app, rows, add, appRow, botRecords };
+}
+
+test("an install marks every upgrade its template has as done", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "upg-install" });
+  const template = labTemplate("upg-install");
+  template.upgrades = [MOVE_OLD, PLACES];
+  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const { app } = await home.apps.installTemplate(ctx, template.key);
+  const row = await home.knex("apps").where({ id: app.id }).first("template_upgrades");
+  assert.deepEqual(row.template_upgrades, ["move-old-lists", "places"]);
+  // So its update, at the same version, runs none of them.
+  const { upgrades } = await home.apps.updateFromTemplate(ctx, app.slug);
+  assert.deepEqual(upgrades, []);
+});
+
+test("a fill sets only the empty values its where keeps, to a constant or from another field", async (context) => {
+  const lab = await labHome(context, "upg-fill");
+  await lab.add("lab_things", { name: "Milk" });
+  await lab.add("lab_things", { name: "Rice", place: "Cupboard" });
+  await lab.add("lab_things", { name: "Nowhere" });
+  lab.template.upgrades = [PLACES];
+  const { upgrades } = await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
+  assert.deepEqual(upgrades, [{ id: "places", note: PLACES.note, steps: [{ fill: "Lab things: Place", filled: 1 }] }]);
+  assert.deepEqual((await lab.rows("lab_things")).map((thing) => [thing.name, thing.place]), [["Milk", "Pantry"], ["Rice", "Cupboard"], ["Nowhere", null]]);
+  // From another field of the same record: only where it's empty and the other isn't.
+  await lab.add("lab_things", { name: "Tea", label: "Green tea" });
+  const fromName = await lab.capability.gate.upgrade(lab.ctx, [{ fill: { table: "lab_things", field: "label", from: "name" } }]);
+  assert.deepEqual(fromName.steps, [{ fill: "Lab things: Label", filled: 3 }]);
+  assert.deepEqual((await lab.rows("lab_things")).map((thing) => thing.label), ["Milk", "Rice", "Nowhere", "Green tea"]);
+  // Each change is in the record's history, by the upgrade.
+  const audit = await lab.knex("audit_events").where({ workspace_id: lab.workspaceId, action: "update" }).orderBy("id").first("via", "actor");
+  assert.deepEqual([audit.via, audit.actor.name], [{ kind: "upgrade", app: lab.app.slug, template: lab.template.key, upgrade: "places" }, "Pat"]);
+});
+
+test("a copy makes each record once, its links carried to the copies, and marks what it copied", async (context) => {
+  const lab = await labHome(context, "upg-copy");
+  const veg = await lab.add("lab_old_groups", { name: "Veg" });
+  const dairy = await lab.add("lab_old_groups", { name: "Dairy" });
+  await lab.add("lab_old_items", { title: "Carrots", group: veg.id });
+  await lab.add("lab_old_items", { title: "Milk", group: dairy.id });
+  await lab.add("lab_old_items", { title: "skip me", group: dairy.id });
+  lab.template.upgrades = [MOVE_OLD];
+  const { upgrades } = await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
+  assert.deepEqual(upgrades[0].steps, [
+    { copy: "Lab old groups to Lab groups", copied: 2, marked: 2 },
+    { copy: "Lab old items to Lab things", copied: 2, marked: 0 }
+  ]);
+  const groups = await lab.rows("lab_groups");
+  assert.deepEqual(groups.map((group) => group.name), ["Veg", "Dairy"]);
+  const things = await lab.rows("lab_things");
+  // Each thing's group is the copy of its old group, never the old one.
+  assert.deepEqual(things.map((thing) => [thing.name, thing.kind, thing.group]), [["Carrots", "Food", groups[0].id], ["Milk", "Food", groups[1].id]]);
+  assert.deepEqual((await lab.rows("lab_old_groups")).map((group) => group.moved), [true, true]);
+  assert.deepEqual((await lab.appRow()).template_upgrades, ["move-old-lists"]);
+});
+
+test("an update runs each upgrade once: the next runs nothing again", async (context) => {
+  const lab = await labHome(context, "upg-once");
+  const veg = await lab.add("lab_old_groups", { name: "Veg" });
+  await lab.add("lab_old_items", { title: "Carrots", group: veg.id });
+  lab.template.upgrades = [MOVE_OLD];
+  await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
+  lab.template.upgrades = [MOVE_OLD, PLACES];
+  const { upgrades } = await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
+  assert.deepEqual(upgrades.map((upgrade) => upgrade.id), ["places"], "only the new one");
+  const again = await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
+  assert.deepEqual(again.upgrades, []);
+  assert.deepEqual((await lab.rows("lab_groups")).map((group) => group.name), ["Veg"], "copied once");
+  assert.deepEqual((await lab.rows("lab_things")).map((thing) => thing.name), ["Carrots"]);
+  assert.deepEqual((await lab.appRow()).template_upgrades, ["move-old-lists", "places"]);
+});
+
+test("a second step that fails undoes the first step and the whole update, naming the upgrade, the step and why", async (context) => {
+  const lab = await labHome(context, "upg-undo");
+  await lab.add("lab_things", { name: "Milk" });
+  await lab.add("lab_old_items", { title: "Jam" });
+  await lab.add("lab_old_items", { title: "Jam" });
+  const before = await lab.appRow();
+  const draftBefore = await lab.knex("app_versions").where({ app_id: lab.app.id }).orderBy("id").select("id", "summary", "definition");
+  lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab, new" }] } } };
+  // An upgrade that goes through, then one whose second step fails.
+  lab.template.upgrades = [PLACES, CODES];
+  const error = await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug).catch((thrown) => thrown);
+  assert.equal(error.code, "apps_template_upgrade_failed");
+  assert.deepEqual([error.params.upgrade, error.params.step, error.params.what], ["codes", 2, "copy Lab old items to Lab codes"]);
+  assert.deepEqual(error.params.ran, [{ id: "places", note: PLACES.note, steps: [{ fill: "Lab things: Place", filled: 1 }] }], "the upgrade before it, undone with it");
+  assert.equal(error.params.why, "Code: another record already has that, and each record's must be different.");
+  assert.deepEqual(error.params.done, [{ fill: "Lab things: Place", filled: 0 }], "the step before it (Places had filled it), undone with it");
+  assert.equal(error.message, `Lab upg-undo's update couldn't bring its data along, so nothing changed: its upgrade "codes" (${CODES.note}) stopped at step 2 (copy Lab old items to Lab codes): Code: another record already has that, and each record's must be different.`);
+  assert.deepEqual((await lab.rows("lab_things")).map((thing) => thing.place), [null], "the first upgrade's fill is undone");
+  assert.deepEqual(await lab.rows("lab_codes"), []);
+  assert.deepEqual(await lab.appRow(), before, "its version, upgrades and draft as they were");
+  assert.deepEqual(await lab.knex("app_versions").where({ app_id: lab.app.id }).orderBy("id").select("id", "summary", "definition"), draftBefore);
+  // The same steps on their own: the first step's fill goes with the second's failure.
+  const alone = await lab.capability.gate.upgrade(lab.ctx, CODES.steps).catch((thrown) => thrown);
+  assert.deepEqual([alone.code, alone.params.step, alone.params.done], ["apps_upgrade_step_failed", 2, [{ fill: "Lab things: Place", filled: 1 }]]);
+  assert.deepEqual((await lab.rows("lab_things")).map((thing) => thing.place), [null]);
+});
+
+test("a copy of more than 10,000 records is refused in words, and nothing is copied", async (context) => {
+  const lab = await labHome(context, "upg-cap");
+  const api = await lab.capability.anyapi.instanceFor(lab.workspaceId);
+  const tables = await lab.capability.registry.loadTables(lab.options);
+  const old = tables.find((table) => table.key === "lab_old_items");
+  const title = old.fields.find((field) => field.key === "title");
+  await api.resources[old.id].postMany({ data: Array.from({ length: 10001 }, (_, index) => ({ [title.id]: `Item ${index}` })), returning: "minimal" }, { includeObsolete: true });
+  lab.template.upgrades = [{ id: "all", note: "Everything moves.", steps: [{ copy: { from: "lab_old_items", to: "lab_things", values: { name: "title" } } }] }];
+  const error = await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug).catch((thrown) => thrown);
+  assert.equal(error.code, "apps_template_upgrade_failed");
+  assert.equal(error.params.why, "It would copy more than 10,000 records of Lab old items to Lab things, and a step copies at most 10,000: narrow it with a where, and copy the rest in another step.");
+  assert.equal((await lab.capability.gate.grandTotal(lab.ctx, "lab_things")).count, 0);
+});
+
+test("an upgrade keeps to its home and to private tables the person may not change", async (context) => {
+  const lab = await labHome(context, "upg-fences");
+  const other = await labHome(context, "upg-fences-other", { key: "upg-fences-2" });
+  await lab.add("lab_things", { name: "Milk" });
+  await other.add("lab_things", { name: "Bread" });
+  lab.template.upgrades = [PLACES];
+  await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
+  assert.deepEqual((await other.rows("lab_things")).map((thing) => thing.place), [null], "another home's records are its own");
+  // A member who may not change a private table can't upgrade it: refused, and nothing changes.
+  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const [kim] = await lab.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
+  const kimId = String(kim.id ?? kim);
+  lab.cleanup.after(() => lab.knex("users").where({ id: kimId }).del());
+  await lab.knex("workspace_memberships").insert({ workspace_id: lab.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
+  await lab.capability.registry.chooseAccess(lab.ctx.actor, "lab_things", { read: "everyone", change: "managers" }, lab.options);
+  const asKim = { options: lab.memberOptions(kimId, lab.workspace, { role: "member", permissions: [] }), actor: { type: "person", id: kimId, name: "Kim" }, via: { kind: "data" } };
+  await lab.add("lab_things", { name: "Tea" });
+  const refused = await lab.capability.gate.upgrade(asKim, PLACES.steps).catch((thrown) => thrown);
+  assert.deepEqual([refused.code, refused.params.why], ["apps_upgrade_step_failed", "Lab things is private: only owners and admins can change its records."]);
+  assert.deepEqual((await lab.rows("lab_things")).map((thing) => [thing.name, thing.place]), [["Milk", "Pantry"], ["Tea", null]]);
+});
+
+test("the compare says what happens to the records: new fields left empty, tables left behind, the upgrades that will run", async (context) => {
+  const lab = await labHome(context, "upg-compare");
+  await lab.add("lab_things", { name: "Milk" });
+  await lab.add("lab_things", { name: "Rice" });
+  // The live version showed the old items, which the new version no longer does.
+  lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab" }] } } };
+  const old = { home: "main", screens: { main: { data: { items: { from: "lab_old_items" } }, content: [{ type: "table", rows: "=data.items", columns: [{ field: "title", label: "Title" }] }] } } };
+  assert.deepEqual((await lab.capability.apps.saveDraft(lab.ctx.actor, lab.app.slug, old, "Old", lab.options, { fromTemplate: true })).errors, []);
+  await lab.add("lab_old_items", { title: "Jam" });
+  lab.template.tables = lab.template.tables.filter((table) => !table.key.startsWith("lab_old")).map((table) => (table.key === "lab_things" ? { ...table, fields: [...table.fields, { key: "best_before", type: "date", label: "Best before" }] } : table));
+  lab.template.upgrades = [PLACES];
+  const { data } = await lab.capability.compareWithTemplate(lab.options, lab.app.slug);
+  assert.deepEqual(data, {
+    emptyFields: [{ table: "lab_things", field: "best_before", label: "Best before", records: 2, filledBy: null }],
+    unusedTables: [{ table: "lab_old_items", records: 1, movedBy: null }],
+    upgrades: [{ id: "places", note: PLACES.note, steps: ["fill Lab things's place"] }]
+  });
+});
+
+test("an upgrade's queries are as many for 500 records as for 5", async (context) => {
+  const counted = async (slug, count) => {
+    const lab = await labHome(context, slug);
+    const api = await lab.capability.anyapi.instanceFor(lab.workspaceId);
+    const tables = await lab.capability.registry.loadTables(lab.options);
+    const id = (table, field) => tables.find((entry) => entry.key === table).fields.find((entry) => entry.key === field).id;
+    const groups = tables.find((table) => table.key === "lab_old_groups").id;
+    const items = tables.find((table) => table.key === "lab_old_items").id;
+    const { data: made } = await api.resources[groups].postMany({ data: Array.from({ length: count }, (_, index) => ({ [id("lab_old_groups", "name")]: `G${index}` })), returning: "minimal" }, { includeObsolete: true });
+    await api.resources[items].postMany({ data: made.map((group, index) => ({ [id("lab_old_items", "title")]: `I${index}`, [id("lab_old_items", "group")]: String(group.id) })), returning: "minimal" }, { includeObsolete: true });
+    const steps = [...MOVE_OLD.steps, ...PLACES.steps];
+    return queriesDuring(lab.knex, () => lab.capability.gate.upgrade(lab.ctx, steps));
+  };
+  const few = await counted("upg-cost-few", 5);
+  const many = await counted("upg-cost-many", 500);
+  assert.equal(many, few);
+});
+
+test("Has updates: an upgrade that fails changes nothing, warns the person, and the Builder takes over in its chat", async (context) => {
+  const turns = [];
+  const connected = { ...NO_CONNECTED_APPS, builderTakesOver: async (options, turn) => turns.push(turn) };
+  const lab = await labHome(context, "upg-handoff", { records: "real", extras: { inputs: { "mercbot.app-connected": connected } } });
+  await lab.add("lab_things", { name: "Milk" });
+  await lab.add("lab_old_items", { title: "Jam" });
+  await lab.add("lab_old_items", { title: "Jam" });
+  const live = (await lab.appRow()).live_version_id;
+  lab.template.upgrades = [CODES];
+  // The template "improves": a new version of it.
+  lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab, improved" }] } } };
+  const result = await lab.capability.takeTemplateUpdate(lab.app.slug, lab.ctx.actor, lab.options);
+  // The home had no bots: its main bot is made, and is its Builder.
+  const [main] = await lab.knex("bots").where({ workspace_id: lab.workspaceId }).select("id", "name", "is_main");
+  assert.deepEqual([main.name, main.is_main], ["Mercbot", true]);
+  const chat = await lab.knex("conversations").where({ workspace_id: lab.workspaceId, app_id: lab.app.id }).first("id");
+  assert.deepEqual(result, {
+    updated: false,
+    forked: true,
+    warning: "Lab upg-handoff's update couldn't bring your records along, so nothing changed: Lab upg-handoff and its records are as they were. " +
+      `The step that failed: copy Lab old items to Lab codes (${CODES.note}): Code: another record already has that, and each record's must be different. ` +
+      "Mercbot, your Builder, is taking over in its chat for Lab upg-handoff: it explains what went wrong and finishes the update with you, " +
+      "changing nothing until you say yes. That's AI work, counted in Spending.",
+    failure: { upgrade: "codes", note: CODES.note, step: 2, what: "copy Lab old items to Lab codes", why: "Code: another record already has that, and each record's must be different." },
+    builder: { id: String(main.id), name: "Mercbot", chatId: String(chat.id) }
+  });
+  // The Builder's chat for the app gets the person's turn with the failure, for it to explain and finish by hand.
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0].chatId, String(chat.id));
+  assert.equal(turns[0].text, [
+    "I pressed Update on Lab upg-handoff, and its template's new version couldn't bring our records along, so nothing changed: Lab upg-handoff is as it was, with its records, and it's a fork now.",
+    `The upgrade that failed: "codes" (${CODES.note}), at step 2 (copy Lab old items to Lab codes): Code: another record already has that, and each record's must be different.`,
+    'Its steps before that, undone with it: {"fill":"Lab things: Place","filled":1}.',
+    "Please explain what went wrong, in plain words. Then finish the update by hand: template_compare first, then, when I say yes, template_update and app_data_upgrade for the records (a dry run first, telling me its counts). Change nothing until I say yes."
+  ].join("\n\n"));
+  // Nothing changed: its records, its live version; it waits, a fork, at the version it had.
+  assert.deepEqual((await lab.rows("lab_things")).map((thing) => thing.place), [null]);
+  const after = await lab.appRow();
+  assert.deepEqual([after.live_version_id, after.template_upgrades, Boolean(after.forked_at)], [live, [], true]);
+});
+
+test("the Builder's app_data_upgrade runs the steps on the app's tables, a dry run changing nothing, for owners and admins only", async (context) => {
+  const lab = await labHome(context, "upg-tool", { records: "real" });
+  await lab.add("lab_things", { name: "Milk" });
+  await lab.add("lab_things", { name: "Rice" });
+  const tools = (call) => buildAppTools({ apps: lab.capability, directory: lab.botRecords.directory, call, botId: "1", conversationId: null, userId: null, isBuilder: true, after: [], attempted: [], via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
+  const run = (call, input) => tools(call).appDataUpgrade.execute(input, {});
+  const steps = [{ fill: { table: "lab_things", field: "place", value: "Pantry" } }];
+  const dry = await run(lab.options, { app: lab.app.slug, steps, dry_run: true });
+  assert.deepEqual([dry.status, dry.dryRun, dry.steps], ["dry run: nothing changed", true, [{ fill: "Lab things: Place", filled: 2 }]]);
+  assert.deepEqual((await lab.rows("lab_things")).map((thing) => thing.place), [null, null], "the dry run changed nothing");
+  const done = await run(lab.options, { app: lab.app.slug, steps });
+  assert.deepEqual([done.status, done.steps], ["done", [{ fill: "Lab things: Place", filled: 2 }]]);
+  assert.deepEqual((await lab.rows("lab_things")).map((thing) => thing.place), ["Pantry", "Pantry"]);
+  // Only the app's own tables.
+  await lab.capability.registry.createTable(lab.ctx.actor, { key: "elsewhere", fields: [{ key: "name", type: "text" }] }, lab.options);
+  const outside = await run(lab.options, { app: lab.app.slug, steps: [{ fill: { table: "elsewhere", field: "name", value: "x" } }] });
+  assert.equal(outside.error, "These steps can't run on this home's tables: step 1: Elsewhere isn't one of Lab upg-tool's tables, so this can't change it.");
+  // A member who can't manage the app is refused, dry run or not.
+  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const [kim] = await lab.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
+  const kimId = String(kim.id ?? kim);
+  lab.cleanup.after(() => lab.knex("users").where({ id: kimId }).del());
+  await lab.knex("workspace_memberships").insert({ workspace_id: lab.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
+  const asKim = lab.memberOptions(kimId, lab.workspace, { role: "member", permissions: [] });
+  const refused = await run(asKim, { app: lab.app.slug, steps, dry_run: true });
+  assert.equal(refused.error, "Only the home's owners and admins can move an app's records: ask one of them to.");
+});

@@ -1,4 +1,7 @@
 import { defineFeature } from "@jskit-ai/kernel/server/features";
+import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
+import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
+import { resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { createRuns, createGoals, createSummaries } from "@jskit-ai/agent-runtime/server";
 import { AGENT_TABLE_RESOURCES, lookingRuns } from "./agentTables.js";
 import { createArchiveRepository } from "./archiveRepository.js";
@@ -129,11 +132,26 @@ const BotRecordsFeature = defineFeature({
     const work = createWorkRepository(resources);
     const homeTemplates = createHomeTemplateRepository({ resources });
     const pushQueue = createPushQueueRepository({ resources, systemContext });
+    const botRows = createBotRepository({ resources, workspaces, homeTemplates });
+    /**
+     * The home's main bot, made when it has none (D-169), for the apps, whose Builder it is until another is chosen: the
+     * same making as the welcome chat's (bots.ensureMain), in a transaction of its own, as the home's system (a bot's
+     * turn reads as its chat's reader, which makes no bots), made by the call's person. `{ id, name, color, made }`.
+     * Never in a transaction that holds the home's row: it takes the home's lock.
+     */
+    async function ensureMainBot(options) {
+      const home = { context: systemContext("make the home's main bot, its Builder until another is chosen").forWorkspace(String(resolveWorkspaceScopeValue(options.context))) };
+      const person = resolveAuditActorId(options.context);
+      const madeBy = person ? String(person) : null;
+      const make = () => resources.bots.withTransaction(home, (txOptions) => botRows.ensureMain(txOptions, { madeBy }));
+      const { main, made } = await retryLostInsertRace(home, make);
+      return { id: String(main.id), name: main.name, color: main.color, made };
+    }
     const records = Object.freeze({
-      // Bots, chats and bots in chats, for the other features: read-only.
-      directory: createBotDirectory(resources),
+      // Bots, chats and bots in chats, for the other features: read-only, but for the main bot every home has (D-169).
+      directory: Object.freeze({ ...createBotDirectory(resources), ensureMainBot }),
       // The home's bots.
-      bots: createBotRepository({ resources, workspaces, homeTemplates }),
+      bots: botRows,
       // Chats, their people and bots, each person's place in them, sections, and the home's joins and leaves.
       chats: createChatRepository({ resources, systemContext, profiles, memberships }),
       // Everything said in a chat, and the notifications it queues for the chat's people (D-133).

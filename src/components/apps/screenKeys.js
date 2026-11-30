@@ -1,4 +1,4 @@
-import { computed, inject } from "vue";
+import { inject } from "vue";
 
 // What an app screen's parts (AppNode, AppForm) receive from the screen around them (D-35).
 
@@ -17,17 +17,12 @@ export function useScreenSignal() {
   return inject(APP_SCREEN_KEY, NO_APP_SCREEN).signal;
 }
 
-/** The selector of the app's own area, where its dialogs open, which AppFrame (or another page running an app's screens) provides. */
-export const APP_AREA_KEY = "appArea";
-
 /**
- * The selector of the app's own area from the screen around the component; outside an app's area
- * there is none, so a dialog opens where Vuetify puts it.
- * @returns {import("vue").ComputedRef<string | null>}
+ * The element outside the app's area where a screen's floating parts (its FAB) sit, which AppFrame provides (D-168):
+ * inside the area its CSS fence (`contain: paint`) holds a fixed part to the area, below the window on a long screen.
+ * Elsewhere there is none, and a FAB stays in place.
  */
-export function useAppArea() {
-  return inject(APP_AREA_KEY, computed(() => null));
-}
+export const APP_LAYER_KEY = "appLayer";
 
 /** The form a button sits in, which AppForm provides, so the button submits the form's values. */
 export const APP_FORM_KEY = "appForm";

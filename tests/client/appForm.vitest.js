@@ -224,3 +224,27 @@ describe("a form adding a record whose file doesn't go up", () => {
     expect(calls.api.at(-1)).toEqual(["obsoleteRecord", "graphics", "9"]);
   });
 });
+
+// Material 3's text field (D-170 amended): helper text under the field, always shown until a problem takes its place, and
+// a suffix after the value: the example and the unit, so the label only names the field.
+describe("a form's field with a hint and a suffix", () => {
+  it("shows its hint under it and its suffix after its value", async () => {
+    const html = await render([{ field: "title", label: "Distance to the tills", hint: "From the door", suffix: "m" }]);
+    expect(/<span class="v-text-field__suffix__text"[^>]*>([^<]*)</u.exec(html)?.[1]).toBe("m");
+    expect(/<div class="v-messages__message"[^>]*>([^<]*)</u.exec(html)?.[1]).toBe("From the door");
+  });
+
+  // A hint fills the field's message line; the next outlined field's label rides on its top edge, so the fields stand 8px
+  // apart, or the two touch (seen at 390 in Shopping's Where to buy it).
+  it("keeps the next field's label clear of its hint", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/apps/AppForm.vue", import.meta.url), "utf8");
+    expect(/\.app-form :deep\(\.v-input \+ \.v-input\) \{([^}]*)\}/u.exec(source)?.[1].trim()).toBe("margin-top: 8px;");
+  });
+
+  it("has neither without them", async () => {
+    const html = await render(["title"]);
+    expect(html).not.toContain("v-text-field__suffix");
+    expect(html).not.toContain("v-messages__message");
+  });
+});

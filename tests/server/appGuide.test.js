@@ -68,7 +68,7 @@ test("the same app gives the same guide byte for byte, whatever order its defini
   const first = guideOf("study");
   assert.equal(guideOf("study"), first);
   assert.equal(guideOf("study", reversed), first);
-  assert.ok(first.includes("Its navigation (rail): Learn (learn), Books (books), Progress (progress)."), "Study's navigation, in its order");
+  assert.ok(first.includes("Its navigation (a bottom bar on a phone, a rail wider): Learn (learn), Books (books), Progress (progress)."), "Study's navigation, in its order");
 });
 
 test("a guide longer than its limit lists only what acts on each screen first, then is cut with a note", () => {

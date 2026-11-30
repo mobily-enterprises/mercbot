@@ -15,6 +15,7 @@ import { createAuditReads } from "./auditReads.js";
 import { createRecordFiles } from "./recordFiles.js";
 import { createRelatedRecords } from "./relatedRecords.js";
 import { createTableGuard } from "./tableGuard.js";
+import { gateUpgrades } from "./dataUpgrades.js";
 import { isPersonal } from "../shared/tableAccess.js";
 import {
   checkFields,
@@ -686,6 +687,8 @@ export function createDataGate({
     related: relatedRecords.related,
     tableFor,
     canReach: guard.can,
+    // An app's data moved with a new version of it (D-169): fills and copies, all or nothing, held to the fences.
+    upgrade: gateUpgrades({ registry, guard, apiFor, withTransaction, auditEvents, auditRow, dataChanged, followed, uniqueTakenIn }),
     withTransaction
   });
 }

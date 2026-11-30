@@ -30,7 +30,6 @@
     },
     "home": "pipeline",
     "navigation": {
-      "style": "rail",
       "items": [
         {
           "screen": "pipeline",

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppList from "../../src/components/apps/AppList.vue";
+import AppChips from "../../src/components/apps/AppChips.vue";
 import AppNode from "../../src/components/apps/AppNode.vue";
 import AppBarHeading from "../../src/components/apps/AppBarHeading.vue";
 import { itemTap, lineCount, opensScreen, tickPlace } from "../../src/components/apps/appListItems.js";
@@ -61,6 +62,61 @@ async function render(component, props, { runtime = screenRuntime(), width = 128
 }
 const text = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
 const checklist = { type: "list", rows: "=data.all", title: "=row.name", leading: { checkbox: { checked: "=row.done", do: [{ notify: "Got it" }], undo: [{ notify: "Not got" }] } } };
+
+// A swipe's button, for a mouse or keyboard (D-165), is an icon button named by the swipe's label, with it as its tooltip,
+// at every width: Material 3's row actions are trailing icon buttons, never the same text button on every row. A swipe
+// without an icon keeps its label as words.
+describe("a swipe's button on each row", () => {
+  const swipe = { label: "Remove", icon: "close", do: [{ notify: "Gone" }] };
+  const buttonsOf = (html) => html.match(/<button\b[^>]*class="[^"]*app-swipe-button[^"]*"[^>]*>[\s\S]*?<\/button>/gu) || [];
+
+  it("is an icon button named by its label on a wide screen too, in a list and in a table", async () => {
+    const list = await render(AppList, { node: { type: "list", rows: "=data.all", title: "=row.name", swipe }, path: "content/0" }, { width: 1280 });
+    const table = await render(AppNode, { node: { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }], swipe }, path: "content/0" }, { width: 1280 });
+    for (const html of [list, table]) {
+      const buttons = buttonsOf(html);
+      expect(buttons).toHaveLength(3);
+      for (const button of buttons) {
+        expect(button).toContain('aria-label="Remove"');
+        expect(text(button)).toBe("");
+      }
+    }
+  });
+
+  it("keeps its label as words when the swipe has no icon", async () => {
+    const html = await render(AppList, { node: { type: "list", rows: "=data.all", title: "=row.name", swipe: { label: "Remove", do: swipe.do } }, path: "content/0" }, { width: 390 });
+    expect(buttonsOf(html).map((button) => text(button))).toEqual(["Remove", "Remove", "Remove"]);
+  });
+});
+
+// While a tap's steps run, its control stays where the keyboard is (JSKIT's Material 3 guide: pending, not disabled): a
+// focused control that turns disabled drops focus to the page, so a keyboard user ticking down a checklist, choosing from
+// an item's menu or picking chips would start again from the top after each one. v-pending marks it unavailable instead.
+describe("a list's controls while a tap's steps run", () => {
+  const busy = () => Object.assign(screenRuntime(), { busy: { value: true } });
+  // The inputs and buttons rendered with the disabled attribute itself (not a class naming it).
+  const disabledOf = (html) => (html.match(/<(input|button)\b[^>]*\sdisabled(=""|(?=[\s/>]))[^>]*>/gu) || []);
+
+  it("keep the checkbox, the trailing button, the menu and the swipe's button focusable", async () => {
+    const node = { ...checklist, trailing: { menu: [{ label: "Remove", icon: "close", do: [{ notify: "Gone" }] }] }, swipe: { label: "Remove", icon: "close", do: [{ notify: "Gone" }] } };
+    expect(disabledOf(await render(AppList, { node, path: "content/0" }, { runtime: busy() }))).toEqual([]);
+    const button = { ...checklist, trailing: { button: { label: "Remove", icon: "close", do: [{ notify: "Gone" }] } } };
+    expect(disabledOf(await render(AppList, { node: button, path: "content/0" }, { runtime: busy() }))).toEqual([]);
+  });
+
+  it("keep the chips and the FAB focusable", async () => {
+    const chips = { type: "chips", rows: "=data.all", label: "=row.name", selected: "=row.done", do: [{ notify: "Picked" }] };
+    expect(disabledOf(await render(AppChips, { node: chips, path: "content/0" }, { runtime: busy() }))).toEqual([]);
+    expect(await render(AppChips, { node: chips, path: "content/0" }, { runtime: busy() })).not.toContain("v-chip--disabled");
+    const fab = await render(AppNode, { node: { type: "fab", label: "Add an item", icon: "add", do: [{ openDialog: "add" }] }, path: "content/1" }, { runtime: busy() });
+    expect(disabledOf(fab)).toEqual([]);
+  });
+
+  it("still disable a ticked box that has no way to untick", async () => {
+    const once = { ...checklist, leading: { checkbox: { checked: "=row.done", do: [{ notify: "Got it" }] } } };
+    expect(disabledOf(await render(AppList, { node: once, path: "content/0" }))).toHaveLength(1);
+  });
+});
 
 describe("a list's items", () => {
   it("have one, two or three lines by what the list gives", async () => {
@@ -139,9 +195,13 @@ describe("a dialog holding a form", () => {
     type: "dialog",
     key: "add",
     title: "Add an item",
-    content: [{ type: "form", table: "items", fields: [], buttons: [{ type: "button", label: "Add", emphasis: "primary", do: [{ notify: "Added" }] }, { type: "button", label: "Later", do: [{ closeDialog: "add" }] }] }]
+    content: [{ type: "form", table: "items", fields: ["name", "aisle", "note"], buttons: [{ type: "button", label: "Add", emphasis: "primary", do: [{ notify: "Added" }] }, { type: "button", label: "Later", do: [{ closeDialog: "add" }] }] }]
   };
-  const runtime = () => Object.assign(screenRuntime(), { dialogs: { "dialog:add": true }, tableNamed: () => ({ key: "items", fields: [] }), forms: new Map(), filesOnNew: false, attachesFiles: false });
+  // The form's fields aren't drawn (filesOnNew is off, and the fields' table has none the form can show), so the dialog's
+  // own anatomy is what's read; how many it lists, and their types, decide whether it fills a phone's screen.
+  const FIELDS = [{ key: "name", type: "text", label: "Name" }, { key: "aisle", type: "text", label: "Aisle" }, { key: "note", type: "text", label: "Note" }, { key: "photo", type: "image", label: "Photo" }];
+  const runtime = () => Object.assign(screenRuntime(), { dialogs: { "dialog:add": true }, tableNamed: () => ({ key: "items", fields: FIELDS }), forms: new Map(), filesOnNew: false, attachesFiles: false });
+  const withFields = (fields, extra = []) => ({ ...dialog, content: [{ ...dialog.content[0], fields }, ...extra] });
 
   it("fills a phone's screen, with Close, its title and the form's main action in a top bar", async () => {
     const html = await render(AppNode, { node: dialog, path: "content/2" }, { runtime: runtime(), width: 390 });
@@ -150,14 +210,85 @@ describe("a dialog holding a form", () => {
     expect(bar).toContain('aria-label="Close"');
     expect(text(`<${bar}`)).toBe("Add an item Add");
     // The main action left the form's own row; the other button stays there.
-    expect(text(html.slice(html.indexOf("</header>")))).toBe("Later");
+    expect(text(html.slice(html.indexOf("</header>")))).toBe("Name Name Aisle Aisle Note Note Later");
   });
 
-  it("stays an ordinary dialog on a wider screen, the form keeping its buttons", async () => {
+  // Material 3 keeps the full-screen dialog for long or complex forms: more than two fields, a file or picture, or line
+  // items. A short form on a phone is the basic dialog, Cancel and its main action at its foot, held clear of the keyboard.
+  it("is a basic dialog on a phone when its form has two fields, its actions at its foot, kept clear of the keyboard", async () => {
+    const html = await render(AppNode, { node: withFields(["name", "aisle"]), path: "content/2" }, { runtime: runtime(), width: 390 });
+    expect(html).not.toContain("v-dialog--fullscreen");
+    expect(html).not.toContain("app-dialog__bar");
+    const foot = html.slice(html.indexOf('class="app-dialog__actions"'));
+    expect([...foot.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inside]) => text(inside))).toEqual(["Cancel", "Add"]);
+    expect(html).toMatch(/<div class="v-card[^"]*app-dialog__card[^"]*app-dialog__card--keyboard/u);
+  });
+
+  it("fills a phone's screen for more than two fields, a picture field or line items", async () => {
+    const lines = { type: "lines", record: "=data.order", table: "lines", link: "order", columns: [], fields: [] };
+    for (const node of [withFields(["name", "aisle", "note"]), withFields(["photo"]), withFields(["name"], [lines])]) {
+      expect(await render(AppNode, { node, path: "content/2" }, { runtime: runtime(), width: 390 })).toContain("v-dialog--fullscreen");
+    }
+  });
+
+  it("never fills a wider screen, however long its form", async () => {
+    expect(await render(AppNode, { node: withFields(["name", "aisle", "note", "photo"]), path: "content/2" }, { runtime: runtime(), width: 800 })).not.toContain("v-dialog--fullscreen");
+  });
+
+  // While steps run, the bar's main action is pending, never disabled (D-170's pending, not disabled): it doesn't fade to
+  // 38% for the moment the steps take, and keeps the keyboard's place. The form offers it to the dialog's bar.
+  it("offers the bar its main action as pending, not disabled, while steps run", async () => {
+    const { default: AppForm } = await import("../../src/components/apps/AppForm.vue");
+    const { APP_DIALOG_KEY } = await import("../../src/components/apps/screenKeys.js");
+    let offered = null;
+    const app = createSSRApp({ render: () => h(AppForm, { node: dialog.content[0], path: "content/2/content/0" }) });
+    app.provide(APP_SCREEN_KEY, Object.assign(runtime(), { busy: { value: true } }));
+    app.provide(APP_DIALOG_KEY, { fullscreen: { value: true }, offer: (next) => { offered = next; } });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 390, clientHeight: 800 } }));
+    await renderToString(app);
+    expect([offered?.label, offered?.disabled, offered?.pending]).toEqual(["Add", false, true]);
+  });
+
+  // D-170: wider, Material 3's basic dialog in Mercbot's frame: its title, the form, and at its foot on the right the text
+  // actions Cancel then the form's main one; the form's other buttons stay in its own row.
+  it("is a basic dialog on a wider screen, with Cancel then the form's main action at its foot", async () => {
     const html = await render(AppNode, { node: dialog, path: "content/2" }, { runtime: runtime(), width: 1280 });
     expect(html).not.toContain("v-dialog--fullscreen");
     expect(html).not.toContain("app-dialog__bar");
-    expect(text(html)).toBe("Add an item Add Later");
+    expect(html).toMatch(/<h2 class="app-dialog__headline mb-text-22"[^>]*>Add an item<\/h2>/u);
+    const foot = html.slice(html.indexOf('class="app-dialog__actions"'));
+    expect([...foot.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gu)].map(([, attributes, inside]) => `${text(inside)}${attributes.includes("v-btn--variant-text") ? " (text)" : ""}`))
+      .toEqual(["Cancel (text)", "Add (text)"]);
+    expect(text(html.slice(0, html.lastIndexOf("<", html.indexOf('class="app-dialog__actions"'))))).toBe("Add an item Name Name Aisle Aisle Note Note Later");
+  });
+
+  it("has Mercbot's dialog frame on a wider screen: 16px corners and 24px in", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/apps/AppDialog.vue", import.meta.url), "utf8");
+    const card = /\.app-dialog__card \{([^}]*)\}/u.exec(source)?.[1] ?? "";
+    expect(card).toContain("border-radius: 16px;");
+    expect(card).toContain("padding: 24px;");
+    const html = await render(AppNode, { node: dialog, path: "content/2" }, { runtime: runtime(), width: 1280 });
+    expect(html).toMatch(/<div class="v-card[^"]*app-dialog__card/u);
+  });
+
+  // Material 3's dialogs put a form's fields straight on the dialog's surface: no card of the form's own (tinted, rounded,
+  // inset) inside the dialog's, full screen or not. On a screen the form keeps its card.
+  it("puts the form's fields straight on the dialog, without a card of its own", async () => {
+    const formCard = (html) => /<div class="([^"]*\bapp-form\b[^"]*)"/u.exec(html)?.[1].split(" ") ?? [];
+    for (const width of [390, 1280]) {
+      const card = formCard(await render(AppNode, { node: dialog, path: "content/2" }, { runtime: runtime(), width }));
+      expect(card).toContain("v-card--variant-text");
+      expect(card).not.toContain("pa-4");
+      // Room for a field's floating label, which the card would otherwise clip, and the surface's own text colour (not
+      // the card's background role turned into text by the text variant).
+      expect(card).toContain("app-form--in-dialog");
+      expect(card).toContain("text-on-surface");
+      expect(card.filter((name) => name.startsWith("text-surface"))).toEqual([]);
+    }
+    const onScreen = formCard(await render(AppNode, { node: dialog.content[0], path: "content/0" }, { runtime: runtime() }));
+    expect(onScreen).toContain("pa-4");
+    expect(onScreen).not.toContain("v-card--variant-text");
   });
 });
 
@@ -168,8 +299,8 @@ describe("an app's bar below its top level", () => {
     screens: { list: {}, items: {}, item: { params: { id: { type: "string" } }, parent: "items" }, note: {} }
   };
 
-  it("is the shell's Up on any screen but the app's first and its navigation's, Settings ones too", () => {
-    expect(["list", "items", "item", "note"].map((key) => belowTop(definition, key))).toEqual([false, false, true, true]);
+  it("is the shell's Up on any screen but the app's first and its everyday navigation's: Settings ones too (D-168)", () => {
+    expect(["list", "items", "item", "note"].map((key) => belowTop(definition, key))).toEqual([false, true, true, true]);
   });
 
   it("has a button's go open a page of its own, and the app's navigation move in place", () => {

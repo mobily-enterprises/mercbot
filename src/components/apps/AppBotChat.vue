@@ -176,8 +176,8 @@ watch(() => props.slug, () => {
     <header class="app-bot-chat__head">
       <MercbotAvatar :bot="bot" :size="28" :state="status ? 'working' : 'idle'" />
       <div class="app-bot-chat__title">
-        <span class="font-weight-medium">{{ bot.name }}</span>
-        <span class="text-on-surface-variant">Sees what's on your screen as you write. Only you see this chat.</span>
+        <span class="app-bot-chat__name">{{ bot.name }}</span>
+        <span class="app-bot-chat__subtitle" title="Sees what's on your screen as you write. Only you see this chat.">Sees what's on your screen as you write. Only you see this chat.</span>
       </div>
       <v-btn icon="$close" variant="text" size="small" :aria-label="`Close the chat with ${bot.name}`" @click="emit('close')" />
     </header>
@@ -207,7 +207,7 @@ watch(() => props.slug, () => {
       >
         <template #notice>
           <div v-if="chips.length" class="app-bot-chat__chips" role="group" aria-label="Suggested questions">
-            <v-chip v-for="question in chips" :key="question" size="small" variant="tonal" color="primary" @click="draft = question">{{ question }}</v-chip>
+            <v-chip v-for="question in chips" :key="question" variant="tonal" color="primary" class="app-bot-chat__chip" @click="draft = question">{{ question }}</v-chip>
           </div>
           <p v-if="sees" class="app-bot-chat__sees mb-text-12 text-on-surface-variant">
             <v-icon icon="$visibility" size="14" aria-hidden="true" /> {{ sees }}
@@ -225,11 +225,15 @@ watch(() => props.slug, () => {
   height: 100%;
   background: rgb(var(--v-theme-background));
 }
+/* One 64px line, as the app's bar is: the bot, its name and the one-line subtitle, which ends in "…" before it wraps. */
 .app-bot-chat__head {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 12px;
-  padding: 10px 8px 10px 16px;
+  box-sizing: border-box;
+  height: 64px;
+  padding: 0 8px 0 16px;
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 .app-bot-chat__title {
@@ -237,6 +241,22 @@ watch(() => props.slug, () => {
   flex-direction: column;
   flex: 1;
   min-width: 0;
+}
+.app-bot-chat__name,
+.app-bot-chat__subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-bot-chat__name {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.app-bot-chat__subtitle {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 .app-bot-chat__loading {
   display: flex;
@@ -259,10 +279,16 @@ watch(() => props.slug, () => {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* The suggested questions are 32dp chips with 48dp targets (material-web): rows 16px apart, where the targets meet. */
 .app-bot-chat__chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 4px 8px;
+  column-gap: 8px;
+  row-gap: 16px;
+  padding: 8px 4px 16px;
+}
+.app-bot-chat__chip:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 </style>

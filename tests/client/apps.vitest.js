@@ -1,3 +1,4 @@
+import { effectScope } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { calculate, withNamedFormulas } from "@local/apps/shared";
 import { chartData, createScreenRuntime, formulaRecord, previewNotice, refersToRemovedField, showValue } from "../../src/components/apps/appRuntime.js";
@@ -315,6 +316,22 @@ describe("the page's scroll on a move between an app's screens", () => {
     expect(shell).toHaveBeenCalledTimes(moves.length);
   });
 
+  // The shell's Up returns to the screen it left where the person was (JSKIT keeps that position in the entry's history
+  // state as restoreScroll, and waits for the page to be drawn that far): an app's screen waits to show, then hands the
+  // scroll to the shell, never before, so a restored position isn't cut short by a page not drawn yet.
+  it("hands the scroll to the shell once the next screen shows, so Up's position waits for the page", async () => {
+    const restoring = vi.fn(() => Promise.resolve({ left: 0, top: 640 }));
+    followAppScreens(APP);
+    const answer = { settled: false, position: undefined };
+    Promise.resolve(appScrollBehavior(restoring)({ path: `${APP}/course/85` }, { path: `${APP}/unit/86` }, null)).then((position) => Object.assign(answer, { settled: true, position }));
+    await settle();
+    expect([answer.settled, restoring.mock.calls.length]).toEqual([false, 0]);
+    screenShown();
+    await settle();
+    expect(restoring.mock.calls.map(([to, from, saved]) => [to.path, from.path, saved])).toEqual([[`${APP}/course/85`, `${APP}/unit/86`, null]]);
+    expect(answer).toEqual({ settled: true, position: { left: 0, top: 640 } });
+  });
+
   it("goes nowhere once the app is left before the next screen shows", async () => {
     followAppScreens(APP);
     const scroll = scrollFor(`${APP}/unit/86`, `${APP}/course/85`);
@@ -366,6 +383,71 @@ describe("a screen value's change", () => {
     }
   });
 
+  // Answers arrive in any order: the record picked last shows, never one picked before whose answer came later, and a
+  // list read again after a write never goes back to what an older read, still on its way, answered.
+  it("shows the last read's answer, whatever order the answers arrive in", async () => {
+    const answers = {};
+    const runtime = createScreenRuntime({
+      slug: "shopping", version: "live", tables: [shops], screen, screenKey: "run", params: {}, onEffects: () => {}, onError: () => {},
+      api: { query: (_slug, { query, state }) => new Promise((resolve) => { answers[`${query}:${query === "picked" ? state.picked : state.chosen}`] = resolve; }) }
+    });
+    runtime.state.picked = "4";
+    const first = runtime.load("picked");
+    runtime.state.picked = "5";
+    const second = runtime.load("picked");
+    answers["picked:5"]({ record: { id: "5", name: "Coles" } });
+    await second;
+    answers["picked:4"]({ record: { id: "4", name: "Aldi" } });
+    await first;
+    expect(runtime.data.picked).toEqual({ id: "5", name: "Coles" });
+    // A quiet read still on its way when a newer one starts: the older answer, arriving last, is dropped.
+    const before = runtime.load("shops", { quiet: true });
+    const shopsBefore = answers["shops:"];
+    const after = runtime.load("shops", { quiet: true });
+    answers["shops:"]({ records: [{ id: "4", name: "Aldi" }, { id: "6", name: "IGA" }] });
+    await after;
+    shopsBefore({ records: [{ id: "4", name: "Aldi" }] });
+    await before;
+    expect(runtime.data.shops).toEqual([{ id: "4", name: "Aldi" }, { id: "6", name: "IGA" }]);
+  });
+
+  it("keeps a record loading until the last read of it is in", async () => {
+    const answers = [];
+    const runtime = createScreenRuntime({
+      slug: "shopping", version: "live", tables: [shops], screen, screenKey: "run", params: {}, onEffects: () => {}, onError: () => {},
+      api: { query: () => new Promise((resolve) => answers.push(resolve)) }
+    });
+    const first = runtime.load("picked");
+    const second = runtime.load("picked");
+    answers[0]({ record: { id: "4", name: "Aldi" } });
+    await first;
+    expect(runtime.loading.has("picked")).toBe(true);
+    answers[1]({ record: { id: "5", name: "Coles" } });
+    await second;
+    expect([runtime.loading.has("picked"), runtime.data.picked]).toEqual([false, { id: "5", name: "Coles" }]);
+  });
+
+  // Leaving the app ends the frame's scope: the screen value's watcher stops with it, and a read it was waiting to make
+  // never goes out for an app no longer on show.
+  it("stops following the screen's values when the frame that follows them goes", async () => {
+    vi.useFakeTimers();
+    try {
+      const { asked, runtime } = running();
+      await runtime.loadAll();
+      const frame = effectScope();
+      frame.run(() => runtime.followState());
+      asked.length = 0;
+      runtime.state.chosen = "4";
+      await vi.advanceTimersByTimeAsync(0);
+      frame.stop();
+      runtime.state.picked = "4";
+      await vi.advanceTimersByTimeAsync(300);
+      expect(asked).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the record a screen value picks as loading at once, and reads it without a pause", async () => {
     vi.useFakeTimers();
     try {
@@ -384,5 +466,60 @@ describe("a screen value's change", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// A list stops at its query's page (100 records unless its limit says): read as if it were all, the rest went missing
+// without a word. Its "Show more" reads the next page and adds it at the end; what's shown stays shown through a quiet
+// read again (a write, a live update), and a new search or screen value starts again from the first page.
+describe("a long list's pages", () => {
+  const items = { id: "t_items", key: "items", fields: [{ key: "name", type: "text" }, { key: "aisle", type: "text" }] };
+  const ALL = Array.from({ length: 250 }, (_, index) => ({ id: String(index + 1), name: `Thing ${index + 1}`, aisle: index < 120 ? "Dairy" : "Bakery" }));
+  const screen = { state: { search: { type: "string", default: "" } }, data: { all: { from: "items", where: "=state.search == \"\" || name.contains(state.search)" } }, content: [] };
+  function running() {
+    const asked = [];
+    const runtime = createScreenRuntime({
+      slug: "shopping", version: "live", tables: [items], screen, screenKey: "items", params: {}, onEffects: () => {}, onError: () => {},
+      api: {
+        query: async (_slug, { page }) => {
+          asked.push(page);
+          return { records: ALL.slice((page - 1) * 100, page * 100), total: ALL.length };
+        }
+      }
+    });
+    return { asked, runtime };
+  }
+  const ids = (runtime) => runtime.data.all.map((record) => Number(record.id));
+  const upTo = (count) => Array.from({ length: count }, (_, index) => index + 1);
+
+  it("adds the next page at the end of what's shown, a page a press, until all of it is", async () => {
+    const { asked, runtime } = running();
+    await runtime.loadAll();
+    expect([ids(runtime), runtime.lists.all.total]).toEqual([upTo(100), 250]);
+    await runtime.showMore("all");
+    expect(ids(runtime)).toEqual(upTo(200));
+    await runtime.showMore("all");
+    expect(ids(runtime)).toEqual(upTo(250));
+    await runtime.showMore("all");
+    expect(asked).toEqual([1, 2, 3]);
+  });
+
+  it("keeps every page shown through a quiet read again", async () => {
+    const { asked, runtime } = running();
+    await runtime.loadAll();
+    await runtime.showMore("all");
+    asked.length = 0;
+    await runtime.reloadChanged(["t_items"]);
+    expect(ids(runtime)).toEqual(upTo(200));
+    expect(asked.sort()).toEqual([1, 2]);
+  });
+
+  it("starts again from the first page on a new search", async () => {
+    const { asked, runtime } = running();
+    await runtime.loadAll();
+    await runtime.showMore("all");
+    asked.length = 0;
+    await runtime.browse("all", { search: "Thing" });
+    expect([ids(runtime), asked]).toEqual([upTo(100), [1]]);
   });
 });

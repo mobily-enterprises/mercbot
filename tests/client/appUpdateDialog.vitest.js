@@ -1,0 +1,67 @@
+import { createSSRApp, h } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createVuetify } from "vuetify";
+import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { describe, expect, it, vi } from "vitest";
+import { theme } from "../../src/theme/index.js";
+
+// Has updates (D-162, D-169): an update whose records couldn't come along changed nothing; the dialog shows the server's
+// warning instead of closing, and opens the Builder's chat for the app, where the Builder has already taken it over.
+// The apps routes and the router are stand-ins.
+const api = vi.hoisted(() => ({ answer: null, pushed: [] }));
+vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
+vi.mock("vue-router", () => ({ useRouter: () => ({ push: async (to) => api.pushed.push(to) }) }));
+vi.mock("../../src/components/apps/askInChat.js", () => ({ askBuilder: async () => {} }));
+vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { takeTemplateUpdate: async () => api.answer } }));
+const { default: AppUpdateDialog } = await import("../../src/components/apps/AppUpdateDialog.vue");
+
+/** The dialog for Orders, its setup run through `steps` (given its state and what it emitted) as it renders. */
+async function dialog(steps) {
+  const emitted = [];
+  const app = createSSRApp({
+    render: () => h(AppUpdateDialog, {
+      app: { slug: "orders", name: "Orders", forked: false },
+      onUpdated: (message) => emitted.push(["updated", message]),
+      onClose: () => emitted.push(["close"]),
+      onFailed: (message) => emitted.push(["failed", message])
+    })
+  });
+  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+  app.mixin({
+    async serverPrefetch() {
+      if (this.$.type === AppUpdateDialog) await steps(this.$.setupState, emitted);
+    }
+  });
+  await renderToString(app);
+  return emitted;
+}
+
+describe("an update whose records couldn't come along", () => {
+  it("shows the warning and opens the Builder's chat where it took over", async () => {
+    api.answer = { updated: false, forked: true, warning: "Orders's update couldn't bring your records along, so nothing changed.", builder: { id: "4", name: "Mercbot", chatId: "77" } };
+    api.pushed = [];
+    const seen = [];
+    const emitted = await dialog(async (setup, sent) => {
+      await setup.update();
+      seen.push({ ...setup.failure }, [...sent]);
+      setup.openBuilderChat();
+    });
+    expect(seen).toEqual([{ warning: api.answer.warning, chatId: "77" }, []]);
+    expect(emitted).toEqual([["close"]]);
+    expect(api.pushed).toEqual([{ path: "/w/casa/", query: { chat: "77" } }]);
+  });
+
+  it("closed, it tells the page the app is as it was, its update waiting in the Builder's chat", async () => {
+    api.answer = { updated: false, forked: true, warning: "Nothing changed." };
+    const emitted = await dialog(async (setup) => {
+      await setup.update();
+      setup.closeFailure();
+    });
+    expect(emitted).toEqual([["updated", "Orders is as it was: its update is waiting for you in the Builder's chat."]]);
+  });
+
+  it("an update that goes through still says so and closes", async () => {
+    api.answer = { updated: true, forked: false };
+    expect(await dialog((setup) => setup.update())).toEqual([["updated", "Orders is on its new version."]]);
+  });
+});

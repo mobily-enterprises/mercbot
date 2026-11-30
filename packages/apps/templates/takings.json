@@ -64,7 +64,6 @@
   "definition": {
     "home": "days",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "days",

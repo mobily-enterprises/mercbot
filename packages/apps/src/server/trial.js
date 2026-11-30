@@ -1,6 +1,8 @@
 import { FIELD_REFERENCE, celSchema, evaluateFormula, formulaRecord, isFormula, plainValue, progressPercent, refersToRemovedField, showValue } from "../shared/formulas.js";
 import { withNamedFormulas } from "../shared/index.js";
 import { rowStepPlaces } from "../shared/listParts.js";
+import { isBoard } from "../shared/boards.js";
+import { barPlaces } from "../shared/screenShape.js";
 import { GateError } from "./validate.js";
 
 // Trying a draft (D-71). The Builder can't see a screen, so it runs one as a person's preview runs
@@ -24,6 +26,18 @@ function placeLabel(node, place) {
   if (place === "swipe/do") return node.swipe.label;
   if (place === "swipe/undo") return `${node.swipe.label} (Undo)`;
   return "(chip)";
+}
+
+/** The part whose rows a press at `path` runs on (a table, list, chips or board), as the runtime finds it, or null. */
+function rowsPartAt(screen, path) {
+  let node = screen;
+  let part = null;
+  for (const step of String(path || "").split("/").filter(Boolean)) {
+    if (node === null || typeof node !== "object") break;
+    if (["table", "list", "chips"].includes(node.type) || isBoard(node)) part = node;
+    node = Array.isArray(node) ? node[Number(step)] : node[step];
+  }
+  return part;
 }
 
 /**
@@ -299,6 +313,22 @@ export function createTrial({ apps, runtime, scripts }) {
           return { dialog: node.key, title: shown(node.title, `${path}/title`, scope), parts: describe(node.content, `${path}/content`, scope) };
         case "view":
           return { view: node.view ?? node.screen ?? null };
+        // The platform's layouts (D-170): where the frame draws a screen's supporting pane and its bar's actions, which
+        // the Builder can't see; each action is pressed by its label, as any button.
+        case "supporting":
+          return {
+            supporting: node.label === undefined ? "" : shown(node.label, `${path}/label`, scope),
+            where: "beside the screen on a wide window, under it on a phone",
+            parts: describe(node.content, `${path}/content`, scope)
+          };
+        case "actions":
+          return {
+            actions: "in the top bar",
+            parts: barPlaces(node.content).map(({ button, index, place }) => ({
+              ...describePart(button, `${path}/content/${index}`, scope),
+              in: place === "icon" ? "the bar, as an icon" : "the bar's ⋮ menu"
+            }))
+          };
         default:
           return null;
       }
@@ -311,6 +341,26 @@ export function createTrial({ apps, runtime, scripts }) {
       ...(queryErrors.length ? { queryErrors } : {}),
       ...(formulaErrors.length ? { formulaErrors } : {})
     };
+  }
+
+  /**
+   * The row a press on a script's rows runs on (D-166): the browser sends such a row whole, so the Builder names it by its
+   * `id` among the script's rows as the screen reads them now, or by its place (1 for the first). A table's row is its
+   * record's id, as given.
+   */
+  async function scriptRow(ctx, slug, loaded, screenKey, path, row, state, params) {
+    const name = DATA_REFERENCE.exec(String(rowsPartAt(loaded.definition.screens[screenKey], path)?.rows || ""))?.[1];
+    if (!name || !loaded.definition.screens[screenKey].data?.[name]?.script) return row;
+    const { records = [] } = await runtime.query(ctx, { slug, version: "draft", screen: screenKey, query: name, state, params, loaded });
+    const rows = Array.isArray(records) ? records : [];
+    const place = /^[1-9]\d*$/u.test(String(row ?? "")) ? Number(row) : null;
+    const byId = rows.find((entry) => entry?.id !== undefined && entry?.id !== null && String(entry.id) === String(row));
+    const found = byId ?? (place ? rows[place - 1] : undefined);
+    if (found && typeof found === "object") return found;
+    throw new GateError(400, `No row ${row ?? ""} in ${name}'s rows: give a row's id, or its place among them (1 for the first of ${rows.length}).`, {
+      code: "apps_try_row_missing",
+      params: { query: name }
+    });
   }
 
   /**
@@ -335,7 +385,8 @@ export function createTrial({ apps, runtime, scripts }) {
     if (press) {
       const button = buttonNamed(screens[key], press);
       try {
-        const result = await runtime.action(ctx, { slug, version: "draft", screen: key, path: button.press, row, values, typed, state, params, loaded });
+        const pressedRow = button.row ? await scriptRow(ctx, slug, loaded, key, button.press, row, state, params) : row;
+        const result = await runtime.action(ctx, { slug, version: "draft", screen: key, path: button.press, row: pressedRow, values, typed, state, params, loaded });
         const practice = result.practice || { changes: [], wouldSend: [], simulated: [] };
         pressed = {
           button: button.label ?? button.press,

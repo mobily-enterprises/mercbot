@@ -86,7 +86,6 @@
   "definition": {
     "home": "kids",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "kids",

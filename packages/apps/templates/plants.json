@@ -69,7 +69,6 @@
   "definition": {
     "home": "today",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "today",

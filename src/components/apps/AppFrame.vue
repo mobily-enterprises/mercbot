@@ -1,48 +1,65 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
-import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
+import { computed, getCurrentScope, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { useDisplay } from "vuetify";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
 import AppDetailsPanel from "@/components/apps/AppDetailsPanel.vue";
 import AppBarHeading from "@/components/apps/AppBarHeading.vue";
 import AppNode from "@/components/apps/AppNode.vue";
 import AppTheme from "@/components/apps/AppTheme.vue";
 import AppCelebration from "@/components/apps/AppCelebration.vue";
 import AppBotChat from "@/components/apps/AppBotChat.vue";
-import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import { screenSnapshot } from "@/components/apps/appSnapshot.js";
 import { followChatNews, offersChat } from "@/components/apps/appBotChat.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import { appsApi, errorText } from "@/components/apps/appsApi.js";
-import { ICON_PATHS, createScreenRuntime, previewNotice, screenLocation as addressOf, screenParams } from "@/components/apps/appRuntime.js";
+import { createScreenRuntime, previewNotice, screenLocation as addressOf, screenParams } from "@/components/apps/appRuntime.js";
 import { expandLines, suggestionsFor, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
 import { browserFunctions } from "@/components/apps/scriptFunctions.js";
 import { askBuilder as openBuilderChat } from "@/components/apps/askInChat.js";
 import { useLiveData } from "@/components/apps/useLiveData.js";
 import ViewActions from "@/components/apps/ViewActions.vue";
-import AppSettingsMenu from "@/components/apps/AppSettingsMenu.vue";
-import { MOVES, belowTop } from "@/components/apps/appNavigation.js";
+import AppNavigation from "@/components/apps/AppNavigation.vue";
+import AppSettingsPage from "@/components/apps/AppSettingsPage.vue";
+import AppMoreMenu from "@/components/apps/AppMoreMenu.vue";
+import AppScreenPane from "@/components/apps/AppScreenPane.vue";
+import AppBarActions from "@/components/apps/AppBarActions.vue";
+import AppPane from "@/components/apps/AppPane.vue";
+import AppAskBot from "@/components/apps/AppAskBot.vue";
+import AppNeedsAi from "@/components/apps/AppNeedsAi.vue";
+import AppCopyUpdate from "@/components/apps/AppCopyUpdate.vue";
+import { usePointAndAsk } from "@/components/apps/usePointAndAsk.js";
+import { useAppPanes } from "@/components/apps/useAppPanes.js";
+import { BAR_ICONS, COMPACT_BAR_ICONS, PANES, platformEntries } from "@/components/apps/appPanes.js";
+import { MOVES, SETTINGS, belowTop, destinationOf, navigationKind, screenAt, upInstead } from "@/components/apps/appNavigation.js";
+import { useAppTrail } from "@/components/apps/useAppTrail.js";
+import { useTopAppBar } from "@/components/apps/useTopAppBar.js";
 import { navigationParts } from "@/components/apps/appLists.js";
 import { useAppExit } from "@/components/apps/useAppExit.js";
 import { followAppScreens, screenShown } from "@/components/apps/appScroll.js";
 import { asksBeforeLeaving } from "@/components/apps/appExit.js";
 import { useAppStyle } from "@/components/apps/useAppStyle.js";
-import { closestElement } from "@/browser.js";
-import { APP_AREA_KEY, APP_SCREEN_KEY } from "@/components/apps/screenKeys.js";
+import { APP_LAYER_KEY, APP_SCREEN_KEY } from "@/components/apps/screenKeys.js";
 import { useSnackbar } from "@/components/apps/useSnackbar.js";
 
 // An app in its own frame (D-35): /w/<home>/apps/<app>/<screen>/<record id>. Its navigation is
-// the app's own (rail, tabs, or a bottom bar on phones). ?version=draft previews the draft on its
+// the platform's, chosen by the window (D-168): a bottom bar on a phone's main screens, a rail wider, and its Settings
+// page at /apps/<app>/settings. ?version=draft previews the draft on its
 // practice data (D-71): a copy of the live records where its buttons save and change things as the
 // live app would, with Reset to start again from the live records and Publish for the person to decide. The shell's
 // button first in its bar is the app's close, named for where it goes: one step out of the whole apps area, back to
 // where the person entered it from (D-106, D-123). Below the app's top level it is the shell's Up instead (D-167). A
 // button's `go` opens the next screen as a page of its own, so Up and the browser's Back return along the app's
-// screens; the app's navigation, and live to draft, replace the open entry, so they never stack.
+// screens; the app's navigation, and live to draft, replace the open entry, so they never stack. An expanded window
+// shows Material 3's canonical layouts (D-170, appPanes.js): a screen opened from a list beside that list, and a
+// screen's supporting content in a pane beside it.
 const route = useRoute();
 const router = useRouter();
 const { smAndDown, width: displayWidth } = useDisplay();
+// Material 3's window size class (D-168): a compact window (under 600px) has the bottom bar, wider ones the rail.
+const { isCompact } = useShellWindowSizeClass();
 const paths = usePaths();
 
 const home = computed(() => String(route.params.workspaceSlug || ""));
@@ -52,6 +69,8 @@ const loaded = shallowRef(null);
 const functions = shallowRef(null);
 const problem = ref("");
 const runtime = shallowRef(null);
+// The params of the screen on show.
+const shownParams = ref({});
 const { snackbar, notify } = useSnackbar();
 // How long a celebration plays before it goes (D-143).
 const CELEBRATION_MS = 2600;
@@ -78,28 +97,43 @@ onBeforeUnmount(() => {
   stopListening();
   stopForgetting();
 });
+// With no trail the shell's Up goes to the route's declared parent, the app's own address; from a Settings screen it
+// goes to the Settings page instead (D-168), never on a step back through history. A draft's preview stays one (D-71) on
+// every move between its screens, Up included, as the first screen knows no ?version=draft; only Publish goes live.
+let goingLive = false;
+// Beside its list (list-detail, D-170) Up closes the detail: with no trail it goes to the list shown beside it.
+onBeforeRouteUpdate((to, from) => {
+  const sameApp = to.params.slug === from.params.slug;
+  const base = paths.page(`/apps/${slug.value}`);
+  const fromKey = screenAt(from.path, base);
+  const up = sameApp && !popped && to.path === base;
+  const toList = up && paneRuntime.value && fromKey === shownKey.value ? screenLocation(paneRuntime.value.screenKey, paneShownParams.value) : null;
+  const instead = up && !toList ? upInstead(definition.value, fromKey) : null;
+  const leavesDraft = sameApp && from.query.version === "draft" && to.query.version !== "draft" && !goingLive;
+  if (!toList && !instead && !leavesDraft) return true;
+  const path = toList ? toList.path : instead ? `${base}/${instead}` : to.path;
+  return { path, query: { ...to.query, ...(toList?.query || {}), ...(leavesDraft ? { version: "draft" } : {}) }, hash: to.hash };
+});
 const publishing = ref(false);
 const resetting = ref(false);
 const details = ref(false);
-const pointing = ref(false);
-const highlight = ref(null);
-const builder = ref(null);
-appsApi.builder().then((result) => {
-  builder.value = result.builder;
-}, () => {});
 
 const definition = computed(() => loaded.value?.definition);
 // A view on its own page (D-55): live, with what people do with a view instead of an app's tools.
 const isView = computed(() => loaded.value?.app?.kind === "view");
 // The catch-all arrives as one string ("person/12") or a list, depending on the route.
 const pathParts = computed(() => [].concat(route.params.path || []).flatMap((part) => String(part).split("/")).filter(Boolean).map(decodeURIComponent));
-const screenKey = computed(() => (definition.value?.screens?.[pathParts.value[0]] ? pathParts.value[0] : definition.value?.home));
+// The Settings page (D-168) is the platform's: a definition's own screen of that name, from before the save check
+// refused one, stays its own.
+const screenKey = computed(() => {
+  const first = pathParts.value[0];
+  if (definition.value?.screens?.[first]) return first;
+  return first === SETTINGS ? SETTINGS : definition.value?.home;
+});
 // A screen as it runs: its line items as the parts they stand for (lines.js), as the server runs it.
 const screen = computed(() => expandLines(definition.value?.screens?.[screenKey.value]));
-// The everyday screens are the navigation; those marked settings sit behind the gear in the bar (D-165).
+// The everyday screens are the navigation; those marked settings are listed on the Settings page (D-165, D-168).
 const navigation = computed(() => navigationParts(definition.value?.navigation?.items || []));
-const navItems = computed(() => navigation.value.everyday);
-const navStyle = computed(() => (smAndDown.value ? "bottom" : definition.value?.navigation?.style || "rail"));
 
 // A screen's address in this app; a draft preview stays a draft preview.
 function screenLocation(key, params = {}) {
@@ -107,11 +141,15 @@ function screenLocation(key, params = {}) {
   return { ...location, query: { ...location.query, ...(version.value === "draft" ? { version: "draft" } : {}) } };
 }
 
-// The one leading control in the bar is the shell's (D-167). On the app's top level (its first screen and its
-// navigation's, Settings ones too) it is the app's close, named for where it goes (D-106, D-123); below it, the app
-// doesn't claim it, so it is the shell's Up: back along JSKIT's trail of the app's screens, else to the route's
-// declared parent, the app's first screen (`[slug]/[[...path]].vue`). The bar then shows the screen's title.
-const below = computed(() => Boolean(screen.value) && belowTop(definition.value, screenKey.value));
+// The bar's one leading control is the shell's (D-167): on the app's main screens the app's close, named for where it
+// goes (D-106, D-123); on Settings, its screens and below (D-168) the shell's Up, along JSKIT's trail, else to the route's
+// parent, the app's first screen, or from a Settings screen to Settings (the guard above); the bar then shows the title.
+// It is the shown screen's (D-161), so it never says where the person isn't yet; `shownPage` is a page on show with no
+// screen runtime (the Settings page, or a screen the app doesn't have).
+const shownPage = ref(null);
+const shownKey = computed(() => runtime.value?.screenKey ?? shownPage.value ?? screenKey.value);
+const settingsShown = computed(() => Boolean(loaded.value?.definition) && shownKey.value === SETTINGS && !definition.value?.screens?.[SETTINGS]);
+const below = computed(() => (settingsShown.value || Boolean(runtime.value?.screen ?? screen.value)) && belowTop(definition.value, shownKey.value));
 const { label: exitWords, leave } = useAppExit(() => paths.page(`/apps/${slug.value}`), { closes: () => !below.value });
 
 // A note handed over by the page that opened this app (say, after installing a template).
@@ -146,17 +184,19 @@ function celebrate(message) {
 
 // The last thing the app said (a button's message or celebration), which its chat's next message carries (D-147).
 const lastSaid = ref("");
-function onEffects(result) {
+/** What a button of the screen runtime `made` asks for after it ran: its values and dialogs are that screen's. */
+function carryOut(result, made) {
   for (const effect of result.effects || []) {
     if (effect.notify || effect.celebrate) lastSaid.value = String(effect.notify || effect.celebrate);
     if (effect.confirmConnected) confirming.value = [...confirming.value, effect.confirmConnected];
-    // A go opens another screen as the shell's next page (D-167), so its Up and the browser's Back come back here.
-    else if (effect.go) router[MOVES.go](screenLocation(effect.go.screen, effect.go.params));
+    // A go opens another screen as the shell's next page (D-167), so its Up and the browser's Back come back here; from
+    // the list beside a detail (D-170) it shows another of its items in the detail's place, so Up still closes it.
+    else if (effect.go) router[made === paneRuntime.value ? MOVES.navigation : MOVES.go](screenLocation(effect.go.screen, effect.go.params));
     else if (effect.notify) notify(effect.notify);
     else if (effect.celebrate !== undefined) celebrate(effect.celebrate);
-    else if (effect.set) runtime.value.state[effect.set.state] = effect.set.value;
-    else if (effect.openDialog) runtime.value.dialogs[`dialog:${effect.openDialog}`] = true;
-    else if (effect.closeDialog) runtime.value.dialogs[`dialog:${effect.closeDialog}`] = false;
+    else if (effect.set) made.state[effect.set.state] = effect.set.value;
+    else if (effect.openDialog) made.dialogs[`dialog:${effect.openDialog}`] = true;
+    else if (effect.closeDialog) made.dialogs[`dialog:${effect.closeDialog}`] = false;
   }
   const notice = previewNotice(result);
   if (notice) notify(notice);
@@ -186,6 +226,15 @@ async function loadApp() {
 }
 
 let stopFollowing = null;
+// The frame's own scope: a screen's watcher of its values starts in it after the screen's reads (openScreen), so it stops
+// when the frame goes, and leaving the app ends its reads too.
+const frameScope = getCurrentScope();
+onBeforeUnmount(() => {
+  opening += 1;
+  stopFollowing?.();
+  stopFollowing = null;
+  runtime.value?.stop();
+});
 // Each screen runtime starts the screen's parts again, after Reset too: a view on it reads through a runtime of its
 // own, which stopped with the one before.
 const runs = ref(0);
@@ -194,6 +243,11 @@ const runs = ref(0);
 // progress line while that takes long enough to notice. A newer move wins: an older one still reading is dropped.
 const switching = ref(false);
 let opening = 0;
+/** A screen of the app as it runs, whose buttons' effects are its own. */
+function screenRuntime(key, params) {
+  const made = createScreenRuntime({ slug: slug.value, version: version.value, tables: loaded.value.tables, screen: expandLines(definition.value.screens[key]), screens: definition.value.screens, screenKey: key, params, onEffects: (result) => carryOut(result, made), onError, functions: functions.value, me: loaded.value.me ?? null, people: loaded.value.people ?? [] });
+  return made;
+}
 async function openScreen() {
   const turn = ++opening;
   stopFollowing?.();
@@ -201,23 +255,35 @@ async function openScreen() {
   if (!screen.value) {
     runtime.value?.stop();
     runtime.value = null;
+    closePane();
+    shownPage.value = screenKey.value;
     switching.value = false;
     nextTick(screenShown);
     return;
   }
-  const next = createScreenRuntime({ slug: slug.value, version: version.value, tables: loaded.value.tables, screen: screen.value, screens: definition.value.screens, screenKey: screenKey.value, params: screenParams(definition.value.screens, screenKey.value, pathParts.value, route.query), onEffects, onError, functions: functions.value, me: loaded.value.me ?? null, people: loaded.value.people ?? [] });
+  const key = screenKey.value;
+  const params = screenParams(definition.value.screens, key, pathParts.value, route.query);
+  // Up from a detail to the list beside it shows that list's own runtime, as it is: nothing reads again (D-161).
+  const kept = paneShowing(key, params);
+  const next = kept || screenRuntime(key, params);
+  const pane = paneFor(key, params);
   switching.value = Boolean(runtime.value);
-  await next.loadAll();
+  await Promise.all([kept ? null : next.loadAll(), pane?.fresh ? pane.made.loadAll() : null]);
   if (turn !== opening) {
-    next.stop();
+    if (!kept) next.stop();
+    if (pane?.fresh) pane.made.stop();
     return;
   }
-  // The screen before this one reads nothing more, even what it was still waiting for.
-  runtime.value?.stop();
+  // The screens before these read nothing more, even what they were still waiting for.
+  for (const before of [runtime.value, paneRuntime.value]) if (before && before !== next && before !== pane?.made) before.stop();
+  if (paneRuntime.value === next) showPane(null);
+  showPane(pane);
   runtime.value = next;
+  shownParams.value = params;
+  shownPage.value = null;
   runs.value += 1;
   switching.value = false;
-  stopFollowing = next.followState();
+  stopFollowing = frameScope.run(() => next.followState());
   // The page stays where it was until now, and shows the new screen from its top (appScroll.js).
   nextTick(screenShown);
 }
@@ -225,18 +291,6 @@ async function openScreen() {
 watch(slug, (name) => followAppScreens(name ? paths.page(`/apps/${name}`) : null), { immediate: true });
 onBeforeUnmount(() => followAppScreens(null));
 
-// An address without an app is the one leaving it (Back to a chat or a page): this view is going,
-// and asks nothing of an app with no name, even when the app it was loading answers after that.
-watch([slug, version], async ([name]) => {
-  if (!name) return;
-  // Another app, or its draft: nothing of the one before stays on show.
-  opening += 1;
-  runtime.value?.stop();
-  runtime.value = null;
-  switching.value = false;
-  await loadApp();
-  if (slug.value === name) openScreen();
-}, { immediate: true });
 watch(() => route.fullPath, (next, previous) => {
   if (slug.value && loaded.value && next.split("?")[0] !== previous?.split("?")[0]) openScreen();
 });
@@ -246,71 +300,47 @@ provide(APP_SCREEN_KEY, new Proxy({}, { get: (_target, key) => runtime.value?.[k
 // someone else's change shows without reloading.
 useLiveData(computed(() => runtime.value));
 
-// A copy of a view whose original has moved on (D-55): the app asks, once per new version.
-const SKIPPED = "mercbot.view-copies-skipped";
-const skipped = ref((() => {
-  try {
-    return JSON.parse(window.localStorage.getItem(SKIPPED) || "{}") || {};
-  } catch {
-    return {};
-  }
-})());
-const skipKey = (update) => `${slug.value}/${update.screen}`;
-const copyUpdate = computed(() => (version.value === "live" ? (loaded.value?.copyUpdates || []).find((update) => skipped.value[skipKey(update)] !== update.to) : null));
-function skipCopyUpdate(update) {
-  skipped.value = { ...skipped.value, [skipKey(update)]: update.to };
-  try {
-    window.localStorage.setItem(SKIPPED, JSON.stringify(skipped.value));
-  } catch {
-    // Without storage it may ask again next time.
-  }
-}
-const updatingCopy = ref(false);
-async function updateCopy(update) {
-  updatingCopy.value = true;
-  try {
-    await appsApi.updateCopy(slug.value, update.screen);
-    await router.replace({ path: route.path, query: { version: "draft" } });
-  } catch (error) {
-    onError(error);
-  } finally {
-    updatingCopy.value = false;
-  }
-}
-// The app's own CSS applies to its area (navigation and screens), never Mercbot's bar above it;
-// its dialogs open inside that area too.
+// The app's own CSS applies to its area (its screens), never the platform's bar and navigation around it; its dialogs
+// open over the whole page (AppDialog.vue).
 useAppStyle(computed(() => loaded.value?.style || ""));
-provide(APP_AREA_KEY, computed(() => (loaded.value?.app ? `[data-app-style="${loaded.value.app.id}"]` : null)));
+
+// Where the person is (D-168): the destination a screen belongs to, by JSKIT's trail of this app's screens, which the
+// rail and the More menu's Settings show.
+const trailKeys = useAppTrail(() => paths.page(`/apps/${slug.value}`), () => definition.value?.home);
+const destination = computed(() => destinationOf(definition.value, shownKey.value, trailKeys.value));
+const navKind = computed(() => navigationKind(definition.value, shownKey.value, isCompact.value));
+// A screen's floating parts (its FAB) sit in a layer over the window, outside the app's area, whose CSS fence would hold
+// them to the area (D-168); it says where they keep clear of: the phone's bottom bar and the open chat.
+const layer = ref(null);
+provide(APP_LAYER_KEY, layer);
+const bar = ref(null);
+const { scrolled, height: barHeight } = useTopAppBar(bar);
 
 // Ask Builder (D-35, D-41): opens the app's chat with the Builder, public and named after the app, with a first line
-// saying which screen and (with Point and ask) part this is about, ready to finish and send.
+// saying which screen and (with Point and ask) part this is about, ready to finish and send. Every home has a Builder
+// (D-169), so there's always one to ask.
 async function askBuilder(part = null, about = "") {
-  pointing.value = false;
-  highlight.value = null;
-  if (!builder.value) return notify("Choose a Builder first: Create an app in App Center, or choose one in Settings, under Main bot and Builder.", "error");
+  point(false);
   const where = part ? `, the ${part.type}${part.label ? ` "${part.label}"` : ""} (${part.path})` : "";
   const line = about ? `About the app "${loaded.value.app.name}" (${slug.value}), ${about}` : `About the app "${loaded.value.app.name}" (${slug.value}), screen "${screenKey.value}"${where}: `;
   await openBuilderChat(router, { chat: paths.page("/"), appSlug: slug.value, line })
     .catch((error) => notify(errorText(error, "The app's chat with the Builder couldn't open. Try again."), "error"));
 }
 
-function partAt(event) {
-  const element = closestElement(event.target, "[data-app-path]");
-  return element ? { element, path: element.dataset.appPath, type: element.dataset.appType, label: element.dataset.appLabel } : null;
-}
-function onPointMove(event) {
-  if (!pointing.value) return;
-  const part = partAt(event);
-  const box = part?.element.firstElementChild?.getBoundingClientRect();
-  highlight.value = box ? { top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, height: `${box.height}px` } : null;
-}
-function onPointClick(event) {
-  if (!pointing.value) return;
-  event.preventDefault();
-  event.stopPropagation();
-  const part = partAt(event);
-  if (part) askBuilder(part);
-}
+// Point and ask (D-41): a click on a part asks the Builder about it.
+const { pointing, highlight, onPointMove, onPointClick, point } = usePointAndAsk(askBuilder);
+// A phone's overflow menu ends with the platform's entries: the Settings page where no rail has it, then Ask Builder,
+// Point and ask and App details; on a record's page, after the screen's own actions (AppBarActions), so the bar has one.
+const platformMenu = computed(() => platformEntries({
+  settings: navigation.value.settings.length && navKind.value !== "rail" ? screenLocation(SETTINGS) : null,
+  settingsCurrent: destination.value === SETTINGS,
+  pointing: pointing.value,
+  ask: () => askBuilder(),
+  point: () => point(),
+  details: () => {
+    details.value = !details.value;
+  }
+}));
 
 // The app's chat (D-147): the person's own chat with the app's bot (its own, else the home's main bot), beside the app,
 // on the live app only (a draft's preview has the Builder's). ?chat=1 opens with it open, as the chats list's row does.
@@ -339,19 +369,58 @@ const mainArea = ref(null);
 const CHAT_WIDTH = 400;
 const chatWidth = computed(() => (smAndDown.value ? displayWidth.value : CHAT_WIDTH));
 // A screen's title: its own (D-167: words, or a formula of its records, once they're read), else its navigation label,
-// else its key in words.
+// else its key in words; the Settings page's is "Settings" (D-168).
 const screenTitle = computed(() => {
-  const words = String(screenKey.value || "").replace(/[_-]+/gu, " ");
-  const own = screen.value?.title === undefined || !runtime.value ? null : runtime.value.evaluate(screen.value.title);
+  if (settingsShown.value) return "Settings";
+  const words = String(shownKey.value || "").replace(/[_-]+/gu, " ");
+  const title = runtime.value?.screen?.title;
+  const own = title === undefined ? null : runtime.value.evaluate(title);
   if (own !== null && own !== undefined && String(own).trim()) return String(own);
-  return (definition.value?.navigation?.items || []).find((item) => item.screen === screenKey.value)?.label || `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+  return (definition.value?.navigation?.items || []).find((item) => item.screen === shownKey.value)?.label || `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 });
 // A FAB (D-167) floats clear of the phone's bottom bar and of the open chat, and the screen's end scrolls clear of it.
-const hasFab = computed(() => (runtime.value?.screen?.content || []).some((node) => node?.type === "fab"));
+const barTitle = computed(() => (below.value && (runtime.value || settingsShown.value) && !problem.value ? screenTitle.value : ""));
+// Material 3's canonical layouts (D-170): a detail beside its list and a screen's supporting content beside it on an
+// expanded window, by the width the app's area has beside the open chat; the screen's bar actions; the snackbars' place.
+const {
+  paneRuntime, paneShownParams, paneRuns, paneFor, paneShowing, showPane, closePane, expanded, listWidth, shownParts, supporting,
+  supportingBeside, supportingLabel, barActionsPart, reading, hasFab, paneParts, paneTitle, paneFabRight, snackbarLift
+} = useAppPanes({
+  definition,
+  runtime,
+  shownParams,
+  areaWidth: computed(() => displayWidth.value - (chatShown.value && chatting.value && !smAndDown.value ? CHAT_WIDTH : 0)),
+  displayWidth,
+  navKind,
+  trail: trailKeys,
+  scope: frameScope,
+  create: screenRuntime
+});
+useLiveData(computed(() => paneRuntime.value));
+// The list pane's own layer, where its FAB floats at the pane's foot.
+const paneLayer = ref(null);
+// A resize across the expanded width shows the list beside the detail, or the detail alone, without a reload (D-161).
+watch(expanded, () => {
+  if (runtime.value) openScreen();
+});
+// An address without an app is the one leaving it (Back to a chat or a page): this view is going,
+// and asks nothing of an app with no name, even when the app it was loading answers after that.
+watch([slug, version], async ([name]) => {
+  if (!name) return;
+  // Another app, or its draft: nothing of the one before stays on show.
+  opening += 1;
+  runtime.value?.stop();
+  runtime.value = null;
+  closePane();
+  shownPage.value = null;
+  switching.value = false;
+  await loadApp();
+  if (slug.value === name) openScreen();
+}, { immediate: true });
 const suggestions = computed(() => suggestionsFor(definition.value, screenKey.value));
 const onScreen = () => screenSnapshot({
   app: { name: loaded.value.app.name, slug: slug.value },
-  screen: { key: screenKey.value, title: screenTitle.value },
+  screen: { key: shownKey.value, title: screenTitle.value },
   params: screenParams(definition.value.screens, screenKey.value, pathParts.value, route.query),
   runtime: runtime.value,
   main: mainArea.value,
@@ -374,22 +443,6 @@ async function resetPractice() {
   }
 }
 
-// An app whose template needs AI, without it switched on (D-136): an owner or admin switches it on here, as in its Logic
-// tab, and anyone else is told who can.
-const switchingAi = ref(false);
-async function switchOnAi() {
-  switchingAi.value = true;
-  try {
-    await appsApi.allowConnected(slug.value, [...new Set([...(loaded.value.app.connectedAccess || []), "ai"])]);
-    loaded.value = { ...loaded.value, needsAi: false };
-    notify(`AI is on for ${loaded.value.app.name}.`);
-  } catch (error) {
-    onError(error);
-  } finally {
-    switchingAi.value = false;
-  }
-}
-
 async function publish() {
   publishing.value = true;
   // The draft's reads still on their way are no longer needed, and publishing clears the copy they read (D-71).
@@ -397,7 +450,10 @@ async function publish() {
   try {
     const result = await appsApi.publish(slug.value);
     notify(`Published as version ${result.number}.`);
-    await router.replace({ path: route.path });
+    goingLive = true;
+    await router.replace({ path: route.path }).finally(() => {
+      goingLive = false;
+    });
   } catch (error) {
     onError(error);
     // Still a draft: its screen reads again.
@@ -409,15 +465,14 @@ async function publish() {
 </script>
 
 <template>
-  <div class="app-frame" :class="{ 'app-frame--chatting': chatShown && chatting && !smAndDown }" :style="{ '--app-chat-width': `${CHAT_WIDTH}px` }">
+  <div class="app-frame" :class="{ 'app-frame--chatting': chatShown && chatting && !smAndDown }" :style="{ '--app-chat-width': `${CHAT_WIDTH}px`, '--app-bar-height': `${barHeight}px`, '--app-snackbar-bottom': snackbarLift }">
     <!-- The app's own look; the details drawer and notices stay in Mercbot's. -->
     <AppTheme :theme="loaded?.theme" class="app-frame__themed">
-      <header class="app-frame__bar" :class="{ 'app-frame__bar--phone': smAndDown && !isView }">
+      <header ref="bar" class="app-frame__bar" :class="{ 'app-frame__bar--phone': smAndDown && !isView, 'app-frame__bar--compact': isCompact, 'app-frame__bar--scrolled': scrolled }">
         <ShellUpButton />
         <template v-if="loaded?.app">
-          <AppBarHeading :app="loaded.app" :logo="loaded.theme?.logo || ''" :title="below && runtime && !problem ? screenTitle : ''" />
+          <AppBarHeading :app="loaded.app" :logo="loaded.theme?.logo || ''" :title="barTitle" :mark="!isCompact" />
           <v-spacer />
-          <AppSettingsMenu v-if="navigation.settings.length && (isView || !smAndDown)" :items="navigation.settings" :current="screenKey" :location-of="screenLocation" />
           <ViewActions
             v-if="isView"
             :loaded="loaded"
@@ -426,145 +481,101 @@ async function publish() {
             @retired="router.push(paths.page('/apps'))"
           />
           <template v-else>
-            <!-- The app's chat (D-147), in the bar so it never covers the app's own parts; its dot says the bot has news.
-                 The bar's one filled button (D-163: the person, 29 Nov, "Ask learner must be WAY MORE EVIDENT"). -->
-            <v-btn
-              v-if="chatShown"
-              color="primary"
-              :variant="chatting ? 'tonal' : 'flat'"
-              rounded="pill"
-              class="app-frame__ask"
-              :active="chatting"
-              :aria-label="`Ask ${appBot.name}${chatNews?.unread ? ': something new' : ''}`"
-              @click="chatting = !chatting"
-            >
-              <v-badge :model-value="Boolean(chatNews?.unread)" dot color="error" offset-x="2" offset-y="2">
-                <MercbotAvatar :bot="appBot" :size="24" still />
-              </v-badge>
-              <span class="ms-2">Ask {{ appBot.name }}</span>
-            </v-btn>
-            <!-- On a phone the bar keeps one line (a Material 3 top app bar): its other actions, Settings' screens included,
-                 sit in one overflow menu. -->
-            <v-menu v-if="smAndDown" location="bottom end" content-class="mb-popover">
-              <template #activator="{ props: activator }">
-                <v-btn v-bind="activator" icon="$moreVert" variant="text" size="small" aria-label="More" data-testid="app-more" />
-              </template>
-              <v-list density="compact" nav aria-label="More">
-                <template v-if="navigation.settings.length">
-                  <v-list-subheader>Settings</v-list-subheader>
-                  <v-list-item
-                    v-for="item in navigation.settings"
-                    :key="item.screen"
-                    :to="screenLocation(item.screen)"
-                    replace
-                    exact
-                    class="app-frame__menu-link"
-                    :active="item.screen === screenKey"
-                    :prepend-icon="ICON_PATHS[item.icon]"
-                    :title="item.label"
-                  />
-                  <v-divider class="my-1" />
-                </template>
-                <v-list-item prepend-icon="$smartToy" title="Ask Builder" @click="askBuilder()" />
-                <v-list-item prepend-icon="$adsClick" title="Point and ask" :active="pointing" @click="pointing = !pointing; highlight = null" />
-                <v-list-item prepend-icon="$info" title="App details" @click="details = !details" />
-              </v-list>
-            </v-menu>
-            <template v-else>
-              <v-btn prepend-icon="$smartToy" variant="text" size="small" @click="askBuilder()">Ask Builder</v-btn>
-              <v-btn icon="$adsClick" :variant="pointing ? 'tonal' : 'text'" :color="pointing ? 'primary' : undefined" size="small" aria-label="Point and ask" @click="pointing = !pointing; highlight = null" />
-              <v-btn icon="$info" variant="text" size="small" aria-label="App details" @click="details = !details" />
+            <!-- The app's chat (D-147), the bar's one filled button. -->
+            <AppAskBot v-if="chatShown" v-model="chatting" :bot="appBot" :unread="Boolean(chatNews?.unread)" :compact="isCompact" :phone="smAndDown" />
+            <!-- The screen's own actions (D-170): icon buttons, the rest and any destructive one in the overflow menu. On a
+                 phone that menu also holds the platform's entries, so the bar has one. -->
+            <AppBarActions v-if="barActionsPart" :key="`${runs}:${barActionsPart.path}`" :part="barActionsPart" :icons="isCompact ? COMPACT_BAR_ICONS : BAR_ICONS" :more="smAndDown ? platformMenu : []" />
+            <!-- On a phone the bar keeps one line (a Material 3 top app bar): its other actions, and the Settings page
+                 where no rail has it (D-168), sit in one overflow menu. -->
+            <AppMoreMenu v-else-if="smAndDown" :groups="platformMenu" />
+            <template v-if="!smAndDown">
+              <v-btn prepend-icon="$smartToy" variant="text" @click="askBuilder()">Ask Builder</v-btn>
+              <v-btn icon="$adsClick" :variant="pointing ? 'tonal' : 'text'" :color="pointing ? 'primary' : undefined" aria-label="Point and ask" @click="point()" />
+              <v-btn icon="$info" variant="text" aria-label="App details" @click="details = !details" />
             </template>
           </template>
         </template>
         <v-skeleton-loader v-else type="text" width="160" />
       </header>
 
-      <v-alert v-if="copyUpdate" type="info" variant="tonal" density="compact" rounded="0" class="app-frame__draft">
-        <div class="d-flex align-center flex-wrap ga-3">
-          <span>"{{ copyUpdate.title }}" has changed since this app copied it. Update it? You'll preview the change before anyone else sees it.</span>
-          <v-spacer />
-          <v-btn variant="text" size="small" @click="skipCopyUpdate(copyUpdate)">Not now</v-btn>
-          <v-btn color="primary" variant="flat" size="small" :disabled="updatingCopy" @click="updateCopy(copyUpdate)">Update</v-btn>
-        </div>
-      </v-alert>
+      <div class="app-frame__layout">
+        <!-- The platform's navigation (D-168): a rail beside the screens wider, a bar fixed at a phone's foot. -->
+        <AppNavigation v-if="loaded?.definition" :definition="definition" :screen="shownKey" :trail="trailKeys" :location-of="screenLocation" />
 
-      <v-alert v-if="loaded?.needsAi" type="warning" variant="tonal" density="compact" rounded="0" class="app-frame__draft" data-testid="app-needs-ai">
-        <div class="d-flex align-center flex-wrap ga-3">
-          <span v-if="loaded.canManage">{{ loaded.app.name }} uses AI for its work, and AI isn't switched on for it yet.</span>
-          <span v-else>{{ loaded.app.name }} uses AI for its work, and AI isn't switched on for it yet: an owner or admin of this home can switch it on.</span>
-          <v-spacer />
-          <v-btn v-if="loaded.canManage" color="primary" variant="flat" size="small" :disabled="switchingAi" @click="switchOnAi">{{ switchingAi ? "Switching on…" : "Switch on AI" }}</v-btn>
-        </div>
-      </v-alert>
+        <div class="app-frame__column">
+          <AppCopyUpdate :slug="slug" :loaded="loaded" :version="version" @failed="onError" />
 
-      <v-alert v-if="version === 'draft' && loaded?.version?.draft" type="info" variant="tonal" density="compact" rounded="0" class="app-frame__draft">
-        <div class="d-flex align-center flex-wrap ga-3">
-          <div>
-            <div>Practice data: changes here are thrown away when you publish.</div>
-            <div v-if="loaded.version.summary" class="text-on-surface-variant">Draft: {{ loaded.version.summary }}</div>
+          <AppNeedsAi v-if="loaded?.needsAi" :slug="slug" :loaded="loaded" @switched="loaded = { ...loaded, needsAi: false }; notify(`AI is on for ${loaded.app.name}.`)" @failed="onError" />
+
+          <v-alert v-if="version === 'draft' && loaded?.version?.draft" type="info" variant="tonal" density="compact" rounded="0" class="app-frame__draft">
+            <div class="d-flex align-center flex-wrap ga-3">
+              <div>
+                <div>Practice data: changes here are thrown away when you publish.</div>
+                <div v-if="loaded.version.summary" class="text-on-surface-variant">Draft: {{ loaded.version.summary }}</div>
+              </div>
+              <v-spacer />
+              <v-btn variant="text" size="small" :disabled="resetting || publishing" @click="resetPractice">{{ resetting ? "Resetting…" : "Reset" }}</v-btn>
+              <v-btn color="primary" variant="flat" size="small" :disabled="publishing || resetting" @click="publish">{{ publishing ? "Publishing…" : "Publish" }}</v-btn>
+            </div>
+          </v-alert>
+
+          <div
+            class="app-frame__body"
+            :data-app-style="loaded?.app?.id"
+            :data-screen="shownKey"
+          >
+            <v-progress-linear v-if="switching" indeterminate color="primary" height="3" absolute class="app-frame__switching" aria-label="Opening the screen" />
+
+            <!-- List-detail (D-170): on an expanded window, the list this screen was opened from, beside it. -->
+            <AppPane v-if="paneRuntime && runtime" side="list" :width="listWidth" :label="paneTitle" data-testid="app-list-pane">
+              <div class="app-frame__parts d-flex flex-column ga-4">
+                <AppScreenPane :key="paneRuns" :runtime="paneRuntime" :parts="paneParts" :layer="paneLayer" :shown="{ screen: shownKey, params: shownParams }" />
+              </div>
+            </AppPane>
+
+            <main ref="mainArea" class="app-frame__main" :class="{ 'app-frame__main--pointing': pointing, 'app-frame__main--above-bar': navKind === 'bar', 'app-frame__main--fab': hasFab }" @click.capture="onPointClick" @mousemove="onPointMove">
+              <v-alert v-if="pointing" type="info" variant="tonal" density="compact" class="mb-4">Click the part of the screen you want to ask the Builder about.</v-alert>
+
+              <v-card v-if="problem" flat class="pa-6" data-testid="app-frame-problem">
+                {{ problem }}
+                <!-- Opened live (a pin, a link) with only a draft: the draft is one step away, and it's published from there. -->
+                <template v-if="version === 'live' && !loaded?.definition && loaded?.app?.draftVersionId">
+                  <div class="text-on-surface-variant mt-2">Its draft is ready: open it to try it, then publish it from there.</div>
+                  <v-btn color="primary" variant="flat" class="mt-4" :to="{ path: route.path, query: { version: 'draft' } }" replace>Open the draft</v-btn>
+                </template>
+              </v-card>
+              <AppSettingsPage v-else-if="settingsShown" :items="navigation.settings" :location-of="screenLocation" />
+              <div v-else-if="!loaded || (screen && !runtime)" class="d-flex flex-column ga-4">
+                <v-skeleton-loader type="heading" width="280" />
+                <v-skeleton-loader type="table-tbody" />
+              </div>
+              <v-card v-else-if="!screen" flat class="pa-6">That screen doesn't exist in this app.</v-card>
+              <div v-else :key="runs" class="app-frame__parts d-flex flex-column ga-4" :class="{ 'app-frame__parts--reading': reading }">
+                <AppNode v-for="part in shownParts.main" :key="part.path" :node="part.node" :path="part.path" />
+                <!-- The supporting pane's content (D-170) under the screen's, where the window has no room beside it. -->
+                <div v-if="supporting.length && !supportingBeside" class="app-frame__parts d-flex flex-column ga-4" :data-app-path="shownParts.supporting.path" data-app-type="supporting" data-testid="app-supporting">
+                  <AppNode v-for="part in supporting" :key="part.path" :node="part.node" :path="part.path" />
+                </div>
+              </div>
+            </main>
+
+            <!-- Material 3's supporting pane (D-170): the screen's secondary content beside it on an expanded window. -->
+            <AppPane v-if="supportingBeside" :key="runs" side="supporting" :width="PANES.supporting" :label="supportingLabel" :data-app-path="shownParts.supporting.path" data-app-type="supporting" data-testid="app-supporting">
+              <div class="app-frame__parts d-flex flex-column ga-4">
+                <AppNode v-for="part in supporting" :key="part.path" :node="part.node" :path="part.path" />
+              </div>
+            </AppPane>
+            <AppCelebration v-if="celebration" :key="celebration.key" :message="celebration.message" />
           </div>
-          <v-spacer />
-          <v-btn variant="text" size="small" :disabled="resetting || publishing" @click="resetPractice">{{ resetting ? "Resetting…" : "Reset" }}</v-btn>
-          <v-btn color="primary" variant="flat" size="small" :disabled="publishing || resetting" @click="publish">{{ publishing ? "Publishing…" : "Publish" }}</v-btn>
         </div>
-      </v-alert>
-
-      <div
-        class="app-frame__body"
-        :data-app-style="loaded?.app?.id"
-        :data-screen="runtime?.screenKey || screenKey"
-        :style="{ '--app-fab-bottom': navItems.length && navStyle === 'bottom' ? '56px' : '0px', '--app-fab-right': chatShown && chatting && !smAndDown ? `${CHAT_WIDTH}px` : '0px' }"
-      >
-        <v-progress-linear v-if="switching" indeterminate color="primary" height="3" absolute class="app-frame__switching" aria-label="Opening the screen" />
-        <nav v-if="navItems.length && navStyle === 'rail'" class="app-frame__rail" aria-label="App">
-          <v-list density="comfortable" nav>
-            <v-list-item
-              v-for="item in navItems"
-              :key="item.screen"
-              :to="screenLocation(item.screen)" :replace="MOVES.navigation === 'replace'"
-              :active="item.screen === screenKey"
-              :prepend-icon="ICON_PATHS[item.icon]"
-              :title="item.label"
-              rounded="xl"
-            />
-          </v-list>
-        </nav>
-
-        <main ref="mainArea" class="app-frame__main" :class="{ 'app-frame__main--pointing': pointing, 'app-frame__main--above-bar': navItems.length && navStyle === 'bottom', 'app-frame__main--fab': hasFab }" @click.capture="onPointClick" @mousemove="onPointMove">
-          <v-alert v-if="pointing" type="info" variant="tonal" density="compact" class="mb-4">Click the part of the screen you want to ask the Builder about.</v-alert>
-          <div v-if="pointing && highlight" class="app-frame__highlight" :style="highlight" />
-          <!-- Tabs are the top level's: a screen below it has the shell's Up instead (D-167). -->
-          <v-tabs v-if="navItems.length && navStyle === 'tabs' && !below" :model-value="screenKey" color="primary" class="mb-4">
-            <v-tab v-for="item in navItems" :key="item.screen" :value="item.screen" :to="screenLocation(item.screen)" :replace="MOVES.navigation === 'replace'" :prepend-icon="ICON_PATHS[item.icon]">{{ item.label }}</v-tab>
-          </v-tabs>
-
-          <v-card v-if="problem" flat class="pa-6" data-testid="app-frame-problem">
-            {{ problem }}
-            <!-- Opened live (a pin, a link) with only a draft: the draft is one step away, and it's published from there. -->
-            <template v-if="version === 'live' && !loaded?.definition && loaded?.app?.draftVersionId">
-              <div class="text-on-surface-variant mt-2">Its draft is ready: open it to try it, then publish it from there.</div>
-              <v-btn color="primary" variant="flat" class="mt-4" :to="{ path: route.path, query: { version: 'draft' } }" replace>Open the draft</v-btn>
-            </template>
-          </v-card>
-          <div v-else-if="!loaded || (screen && !runtime)" class="d-flex flex-column ga-4">
-            <v-skeleton-loader type="heading" width="280" />
-            <v-skeleton-loader type="table-tbody" />
-          </div>
-          <v-card v-else-if="!screen" flat class="pa-6">That screen doesn't exist in this app.</v-card>
-          <div v-else :key="runs" class="d-flex flex-column ga-4">
-            <AppNode v-for="(node, index) in runtime.screen.content" :key="index" :node="node" :path="`content/${index}`" />
-          </div>
-        </main>
-        <AppCelebration v-if="celebration" :key="celebration.key" :message="celebration.message" />
       </div>
-
-      <v-bottom-navigation v-if="navItems.length && navStyle === 'bottom'" :model-value="screenKey" grow>
-        <v-btn v-for="item in navItems.slice(0, 5)" :key="item.screen" :value="item.screen" :to="screenLocation(item.screen)" :replace="MOVES.navigation === 'replace'">
-          <v-icon :icon="ICON_PATHS[item.icon] || ICON_PATHS.apps" />
-          <span>{{ item.label }}</span>
-        </v-btn>
-      </v-bottom-navigation>
+      <!-- Over the window, outside the app's area (D-168): a screen's FAB, and Point and ask's outline. -->
+      <div ref="layer" class="app-frame__layer" :style="{ '--app-fab-bottom': navKind === 'bar' ? '80px' : '0px', '--app-fab-right': chatShown && chatting && !smAndDown ? `${CHAT_WIDTH}px` : '0px' }">
+        <div v-if="pointing && highlight" class="app-frame__highlight" :style="highlight" />
+      </div>
+      <!-- The list pane's own layer (D-170): its FAB at the pane's foot, on its right. -->
+      <div ref="paneLayer" class="app-frame__layer" :style="{ '--app-fab-bottom': '0px', '--app-fab-right': `${paneFabRight}px` }" />
     </AppTheme>
 
     <v-navigation-drawer
@@ -599,7 +610,8 @@ async function publish() {
       data-testid="app-exit-ask"
       @confirm="leave"
     />
-    <v-snackbar v-model="snackbar.open" :color="snackbar.color" timeout="3000">{{ snackbar.text }}</v-snackbar>
+    <!-- Above the phone's navigation bar and a FAB, never over them (D-170). -->
+    <v-snackbar v-model="snackbar.open" :color="snackbar.color" timeout="3000" :style="{ marginBottom: 'calc(8px + var(--app-snackbar-bottom, 0px))' }" data-testid="app-snackbar">{{ snackbar.text }}</v-snackbar>
   </div>
 </template>
 
@@ -621,23 +633,32 @@ async function publish() {
   flex: 1 1 auto;
   min-height: 0;
 }
+/* Material 3's small top app bar: 64px, its leading control 16px in (centred over the rail's destinations), on surface,
+   and surface-container once the page scrolls under it; it stays at the top of the window. */
 .app-frame__bar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  min-height: 64px;
   padding: 8px 16px;
+  background: rgb(var(--v-theme-surface));
+  transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1);
 }
-/* A Settings screen in the More menu reads as a menu item, not a link (the site's link colour is unlayered, so it would
-   win over Vuetify's own); the open one keeps the active look. */
-.app-frame__menu-link:not(.v-list-item--active) {
-  color: rgb(var(--v-theme-on-surface));
+.app-frame__bar--scrolled {
+  background: rgb(var(--v-theme-surface-container));
 }
-/* A phone's bar is one line: the heading gives way (its name or title ends in "…") before anything wraps. */
+/* A phone's bar is one line: the heading gives way (its name or title ends in "…") before anything wraps. Beside a
+   rail its leading control stays 16px in, over the rail's destinations; in a compact window, 4px. */
 .app-frame__bar--phone {
   flex-wrap: nowrap;
+}
+.app-frame__bar--compact {
   gap: 4px;
-  padding: 8px 8px 8px 4px;
+  padding: 8px 4px;
 }
 .app-frame__bar--phone > :deep(.app-bar-heading__name),
 .app-frame__bar--phone > :deep(.app-bar-heading__title) {
@@ -645,10 +666,6 @@ async function publish() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.app-frame__bar--phone > .app-frame__ask {
-  flex-shrink: 0;
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 /* Shown only once a move between screens takes long enough to notice. */
 .app-frame__switching {
@@ -675,6 +692,19 @@ async function publish() {
 .app-frame__draft {
   flex: 0 0 auto;
 }
+/* The rail beside the screens; the notices and the app's area in a column of their own, so the rail runs from the bar
+   to the window's foot. */
+.app-frame__layout {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.app-frame__column {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
 .app-frame__body {
   position: relative;
   display: flex;
@@ -686,27 +716,31 @@ async function publish() {
     flex-basis: 100%;
   }
 }
-.app-frame__rail {
-  width: 220px;
-  flex-shrink: 0;
-  padding: 8px;
-  border-right: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-}
+/* A pane's margin is Material 3's: 16px in a compact window, 24px wider (D-170). A screen fills its pane; only one of
+   words alone stops at a reading measure. */
 .app-frame__main {
+  --app-margin: 24px;
   flex: 1;
   min-width: 0;
-  padding: 24px;
-  max-width: 1200px;
+  padding: var(--app-margin);
 }
-/* The bottom bar on phones is fixed over the screen: the screen's end scrolls clear of it, and of a FAB (D-167). */
+@media (max-width: 599px) {
+  .app-frame__main {
+    --app-margin: 16px;
+  }
+}
+.app-frame__parts--reading {
+  max-width: 720px;
+}
+/* The bottom bar on phones (80px, D-168) is fixed over the screen: the screen's end scrolls clear of it, and of a FAB
+   (D-167). */
 .app-frame__main--above-bar {
-  padding-bottom: calc(24px + 56px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--app-margin) + 80px + env(safe-area-inset-bottom));
 }
 .app-frame__main--fab {
-  padding-bottom: calc(24px + 72px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--app-margin) + 72px + env(safe-area-inset-bottom));
 }
 .app-frame__main--above-bar.app-frame__main--fab {
-  padding-bottom: calc(24px + 56px + 72px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--app-margin) + 80px + 72px + env(safe-area-inset-bottom));
 }
-
 </style>

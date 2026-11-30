@@ -97,7 +97,6 @@
   "definition": {
     "home": "assets",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "assets",

@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { AnyapiRegistry, JsonRestApi, RestApiAnyapiKnexPlugin, RestApiPlugin, RowPolicyPlugin } from "@jskit-ai/resource-runtime/server/anyapi";
 import { PAGE_MAX, isCalculated } from "../shared/index.js";
+import { EVERY_AMOUNT_MAX, EVERY_DAYS_MAX } from "../shared/rhythm.js";
 import { applyPlan, exprSql } from "./sqlPlan.js";
 
 // One AnyAPI instance per home on each server (D-35, D-15). Instances are cheap (json-rest-api
@@ -266,7 +267,13 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     const rows = adapter.buildBaseQuery({})
       .select({ key: slot(groupBy) })
       .select(knex.raw("? as day", [dayOf]))
-      .select(amount ? knex.raw("coalesce(??, 1)::float8 as amount", [slot(amount)]) : knex.raw("1::float8 as amount"))
+      // An amount that isn't a number counts as one, as an empty one does, and at most EVERY_AMOUNT_MAX either way.
+      .select(amount
+        ? knex.raw(
+          "case when ?? is null or ??::float8 in ('NaN', 'Infinity', '-Infinity') then 1::float8 else least(greatest(??::float8, ?), ?) end as amount",
+          [slot(amount), slot(amount), slot(amount), -EVERY_AMOUNT_MAX, EVERY_AMOUNT_MAX]
+        )
+        : knex.raw("1::float8 as amount"))
       .select(knex.raw("max(?) over (partition by ??) as last_day", [dayOf, slot(groupBy)]))
       .whereNull(slot(OBSOLETE))
       .whereNotNull(day);
@@ -278,10 +285,21 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     const perDay = knex.from(totals.as("s")).select("key", "count", "last_day", "last_amount").select(knex.raw(
       "case when last_day > first_day and total - last_amount > 0 then (total - last_amount) / (last_day - first_day) end as per_day"
     ));
-    const found = await (api.trx ?? knex).from(perDay.as("f"))
-      .select("key", "count", "per_day")
-      .select(knex.raw("to_char(last_day, 'YYYY-MM-DD') as last, 1 / per_day as usual_days, last_amount / per_day as lasts_days"))
-      .select(knex.raw("to_char(last_day + floor(last_amount / per_day + 0.5)::int, 'YYYY-MM-DD') as due_on"))
+    // The days one unit and the last day's amount last, from none to EVERY_DAYS_MAX, never divided out past it (rhythm.js
+    // rhythmFigures), so a tiny rate or a huge amount can't overflow the division or the due date.
+    const lasts = knex.from(perDay.as("f")).select("key", "count", "per_day", "last_day")
+      .select(knex.raw(
+        "case when per_day is null then null when 1 >= ? * per_day then ?::float8 else 1 / per_day end as usual_days",
+        [EVERY_DAYS_MAX, EVERY_DAYS_MAX]
+      ))
+      .select(knex.raw(
+        "case when per_day is null then null when last_amount <= 0 then 0::float8 when last_amount >= ? * per_day then ?::float8 else last_amount / per_day end as lasts_days",
+        [EVERY_DAYS_MAX, EVERY_DAYS_MAX]
+      ));
+    const found = await (api.trx ?? knex).from(lasts.as("l"))
+      .select("key", "count", "per_day", "usual_days", "lasts_days")
+      .select(knex.raw("to_char(last_day, 'YYYY-MM-DD') as last"))
+      .select(knex.raw("to_char(last_day + floor(lasts_days + 0.5)::int, 'YYYY-MM-DD') as due_on"))
       .orderByRaw('due_on asc nulls last, "key" asc nulls last')
       .limit(max + 1);
     const figure = (value) => (value === null || value === undefined ? null : Number(value));

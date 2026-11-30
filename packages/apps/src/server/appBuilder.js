@@ -1,0 +1,33 @@
+import { passedOn } from "@jskit-ai/resource-runtime/server";
+
+/**
+ * The home's Builder (D-35), as the apps answer it: `builder(options)` → `{ id, name, color }`.
+ * @param {object} dependencies
+ * @param {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} dependencies.appSettings the home's apps settings
+ * @param {{ directory: { findBot: Function, homeBotFaces: Function, ensureMainBot: Function }, chats: { everyoneIn: Function } }}
+ *   dependencies.records mercbot.bots.records
+ * @param {import("@local/notices/server/types").Notices} dependencies.notices the home's people hear of a main bot made
+ */
+export function createBuilderOf({ appSettings, records, notices }) {
+  /**
+   * The Builder is one bot of the home at a time (D-35): the one an owner or admin chose, else the home's main bot, its
+   * first (the owner, 23 Nov: "The first bot should automatically be the builder"), so a new home can build apps at once.
+   * A home always has one (D-169, the owner on a home without a Builder: "This should be impossible."): a home nobody
+   * has opened yet has no main bot, so it's made now (records.directory.ensureMainBot, as the welcome chat makes it), and
+   * the home's people hear of the new bot.
+   */
+  return async function builder(options) {
+    const { records: [settings] } = await appSettings.query({ page: { size: 1 } }, passedOn(options));
+    const chosen = settings?.builderBotId ? await records.directory.findBot(String(settings.builderBotId), passedOn(options)) : null;
+    if (chosen) return { id: String(chosen.id), name: chosen.name, color: chosen.color };
+    const main = (await records.directory.homeBotFaces(passedOn(options))).find((bot) => bot.main && !bot.archived);
+    if (main) return { id: main.id, name: main.name, color: main.color };
+    const { made, ...mainBot } = await records.directory.ensureMainBot(passedOn(options));
+    if (made) {
+      const people = await records.chats.everyoneIn(passedOn(options));
+      await notices.publishEach("bots", people.map(String), { type: "bot", botId: mainBot.id, change: "created" })
+        .catch((error) => console.warn("Telling the home about its main bot failed; they see it on their next read.", error));
+    }
+    return mainBot;
+  };
+}

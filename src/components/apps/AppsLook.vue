@@ -10,7 +10,7 @@ import AppTheme from "./AppTheme.vue";
 // in its own details. Beside it, the home's time zone (D-140), which "today" in its apps is in, saved as it's chosen.
 const emit = defineEmits(["notify"]);
 const LABELS = {
-  mode: { light: "Light", dark: "Dark", system: "Follow the device" },
+  mode: { light: "Light", dark: "Dark", system: "Each person's own choice" },
   font: { system: "Standard", classic: "Classic", serif: "Serif", rounded: "Rounded" },
   corners: { square: "Square", soft: "Soft", round: "Round" },
   density: { comfortable: "Comfortable", compact: "Compact" }

@@ -64,7 +64,6 @@
   "definition": {
     "home": "week",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "week",

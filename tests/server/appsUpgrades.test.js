@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { __testables } from "../../packages/apps/src/server/templates.js";
+import { ownCopy } from "../../packages/apps/src/server/templateCopies.js";
+import { STEPS_MAX, UPGRADES_MAX, pendingUpgrades, upgradesProblems } from "../../packages/apps/src/server/dataUpgrades.js";
+
+// A template's upgrades (D-169): a short list of fills and copies, checked before the server starts. Each problem is a
+// sentence naming the template, the upgrade and the step.
+
+const { TEMPLATES, templateVersionOf } = __testables;
+
+/** A small template with tables of its own and a shared one, to give upgrades to. */
+const base = Object.freeze({
+  key: "pantry",
+  name: "Pantry",
+  uses: ["list_items"],
+  tables: [
+    { key: "pantry_things", fields: [{ key: "name", type: "text", required: true }, { key: "kind", type: "choice", choices: ["Food", "Other"] }, { key: "where", type: "text" }, { key: "count", type: "number" }, { key: "code", type: "text", unique: true }] },
+    { key: "pantry_notes", fields: [{ key: "text", type: "text", required: true }, { key: "thing", type: "link", target: "pantry_things" }, { key: "copied", type: "yesno" }] },
+    { key: "pantry_mine", personal: true, fields: [{ key: "name", type: "text" }] }
+  ],
+  definition: { home: "main", screens: { main: { content: [] } } }
+});
+const withUpgrades = (upgrades) => ({ ...base, upgrades });
+const fill = (step) => ({ fill: { table: "pantry_things", field: "kind", value: "Food", ...step } });
+const one = (...steps) => withUpgrades([{ id: "one", note: "Does one thing.", steps }]);
+
+test("every template's upgrades pass the check", () => {
+  assert.deepEqual(TEMPLATES.flatMap(upgradesProblems), []);
+});
+
+test("a template's sound upgrades have no problems: fills by value and from a field, and copies with links carried over", () => {
+  const sound = withUpgrades([
+    { id: "kinds", note: "Every thing is food until said otherwise.", steps: [fill({ where: "=name != ''" }), fill({ field: "where", value: undefined, from: "name" })] },
+    {
+      id: "notes-from-list",
+      note: "The old list's things become things, their notes notes.",
+      steps: [
+        { copy: { from: "list_items", where: "=kind == 'pantry'", to: "pantry_things", values: { name: "title", count: { value: 1 } }, markSource: { done: true } } },
+        { copy: { from: "list_items", to: "pantry_notes", values: { text: "title", thing: "id", copied: true } } }
+      ]
+    }
+  ]);
+  assert.deepEqual(upgradesProblems(sound), []);
+});
+
+test("an upgrade naming a table or field that isn't there is refused, naming them", () => {
+  assert.deepEqual(upgradesProblems(one(fill({ table: "nope" }))), ['Template "pantry", upgrade "one", step 1: there\'s no table "nope".']);
+  assert.deepEqual(upgradesProblems(one(fill({ field: "colour" }))), ['Template "pantry", upgrade "one", step 1: pantry_things has no field "colour".']);
+  assert.deepEqual(upgradesProblems(one({ copy: { from: "pantry_gone", to: "pantry_things", values: { name: "x" } } })), ['Template "pantry", upgrade "one", step 1: there\'s no table "pantry_gone" to copy from.']);
+});
+
+test("an upgrade whose values don't fit their fields is refused", () => {
+  assert.deepEqual(upgradesProblems(one(fill({ value: "Drink" }))), ['Template "pantry", upgrade "one", step 1: kind: must be one of: Food, Other.']);
+  assert.deepEqual(upgradesProblems(one(fill({ field: "count", value: undefined, from: "name" }))), ['Template "pantry", upgrade "one", step 1: name (text) doesn\'t fit count (number).']);
+  assert.deepEqual(upgradesProblems(one(fill({ value: "" }))), ['Template "pantry", upgrade "one", step 1: kind: an upgrade sets a value, never an empty one.']);
+  assert.deepEqual(upgradesProblems(one(fill({ field: "code", value: "A1" }))), ['Template "pantry", upgrade "one", step 1: code is unique, so no upgrade fills it: each record\'s own value is given by hand.']);
+  // A copy's link goes to the same table, or to a record an earlier copy of the upgrade copied.
+  const linked = one({ copy: { from: "list_items", to: "pantry_notes", values: { text: "title", thing: "id" } } });
+  assert.deepEqual(upgradesProblems(linked), ['Template "pantry", upgrade "one", step 1: thing: "id" is the source record, for a link to List items.']);
+  const missing = one({ copy: { from: "list_items", to: "pantry_notes", values: { thing: "id" } } });
+  assert.match(upgradesProblems(missing).join(" "), /pantry_notes's text is required, so the copy sets it\./u);
+  const word = one({ copy: { from: "list_items", to: "pantry_things", values: { name: "Milk" } } });
+  assert.deepEqual(upgradesProblems(word), ['Template "pantry", upgrade "one", step 1: List items has no stored field "Milk": a word written as it is goes in { "value": "Milk" }.']);
+});
+
+test("an upgrade changes only the template's own tables, never each person's own, and reads only the record", () => {
+  assert.deepEqual(upgradesProblems(one({ fill: { table: "contacts", field: "name", value: "Ana" } })), ['Template "pantry", upgrade "one", step 1: Contacts isn\'t one of this template\'s tables, so its upgrades can\'t change it.']);
+  assert.deepEqual(upgradesProblems(one({ copy: { from: "pantry_things", to: "pantry_mine", values: { name: "name" } } })), ['Template "pantry", upgrade "one", step 1: each person\'s own records stay theirs: an upgrade copies no personal table.']);
+  assert.deepEqual(upgradesProblems(one(fill({ where: "=name == state.search" }))), ['Template "pantry", upgrade "one", step 1: its where reads only the record\'s own fields, never a screen\'s state, params, me or visitor.']);
+});
+
+test("upgrade ids are unique and never reused, each has a note, and there are at most 20 of at most 5 steps", () => {
+  const twice = withUpgrades([{ id: "a", note: "A.", steps: [fill()] }, { id: "a", note: "A again.", steps: [fill()] }]);
+  assert.deepEqual(upgradesProblems(twice), ['Template "pantry", upgrade "a": its id is used twice; an id is never used again.']);
+  assert.deepEqual(upgradesProblems(withUpgrades([{ id: "b", steps: [fill()] }])), ['Template "pantry", upgrade "b": its note says what it does, for people, in at most 300 characters.']);
+  const many = withUpgrades(Array.from({ length: UPGRADES_MAX + 1 }, (_, index) => ({ id: `u${index}`, note: "One.", steps: [fill()] })));
+  assert.deepEqual(upgradesProblems(many), ['Template "pantry": its upgrades are a list of at most 20.']);
+  const long = one(...Array.from({ length: STEPS_MAX + 1 }, () => fill()));
+  assert.deepEqual(upgradesProblems(long), ['Template "pantry", upgrade "one", its steps are a list of 1 to 5.']);
+  assert.deepEqual(upgradesProblems(one({ fill: fill().fill, copy: {} })), ['Template "pantry", upgrade "one", step 1: a step is { "fill": { … } } or { "copy": { … } }.']);
+});
+
+test("a template's upgrades are part of its version only when it has some, and an app runs those it hasn't", () => {
+  assert.equal(templateVersionOf(base), templateVersionOf({ ...base, upgrades: [] }), "none: the same version");
+  const upgraded = one(fill());
+  assert.notEqual(templateVersionOf(upgraded), templateVersionOf(base));
+  const two = withUpgrades([{ id: "a", note: "A.", steps: [fill()] }, { id: "b", note: "B.", steps: [fill()] }]);
+  assert.deepEqual(pendingUpgrades(two, ["a"]).map((upgrade) => upgrade.id), ["b"]);
+  assert.deepEqual(pendingUpgrades(two, []).map((upgrade) => upgrade.id), ["a", "b"]);
+});
+
+test("a fresh copy's upgrades work on its own tables", () => {
+  const upgraded = withUpgrades([{ id: "a", note: "A.", steps: [fill(), { copy: { from: "list_items", to: "pantry_notes", values: { text: "title" } } }] }]);
+  const copy = ownCopy(upgraded, 2);
+  assert.deepEqual(copy.upgrades[0].steps, [
+    { fill: { table: "pantry_things_copy_2", field: "kind", value: "Food" } },
+    { copy: { from: "list_items", to: "pantry_notes_copy_2", values: { text: "title" } } }
+  ]);
+});

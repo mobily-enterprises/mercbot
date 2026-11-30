@@ -1,4 +1,5 @@
 import { expandLines } from "./lines.js";
+import { barPlaces } from "./screenShape.js";
 
 // The app guide (D-147): everything about an app, in plain labelled text, written by Mercbot the same way for every app,
 // so the app's bot knows it fully. Pure: the same app gives the same text byte for byte (no AI, no clock; every object's
@@ -96,22 +97,25 @@ function buttonLine(button, scriptOf) {
   return `button ${said(button?.label ?? "")}: ${confirm}${stepsWords(button?.do, scriptOf) || "does nothing"}${shownWhen(button)}`;
 }
 
-/** A form's fields, by label and key. */
+/** A text field's suffix (its unit) and helper text (D-170 amended), as words after its name. */
+const helperWords = (item) => `${item?.suffix ? `, in ${item.suffix}` : ""}${item?.hint ? `, its hint: ${item.hint}` : ""}`;
+
+/** A form's fields, by label and key, with each one's unit and hint. */
 const formFields = (fields) => [].concat(fields || []).map((field) => {
   const key = typeof field === "string" ? field : field?.field;
   const label = typeof field === "object" && field?.label ? `${field.label} ` : "";
-  return `${label}(${key})`;
+  return `${label}(${key}${typeof field === "object" ? helperWords(field) : ""})`;
 }).join(", ");
 
 /**
  * The lines of one screen's parts, indented by depth; `brief` keeps only what acts (forms, buttons, lists) when the
  * guide is too long.
  */
-function partLines(nodes, depth, { scriptOf, brief }) {
+function partLines(nodes, depth, { scriptOf, brief, data = {} }) {
   const lines = [];
   const pad = "  ".repeat(depth);
   const add = (text) => lines.push(`${pad}- ${text}`);
-  const inner = (children, deeper = 0) => lines.push(...partLines(children, depth + deeper, { scriptOf, brief }));
+  const inner = (children, deeper = 0) => lines.push(...partLines(children, depth + deeper, { scriptOf, brief, data }));
   for (const node of [].concat(nodes || [])) {
     const type = node && typeof node === "object" ? node.type : "";
     if (type === "row" || type === "grid") {
@@ -119,7 +123,7 @@ function partLines(nodes, depth, { scriptOf, brief }) {
     } else if (SHOWS[type]) {
       if (!brief) add(`${SHOWS[type](node)}${shownWhen(node)}`);
     } else if (ACTS[type]) {
-      const [line, ...under] = [].concat(ACTS[type](node, scriptOf));
+      const [line, ...under] = [].concat(ACTS[type](node, scriptOf, data));
       add(line);
       lines.push(...under.map((each) => `${pad}  - ${each}`));
     } else if (type === "tabs" || type === "dialog") {
@@ -128,6 +132,14 @@ function partLines(nodes, depth, { scriptOf, brief }) {
         add(type === "tabs" ? `tab ${said(section?.title ?? section?.label ?? "")}` : `dialog ${said(node.title ?? node.key)} (${node.key})`);
         inner(section?.content, 1);
       }
+    } else if (type === "supporting") {
+      // The screen's supporting pane (D-170), drawn beside the screen on a wide window.
+      add(`the supporting pane${node.label ? ` ${said(node.label)}` : ""} (beside the screen on a wide window, under it otherwise):`);
+      inner(node.content, 1);
+    } else if (type === "actions") {
+      // The screen's top bar's actions (D-170), each where the bar draws it, so the bot can say where to press.
+      add("the top bar's actions (on a phone only the first icon stays an icon, the rest in its ⋮ menu):");
+      for (const { button, place } of barPlaces(node.content)) lines.push(`${pad}  - ${place === "icon" ? "as an icon" : "in its ⋮ menu"}, ${buttonLine(button, scriptOf)}`);
     }
   }
   return lines;
@@ -148,7 +160,7 @@ const cards = (node) => `${node.type} of ${said(node.rows)}${node.groupBy ? ` by
 const ACTS = {
   button: (node, scriptOf) => buttonLine(node, scriptOf),
   input: (node, scriptOf) => [
-    node.bind ? `box ${said(node.label ?? "")} for the screen's ${node.bind}` : `quick-add box ${said(node.label ?? "")}`,
+    `${node.bind ? `box ${said(node.label ?? "")} for the screen's ${node.bind}` : `quick-add box ${said(node.label ?? "")}`}${helperWords(node)}`,
     ...(node.onEnter ? [`pressing Enter in it ${stepsWords(node.onEnter, scriptOf)}, with what was typed as input.value`] : []),
     ...(node.suggest ? [`suggests the titles of ${said(node.suggest)} as you type`] : [])
   ],
@@ -167,11 +179,14 @@ const ACTS = {
     ...(node.onSubmit ? ["after it's added, sends what onSubmit says"] : [])
   ],
   // Material 3's list, filter chips and FAB (D-167): what a tap on each does.
-  list: (node, scriptOf) => {
+  list: (node, scriptOf, data = {}) => {
     const checkbox = node.leading?.checkbox;
     const trailing = node.trailing || {};
+    // A list query's records come a page at a time (its limit, else 100), with Show more at the list's end.
+    const query = data[/^=data\.(\w+)$/u.exec(String(node.rows ?? ""))?.[1]];
+    const paged = query?.from && !query.groupBy ? ", a page at a time with Show more at its end" : "";
     return [
-      `list of ${said(node.rows)}, each item ${said(node.title ?? "")}${node.supporting ? ` over ${said(node.supporting)}` : ""}${node.groupBy ? `, under headings by ${said(node.groupBy)}` : ""}${shownWhen(node)}`,
+      `list of ${said(node.rows)}, each item ${said(node.title ?? "")}${node.supporting ? ` over ${said(node.supporting)}` : ""}${node.groupBy ? `, under headings by ${said(node.groupBy)}` : ""}${paged}${shownWhen(node)}`,
       ...(node.onOpen ? [`tapping an item ${stepsWords(node.onOpen, scriptOf)}`] : []),
       ...(checkbox ? [`its checkbox, ticked when ${said(checkbox.checked)}: ticking it ${stepsWords(checkbox.do, scriptOf)}${checkbox.undo ? `; unticking it ${stepsWords(checkbox.undo, scriptOf)}` : ""}`] : []),
       ...(trailing.button ? [`on each item, ${buttonLine(trailing.button, scriptOf)}`] : []),
@@ -200,7 +215,7 @@ function screenSection(definition, key, { tableOf, scriptOf, brief }) {
   if (state.length && !brief) lines.push(`Its own values: ${state.join(", ")}`);
   const data = sortedKeys(screen.data);
   if (data.length) lines.push("Reads:", ...data.map((name) => queryLine(name, screen.data[name], tableOf)));
-  const shown = partLines(screen.content, 0, { scriptOf, brief });
+  const shown = partLines(screen.content, 0, { scriptOf, brief, data: screen.data || {} });
   if (shown.length) lines.push("Shows:", ...shown);
   return lines.join("\n");
 }
@@ -303,7 +318,8 @@ export function appGuide({ name = "", description = "", definition, tables = [],
     ...(description ? [`What it's for: ${description}`] : []),
     ...(keys.length ? [`It opens on ${screenTitle(app, app.home)} (screen ${app.home}).`] : []),
     ...(app.navigation?.items?.length
-      ? [`Its navigation (${app.navigation.style || "rail"}): ${app.navigation.items.map((item) => `${item.label} (${item.screen}${item.settings === true ? ", under Settings" : ""})`).join(", ")}.`]
+      // The platform draws it, by the window (D-168): an older definition's `style` changes nothing.
+      ? [`Its navigation (a bottom bar on a phone, a rail wider): ${app.navigation.items.map((item) => `${item.label} (${item.screen}${item.settings === true ? ", under Settings" : ""})`).join(", ")}.`]
       : [])
   ].join("\n");
   const rest = (brief) => [

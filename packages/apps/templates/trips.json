@@ -150,7 +150,6 @@
   "definition": {
     "home": "timeline",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "timeline",

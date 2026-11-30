@@ -14,7 +14,13 @@ import { homeIdOf } from "../../packages/apps/src/server/callOptions.js";
 // features on mercbot.apps beside it (`extras`).
 
 const NO_BOTS = Object.freeze({
-  directory: Object.freeze({ listHomeBots: async () => [], homeBotFaces: async () => [], findBot: async () => null }),
+  directory: Object.freeze({
+    listHomeBots: async () => [],
+    homeBotFaces: async () => [],
+    findBot: async () => null,
+    // Every home has a Builder (D-169): this stand-in's main bot, which no chat seats.
+    ensureMainBot: async () => ({ id: "0", name: "Mercbot", color: "#1C1C1C", made: false })
+  }),
   // The chat rules app jobs and watches narrow by (records/rowPolicies.js), as botsOf gives them: only an anonymous
   // caller is refused.
   rules: Object.freeze({

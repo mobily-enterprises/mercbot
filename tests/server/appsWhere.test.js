@@ -61,7 +61,7 @@ test("a field the server marks `trim` is compared trimmed as JavaScript trims, a
   const plan = { kind: "in", field: { name: "name", lower: true, trim: true }, value: "texts" };
   const query = knex("records").where((builder) => applyPlan(builder, plan, { variables: { texts: "dyn" }, values: { texts: ["ana", "ben"] } }, (field) => `records.${field}`, knex));
   const { sql: text, bindings } = query.toSQL().toNative();
-  assert.equal(text, 'select * from "records" where (lower(btrim("records"."name", $1)) in ($2, $3))');
+  assert.equal(text, 'select * from "records" where (lower(btrim("records"."name", $1)) in (lower($2), lower($3)))');
   const blanks = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   assert.equal(bindings[0], blanks);
   assert.equal(bindings[0].trim(), "", "only what trim() removes");

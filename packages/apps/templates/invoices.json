@@ -120,7 +120,6 @@
   "definition": {
     "home": "invoices",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "invoices",

@@ -49,8 +49,13 @@ test("Ask Builder opens the app's one chat with the Builder, made the first time
     return { status: reply.statusCode, body: reply.body };
   };
 
-  // Without a Builder there's no one to ask; an app the home doesn't have is a 404.
-  assert.deepEqual((await ask(app.slug)).body.code, "apps_builder_missing");
+  // A home whose Builder nobody chose has its main bot (D-169), made with its first need, as here; an app the home
+  // doesn't have is a 404.
+  const garden = await apps.createApp(person, { name: "Garden" }, options);
+  const asked = await ask(garden.slug);
+  const main = await knex("bots").where({ workspace_id: workspaceId, is_main: true }).first("id", "name");
+  assert.equal(main.name, "Mercbot", "the main bot is made");
+  assert.deepEqual((await knex("chat_bots").where({ conversation_id: asked.body.chat.id }).pluck("bot_id")).map(String), [String(main.id)], "and is the Builder");
   await apps.setBuilder(person, builderId, options);
   const missing = await ask("no-such-app");
   assert.deepEqual({ status: missing.status, code: missing.body.code }, { status: 404, code: "apps_app_not_found" });
@@ -92,8 +97,8 @@ test("Ask Builder opens the app's one chat with the Builder, made the first time
 });
 
 // A home whose owners haven't chosen a Builder has its main bot, its first, as the Builder (the owner, 23 Nov: "The first
-// bot should automatically be the builder"); a Builder chosen in Settings wins over it, and a home without a main bot has
-// none.
+// bot should automatically be the builder"); a Builder chosen in Settings wins over it, and a home without a main bot
+// gets one, made then (D-169, the owner on a home without a Builder: "This should be impossible.").
 test("a home's main bot is its Builder until another is chosen", async (context) => {
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
@@ -102,11 +107,32 @@ test("a home's main bot is its Builder until another is chosen", async (context)
   const home = await appsHome(cleanup, { slug: "apps-main-builder", knex, records });
   const { workspaceId, userId, options, apps: { apps } } = home;
   const person = { type: "person", id: userId, name: "Pat" };
-  assert.equal(await apps.builder(options), null, "no main bot, no Builder");
-  const [main] = await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Mercbot", color: "#1C1C1C", is_main: true }).returning("id");
+  const made = await apps.builder(options);
+  const main = await knex("bots").where({ workspace_id: workspaceId }).first("id", "name", "color", "is_main", "library_template", "made_by");
+  assert.deepEqual(made, { id: String(main.id), name: "Mercbot", color: "#1C1C1C" }, "no main bot: it's made, and builds");
+  assert.deepEqual([main.is_main, main.library_template, String(main.made_by)], [true, "general", userId], "as the welcome chat makes it");
   const [other] = await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Bea", color: "#1E86FC" }).returning("id");
-  assert.deepEqual(await apps.builder(options), { id: String(main.id ?? main), name: "Mercbot", color: "#1C1C1C" }, "the main bot builds");
+  assert.deepEqual(await apps.builder(options), made, "the main bot builds");
   await apps.setBuilder(person, String(other.id ?? other), options);
   assert.equal((await apps.builder(options)).name, "Bea", "a chosen Builder wins");
 });
 
+
+// The owner, on a home without a Builder: "This should be impossible." (D-169). A home nobody has opened has no bots;
+// Ask Builder, an app's Builder chat and a failed update's hand-off each need one, and each gets its main bot, made once
+// however many ask at once.
+test("a home with no bots gets its main bot as its Builder the first time one is needed, once", async (context) => {
+  const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const records = await startBotRecords(knex, cleanup);
+  const home = await appsHome(cleanup, { slug: "apps-no-bots", knex, records });
+  const { workspaceId, userId, options, apps: { apps } } = home;
+  const person = { type: "person", id: userId, name: "Pat" };
+  const app = await apps.createApp(person, { name: "Recipes" }, options);
+  const [first, second, chat] = await Promise.all([apps.builder(options), apps.builder(options), apps.appChat(app.slug, options)]);
+  const bots = await knex("bots").where({ workspace_id: workspaceId }).select("id", "name", "is_main");
+  assert.deepEqual(bots.map((bot) => [bot.name, bot.is_main]), [["Mercbot", true]], "one main bot, made once");
+  assert.deepEqual([first.id, second.id], [String(bots[0].id), String(bots[0].id)]);
+  assert.deepEqual((await knex("chat_bots").where({ conversation_id: chat.id }).pluck("bot_id")).map(String), [String(bots[0].id)], "the app's Builder chat has it");
+});

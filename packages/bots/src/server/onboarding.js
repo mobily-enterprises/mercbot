@@ -11,9 +11,9 @@ import { writeFirstQuestion, writeGreeting } from "./botWriting.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { createCallerReaders } from "./records/recordRows.js";
 import { GENERAL } from "./templates.js";
+import { MAIN_BOT } from "./mainBot.js";
 
-export const DEFAULT_BOT_NAME = "Mercbot";
-const DEFAULT_BOT_COLOR = "#1C1C1C";
+export const DEFAULT_BOT_NAME = MAIN_BOT.name;
 const NAME_IDEAS = ["Juno", "Milo", "Iris", "Otto", "Nova", "Remy", "Ada", "Tansy", "Wren", "Theo"];
 
 function pickNameOptions(random = Math.random) {
@@ -228,20 +228,12 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
    */
   async function welcome(options) {
     const { chat, made } = await retryLostInsertRace(options, () => store.withTransaction(options, async (txOptions) => {
-      await bots.lockHome(txOptions);
-      let main = await bots.main(txOptions);
-      const made = !main;
-      if (!main) {
-        main = await bots.create({
-          made_by: personOf(txOptions),
-          name: DEFAULT_BOT_NAME,
-          color: DEFAULT_BOT_COLOR,
-          is_main: true,
-          library_template: GENERAL.slug,
-          template_since: new Date().toISOString()
-        }, txOptions);
-      }
-      const chat = await store.direct(main.id, txOptions, { onboardingStep: made ? "start" : "intro-greet" });
+      // The one way the main bot is made (bots.ensureMain), here or when its home first needs a Builder (D-169).
+      const { main, made } = await bots.ensureMain(txOptions, { madeBy: personOf(txOptions) });
+      // The home's first person starts its setup, also when a Builder they asked for made the main bot before they
+      // opened this: it was made for them, and they've no chat with it yet.
+      const first = made || (String(main.made_by ?? "") === String(personOf(txOptions)) && !(await store.directWith(main.id, txOptions)));
+      const chat = await store.direct(main.id, txOptions, { onboardingStep: first ? "start" : "intro-greet" });
       if ((await messages.latestId(chat.id, txOptions)) === null) {
         await messages.append(chat.id, [{ kind: "timestamp", role: "system", body: { at: new Date().toISOString() } }], txOptions);
       }

@@ -31,7 +31,7 @@
           "input": {}
         }
       },
-      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !listed.has(group.key)).slice(0, 30);\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// What to buy now: everything on the list, then what's running low, soonest first. The screen's Running low shows the\n// second part (input.only \"low\"); the app's bot gets both.\nasync function main(input) {\n  const rows = await toBuy(today());\n  const only = input && input.only === \"low\" ? rows.filter((row) => row.why === \"Running low\") : rows;\n  return only.map(({ itemId, wantId, section, ...row }) => row);\n}",
+      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  // The query works out the 100 soonest due (D-164), so past its cut only later ones are left out, unless the 100th is\n  // itself due by then (things long run out count): then more may be running low than these, and the rows say so.\n  const last = groups[groups.length - 1];\n  rows.moreLow = Boolean(capped && last && last.dueOn && last.dueOn <= until);\n  // Something overdue by more than twice its usual gap was likely stopped (the owner, 29 Nov): not suggested, still in\n  // Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.usualDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\nconst MORE = \"More is running low than this: only the 100 soonest due are worked out. Buy some of these and the rest show.\";\n\n// What to buy now: everything on the list, then what's running low, soonest first. The screen's Running low shows the\n// second part (input.only \"low\"), and says when there's more than it shows (input.only \"more\"); the app's bot gets\n// both, with a last row saying so when there's more.\nasync function main(input) {\n  const rows = await toBuy(today());\n  const only = input && input.only;\n  if (only === \"more\") return rows.moreLow ? [{ text: MORE }] : [];\n  const shown = (only === \"low\" ? rows.filter((row) => row.why === \"Running low\") : rows).map(({ itemId, wantId, section, ...row }) => row);\n  if (rows.moreLow && only !== \"low\") shown.push({ item: null, amount: null, unit: \"\", why: \"More running low\", when: MORE });\n  return shown;\n}",
       "tests": [
         {
           "name": "the list, then what runs out within two days and isn't on it",
@@ -716,6 +716,58 @@
               "lastsDays": 14
             }
           ]
+        },
+        {
+          "name": "a thing overdue by more than twice its usual gap is taken as stopped and not suggested",
+          "input": {
+            "only": "low"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_items": [
+              {
+                "name": "Candles",
+                "section": "Household"
+              },
+              {
+                "name": "Soap",
+                "section": "Household"
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-09-01"
+              },
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-09-08"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-10-24"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-03"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "item": "Soap",
+              "amount": 1,
+              "unit": "",
+              "why": "Running low",
+              "when": "Ran out about 16 days ago",
+              "dueOn": "2026-11-13",
+              "lastsDays": 10
+            }
+          ]
         }
       ]
     },
@@ -731,7 +783,7 @@
           }
         }
       },
-      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !listed.has(group.key)).slice(0, 30);\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// The shops asked for, by id (the screen) or name (the app's bot), in the home's own order of shops; an unknown name\n// is an error naming the shops there are.\nasync function shopsAsked(asked) {\n  const wanted = (Array.isArray(asked) ? asked : String(asked || \"\").split(\",\")).map((entry) => String(entry).trim().toLowerCase()).filter(Boolean);\n  if (!wanted.length) return [];\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const named = (shop, entry) => entry === String(shop.id) || entry === String(shop.name || \"\").toLowerCase();\n  const unknown = wanted.filter((entry) => !shops.some((shop) => named(shop, entry)));\n  if (unknown.length) throw new Error(\"No shop called \" + unknown.join(\", \") + \". The shops are: \" + (shops.map((shop) => shop.name).join(\", \") || \"none yet\") + \".\");\n  return shops.filter((shop) => wanted.some((entry) => named(shop, entry)));\n}\n\n// Where the items are sold, at the shops given: the items' places there, by preference (1 first).\nasync function placesAt(itemIds, shopIds) {\n  if (!itemIds.length || !shopIds.length) return [];\n  return everyRecord(\"shopping_item_shops\", { where: \"=item in \" + JSON.stringify(itemIds) + \" && shop in \" + JSON.stringify(shopIds), sort: \"preference\" });\n}\n\n// A shop run: for the shops given, what to get at each (each thing at its first choice of them, with its note and where\n// it is), then what none of them sells. One row each, headed by where it's got.\nasync function main(input) {\n  const shops = await shopsAsked(input && input.shops);\n  if (!shops.length) return [];\n  const rows = await toBuy(today());\n  const places = await placesAt([...new Set(rows.map((row) => row.itemId))], shops.map((shop) => shop.id));\n  const rank = (place) => (typeof place.preference === \"number\" ? place.preference : 1000);\n  const firstChoice = (row) => places.filter((place) => place.item === row.itemId).sort((a, b) => rank(a) - rank(b))[0] || null;\n  const out = [];\n  for (const shop of shops) {\n    for (const row of rows) {\n      const place = firstChoice(row);\n      if (!place || place.shop !== shop.id) continue;\n      out.push({ heading: \"At \" + shop.name, shop: shop.name, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: place.note || \"\", area: place.area || \"\" });\n    }\n  }\n  for (const row of rows.filter((entry) => !firstChoice(entry))) {\n    out.push({ heading: \"You'll miss these\", shop: null, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: \"\", area: \"\" });\n  }\n  return out;\n}",
+      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  // The query works out the 100 soonest due (D-164), so past its cut only later ones are left out, unless the 100th is\n  // itself due by then (things long run out count): then more may be running low than these, and the rows say so.\n  const last = groups[groups.length - 1];\n  rows.moreLow = Boolean(capped && last && last.dueOn && last.dueOn <= until);\n  // Something overdue by more than twice its usual gap was likely stopped (the owner, 29 Nov): not suggested, still in\n  // Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.usualDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// The shops asked for, by id (the screen) or name (the app's bot), in the home's own order of shops. A name is one\n// shop: the one named exactly so, else the first in that order named so in any case. An unknown name is an error\n// naming the shops there are.\nasync function shopsAsked(asked) {\n  const wanted = (Array.isArray(asked) ? asked : String(asked || \"\").split(\",\")).map((entry) => String(entry).trim()).filter(Boolean);\n  if (!wanted.length) return [];\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const lower = (text) => String(text || \"\").toLowerCase();\n  const shopOf = (entry) =>\n    shops.find((shop) => String(shop.id) === entry) || shops.find((shop) => shop.name === entry) || shops.find((shop) => lower(shop.name) === lower(entry)) || null;\n  const unknown = wanted.filter((entry) => !shopOf(entry));\n  if (unknown.length) throw new Error(\"No shop called \" + unknown.map(lower).join(\", \") + \". The shops are: \" + (shops.map((shop) => shop.name).join(\", \") || \"none yet\") + \".\");\n  const picked = new Set(wanted.map((entry) => shopOf(entry).id));\n  return shops.filter((shop) => picked.has(shop.id));\n}\n\n// Where the items are sold, at the shops given: the items' places there, by preference (1 first).\nasync function placesAt(itemIds, shopIds) {\n  if (!itemIds.length || !shopIds.length) return [];\n  return everyRecord(\"shopping_item_shops\", { where: \"=item in \" + JSON.stringify(itemIds) + \" && shop in \" + JSON.stringify(shopIds), sort: \"preference\" });\n}\n\n// A shop run: for the shops given, what to get at each (each thing at its first choice of them, with its note and where\n// it is), then what none of them sells. One row each, headed by where it's got.\nasync function main(input) {\n  const shops = await shopsAsked(input && input.shops);\n  if (!shops.length) return [];\n  const rows = await toBuy(today());\n  const places = await placesAt([...new Set(rows.map((row) => row.itemId))], shops.map((shop) => shop.id));\n  const rank = (place) => (typeof place.preference === \"number\" ? place.preference : 1000);\n  const firstChoice = (row) => places.filter((place) => place.item === row.itemId).sort((a, b) => rank(a) - rank(b))[0] || null;\n  const out = [];\n  for (const shop of shops) {\n    for (const row of rows) {\n      const place = firstChoice(row);\n      if (!place || place.shop !== shop.id) continue;\n      out.push({ heading: \"At \" + shop.name, shop: shop.name, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: place.note || \"\", area: place.area || \"\" });\n    }\n  }\n  for (const row of rows.filter((entry) => !firstChoice(entry))) {\n    out.push({ heading: \"You'll miss these\", shop: null, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: \"\", area: \"\" });\n  }\n  return out;\n}",
       "tests": [
         {
           "name": "each thing at its first choice of the shops, then what they don't sell",
@@ -1553,16 +1605,16 @@
     {
       "key": "shop_route",
       "kind": "source",
-      "summary": "The way round one shop: what to buy that it sells, area by area from the farthest from the tills, the tills last, then what has no place there yet.",
+      "summary": "The way round one shop: what to buy that it sells, area by area from the farthest from the tills, the tills last, then what has no place there yet, then what was got there today.",
       "settings": {
         "tool": {
-          "description": "The way round one shop (its name): what to buy there in walking order, area by area from the farthest from the tills to the tills, with each thing's note; what has no place in that shop yet comes last.",
+          "description": "The way round one shop (its name): what to buy there in walking order, area by area from the farthest from the tills to the tills, with each thing's note; what has no place in that shop yet comes after, and what was got there today (\"Got today\") last.",
           "input": {
             "shop": "string"
           }
         }
       },
-      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !listed.has(group.key)).slice(0, 30);\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// The shops asked for, by id (the screen) or name (the app's bot), in the home's own order of shops; an unknown name\n// is an error naming the shops there are.\nasync function shopsAsked(asked) {\n  const wanted = (Array.isArray(asked) ? asked : String(asked || \"\").split(\",\")).map((entry) => String(entry).trim().toLowerCase()).filter(Boolean);\n  if (!wanted.length) return [];\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const named = (shop, entry) => entry === String(shop.id) || entry === String(shop.name || \"\").toLowerCase();\n  const unknown = wanted.filter((entry) => !shops.some((shop) => named(shop, entry)));\n  if (unknown.length) throw new Error(\"No shop called \" + unknown.join(\", \") + \". The shops are: \" + (shops.map((shop) => shop.name).join(\", \") || \"none yet\") + \".\");\n  return shops.filter((shop) => wanted.some((entry) => named(shop, entry)));\n}\n\n// Where the items are sold, at the shops given: the items' places there, by preference (1 first).\nasync function placesAt(itemIds, shopIds) {\n  if (!itemIds.length || !shopIds.length) return [];\n  return everyRecord(\"shopping_item_shops\", { where: \"=item in \" + JSON.stringify(itemIds) + \" && shop in \" + JSON.stringify(shopIds), sort: \"preference\" });\n}\n\n// The way round one shop: what to buy that it sells, in walking order (route.order): area by area from the farthest\n// from the tills, the tills last, and what has no place there yet at the end.\nasync function main(input) {\n  const [shop] = await shopsAsked(input && input.shop ? [input.shop] : []);\n  if (!shop) return [];\n  const rows = await toBuy(today());\n  const places = await placesAt([...new Set(rows.map((row) => row.itemId))], [shop.id]);\n  const placeOf = (row) => places.find((place) => place.item === row.itemId) || null;\n  const here = rows.filter(placeOf);\n  const measured = (place) => typeof place.distance === \"number\";\n  // An area's place in the walk: the farther its farthest item is from the tills, the sooner.\n  const reach = new Map();\n  for (const row of here) {\n    const place = placeOf(row);\n    const area = place.area || \"\";\n    if (area && measured(place)) reach.set(area, Math.max(reach.get(area) ?? -1, place.distance));\n  }\n  const areas = [...reach.keys()].sort((a, b) => reach.get(b) - reach.get(a));\n  const stops = here.map((row, index) => {\n    const place = placeOf(row);\n    const area = place.area || \"\";\n    return { key: index, area, areaOrder: areas.includes(area) ? areas.indexOf(area) : null, distance: measured(place) ? place.distance : null };\n  });\n  const ordered = await route.order(stops);\n  return ordered.map((stop, step) => {\n    const row = here[stop.key];\n    const place = placeOf(row);\n    return { step: step + 1, area: stop.areaOrder === null ? \"Not placed yet\" : stop.area, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: place.note || \"\", itemId: row.itemId, wantId: row.wantId };\n  });\n}",
+      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  // The query works out the 100 soonest due (D-164), so past its cut only later ones are left out, unless the 100th is\n  // itself due by then (things long run out count): then more may be running low than these, and the rows say so.\n  const last = groups[groups.length - 1];\n  rows.moreLow = Boolean(capped && last && last.dueOn && last.dueOn <= until);\n  // Something overdue by more than twice its usual gap was likely stopped (the owner, 29 Nov): not suggested, still in\n  // Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.usualDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// The shops asked for, by id (the screen) or name (the app's bot), in the home's own order of shops. A name is one\n// shop: the one named exactly so, else the first in that order named so in any case. An unknown name is an error\n// naming the shops there are.\nasync function shopsAsked(asked) {\n  const wanted = (Array.isArray(asked) ? asked : String(asked || \"\").split(\",\")).map((entry) => String(entry).trim()).filter(Boolean);\n  if (!wanted.length) return [];\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const lower = (text) => String(text || \"\").toLowerCase();\n  const shopOf = (entry) =>\n    shops.find((shop) => String(shop.id) === entry) || shops.find((shop) => shop.name === entry) || shops.find((shop) => lower(shop.name) === lower(entry)) || null;\n  const unknown = wanted.filter((entry) => !shopOf(entry));\n  if (unknown.length) throw new Error(\"No shop called \" + unknown.map(lower).join(\", \") + \". The shops are: \" + (shops.map((shop) => shop.name).join(\", \") || \"none yet\") + \".\");\n  const picked = new Set(wanted.map((entry) => shopOf(entry).id));\n  return shops.filter((shop) => picked.has(shop.id));\n}\n\n// Where the items are sold, at the shops given: the items' places there, by preference (1 first).\nasync function placesAt(itemIds, shopIds) {\n  if (!itemIds.length || !shopIds.length) return [];\n  return everyRecord(\"shopping_item_shops\", { where: \"=item in \" + JSON.stringify(itemIds) + \" && shop in \" + JSON.stringify(shopIds), sort: \"preference\" });\n}\n\n// What was got at the shop today, ticked, to end its way round: unticking one puts it back (put_back), so a mis-tap in\n// the shop is undone. A thing ticked off the list keeps how many it had there; one running low, its purchase's.\nasync function gotAt(shop, day) {\n  const bought = await everyRecord(\"shopping_purchases\", { where: \"=shop == params.shop && bought_on == params.day\", params: { shop: shop.id, day } });\n  if (!bought.length) return [];\n  const done = await everyRecord(\"shopping_wants\", { where: \"=done == true && removed != true && bought_on == params.day\", params: { day } });\n  const itemIds = [...new Set(bought.map((purchase) => purchase.item))];\n  const items = [];\n  for (let at = 0; at < itemIds.length; at += 100) {\n    items.push(...(await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: itemIds.slice(at, at + 100) }, titles: true, limit: 100 })));\n  }\n  const rows = [];\n  for (const purchase of bought) {\n    const item = items.find((entry) => entry.id === purchase.item);\n    if (!item) continue;\n    const want = done.find((entry) => entry.item === item.id) || null;\n    rows.push({\n      step: null,\n      area: \"Got here today\",\n      item: item.name,\n      amount: want ? want.amount ?? null : purchase.amount ?? null,\n      unit: want ? want.unit || \"\" : item.titles.unit || \"\",\n      why: \"Got today\",\n      note: \"\",\n      itemId: item.id,\n      wantId: want ? want.id : null\n    });\n  }\n  return rows.sort((a, b) => a.item.localeCompare(b.item));\n}\n\n// The way round one shop: what to buy that it sells, in walking order (route.order): area by area from the farthest\n// from the tills, the tills last; an area without a distance after those, and what has no place there yet at the end;\n// then what was got there today, ticked.\nasync function main(input) {\n  const [shop] = await shopsAsked(input && input.shop ? [input.shop] : []);\n  if (!shop) return [];\n  const rows = await toBuy(today());\n  const places = await placesAt([...new Set(rows.map((row) => row.itemId))], [shop.id]);\n  const placeOf = (row) => places.find((place) => place.item === row.itemId) || null;\n  const here = rows.filter(placeOf);\n  const measured = (place) => typeof place.distance === \"number\";\n  // An area's place in the walk: the farther its farthest item is from the tills, the sooner.\n  const reach = new Map();\n  for (const row of here) {\n    const place = placeOf(row);\n    const area = place.area || \"\";\n    if (area && measured(place)) reach.set(area, Math.max(reach.get(area) ?? -1, place.distance));\n  }\n  // Areas without a distance keep their names, after the measured ones, in the order they come.\n  const unmeasured = [...new Set(here.map((row) => placeOf(row).area || \"\").filter((area) => area && !reach.has(area)))];\n  const areas = [...[...reach.keys()].sort((a, b) => reach.get(b) - reach.get(a)), ...unmeasured];\n  const stops = here.map((row, index) => {\n    const place = placeOf(row);\n    const area = place.area || \"\";\n    return { key: index, area, areaOrder: areas.includes(area) ? areas.indexOf(area) : null, distance: measured(place) ? place.distance : null };\n  });\n  const ordered = await route.order(stops);\n  const walk = ordered.map((stop, step) => {\n    const row = here[stop.key];\n    const place = placeOf(row);\n    return { step: step + 1, area: stop.areaOrder === null ? \"Not placed yet\" : stop.area, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: place.note || \"\", itemId: row.itemId, wantId: row.wantId };\n  });\n  return [...walk, ...(await gotAt(shop, today()))];\n}",
       "tests": [
         {
           "name": "area by area, the farthest from the tills first, the tills last",
@@ -2151,6 +2203,865 @@
             ]
           },
           "expectError": "No shop called iga."
+        },
+        {
+          "name": "an area without a distance keeps its name, after the measured ones",
+          "input": {
+            "shop": "Coles"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              },
+              {
+                "name": "bag"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              },
+              {
+                "name": "Aldi",
+                "position": 2
+              },
+              {
+                "name": "Corner shop",
+                "position": 3
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Coffee",
+                "unit": "2",
+                "section": "Pantry"
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg"
+              },
+              {
+                "name": "Fish",
+                "section": "Fish"
+              },
+              {
+                "name": "Batteries",
+                "section": "Household"
+              }
+            ],
+            "shopping_item_shops": [
+              {
+                "item": "1",
+                "shop": "1",
+                "preference": 1,
+                "note": "Only non-organic",
+                "area": "Fridges at the back",
+                "distance": 70
+              },
+              {
+                "item": "1",
+                "shop": "2",
+                "preference": 2,
+                "area": "Fridges",
+                "distance": 30
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "preference": 1,
+                "note": "Beans, not ground",
+                "area": "Aisle 5",
+                "distance": null
+              },
+              {
+                "item": "3",
+                "shop": "2",
+                "preference": 1,
+                "area": "Veggie section",
+                "distance": 45
+              },
+              {
+                "item": "3",
+                "shop": "1",
+                "preference": 2,
+                "area": "Fruit and veg",
+                "distance": 60
+              },
+              {
+                "item": "5",
+                "shop": "1",
+                "preference": 1,
+                "area": "At the tills",
+                "distance": 0
+              },
+              {
+                "item": "4",
+                "shop": "3",
+                "preference": 1,
+                "note": "Ask for the fresh ones"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 2,
+                "unit": "carton",
+                "section": "Dairy",
+                "added": "2026-11-26",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Fish",
+                "item": "4",
+                "amount": 1,
+                "unit": null,
+                "section": "Fish",
+                "added": "2026-11-27",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Batteries",
+                "item": "5",
+                "amount": 1,
+                "unit": null,
+                "section": "Household",
+                "added": "2026-11-28",
+                "done": false,
+                "removed": false
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-02"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-16"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-10"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-17"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-24"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-01"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-13"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "step": 1,
+              "area": "Fridges at the back",
+              "item": "Milk",
+              "amount": 2,
+              "unit": "carton",
+              "why": "On the list",
+              "note": "Only non-organic",
+              "itemId": "1",
+              "wantId": "1"
+            },
+            {
+              "step": 2,
+              "area": "Fruit and veg",
+              "item": "Bananas",
+              "amount": 1,
+              "unit": "",
+              "why": "Running low",
+              "note": "",
+              "itemId": "3",
+              "wantId": null
+            },
+            {
+              "step": 3,
+              "area": "At the tills",
+              "item": "Batteries",
+              "amount": 1,
+              "unit": "",
+              "why": "On the list",
+              "note": "",
+              "itemId": "5",
+              "wantId": "3"
+            },
+            {
+              "step": 4,
+              "area": "Aisle 5",
+              "item": "Coffee",
+              "amount": 1,
+              "unit": "bag",
+              "why": "Running low",
+              "note": "Beans, not ground",
+              "itemId": "2",
+              "wantId": null
+            }
+          ]
+        },
+        {
+          "name": "what was got here today ends the way round, ticked, to be put back",
+          "input": {
+            "shop": "Coles"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              },
+              {
+                "name": "bag"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              },
+              {
+                "name": "Aldi",
+                "position": 2
+              },
+              {
+                "name": "Corner shop",
+                "position": 3
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Coffee",
+                "unit": "2",
+                "section": "Pantry"
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg"
+              },
+              {
+                "name": "Fish",
+                "section": "Fish"
+              },
+              {
+                "name": "Batteries",
+                "section": "Household"
+              }
+            ],
+            "shopping_item_shops": [
+              {
+                "item": "1",
+                "shop": "1",
+                "preference": 1,
+                "note": "Only non-organic",
+                "area": "Fridges at the back",
+                "distance": 70
+              },
+              {
+                "item": "1",
+                "shop": "2",
+                "preference": 2,
+                "area": "Fridges",
+                "distance": 30
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "preference": 1,
+                "note": "Beans, not ground",
+                "area": "Aisle 5",
+                "distance": 40
+              },
+              {
+                "item": "3",
+                "shop": "2",
+                "preference": 1,
+                "area": "Veggie section",
+                "distance": 45
+              },
+              {
+                "item": "3",
+                "shop": "1",
+                "preference": 2,
+                "area": "Fruit and veg",
+                "distance": 60
+              },
+              {
+                "item": "5",
+                "shop": "1",
+                "preference": 1,
+                "area": "At the tills",
+                "distance": 0
+              },
+              {
+                "item": "4",
+                "shop": "3",
+                "preference": 1,
+                "note": "Ask for the fresh ones"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 2,
+                "unit": "carton",
+                "section": "Dairy",
+                "added": "2026-11-26",
+                "done": true,
+                "removed": false,
+                "bought_on": "2026-11-29"
+              },
+              {
+                "name": "Fish",
+                "item": "4",
+                "amount": 1,
+                "unit": null,
+                "section": "Fish",
+                "added": "2026-11-27",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Batteries",
+                "item": "5",
+                "amount": 1,
+                "unit": null,
+                "section": "Household",
+                "added": "2026-11-28",
+                "done": false,
+                "removed": false
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-02"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-16"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-10"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-17"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-24"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-01"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-13"
+              },
+              {
+                "item": "1",
+                "shop": "1",
+                "amount": 2,
+                "bought_on": "2026-11-29"
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "amount": 1,
+                "bought_on": "2026-11-29"
+              },
+              {
+                "item": "3",
+                "shop": "2",
+                "amount": 1,
+                "bought_on": "2026-11-29"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "step": 1,
+              "area": "At the tills",
+              "item": "Batteries",
+              "amount": 1,
+              "unit": "",
+              "why": "On the list",
+              "note": "",
+              "itemId": "5",
+              "wantId": "3"
+            },
+            {
+              "step": null,
+              "area": "Got here today",
+              "item": "Coffee",
+              "amount": 1,
+              "unit": "bag",
+              "why": "Got today",
+              "note": "",
+              "itemId": "2",
+              "wantId": null
+            },
+            {
+              "step": null,
+              "area": "Got here today",
+              "item": "Milk",
+              "amount": 2,
+              "unit": "carton",
+              "why": "Got today",
+              "note": "",
+              "itemId": "1",
+              "wantId": "1"
+            }
+          ]
+        },
+        {
+          "name": "a shop named exactly is that shop, not one named the same in another case",
+          "input": {
+            "shop": "coles"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              },
+              {
+                "name": "bag"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              },
+              {
+                "name": "Aldi",
+                "position": 2
+              },
+              {
+                "name": "Corner shop",
+                "position": 3
+              },
+              {
+                "name": "coles",
+                "position": 4
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Coffee",
+                "unit": "2",
+                "section": "Pantry"
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg"
+              },
+              {
+                "name": "Fish",
+                "section": "Fish"
+              },
+              {
+                "name": "Batteries",
+                "section": "Household"
+              }
+            ],
+            "shopping_item_shops": [
+              {
+                "item": "1",
+                "shop": "1",
+                "preference": 1,
+                "note": "Only non-organic",
+                "area": "Fridges at the back",
+                "distance": 70
+              },
+              {
+                "item": "1",
+                "shop": "2",
+                "preference": 2,
+                "area": "Fridges",
+                "distance": 30
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "preference": 1,
+                "note": "Beans, not ground",
+                "area": "Aisle 5",
+                "distance": 40
+              },
+              {
+                "item": "3",
+                "shop": "2",
+                "preference": 1,
+                "area": "Veggie section",
+                "distance": 45
+              },
+              {
+                "item": "3",
+                "shop": "1",
+                "preference": 2,
+                "area": "Fruit and veg",
+                "distance": 60
+              },
+              {
+                "item": "5",
+                "shop": "1",
+                "preference": 1,
+                "area": "At the tills",
+                "distance": 0
+              },
+              {
+                "item": "4",
+                "shop": "3",
+                "preference": 1,
+                "note": "Ask for the fresh ones"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 2,
+                "unit": "carton",
+                "section": "Dairy",
+                "added": "2026-11-26",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Fish",
+                "item": "4",
+                "amount": 1,
+                "unit": null,
+                "section": "Fish",
+                "added": "2026-11-27",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Batteries",
+                "item": "5",
+                "amount": 1,
+                "unit": null,
+                "section": "Household",
+                "added": "2026-11-28",
+                "done": false,
+                "removed": false
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-02"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-16"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-10"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-17"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-24"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-01"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-13"
+              }
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "a shop named in neither case is the first of them in the home's order",
+          "input": {
+            "shop": "COLES"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              },
+              {
+                "name": "bag"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              },
+              {
+                "name": "Aldi",
+                "position": 2
+              },
+              {
+                "name": "Corner shop",
+                "position": 3
+              },
+              {
+                "name": "coles",
+                "position": 4
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Coffee",
+                "unit": "2",
+                "section": "Pantry"
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg"
+              },
+              {
+                "name": "Fish",
+                "section": "Fish"
+              },
+              {
+                "name": "Batteries",
+                "section": "Household"
+              }
+            ],
+            "shopping_item_shops": [
+              {
+                "item": "1",
+                "shop": "1",
+                "preference": 1,
+                "note": "Only non-organic",
+                "area": "Fridges at the back",
+                "distance": 70
+              },
+              {
+                "item": "1",
+                "shop": "2",
+                "preference": 2,
+                "area": "Fridges",
+                "distance": 30
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "preference": 1,
+                "note": "Beans, not ground",
+                "area": "Aisle 5",
+                "distance": 40
+              },
+              {
+                "item": "3",
+                "shop": "2",
+                "preference": 1,
+                "area": "Veggie section",
+                "distance": 45
+              },
+              {
+                "item": "3",
+                "shop": "1",
+                "preference": 2,
+                "area": "Fruit and veg",
+                "distance": 60
+              },
+              {
+                "item": "5",
+                "shop": "1",
+                "preference": 1,
+                "area": "At the tills",
+                "distance": 0
+              },
+              {
+                "item": "4",
+                "shop": "3",
+                "preference": 1,
+                "note": "Ask for the fresh ones"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 2,
+                "unit": "carton",
+                "section": "Dairy",
+                "added": "2026-11-26",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Fish",
+                "item": "4",
+                "amount": 1,
+                "unit": null,
+                "section": "Fish",
+                "added": "2026-11-27",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Batteries",
+                "item": "5",
+                "amount": 1,
+                "unit": null,
+                "section": "Household",
+                "added": "2026-11-28",
+                "done": false,
+                "removed": false
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-02"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-16"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-10"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-17"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-24"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-01"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-13"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "step": 1,
+              "area": "Fridges at the back",
+              "item": "Milk",
+              "amount": 2,
+              "unit": "carton",
+              "why": "On the list",
+              "note": "Only non-organic",
+              "itemId": "1",
+              "wantId": "1"
+            },
+            {
+              "step": 2,
+              "area": "Fruit and veg",
+              "item": "Bananas",
+              "amount": 1,
+              "unit": "",
+              "why": "Running low",
+              "note": "",
+              "itemId": "3",
+              "wantId": null
+            },
+            {
+              "step": 3,
+              "area": "Aisle 5",
+              "item": "Coffee",
+              "amount": 1,
+              "unit": "bag",
+              "why": "Running low",
+              "note": "Beans, not ground",
+              "itemId": "2",
+              "wantId": null
+            },
+            {
+              "step": 4,
+              "area": "At the tills",
+              "item": "Batteries",
+              "amount": 1,
+              "unit": "",
+              "why": "On the list",
+              "note": "",
+              "itemId": "5",
+              "wantId": "3"
+            }
+          ]
         }
       ]
     },
@@ -2167,7 +3078,7 @@
           "writes": true
         }
       },
-      "code": "// One line typed into the list: \"milk\", \"2 milk\" or \"milk x2\", or a running-low thing's Add, with its amount.\n// The item is found by its name (any case) or made new, and goes on the list with how many (else as many as it's\n// usually bought); one already on it gets the new amount.\nconst lower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst number = (text) => Number(String(text).replace(\",\", \".\"));\n// \"2 cartons\", as the screens' how_many says it.\nfunction howMany(amount, unit) {\n  if (!unit) return String(amount);\n  if (amount === 1 || /s$/.test(unit) || unit.length <= 2 || unit === \"dozen\") return amount + \" \" + unit;\n  return amount + \" \" + unit + (/(ch|sh|x)$/.test(unit) ? \"es\" : \"s\");\n}\n\nfunction parse(typed) {\n  const text = String(typed || \"\").replace(/\\s+/g, \" \").trim().slice(0, 100);\n  const before = /^(\\d+(?:[.,]\\d+)?)\\s*(?:x\\s+)?(\\S.*)$/i.exec(text);\n  if (before) return { amount: number(before[1]), name: before[2].trim() };\n  const after = /^(.*\\S)\\s+x\\s*(\\d+(?:[.,]\\d+)?)$/i.exec(text);\n  if (after) return { amount: number(after[2]), name: after[1].trim() };\n  return { amount: null, name: text };\n}\n\nasync function main(input) {\n  const parsed = parse(input && input.text);\n  // A running-low thing's Add gives its amount itself.\n  const amount = typeof (input && input.amount) === \"number\" && input.amount > 0 ? input.amount : parsed.amount;\n  const name = parsed.name;\n  if (!name) return { notify: \"Type what to add, like \\\"2 milk\\\".\" };\n  const [found] = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() == params.name\", params: { name: lower(name) }, limit: 1 });\n  const item = found || (await records.create(\"shopping_items\", { name: name.charAt(0).toUpperCase() + name.slice(1) }));\n  const unit = item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  const how = amount ?? item.usual_amount ?? null;\n  const [listed] = await records.list(\"shopping_wants\", { where: \"=item == params.item && done != true && removed != true\", params: { item: item.id }, limit: 1 });\n  const what = item.name + (how ? \" (\" + howMany(how, unit ? unit.name : \"\") + \")\" : \"\");\n  if (listed) {\n    if (amount !== null) await records.update(\"shopping_wants\", listed.id, { amount });\n    return { notify: amount !== null ? item.name + \" is on the list: now \" + howMany(amount, unit ? unit.name : \"\") + \".\" : item.name + \" is on the list already.\" };\n  }\n  await records.create(\"shopping_wants\", {\n    name: item.name,\n    item: item.id,\n    amount: how,\n    unit: unit ? unit.name : null,\n    section: item.section || null,\n    added: today(),\n    done: false,\n    removed: false\n  });\n  return { notify: found ? \"Added \" + what + \".\" : \"Added \" + what + \", new to your items: say where to buy it in Settings.\" };\n}",
+      "code": "// One line typed into the list: \"milk\", \"2 milk\" or \"milk x2\", or a running-low thing's Add, with its amount.\n// The item is found by its name (any case) or made new, and goes on the list with how many (else as many as it's\n// usually bought); one already on it gets the new amount.\n// Names in any case. The gate's lowerAscii() is the database's lower(), which folds all of Unicode or, in a database\n// with the C locale, only A to Z; so a name is looked for both ways, and one with other letters that have a case\n// (\"éclair\" for \"Éclair\"), not found so, among all the items, compared here over the whole of Unicode.\nconst lower = (text) => String(text).toLowerCase();\nconst asciiLower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst foldings = (name) => [...new Set([asciiLower(name), lower(name)])];\nconst casedBeyondAscii = (name) => [...String(name)].some((letter) => letter > \"\\x7f\" && letter.toLowerCase() !== letter.toUpperCase());\n\nasync function allItems() {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"shopping_items\", { limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The item named so, in any case, or null.\nasync function itemNamed(name) {\n  const [found] = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in \" + JSON.stringify(foldings(name)), limit: 1 });\n  if (found || !casedBeyondAscii(name)) return found || null;\n  return (await allItems()).find((item) => lower(item.name) === lower(name)) || null;\n}\nconst number = (text) => Number(String(text).replace(\",\", \".\"));\n// \"2 cartons\", as the screens' how_many says it.\nfunction howMany(amount, unit) {\n  if (!unit) return String(amount);\n  if (amount === 1 || /s$/.test(unit) || unit.length <= 2 || unit === \"dozen\") return amount + \" \" + unit;\n  return amount + \" \" + unit + (/(ch|sh|x)$/.test(unit) ? \"es\" : \"s\");\n}\n\nfunction parse(typed) {\n  const text = String(typed || \"\").replace(/\\s+/g, \" \").trim().slice(0, 100);\n  const before = /^(\\d+(?:[.,]\\d+)?)(?:\\s*x\\s+|\\s+)(\\S.*)$/i.exec(text);\n  if (before) return { amount: number(before[1]), name: before[2].trim() };\n  const after = /^(.*\\S)\\s+x\\s*(\\d+(?:[.,]\\d+)?)$/i.exec(text);\n  if (after) return { amount: number(after[2]), name: after[1].trim() };\n  return { amount: null, name: text };\n}\n\nasync function main(input) {\n  // A running-low thing's Add gives its amount itself, and its text is the item's whole name (\"7 Up\").\n  const given = typeof (input && input.amount) === \"number\" && input.amount > 0 ? input.amount : null;\n  const parsed = given !== null ? { amount: null, name: String(input.text || \"\").replace(/\\s+/g, \" \").trim() } : parse(input && input.text);\n  const amount = given ?? parsed.amount;\n  const name = parsed.name;\n  if (!name) return { notify: \"Type what to add, like \\\"2 milk\\\".\" };\n  const found = await itemNamed(name);\n  const item = found || (await records.create(\"shopping_items\", { name: name.charAt(0).toUpperCase() + name.slice(1) }));\n  const unit = item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  const how = amount ?? item.usual_amount ?? null;\n  const [listed] = await records.list(\"shopping_wants\", { where: \"=item == params.item && done != true && removed != true\", params: { item: item.id }, limit: 1 });\n  const what = item.name + (how ? \" (\" + howMany(how, unit ? unit.name : \"\") + \")\" : \"\");\n  if (listed) {\n    if (amount !== null) await records.update(\"shopping_wants\", listed.id, { amount });\n    return { notify: amount !== null ? item.name + \" is on the list: now \" + howMany(amount, unit ? unit.name : \"\") + \".\" : item.name + \" is on the list already.\" };\n  }\n  await records.create(\"shopping_wants\", {\n    name: item.name,\n    item: item.id,\n    amount: how,\n    unit: unit ? unit.name : null,\n    section: item.section || null,\n    added: today(),\n    done: false,\n    removed: false\n  });\n  return { notify: found ? \"Added \" + what + \".\" : \"Added \" + what + \", new to your items: say where to buy it in Settings.\" };\n}",
       "tests": [
         {
           "name": "a known item, with how many",
@@ -3180,6 +4091,552 @@
           "expect": {
             "notify": "Type what to add, like \"2 milk\"."
           }
+        },
+        {
+          "name": "a running-low thing whose name starts with a number is that thing",
+          "input": {
+            "text": "7 Up",
+            "amount": 2
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              },
+              {
+                "name": "bag"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              },
+              {
+                "name": "Aldi",
+                "position": 2
+              },
+              {
+                "name": "Corner shop",
+                "position": 3
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Coffee",
+                "unit": "2",
+                "section": "Pantry"
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg"
+              },
+              {
+                "name": "Fish",
+                "section": "Fish"
+              },
+              {
+                "name": "Batteries",
+                "section": "Household"
+              },
+              {
+                "name": "7 Up",
+                "section": "Drinks"
+              }
+            ],
+            "shopping_item_shops": [
+              {
+                "item": "1",
+                "shop": "1",
+                "preference": 1,
+                "note": "Only non-organic",
+                "area": "Fridges at the back",
+                "distance": 70
+              },
+              {
+                "item": "1",
+                "shop": "2",
+                "preference": 2,
+                "area": "Fridges",
+                "distance": 30
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "preference": 1,
+                "note": "Beans, not ground",
+                "area": "Aisle 5",
+                "distance": 40
+              },
+              {
+                "item": "3",
+                "shop": "2",
+                "preference": 1,
+                "area": "Veggie section",
+                "distance": 45
+              },
+              {
+                "item": "3",
+                "shop": "1",
+                "preference": 2,
+                "area": "Fruit and veg",
+                "distance": 60
+              },
+              {
+                "item": "5",
+                "shop": "1",
+                "preference": 1,
+                "area": "At the tills",
+                "distance": 0
+              },
+              {
+                "item": "4",
+                "shop": "3",
+                "preference": 1,
+                "note": "Ask for the fresh ones"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 2,
+                "unit": "carton",
+                "section": "Dairy",
+                "added": "2026-11-26",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Fish",
+                "item": "4",
+                "amount": 1,
+                "unit": null,
+                "section": "Fish",
+                "added": "2026-11-27",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Batteries",
+                "item": "5",
+                "amount": 1,
+                "unit": null,
+                "section": "Household",
+                "added": "2026-11-28",
+                "done": false,
+                "removed": false
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-02"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-16"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-10"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-17"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-24"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-01"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-13"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added 7 Up (2)."
+          }
+        },
+        {
+          "name": "a number joined to a name is part of the name",
+          "input": {
+            "text": "7up"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              },
+              {
+                "name": "bag"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              },
+              {
+                "name": "Aldi",
+                "position": 2
+              },
+              {
+                "name": "Corner shop",
+                "position": 3
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Coffee",
+                "unit": "2",
+                "section": "Pantry"
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg"
+              },
+              {
+                "name": "Fish",
+                "section": "Fish"
+              },
+              {
+                "name": "Batteries",
+                "section": "Household"
+              }
+            ],
+            "shopping_item_shops": [
+              {
+                "item": "1",
+                "shop": "1",
+                "preference": 1,
+                "note": "Only non-organic",
+                "area": "Fridges at the back",
+                "distance": 70
+              },
+              {
+                "item": "1",
+                "shop": "2",
+                "preference": 2,
+                "area": "Fridges",
+                "distance": 30
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "preference": 1,
+                "note": "Beans, not ground",
+                "area": "Aisle 5",
+                "distance": 40
+              },
+              {
+                "item": "3",
+                "shop": "2",
+                "preference": 1,
+                "area": "Veggie section",
+                "distance": 45
+              },
+              {
+                "item": "3",
+                "shop": "1",
+                "preference": 2,
+                "area": "Fruit and veg",
+                "distance": 60
+              },
+              {
+                "item": "5",
+                "shop": "1",
+                "preference": 1,
+                "area": "At the tills",
+                "distance": 0
+              },
+              {
+                "item": "4",
+                "shop": "3",
+                "preference": 1,
+                "note": "Ask for the fresh ones"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 2,
+                "unit": "carton",
+                "section": "Dairy",
+                "added": "2026-11-26",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Fish",
+                "item": "4",
+                "amount": 1,
+                "unit": null,
+                "section": "Fish",
+                "added": "2026-11-27",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Batteries",
+                "item": "5",
+                "amount": 1,
+                "unit": null,
+                "section": "Household",
+                "added": "2026-11-28",
+                "done": false,
+                "removed": false
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-02"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-16"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-10"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-17"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-24"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-01"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-13"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added 7up, new to your items: say where to buy it in Settings."
+          }
+        },
+        {
+          "name": "a name in another case, beyond ASCII, finds its item",
+          "input": {
+            "text": "ÉCLAIR"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              },
+              {
+                "name": "bag"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              },
+              {
+                "name": "Aldi",
+                "position": 2
+              },
+              {
+                "name": "Corner shop",
+                "position": 3
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Coffee",
+                "unit": "2",
+                "section": "Pantry"
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg"
+              },
+              {
+                "name": "Fish",
+                "section": "Fish"
+              },
+              {
+                "name": "Batteries",
+                "section": "Household"
+              },
+              {
+                "name": "Éclair",
+                "section": "Bakery"
+              }
+            ],
+            "shopping_item_shops": [
+              {
+                "item": "1",
+                "shop": "1",
+                "preference": 1,
+                "note": "Only non-organic",
+                "area": "Fridges at the back",
+                "distance": 70
+              },
+              {
+                "item": "1",
+                "shop": "2",
+                "preference": 2,
+                "area": "Fridges",
+                "distance": 30
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "preference": 1,
+                "note": "Beans, not ground",
+                "area": "Aisle 5",
+                "distance": 40
+              },
+              {
+                "item": "3",
+                "shop": "2",
+                "preference": 1,
+                "area": "Veggie section",
+                "distance": 45
+              },
+              {
+                "item": "3",
+                "shop": "1",
+                "preference": 2,
+                "area": "Fruit and veg",
+                "distance": 60
+              },
+              {
+                "item": "5",
+                "shop": "1",
+                "preference": 1,
+                "area": "At the tills",
+                "distance": 0
+              },
+              {
+                "item": "4",
+                "shop": "3",
+                "preference": 1,
+                "note": "Ask for the fresh ones"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 2,
+                "unit": "carton",
+                "section": "Dairy",
+                "added": "2026-11-26",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Fish",
+                "item": "4",
+                "amount": 1,
+                "unit": null,
+                "section": "Fish",
+                "added": "2026-11-27",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Batteries",
+                "item": "5",
+                "amount": 1,
+                "unit": null,
+                "section": "Household",
+                "added": "2026-11-28",
+                "done": false,
+                "removed": false
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-02"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-16"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-10"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-17"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-24"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-01"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-13"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added Éclair."
+          }
         }
       ]
     },
@@ -3715,9 +5172,9 @@
     {
       "key": "put_back",
       "kind": "action",
-      "summary": "Puts a thing ticked by mistake back on the list, and that day's purchase of it away.",
+      "summary": "Puts a thing ticked by mistake back: on the list with that day's purchase of it put away, or, ticked on a shop's way round, its purchase there today.",
       "settings": {},
-      "code": "// Ticked by mistake: back on the list, and that day's purchase of it put away, so it doesn't count.\nasync function main(input) {\n  const want = await records.get(\"shopping_wants\", String(input && input.id));\n  if (!want || !want.done) return {};\n  const [bought] = await records.list(\"shopping_purchases\", { where: \"=item == params.item && bought_on == params.day\", params: { item: want.item, day: want.bought_on || \"\" }, limit: 1 });\n  if (bought) await records.markObsolete(\"shopping_purchases\", bought.id);\n  await records.update(\"shopping_wants\", want.id, { done: false, bought_on: null });\n  return { notify: \"Back on the list: \" + want.name + \".\" };\n}",
+      "code": "// Ticked by mistake: a thing on the list (its id) back on it, and that day's purchase of it put away, so it doesn't\n// count; or one ticked on a shop's way round that wasn't on the list (its item and the shop), its purchase there today\n// put away.\nasync function main(input) {\n  const given = input || {};\n  if (!given.id) {\n    if (!given.item || !given.shop) return {};\n    const [got] = await records.list(\"shopping_purchases\", { where: \"=item == params.item && shop == params.shop && bought_on == params.day\", params: { item: String(given.item), shop: String(given.shop), day: today() }, limit: 1 });\n    if (!got) return {};\n    await records.markObsolete(\"shopping_purchases\", got.id);\n    const item = await records.get(\"shopping_items\", String(given.item));\n    return { notify: \"Put back: \" + (item ? item.name : \"that\") + \".\" };\n  }\n  const want = await records.get(\"shopping_wants\", String(given.id));\n  if (!want || !want.done) return {};\n  const [bought] = await records.list(\"shopping_purchases\", { where: \"=item == params.item && bought_on == params.day\", params: { item: want.item, day: want.bought_on || \"\" }, limit: 1 });\n  if (bought) await records.markObsolete(\"shopping_purchases\", bought.id);\n  await records.update(\"shopping_wants\", want.id, { done: false, bought_on: null });\n  return { notify: \"Back on the list: \" + want.name + \".\" };\n}",
       "tests": [
         {
           "name": "back on the list",
@@ -3847,6 +5304,132 @@
           "expect": {
             "notify": "Back on the list: Milk."
           }
+        },
+        {
+          "name": "a running-low thing got on a shop's way round is put back",
+          "input": {
+            "id": null,
+            "item": "2",
+            "shop": "1"
+          },
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              },
+              {
+                "name": "bag"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              },
+              {
+                "name": "Aldi",
+                "position": 2
+              },
+              {
+                "name": "Corner shop",
+                "position": 3
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Coffee",
+                "unit": "2",
+                "section": "Pantry"
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg"
+              },
+              {
+                "name": "Fish",
+                "section": "Fish"
+              },
+              {
+                "name": "Batteries",
+                "section": "Household"
+              }
+            ],
+            "shopping_item_shops": [
+              {
+                "item": "1",
+                "shop": "1",
+                "preference": 1,
+                "note": "Only non-organic",
+                "area": "Fridges at the back",
+                "distance": 70
+              },
+              {
+                "item": "1",
+                "shop": "2",
+                "preference": 2,
+                "area": "Fridges",
+                "distance": 30
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "preference": 1,
+                "note": "Beans, not ground",
+                "area": "Aisle 5",
+                "distance": 40
+              },
+              {
+                "item": "3",
+                "shop": "2",
+                "preference": 1,
+                "area": "Veggie section",
+                "distance": 45
+              },
+              {
+                "item": "3",
+                "shop": "1",
+                "preference": 2,
+                "area": "Fruit and veg",
+                "distance": 60
+              },
+              {
+                "item": "5",
+                "shop": "1",
+                "preference": 1,
+                "area": "At the tills",
+                "distance": 0
+              },
+              {
+                "item": "4",
+                "shop": "3",
+                "preference": 1,
+                "note": "Ask for the fresh ones"
+              }
+            ],
+            "shopping_wants": [],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-16"
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "amount": 1,
+                "bought_on": "2026-11-29"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Put back: Coffee."
+          },
+          "today": "2026-11-29"
         }
       ]
     },
@@ -3855,7 +5438,7 @@
       "kind": "action",
       "summary": "Puts what's running low on the list, as many as were last bought.",
       "settings": {},
-      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !listed.has(group.key)).slice(0, 30);\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// What's running low (to_buy's own reckoning) goes on the list, as many as were last bought.\nasync function main(input) {\n  const day = today();\n  const low = (await toBuy(day)).filter((row) => row.why === \"Running low\");\n  if (!low.length) return { notify: \"Nothing is running low.\" };\n  for (const row of low) {\n    await records.create(\"shopping_wants\", {\n      name: row.item,\n      item: row.itemId,\n      amount: row.amount,\n      unit: row.unit || null,\n      section: row.section,\n      added: day,\n      done: false,\n      removed: false\n    });\n  }\n  return { notify: \"Added \" + low.length + \" running low to the list.\" };\n}",
+      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  // The query works out the 100 soonest due (D-164), so past its cut only later ones are left out, unless the 100th is\n  // itself due by then (things long run out count): then more may be running low than these, and the rows say so.\n  const last = groups[groups.length - 1];\n  rows.moreLow = Boolean(capped && last && last.dueOn && last.dueOn <= until);\n  // Something overdue by more than twice its usual gap was likely stopped (the owner, 29 Nov): not suggested, still in\n  // Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.usualDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// What's running low (to_buy's own reckoning) goes on the list, as many as were last bought: 40 a press, as a run has\n// 50 record calls and reading takes a few; pressing again adds the rest.\nconst AT_ONCE = 40;\nasync function main(input) {\n  const day = today();\n  const low = (await toBuy(day)).filter((row) => row.why === \"Running low\");\n  if (!low.length) return { notify: \"Nothing is running low.\" };\n  for (const row of low.slice(0, AT_ONCE)) {\n    await records.create(\"shopping_wants\", {\n      name: row.item,\n      item: row.itemId,\n      amount: row.amount,\n      unit: row.unit || null,\n      section: row.section,\n      added: day,\n      done: false,\n      removed: false\n    });\n  }\n  if (low.length > AT_ONCE) return { notify: \"Added \" + AT_ONCE + \" running low to the list. Press it again for the rest.\" };\n  return { notify: \"Added \" + low.length + \" running low to the list.\" };\n}",
       "tests": [
         {
           "name": "what's running low goes on the list",
@@ -4182,7 +5765,7 @@
       "kind": "action",
       "summary": "Brings the home's old Shopping list in once: each thing still to get becomes an item on this list, and the old one is ticked off.",
       "settings": {},
-      "code": "// The home's old Shopping list (the shared list's shopping items), brought in once: each thing still to get becomes an\n// item (found by name, or made) on this list, and the old one is ticked off, so it's never brought in twice. A few at a\n// time, as each takes three record calls; pressing again brings the rest.\nconst AT_ONCE = 14;\nconst lower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\n\nasync function main(input) {\n  const old = await records.list(\"list_items\", { where: \"=kind == \\\"shopping\\\" && done != true\", sort: \"title\", limit: AT_ONCE + 1 });\n  if (!old.length) return { notify: \"Your old list is in already.\" };\n  const batch = old.slice(0, AT_ONCE);\n  const names = [...new Set(batch.map((row) => lower(String(row.title || \"\").trim())).filter(Boolean))];\n  const items = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in \" + JSON.stringify(names), limit: 100 });\n  const wants = await records.list(\"shopping_wants\", { where: \"=done != true && removed != true\", limit: 100 });\n  const day = today();\n  let added = 0;\n  for (const row of batch) {\n    const title = String(row.title || \"\").trim();\n    if (title) {\n      let item = items.find((entry) => lower(entry.name) === lower(title));\n      if (!item) {\n        item = await records.create(\"shopping_items\", { name: title, section: row.group || null });\n        items.push(item);\n      }\n      if (!wants.some((want) => want.item === item.id)) {\n        const want = await records.create(\"shopping_wants\", {\n          name: item.name,\n          item: item.id,\n          amount: row.quantity ?? null,\n          unit: row.unit || null,\n          section: item.section || row.group || null,\n          added: day,\n          done: false,\n          removed: false\n        });\n        wants.push(want);\n        added += 1;\n      }\n    }\n    await records.update(\"list_items\", row.id, { done: true });\n  }\n  const more = old.length > AT_ONCE ? \" Press it again for the rest.\" : \"\";\n  return { notify: \"Brought in \" + added + \" from your old list.\" + more };\n}",
+      "code": "// The home's old Shopping list (the shared list's shopping items), brought in once: each thing still to get becomes an\n// item (found by name, or made) on this list, and the old one is ticked off, so it's never brought in twice. A few at a\n// time, as each takes three record calls (and reading may take a few); pressing again brings the rest.\nconst AT_ONCE = 12;\n// Names in any case. The gate's lowerAscii() is the database's lower(), which folds all of Unicode or, in a database\n// with the C locale, only A to Z; so a name is looked for both ways, and one with other letters that have a case\n// (\"éclair\" for \"Éclair\"), not found so, among all the items, compared here over the whole of Unicode.\nconst lower = (text) => String(text).toLowerCase();\nconst asciiLower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst foldings = (name) => [...new Set([asciiLower(name), lower(name)])];\nconst casedBeyondAscii = (name) => [...String(name)].some((letter) => letter > \"\\x7f\" && letter.toLowerCase() !== letter.toUpperCase());\n\nasync function allItems() {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"shopping_items\", { limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function main(input) {\n  const old = await records.list(\"list_items\", { where: \"=kind == \\\"shopping\\\" && done != true\", sort: \"title\", limit: AT_ONCE + 1 });\n  if (!old.length) return { notify: \"Your old list is in already.\" };\n  const batch = old.slice(0, AT_ONCE);\n  const titles = batch.map((row) => String(row.title || \"\").trim()).filter(Boolean);\n  const names = [...new Set(titles.flatMap(foldings))];\n  const items = names.length ? await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in \" + JSON.stringify(names), limit: 100 }) : [];\n  if (titles.some((title) => casedBeyondAscii(title) && !items.some((item) => lower(item.name) === lower(title)))) {\n    for (const item of await allItems()) if (titles.some((title) => lower(item.name) === lower(title)) && !items.some((entry) => entry.id === item.id)) items.push(item);\n  }\n  // What of those is on the list already, whatever the list's length (a few items, so one read).\n  const wants = items.length ? await records.list(\"shopping_wants\", { where: \"=done != true && removed != true && item in \" + JSON.stringify(items.map((item) => item.id)), limit: 100 }) : [];\n  const day = today();\n  let added = 0;\n  for (const row of batch) {\n    const title = String(row.title || \"\").trim();\n    if (title) {\n      let item = items.find((entry) => lower(entry.name) === lower(title));\n      if (!item) {\n        item = await records.create(\"shopping_items\", { name: title, section: row.group || null });\n        items.push(item);\n      }\n      if (!wants.some((want) => want.item === item.id)) {\n        const want = await records.create(\"shopping_wants\", {\n          name: item.name,\n          item: item.id,\n          amount: row.quantity ?? null,\n          unit: row.unit || null,\n          section: item.section || row.group || null,\n          added: day,\n          done: false,\n          removed: false\n        });\n        wants.push(want);\n        added += 1;\n      }\n    }\n    await records.update(\"list_items\", row.id, { done: true });\n  }\n  const more = old.length > AT_ONCE ? \" Press it again for the rest.\" : \"\";\n  return { notify: \"Brought in \" + added + \" from your old list.\" + more };\n}",
       "tests": [
         {
           "name": "things still to get come in, known names joining their items",
@@ -4559,7 +6142,6 @@
     },
     "home": "list",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "list",
@@ -4569,24 +6151,24 @@
         {
           "screen": "run",
           "label": "Shop run",
-          "icon": "open"
+          "icon": "cart"
         },
         {
           "screen": "items",
           "label": "Items",
-          "icon": "edit",
+          "icon": "box",
           "settings": true
         },
         {
           "screen": "shops",
           "label": "Shops",
-          "icon": "edit",
+          "icon": "shop",
           "settings": true
         },
         {
           "screen": "units",
           "label": "Units",
-          "icon": "edit",
+          "icon": "tag",
           "settings": true
         }
       ]
@@ -4637,13 +6219,19 @@
           "picked": {
             "record": "shopping_wants",
             "id": "=state.picked"
+          },
+          "more": {
+            "script": "to_buy",
+            "input": {
+              "only": "more"
+            }
           }
         },
         "content": [
           {
             "type": "input",
             "class": "quick-add",
-            "label": "Add to the list, like \"2 milk\"",
+            "label": "Add to the list",
             "icon": "add",
             "onEnter": [
               {
@@ -4655,7 +6243,8 @@
                 }
               }
             ],
-            "suggest": "=data.known"
+            "suggest": "=data.known",
+            "hint": "Like \"2 milk\" or \"milk x2\""
           },
           {
             "type": "button",
@@ -4779,97 +6368,108 @@
             ]
           },
           {
-            "type": "row",
-            "class": "section-head",
-            "showIf": "=size(data.low) > 0",
+            "type": "supporting",
+            "label": "Running low and got today",
             "content": [
               {
-                "type": "text",
-                "value": "Running low",
-                "size": "title"
-              },
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Add them all",
-                "icon": "add",
-                "emphasis": "subtle",
-                "do": [
+                "type": "row",
+                "content": [
                   {
-                    "runScript": {
-                      "script": "add_running_low",
-                      "input": {}
-                    }
+                    "type": "text",
+                    "value": "Running low",
+                    "size": "title"
+                  },
+                  {
+                    "type": "spacer"
+                  },
+                  {
+                    "type": "button",
+                    "label": "Add them all",
+                    "icon": "add",
+                    "emphasis": "subtle",
+                    "do": [
+                      {
+                        "runScript": {
+                          "script": "add_running_low",
+                          "input": {}
+                        }
+                      }
+                    ],
+                    "showIf": "=size(data.low) > 0"
                   }
                 ]
+              },
+              {
+                "type": "list",
+                "class": "running-low",
+                "rows": "=data.low",
+                "title": "=row.item",
+                "supporting": "=row.amount == null ? row.when : row.when + \" · get \" + how_many(row.amount, row.unit)",
+                "trailing": {
+                  "button": {
+                    "label": "Add",
+                    "do": [
+                      {
+                        "runScript": {
+                          "script": "add",
+                          "input": {
+                            "text": "=row.item",
+                            "amount": "=row.amount"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "empty": "Nothing running low yet: it learns from what you buy."
+              },
+              {
+                "type": "text",
+                "class": "hint",
+                "value": "More is running low than this: only the 100 soonest due are worked out. Buy some of these and the rest show.",
+                "size": "body",
+                "showIf": "=size(data.more) > 0"
+              },
+              {
+                "type": "text",
+                "value": "Got today",
+                "size": "title",
+                "showIf": "=size(data.got) > 0"
+              },
+              {
+                "type": "list",
+                "class": "got",
+                "rows": "=data.got",
+                "showIf": "=size(data.got) > 0",
+                "title": "=row.name",
+                "supporting": "=how_many(row.amount, row.unit)",
+                "leading": {
+                  "checkbox": {
+                    "checked": "=row.done",
+                    "do": [
+                      {
+                        "runScript": {
+                          "script": "bought",
+                          "input": {
+                            "id": "=row.id"
+                          }
+                        }
+                      }
+                    ],
+                    "undo": [
+                      {
+                        "runScript": {
+                          "script": "put_back",
+                          "input": {
+                            "id": "=row.id"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
               }
             ]
-          },
-          {
-            "type": "list",
-            "class": "running-low",
-            "rows": "=data.low",
-            "showIf": "=size(data.low) > 0",
-            "title": "=row.item",
-            "supporting": "=row.amount == null ? row.when : row.when + \" · get \" + how_many(row.amount, row.unit)",
-            "trailing": {
-              "button": {
-                "label": "Add",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "add",
-                      "input": {
-                        "text": "=row.item",
-                        "amount": "=row.amount"
-                      }
-                    }
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "type": "text",
-            "class": "section-head",
-            "value": "Got today",
-            "size": "title",
-            "showIf": "=size(data.got) > 0"
-          },
-          {
-            "type": "list",
-            "class": "got",
-            "rows": "=data.got",
-            "showIf": "=size(data.got) > 0",
-            "title": "=row.name",
-            "supporting": "=how_many(row.amount, row.unit)",
-            "leading": {
-              "checkbox": {
-                "checked": "=row.done",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "bought",
-                      "input": {
-                        "id": "=row.id"
-                      }
-                    }
-                  }
-                ],
-                "undo": [
-                  {
-                    "runScript": {
-                      "script": "put_back",
-                      "input": {
-                        "id": "=row.id"
-                      }
-                    }
-                  }
-                ]
-              }
-            }
           }
         ]
       },
@@ -4900,8 +6500,9 @@
         "content": [
           {
             "type": "text",
-            "value": "Which shops are you going to?",
-            "size": "title"
+            "class": "hint",
+            "value": "Each thing comes from your first choice of the shops you pick.",
+            "size": "body"
           },
           {
             "type": "chips",
@@ -4918,17 +6519,9 @@
             ]
           },
           {
-            "type": "text",
-            "class": "hint",
-            "value": "Pick the shops you're going to: each thing comes from your first choice of them.",
-            "size": "body",
-            "showIf": "=state.chosen == \"\""
-          },
-          {
             "type": "list",
             "class": "ways",
             "rows": "=data.going",
-            "showIf": "=state.chosen != \"\"",
             "title": "=\"Walk round \" + row.name",
             "onOpen": [
               {
@@ -4939,7 +6532,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "Pick the shops you're going to, and what to get at each shows here."
           },
           {
             "type": "list",
@@ -4974,7 +6568,7 @@
         "content": [
           {
             "type": "text",
-            "class": "hint inset",
+            "class": "hint",
             "value": "Area by area, ending at the tills. Tick each thing as it goes in the trolley.",
             "size": "body"
           },
@@ -4987,7 +6581,7 @@
             "supporting": "=[row.amount == null ? \"\" : how_many(row.amount, row.unit), row.note].filter(s, s != \"\").join(\" · \")",
             "leading": {
               "checkbox": {
-                "checked": "=false",
+                "checked": "=row.why == \"Got today\"",
                 "do": [
                   {
                     "runScript": {
@@ -4996,6 +6590,18 @@
                         "id": "=row.wantId",
                         "item": "=row.itemId",
                         "amount": "=row.amount",
+                        "shop": "=params.id"
+                      }
+                    }
+                  }
+                ],
+                "undo": [
+                  {
+                    "runScript": {
+                      "script": "put_back",
+                      "input": {
+                        "id": "=row.wantId",
+                        "item": "=row.itemId",
                         "shop": "=params.id"
                       }
                     }
@@ -5134,19 +6740,36 @@
         },
         "content": [
           {
-            "type": "row",
+            "type": "actions",
             "content": [
-              {
-                "type": "spacer"
-              },
               {
                 "type": "button",
                 "label": "Edit",
                 "icon": "edit",
-                "emphasis": "subtle",
                 "do": [
                   {
                     "openDialog": "edit_item"
+                  }
+                ]
+              },
+              {
+                "type": "button",
+                "label": "Remove",
+                "icon": "close",
+                "confirm": "Remove this item? It can be brought back from the Data tab.",
+                "do": [
+                  {
+                    "markObsolete": {
+                      "record": "=data.item"
+                    }
+                  },
+                  {
+                    "notify": "Removed."
+                  },
+                  {
+                    "go": {
+                      "screen": "items"
+                    }
                   }
                 ]
               }
@@ -5154,7 +6777,6 @@
           },
           {
             "type": "grid",
-            "class": "inset",
             "columns": 2,
             "content": [
               {
@@ -5222,7 +6844,6 @@
           },
           {
             "type": "text",
-            "class": "section-head",
             "value": "Where to buy it",
             "size": "title"
           },
@@ -5272,11 +6893,13 @@
                   "shop",
                   {
                     "field": "preference",
-                    "label": "Choice (1 first)"
+                    "label": "Preference",
+                    "hint": "1 is your first choice"
                   },
                   {
                     "field": "note",
-                    "label": "Note, like \"Only non-organic\""
+                    "label": "Note",
+                    "hint": "Like \"Only non-organic\""
                   },
                   {
                     "field": "area",
@@ -5284,7 +6907,8 @@
                   },
                   {
                     "field": "distance",
-                    "label": "Metres to the tills"
+                    "label": "Distance to the tills",
+                    "suffix": "m"
                   }
                 ],
                 "buttons": [
@@ -5328,11 +6952,13 @@
                   "shop",
                   {
                     "field": "preference",
-                    "label": "Choice (1 first)"
+                    "label": "Preference",
+                    "hint": "1 is your first choice"
                   },
                   {
                     "field": "note",
-                    "label": "Note, like \"Only non-organic\""
+                    "label": "Note",
+                    "hint": "Like \"Only non-organic\""
                   },
                   {
                     "field": "area",
@@ -5340,7 +6966,8 @@
                   },
                   {
                     "field": "distance",
-                    "label": "Metres to the tills"
+                    "label": "Distance to the tills",
+                    "suffix": "m"
                   }
                 ],
                 "buttons": [
@@ -5391,7 +7018,6 @@
           },
           {
             "type": "text",
-            "class": "section-head",
             "value": "Bought",
             "size": "title"
           },
@@ -5404,36 +7030,6 @@
               "text": "=\"× \" + string(row.amount)"
             },
             "empty": "Not bought yet."
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove this item",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this item? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "Removed."
-                  },
-                  {
-                    "go": {
-                      "screen": "items"
-                    }
-                  }
-                ]
-              }
-            ]
           }
         ],
         "title": "=data.item.name",
@@ -5449,7 +7045,7 @@
         "content": [
           {
             "type": "text",
-            "class": "hint inset",
+            "class": "hint",
             "value": "Your shops, in the order you usually go.",
             "size": "body"
           },
@@ -5491,7 +7087,8 @@
                   "name",
                   {
                     "field": "position",
-                    "label": "Order (1 first)"
+                    "label": "Order",
+                    "hint": "1 comes first"
                   },
                   "notes"
                 ],
@@ -5552,19 +7149,36 @@
         },
         "content": [
           {
-            "type": "row",
+            "type": "actions",
             "content": [
-              {
-                "type": "spacer"
-              },
               {
                 "type": "button",
                 "label": "Edit",
                 "icon": "edit",
-                "emphasis": "subtle",
                 "do": [
                   {
                     "openDialog": "edit_shop"
+                  }
+                ]
+              },
+              {
+                "type": "button",
+                "label": "Remove",
+                "icon": "close",
+                "confirm": "Remove this shop? It can be brought back from the Data tab.",
+                "do": [
+                  {
+                    "markObsolete": {
+                      "record": "=data.shop"
+                    }
+                  },
+                  {
+                    "notify": "Removed."
+                  },
+                  {
+                    "go": {
+                      "screen": "shops"
+                    }
                   }
                 ]
               }
@@ -5572,7 +7186,6 @@
           },
           {
             "type": "grid",
-            "class": "inset",
             "columns": 2,
             "content": [
               {
@@ -5599,7 +7212,8 @@
                   "name",
                   {
                     "field": "position",
-                    "label": "Order (1 first)"
+                    "label": "Order",
+                    "hint": "1 comes first"
                   },
                   "notes"
                 ],
@@ -5631,7 +7245,6 @@
           },
           {
             "type": "text",
-            "class": "section-head",
             "value": "Sold here",
             "size": "title"
           },
@@ -5681,11 +7294,13 @@
                   "item",
                   {
                     "field": "preference",
-                    "label": "Choice (1 first)"
+                    "label": "Preference",
+                    "hint": "1 is your first choice"
                   },
                   {
                     "field": "note",
-                    "label": "Note, like \"Only non-organic\""
+                    "label": "Note",
+                    "hint": "Like \"Only non-organic\""
                   },
                   {
                     "field": "area",
@@ -5693,7 +7308,8 @@
                   },
                   {
                     "field": "distance",
-                    "label": "Metres to the tills"
+                    "label": "Distance to the tills",
+                    "suffix": "m"
                   }
                 ],
                 "buttons": [
@@ -5737,11 +7353,13 @@
                   "item",
                   {
                     "field": "preference",
-                    "label": "Choice (1 first)"
+                    "label": "Preference",
+                    "hint": "1 is your first choice"
                   },
                   {
                     "field": "note",
-                    "label": "Note, like \"Only non-organic\""
+                    "label": "Note",
+                    "hint": "Like \"Only non-organic\""
                   },
                   {
                     "field": "area",
@@ -5749,7 +7367,8 @@
                   },
                   {
                     "field": "distance",
-                    "label": "Metres to the tills"
+                    "label": "Distance to the tills",
+                    "suffix": "m"
                   }
                 ],
                 "buttons": [
@@ -5797,36 +7416,6 @@
                 ]
               }
             ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove this shop",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this shop? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.shop"
-                    }
-                  },
-                  {
-                    "notify": "Removed."
-                  },
-                  {
-                    "go": {
-                      "screen": "shops"
-                    }
-                  }
-                ]
-              }
-            ]
           }
         ],
         "title": "=data.shop.name",
@@ -5852,7 +7441,7 @@
         "content": [
           {
             "type": "text",
-            "class": "hint inset",
+            "class": "hint",
             "value": "What things are bought in: cartons, bunches, kilos.",
             "size": "body"
           },
@@ -5986,7 +7575,7 @@
         ]
       }
     },
-    "style": "/* Shopping: phone first, one column. A part's own box is its first child (the part's wrapper only names it). The quick-add box is the first thing, a pill that stays at the top as the\n   list scrolls; headings and hints line up with the list's words. */\n.app-frame__main {\n  max-width: 760px;\n}\n.x-quick-add .v-field {\n  border-radius: 28px;\n  background: rgb(var(--v-theme-surface-container-high));\n}\n.x-quick-add .app-quick-add {\n  max-width: none;\n}\n.x-quick-add {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  padding: 4px 0 8px;\n  background: rgb(var(--v-theme-background));\n}\n.x-section-head > * {\n  margin-top: 16px;\n  padding-inline-start: 16px;\n}\n.x-inset > * {\n  padding-inline: 16px;\n}\n.x-hint > span {\n  color: rgb(var(--v-theme-on-surface-variant));\n}\n"
+    "style": "/* Shopping: the platform lays out its screens. The quick-add box stays at the top as the list scrolls; hints are the\n   supporting text's colour. A part's own box is its first child (the part's wrapper only names it). */\n.x-quick-add {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: rgb(var(--v-theme-surface));\n}\n.x-hint > span {\n  color: rgb(var(--v-theme-on-surface-variant));\n}\n"
   },
   "sample": {
     "shopping_units": [

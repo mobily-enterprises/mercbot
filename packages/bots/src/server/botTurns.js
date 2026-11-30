@@ -12,12 +12,12 @@ import { commonKnowledgeToolsFor } from "./commonKnowledge.js";
 import { roomsMemoryToolsFor } from "./roomsMemoryTools.js";
 
 /**
- * The state note's line naming the home's Builder (D-122): the bot itself, another bot by name, or none set.
- * @param {{ id: string, name: string } | null} builder
+ * The state note's line naming the home's Builder (D-122): the bot itself, or another bot by name. A home always has one
+ * (D-169): its main bot, until an owner or admin chooses another.
+ * @param {{ id: string, name: string }} builder
  * @param {{ id: string }} seat
  */
 function builderLine(builder, seat) {
-  if (!builder) return "- This home has no Builder set: the home's owners and admins choose one in Settings, under Main bot and Builder.";
   return String(builder.id) === String(seat.id) ? "- You are this home's Builder." : `- This home's Builder: ${builder.name}.`;
 }
 
@@ -221,7 +221,7 @@ export function createBotTurns({
           : "none open"
       }.`,
       `- The other bots in this home (ask_bot, message_bot): ${otherBots.map((bot) => bot.name).join(", ") || "none"}.`,
-      builderLine(homeBuilder, seat),
+      ...(homeBuilder ? [builderLine(homeBuilder, seat)] : []),
       `- The home's connected accounts, which you use for the person you're working for: ${await connectedAccounts(seat, call)}`,
       ...(turnedOff.length
         ? [

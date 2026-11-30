@@ -21,11 +21,17 @@ const EVERY = { groupBy: "item", every: { date: "bought_on", amount: "qty" } };
 const BOUGHT = [
   ["milk", "2026-03-01", 2], ["milk", "2026-03-05", 2], ["milk", "2026-03-09", 3], ["milk", null, 5],
   ["eggs", "2026-03-01", 12], ["eggs", "2026-03-17", 12],
-  ["rice", "2026-03-03", 1]
+  ["rice", "2026-03-03", 1],
+  // One odd record never takes the list down: a last amount of a billion lasts the bound, 36,500 days; amounts past a
+  // million billion count as that, so the sums stay numbers.
+  ["salt", "2026-03-01", 1], ["salt", "2026-03-03", 1e9],
+  ["sugar", "2026-03-01", 1.5e308], ["sugar", "2026-03-05", 1.5e308]
 ];
 const EXPECTED = [
+  { key: "sugar", count: 2, last: "2026-03-05", perDay: 2.5e14, usualDays: 1 / 2.5e14, lastsDays: 4, dueOn: "2026-03-09" },
   { key: "milk", count: 3, last: "2026-03-09", perDay: 0.5, usualDays: 2, lastsDays: 6, dueOn: "2026-03-15" },
   { key: "eggs", count: 2, last: "2026-03-17", perDay: 0.75, usualDays: 1 / 0.75, lastsDays: 16, dueOn: "2026-04-02" },
+  { key: "salt", count: 2, last: "2026-03-03", perDay: 0.5, usualDays: 2, lastsDays: 36500, dueOn: "2126-02-07" },
   { key: "rice", count: 1, last: "2026-03-03", perDay: null, usualDays: null, lastsDays: null, dueOn: null }
 ];
 
@@ -119,7 +125,7 @@ test("how often something runs out, in the data queries", async (context) => {
   });
 
   await context.test("a script's records.query reaches only its own home's records", async () => {
-    assert.deepEqual((await run("often")).groups.map((group) => group.key), ["milk", "eggs", "rice"], "the other home's tea isn't here");
+    assert.deepEqual((await run("often")).groups.map((group) => group.key), ["sugar", "milk", "eggs", "salt", "rice"], "the other home's tea isn't here");
   });
 
   await context.test("a script's records.query reads only the tables its app uses", async () => {

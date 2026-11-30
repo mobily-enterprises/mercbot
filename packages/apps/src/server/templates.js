@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
+import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { canShare, canStartFresh, ownCopy } from "./templateCopies.js";
 import { CATALOG } from "./tableCatalog.js";
+import { homeShapes, pendingUpgrades, stepWords, upgradeIds, upgradesProblems } from "./dataUpgrades.js";
 
 // The ready-made apps (D-35, stage 3), kept as JSON next to the package: tables and fields, the app
 // (by names, as the Builder writes it) and optional sample records. Read once; they're data.
@@ -11,6 +13,9 @@ const TEMPLATES = readdirSync(folder)
   .filter((name) => name.endsWith(".json"))
   .map((name) => JSON.parse(readFileSync(new URL(name, folder), "utf8")))
   .sort((a, b) => a.name.localeCompare(b.name));
+// A template's upgrades (D-169) are checked as the server starts: a bad one stops it, naming the problem.
+const upgradeProblems = TEMPLATES.flatMap(upgradesProblems);
+if (upgradeProblems.length) throw new Error(`The app templates' upgrades aren't sound: ${upgradeProblems.join(" ")}`);
 
 const templateNamed = (key) => TEMPLATES.find((template) => template.key === key) || null;
 
@@ -25,7 +30,9 @@ const templateVersionOf = (template) =>
       template.tables,
       template.uses || [],
       ...(template.scripts ? [template.scripts] : []),
-      ...(template.bot ? [{ bot: template.bot }] : [])
+      ...(template.bot ? [{ bot: template.bot }] : []),
+      // Its upgrades only when it has some (D-169), so every template without them keeps its version.
+      ...(template.upgrades?.length ? [{ upgrades: upgradeIds(template) }] : [])
     ]))
     .digest("hex")
     .slice(0, 16);
@@ -132,7 +139,9 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
   const bot = template.bot ? await connected().appBot(template.bot, options) : null;
   // It remembers its template, so the Builder can tell when the template changes (D-130), and its bot; first, so its
   // draft's app guide says what it's for (D-147).
-  await apps.markTemplate(app.id, { key: template.key, version: templateVersionOf(named), botId: bot?.id, copy }, options);
+  // Installed after its upgrades (D-169), it never needs them: its data starts as the version it gets.
+  const marked = { key: template.key, version: templateVersionOf(named), botId: bot?.id, copy, upgrades: upgradeIds(named) };
+  await apps.markTemplate(app.id, marked, options);
   // Installed by an owner or admin (`allowAi`, the route checks who), an app that needs AI has it switched on, so it does
   // its work from the start (the person, 28 Nov: Study installed without it couldn't read a book); by anyone else, it
   // asks an owner or admin in the app.
@@ -194,16 +203,49 @@ export async function templateStatus({ apps }, options) {
   });
 }
 
+/** An update whose draft or scripts don't pass their checks, thrown in a strict update so nothing of it stays (D-169). */
+export class UpdateDoesntFit extends AppError {
+  constructor(errors) {
+    super(409, errors[0]?.message || "The update doesn't fit this home as it is.", { code: "apps_template_update_unfit", params: { errors: errors.slice(0, 20) } });
+    this.errors = errors;
+  }
+}
+
+/**
+ * An upgrade that failed, so the update didn't go through (D-169): the app, the upgrade (its id and note), the step that
+ * failed and why, and what came before it, in words for the person and the Builder.
+ */
+function upgradeFailed(app, upgrade, error, ran) {
+  const { step = null, what = null, why = error?.message || String(error), done = [] } = error?.params || {};
+  const at = step ? ` at step ${step} (${what})` : "";
+  return new AppError(409, `${app.name}'s update couldn't bring its data along, so nothing changed: its upgrade "${upgrade.id}" (${upgrade.note}) stopped${at}: ${why}`, {
+    code: "apps_template_upgrade_failed",
+    params: { app: app.slug, name: app.name, upgrade: upgrade.id, note: upgrade.note, step, what, why, done, ran }
+  });
+}
+
 /**
  * Brings an app up to its template's latest version as a draft (D-130): the tables the template needs are made or
- * completed (nothing removed or renamed), the template's screens become the app's draft, and the app notes the
- * version. The live app keeps working until a person publishes. Answers the app, the draft's save errors, and the
- * screens the app had (its draft, else live), by names, so the Builder can carry over the person's own changes.
- * @param {object} parts registry, apps, catalog
+ * completed (nothing removed or renamed), the upgrades it hasn't run move its records (D-169), the template's screens
+ * and scripts become the app's draft, and the app notes the version and the upgrades. The live app keeps working until
+ * a person publishes. Answers the app, the draft's save errors, the screens the app had (its draft, else live), by
+ * names, so the Builder can carry over the person's own changes, and what each upgrade did.
+ *
+ * All or nothing (D-169). A table's or field's making can't join a transaction: AnyAPI gives it its slots in a
+ * transaction of its own, and every later read of the home's tables (the registry's cache) is outside the caller's.
+ * So they're made first, each as it always was: only ever added, never a record changed, and found there by the next
+ * try. Then one transaction holds the rest: the upgrades, each recorded as it's run, the scripts, the draft, the
+ * version, and (`then`, Has updates' publishing) what follows. Any failure rolls it all back, the records and the app
+ * exactly as they were: an upgrade that fails throws apps_template_upgrade_failed, naming it, its step and why; with
+ * `strict`, a draft or script that doesn't pass throws UpdateDoesntFit. The bot it comes with is made before, as its
+ * making locks the home, which the transaction holds shared.
+ * @param {object} parts registry, apps, catalog, scripts, gate, connected
  * @param {{ actor: object, options: object }} ctx a gate ctx
  * @param {string} slugOrId the app
+ * @param {{ strict?: boolean, then?: (txOptions: object) => Promise<unknown> }} [how]
  */
-export async function updateFromTemplate({ registry, apps, catalog, scripts, connected }, ctx, slugOrId) {
+export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false, then = null } = {}) {
+  const { registry, apps, catalog, scripts, gate, connected } = parts;
   const { options, actor } = ctx;
   const before = await apps.get(slugOrId, { version: "draft" }, options);
   const found = templateOfApp(before.app);
@@ -216,19 +258,81 @@ export async function updateFromTemplate({ registry, apps, catalog, scripts, con
   // A copy that started fresh is brought up on its own tables.
   const template = ownCopy(found.template, before.app.templateCopy);
   await prepareTables({ registry, catalog }, ctx, template);
-  const scriptErrors = await saveScripts(scripts, actor, before.app.slug, template, options);
-  const summary = `Updated from the ${template.name} template`;
-  const { errors: draftErrors = [] } = await apps.saveDraft(actor, before.app.slug, template.definition, summary, options, {
-    fromTemplate: true
-  });
-  const errors = [...scriptErrors, ...draftErrors];
   // The bot it comes with (D-144), for an app made before its template brought one: the home's, made if it has none.
   // Its home is told once, in its Activity, as the app takes it ("Budget now comes with Nest Egg", D-148).
   const bot = found.template.bot && !before.app.botId && connected ? await connected().appBot(found.template.bot, options) : null;
-  const cameWith = bot ? { actor, app: before.app.name, bot } : null;
-  const marked = { key: template.key, version: templateVersionOf(found.template), botId: bot?.id, cameWith };
-  await apps.markTemplate(before.app.id, marked, options);
-  return { app: before.app, template: template.key, errors, previous: before.definition };
+  const pending = pendingUpgrades(template, before.app.templateUpgrades);
+  return gate.withTransaction(ctx, async (txOptions) => {
+    const inside = { ...ctx, options: txOptions, txOptions, via: { kind: "upgrade", app: before.app.slug, template: template.key } };
+    const upgrades = [];
+    for (const upgrade of pending) {
+      try {
+        const { steps } = await gate.upgrade({ ...inside, via: { ...inside.via, upgrade: upgrade.id } }, upgrade.steps);
+        upgrades.push({ id: upgrade.id, note: upgrade.note, steps });
+      } catch (error) {
+        throw upgradeFailed(before.app, upgrade, error, upgrades);
+      }
+    }
+    const scriptErrors = await saveScripts(scripts, actor, before.app.slug, template, txOptions);
+    const summary = `Updated from the ${template.name} template`;
+    const { errors: draftErrors = [] } = await apps.saveDraft(actor, before.app.slug, template.definition, summary, txOptions, {
+      fromTemplate: true
+    });
+    const errors = [...scriptErrors, ...draftErrors];
+    if (strict && errors.length) throw new UpdateDoesntFit(errors);
+    const cameWith = bot ? { actor, app: before.app.name, bot } : null;
+    const done = [...new Set([...(before.app.templateUpgrades || []), ...pending.map((upgrade) => upgrade.id)])];
+    const marked = { key: template.key, version: templateVersionOf(found.template), botId: bot?.id, cameWith, upgrades: done };
+    await apps.markTemplate(before.app.id, marked, txOptions);
+    if (then) await then(txOptions);
+    return { app: before.app, template: template.key, errors, previous: before.definition, upgrades };
+  });
+}
+
+/**
+ * Runs upgrade steps on an app's own records (D-169), for the Builder merging a fork by hand: all or nothing, through the
+ * data gate as the ctx's person, who must be an owner or admin (they change the whole home's records, as Has updates
+ * does); a `dryRun` answers the same counts and changes nothing. The steps write only the tables the app uses (its
+ * draft's and live screens', and its template's), and copy from any table the person may read.
+ * @param {object} parts apps, gate, roleOf
+ * @param {object} ctx a gate ctx
+ * @param {string} slugOrId the app
+ * @param {object[]} steps
+ * @param {{ dryRun?: boolean }} [how]
+ */
+export async function upgradeAppData({ apps, gate, roleOf }, ctx, slugOrId, steps, { dryRun = false } = {}) {
+  const person = ctx.person ?? resolveAuditActorId(ctx.options?.context) ?? null;
+  const role = person ? await roleOf(String(person), ctx.options) : null;
+  if (!["owner", "admin"].includes(role)) {
+    throw new AppError(403, "Only the home's owners and admins can move an app's records: ask one of them to.", { code: "apps_upgrade_forbidden" });
+  }
+  const live = await apps.get(slugOrId, {}, ctx.options);
+  const draft = await apps.get(slugOrId, { version: "draft" }, ctx.options);
+  const found = templateOfApp(draft.app);
+  const template = found ? ownCopy(found.template, draft.app.templateCopy) : null;
+  const used = new Set([
+    ...tablesNamed(live.definition, live.tables),
+    ...tablesNamed(draft.definition, draft.tables),
+    ...(template ? [...template.tables.map((table) => table.key), ...(template.uses || [])] : [])
+  ]);
+  const writable = (table) => (used.has(table.key) ? null : `${table.label || table.key} isn't one of ${draft.app.name}'s tables, so this can't change it.`);
+  const via = { kind: "upgrade", app: draft.app.slug, by: "builder" };
+  const result = await gate.upgrade({ ...ctx, via }, steps, { dryRun, writable });
+  return { app: draft.app.slug, name: draft.app.name, dryRun: Boolean(result.dryRun), steps: result.steps };
+}
+
+/** The home's tables a definition names (its queries, forms, lines and steps: `from`, `record`, `table`), by key. */
+function tablesNamed(definition, tables = []) {
+  const keys = new Set(tables.filter((table) => !table.obsolete).map((table) => table.key));
+  const named = new Set();
+  const walk = (value, prop) => {
+    if (Array.isArray(value)) return value.forEach((item) => walk(item, prop));
+    if (value && typeof value === "object") return Object.entries(value).forEach(([key, inner]) => walk(inner, key));
+    if (typeof value === "string" && ["from", "record", "table"].includes(prop) && keys.has(value)) named.add(value);
+  };
+  walk(definition || {}, null);
+  if (definition?.public?.tables) Object.keys(definition.public.tables).filter((key) => keys.has(key)).forEach((key) => named.add(key));
+  return [...named];
 }
 
 /**
@@ -236,11 +340,14 @@ export async function updateFromTemplate({ registry, apps, catalog, scripts, con
  * before anything is applied. Compares the app as it is (its draft, else live) with the template's latest version:
  * screens and scripts the update adds, removes or changes, with the app's and the template's versions of each changed
  * one, and the tables and fields it would add (never removed), its shared tables' too. A fork's own changes show among the changed parts.
- * @param {object} parts registry, apps, scripts
+ * Its `data` says what happens to the app's records (D-169): the new fields its records will have empty, with how many,
+ * and which upgrade fills one; the tables it uses now that the new version no longer does and that hold records, with
+ * how many, which stay as they are; and the upgrades that will run, each with its note and steps in words.
+ * @param {object} parts registry, apps, scripts, gate
  * @param {object} options the call's
  * @param {string} slugOrId the app
  */
-export async function compareWithTemplate({ registry, apps, scripts }, options, slugOrId) {
+export async function compareWithTemplate({ registry, apps, scripts, gate }, options, slugOrId) {
   const now = await apps.get(slugOrId, { version: "draft" }, options);
   const found = templateOfApp(now.app);
   if (!found) {
@@ -312,17 +419,65 @@ export async function compareWithTemplate({ registry, apps, scripts }, options, 
       newFields.push({ table: table.key, fields: lacking.map((field) => ({ key: field.key, type: field.type, label: field.label })) });
     }
   }
+  const data = await dataAfter({ gate, options, now, template, tables, newTables, newFields });
   return {
     app: now.app.slug,
     name: now.app.name,
     template: template.key,
     forked: Boolean(now.app.forked),
+    data,
     upToDate: now.app.templateVersion === templateVersionOf(found.template),
     screens,
     scripts: scriptChanges,
     newTables,
     newFields,
     otherSettingsChange: !same({ ...now.definition, screens: undefined }, { ...template.definition, screens: undefined })
+  };
+}
+
+/**
+ * What an update would do to an app's records (compareWithTemplate's `data`, D-169), in counts: each read as the person,
+ * so a private table they can't read shows no count (`count: null`).
+ */
+async function dataAfter({ gate, options, now, template, tables, newTables, newFields }) {
+  const ctx = { options, actor: null, via: { kind: "template" } };
+  const counted = new Map();
+  const count = async (key) => {
+    const unread = (error) => (error?.statusCode === 403 ? null : Promise.reject(error));
+    if (!counted.has(key)) counted.set(key, await gate.count(ctx, key).catch(unread));
+    return counted.get(key);
+  };
+  const pending = pendingUpgrades(template, now.app.templateUpgrades);
+  const fills = (step, table, field) =>
+    (step.fill?.table === table && step.fill.field === field) || (step.copy?.to === table && Object.hasOwn(step.copy.values, field));
+  const filledBy = (table, field) => pending.find((upgrade) => upgrade.steps.some((step) => fills(step, table, field)))?.id ?? null;
+  const emptyFields = [];
+  for (const entry of newFields) {
+    const records = await count(entry.table);
+    if (!records) continue;
+    for (const field of entry.fields) {
+      const label = field.label ?? field.key;
+      emptyFields.push({ table: entry.table, field: field.key, label, records, filledBy: filledBy(entry.table, field.key) });
+    }
+  }
+  // Tables the app uses now (its screens, draft or live) that the new version doesn't, and that hold records.
+  const kept = new Set([
+    ...template.tables.map((table) => table.key),
+    ...(template.uses || []),
+    ...newTables,
+    ...tablesNamed(template.definition, tables)
+  ]);
+  const unused = [];
+  for (const key of tablesNamed(now.definition, tables).filter((key) => !kept.has(key))) {
+    const records = await count(key);
+    const movedBy = pending.find((upgrade) => upgrade.steps.some((step) => step.copy?.from === key))?.id ?? null;
+    if (records !== 0) unused.push({ table: key, records, movedBy });
+  }
+  const shapes = homeShapes(tables);
+  return {
+    emptyFields,
+    unusedTables: unused,
+    upgrades: pending.map(({ id, note, steps }) => ({ id, note, steps: steps.map((step) => stepWords(step, shapes)) }))
   };
 }
 

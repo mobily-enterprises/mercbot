@@ -98,7 +98,6 @@
   "definition": {
     "home": "people",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "people",

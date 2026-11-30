@@ -3,8 +3,6 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
-import SelectField from "@jskit-ai/http-web/client/components/SelectField";
-import { botsApi } from "@/components/mercbot/botsApi.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
 import AppIconPicker from "./AppIconPicker.vue";
@@ -25,7 +23,8 @@ import { useSnackbar } from "./useSnackbar.js";
 // from its tile's menu, after a confirmation (D-149); the Removed chip lists removed apps and retired views (D-62), each
 // brought back as it was.
 // Apps are made by talking to the Builder (D-158): the first tile, "Create an app" (appsIntro.js), explains it, and its
-// Talk to button opens the person's direct chat with the Builder (if there's no Builder yet, an owner or admin picks one).
+// Talk to button opens the person's direct chat with the Builder, which every home has (D-169: its main bot, made with
+// the home's first need of it).
 // The shell's button first in its bar is the apps area's close, as an app's is: back to where the area was entered
 // from in one step (D-123).
 const route = useRoute();
@@ -39,7 +38,6 @@ const tab = computed({
 
 const state = reactive({ loading: true, apps: [], pins: [], builder: null, tables: [], tablesLoading: true, retired: [] });
 const { snackbar, notify } = useSnackbar();
-const picker = reactive({ open: false, bots: [], botId: null, loading: false, saving: false });
 const pinned = computed(() => new Set(state.pins));
 const liveTables = computed(() => state.tables.filter((table) => !table.obsolete));
 // Views (D-55) sit with the apps, and can be picked out once there are any.
@@ -154,30 +152,11 @@ function openBuilder() {
 }
 
 async function newApp() {
-  if (state.builder) return openBuilder();
-  // Choosing the Builder is for owners and admins (owner, 2026-10-31).
-  if (!state.canManage) return notify("This home has no Builder yet. Ask one of its owners or admins to choose one.");
-  picker.loading = true;
   try {
-    const { bots } = await botsApi.list();
-    picker.bots = bots.filter((bot) => !bot.archivedAt);
-    picker.botId = picker.bots[0]?.id ?? null;
-  } finally {
-    picker.loading = false;
-  }
-  picker.open = true;
-}
-
-async function chooseBuilder() {
-  picker.saving = true;
-  try {
-    state.builder = (await appsApi.setBuilder(picker.botId)).builder;
-    picker.open = false;
+    if (!state.builder) state.builder = (await appsApi.builder()).builder;
     openBuilder();
   } catch (error) {
-    notify(error?.message || "That didn't work.", "error");
-  } finally {
-    picker.saving = false;
+    notify(error?.message || "The Builder's chat couldn't open.", "error");
   }
 }
 </script>
@@ -314,18 +293,6 @@ async function chooseBuilder() {
         <div class="d-flex justify-end flex-wrap ga-2">
           <v-btn variant="text" @click="explaining = false">Close</v-btn>
           <v-btn color="primary" variant="flat" @click="talkToBuilder">Talk to {{ builderName }}</v-btn>
-        </div>
-      </v-card>
-    </v-dialog>
-
-    <v-dialog v-model="picker.open" max-width="440">
-      <v-card rounded="lg" class="pa-4">
-        <div class="mb-2">Choose a Builder</div>
-        <div class="text-on-surface-variant mb-4">One of your bots builds the apps of this home. You can move the role to another bot later.</div>
-        <SelectField v-model="picker.botId" :items="picker.bots" :loading="picker.loading" item-title="name" item-value="id" label="Bot" variant="outlined" density="comfortable" />
-        <div class="d-flex justify-end ga-2">
-          <v-btn variant="text" @click="picker.open = false">Cancel</v-btn>
-          <v-btn color="primary" variant="flat" :disabled="!picker.botId || picker.saving" @click="chooseBuilder">{{ picker.saving ? "Saving…" : "Make Builder" }}</v-btn>
         </div>
       </v-card>
     </v-dialog>

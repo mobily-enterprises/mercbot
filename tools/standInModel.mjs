@@ -203,8 +203,8 @@ const BRIEF_FOR_YOU = /^\((.+?) started this room with the person, and its brief
 
 /**
  * A bot asked to make a database or an app, or a spreadsheet: one that isn't the Builder proposes a private room with
- * the person, itself and the Builder (start_room), and says so once the card is up; with no Builder it says so; the
- * Builder says it would build it. A request that names a spreadsheet gets one (app_help for the sheet app, as a real
+ * the person, itself and the Builder (start_room), and says so once the card is up; the Builder, which every home has
+ * (D-169), says it would build it. A request that names a spreadsheet gets one (app_help for the sheet app, as a real
  * bot starts one) and no room. The bot a new room's brief is for answers it, asking what to keep. Null for anything else.
  */
 function appsStep(request) {
@@ -222,9 +222,7 @@ function appsStep(request) {
   const note = textOf(notes.at(-1)?.content);
   if (note.includes(IS_BUILDER)) return say("I'm this home's Builder, so I'd build it as an app here. This copy runs on a stand-in model, so I can't build it for real.");
   const builder = BUILDER_NAMED.exec(note)?.[1];
-  if (!builder) {
-    return say("This home has no Builder yet, the bot that makes databases and apps. The home's owners and admins choose one in Settings, under Main bot and Builder.");
-  }
+  if (!builder) return null;
   if (called) {
     return say(`${builder}, this home's Builder, makes databases and apps. I've proposed a private room with you, me and ${builder}: it's waiting for your OK on the card below.`);
   }

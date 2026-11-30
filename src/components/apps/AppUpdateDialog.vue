@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { appsApi } from "./appsApi.js";
@@ -8,6 +8,8 @@ import { askBuilder } from "./askInChat.js";
 // Has updates (D-162): an app's template has improved, and the update is the person's choice. An app that still follows
 // its template takes the new version at once, with no AI; a fork's update is merged by the Builder in two steps, first
 // explaining what would change, then, when the person says so, applying it, which is AI work, counted in the home's Spending.
+// An update that couldn't bring the app's records along (D-169) changed nothing: the dialog says so, in the server's
+// words, and the Builder has already taken it over in its chat for the app, which it opens.
 const props = defineProps({
   // The app: { slug, name, forked }.
   app: { type: Object, default: null }
@@ -16,6 +18,11 @@ const emit = defineEmits(["close", "updated", "failed"]);
 const router = useRouter();
 const paths = usePaths();
 const busy = ref(false);
+// An update whose records couldn't come along: { warning, chatId } (chatId null when the Builder couldn't be told).
+const failure = ref(null);
+watch(() => props.app, () => {
+  failure.value = null;
+});
 
 const EXPLORE = "Its template has an update. Before changing anything, compare this app with its template's latest " +
   "version and explain what would change and how, including which of my changes would be kept. " +
@@ -24,7 +31,11 @@ const EXPLORE = "Its template has an update. Before changing anything, compare t
 async function update() {
   busy.value = true;
   try {
-    const { updated, forked } = await appsApi.takeTemplateUpdate(props.app.slug);
+    const { updated, forked, warning, builder } = await appsApi.takeTemplateUpdate(props.app.slug);
+    if (warning) {
+      failure.value = { warning, chatId: builder?.chatId ?? null };
+      return;
+    }
     emit("updated", forked
       ? `${props.app.name}'s update doesn't fit with this home as it is: ask the Builder to merge it.`
       : updated ? `${props.app.name} is on its new version.` : `${props.app.name} was up to date already.`);
@@ -35,13 +46,26 @@ async function update() {
   }
 }
 
+/** Closing after a failed update: the app is a fork now, at the version it had, so its page reads it again. */
+function closeFailure() {
+  failure.value = null;
+  emit("updated", `${props.app.name} is as it was: its update is waiting for you in the Builder's chat.`);
+}
+
+function openBuilderChat() {
+  const chat = failure.value.chatId;
+  failure.value = null;
+  emit("close");
+  router.push({ path: paths.page("/"), query: { chat } });
+}
+
 async function explore() {
   busy.value = true;
   try {
     await askBuilder(router, { chat: paths.page("/"), appSlug: props.app.slug, line: EXPLORE });
     emit("close");
   } catch (error) {
-    emit("failed", error?.status === 409 ? "This home has no Builder yet: an owner or admin chooses one in Settings, under Main bot and Builder." : error?.message || "The Builder's chat couldn't open.");
+    emit("failed", error?.message || "The Builder's chat couldn't open.");
   } finally {
     busy.value = false;
   }
@@ -51,7 +75,15 @@ async function explore() {
 <template>
   <v-dialog :model-value="Boolean(app)" max-width="480" @update:model-value="(open) => !open && emit('close')">
     <v-card v-if="app" rounded="xl" class="pa-6" data-testid="app-update-dialog">
-      <template v-if="app.forked">
+      <template v-if="failure">
+        <div class="mb-text-22 mb-text-strong mb-3">{{ app.name }} wasn't updated</div>
+        <div class="mb-text-14 mb-5" data-testid="app-update-warning">{{ failure.warning }}</div>
+        <div class="d-flex justify-end flex-wrap ga-2">
+          <v-btn variant="text" @click="closeFailure">Close</v-btn>
+          <v-btn v-if="failure.chatId" color="primary" variant="flat" @click="openBuilderChat">Open the Builder's chat</v-btn>
+        </div>
+      </template>
+      <template v-else-if="app.forked">
         <div class="mb-text-22 mb-text-strong mb-3">{{ app.name }} has updates</div>
         <div class="mb-text-14 mb-3">
           You've changed this app, so its template's update has to be merged with your changes.

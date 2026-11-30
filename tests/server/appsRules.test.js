@@ -22,7 +22,6 @@ const RULES = [
   "Your notes document is the one exception",
   "Only when they directly ask for a spreadsheet or a document",
   "offer to start a room with the person, you and the Builder with start_room",
-  "Settings, under Main bot and Builder",
   "data_query"
 ];
 
@@ -55,4 +54,13 @@ test("the apps rules name no Builder, so one bot's instructions stay the same in
   const inParty = instructionsFor({ ...seatOf(whiskers, party, { id: "2" }, "2"), isBuilder: false, template: catsTemplate });
   assert.equal(inFamily, inParty);
   assert.ok(!/This home's Builder:/u.test(inFamily), "the Builder's name is the state note's");
+});
+
+// Every home has a Builder (D-169: its main bot, made with the home's first need of it), so no bot is told what to say
+// without one.
+test("the apps rules never speak of a home without a Builder", () => {
+  for (const isBuilder of [false, true]) {
+    const instructions = instructionsFor(bot({ isBuilder }));
+    assert.ok(!/has no Builder|no Builder (yet|set)|Main bot and Builder/u.test(instructions), isBuilder ? "the Builder's" : "another bot's");
+  }
 });

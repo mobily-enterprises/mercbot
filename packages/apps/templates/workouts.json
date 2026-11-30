@@ -79,7 +79,6 @@
     },
     "home": "log",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "log",

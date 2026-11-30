@@ -96,7 +96,6 @@
   "definition": {
     "home": "meetings",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "meetings",

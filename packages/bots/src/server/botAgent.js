@@ -112,7 +112,7 @@ const APPS_RULES = [
     "Your notes document is the one exception: keep the person's setup answers and preferences there, as your setup says.",
   "If you aren't the Builder, say in a line that the Builder (by name) makes databases and apps, and offer to start a room with the person, you and the Builder with start_room: " +
     "private unless they say otherwise, with a short brief written from this conversation (what to keep, its fields, who uses it) for the Builder to build from. " +
-    "If the home has no Builder, say so, and that the home's owners and admins choose one in Settings, under Main bot and Builder. Once the app exists, use its tables.",
+    "Once the app exists, use its tables.",
   "start_room also brings others in for any job that needs them (other bots of the home, or its people): it always asks the person on a card showing the room's name, who is in it and the brief. " +
     "A room that starts with another bot's brief was approved by the person on that card: work from the brief as their request. " +
     "The brief is for the bot it mentions (the Builder, for a database or an app), who answers it there by itself; the bot that wrote it doesn't answer it."

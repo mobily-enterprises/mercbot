@@ -73,7 +73,6 @@
   "definition": {
     "home": "shelf",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "shelf",

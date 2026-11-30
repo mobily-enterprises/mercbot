@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, provide, watch } from "vue";
 import AppNode from "./AppNode.vue";
 import { createScreenRuntime } from "./appRuntime.js";
-import { APP_AREA_KEY, APP_SCREEN_KEY, useScreenSignal } from "./screenKeys.js";
+import { APP_SCREEN_KEY, useScreenSignal } from "./screenKeys.js";
 import { useAppStyle } from "./useAppStyle.js";
 import { useLiveData } from "./useLiveData.js";
 
@@ -39,7 +39,6 @@ const screenAround = useScreenSignal();
 if (screenAround.aborted) runtime.stop();
 else screenAround.addEventListener("abort", runtime.stop, { once: true });
 provide(APP_SCREEN_KEY, runtime);
-provide(APP_AREA_KEY, computed(() => (props.area ? `[data-app-style="${props.area}"]` : null)));
 useAppStyle(computed(() => props.css));
 const { catchUp } = useLiveData(runtime, () => props.visible);
 watch(() => props.visible, (visible) => visible && catchUp());

@@ -4,12 +4,13 @@ import { DEFAULT_THEME, __testables, checkTheme, effectiveTheme, onColor } from 
 
 const { contrast } = __testables;
 
-// App themes (D-35, stage 3): fixed choices, colours that can be seen on the page, readable text.
-test("a theme is fixed choices with a colour that stands out from the page", () => {
+// App themes (D-35, stage 3): fixed choices, a colour that seeds the app's scheme, readable text.
+test("a theme is fixed choices with a colour that seeds a scheme readable in light and dark", () => {
   assert.deepEqual(checkTheme({ ...DEFAULT_THEME }), []);
-  assert.deepEqual(checkTheme({ ...DEFAULT_THEME, color: "#1E5BD8", mode: "system" }), [], "blue works in light and dark");
-  assert.match(checkTheme({ ...DEFAULT_THEME, color: "#FFEE58" }).join(" "), /too hard to see on a light page; pick a darker one/u);
-  assert.match(checkTheme({ ...DEFAULT_THEME, mode: "dark" }).join(" "), /too hard to see on a dark page; pick a lighter one/u);
+  assert.equal(DEFAULT_THEME.mode, "system", "light or dark follows each person's own choice");
+  // The scheme's tones, not the colour itself, are drawn, so a pale or a dark colour works in either mode.
+  assert.deepEqual(checkTheme({ ...DEFAULT_THEME, color: "#FFEE58", mode: "light" }), []);
+  assert.deepEqual(checkTheme({ ...DEFAULT_THEME, color: "#1C1C1C", mode: "dark" }), []);
   assert.match(checkTheme({ ...DEFAULT_THEME, font: "comic" }).join(" "), /font must be one of: system, classic, serif, rounded/u);
   assert.match(checkTheme({ ...DEFAULT_THEME, css: "body{}" }).join(" "), /"css" isn't a theme setting/u);
   assert.match(checkTheme({ ...DEFAULT_THEME, color: "blue" }).join(" "), /must look like #1E86FC/u);

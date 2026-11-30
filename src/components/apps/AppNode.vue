@@ -1,15 +1,17 @@
 <script setup>
 import { computed, defineAsyncComponent, inject, reactive, ref } from "vue";
 import AppForm from "./AppForm.vue";
-import { useDisplay } from "vuetify";
 import AppSwipeRow from "./AppSwipeRow.vue";
 import AppDialog from "./AppDialog.vue";
 import AppEmpty from "./AppEmpty.vue";
+import AppField from "./AppField.vue";
 import { groupRows } from "./appLists.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
+import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { EVERY_GROUPS, isCalculated, progressPercent } from "@local/apps/shared";
 import { FIELD_REFERENCE, ICON_PATHS, groupLabel, refersToRemovedField, showValue } from "./appRuntime.js";
-import { APP_FORM_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
+import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
 
 // Chart.js loads only on screens that show a chart.
@@ -43,11 +45,14 @@ const runtime = inject(APP_SCREEN_KEY);
 const classes = computed(() => [`app-node--${props.node.type}`, ...String(props.node.class || "").split(/\s+/u).filter(Boolean).map((name) => `x-${name}`)]);
 /** @type {import("../../types.js").AppForm} */
 const form = inject(APP_FORM_KEY, NO_APP_FORM);
+/** @type {import("vue").Ref<HTMLElement | null>} Where a FAB floats: the frame's layer over the window, outside the app's area (D-168). */
+const layer = inject(APP_LAYER_KEY, ref(null));
 const tones = { success: "success", warning: "warning", danger: "error", primary: "primary", neutral: undefined };
-// A text part's size on Mercbot's type scale (docs/ui-style.md, section 2): a page's title, a section's, and reading
-// text. Its `app-text--<size>` class is the size's name for the app's own CSS, whatever the scale's class.
-const sizes = { headline: "mb-text-22", title: "mb-text-18", body: "mb-text-14" };
-const textClasses = (size = "body") => [`app-text--${size}`, sizes[size]];
+// A text part's size on Mercbot's type scale (docs/ui-style.md, section 2): a page's title, a section's (Material 3's
+// title-medium, its own style below), and reading text. Its `app-text--<size>` class is the size's name for the app's
+// own CSS, whatever the scale's class.
+const sizes = { headline: "mb-text-22", title: "", body: "mb-text-14" };
+const textClasses = (size = "body") => [`app-text--${size}`, sizes[size]].filter(Boolean);
 
 const value = (setting, scope = props.scope) => runtime.evaluate(setting, scope);
 const visible = computed(() => props.node.showIf === undefined || value(props.node.showIf) === true);
@@ -132,13 +137,21 @@ const inputValue = computed({
   }
 });
 
-// A button with `confirm` (D-140) asks "Are you sure?" in its own words first.
+// A button with `confirm` (D-140) asks "Are you sure?" in its own words first. While its steps run the button pressed is
+// pending (v-pending): it keeps the keyboard's place and takes no second press, and nothing else fades or stops, as a
+// disabled one would for the moment the steps take.
 const confirming = ref(false);
+const pressing = ref(false);
 const pressButton = () => (props.node.confirm ? (confirming.value = true) : press());
-function press(record = null) {
+async function press(record = null) {
   const steps = `${props.path}/do`;
-  if (form !== NO_APP_FORM) return form.submit(steps);
-  return runtime.run(steps, { row: record?.id ?? sentRow(props.scope) });
+  pressing.value = true;
+  try {
+    if (form !== NO_APP_FORM) return await form.submit(steps);
+    return await runtime.run(steps, { row: record?.id ?? sentRow(props.scope) });
+  } finally {
+    pressing.value = false;
+  }
 }
 // What a row's steps are sent with: a record's id, or a script's row itself (D-166), whose fields only its scripts take.
 const sentRow = (scope) => (!scope?.record ? null : scope.table === null ? scope.record : (scope.record.id ?? null));
@@ -164,13 +177,25 @@ const groups = computed(() => {
 // A row's swipe (D-165), also its button for a mouse or keyboard: its steps on the row, then its label with Undo for
 // 5 seconds, which runs its undo steps on the same row.
 const rowButtons = computed(() => Boolean(props.node.rowActions?.length || props.node.swipe));
-// On a phone, where the swipe is the way, its button is just its icon, named for a screen reader.
-const { smAndDown } = useDisplay();
-const swipeIconOnly = computed(() => smAndDown.value && Boolean(ICON_PATHS[props.node.swipe?.icon]));
+// Its button is an icon button named by its label, with it as its tooltip, at every width (Material 3's row actions are
+// trailing icon buttons); a swipe without an icon keeps its label as words.
+const swipeIcon = computed(() => ICON_PATHS[props.node.swipe?.icon] || null);
 const undo = reactive({ open: false, row: null });
+// While its steps run, the swiped row's button is pending (v-pending, not disabled) and the row takes no second swipe.
+const swiping = reactive(new Set());
 async function swipeRow(record) {
-  if (await runtime.run(`${props.path}/swipe/do`, { row: rowSent(record) })) Object.assign(undo, { open: true, row: rowSent(record) });
+  const key = JSON.stringify(rowSent(record));
+  if (swiping.has(key)) return;
+  swiping.add(key);
+  try {
+    if (await runtime.run(`${props.path}/swipe/do`, { row: rowSent(record) })) Object.assign(undo, { open: true, row: rowSent(record) });
+  } finally {
+    swiping.delete(key);
+  }
 }
+const swipePending = (record) => swiping.has(JSON.stringify(rowSent(record)));
+// A search box is Material 3's search bar: an input whose icon is search, and a table's own search.
+const searchBar = { variant: "solo", flat: true, rounded: "pill", bgColor: "surface-container-high", singleLine: true, hideDetails: true, clearable: true, prependInnerIcon: "$search", class: "app-search" };
 function undoSwipe() {
   undo.open = false;
   runtime.run(`${props.path}/swipe/undo`, { row: undo.row });
@@ -204,7 +229,8 @@ function undoSwipe() {
         :color="node.emphasis === 'primary' ? 'primary' : undefined"
         :variant="node.emphasis === 'primary' ? 'flat' : 'text'"
         :prepend-icon="ICON_PATHS[node.icon]"
-        :disabled="value(node.disabled) === true || runtime.busy.value || form.busy.value"
+        :disabled="value(node.disabled) === true"
+        v-pending="pressing || form.waitingFor.value === `${path}/do`"
         @click.stop="pressButton()"
       >
         {{ form.waitingFor.value === `${path}/do` ? "Waiting for the file…" : value(node.label) }}
@@ -221,32 +247,37 @@ function undoSwipe() {
 
     <AppQuickAdd v-else-if="node.type === 'input' && node.onEnter" :node="node" :path="path" />
 
+    <div v-else-if="node.type === 'input' && node.icon === 'search'" role="search" class="app-search-bar">
+      <v-text-field v-model="inputValue" v-bind="searchBar" :label="value(node.label)" type="search" />
+    </div>
+
     <v-text-field
       v-else-if="node.type === 'input'"
       v-model="inputValue"
       :label="value(node.label)"
       :type="node.inputType || 'text'"
       :prepend-inner-icon="ICON_PATHS[node.icon]"
+      :hint="node.hint || undefined"
+      :persistent-hint="Boolean(node.hint)"
+      :suffix="node.suffix || undefined"
       density="comfortable"
       variant="outlined"
-      hide-details
+      :hide-details="!node.hint"
       clearable
       class="app-input"
     />
 
     <v-card v-else-if="node.type === 'table'" flat>
-      <v-text-field
-        v-if="browsing && node.search"
-        :model-value="list.search"
-        :label="typeof node.search === 'string' ? node.search : 'Search'"
-        prepend-inner-icon="$search"
-        variant="outlined"
-        density="compact"
-        hide-details
-        clearable
-        class="mb-2 app-list-search"
-        @update:model-value="searchFor"
-      />
+      <div v-if="browsing && node.search" role="search" class="app-search-bar mb-2">
+        <v-text-field
+          :model-value="list.search"
+          v-bind="searchBar"
+          :label="typeof node.search === 'string' ? node.search : 'Search'"
+          type="search"
+          class="app-list-search"
+          @update:model-value="searchFor"
+        />
+      </div>
       <v-table hover>
         <thead>
           <tr>
@@ -266,7 +297,7 @@ function undoSwipe() {
         <tbody v-else>
           <template v-for="group in groups" :key="group.heading ?? ''">
             <tr v-if="group.heading !== null" class="app-list-heading">
-              <th :colspan="columns.length + (rowButtons ? 1 : 0)" scope="colgroup" class="mb-text-12 mb-text-strong text-on-surface-variant">{{ group.heading }}</th>
+              <th :colspan="columns.length + (rowButtons ? 1 : 0)" scope="colgroup" class="app-subheader">{{ group.heading }}</th>
             </tr>
             <AppSwipeRow v-for="(record, rowIndex) in group.rows" :key="record.id ?? rowIndex" :swipes="Boolean(node.swipe)" :class="{ 'app-clickable': node.onRowClick }" @click="openRow(record)" @swipe="swipeRow(record)">
               <td v-for="column in columns" :key="column.label">
@@ -284,25 +315,21 @@ function undoSwipe() {
                 <template v-else>{{ shown(column.value, rowScope(record), record, rowScope(record).table) }}</template>
               </td>
               <td v-if="rowButtons" class="text-right text-no-wrap">
-                <v-btn
-                  v-if="node.swipe && swipeIconOnly"
-                  variant="text"
-                  size="small"
-                  :icon="ICON_PATHS[node.swipe.icon]"
-                  :aria-label="node.swipe.label"
-                  :disabled="runtime.busy.value"
-                  class="app-swipe-button"
-                  @click.stop="swipeRow(record)"
-                />
-                <v-btn
-                  v-else-if="node.swipe"
-                  variant="text"
-                  size="small"
-                  :prepend-icon="ICON_PATHS[node.swipe.icon]"
-                  :disabled="runtime.busy.value"
-                  class="app-swipe-button"
-                  @click.stop="swipeRow(record)"
-                >
+                <MercbotTooltip v-if="node.swipe && swipeIcon" :text="node.swipe.label">
+                  <template #default="{ props: tip }">
+                    <v-btn
+                      v-bind="tip"
+                      variant="text"
+                      size="small"
+                      :icon="swipeIcon"
+                      :aria-label="node.swipe.label"
+                      v-pending="swipePending(record)"
+                      class="app-swipe-button"
+                      @click.stop="swipeRow(record)"
+                    />
+                  </template>
+                </MercbotTooltip>
+                <v-btn v-else-if="node.swipe" variant="text" v-pending="swipePending(record)" class="app-swipe-button" @click.stop="swipeRow(record)">
                   {{ node.swipe.label }}
                 </v-btn>
                 <AppNode v-for="(action, index) in node.rowActions" :key="index" :node="action" :path="`${path}/rowActions/${index}`" :scope="rowScope(record)" />
@@ -324,7 +351,8 @@ function undoSwipe() {
         <v-btn icon="$chevronLeft" size="small" variant="text" aria-label="Previous page" :disabled="list.page <= 1" @click="runtime.browse(queryName, { page: list.page - 1 })" />
         <v-btn icon="$chevronRight" size="small" variant="text" aria-label="Next page" :disabled="list.page >= pages" @click="runtime.browse(queryName, { page: list.page + 1 })" />
       </div>
-      <v-snackbar v-if="node.swipe" v-model="undo.open" timeout="5000">
+      <!-- Above a phone's navigation bar and a FAB, as AppList's Undo is. -->
+      <v-snackbar v-if="node.swipe" v-model="undo.open" timeout="5000" class="app-snackbar" :style="{ marginBottom: 'calc(8px + var(--app-snackbar-bottom, 0px))' }">
         {{ node.swipe.label }}
         <template v-if="node.swipe.undo" #actions>
           <v-btn variant="text" @click="undoSwipe">Undo</v-btn>
@@ -332,21 +360,7 @@ function undoSwipe() {
       </v-snackbar>
     </v-card>
 
-    <div v-else-if="node.type === 'field'" class="py-2">
-      <div class="text-on-surface-variant">{{ value(node.label) }}</div>
-      <v-skeleton-loader v-if="fieldSource && isLoading(fieldSource.name)" type="text" width="180" />
-      <v-img
-        v-else-if="pictureOf(node.value, fieldSource?.record, fieldSource?.table)"
-        :src="pictureOf(node.value, fieldSource?.record, fieldSource?.table).src"
-        :alt="pictureOf(node.value, fieldSource?.record, fieldSource?.table).name"
-        width="160"
-        height="160"
-        cover
-        rounded="lg"
-        class="bg-surface-container-low"
-      />
-      <div v-else>{{ shown(node.value, scope, fieldSource?.record, fieldSource?.table) }}</div>
-    </div>
+    <AppField v-else-if="node.type === 'field'" :node="node" :scope="scope" />
 
     <AppForm v-else-if="node.type === 'form'" :node="node" :path="path" :scope="scope" />
 
@@ -406,17 +420,20 @@ function undoSwipe() {
     <AppList v-else-if="node.type === 'list'" :node="node" :path="path" />
     <AppChips v-else-if="node.type === 'chips'" :node="node" :path="path" />
 
-    <!-- A FAB (D-167): the screen's one main action, an extended FAB at the bottom right, clear of a phone's bottom bar. -->
-    <div v-else-if="node.type === 'fab'" class="app-fab">
-      <v-fab
-        extended
-        color="primary-container"
-        :prepend-icon="ICON_PATHS[node.icon] || '$add'"
-        :text="String(value(node.label) ?? '')"
-        :disabled="runtime.busy.value"
-        @click="pressButton()"
-      />
-    </div>
+    <!-- A FAB (D-167): the screen's one main action, an extended FAB at the bottom right of the window, clear of a phone's
+         bottom bar, in the frame's layer outside the app's area (D-168). -->
+    <Teleport v-else-if="node.type === 'fab'" :to="layer" :disabled="!layer">
+      <div class="app-fab">
+        <v-fab
+          extended
+          color="primary-container"
+          :prepend-icon="ICON_PATHS[node.icon] || '$add'"
+          :text="String(value(node.label) ?? '')"
+          v-pending="pressing"
+          @click="pressButton()"
+        />
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -439,8 +456,24 @@ function undoSwipe() {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
 }
-.app-list-search {
-  max-width: 360px;
+/* Material 3's search bar: 56dp, a full pill on surface-container-high, its search icon leading, up to 720dp wide. */
+.app-search-bar {
+  max-width: 720px;
+}
+.app-search-bar :deep(.v-field) {
+  min-height: 56px;
+}
+/* Material 3's title-small subheader, as a list's (AppList.vue), and title-medium for a section's title. */
+.app-subheader {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+.app-text--title {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
 }
 .app-clickable {
   cursor: pointer;

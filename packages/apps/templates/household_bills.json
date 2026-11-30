@@ -87,7 +87,6 @@
     },
     "home": "bills",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "bills",

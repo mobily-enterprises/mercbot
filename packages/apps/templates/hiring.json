@@ -48,7 +48,6 @@
   "definition": {
     "home": "candidates",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "candidates",

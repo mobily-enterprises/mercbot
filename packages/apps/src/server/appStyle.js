@@ -10,7 +10,17 @@ import selectorParser from "postcss-selector-parser";
 // - nothing is loaded from outside: images only as data URLs, fonts only from Google Fonts' file
 //   host, no @import; so a style can't send what people type to someone else's server;
 // - its animation and font names are its own, so they can't change Mercbot's.
+// And the platform lays out an app's screens (D-170): its style never sets the width, margins or padding of the app's
+// area, its screens' frame or its panes, which hold Material 3's layouts and keylines.
 const MAX_CHARS = 60000;
+const LAYOUT_PROPERTY = /^(?:(?:max-|min-)?(?:width|inline-size)|margin(?:-.+)?|padding(?:-.+)?)$/iu;
+const LAYOUT = "the platform lays out an app's screens (its width, its panes and 16 px margins on a phone, 24 px wider), so an app's style never sets them: leave it out, and style what's inside a part instead.";
+
+/** Whether a selector picks the app's area itself, or its screens' frame or panes, rather than something in a part. */
+function picksLayout(selector) {
+  const last = selector.trim().split(/\s*[\s>+~]\s*/u).at(-1) || "";
+  return /^(?::root|html|body)$/iu.test(selector.trim()) || /\.app-(?:frame|pane)/u.test(last);
+}
 const AT_RULES = new Set(["media", "supports", "container", "keyframes", "-webkit-keyframes", "font-face", "layer"]);
 const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp|avif|svg\+xml)[;,]/iu;
 const FONT_FILES = /^https:\/\/fonts\.gstatic\.com\//u;
@@ -49,6 +59,8 @@ export function checkStyle(css) {
   });
   root.walkDecls((decl) => {
     if (FORBIDDEN.test(decl.value) || FORBIDDEN.test(decl.prop)) fail(decl, `"${decl.prop}: ${decl.value.slice(0, 60)}" isn't allowed.`);
+    const layout = decl.parent?.type === "rule" && LAYOUT_PROPERTY.test(decl.prop) ? decl.parent.selectors.find(picksLayout) : null;
+    if (layout) fail(decl, `"${layout.trim()} { ${decl.prop} }": ${LAYOUT}`);
     const inFontFace = decl.parent?.type === "atrule" && decl.parent.name.toLowerCase() === "font-face";
     for (const url of urlsIn(decl.value)) {
       if (DATA_IMAGE.test(url)) continue;

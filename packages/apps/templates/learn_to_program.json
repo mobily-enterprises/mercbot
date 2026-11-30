@@ -1316,7 +1316,8 @@
             "fields": [
               {
                 "field": "goal",
-                "label": "I want to learn… (and make…)"
+                "label": "I want to learn",
+                "hint": "And what you'd like to make with it"
               },
               {
                 "field": "language",

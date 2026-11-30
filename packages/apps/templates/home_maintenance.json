@@ -79,7 +79,6 @@
   "definition": {
     "home": "jobs",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "jobs",

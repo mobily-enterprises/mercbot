@@ -7,8 +7,12 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - Main: `packages/apps/src/server/templates.js`
 - `packages/apps/src/server/templateFollow.js`
 - `packages/apps/src/server/templateCopies.js`
+- `packages/apps/src/server/dataUpgrades.js`
+- `packages/bots/src/server/builderTemplateTools.js`
+- `packages/bots/src/server/builderTakeover.js`
 - `src/components/apps/AppUpdateDialog.vue`
 - `migrations/20261207120000_apps_forked.cjs`
+- `migrations/20261210120000_apps_template_upgrades.cjs`
 - `packages/apps/templates/appointments.json`
 - `packages/apps/templates/assets.json`
 - `packages/apps/templates/bookings.json`
@@ -109,22 +113,30 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   a shop: preference, note, aisle or area, metres to the tills), `shopping_wants` (the list: name, item, amount, unit,
   section, added, done, bought on, removed) and `shopping_purchases` (item, shop, amount, bought on), and `list_items`
   for the old list. Its tools are scripts its screens run too: `to_buy` (the list, then what `every` over purchases says
-  runs out within two days), `shop_run({ shops })` (each thing at its first choice of the shops, then what they miss),
-  `shop_route({ shop })` (`route.order`, areas from the farthest from the tills, unplaced last) and `add({ text })`
-  (writes; "2 milk", a new name a new item). Its scripts read the home's day from `today()` (scripts.md). Its screens
+  runs out within two days, all of it; past the query's 100 soonest due, with the 100th still due, a last row says more
+  is running low, and the list a line), `shop_run({ shops })` (each thing at its first choice of the shops, then what
+  they miss), `shop_route({ shop })` (`route.order`, areas from the farthest from the tills, then areas without a
+  distance, unplaced after; then what was got at that shop today, "Got here today") and `add({ text })` (writes; "2
+  milk", "2x milk", "milk x2", a new name a new item; a number joined to a name, "7up", is the name; a running-low
+  Add's text is the whole name). Its scripts read the home's day from `today()` (scripts.md). Its screens
   are Material 3's parts (D-167), one purpose each: the list is a quick-add box, the wants as a `list` under section
   headings, a leading checkbox ticking (`bought`) and its undo putting back (`put_back`), a tap opening How many (a
   dialog over `state.picked`, never a purchase) and a swipe (`removed`, Undo); Running low from `to_buy` with a
-  trailing Add (`add`); Got today ticked, unticking to `put_back`. Shop run picks shops with `chips` into a screen value,
+  trailing Add (`add`), leaving out what's overdue by more than twice its usual gap (taken as stopped); Got today ticked, unticking to `put_back`. Shop run picks shops with `chips` into a screen value,
   lists Walk round for each shop picked (`id in state.chosen.split(",")`) above the run grouped by "At <shop>"; a
   shop's way round (`shop`, title the shop's name, parent `run`) is `shop_route`'s rows as a checklist, each ticked into
-  `bought` with that shop (D-166's script rows). Items, Shops and Units are Settings (`settings: true`), lists opening
+  `bought` with that shop (D-166's script rows); what was got there today stays at its end ticked, and unticking runs
+  `put_back` (a thing off the list by its id; one running low by its item and the shop, its purchase there today). Items, Shops and Units are Settings (`settings: true`), lists opening
   `item` and `shop_page` (title the record's name, the shell's Up) or a unit's rename dialog, each adding from a `fab`'s
   dialog; an item's and a shop's page show the record's fields with Edit in a dialog, and its places (Where to buy it,
   Sold here) as a list opening an edit dialog with Remove, Add in a dialog. `import_old_list` brings `list_items` of
-  kind shopping in once, 14 a press, ticking them off.
+  kind shopping in once, 12 a press, ticking them off (names match their items in any case, all of Unicode: the
+  query both ways, then the items compared in the script where the database folds only A to Z); a shop asked by name is
+  one shop, the one named exactly so, else the first in the home's order; Add them all adds 40 a press (a run's 50 record calls), saying
+  to press again for the rest.
   Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` and ticks off with its own `bought`: its
-  meal's page lists what's on the list for it, and its Shopping list tab is the same checklist with How many.
+  meal's page lists what's on the list for it, and its Shopping list tab is the same checklist with How many and Got
+  today, unticking to its own `put_back`.
 - **The bot it comes with (D-144, D-148):** a template may name one of the bot library's templates (`"bot": "learner"`);
   every template whose work a library bot naturally does names it (D-148 lists the 28 and those left without), and
   several may share one (Meal planner, Shopping and Family recipes: Pantry). A library bot's `appTemplate`, the app
@@ -173,6 +185,31 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   template whose version moved on) to the apps list and an app's read; App Center's tile and the app's details show
   **Has updates!** to owners and admins (`AppUpdateDialog.vue`: Update for an app not forked; for a fork, Explore the
   differences, opening the app's Builder chat with the request ready to send), and a note to other members.
+- A template's records move with its new versions (D-169, `dataUpgrades.js`): its optional `upgrades`, in order, each
+  `{ id, note, steps }` (at most 20, of at most 5 steps; an id never used again), each step a `fill` (a field set where
+  it's empty, to a constant or another field of the record, `where` a formula over the record's fields) or a `copy`
+  (one record in `to` for each live `from` record `where` keeps, at most 10,000 a step, its values a `from` field's
+  name, "id" or `{ value }`, links to records an earlier copy of the upgrade copied going to their copies, `markSource`
+  constants on the records copied). `upgradesProblems` checks them as the server starts (a problem stops it, naming
+  the template, upgrade and step) against the tables the template makes and the catalog's: tables and fields that
+  exist, values that fit, written tables the template's own, never a personal one. An app keeps the ids it has run
+  (`apps.template_upgrades`); an install records all of its template's; the version hash takes them only when there
+  are some. `updateFromTemplate` makes its tables first (each in its own transaction, as AnyAPI gives slots in one of
+  its own and the registry's reads are outside the caller's: only ever added, found by the next try), then, in one
+  transaction (`gate.withTransaction`), runs the upgrades the app hasn't, records their ids, saves the scripts and the
+  draft, marks the version and runs `then` (Has updates' publish): a failure rolls all of it back, 409
+  `apps_template_upgrade_failed` naming the upgrade, step and why (with `strict`, Has updates', a draft or script that
+  doesn't pass throws `UpdateDoesntFit`). The bot it comes with is made before that transaction (its making locks the
+  home). Has updates whose upgrade fails answers `{ updated: false, forked: true, warning, failure, builder }`: the app
+  is a fork at the version it had, and `connected().builderTakesOver` posts the failure as the person's message in the
+  app's Builder chat (`apps.appChat`), which the Builder answers by itself; `AppUpdateDialog.vue` shows the warning and
+  opens that chat. `compareWithTemplate`'s `data`: `emptyFields` (fields the update adds to tables with records, with
+  how many and the upgrade that fills one), `unusedTables` (tables the app's screens use now and the new version
+  doesn't, with records) and `upgrades` (those that will run, notes and steps in words). The Builder's
+  `template_update` answers what each upgrade did, or, when one fails, `failed` and what to do next; its
+  `app_data_upgrade` runs the same steps on an app's own tables (`upgradeAppData`: its draft's, live and template's
+  tables written, any table the person reads copied from), all or nothing, `dry_run` undoing them with the same counts,
+  for owners and admins only (403 `apps_upgrade_forbidden`).
 - Installing (`POST /api/w/:slug/apps-templates/:key/install`, owners and admins, or the
   Builder's `template_install`) reuses tables with the same key, adding only missing fields, or
   creates them; creates the app with the template as a draft; optionally adds sample records
@@ -195,3 +232,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/toolbox/appsLlmCourse.integration.test.js`
 - `tests/server/teams.integration.test.js`
 - `tests/server/appsTemplateBots.integration.test.js`
+- `tests/server/appsUpgrades.test.js`
+- `tests/server/appsUpgrades.integration.test.js`
+- `tests/server/builderTakeover.test.js`
+- `tests/client/appUpdateDialog.vitest.js`

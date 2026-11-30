@@ -102,6 +102,41 @@ test("how often, by amount: 2 cartons, then 2 four days on, then 3 four days lat
   assert.deepEqual(group, { key: "milk", count: 4, last: "2026-03-09", perDay: 5 / 16, usualDays: 1 / (5 / 16), lastsDays: 3 / (5 / 16), dueOn: "2026-03-19" });
 });
 
+// One odd record never takes a list down (D-164): a group's figures stay within 100 years (36,500 days), an amount within
+// a million billion either way, and an amount that isn't a number counts as one, as an empty one does.
+const often = (amounts, days = ["2026-03-01", "2026-03-05"]) =>
+  everyOf(amounts.map((qty, index) => ({ item: "x", day: days[index], qty })), { groupBy: "item", date: "day", amount: "qty" })[0];
+
+test("a huge last amount lasts at most 36,500 days", () => {
+  assert.deepEqual(often([1, 1e9], ["2026-03-01", "2026-03-03"]),
+    { key: "x", count: 2, last: "2026-03-03", perDay: 0.5, usualDays: 2, lastsDays: 36500, dueOn: "2126-02-07" });
+});
+
+test("a rate too small to divide one by gives the bound, never Infinity", () => {
+  // 1 / perDay is past the largest number there is; the last amount over it is still about 4 days.
+  const perDay = (1e-308 + 1e-308 - 1e-308) / 4;
+  assert.equal(1 / perDay, Number.POSITIVE_INFINITY);
+  assert.deepEqual(often([1e-308, 1e-308]), { key: "x", count: 2, last: "2026-03-05", perDay, usualDays: 36500, lastsDays: 1e-308 / perDay, dueOn: "2026-03-09" });
+});
+
+test("a huge amount counts as a million billion, so the sums stay numbers", () => {
+  assert.deepEqual(often([1.5e308, 1.5e308]), { key: "x", count: 2, last: "2026-03-05", perDay: 2.5e14, usualDays: 1 / 2.5e14, lastsDays: 4, dueOn: "2026-03-09" });
+});
+
+test("a negative last amount lasts no days, and nothing used or a negative rate gives no figures", () => {
+  assert.deepEqual(often([2, -3]), { key: "x", count: 2, last: "2026-03-05", perDay: 0.5, usualDays: 2, lastsDays: 0, dueOn: "2026-03-05" });
+  const none = { key: "x", count: 2, last: "2026-03-05", perDay: null, usualDays: null, lastsDays: null, dueOn: null };
+  assert.deepEqual(often([0, 1]), none);
+  assert.deepEqual(often([-2, 1]), none);
+});
+
+test("an amount that isn't a number, NaN or Infinity, counts as one", () => {
+  const one = { key: "x", count: 2, last: "2026-03-05", perDay: 0.25, usualDays: 4, lastsDays: 4, dueOn: "2026-03-09" };
+  assert.deepEqual(often([Number.NaN, 1]), one);
+  assert.deepEqual(often([Number.POSITIVE_INFINITY, 1]), one);
+  assert.deepEqual(often([1, Number.NEGATIVE_INFINITY]), one);
+});
+
 test("the order to walk a place: by area, then farthest from the tills first, the unplaced last", () => {
   const stops = [
     { key: "milk", area: "Dairy", areaOrder: 3, distance: 5 },

@@ -78,7 +78,8 @@ export function createRecordChecks({ people, homeOf }) {
       const target = uniqueKey(field, field.type === "link" ? String(row[field.id]) : row[field.id]);
       await txOptions.trx.raw("select pg_advisory_xact_lock_shared(hashtext(?))", [lockKey(ctx, table, field)]);
       await txOptions.trx.raw("select pg_advisory_xact_lock(hashtext(?))", [lockKey(ctx, table, field, String(target))]);
-      const same = holding(field, target);
+      // The value as written: the database folds its case on both sides (sqlPlan), as it folds the field's.
+      const same = holding(field, field.type === "link" ? String(row[field.id]) : row[field.id]);
       const notSelf = { kind: "compare", op: "<>", field: { name: "id", lower: false }, value: JSON.stringify(String(selfId ?? "")) };
       const where = { plan: selfId ? { kind: "and", items: [same, notSelf] } : same, variables: {}, values: {} };
       const found = await api.resources[table.id].query({ queryParams: { page: { size: 1 } }, transaction: txOptions.trx }, { where });
@@ -96,18 +97,24 @@ export function createRecordChecks({ people, homeOf }) {
     const refused = [];
     for (const field of uniqueFields(table)) {
       const firstRow = new Map();
+      const written = new Map();
       for (const [index, row] of rows.entries()) {
         if (row[field.id] === null || row[field.id] === undefined || row[field.id] === "") continue;
         const target = String(uniqueKey(field, row[field.id]));
-        if (firstRow.has(target)) refused.push({ index, error: taken(field) });
-        else firstRow.set(target, index);
+        if (firstRow.has(target)) {
+          refused.push({ index, error: taken(field) });
+        } else {
+          firstRow.set(target, index);
+          written.set(target, row[field.id]);
+        }
       }
       const targets = [...firstRow.keys()];
       // The field's lock alone: no single write of the field gets in while the import checks and writes.
       if (txOptions && targets.length) await txOptions.trx.raw("select pg_advisory_xact_lock(hashtext(?))", [lockKey(ctx, table, field)]);
       for (let start = 0; start < targets.length; start += PAGE_MAX) {
         const batch = targets.slice(start, start + PAGE_MAX);
-        const values = field.type === "number" ? batch.map(Number) : batch;
+        // The values as written: the database folds their case as it folds the field's (sqlPlan).
+        const values = field.type === "number" ? batch.map(Number) : batch.map((target) => String(written.get(target)));
         const where = { plan: { kind: "in", field: { name: field.id, lower: CASELESS_TYPES.has(field.type) }, value: "targets" }, variables: { targets: "dyn" }, values: { targets: values } };
         const params = { queryParams: { page: { size: batch.length } }, ...(txOptions ? { transaction: txOptions.trx } : {}) };
         const found = await api.resources[table.id].query(params, { where });

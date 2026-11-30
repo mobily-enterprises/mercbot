@@ -110,6 +110,9 @@ const AppsFeature = defineFeature({
         updateFromTemplate: apps.updateFromTemplate,
         // What an app's template update would change, changing nothing (D-162): compareWithTemplate(options, slug).
         compareWithTemplate: apps.compareWithTemplate,
+        // An app's records moved with an upgrade's steps, all or nothing, for an owner or admin (D-169):
+        // upgradeAppData(ctx, slug, steps, { dryRun }).
+        upgradeAppData: apps.upgradeAppData,
         // An app that follows its template takes its update, when an owner or admin says so (D-162):
         // takeTemplateUpdate(slug, actor, options).
         takeTemplateUpdate: apps.takeTemplateUpdate,

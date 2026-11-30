@@ -60,7 +60,7 @@ test("a swipe has a label, steps on the row, an optional icon and only those set
     'screens.list.content[1].swipe.undo[0].update.set.gone: items has no field "gone". Did you mean "done"?',
     "screens.list.content[1].swipe.colour: swipe has only label, icon, do and undo.",
     'screens.list.content[1].swipe.label: is the action\'s name in plain words, 1 to 40 characters, such as "Remove".',
-    "screens.list.content[1].swipe.icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star.",
+    "screens.list.content[1].swipe.icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star, cart, box, shop, tag.",
     "screens.list.content[1].swipe.do: needs at least one step, run on the swiped row."
   ]);
   const shapeless = app();
@@ -100,7 +100,7 @@ test("a quick-add box suggests from a list query of the screen, and only with on
 test("a navigation item's settings mark is true or false", () => {
   const broken = app();
   broken.navigation.items[1].settings = "yes";
-  assert.deepEqual(messages(broken), ["navigation.items[1].settings: is true to put this screen behind the app's Settings gear, apart from its everyday screens."]);
+  assert.deepEqual(messages(broken), ["navigation.items[1].settings: is true to list this screen on the app's Settings page, apart from its everyday screens."]);
 });
 
 test("a view's list may have headings, but no swipe or quick add", () => {
@@ -160,7 +160,7 @@ test("removing the field a swipe sets drops the swipe, and the field a quick add
 test("the app's guide tells its bot about the headings, the swipe with its Undo, the quick-add box and the Settings screens", () => {
   const guide = appGuide({ name: "Groceries", definition: app(), tables });
   for (const line of [
-    "Its navigation (rail): List (list), Shops (shops, under Settings).",
+    "Its navigation (a bottom bar on a phone, a rail wider): List (list), Shops (shops, under Settings).",
     "- quick-add box Add an item",
     "  - pressing Enter in it adds a record to items (name), with what was typed as input.value",
     "  - suggests the titles of =data.known as you type",

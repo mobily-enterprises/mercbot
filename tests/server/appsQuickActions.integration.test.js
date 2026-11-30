@@ -85,6 +85,13 @@ test("a quick-add box's Enter adds what was typed, trimmed", async (context) => 
   assert.deepEqual(await wanted(), ["Bread", "Eggs", "Milk"]);
 });
 
+test("a quick-add box's Enter takes at most 500 characters of what was typed", async (context) => {
+  const { runtime, ctx, wanted } = await setUp(context);
+  const result = await runtime.action(ctx, { slug: "groceries", screen: "list", path: "content/0/onEnter", typed: ` ${"y".repeat(600)}` });
+  assert.deepEqual(result.effects, [{ notify: `Added ${"y".repeat(500)}` }]);
+  assert.deepEqual(await wanted(), ["Bread", "Milk", "y".repeat(500)]);
+});
+
 test("a quick-add box's Enter with nothing typed is refused", async (context) => {
   const { runtime, ctx } = await setUp(context);
   await assert.rejects(runtime.action(ctx, { slug: "groceries", screen: "list", path: "content/0/onEnter", typed: "   " }), /Type something to add first\./u);

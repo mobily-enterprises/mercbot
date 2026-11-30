@@ -68,7 +68,6 @@
     },
     "home": "board",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "board",

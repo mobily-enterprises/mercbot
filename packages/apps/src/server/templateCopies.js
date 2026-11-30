@@ -1,4 +1,5 @@
 import { CATALOG } from "./tableCatalog.js";
+import { renamedUpgrades } from "./dataUpgrades.js";
 
 // A copy of a template that starts fresh, with its own things (D-141, the owner, 28 Nov): its own tables, named after
 // the copy as its address is ("study_courses_copy_2" for Study copy 2, at /apps/study-copy-2), so nothing of the first
@@ -46,8 +47,8 @@ export const canShare = (template) => !(template.scripts || []).some((script) =>
  * The template as copy `copy` installs it: each of its own tables is `<key>_copy_<copy>` wherever the template names it:
  * the tables, their links (`target`) and roll-ups (`from`); the screens' queries (`from`, `record`), forms, lines and
  * steps (`table`) and public tables; the sample's tables and links (`sample`); the scripts' settings (`table`), tests
- * (`records`, `table`) and code, which names tables as quoted words. Its key and version stay the template's, so the
- * copy follows it as any app does. No copy number: the template itself.
+ * (`records`, `table`) and code, which names tables as quoted words; and its upgrades' tables (D-169). Its key and
+ * version stay the template's, so the copy follows it as any app does. No copy number: the template itself.
  * @param {object} template
  * @param {number | null} copy
  */
@@ -68,6 +69,8 @@ export function ownCopy(template, copy) {
       key: rename(table.key)
     })),
     definition,
+    // Its upgrades move its own tables' records (D-169).
+    ...(template.upgrades ? { upgrades: renamedUpgrades(template.upgrades, rename) } : {}),
     ...(template.sample ? { sample: renameIn(template.sample, rename, { props: ["sample"], maps: [null] }) } : {}),
     ...(template.scripts ? {
       scripts: template.scripts.map((script) => ({

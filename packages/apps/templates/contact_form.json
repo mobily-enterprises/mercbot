@@ -64,7 +64,6 @@
       }
     },
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "inbox",

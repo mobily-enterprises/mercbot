@@ -1,0 +1,294 @@
+import { createSSRApp, h, inject, nextTick, reactive } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createVuetify } from "vuetify";
+import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { describe, expect, it, vi } from "vitest";
+import { theme } from "../../src/theme/index.js";
+
+// Material 3's canonical layouts in an app's frame (D-170): on an expanded window a screen opened from a list shows
+// beside that list, its item selected, and Up closes it; a screen's supporting content sits in a pane on its right, and
+// under it on a phone; the screen's actions are in its top app bar; every app snackbar sits above the navigation bar and
+// the FAB. The frame's collaborators are stand-ins; each part is drawn as a marker naming its place, and a list's marker
+// says which of its records the pane says is the one shown beside it.
+vi.stubGlobal("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
+const caught = vi.hoisted(() => ({ route: null, update: null, pushed: [] }));
+vi.mock("vue-router", () => ({
+  useRoute: () => caught.route,
+  useRouter: () => ({ replace: (to) => caught.pushed.push(["replace", to]), push: (to) => caught.pushed.push(["push", to]), afterEach: () => () => {}, options: { history: { listen: () => () => {} } } }),
+  onBeforeRouteLeave: () => {},
+  onBeforeRouteUpdate: (guard) => {
+    caught.update = guard;
+  }
+}));
+vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
+vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));
+vi.mock("../../src/components/apps/useAppExit.js", () => ({ useAppExit: () => ({ label: "Back to Apps", leave: () => {} }) }));
+vi.mock("../../src/components/apps/useLiveData.js", () => ({ useLiveData: () => ({ catchUp: () => {} }) }));
+vi.mock("../../src/components/apps/useAppStyle.js", () => ({ useAppStyle: () => {} }));
+vi.mock("../../src/components/apps/scriptFunctions.js", () => ({ browserFunctions: async () => null }));
+vi.mock("../../src/components/apps/askInChat.js", () => ({ askBuilder: async () => {} }));
+for (const part of ["AppDetailsPanel", "ViewActions", "AppNavigation"]) {
+  vi.doMock(`../../src/components/apps/${part}.vue`, () => ({ default: { render: () => null } }));
+}
+// The app's own look wraps the frame's bar and screens.
+vi.doMock("../../src/components/apps/AppTheme.vue", () => ({ default: { setup: (_props, { slots }) => () => h("div", { class: "app-theme" }, slots.default?.()) } }));
+vi.doMock("../../src/components/apps/AppNode.vue", async () => {
+  const { APP_PANE_KEY, NO_APP_PANE } = await import("../../src/components/apps/appPanes.js");
+  const { APP_SCREEN_KEY } = await import("../../src/components/apps/screenKeys.js");
+  return {
+    default: {
+      props: { node: Object, path: String },
+      setup(props) {
+        const pane = inject(APP_PANE_KEY, NO_APP_PANE);
+        const runtime = inject(APP_SCREEN_KEY);
+        return () => {
+          const rows = props.node.type === "list" ? runtime.data[props.node.rows.slice("=data.".length)] || [] : [];
+          const selected = rows.filter((record) => pane.selected(props.node, record)).map((record) => record.id);
+          return h("div", { class: "part", "data-part": `${runtime.screenKey}:${props.path}`, "data-selected": selected.join(",") });
+        };
+      }
+    }
+  };
+});
+// On the server Vuetify's overlays render nothing: a menu here renders its activator and its list in place, and a
+// snackbar its content with its style.
+vi.mock("vuetify/components/VMenu", async () => {
+  const { defineComponent, h: render } = await import("vue");
+  return { VMenu: defineComponent({ name: "VMenu", setup: (_props, { slots }) => () => render("div", { class: "v-menu" }, [slots.activator?.({ props: {} }), slots.default?.()]) }) };
+});
+// The chat and the details are drawers of a Vuetify layout the app's page has; here, closed, they draw nothing.
+vi.mock("vuetify/components/VNavigationDrawer", async () => {
+  const { defineComponent } = await import("vue");
+  return { VNavigationDrawer: defineComponent({ name: "VNavigationDrawer", setup: () => () => null }) };
+});
+vi.mock("vuetify/components/VSnackbar", async () => {
+  const { defineComponent, h: render } = await import("vue");
+  return { VSnackbar: defineComponent({ name: "VSnackbar", inheritAttrs: false, setup: (_props, { slots, attrs }) => () => render("div", { class: "v-snackbar", style: attrs.style, "data-testid": attrs["data-testid"] }, slots.default?.()) }) };
+});
+
+const ITEMS = [{ id: "7", name: "Milk" }, { id: "8", name: "Eggs" }];
+const remove = { type: "button", label: "Remove this item", confirm: "Remove it?", do: [{ markObsolete: { record: "=data.item" } }] };
+const DEFINITION = {
+  home: "list",
+  navigation: { items: [{ screen: "list", label: "List" }, { screen: "run", label: "Shop run" }, { screen: "items", label: "Items", settings: true }] },
+  screens: {
+    list: { content: [{ type: "text", value: "To get" }, { type: "fab", label: "Add", icon: "add", do: [{ notify: "Added" }] }, { type: "supporting", label: "Also", content: [{ type: "text", value: "Running low" }, { type: "text", value: "Got today" }] }] },
+    run: { content: [{ type: "text", value: "Shops" }] },
+    items: { data: { all: { from: "items" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }] }] },
+    item: {
+      params: { id: { type: "string" } },
+      parent: "items",
+      title: "Item",
+      data: { item: { record: "items", id: "=params.id" } },
+      content: [
+        { type: "text", value: "Detail" },
+        {
+          type: "actions",
+          content: [
+            remove,
+            { type: "button", label: "Edit", icon: "edit", do: [{ openDialog: "edit" }] },
+            { type: "button", label: "Share", icon: "mail", do: [{ notify: "Shared" }] },
+            { type: "button", label: "Star", icon: "star", do: [{ notify: "Starred" }] }
+          ]
+        },
+        { type: "dialog", key: "edit", title: "Edit item", content: [] }
+      ]
+    }
+  }
+};
+vi.mock("../../src/components/apps/appsApi.js", () => ({
+  errorText: (error, fallback) => error?.message || fallback,
+  appsApi: {
+    get: async () => ({ app: { id: "1", slug: "shop", name: "Shop", kind: "app" }, definition: DEFINITION, tables: [], version: { draft: false } }),
+    query: async (_slug, { query }) => (query === "all" ? { records: ITEMS } : query === "item" ? { record: ITEMS[0] } : { records: [] }),
+    builder: async () => ({ builder: null })
+  }
+}));
+
+/**
+ * The frame on the screen at `path`, in a window `width` wide, as it shows once its screens have read. The server's
+ * renderer draws a component once, as it starts: the frame is drawn again from its own state after its reads, inside
+ * what it provides its parts.
+ */
+async function frame(path, width) {
+  caught.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path }, query: {}, fullPath: `/apps/shop/${path.join("/")}`, path: `/apps/shop/${path.join("/")}` });
+  const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
+  let shown = null;
+  const vuetify = () => createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: width, clientHeight: 800 } });
+  const app = createSSRApp({ render: () => h(AppFrame) });
+  app.mixin({
+    created() {
+      if (this.$.type === AppFrame) shown = this.$;
+    }
+  });
+  app.use(vuetify());
+  await renderToString(app);
+  for (let tick = 0; tick < 8; tick += 1) await nextTick();
+  const loadedFrame = { ...AppFrame, setup: () => shown.setupState };
+  const again = createSSRApp({ render: () => h(loadedFrame) });
+  for (const key of Reflect.ownKeys(shown.provides)) again.provide(key, shown.provides[key]);
+  again.use(vuetify());
+  return renderToString(again);
+}
+/** The parts drawn inside the element whose test id is `id`, by screen and place, and what each says is selected. */
+function partsIn(html, id) {
+  const start = html.indexOf(`data-testid="${id}"`);
+  if (start < 0) return null;
+  const tag = html.lastIndexOf("<", start);
+  const name = /^<(\w+)/u.exec(html.slice(tag))[1];
+  let depth = 0;
+  let end = tag;
+  for (const match of html.slice(tag).matchAll(new RegExp(`<(/?)${name}\\b[^>]*>`, "gu"))) {
+    depth += match[1] ? -1 : 1;
+    if (!depth) {
+      end = tag + match.index + match[0].length;
+      break;
+    }
+  }
+  return [...html.slice(tag, end).matchAll(/data-part="([^"]*)" data-selected(?:="([^"]*)")?/gu)].map(([, part, selected]) => (selected ? `${part}[${selected}]` : part));
+}
+const mainParts = (html) => [...html.slice(html.indexOf("<main"), html.indexOf("</main>")).matchAll(/data-part="([^"]*)"/gu)].map(([, part]) => part);
+
+describe("list-detail", () => {
+  it("shows a screen opened from a list beside that list on an expanded window, its item selected", async () => {
+    const html = await frame(["item", "7"], 1400);
+    expect(partsIn(html, "app-list-pane")).toEqual(["items:content/0[7]"]);
+    expect(mainParts(html)).toEqual(["item:content/0", "item:content/2"]);
+    expect(html).toMatch(/<section class="app-pane app-pane--list"[^>]*style="flex-basis:400px;width:400px;"[^>]*aria-label="Items"/u);
+  });
+
+  it("closes the detail on Up with no trail, to the list beside it", async () => {
+    await frame(["item", "7"], 1400);
+    const up = { params: { slug: "shop" }, query: {}, path: "/apps/shop", hash: "" };
+    expect(caught.update(up, { params: { slug: "shop" }, query: {}, path: "/apps/shop/item/7" })).toEqual({ path: "/apps/shop/items", query: {}, hash: "" });
+  });
+
+  it("is one screen with its Up on a phone, the list's page being its own", async () => {
+    const html = await frame(["item", "7"], 390);
+    expect(partsIn(html, "app-list-pane")).toBeNull();
+    expect(mainParts(html)).toEqual(["item:content/0", "item:content/2"]);
+    const up = { params: { slug: "shop" }, query: {}, path: "/apps/shop", hash: "" };
+    expect(caught.update(up, { params: { slug: "shop" }, query: {}, path: "/apps/shop/item/7" })).toBe(true);
+  });
+});
+
+describe("the supporting pane", () => {
+  it("sits on the screen's right on an expanded window", async () => {
+    const html = await frame(["list"], 1400);
+    expect(mainParts(html)).toEqual(["list:content/0", "list:content/1"]);
+    expect(partsIn(html, "app-supporting")).toEqual(["list:content/2/content/0", "list:content/2/content/1"]);
+    expect(html).toMatch(/<aside class="app-pane app-pane--supporting"[^>]*style="flex-basis:360px;width:360px;"[^>]*aria-label="Also"/u);
+    expect(html.indexOf("app-pane--supporting")).toBeGreaterThan(html.indexOf("</main>"));
+  });
+
+  it("sits under the screen's content on a phone", async () => {
+    const html = await frame(["list"], 390);
+    expect(html).not.toContain("app-pane--supporting");
+    expect(mainParts(html)).toEqual(["list:content/0", "list:content/1", "list:content/2/content/0", "list:content/2/content/1"]);
+    expect(partsIn(html, "app-supporting")).toEqual(["list:content/2/content/0", "list:content/2/content/1"]);
+  });
+});
+
+describe("an app's snackbar", () => {
+  const lift = (html) => /--app-snackbar-bottom:([^;"]*)/u.exec(html)?.[1];
+
+  it("sits above a phone's navigation bar and the FAB over it", async () => {
+    const html = await frame(["list"], 390);
+    expect(lift(html)).toBe("152px");
+    expect(html).toMatch(/<div class="v-snackbar" style="margin-bottom:calc\(8px \+ var\(--app-snackbar-bottom, 0px\)\);" data-testid="app-snackbar"/u);
+  });
+
+  it("sits above the navigation bar alone on a screen without a FAB, and at the foot with neither", async () => {
+    expect(lift(await frame(["run"], 390))).toBe("80px");
+    expect(lift(await frame(["run"], 1400))).toBe("0px");
+  });
+});
+
+describe("a screen's actions in its top app bar", () => {
+  it("are icon buttons named by their labels, two at most, the rest in the overflow menu with the destructive one last", async () => {
+    const html = await frame(["item", "7"], 1400);
+    const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    const actions = bar.slice(bar.indexOf('class="app-bar-actions"'));
+    const icons = [...actions.slice(0, actions.indexOf('class="v-menu"')).matchAll(/aria-label="([^"]*)"/gu)].map(([, label]) => label);
+    expect(icons).toEqual(["Edit", "Share"]);
+    const menu = actions.slice(actions.indexOf('class="v-menu"'));
+    expect([...menu.matchAll(/<div class="v-list-item-title"[^>]*>([^<]*)</gu)].map(([, title]) => title)).toEqual(["Star", "Remove this item"]);
+    expect(menu).toMatch(/app-bar-actions__item--destructive[^>]*>[\s\S]*?Remove this item/u);
+  });
+
+  it("put the destructive one in error", async () => {
+    const html = await frame(["item", "7"], 1400);
+    const item = /<div[^>]*app-bar-actions__item--destructive[^>]*>/u.exec(html)?.[0] ?? "";
+    expect(item).toContain("text-error");
+  });
+});
+
+// D-170: a record's field reads value first, Material 3's two-line list item: its value the headline, its label under it
+// as supporting text; the label still comes first in the page, so it is read as "Unit, bag".
+describe("a field on a record's page", () => {
+  it("shows its value as the headline and its label under it", async () => {
+    const { default: AppField } = await import("../../src/components/apps/AppField.vue");
+    const { APP_SCREEN_KEY } = await import("../../src/components/apps/screenKeys.js");
+    const runtime = {
+      data: { item: { id: "7", unit: "bag" } },
+      loading: new Set(),
+      showsPictures: true,
+      queryTable: () => ({ key: "items", fields: [{ key: "unit", label: "Unit", type: "text" }] }),
+      evaluate: (setting) => setting
+    };
+    const app = createSSRApp({ render: () => h(AppField, { node: { type: "field", label: "Unit", value: "=data.item.unit" } }) });
+    app.provide(APP_SCREEN_KEY, runtime);
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    const html = await renderToString(app);
+    expect(html).toMatch(/<dl class="app-field"[^>]*><dt class="app-field__label"[^>]*>Unit<\/dt><dd class="app-field__value"[^>]*>(?:<!--\[-->)?bag(?:<!--\]-->)?<\/dd><\/dl>/u);
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/apps/AppField.vue", import.meta.url), "utf8");
+    expect(/\.app-field \{([^}]*)\}/u.exec(source)?.[1]).toContain("flex-direction: column-reverse;");
+  });
+});
+
+// Part of a phone's record page (D-170 amended): the bar keeps one line, Material 3's small top app bar on a compact
+// window: Up, the title, the screen's first action as an icon, the Ask pill, and one ⋮ menu holding the rest (the
+// screen's other actions, the destructive one last in error, then the platform's entries), its groups apart by a divider
+// only where both have entries.
+describe("a record's bar on a phone", () => {
+  const barOf = (html) => html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+  const buttons = (bar) => [...bar.matchAll(/<button\b[^>]*>/gu)].map(([tag]) => /aria-label="([^"]*)"/u.exec(tag)?.[1] ?? "(words)");
+  const menuOf = (bar) => bar.slice(bar.indexOf('class="v-menu"'));
+  const entries = (menu) => [...menu.matchAll(/<div class="v-list-item-title"[^>]*>([^<]*)</gu)].map(([, title]) => title.trim());
+
+  it("shows the screen's title, its first action as an icon and one More menu, nothing else", async () => {
+    const bar = barOf(await frame(["item", "7"], 390));
+    expect(/<h1[^>]*data-testid="app-screen-title"[^>]*>([^<]*)</u.exec(bar)?.[1]).toBe("Item");
+    // Its buttons: the first action and the menu's; the menu's entries are its items, never buttons in the bar.
+    expect(buttons(bar)).toEqual(["Edit", "More"]);
+    expect(bar.match(/Ask Builder/gu)).toHaveLength(1);
+    expect(bar.match(/Point and ask/gu)).toHaveLength(1);
+    expect(bar.match(/class="v-menu"/gu)).toHaveLength(1);
+  });
+
+  it("holds the other actions, the destructive one last, then the platform's entries, in one menu", async () => {
+    const menu = menuOf(barOf(await frame(["item", "7"], 390)));
+    expect(entries(menu)).toEqual(["Share", "Star", "Remove this item", "Settings", "Ask Builder", "Point and ask", "App details"]);
+    expect(menu).toMatch(/app-bar-actions__item--destructive[^>]*>[\s\S]*?Remove this item/u);
+    expect(menu).toContain('role="menu"');
+    expect(menu.match(/role="menuitem"/gu)).toHaveLength(7);
+    expect(menu.match(/<hr[^>]*v-divider/gu)).toHaveLength(2);
+  });
+
+  it("keeps two icons on a medium window", async () => {
+    const bar = barOf(await frame(["item", "7"], 800));
+    expect(buttons(bar)).toEqual(["Edit", "Share", "More"]);
+    expect(entries(menuOf(bar))).toEqual(["Star", "Remove this item", "Ask Builder", "Point and ask", "App details"]);
+  });
+});
+
+describe("the bar's overflow menu on a wide window", () => {
+  it("draws no divider when the screen's actions are its only group", async () => {
+    const html = await frame(["item", "7"], 1400);
+    const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    const menu = bar.slice(bar.indexOf('class="v-menu"'));
+    expect([...menu.matchAll(/<div class="v-list-item-title"[^>]*>([^<]*)</gu)].map(([, title]) => title.trim())).toEqual(["Star", "Remove this item"]);
+    expect(menu).not.toMatch(/v-divider/u);
+  });
+});

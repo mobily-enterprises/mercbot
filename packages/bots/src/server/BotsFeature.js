@@ -5,6 +5,7 @@ import { createBotLoops } from "./botLoops.js";
 import { createBotsService } from "./botsService.js";
 import { NO_TEMPLATE_LINKS } from "./botTemplates.js";
 import { createAppConnected } from "./appConnected.js";
+import { createBuilderTakeover } from "./builderTakeover.js";
 import { createAppMessages } from "./appMessages.js";
 import { botsMeter, createChatModel } from "./model.js";
 import { registerRoutes } from "./registerRoutes.js";
@@ -138,7 +139,9 @@ const BotsFeature = defineFeature({
       ...createAppConnected({ integrations, profiles, env, records, apps, approvals }),
       ...createAppMessages({ records, integrations, env, systemContext, notices }),
       // The bot a ready-made app comes with (D-144), made in the home or the one it has.
-      appBot: bots.appBot
+      appBot: bots.appBot,
+      // The Builder takes over an app update whose records couldn't come along (D-169), in its chat for the app.
+      ...createBuilderTakeover(bots.chat)
     });
     return { bots, botLoops, appConnected };
   },

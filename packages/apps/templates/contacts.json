@@ -19,7 +19,6 @@
   "definition": {
     "home": "people",
     "navigation": {
-      "style": "rail",
       "items": [
         {
           "screen": "people",

@@ -78,7 +78,6 @@
   "definition": {
     "home": "subscriptions",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "subscriptions",

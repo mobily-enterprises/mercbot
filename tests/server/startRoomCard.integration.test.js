@@ -47,12 +47,12 @@ test("start_room asks on a card, makes the room with exactly its members and bri
   const rooms = () => kit.knex("conversations").where({ workspace_id: homeId }).whereNot({ id: plans.id }).orderBy("id");
   const brief = "Mercbot, please build a database of Anna's cats: Tom is 3 and sees the vet in May.";
 
-  // With no Builder set, the state note says so; then it names the Builder, and the Builder hears it's itself.
-  await ask([]);
-  assert.match(states.at(-1), /^- This home has no Builder set: .*Settings, under Main bot and Builder\.$/mu);
+  // Every home has a Builder (D-169): its main bot, Mercbot, until another is chosen; the state note names it, and never
+  // speaks of a home without one.
   home.builder = { id: mercbot, name: "Mercbot", color: "#1E86FC" };
   await ask([]);
   assert.match(states.at(-1), /^- This home's Builder: Mercbot\.$/mu);
+  assert.ok(!/no Builder/u.test(states.at(-1)));
 
   // Names outside the home, or an archived bot, are the model's to fix: no card.
   const newestCard = async () => (await kit.knex("messages").where({ conversation_id: plans.id, kind: "choice" }).orderBy("id", "desc").first())?.id ?? null;

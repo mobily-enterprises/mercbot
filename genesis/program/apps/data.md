@@ -14,6 +14,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/server/validate.js`
 - `packages/apps/src/server/sqlPlan.js`
 - `packages/apps/src/server/recordChecks.js`
+- `packages/apps/src/server/dataUpgrades.js`
 - `packages/apps/src/server/recordFiles.js`
 - `packages/apps/src/server/relatedRecords.js`
 - `packages/apps/src/server/sheetInput.js`
@@ -136,6 +137,19 @@ home, with every change audited and nothing ever deleted (D-35).
   the linked record's title (or id). Each record is audited `via { kind: "import", file }`. The
   Data tab checks every page with a dry run before writing any; export writes live records with
   labels as headings, money in units and links as titles, so a file exported can be imported back.
+- Upgrades (D-169, `gate.upgrade(ctx, steps, { dryRun, writable })`, `dataUpgrades.js`): a template's (or the Builder's)
+  fills and copies on the home's live records, as the ctx's person, never a visitor's or a practice copy's. The steps
+  are checked against the home's tables first (`stepProblems`: tables and fields that exist, values that fit, never a
+  computed, owner, unique or file field set, never a personal table copied), then run in order in one transaction (the
+  ctx's `txOptions`, an update's, or one of their own): each table through `tableAs` (403 for a private one the person
+  may not change, or read for a copy's source), a fill as one UPDATE on AnyAPI's slots through its storage adapter
+  (where the field is empty, and its source isn't, `where` compiled as a list's), a copy reading its source's live
+  records at once (more than 10,000 refused 409 `apps_upgrade_copy_too_many`, in words), each new record cleaned as a
+  create's (`cleanRecord`, its unique values checked by `uniqueTakenIn`) and made with AnyAPI's `postMany`, its marks
+  one UPDATE. Every change is audited (`via { kind: "upgrade", … }`, the entries written together, the table's notice
+  once) and roll-ups follow. A step that fails throws `apps_upgrade_step_failed` naming the step, why and what came
+  before, and nothing of the run stays; a dry run runs them and rolls them back, answering the same counts. Its
+  statements are as many for 500 records as for 5. The scripts' rules on saving don't run for an upgrade's records.
 - Reads hide obsolete records unless asked; filters are CEL formulas compiled to SQL on AnyAPI's
   slots through a row policy; totals use `aggregate()` under the same policy. A page holds up to
   `PAGE_MAX` (200, `@local/apps/shared`) records, and each home's AnyAPI is given the same cap
@@ -147,7 +161,9 @@ home, with every change audited and nothing ever deleted (D-35).
   `apps_every_fields`) works out for each group, in one statement however many groups and records, `count` (its dated
   records), `last` (the last day), `perDay` (the amounts before the last day over the days from the first to the last;
   an empty amount, or no amount field, is one), `usualDays` (1 / perDay), `lastsDays` (the last day's amount / perDay)
-  and `dueOn` (last + lastsDays, to the nearest day); null with fewer than two different days. `rhythm.js` defines
+  and `dueOn` (last + lastsDays, to the nearest day); null with fewer than two different days. So one odd record
+  never breaks the query, usualDays and lastsDays are 0 to `EVERY_DAYS_MAX` (36,500) and an amount counts as at most
+  `EVERY_AMOUNT_MAX` (1e15) either way, or one when it isn't a number. `rhythm.js` defines
   them and `everyOf` works them out the same way in memory for script tests. It is held as a list is: `tableAs` (private
   tables), `mineWhere` (personal tables), a visitor's fence, the home's AnyAPI tenant and the table (the storage
   adapter's base query), obsolete records left out, in a run's transaction when the api is bound to one (`boundTo`'s
@@ -230,6 +246,7 @@ home, with every change audited and nothing ever deleted (D-35).
 ## Proved by
 
 - `tests/server/appsPersonalTables.integration.test.js`
+- `tests/server/appsUpgrades.integration.test.js`
 
 - `tests/server/appsRegistry.integration.test.js`
 - `tests/server/appsDataGate.integration.test.js`

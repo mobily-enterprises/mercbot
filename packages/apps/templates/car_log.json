@@ -130,7 +130,6 @@
   "definition": {
     "home": "vehicles",
     "navigation": {
-      "style": "tabs",
       "items": [
         {
           "screen": "vehicles",

@@ -24,6 +24,32 @@ export function checkSwipe(path, swipe, { report, checkSteps, rowVariables, icon
   checkSteps(`${path}.undo`, swipe.undo, rowVariables);
 }
 
+// A text field's words (Material 3, D-170 amended): its label names it, its helper text (`hint`, under it) says what to
+// type or gives an example, and its suffix (after the value) is the unit. An example or a unit written into the label
+// (", like …", a quoted example, "e.g.", a bracketed note other than "(optional)") goes in its hint or suffix instead.
+const EXAMPLE_IN_LABEL = /["“”«»]|,\s*like\b|\blike\s+["“]|\be\.g\.|\bfor example\b|\((?!optional\))[^)]*\)/iu;
+const PLAIN = (max) => new RegExp(`^[^=\\s][^]{0,${max - 1}}$`, "u");
+const HINT = PLAIN(120);
+const SUFFIX = PLAIN(12);
+const LABEL_WORDS = 'a label names the field in a few words (Material 3): put an example in its "hint" and a unit in its "suffix", e.g. { "label": "Distance to the tills", "suffix": "m" }.';
+
+/** The words of a form's field or an input: its label free of examples and units, and its hint and suffix plain words. */
+export function checkFieldWords(path, item, report) {
+  if (typeof item?.label === "string" && !item.label.startsWith("=") && EXAMPLE_IN_LABEL.test(item.label)) report(`${path}.label`, LABEL_WORDS);
+  if (item?.hint !== undefined && !(typeof item.hint === "string" && HINT.test(item.hint))) {
+    report(`${path}.hint`, "is the helper text under the field, an example or what to type: plain words, 1 to 120 characters.");
+  }
+  if (item?.suffix !== undefined && !(typeof item.suffix === "string" && SUFFIX.test(item.suffix))) {
+    report(`${path}.suffix`, 'is the unit after the value ("m", "days", "kg"): plain words, 1 to 12 characters.');
+  }
+}
+
+/** A form's field: its own name for the field (never a formula, at most 60 characters), its hint and its suffix. */
+export function checkFormFieldWords(path, item, report) {
+  if (item.label !== undefined && !/^[^=\s].{0,59}$/su.test(String(item.label))) report(`${path}.label`, "is the form's own name for the field: plain words, 1 to 60 characters.");
+  checkFieldWords(path, item, report);
+}
+
 /**
  * An input: a box bound to a screen value (`bind`), or a quick-add box, whose Enter runs `onEnter` with what was typed
  * as input.value, then clears, bound or not; its `suggest` names a list whose records' titles are offered as the person
@@ -34,6 +60,12 @@ export function checkInput(path, node, { report, checkSteps, variables, onlyShow
     const [scope, name] = String(node.bind || "").split(".");
     if (scope !== "state" || !(name in screenState)) report(`${path}.bind`, "must be state.<name> of a declared state value.");
   }
+  // A search bar (Material 3) has no helper text or suffix; every other box may have both.
+  const search = node.icon === "search" && node.onEnter === undefined;
+  for (const key of ["hint", "suffix"]) {
+    if (search && node[key] !== undefined) report(`${path}.${key}`, "a search bar has no helper text or suffix (Material 3): its label says what it finds.");
+  }
+  if (!search) checkFieldWords(path, node, report);
   if (onlyShows) return;
   if (node.onEnter !== undefined) {
     if (!Array.isArray(node.onEnter) || !JSON.stringify(node.onEnter).includes("input.value")) {

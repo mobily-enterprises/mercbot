@@ -6,6 +6,11 @@ import { isObject } from "./definitions.js";
 
 /** Why a hand-made back button goes (D-167). */
 export const BACK_BUTTON = "the platform's back arrow does this: remove the button.";
+/**
+ * Why a definition's own screen named `settings` is refused (D-168): the platform draws the app's Settings page at
+ * that address, listing the screens its navigation marks `"settings": true`.
+ */
+export const SETTINGS_SCREEN = 'is the platform\'s own Settings page (/apps/<app>/settings), which lists the screens your navigation marks "settings": true: give this screen another name, and mark it "settings": true in the navigation.';
 /** Why a screen holding a form beside another form, or beside a list people change, is refused (D-167). */
 export const ONE_PURPOSE = "one purpose a screen (Material 3): show the record, and edit it or add to its lists in dialogs.";
 
@@ -59,10 +64,21 @@ export function openersOf(screens) {
   return openers;
 }
 
-/** Whether a `go` only goes back: to `target` with nothing but this screen's own params of the same names. */
-function onlyBack(go, screen) {
+/**
+ * Whether a `go` only goes back: with nothing but this screen's own params, each under its own name or handed back under
+ * the name `handed` says the screen it goes to gave it when it opened this one (an item's `id` opening its place as
+ * `item`, so `{ "id": "=params.item" }` returns to that same item).
+ * @param {any} go
+ * @param {any} screen
+ * @param {Array<Record<string, unknown>>} handed The params of the `go`s from the screen gone to that open this one.
+ */
+function onlyBack(go, screen, handed) {
   const params = isObject(go.params) ? go.params : {};
-  return Object.entries(params).every(([name, value]) => value === `=params.${name}` && isObject(screen?.params) && Object.hasOwn(screen.params, name));
+  const own = (name) => isObject(screen?.params) && Object.hasOwn(screen.params, name);
+  return Object.entries(params).every(([name, value]) => {
+    const from = /^=params\.(\w+)$/u.exec(String(value))?.[1];
+    return Boolean(from) && own(from) && (from === name || handed.some((opening) => opening[from] === `=params.${name}`));
+  });
 }
 
 /** The buttons of a list of parts (a FAB too), anywhere in it, with their places. */
@@ -86,7 +102,7 @@ function buttonsIn(nodes, path, found = []) {
  * one step goes to its parent, or to a screen nearer the top level that opens it, is what the back arrow does (an edit
  * screen's Save going back to its record opens the record too, yet the record's Edit is no way back).
  */
-export function checkScreenPlaces(definition, { report }) {
+export function checkScreenPlaces(definition, { report, icons = [] }) {
   const screens = isObject(definition?.screens) ? definition.screens : {};
   const top = topLevelScreens(definition);
   const openers = openersOf(screens);
@@ -94,6 +110,8 @@ export function checkScreenPlaces(definition, { report }) {
   for (const [key, screen] of Object.entries(screens)) {
     if (!isObject(screen)) continue;
     const base = `screens.${key}`;
+    // Its supporting pane and bar actions (D-170), in its own content; a view's copy has neither.
+    if (!screen.copiedFrom) checkPanes(base, screen, { report, icons });
     if (screen.title !== undefined && (typeof screen.title !== "string" || !/^\S.{0,79}$/su.test(screen.title))) {
       report(`${base}.title`, 'is the screen\'s title in its top bar: words (at most 80 characters), or a formula such as "=data.item.name".');
     }
@@ -119,7 +137,8 @@ export function checkScreenPlaces(definition, { report }) {
     for (const { node, path } of buttonsIn(screen.content, `${base}.content`)) {
       const steps = Array.isArray(node.do) ? node.do : [];
       const go = steps.length === 1 && isObject(steps[0]?.go) ? steps[0].go : null;
-      if (go && back.has(go.screen) && onlyBack(go, screen)) report(`${path}.do`, `this button only goes back to "${go.screen}": ${BACK_BUTTON}`);
+      const handed = go ? goSteps(screens[go.screen]?.content, "content").filter((step) => step.go.screen === key && isObject(step.go.params)).map((step) => step.go.params) : [];
+      if (go && back.has(go.screen) && onlyBack(go, screen, handed)) report(`${path}.do`, `this button only goes back to "${go.screen}": ${BACK_BUTTON}`);
     }
   }
 }
@@ -157,5 +176,115 @@ export function checkOnePurpose(base, screen, { report }) {
     const changing = [...around.changing, ...page.changing];
     const refused = forms.length > 1 ? forms[1] : forms.length === 1 && changing.length ? forms[0] : null;
     if (refused) return report(refused, ONE_PURPOSE);
+  }
+}
+
+/**
+ * The most actions a screen's top app bar holds: two icon buttons, the rest in its overflow menu (D-170). A screen's
+ * supporting pane and its bar actions are parts of its own content that the frame draws beside it and in its bar, as
+ * it draws a FAB over it (Material 3's canonical layouts and top app bar).
+ */
+export const MOST_BAR_ACTIONS = 6;
+
+/** Whether steps put a record away (`markObsolete`, an `if`'s branches included): a destructive action. */
+export function putsAway(steps) {
+  return (Array.isArray(steps) ? steps : []).some((step) => isObject(step) && ("markObsolete" in step || (isObject(step.if) && (putsAway(step.if.then) || putsAway(step.if.else)))));
+}
+
+/** The settings of a screen's supporting pane and of its bar actions, for the save check's catalog. */
+export const PANE_CATALOG = Object.freeze({ supporting: ["label", "content"], actions: ["content"] });
+
+const PANE_PARTS = {
+  supporting: "is the screen's supporting pane, beside it on a wide window and under it otherwise: put it in the screen's own content, not inside another part.",
+  actions: "is the screen's actions in its top app bar: put it in the screen's own content, not inside another part."
+};
+
+/** The save check of a screen's `actions` part's buttons: icon buttons named by their labels, a destructive one asking first. */
+function checkBarButtons(path, buttons, { report, icons }) {
+  if (!Array.isArray(buttons) || !buttons.length) return report(`${path}.content`, 'is the bar\'s buttons, e.g. [{ "type": "button", "label": "Edit", "icon": "edit", "do": [{ "openDialog": "edit" }] }].');
+  if (buttons.length > MOST_BAR_ACTIONS) report(`${path}.content`, `a top app bar holds at most ${MOST_BAR_ACTIONS} actions: two show as icons, the rest in its overflow menu.`);
+  buttons.forEach((button, index) => {
+    const at = `${path}.content[${index}]`;
+    if (button?.type !== "button") return report(at, "the bar's actions are buttons only.");
+    if (typeof button.label !== "string" || !/^[^=\s].{0,39}$/su.test(button.label)) report(`${at}.label`, 'is the action\'s name in plain words, 1 to 40 characters, such as "Edit": its icon\'s name and tooltip.');
+    if (button.emphasis !== undefined) report(`${at}.emphasis`, "the bar's actions are icon buttons: leave emphasis out (the screen's one main action is its FAB).");
+    if (putsAway(button.do)) {
+      if (button.confirm === undefined) report(`${at}.confirm`, 'puts a record away, so it asks first: give it "confirm", such as "Remove this item?". It shows in the bar\'s overflow menu, in red.');
+    } else if (!icons.includes(button.icon)) {
+      report(`${at}.icon`, `shows as an icon button in the bar: one of ${icons.join(", ")}.`);
+    }
+  });
+}
+
+/**
+ * The save check of a screen's supporting pane and bar actions (D-170): each in the screen's own content only, at most one
+ * a screen, never on a public screen (shown without the app's bar and panes); the pane holds parts, the bar buttons.
+ */
+export function checkPanes(base, screen, { report, icons }) {
+  const seen = { supporting: 0, actions: 0 };
+  const walk = (nodes, path, top) => (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
+    if (!isObject(node)) return;
+    const at = `${path}[${index}]`;
+    if (PANE_PARTS[node.type]) {
+      if (!top) report(at, PANE_PARTS[node.type]);
+      else if (screen.public === true) report(at, "a public screen is shown without the app's bar and panes: put these parts in its own content.");
+      else if ((seen[node.type] += 1) > 1) report(at, node.type === "supporting" ? "a screen has one supporting pane: put all its secondary content in it." : "a screen has one set of bar actions: put them all in it.");
+      if (node.type === "actions") checkBarButtons(at, node.content, { report, icons });
+      else if (!Array.isArray(node.content) || !node.content.length) report(`${at}.content`, "is the pane's parts, such as a heading and a list.");
+    }
+    walk(node.content, `${at}.content`, false);
+    (Array.isArray(node.tabs) ? node.tabs : []).forEach((tab, tabIndex) => walk(tab?.content, `${at}.tabs[${tabIndex}].content`, false));
+    if (Array.isArray(node.buttons)) walk(node.buttons, `${at}.buttons`, false);
+  });
+  walk(screen?.content, `${base}.content`, true);
+}
+
+/**
+ * A screen's bar actions as its top app bar shows them (D-170, as the frame's `barActions`): the first two buttons that
+ * put nothing away and have an icon as icon buttons, then every other one in the bar's ⋮ menu, the destructive ones
+ * last. Each is `{ button, index, place: "icon" | "menu" }`, `index` its place in the part's content.
+ */
+export function barPlaces(buttons) {
+  const all = (Array.isArray(buttons) ? buttons : []).map((button, index) => ({ button, index })).filter(({ button }) => button?.type === "button");
+  const safe = all.filter(({ button }) => !putsAway(button.do));
+  const icons = safe.filter(({ button }) => typeof button.icon === "string").slice(0, 2);
+  const menu = [...safe.filter((entry) => !icons.includes(entry)), ...all.filter(({ button }) => putsAway(button.do))];
+  return [...icons.map((entry) => ({ ...entry, place: "icon" })), ...menu.map((entry) => ({ ...entry, place: "menu" }))];
+}
+
+/** Every part of a list of parts outside dialogs, with its place and whether it is a form's own button. */
+function partsOutsideDialogs(nodes, path, found = [], inForm = false) {
+  (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
+    if (!isObject(node) || node.type === "dialog") return;
+    const at = `${path}[${index}]`;
+    found.push({ node, path: at, inForm });
+    partsOutsideDialogs(node.content, `${at}.content`, found, inForm);
+    partsOutsideDialogs(node.buttons, `${at}.buttons`, found, inForm || node.type === "form");
+    (Array.isArray(node.tabs) ? node.tabs : []).forEach((tab, tabIndex) => partsOutsideDialogs(tab?.content, `${at}.tabs[${tabIndex}].content`, found, inForm));
+  });
+  return found;
+}
+
+/**
+ * The save check of what each part is for (Material 3, D-170 amended), over the screen as it runs: a table compares
+ * columns, so one column of things to open is a list; a screen's FAB is its one main action, so no other button
+ * outside a form is primary beside it; and the search bar is for finding things, so a quick add (an input adding on
+ * Enter) never wears the search icon. A public screen keeps its one-column tables: it can't have a list yet.
+ */
+export function checkMaterialParts(base, screen, { report }) {
+  const parts = partsOutsideDialogs(screen?.content, `${base}.content`);
+  const hasFab = parts.some(({ node }) => node.type === "fab");
+  for (const { node, path, inForm } of parts) {
+    const columns = Array.isArray(node.columns) ? node.columns : [];
+    if (node.type === "table" && screen.public !== true && columns.length === 1 && !node.search && goSteps(node.onRowClick, "onRowClick").length) {
+      const list = `{ "type": "list", "rows": ${JSON.stringify(String(node.rows ?? "=data.<list>"))}, "title": ${JSON.stringify(String(columns[0]?.value ?? "=row.name"))}, "onOpen": [its onRowClick steps] }`;
+      report(path, `a table compares columns side by side (figures, dates, money); one column of things to open is a list (Material 3): ${list}.`);
+    }
+    if (hasFab && node.type === "button" && node.emphasis === "primary" && !inForm) {
+      report(`${path}.emphasis`, 'the screen\'s FAB is its one main action (Material 3): leave emphasis out here, or make it "subtle".');
+    }
+    if (node.type === "input" && node.onEnter !== undefined && node.icon === "search") {
+      report(`${path}.icon`, 'an input that adds on Enter is a text field with the "add" icon; the search bar (icon "search") is only for finding things.');
+    }
   }
 }
