@@ -53,7 +53,7 @@ function managerOn(context, { holdEnding = async () => true, ...overrides } = {}
     changed: () => {},
     store: async () => "",
     state: { save: async () => {} },
-    apps: { launchers: async () => [], closed: async () => {}, command: async () => [] },
+    apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
     browser: async () => null,
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     coding: { stop: async () => {}, running: () => false },

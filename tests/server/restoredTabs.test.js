@@ -74,7 +74,7 @@ function wakingWith(tabs, saved, noted) {
     changed: () => {},
     store: async () => "",
     state: { save: async () => {} },
-    apps: { launchers: async () => [], closed: async () => {}, command: async () => [] },
+    apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
     browser: async () => null,
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     coding: { stop: async () => {}, running: () => false },
@@ -139,9 +139,9 @@ test("after a server stopped without putting the computer away, the reopened web
   ]);
 });
 
-// Every 30 seconds an awake computer's cookies and open tabs are snapshotted (browserState.js keeps them only when they
-// changed), so a machine that dies without warning loses at most that much (D-19).
-test("an awake computer's cookies and open tabs are snapshotted every 30 seconds, from its profile", async (context) => {
+// Every 30 seconds an awake computer's cookies, open tabs and open office apps are snapshotted (browserState.js keeps them
+// only when they changed), so a machine that dies without warning loses at most that much (D-19, D-181).
+test("an awake computer's cookies, open tabs and open apps are snapshotted every 30 seconds, from its profile and desktop", async (context) => {
   context.mock.timers.enable({ apis: ["setInterval"] });
   const noted = { done: [], followed: [] };
   const snapshots = [];
@@ -157,7 +157,13 @@ test("an awake computer's cookies and open tabs are snapshotted every 30 seconds
         return `held-${snapshots.length}`;
       }
     },
-    apps: { launchers: async () => [], closed: async () => {}, command: async () => [] },
+    apps: {
+      launchers: async () => [],
+      closed: async () => {},
+      command: async () => [],
+      openNow: async () => [{ app: "word", file: "/files/chat/notes.docx" }],
+      openAgain: () => null
+    },
     browser: async () => null,
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     coding: { stop: async () => {}, running: () => false },
@@ -192,6 +198,12 @@ test("an awake computer's cookies and open tabs are snapshotted every 30 seconds
   context.mock.timers.tick(30_000);
   await settled();
 
-  const taken = { computerId: "8", cookies: [{ name: "session", value: "1" }], profileDir: "/data/computers/bot-8", url: "https://ads.example/reports" };
+  const taken = {
+    computerId: "8",
+    cookies: [{ name: "session", value: "1" }],
+    profileDir: "/data/computers/bot-8",
+    url: "https://ads.example/reports",
+    apps: [{ app: "word", file: "/files/chat/notes.docx" }]
+  };
   assert.deepEqual(snapshots, [{ ...taken, last: undefined }, { ...taken, last: "held-1" }], "each round says what the last one held");
 });

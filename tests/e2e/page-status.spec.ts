@@ -67,7 +67,7 @@ test.beforeAll(async () => {
     changed: () => {},
     store: async () => `9-${String((shots += 1)).padStart(16, "0")}.jpg`,
     state: {},
-    apps: { launchers: async () => [], closed: async () => {}, command: async () => [] },
+    apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
     browser: async () => null,
     cdp: {},
     coding: { running: () => false, stop: () => {} },

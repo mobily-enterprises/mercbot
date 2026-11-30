@@ -1,0 +1,104 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { APPS } from "@local/files/office-apps";
+
+// The office apps on a bot's desktop (D-23), and which of them are open, so a wake opens them again, each with its file
+// (D-181). Each app's window is a program of its own in the computer's desktop sandbox (desktopSandbox.js),
+// `/opt/apps/<bin>/bin/<bin>`, given the file it opened, one of the chat's (`/files/...`), or none when it was opened
+// from the dock. What an app holds unsaved isn't kept here: the apps keep their own recovery copies in the chat's files.
+
+const run = promisify(execFile);
+const LIST_MS = 10000;
+const PROGRAMS = new Map(Object.entries(APPS).map(([app, { bin }]) => [`/opt/apps/${bin}/bin/${bin}`, app]));
+// Every program's command line in the sandbox, oldest first, as JSON, from /proc there: a file's name keeps its spaces.
+const LIST = ["/usr/bin/python3", "-c", [
+  "import json, os",
+  "out = []",
+  "for pid in sorted(int(name) for name in os.listdir('/proc') if name.isdigit()):",
+  "    try:",
+  "        with open('/proc/%d/cmdline' % pid, 'rb') as f: out.append([part.decode() for part in f.read().split(b'\\0')[:-1]])",
+  "    except (OSError, UnicodeDecodeError): pass",
+  "print(json.dumps(out))"
+].join("\n")];
+
+/**
+ * A Craft app on the desktop, run in the computer's desktop sandbox `box`, on one of the chat's files or none.
+ * @param {{ exec: (argv: string[], cwd?: string) => string[] }} box
+ * @param {keyof typeof APPS} app
+ * @param {string} [file]
+ */
+export function craftCommand(box, app, file = "") {
+  const bin = APPS[app].bin;
+  return box.exec(["/usr/bin/env", "HOME=/files/chat/.apps", `/opt/apps/${bin}/bin/${bin}`, ...(file ? [file] : [])]);
+}
+
+/**
+ * A kept app as it may open again: one of the office apps, with no file or one of the chat's; otherwise null.
+ * @param {unknown} kept
+ * @returns {{ app: keyof typeof APPS, file: string } | null}
+ */
+export function keptApp(kept) {
+  const app = typeof kept?.app === "string" && Object.hasOwn(APPS, kept.app) ? kept.app : null;
+  const file = typeof kept?.file === "string" ? kept.file : "";
+  if (!app || (file && (!file.startsWith("/files/") || file.includes("\0")))) return null;
+  return { app, file };
+}
+
+/**
+ * The office apps open in the desktop sandbox `box` now, oldest first, each app and file once.
+ * @param {{ exec: (argv: string[], cwd?: string) => string[] }} box
+ * @returns {Promise<{ app: keyof typeof APPS, file: string }[]>}
+ */
+export async function openAppsIn(box) {
+  if (!box) throw new Error("The computer's desktop isn't running.");
+  const [command, ...args] = box.exec(LIST, "/");
+  const { stdout } = await run(command, args, { timeout: LIST_MS, maxBuffer: 8 * 1024 * 1024 });
+  const seen = new Set();
+  const open = [];
+  for (const [program, file = "", ...more] of JSON.parse(stdout)) {
+    const kept = !more.length && PROGRAMS.has(program) ? keptApp({ app: PROGRAMS.get(program), file }) : null;
+    if (!kept || seen.has(`${kept.app} ${kept.file}`)) continue;
+    seen.add(`${kept.app} ${kept.file}`);
+    open.push(kept);
+  }
+  return open;
+}
+
+/**
+ * The command that opens a kept app again in the desktop sandbox `box`, or null for one that isn't an office app on one
+ * of the chat's files (`keptApp`), or with no sandbox.
+ * @param {{ exec: (argv: string[], cwd?: string) => string[] } | undefined} box
+ * @param {unknown} kept
+ */
+export function reopenCommand(box, kept) {
+  const app = box && keptApp(kept);
+  return app ? craftCommand(box, app.app, app.file) : null;
+}
+
+/**
+ * As a computer wakes, once its tabs are back: the office apps its desktop had open (`computer.apps`, from its saved
+ * browser) open again, oldest first, each shown by `show`; the ones that can't are dropped. From then on what its desktop
+ * has open is read from it (`readApps`).
+ * @param {{ computerId: string, apps: object[], appsBack?: boolean }} computer
+ * @param {{ openAgain: (computerId: string, kept: object) => string[] | null }} apps The desktop's apps (computers.js).
+ * @param {(argv: string[]) => void} show Runs a command on the computer's screen.
+ */
+export function reopenApps(computer, apps, show) {
+  computer.apps = computer.apps.filter((kept) => {
+    const argv = apps.openAgain(computer.computerId, kept);
+    if (argv) show(argv);
+    return Boolean(argv);
+  });
+  computer.appsBack = true;
+}
+
+/**
+ * What a computer's desktop has open now, as `computer.apps`, once its wake opened its apps again: before then (a wake
+ * that failed first) its desktop holds none of them, and the ones it was given stay. A list that can't be read keeps
+ * the last one known.
+ * @param {{ computerId: string, apps: object[], appsBack?: boolean }} computer
+ * @param {{ openNow: (computerId: string) => Promise<object[]> }} apps The desktop's apps (computers.js).
+ */
+export async function readApps(computer, apps) {
+  if (computer.appsBack) computer.apps = (await apps.openNow(computer.computerId).catch(() => null)) ?? computer.apps;
+}

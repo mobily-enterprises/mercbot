@@ -43,6 +43,7 @@ watch and take over (docs/architecture.md §3.5, decisions D-11 to D-14; D-112's
 - `src/components/mercbot/MercbotLightbox.vue`
 - `packages/computer/src/server/codingRuns.js`
 - `packages/computer/src/server/codingSandbox.js`
+- `packages/computer/src/server/openApps.js`
 - `scripts/measure-coding-sandbox.mjs`
 - `scripts/coding-tools/package.json`
 - `scripts/coding-tools/package-lock.json`
@@ -145,7 +146,8 @@ apps:
 - **Cleanup:** sandboxes of a server that's gone are removed when the next one starts; their
   folders are named after their server's process.
 
-Sleeping, or Mercbot stopping, shuts everything down, with any apps the person opened. If x11vnc
+Sleeping, or Mercbot stopping, shuts everything down, apps included; which office apps were open, each with its file,
+comes back with the computer (**What a wake brings back**, below). If x11vnc
 stops by itself while the computer is awake, why is logged and it starts again on a new socket (open live
 views reconnect with a new ticket); only after more than 3 stops in a minute does the computer
 sleep with "The screen connection stopped." One stopped by putting the computer away is neither: a computer
@@ -278,14 +280,16 @@ While the files aren't available there are no screenshots and nothing is saved.
 Disposable machines (D-19): each bot's browser is kept off the machine, as sealed files in that
 folder. `bot_browser_state` holds only which profile file is current, its sha256 and size, the
 snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
-- **Saving:** when a computer sleeps or its server shuts down, Chrome is closed and
+- **Saving:** when a computer sleeps or its server shuts down, which office apps its desktop has open is read first
+  (D-181, below), then Chrome is closed and
   the profile is archived (tar, compressed with zstd by Node itself, the format `tar --zstd` wrote, so no zstd program is needed; caches and lock files left out, and Chrome's service workers whole,
   `Default/Service Worker`: their registrations kept without their scripts left Stagehand's extension worker registered
   with no script on 28 Nov, which Chrome never started again; with neither kept, it registers the worker again as it starts), sealed
   with the vault key and written under a new name (`profile-<time>-<random>.sealed`); the row is
   updated, and only then is the previous file removed. The profile holds the windows and tabs open
-  (`Default/Sessions`, a few KB). While it's awake, every 30 seconds its cookies (read from Chrome) and
-  its open tabs (that folder, read from the profile Chrome is using) are snapshotted, sealed, to
+  (`Default/Sessions`, a few KB) and the office apps open (`.mercbot-open-apps.json`, written into it just before it's
+  archived). While it's awake, every 30 seconds its cookies (read from Chrome), its open tabs (that folder, read from
+  the profile Chrome is using) and its open office apps (read from its desktop) are snapshotted, sealed, to
   `cookies.sealed` (written whole, then renamed into place) when they've changed, with the current address.
 - **Shutting down:** a server that's closing puts every computer away (`serveComputers`, in Fastify's
   `preClose`) before Fastify waits for its connections to end, because Puppeteer and Stagehand reach
@@ -295,7 +299,12 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
 - **Waking:** on any server, waking unpacks the newest saved profile (a marker file
   says which one is already there) without what saving leaves out, so one saved before 28 Nov comes back without its
   service-worker registrations too. A snapshot newer than it (its server stopped without putting the computer away)
-  puts its open tabs in place of the profile's before Chrome starts, and its cookies are set once Chrome runs.
+  puts its open tabs in place of the profile's before Chrome starts, its cookies are set once Chrome runs, and its
+  office apps open in place of the profile's. The saved browser is put in place before the desktop sandbox starts: the
+  sandbox shows Chrome the profile folder as it was when it started, so one unpacked in its place after that (as wakes
+  did until 30 Nov) was a deleted folder to Chrome, which stopped at once ("Failed to create /profile/SingletonLock: No
+  such file or directory", found with real gVisor), and only the wake's second try started it: every first wake on a
+  server without the newest profile, such as a new computers machine after a Deploy.
 - **What a wake brings back (28 Nov):** Chrome starts with `--restore-last-session`, so it reopens every window and tab
   the bot left open, each with its history, scroll position, site storage and form fields (not what a rich editor
   held). The wake keeps them all and opens nothing (`browserTabs.js`): the bot's tab is the one in front in the window
@@ -303,6 +312,17 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   and the sign-in chain. After a snapshot's newer cookies are set, the reopened web pages load once more with them.
   With no tab to reopen (a first wake, or a profile saved before then) it opens the last page, in one tab. The dock's
   Browser opens a new window of the Chrome already running, and reopens nothing again.
+- **Apps (D-181, 30 Nov):** the office apps the desktop had open come back too, each on the file it had open
+  (`openApps.js`). Each app's window is a program of its own in the desktop sandbox, `/opt/apps/<bin>/bin/<bin>` with
+  the file it opened, one of the chat's (`/files/...`), or none when opened from the dock; putting the computer away
+  reads the sandbox's command lines (`/proc` there, by one `python3` the server runs in it, at most 10 seconds) and keeps
+  each app and file once, oldest first. A wake opens each again once its tabs are back (`openAgain`, only an office app
+  on one of the chat's files or none), oldest first, though the sandbox may start them in another order. A wake that
+  fails before then is put away with the list it was given, not with what its desktop held; a list that can't be read
+  keeps the last one known. "Edit on computer" on a computer that wasn't awake opens no second window of a file its
+  wake opened again; asked once it's awake, it opens one, as before. What an app held unsaved isn't kept (the apps keep
+  recovery copies in the chat's `.apps` folder), nor which file an app moved to after it opened, nor the Terminal, an
+  xterm outside the sandbox. Without the vault key the list stays only in the profile on its server, as the tabs do.
 - **Checked:** a file whose sha256 isn't the recorded one, or that's missing, isn't restored.
 - **Reset:** clears the saved state too (the row and its files; screenshots stay with the chat).
 - **No key:** without `MERCBOT_VAULT_KEY`, nothing is saved and a warning is logged.
@@ -434,3 +454,7 @@ for Stagehand's AI.
 - `tests/server/xtermWindow.test.js`
 - `tests/server/standInDesktops.test.js`
 - `tests/server/resilience.integration.test.js`
+- `tests/server/browserState.test.js`
+- `tests/server/restoredApps.test.js`
+- `tests/server/restoredBeforeSandbox.test.js`
+- `tests/server/toolbox/desktopApps.test.js`

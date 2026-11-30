@@ -97,7 +97,7 @@ export async function servers(context) {
         changed: () => {},
         store: async () => "shot",
         state,
-        apps: { launchers: async () => [], closed: async () => {}, command: async () => [] },
+        apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
         browser: async () => {
           const port = await freePort();
           ports.push(port);

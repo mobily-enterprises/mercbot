@@ -265,7 +265,7 @@ test.beforeAll(async () => {
     changed: () => {},
     store: async () => `shot-${(shots += 1)}`,
     state: {},
-    apps: { launchers: async () => [], closed: async () => {}, command: async () => [] },
+    apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
     browser: async () => null,
     cdp: {},
     coding: { running: () => false, stop: () => {} },
