@@ -6630,3 +6630,13 @@ had a style of its own, Learn to program's, which its update replaces with one o
 an app's and keeps its own colours. Proved by `tests/server/appsForms.integration.test.js` (a person's save refused for a
 platform part, accepted on the theme's colours; red without it) and every template installing in
 `appsTemplates.integration.test.js`.
+
+### D-162, amended: Appointments, with Bookings merged in (2026-11-30)
+
+Appointments takes Bookings' part: its visitors sign in with their email, book, and see their own appointments (rows
+own, owner email). A visitor no longer writes an appointment's status: it was in `write` for the preset "Requested",
+so a crafted request could confirm itself; now an appointment with no status is a request, and only the home sets one.
+Bookings' own template file is gone (no production use; apps made from it keep working, with no update offered), and
+Slotwise names Appointments as its app. The save check no longer asks a public create form for the owner field of a
+visitor's own rows when sign-in is required, since the server sets it from their sign-in (`appsCheck.test.js`, red
+without it): Appointments' update had been refused for its required email.

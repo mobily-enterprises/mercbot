@@ -406,6 +406,11 @@ test("a public create form fills every required field, by showing it or with a f
   assert.deepEqual(toIds(form({ stage: "New" }), required).definition.screens.join.content[0].buttons[0].do[0].create.preset, { f_stage: "New" });
   assert.deepEqual(checkApp(form({ stage: "New", title: "=today()" }), required), [], "today() and now() work in a preset");
   assert.match(checkApp(form({ stage: "=form.title" }), required).map((error) => error.message).join("\n"), /it can't read the form or the visitor/u);
+  // The owner of a visitor's own rows is theirs from signing in, set by the server: required, it needs no field or preset.
+  const owned = required.map((table) => (table.key === "deals" ? { ...table, fields: [...table.fields, field("f_email", "email", "email", { required: true })] } : table));
+  const signedIn = (signIn) => ({ ...form({ stage: "New" }), public: { home: "join", signIn, tables: { deals: { can: ["create"], rows: "own", owner: "email", write: ["title", "stage"] } } } });
+  assert.deepEqual(checkApp(signedIn("required"), owned), []);
+  assert.match(checkApp(signedIn("none"), owned).map((error) => error.message).join("\n"), /email is required/u, "without sign-in, nobody's email is known");
 });
 
 test("a list's search box: true or a label, and only on a list of a table's records", () => {

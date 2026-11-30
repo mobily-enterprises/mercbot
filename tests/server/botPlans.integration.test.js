@@ -110,7 +110,7 @@ test("a plan is one call, told the home, its bots, its templates and the request
     [`new:${tag}`, "Rota", tag, false]
   ]);
   const slotwise = LIBRARY.get("appointment-bookings");
-  assert.deepEqual([plan.bots[0].shape, plan.bots[0].color, plan.bots[0].appTemplate], [slotwise.shape, slotwise.color, "bookings"], "a library bot's own look and app");
+  assert.deepEqual([plan.bots[0].shape, plan.bots[0].color, plan.bots[0].appTemplate], [slotwise.shape, slotwise.color, "appointments"], "a library bot's own look and app");
   const picked = plan.bots.slice(2);
   assert.ok(picked.every((bot) => bot.shape && bot.shape !== "mercbot" && BOT_PALETTE.includes(bot.color)), "a look of the palette's for the rest");
   assert.deepEqual(plan.covered, [{ botId: kindly.id, name: "Kindly", why: "It already answers reviews." }], "a bot the home hasn't got is left out");

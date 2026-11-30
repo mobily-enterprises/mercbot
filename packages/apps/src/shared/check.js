@@ -150,7 +150,7 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
     const pieced = piecedScreen(`screens.${screenKey}`, screen, { screens, tableNamed, report, named, tables: live, before: before === undefined ? undefined : before?.screens?.[screenKey] ?? null });
     const running = checkLines(`screens.${screenKey}`, pieced, { tableNamed, report }) ? expandLines(pieced) : pieced;
     checkScreen(`screens.${screenKey}`, running, { screens, tableNamed, report, named, bots, scripts, views, readOnly, functions, known, pieceNames });
-    if (screen?.public === true) checkPublicScreen(`screens.${screenKey}`, running, { screens, report, tableNamed });
+    if (screen?.public === true) checkPublicScreen(`screens.${screenKey}`, running, { screens, report, tableNamed, rules: definition.public });
     if (isObject(running)) [checkOnePurpose, ...(running.copiedFrom ? [] : [checkMaterialParts])].forEach((check) => check(`screens.${screenKey}`, running, { report }));
   }
   // Titles, parents and the back arrow the platform gives every screen below the top level (D-167).
@@ -196,7 +196,9 @@ export function pageParamOf(value, screen) {
  * public screens. A visitor adds through a create form and edits through an edit form, exactly the
  * fields shown. What it reaches is checked against visitor access above.
  */
-function checkPublicScreen(base, screen, { screens, report, tableNamed }) {
+function checkPublicScreen(base, screen, { screens, report, tableNamed, rules }) {
+  // The owner of a visitor's own rows, which the server sets from their sign-in (visitorAccess.js): never theirs to fill.
+  const ownerOf = (table) => (rules?.signIn === "required" ? rules.tables?.[table]?.owner ?? null : null);
   const steps = (path, list, form) => (list || []).forEach((step, index) => {
     const [kind] = Object.keys(step || {});
     const at = `${path}[${index}]`;
@@ -225,7 +227,7 @@ function checkPublicScreen(base, screen, { screens, report, tableNamed }) {
       }
       const shown = new Set((form?.fields || []).map((entry) => (typeof entry === "string" ? entry : entry?.field)));
       for (const field of (tableNamed(form?.table)?.fields || []).filter((entry) => !entry.obsolete && entry.options?.required)) {
-        if (!shown.has(field.key) && !(field.key in preset)) {
+        if (!shown.has(field.key) && !(field.key in preset) && field.key !== ownerOf(form?.table)) {
           report(
             `${at}.create`,
             `${field.key} is required: show it in the form, or give it a fixed value in preset, e.g. "preset": { "${field.key}": ` +

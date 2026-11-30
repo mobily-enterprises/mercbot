@@ -7,7 +7,7 @@
   "audiences": [
     "business"
   ],
-  "description": "Clients book a service on a public page; you see the week, confirm, and they get an email.",
+  "description": "Clients sign in with their email, book a service on a public page and see their own appointments; you see what's coming up, confirm, and they get an email.",
   "bot": "appointment-bookings",
   "tables": [
     {
@@ -51,8 +51,7 @@
         },
         {
           "key": "email",
-          "type": "email",
-          "required": true
+          "type": "email"
         },
         {
           "key": "phone",
@@ -90,9 +89,10 @@
     }
   ],
   "definition": {
-    "home": "week",
+    "home": "upcoming",
     "public": {
       "home": "book",
+      "signIn": "required",
       "tables": {
         "services": {
           "can": [
@@ -108,16 +108,26 @@
         },
         "appointments": {
           "can": [
+            "list",
+            "get",
             "create"
           ],
-          "write": [
+          "rows": "own",
+          "owner": "email",
+          "read": [
             "name",
-            "email",
             "phone",
             "service",
             "starts",
-            "notes",
-            "status"
+            "status",
+            "notes"
+          ],
+          "write": [
+            "name",
+            "phone",
+            "service",
+            "starts",
+            "notes"
           ]
         }
       }
@@ -125,109 +135,206 @@
     "navigation": {
       "items": [
         {
-          "screen": "week",
-          "label": "Week",
-          "icon": "calendar"
-        },
-        {
           "screen": "upcoming",
           "label": "Upcoming",
-          "icon": "search"
+          "icon": "clock"
+        },
+        {
+          "screen": "calendar",
+          "label": "Calendar",
+          "icon": "calendar"
         },
         {
           "screen": "services",
           "label": "Services",
-          "icon": "star"
+          "icon": "tag",
+          "settings": true
         },
         {
           "screen": "book",
-          "label": "Booking page",
+          "label": "Booking",
           "icon": "open"
         }
       ]
     },
     "screens": {
-      "week": {
-        "data": {
-          "soon": {
-            "from": "appointments",
-            "where": "=starts >= addDays(today(), -14) && status != \"Cancelled\"",
-            "sort": "starts"
-          }
-        },
+      "upcoming": {
         "content": [
           {
-            "type": "calendar",
-            "rows": "=data.soon",
-            "date": "starts",
+            "type": "records",
+            "kind": "list",
+            "from": "appointments",
+            "where": "=starts >= today() && (status == \"\" || status != \"Cancelled\")",
+            "sort": "starts",
+            "name": "appointment",
             "title": "=row.name",
-            "subtitle": "=row.status",
-            "span": "week",
-            "onClick": [
+            "overline": "=row.service",
+            "supporting": "=formatDate(row.starts, \"d MMM\")",
+            "groupBy": "=day_group(row.starts)",
+            "image": "=row.name",
+            "colour": "=status_colour(status_of(row.status))",
+            "chip": {
+              "value": "=status_of(row.status)",
+              "tone": "=status_tone(status_of(row.status))"
+            },
+            "open": "appointment",
+            "preset": {
+              "status": "Confirmed"
+            },
+            "fields": [
+              "name",
+              "email",
+              "phone",
+              "service",
+              "starts",
+              "notes"
+            ],
+            "search": "Find a client",
+            "empty": "Nothing booked yet: share the Booking page with your clients."
+          },
+          {
+            "type": "supporting",
+            "label": "To confirm",
+            "narrow": "below",
+            "content": [
               {
-                "go": {
-                  "screen": "appointment",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "type": "records",
+                "kind": "list",
+                "from": "appointments",
+                "where": "=starts >= today() && (status == \"\" || status == \"Requested\")",
+                "sort": "starts",
+                "label": "To confirm",
+                "icon": "alert",
+                "name": "appointment",
+                "title": "=row.name",
+                "overline": "=row.service",
+                "supporting": "=day_words(row.starts)",
+                "image": "=row.name",
+                "colour": "amber",
+                "open": "appointment",
+                "add": false,
+                "empty": "Nothing waiting: every request is confirmed."
               }
             ]
           }
         ]
       },
-      "upcoming": {
-        "data": {
-          "next": {
-            "from": "appointments",
-            "where": "=starts >= today()",
-            "sort": "starts"
-          }
-        },
+      "calendar": {
         "content": [
           {
-            "type": "table",
-            "rows": "=data.next",
-            "columns": [
+            "type": "records",
+            "kind": "calendar",
+            "from": "appointments",
+            "where": "=status == \"\" || status != \"Cancelled\"",
+            "date": "starts",
+            "name": "appointment",
+            "title": "=row.name",
+            "supporting": "=row.service",
+            "open": "appointment",
+            "preset": {
+              "status": "Confirmed"
+            },
+            "fields": [
+              "name",
+              "email",
+              "phone",
+              "service",
+              "starts",
+              "notes"
+            ]
+          }
+        ]
+      },
+      "services": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "services",
+            "sort": "name",
+            "name": "service",
+            "title": "=row.name",
+            "supporting": "=service_line(row.minutes, row.price)",
+            "chip": {
+              "value": "=row.bookable ? \"Bookable\" : \"Not offered\"",
+              "tone": "=row.bookable ? \"success\" : \"neutral\""
+            },
+            "fields": [
+              "name",
               {
+                "field": "minutes",
+                "label": "How long",
+                "suffix": "minutes"
+              },
+              "price",
+              {
+                "field": "bookable",
+                "label": "On the booking page"
+              },
+              "description"
+            ],
+            "empty": "No services yet: add what clients can book."
+          }
+        ]
+      },
+      "appointment": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "upcoming",
+        "content": [
+          {
+            "type": "record",
+            "from": "appointments",
+            "name": "appointment",
+            "title": "=row.name",
+            "subtitle": "=row.service",
+            "focus": {
+              "value": "=day_words(row.starts)",
+              "label": "=formatDate(row.starts, \"d MMM yyyy\")",
+              "tone": "=status_of(row.status) == \"Cancelled\" ? \"neutral\" : \"primary\""
+            },
+            "chips": [
+              {
+                "value": "=status_of(row.status)",
+                "tone": "=status_tone(status_of(row.status))"
+              }
+            ],
+            "notices": [
+              {
+                "tone": "warning",
+                "text": "Waiting for you to confirm.",
+                "showIf": "=status_of(row.status) == \"Requested\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "starts",
                 "label": "When",
-                "value": "=row.starts"
+                "icon": "calendar"
               },
               {
-                "label": "Who",
-                "value": "=row.name"
+                "field": "email",
+                "label": "Email",
+                "icon": "mail"
               },
               {
-                "label": "Service",
-                "value": "=row.service"
-              },
-              {
+                "field": "phone",
                 "label": "Phone",
-                "value": "=row.phone"
+                "icon": "phone"
               },
               {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
+                "field": "notes",
+                "label": "Anything we should know"
               }
             ],
-            "search": "Find a client",
-            "onRowClick": [
+            "actions": [
               {
-                "go": {
-                  "screen": "appointment",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "rowActions": [
-              {
-                "type": "button",
                 "label": "Confirm",
-                "emphasis": "subtle",
-                "icon": "check",
+                "icon": "done",
+                "showIf": "=status_of(row.status) == \"Requested\"",
                 "do": [
                   {
                     "update": {
@@ -238,303 +345,63 @@
                     }
                   },
                   {
-                    "notify": "=\"Done.\""
-                  }
-                ]
-              }
-            ],
-            "empty": "No appointments coming up: book one from Services."
-          }
-        ]
-      },
-      "appointment": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "appointments",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "email",
-              "phone",
-              "service",
-              "starts",
-              "status",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "week"
-                    }
+                    "notify": "Confirmed."
                   }
                 ]
               },
               {
-                "type": "button",
-                "label": "Confirm",
+                "label": "Mark done",
                 "icon": "check",
-                "showIf": "=data.item.status == \"Requested\"",
+                "showIf": "=status_of(row.status) == \"Confirmed\"",
                 "do": [
                   {
                     "update": {
-                      "record": "=data.item",
+                      "record": "=row",
                       "set": {
-                        "status": "Confirmed"
+                        "status": "Done"
                       }
                     }
                   },
                   {
-                    "notify": "=\"Confirmed.\""
+                    "notify": "Marked done."
                   }
                 ]
               },
               {
-                "type": "button",
                 "label": "Cancel it",
                 "icon": "close",
-                "confirm": "Cancel this appointment?",
+                "showIf": "=status_of(row.status) == \"Requested\" || status_of(row.status) == \"Confirmed\"",
                 "do": [
                   {
                     "update": {
-                      "record": "=data.item",
+                      "record": "=row",
                       "set": {
                         "status": "Cancelled"
                       }
                     }
                   },
                   {
-                    "notify": "=\"Cancelled.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "week"
-                    }
+                    "notify": "Cancelled."
                   }
                 ]
               }
-            ]
-          }
-        ],
-        "title": "=data.item.name"
-      },
-      "services": {
-        "data": {
-          "all": {
-            "from": "services",
-            "sort": "name"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New service",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_service"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Service",
-                "value": "=row.name"
-              },
-              {
-                "label": "Minutes",
-                "value": "=row.minutes"
-              },
-              {
-                "label": "Price",
-                "value": "=row.price"
-              },
-              {
-                "label": "Bookable",
-                "value": "=row.bookable"
-              }
             ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "service",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
+            "edit": [
+              "name",
+              "email",
+              "phone",
+              "service",
+              "starts",
+              "notes",
+              "status"
             ],
-            "empty": "No services yet: add what you offer, with its length and price."
+            "remove": true
           }
         ]
       },
-      "service": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "services",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "minutes",
-              "price",
-              "bookable",
-              "description"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "services"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this service? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "services"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.name",
-        "parent": "services"
-      },
-      "new_service": {
-        "content": [
-          {
-            "type": "form",
-            "table": "services",
-            "fields": [
-              "name",
-              "minutes",
-              "price",
-              "bookable",
-              "description"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "services",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "services"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New service",
-        "parent": "services"
-      },
       "book": {
         "public": true,
+        "title": "Book an appointment",
         "data": {
           "services": {
             "from": "services",
@@ -544,8 +411,9 @@
         "content": [
           {
             "type": "text",
-            "value": "Book an appointment",
-            "size": "title"
+            "value": "What you can book",
+            "size": "title",
+            "icon": "tag"
           },
           {
             "type": "table",
@@ -556,8 +424,8 @@
                 "value": "=row.name"
               },
               {
-                "label": "Minutes",
-                "value": "=row.minutes"
+                "label": "How long",
+                "value": "=string(int(row.minutes)) + \" minutes\""
               },
               {
                 "label": "Price",
@@ -567,13 +435,18 @@
             "empty": "Nothing to book yet: check back soon."
           },
           {
+            "type": "text",
+            "value": "Your request",
+            "size": "title",
+            "icon": "calendar"
+          },
+          {
             "type": "form",
             "table": "appointments",
             "fields": [
               "service",
               "starts",
               "name",
-              "email",
               "phone",
               "notes"
             ],
@@ -581,21 +454,22 @@
               {
                 "type": "button",
                 "label": "Request it",
+                "icon": "add",
                 "emphasis": "primary",
                 "disabled": "=!form.valid",
                 "do": [
                   {
                     "create": {
                       "table": "appointments",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Requested"
-                      }
+                      "values": "=form.values"
                     }
                   },
                   {
+                    "notify": "Thanks: your request is in, and we'll email you to confirm the time."
+                  },
+                  {
                     "go": {
-                      "screen": "requested"
+                      "screen": "mine"
                     }
                   }
                 ]
@@ -616,38 +490,258 @@
                 }
               }
             ]
-          }
-        ]
-      },
-      "requested": {
-        "public": true,
-        "content": [
-          {
-            "type": "text",
-            "value": "Thanks, your request is in.",
-            "size": "title"
           },
           {
-            "type": "text",
-            "value": "We'll email you to confirm the time.",
-            "size": "body"
-          },
-          {
-            "type": "button",
-            "label": "Book another",
-            "do": [
+            "type": "row",
+            "content": [
               {
-                "go": {
-                  "screen": "book"
-                }
+                "type": "button",
+                "label": "My appointments",
+                "icon": "person",
+                "do": [
+                  {
+                    "go": {
+                      "screen": "mine"
+                    }
+                  }
+                ]
               }
             ]
           }
-        ],
-        "title": "Requested",
-        "parent": "book"
+        ]
+      },
+      "mine": {
+        "public": true,
+        "title": "My appointments",
+        "parent": "book",
+        "data": {
+          "mine": {
+            "from": "appointments",
+            "sort": "-starts"
+          }
+        },
+        "content": [
+          {
+            "type": "table",
+            "rows": "=data.mine",
+            "columns": [
+              {
+                "label": "When",
+                "value": "=row.starts"
+              },
+              {
+                "label": "What",
+                "value": "=row.service"
+              },
+              {
+                "label": "Status",
+                "value": "=status_of(row.status)",
+                "display": "chip"
+              }
+            ],
+            "empty": "You have no appointments yet."
+          },
+          {
+            "type": "row",
+            "content": [
+              {
+                "type": "button",
+                "label": "Book another",
+                "icon": "add",
+                "do": [
+                  {
+                    "go": {
+                      "screen": "book"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with Appointments. Answer what's booked, what's waiting to be confirmed and what each service costs from the app's own appointments (name, email, phone, service, starts, status, notes) and services (name, minutes, price, bookable), never from memory. An appointment with no status is a request waiting to be confirmed. Clients book on the public page after signing in with their email.",
+    "suggestions": {
+      "upcoming": [
+        "What's booked tomorrow?",
+        "What's waiting to be confirmed?"
+      ],
+      "services": [
+        "Which service is booked most?"
+      ]
+    },
+    "formulas": {
+      "status_of": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Requested\" : status"
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Confirmed\" ? \"success\" : status == \"Done\" ? \"neutral\" : status == \"Cancelled\" || status == \"No show\" ? \"danger\" : \"warning\""
+      },
+      "status_colour": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Confirmed\" ? \"green\" : status == \"Done\" ? \"grey\" : status == \"Cancelled\" || status == \"No show\" ? \"red\" : \"amber\""
+      },
+      "day_group": {
+        "params": [
+          "starts"
+        ],
+        "formula": "=daysBetween(today(), starts) <= 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) <= 7 ? \"This week\" : \"Later\""
+      },
+      "day_words": {
+        "params": [
+          "starts"
+        ],
+        "formula": "=daysBetween(today(), starts) == 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) < 0 ? formatDate(starts, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), starts)) + \" days\""
+      },
+      "service_line": {
+        "params": [
+          "minutes",
+          "price"
+        ],
+        "formula": "=string(int(minutes)) + \" minutes\" + (price > 0 ? \" · \" + formatMoney(double(price)) : \" · free\")"
+      }
+    },
+    "tests": [
+      {
+        "name": "Upcoming groups appointments by day, a request waiting to be confirmed",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "services",
+            "values": {
+              "name": "Haircut",
+              "minutes": 45,
+              "price": 3800,
+              "bookable": true
+            }
+          },
+          {
+            "table": "appointments",
+            "values": {
+              "name": "Lena Novak",
+              "email": "lena@example.com",
+              "service": "Haircut",
+              "starts": "2026-06-08T15:00:00.000Z",
+              "status": "Confirmed"
+            }
+          },
+          {
+            "table": "appointments",
+            "values": {
+              "name": "Sam Patel",
+              "email": "sam@example.com",
+              "service": "Haircut",
+              "starts": "2026-06-09T10:00:00.000Z"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Today",
+                "Lena Novak",
+                "Confirmed",
+                "Tomorrow",
+                "Sam Patel",
+                "Requested",
+                "To confirm"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Confirming a request emails the client",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "services",
+            "values": {
+              "name": "Haircut",
+              "minutes": 45,
+              "price": 3800,
+              "bookable": true
+            }
+          },
+          {
+            "table": "appointments",
+            "values": {
+              "name": "Sam Patel",
+              "email": "sam@example.com",
+              "service": "Haircut",
+              "starts": "2026-06-10T10:00:00.000Z"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Sam Patel"
+            },
+            "expect": {
+              "screen": "appointment",
+              "shows": [
+                "In 2 days",
+                "Requested",
+                "Waiting for you to confirm."
+              ]
+            }
+          },
+          {
+            "press": "Confirm",
+            "expect": {
+              "saved": [
+                {
+                  "table": "appointments",
+                  "action": "update",
+                  "values": {
+                    "status": "Confirmed"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A service says how long it takes and what it costs",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "services",
+            "values": {
+              "name": "Haircut",
+              "minutes": 45,
+              "price": 3800,
+              "bookable": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "services",
+            "expect": {
+              "shows": [
+                "Haircut",
+                "45 minutes · 38.00",
+                "Bookable"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "services": [
@@ -675,14 +769,20 @@
       {
         "name": "Lena Novak",
         "email": "lena@example.com",
-        "service": { "sample": "services", "name": "Haircut" },
+        "service": {
+          "sample": "services",
+          "name": "Haircut"
+        },
         "starts": "2026-12-01T10:00:00.000Z",
         "status": "Confirmed"
       },
       {
         "name": "Sam Patel",
         "email": "sam@example.com",
-        "service": { "sample": "services", "name": "Colour" },
+        "service": {
+          "sample": "services",
+          "name": "Colour"
+        },
         "starts": "2026-12-02T13:30:00.000Z",
         "status": "Requested"
       }

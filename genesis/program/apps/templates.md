@@ -16,7 +16,6 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `migrations/20261211120000_apps_unforked.cjs`
 - `packages/apps/templates/appointments.json`
 - `packages/apps/templates/assets.json`
-- `packages/apps/templates/bookings.json`
 - `packages/apps/templates/budget.json`
 - `packages/apps/templates/canary.json`
 - `packages/apps/templates/car_log.json`

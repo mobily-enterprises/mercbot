@@ -54,8 +54,7 @@ Each template is listed once, under the kind of use it's mainly for.
 
 | Template | What it's for | Also for |
 |---|---|---|
-| **Appointments** | Clients book a service on a public page; you see the week, confirm, and they get an email. | — |
-| **Bookings** | People sign in with their email, book, and see and change only their own bookings. Make it public from its details. | — |
+| **Appointments** | Clients sign in with their email, book a service on a public page and see their own appointments; you see what's coming up and confirm. | — |
 | **Car log** | Each vehicle's fuel, services, repairs and costs, with its insurance, tax and service due dates. | Family, Personal |
 | **Customer orders** | Orders from your customers, line by line from your product list, moved from New to Delivered. | — |
 | **Daily takings** | Cash up at the end of each day: card and cash takings, the float, and the trend week by week. | — |
@@ -147,7 +146,7 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 | Contracts and renewals | Tickler |
 | CRM | Rapport |
 | Stock | Restock |
-| Appointments, Bookings | Slotwise |
+| Appointments | Slotwise |
 | Contact form | Porchlight |
 | Content calendar | Chorus |
 | Hiring pipeline | Shortlist |

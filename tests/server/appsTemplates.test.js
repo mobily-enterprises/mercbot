@@ -86,7 +86,6 @@ test("each template that has a natural bot in the library comes with it", () => 
   const paired = Object.fromEntries(TEMPLATES.filter((template) => template.bot).map((template) => [template.key, template.bot]));
   assert.deepEqual(paired, {
     appointments: "appointment-bookings",
-    bookings: "appointment-bookings",
     budget: "money-check-in",
     chores: "family-chores-rota",
     contact_form: "website-enquiries",
