@@ -162,7 +162,8 @@ never lose their website sign-ins when a machine goes.
   desktop had open come back too, each on its file, and a wake puts the saved browser in
   place before the desktop's sandbox starts: put there after, it was a deleted folder to
   Chrome, which stopped at once, so every first wake on a new machine after a Deploy
-  started only on its second try.*
+  started only on its second try.* *Since D-182 (2026-11-30) the bot's tab is the one it
+  was on, known by its last pages as it was put away, not the one in front.*
 - On SIGTERM a server drains: requests in progress finish, routine runs and
   background work get up to 20 seconds, every computer is saved, and live streams
   and screens close so pages reconnect to another server. *Since 2026-11-13 live
@@ -6762,7 +6763,7 @@ sleeping, or the server stopping, closed them for good.
 - **What's kept** (`openApps.js`): as a computer is put away (it sleeps, or its server stops, as for a Deploy), which
   office apps its desktop has open, each with the file it opened (one of the chat's, `/files/...`) or none (opened from
   the dock), oldest first, each app and file once. It's read from the desktop sandbox's command lines, by one `python3`
-  the server runs there, within 10 seconds. It's kept in the saved profile (`.mercbot-open-apps.json`), and in the
+  the server runs there, within 10 seconds. It's kept in the saved profile (`.mercbot-kept.json`), and in the
   30-second snapshot while the computer is awake, so a server that dies keeps it too.
 - **A wake opens each again** once its tabs are back, oldest first: only an office app with one of the chat's files or
   none. A wake that fails before then is put away with the list it was given, and a list that can't be read keeps the last
@@ -6779,3 +6780,27 @@ Proved by `tests/server/restoredApps.test.js` (kept at sleep and at a server's s
 through a failed wake, no second window), `tests/server/browserState.test.js` (with the profile, and from a newer
 snapshot), `tests/server/restoredTabs.test.js` (in the 30-second snapshot), `tests/server/restoredBeforeSandbox.test.js`
 and, with real gVisor and the real apps, `tests/server/toolbox/desktopApps.test.js`.
+
+## D-182 — A wake gives the bot back the tab it was on (2026-11-30)
+
+Amends D-19 (what a wake brings back). The bot's tab after a wake was the one in front in the window last in focus, as
+each reopened tab said within 2 seconds. On a busy server the tab in front sometimes didn't answer in time, or no window
+had focus yet, and another window's tab became the bot's: with six copies of the real-Chromium test at once on a test
+machine, 3 of 12 failed that way on `origin/main`. It also wasn't the tab the bot had been using whenever the person had
+left another in front.
+
+- **What's kept:** Chrome gives a tab it reopens no lasting name, but keeps each tab's history. As a computer is put away
+  (while Chrome runs) and in each 30-second snapshot, the bot's tab's last six pages, ending with the one it's on, are
+  read from Chrome (`Page.getNavigationHistory`) and kept with the office apps (D-181): in the saved profile
+  (`.mercbot-kept.json`) and in the snapshot. Chrome keeps six pages before a tab's page as it reopens it.
+- **A wake takes that tab:** of the reopened tabs, the one whose last pages match the record most, counted back from
+  the page it's on, which must match (`recordedTab`, `browserTabs.js`), brought to the front, where Stagehand's next
+  step is too. Two tabs whose last pages are all the same are the same to the bot, and the first is taken.
+- **Without a record:** a profile saved before then, or no reopened tab on the bot's page, takes the one in front, as
+  before. A record that can't be read as the computer is put away keeps the last one.
+
+Proved by `tests/server/restoredTabs.test.js` (taken though another is in front, told from another tab on the same
+page, recorded as six pages at sleep, in the 30-second snapshot, and the rule without a record),
+`tests/server/browserState.test.js` (with the profile, and from a newer snapshot) and, with a real Chromium,
+`tests/server/restoredTabsChrome.test.js` (after a sleep) and `tests/server/restoredTabsChromeDied.test.js` (from the
+snapshot of a server that died), with the person's window in front in each.

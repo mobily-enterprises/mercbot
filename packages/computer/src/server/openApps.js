@@ -76,15 +76,15 @@ export function reopenCommand(box, kept) {
 }
 
 /**
- * As a computer wakes, once its tabs are back: the office apps its desktop had open (`computer.apps`, from its saved
- * browser) open again, oldest first, each shown by `show`; the ones that can't are dropped. From then on what its desktop
- * has open is read from it (`readApps`).
- * @param {{ computerId: string, apps: object[], appsBack?: boolean }} computer
+ * As a computer wakes, once its tabs are back: the office apps its desktop had open (`computer.kept.apps`, from its
+ * saved browser) open again, oldest first, each shown by `show`; the ones that can't are dropped. From then on what its
+ * desktop has open is read from it (`readApps`).
+ * @param {{ computerId: string, kept: { apps: object[] }, appsBack?: boolean }} computer
  * @param {{ openAgain: (computerId: string, kept: object) => string[] | null }} apps The desktop's apps (computers.js).
  * @param {(argv: string[]) => void} show Runs a command on the computer's screen.
  */
 export function reopenApps(computer, apps, show) {
-  computer.apps = computer.apps.filter((kept) => {
+  computer.kept.apps = computer.kept.apps.filter((kept) => {
     const argv = apps.openAgain(computer.computerId, kept);
     if (argv) show(argv);
     return Boolean(argv);
@@ -93,12 +93,13 @@ export function reopenApps(computer, apps, show) {
 }
 
 /**
- * What a computer's desktop has open now, as `computer.apps`, once its wake opened its apps again: before then (a wake
- * that failed first) its desktop holds none of them, and the ones it was given stay. A list that can't be read keeps
- * the last one known.
- * @param {{ computerId: string, apps: object[], appsBack?: boolean }} computer
+ * What a computer's desktop has open now, as `computer.kept.apps`, once its wake opened its apps again: before then (a
+ * wake that failed first) its desktop holds none of them, and the ones it was given stay. A list that can't be read
+ * keeps the last one known.
+ * @param {{ computerId: string, kept: { apps: object[] }, appsBack?: boolean }} computer
  * @param {{ openNow: (computerId: string) => Promise<object[]> }} apps The desktop's apps (computers.js).
  */
 export async function readApps(computer, apps) {
-  if (computer.appsBack) computer.apps = (await apps.openNow(computer.computerId).catch(() => null)) ?? computer.apps;
+  if (!computer.appsBack) return;
+  computer.kept.apps = (await apps.openNow(computer.computerId).catch(() => null)) ?? computer.kept.apps;
 }

@@ -52,7 +52,7 @@ function managerWith({ kept = [], openNow = () => [], puppeteer = null } = {}) {
     env: {},
     changed: () => {},
     store: async () => "",
-    state: { save: async (computerId, _profile, _url, apps) => noted.saved.push({ computerId, apps }) },
+    state: { save: async (computerId, _profile, _url, kept) => noted.saved.push({ computerId, apps: kept.apps }) },
     apps: {
       launchers: async () => [],
       closed: async () => {},

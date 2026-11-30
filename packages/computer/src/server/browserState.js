@@ -23,9 +23,10 @@ const MARKER = ".mercbot-saved-at";
 const COOKIES = "cookies.sealed";
 // Chrome's record of the windows and tabs open, which it reopens as it starts (`--restore-last-session`, browserTabs.js).
 const SESSIONS = path.join("Default", "Sessions");
-// The office apps the computer's desktop had open, each with its file (D-181), kept in the profile so they're saved and
-// brought back with it; a wake opens them again (computerManager.js).
-const OPEN_APPS = ".mercbot-open-apps.json";
+// What a wake brings back besides Chrome's own profile, kept in the profile so it's saved and brought back with it: the
+// office apps the computer's desktop had open, each with its file (D-181), which a wake opens again (openApps.js), and
+// which tab was the bot's, by its last pages (D-182), which a wake takes as the bot's again (browserTabs.js).
+const KEPT = ".mercbot-kept.json";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 // A profile is a tar archive compressed with zstd, by Node itself rather than the zstd program, which a machine may
 // lack; it's the same format `tar --zstd` writes, so profiles saved that way still open.
@@ -38,13 +39,21 @@ const appsOf = (value) => (Array.isArray(value)
     .map(({ app, file }) => ({ app, file }))
   : null);
 
-/** The office apps a profile was saved with (`OPEN_APPS`): none for one saved before they were kept. */
-async function keptApps(profileDir) {
-  const text = await readFile(path.join(profileDir, OPEN_APPS), "utf8").catch(() => "");
+/** The bot's tab's last pages, each an address; null for anything else. */
+const botTabOf = (value) => (
+  Array.isArray(value) && value.length && value.every((page) => typeof page === "string") ? [...value] : null
+);
+
+/** What's kept besides the profile, as it's written: its office apps and its bot's tab (`KEPT`). */
+const keptOf = (kept) => ({ apps: appsOf(kept?.apps) ?? [], botTab: botTabOf(kept?.botTab) });
+
+/** What a profile was saved with besides Chrome's own (`KEPT`): no apps and no bot's tab for one saved before then. */
+async function keptIn(profileDir) {
+  const text = await readFile(path.join(profileDir, KEPT), "utf8").catch(() => "");
   try {
-    return appsOf(JSON.parse(text)) ?? [];
+    return keptOf(JSON.parse(text));
   } catch {
-    return [];
+    return keptOf(null);
   }
 }
 
@@ -69,8 +78,8 @@ function run(command, args, input) {
  * A bot computer's browser, saved and brought back. Without the vault key nothing is saved.
  *
  * A bot's browser state outside the machine (D-19). Workers are disposable, so a computer's
- * profile (its sign-ins, site data and open tabs, and which office apps its desktop had open, D-181) is archived
- * without caches or service workers (`SKIP`),
+ * profile (its sign-ins, site data and open tabs, which office apps its desktop had open, D-181, and which tab was the
+ * bot's, D-182) is archived without caches or service workers (`SKIP`),
  * sealed with the vault key and kept whenever the computer sleeps or its server shuts down. While
  * it's awake its cookies and open tabs are snapshotted too when they change, so even a machine that dies without
  * warning loses at most a few seconds of them. Waking on any server restores the newest of both.
@@ -92,8 +101,9 @@ export function createBrowserState({ records, env, folderOf, settle }) {
   const key = vaultKey(env);
   const available = Boolean(key);
 
-  async function save(computerId, profileDir, url = "", apps = []) {
-    await writeFile(path.join(profileDir, OPEN_APPS), JSON.stringify(appsOf(apps) ?? []));
+  /** `kept`: what a wake brings back besides the profile, `{ apps, botTab }` (`KEPT`). */
+  async function save(computerId, profileDir, url = "", kept = {}) {
+    await writeFile(path.join(profileDir, KEPT), JSON.stringify(keptOf(kept)));
     if (!available) return;
     const archive = await compress(await run("tar", ["-cf", "-", "-C", profileDir, ...EXCLUDE, "."]));
     const sealed = sealBytes(archive, key);
@@ -135,14 +145,15 @@ export function createBrowserState({ records, env, folderOf, settle }) {
   }
 
   /**
-   * While it's awake: its cookies, its open tabs (from the profile Chrome is using) and its desktop's open office apps,
-   * with the page it's on, sealed to `cookies.sealed` (written whole, then renamed into place) unless they're what the
-   * last snapshot held (`last`, as this returned it). Returns what this one holds.
+   * While it's awake: its cookies, its open tabs (from the profile Chrome is using), its desktop's open office apps and
+   * its bot's tab (`kept`, as `save` takes it), with the page it's on, sealed to `cookies.sealed` (written whole, then
+   * renamed into place) unless they're what the last snapshot held (`last`, as this returned it). Returns what this one
+   * holds.
    */
-  async function snapshot(computerId, { cookies, profileDir, url = "", apps = [], last = "" }) {
+  async function snapshot(computerId, { cookies, profileDir, url = "", kept = {}, last = "" }) {
     if (!available) return last;
     const tabs = profileDir ? await openTabs(profileDir) : {};
-    const held = Buffer.from(JSON.stringify({ cookies, tabs, apps: appsOf(apps) ?? [] }));
+    const held = Buffer.from(JSON.stringify({ cookies, tabs, ...keptOf(kept) }));
     const fingerprint = sha256(held);
     if (fingerprint === last) return last;
     const sealed = sealBytes(held, key);
@@ -175,14 +186,14 @@ export function createBrowserState({ records, env, folderOf, settle }) {
 
   /**
    * Before Chrome starts: put the newest saved profile in place, with the open tabs of a snapshot newer than it, and say
-   * which cookies and page to bring back once it's running, and which office apps to open again (the snapshot's, else
-   * the profile's).
+   * which cookies and page to bring back once it's running, which office apps to open again and which tab was the
+   * bot's (each the snapshot's, else the profile's).
    */
   async function restore(computerId, profileDir) {
-    // Without the key nothing was saved: the profile on this machine is as it was left, apps included.
-    if (!available) return { cookies: [], url: "", apps: await keptApps(profileDir) };
+    // Without the key nothing was saved: the profile on this machine is as it was left, with what it kept.
+    if (!available) return { cookies: [], url: "", ...(await keptIn(profileDir)) };
     const row = await records.savedBrowser(computerId);
-    if (!row) return { cookies: [], url: "", apps: [] };
+    if (!row) return { cookies: [], url: "", ...keptOf(null) };
     // Saved a moment ago on another server, perhaps: looked for afresh.
     const folder = await folderOf(computerId, { fresh: true });
     if (row.profileFile) {
@@ -197,14 +208,21 @@ export function createBrowserState({ records, env, folderOf, settle }) {
       }
     }
     // A snapshot newer than the profile: its server stopped without putting the computer away. Its open tabs go in
-    // place of the profile's, its cookies are set once Chrome runs, and its apps open again. One taken before snapshots
-    // held tabs is its cookies alone; one taken before they held apps leaves the profile's.
+    // place of the profile's, its cookies are set once Chrome runs, its apps open again and its bot's tab is the bot's.
+    // One taken before snapshots held tabs is its cookies alone; one taken before they held apps or the bot's tab
+    // leaves the profile's.
     const newer = row.cookiesSha256 && (!row.profileSavedAt || new Date(row.cookiesSavedAt) > new Date(row.profileSavedAt));
     const sealedSnapshot = newer ? await sealedFile(folder, COOKIES, row.cookiesSha256) : null;
     const held = sealedSnapshot ? JSON.parse(unsealBytes(sealedSnapshot, key).toString("utf8")) : {};
-    const { cookies = [], tabs = {}, apps } = Array.isArray(held) ? { cookies: held } : held;
+    const { cookies = [], tabs = {}, apps, botTab } = Array.isArray(held) ? { cookies: held } : held;
     if (Object.keys(tabs).length) await putTabs(profileDir, tabs);
-    return { cookies, url: row.url || "", apps: appsOf(apps) ?? await keptApps(profileDir) };
+    const profile = await keptIn(profileDir);
+    return {
+      cookies,
+      url: row.url || "",
+      apps: appsOf(apps) ?? profile.apps,
+      botTab: botTabOf(botTab) ?? profile.botTab
+    };
   }
 
   /** Reset: the saved browser goes (the computer's screenshots stay, with its chat). */
