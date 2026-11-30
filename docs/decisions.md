@@ -6621,3 +6621,12 @@ to-do's due time) by its UTC date, so in Sydney 5pm UTC on 1 December, already t
 as 1 Dec while the calendar showed it on the 2nd. Every date function now reads a moment as the day it falls on in the
 home's time zone (`formulas.js` parseDate, through homeDay); plain dates are unchanged. Proved by
 `tests/server/appsDates.test.js` (red without it).
+
+### D-179, amended: the style rail on every save (2026-11-30)
+
+Study and Learn to program (with Make your own LLM in it) are reshaped, so the rail now holds on every save of an app,
+the Builder's, a person's and a template's install or update alike (`apps.js` saveDraft). In production only one app
+had a style of its own, Learn to program's, which its update replaces with one on the rail. A public view's style isn't
+an app's and keeps its own colours. Proved by `tests/server/appsForms.integration.test.js` (a person's save refused for a
+platform part, accepted on the theme's colours; red without it) and every template installing in
+`appsTemplates.integration.test.js`.

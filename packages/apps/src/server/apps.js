@@ -353,7 +353,8 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     const before = builder ? (await get(app.id, { version: "draft" }, options)).definition : undefined; // pieces (D-177)
     const errors = [
       ...checkApp(expanded, tables, { bots: bots.map((bot) => bot.name), scripts, views, before }),
-      ...checkStyle(expanded?.style, { rails: builder }).errors
+      // Every save keeps an app's style off the platform's parts and on the theme's colours (D-179).
+      ...checkStyle(expanded?.style, { rails: true }).errors
     ];
     if (errors.length) return { errors };
     const ids = new Map(bots.map((bot) => [bot.name, String(bot.id)]));

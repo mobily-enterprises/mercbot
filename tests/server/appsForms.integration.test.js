@@ -104,6 +104,10 @@ test("a button's branch runs what its when picks; a create form's button answers
       }
     }
   };
+  // Every save, not only the Builder's, keeps an app's style off the platform's parts and on the theme's colours (D-179).
+  const styled = (style) => apps.saveDraft(person, "orders", { ...definition, style }, "styled", options);
+  assert.deepEqual((await styled(".v-btn { border-radius: 999px }")).errors.map((error) => error.path), ["style (line 1)"]);
+  assert.deepEqual((await styled(".x-note > span { color: rgb(var(--v-theme-primary)) }")).errors, []);
   assert.deepEqual((await apps.saveDraft(person, "orders", definition, "v1", options)).errors, []);
   await apps.publish(person, "orders", {}, options);
   const appId = (await apps.find("orders", options)).id;
