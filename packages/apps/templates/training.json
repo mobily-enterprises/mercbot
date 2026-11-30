@@ -395,7 +395,7 @@
         "params": [
           "d"
         ],
-        "formula": "=d == \"\" ? \"Doesn't expire\" : daysBetween(d, today()) > 0 ? \"Expired \" + formatDate(d, \"d MMM yyyy\") : \"Valid until \" + formatDate(d, \"d MMM yyyy\")"
+        "formula": "=d == \"\" ? \"Doesn't expire\" : daysBetween(d, today()) > 0 ? \"Expired \" + formatDate(d, \"d MMM yyyy\") : \"Until \" + formatDate(d, \"d MMM yyyy\")"
       },
       "expiry_tone": {
         "params": [
@@ -433,7 +433,7 @@
               "shows": [
                 "Ana",
                 "First aid",
-                "Valid until 1 Jul 2026",
+                "Until 1 Jul 2026",
                 "Expiring or expired"
               ]
             }

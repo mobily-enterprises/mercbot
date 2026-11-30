@@ -155,70 +155,137 @@
         {
           "screen": "urgent",
           "label": "Urgent",
-          "icon": "mail"
+          "icon": "alert"
         },
         {
           "screen": "all",
           "label": "All mail",
-          "icon": "search"
+          "icon": "mail"
         }
       ]
     },
     "screens": {
       "urgent": {
-        "data": {
-          "urgent": {
-            "from": "emails",
-            "where": "=verdict.startsWith(\"URGENT\")",
-            "sort": "-received"
-          }
-        },
         "content": [
+          {
+            "type": "notice",
+            "tone": "primary",
+            "text": "Unread mail from the last day, judged by the home's main bot: only the urgent ones show here."
+          },
           {
             "type": "row",
             "content": [
               {
-                "type": "text",
-                "value": "Unread mail from the last day, judged by the home's main bot. Only the urgent ones show here.",
-                "size": "body"
-              },
-              {
-                "type": "spacer"
-              },
-              {
                 "type": "button",
                 "label": "Judge again",
-                "icon": "edit",
+                "icon": "search",
                 "do": [
                   {
                     "runScript": {
                       "script": "judge_again"
                     }
                   }
-                ]
+                ],
+                "emphasis": "subtle"
               }
             ]
           },
           {
-            "type": "list",
-            "rows": "=data.urgent",
-            "overline": "=row.sender",
+            "type": "records",
+            "kind": "list",
+            "from": "emails",
+            "where": "=verdict.startsWith(\"URGENT\")",
+            "sort": "-received",
+            "name": "email",
             "title": "=row.subject",
-            "supporting": "=row.verdict",
-            "onOpen": [
+            "overline": "=row.sender",
+            "supporting": "=formatDate(row.received, \"d MMM, HH:mm\")",
+            "image": "=row.sender",
+            "open": "email",
+            "add": false,
+            "colour": "red",
+            "chip": {
+              "value": "Urgent",
+              "tone": "danger"
+            },
+            "empty": "Nothing urgent: Canary will say when something is."
+          }
+        ]
+      },
+      "all": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "emails",
+            "sort": "-received",
+            "name": "email",
+            "title": "=row.subject",
+            "overline": "=row.sender",
+            "supporting": "=formatDate(row.received, \"d MMM, HH:mm\")",
+            "image": "=row.sender",
+            "open": "email",
+            "add": false,
+            "colour": "=urgent(row.verdict) ? \"red\" : \"grey\"",
+            "chip": {
+              "value": "=urgent(row.verdict) ? \"Urgent\" : \"\"",
+              "tone": "danger"
+            },
+            "search": "Find an email",
+            "empty": "No mail yet: Canary lists the emails it reads here."
+          }
+        ]
+      },
+      "email": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "urgent",
+        "content": [
+          {
+            "type": "record",
+            "from": "emails",
+            "name": "email",
+            "title": "=row.subject",
+            "subtitle": "=row.sender",
+            "image": "=row.drawing",
+            "chips": [
               {
-                "go": {
-                  "screen": "email",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "value": "Urgent",
+                "tone": "danger",
+                "showIf": "=urgent(row.verdict)"
               }
             ],
-            "trailing": {
-              "button": {
+            "notices": [
+              {
+                "tone": "=urgent(row.verdict) ? \"danger\" : \"primary\"",
+                "title": "Canary says",
+                "text": "=row.verdict",
+                "showIf": "=row.verdict != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "received",
+                "label": "Received",
+                "icon": "clock"
+              },
+              {
+                "field": "snippet",
+                "label": "What it says"
+              },
+              {
+                "field": "drawing",
+                "label": "Drawing",
+                "icon": "picture"
+              }
+            ],
+            "actions": [
+              {
                 "label": "Draw it",
-                "icon": "star",
+                "icon": "picture",
                 "do": [
                   {
                     "runScript": {
@@ -230,132 +297,62 @@
                   }
                 ]
               }
-            },
-            "empty": "Nothing urgent: Canary shows here the emails that need you."
+            ],
+            "edit": false,
+            "remove": true
           }
         ]
-      },
-      "all": {
-        "data": {
-          "all": {
-            "from": "emails",
-            "sort": "-received",
-            "limit": 100
-          }
-        },
-        "content": [
+      }
+    },
+    "formulas": {
+      "urgent": {
+        "params": [
+          "verdict"
+        ],
+        "formula": "=verdict.startsWith(\"URGENT\")"
+      }
+    },
+    "tests": [
+      {
+        "name": "Urgent mail is listed in red",
+        "today": "2026-06-08",
+        "given": [
           {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "From",
-                "value": "=row.sender"
-              },
-              {
-                "label": "Subject",
-                "value": "=row.subject"
-              },
-              {
-                "label": "Verdict",
-                "value": "=row.verdict"
-              },
-              {
-                "label": "Received",
-                "value": "=row.received"
-              }
-            ],
-            "search": "Find an email",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "email",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No mail yet: Canary lists the emails it reads here."
-          }
-        ]
-      },
-      "email": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "email": {
-            "record": "emails",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Draw it",
-                "emphasis": "primary",
-                "icon": "star",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "draw_it",
-                      "input": {
-                        "id": "=params.id"
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
+            "table": "emails",
+            "values": {
+              "message_id": "m1",
+              "sender": "Bank",
+              "subject": "Card blocked",
+              "verdict": "URGENT: your card is blocked",
+              "received": "2026-06-08T08:00:00.000Z"
+            }
           },
           {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "From",
-                "value": "=data.email.sender"
-              },
-              {
-                "type": "field",
-                "label": "Received",
-                "value": "=data.email.received"
-              },
-              {
-                "type": "field",
-                "label": "Verdict",
-                "value": "=data.email.verdict"
-              },
-              {
-                "type": "field",
-                "label": "Message id",
-                "value": "=data.email.message_id"
-              }
-            ]
-          },
-          {
-            "type": "field",
-            "label": "Snippet",
-            "value": "=data.email.snippet"
-          },
-          {
-            "type": "field",
-            "label": "Drawing",
-            "value": "=data.email.drawing"
+            "table": "emails",
+            "values": {
+              "message_id": "m2",
+              "sender": "Shop",
+              "subject": "Sale",
+              "verdict": "Not urgent",
+              "received": "2026-06-08T07:00:00.000Z"
+            }
           }
         ],
-        "title": "=data.email.subject"
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Card blocked",
+                "Bank",
+                "Urgent"
+              ],
+              "hides": [
+                "Sale"
+              ]
+            }
+          }
+        ]
       }
-    }
+    ]
   }
 }

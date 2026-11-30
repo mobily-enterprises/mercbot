@@ -118,73 +118,83 @@
     },
     "screens": {
       "events": {
-        "data": {
-          "all": {
-            "from": "events",
-            "sort": "-starts"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New event",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_event"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "text",
-            "value": "Only Confirmed events show on the public page.",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Starts",
-                "value": "=row.starts"
-              },
-              {
-                "label": "Event",
-                "value": "=row.title"
-              },
-              {
-                "label": "Place",
-                "value": "=row.place"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
+            "type": "records",
+            "kind": "list",
+            "from": "events",
+            "where": "=starts >= today()",
+            "sort": "starts",
+            "name": "event",
+            "title": "=row.title",
+            "supporting": "=formatDate(row.starts, \"d MMM, HH:mm\")",
+            "overline": "=row.place",
+            "image": "=row.poster",
+            "colour": "=status_colour(row.status)",
+            "chip": {
+              "value": "=row.status == \"\" ? \"Planned\" : row.status",
+              "tone": "=status_tone(row.status)"
+            },
+            "open": "event",
+            "preset": {
+              "status": "Planned"
+            },
+            "fields": [
+              "title",
+              "starts",
+              "ends",
+              "place",
+              "notes",
+              "poster"
             ],
             "search": "Find an event",
-            "onRowClick": [
+            "empty": "Nothing coming up: add the next event."
+          },
+          {
+            "type": "supporting",
+            "label": "Past",
+            "narrow": "hidden",
+            "content": [
               {
-                "go": {
-                  "screen": "event",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "type": "records",
+                "kind": "list",
+                "from": "events",
+                "where": "=starts < today()",
+                "sort": "-starts",
+                "label": "Past events",
+                "icon": "box",
+                "name": "event",
+                "title": "=row.title",
+                "supporting": "=formatDate(row.starts, \"d MMM yyyy\")",
+                "image": "=row.poster",
+                "open": "event",
+                "add": false,
+                "empty": "No past events."
               }
-            ],
-            "empty": "No events yet: add the first one."
+            ]
+          }
+        ]
+      },
+      "signups": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "signups",
+            "sort": "-signed_up",
+            "name": "sign-up",
+            "title": "=row.name",
+            "overline": "=row.event",
+            "supporting": "=row.guests > 0.0 ? \"Plus \" + string(int(row.guests)) : \"\"",
+            "image": "=row.name",
+            "chip": {
+              "value": "=row.status == \"\" ? \"Going\" : row.status",
+              "tone": "=signup_tone(row.status == \"\" ? \"Going\" : row.status)"
+            },
+            "open": "signup",
+            "add": false,
+            "search": "Find a name",
+            "empty": "Nobody has signed up yet."
           }
         ]
       },
@@ -194,16 +204,8 @@
             "type": "string"
           }
         },
+        "parent": "events",
         "data": {
-          "item": {
-            "record": "events",
-            "id": "=params.id"
-          },
-          "going": {
-            "from": "signups",
-            "where": "=event == params.id",
-            "sort": "name"
-          },
           "count": {
             "from": "signups",
             "where": "=event == params.id && status == \"Going\"",
@@ -213,222 +215,123 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "title",
-              "starts",
-              "ends",
-              "place",
-              "organiser",
-              "status",
-              "poster",
-              "notes"
-            ],
-            "buttons": [
+            "type": "record",
+            "from": "events",
+            "name": "event",
+            "title": "=row.title",
+            "subtitle": "=row.place",
+            "image": "=row.poster",
+            "focus": {
+              "value": "=day_words(row.starts)",
+              "label": "=formatDate(row.starts, \"d MMM yyyy, HH:mm\")",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
+                "value": "=row.status == \"\" ? \"Planned\" : row.status",
+                "tone": "=status_tone(row.status)"
+              }
+            ],
+            "notices": [
+              {
+                "tone": "warning",
+                "text": "Visitors only see a confirmed event on the public page: confirm it to open sign-ups.",
+                "showIf": "=row.status != \"Confirmed\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "ends",
+                "label": "Ends",
+                "icon": "clock"
+              },
+              {
+                "field": "notes",
+                "label": "About it"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Confirm",
+                "icon": "done",
+                "showIf": "=row.status != \"Confirmed\"",
                 "do": [
                   {
                     "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "events"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "text",
-            "value": "Who's coming",
-            "size": "title"
-          },
-          {
-            "type": "table",
-            "rows": "=data.going",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Email",
-                "value": "=row.email"
-              },
-              {
-                "label": "Guests",
-                "value": "=row.guests"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              },
-              {
-                "label": "Note",
-                "value": "=row.note"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "signup",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No one has signed up yet."
-          },
-          {
-            "type": "totals",
-            "label": "Guests they're bringing",
-            "rows": "=data.count"
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this event? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "events"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.title",
-        "parent": "events"
-      },
-      "new_event": {
-        "content": [
-          {
-            "type": "form",
-            "table": "events",
-            "fields": [
-              "title",
-              "starts",
-              "ends",
-              "place",
-              "organiser",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "events",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Planned"
+                      "record": "=row",
+                      "set": {
+                        "status": "Confirmed"
                       }
                     }
                   },
                   {
-                    "notify": "=\"Added.\""
+                    "notify": "Confirmed: sign-ups are open."
+                  }
+                ]
+              },
+              {
+                "label": "Cancel it",
+                "icon": "close",
+                "showIf": "=row.status == \"Confirmed\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Cancelled"
+                      }
+                    }
                   },
                   {
-                    "go": {
-                      "screen": "events"
-                    }
+                    "notify": "Cancelled."
                   }
                 ]
               }
-            ]
-          }
-        ],
-        "title": "New event",
-        "parent": "events"
-      },
-      "signups": {
-        "data": {
-          "all": {
-            "from": "signups",
-            "sort": "-signed_up"
-          }
-        },
-        "content": [
+            ],
+            "edit": [
+              "title",
+              "starts",
+              "ends",
+              "place",
+              "notes",
+              "poster"
+            ],
+            "remove": true
+          },
           {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Signed up",
-                "value": "=row.signed_up"
-              },
-              {
-                "label": "Event",
-                "value": "=row.event"
-              },
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Email",
-                "value": "=row.email"
-              },
-              {
-                "label": "Guests",
-                "value": "=row.guests"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
+            "type": "totals",
+            "label": "Going",
+            "rows": "=data.count"
+          },
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "signups",
+            "where": "=event == params.id",
+            "sort": "name",
+            "label": "Who's coming",
+            "icon": "person",
+            "name": "sign-up",
+            "title": "=row.name",
+            "supporting": "=row.guests > 0.0 ? \"Plus \" + string(int(row.guests)) : \"\"",
+            "image": "=row.name",
+            "chip": {
+              "value": "=row.status == \"\" ? \"Going\" : row.status",
+              "tone": "=signup_tone(row.status == \"\" ? \"Going\" : row.status)"
+            },
+            "open": "signup",
+            "preset": {
+              "event": "=params.id",
+              "status": "Going",
+              "signed_up": "=today()"
+            },
+            "fields": [
+              "name",
+              "email",
+              "guests",
+              "note"
             ],
-            "search": "Find someone",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "signup",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No sign-ups yet."
+            "empty": "Nobody has signed up yet."
           }
         ]
       },
@@ -438,17 +341,80 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "signups",
-            "id": "=params.id"
-          }
-        },
+        "parent": "signups",
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
+            "type": "record",
+            "from": "signups",
+            "name": "sign-up",
+            "title": "=row.name",
+            "subtitle": "=row.event",
+            "chips": [
+              {
+                "value": "=row.status == \"\" ? \"Going\" : row.status",
+                "tone": "=signup_tone(row.status == \"\" ? \"Going\" : row.status)"
+              }
+            ],
             "fields": [
+              {
+                "field": "email",
+                "label": "Email",
+                "icon": "mail"
+              },
+              {
+                "field": "guests",
+                "label": "Guests",
+                "icon": "person"
+              },
+              {
+                "field": "note",
+                "label": "Note"
+              },
+              {
+                "field": "signed_up",
+                "label": "Signed up",
+                "icon": "calendar"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Going",
+                "icon": "done",
+                "showIf": "=row.status != \"Going\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Going"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Going."
+                  }
+                ]
+              },
+              {
+                "label": "Waiting list",
+                "icon": "clock",
+                "showIf": "=row.status != \"Waiting list\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Waiting list"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "On the waiting list."
+                  }
+                ]
+              }
+            ],
+            "edit": [
               "event",
               "name",
               "email",
@@ -456,33 +422,9 @@
               "note",
               "status"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "signups"
-                    }
-                  }
-                ]
-              }
-            ]
+            "remove": true
           }
-        ],
-        "title": "=data.item.name"
+        ]
       },
       "upcoming": {
         "public": true,
@@ -637,7 +579,80 @@
         ],
         "title": "Signed up"
       }
-    }
+    },
+    "brief": "You help with Event sign-ups. Answer which events are coming, who has signed up, how many are going and who's on the waiting list from the home's events (title, starts, ends, place, status) and the app's sign-ups (event, name, email, guests, status), never from memory.",
+    "suggestions": {
+      "events": [
+        "How many are going on Saturday?",
+        "Who's on the waiting list?"
+      ]
+    },
+    "formulas": {
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Confirmed\" ? \"success\" : status == \"Cancelled\" ? \"danger\" : status == \"Done\" ? \"neutral\" : \"primary\""
+      },
+      "status_colour": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Confirmed\" ? \"green\" : status == \"Cancelled\" ? \"red\" : status == \"Done\" ? \"grey\" : \"blue\""
+      },
+      "signup_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Going\" ? \"success\" : status == \"Waiting list\" ? \"warning\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
+      },
+      "day_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) < 0 ? formatDate(d, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      }
+    },
+    "tests": [
+      {
+        "name": "An event coming up says when and how it stands",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Summer fair",
+              "starts": "2026-06-13T10:00:00.000Z",
+              "status": "Confirmed"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Summer fair",
+                "13 Jun, 10:00",
+                "Confirmed"
+              ]
+            }
+          },
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Summer fair"
+            },
+            "expect": {
+              "screen": "event",
+              "shows": [
+                "In 5 days",
+                "Who's coming"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "events": [

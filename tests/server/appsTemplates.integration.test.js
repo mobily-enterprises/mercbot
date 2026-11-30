@@ -137,7 +137,7 @@ test("Contacts and To-dos install on the shared tables, and their screens find w
   assert.deepEqual(await query("to-dos", "todos", "todos_shown_2"), []);
 });
 
-// The CRM on the shared tables (D-130): a contact joins the pipeline once, from their page, and a second pipeline row
+// The CRM on the shared tables (D-130): a contact joins the pipeline once, from their page (Add a lead), and a second pipeline row
 // for one contact is refused; a home that had the old CRM keeps its contacts' stage, which the new screens don't use.
 test("the CRM keeps each contact's pipeline in its extension, one row per contact, over an old CRM's contacts", async (context) => {
   const { apps: capability, userId, options, ctx: ctxOf } = await appsHome(context, { slug: "apps-tpl-crm" });
@@ -153,13 +153,13 @@ test("the CRM keeps each contact's pipeline in its extension, one row per contac
   const contacts = (await registry.loadTables(options)).find((table) => table.key === "contacts");
   assert.equal(kept[contacts.fields.find((field) => field.key === "stage").id], "Customer", "nothing removed");
 
-  // "Add to the pipeline" on Ana's page, twice: the second is refused.
-  const add = { slug: installed.app.slug, screen: "contact", path: "content/1/content/2/do", params: { id: ana.id } };
+  // "Add a lead" on Ana's page, twice: the second is refused.
+  const add = { slug: installed.app.slug, screen: "contact", path: "content/10/content/0/buttons/0/do", params: { id: ana.id }, values: { stage: "Lead" } };
   await runtime.action(ctx, add);
   await assert.rejects(runtime.action(ctx, add), { code: "apps_link_unique_taken" });
-  const leads = (await runtime.query(ctx, { slug: installed.app.slug, screen: "pipeline", query: "leads" })).records;
+  const leads = (await runtime.query(ctx, { slug: installed.app.slug, screen: "pipeline", query: "crm_contacts_shown" })).records;
   assert.deepEqual(leads.map((lead) => [lead.contact?.id ?? lead.contact, lead.stage]), [[String(ana.id), "Lead"]]);
-  const mine = await runtime.query(ctx, { slug: installed.app.slug, screen: "contact", query: "pipeline", params: { id: ana.id } });
+  const mine = await runtime.query(ctx, { slug: installed.app.slug, screen: "contact", query: "crm_contacts_shown", params: { id: ana.id } });
   assert.equal(mine.records.length, 1);
 });
 
@@ -174,13 +174,13 @@ test("the CRM's sample puts its contacts in the pipeline and their deals on thei
   await apps.publish(ctx.actor, installed.app.slug, {}, options);
   const result = (screen, name) => runtime.query(ctx, { slug: installed.app.slug, screen, query: name });
   const query = async (screen, name) => (await result(screen, name)).records;
-  const names = new Map((await query("contacts", "people")).map((person) => [String(person.id), person.name]));
+  const names = new Map((await query("contacts", "contacts_shown")).map((person) => [String(person.id), person.name]));
   const nameOf = (link) => names.get(String(link?.id ?? link));
-  const pipeline = (await query("pipeline", "leads")).map((lead) => [nameOf(lead.contact), lead.stage]).sort();
+  const pipeline = (await query("pipeline", "crm_contacts_shown")).map((lead) => [nameOf(lead.contact), lead.stage]).sort();
   assert.deepEqual(pipeline, [["Ana Ruiz", "Qualified"], ["Ben Okafor", "Customer"]]);
   const bars = (await result("pipeline", "byStage")).totals.map((group) => [group.key, group.count]).sort();
   assert.deepEqual(bars, [["Customer", 1], ["Qualified", 1]], "Pipeline's chart has a bar for each stage");
-  const deals = (await query("deals", "open")).map((deal) => [deal.title, nameOf(deal.contact)]).sort();
+  const deals = (await query("deals", "deals_shown")).map((deal) => [deal.title, nameOf(deal.contact)]).sort();
   assert.deepEqual(deals, [["Support plan", "Ben Okafor"], ["Website refresh", "Ana Ruiz"]]);
 });
 

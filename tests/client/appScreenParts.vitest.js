@@ -34,7 +34,7 @@ const FIELDS = [
   { key: "count", label: "Count", type: "number" },
   { key: "parent", label: "Parent", type: "link" }
 ];
-const RECORD = { when: "2026-11-30", price: 1250, name: "Fern", count: 3, done: true, kind: "Herb", labels: ["home"] };
+const RECORD = { when: "2026-11-30", price: 1250, name: "Fern", count: 3, done: true, kind: "Herb", labels: ["home"], parent: { id: "3545", label: "Ana Ruiz" } };
 const VARIABLES = { tone: "danger", say: "Water it", first: "Basil Plant", missing: "", planets: "🪐 Solar System" };
 
 function vuetify(width = 390) {
@@ -215,6 +215,12 @@ describe("a record page's grid of rows", () => {
 describe("a header part", () => {
   it("takes its initials from letters, never an emoji", async () => {
     expect(await part({ type: "header", title: "=var.planets" })).toMatch(/<span class="app-header__initials"[^>]*>(?:<!--\[-->)?SS/u);
+  });
+
+  it("names a linked record by its name, never its id", async () => {
+    const html = await part({ type: "header", title: "=data.one.parent", subtitle: "=data.one.kind" });
+    expect(html).toMatch(/<h2 class="app-header__title"[^>]*>Ana Ruiz<\/h2>/u);
+    expect(html).not.toContain("3545");
   });
 
   const header = (extra = {}) => part({ type: "header", title: "=var.first", subtitle: "Water weekly", ...extra });

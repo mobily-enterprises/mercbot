@@ -61,6 +61,18 @@ export const dayText = (text) => new Date(`${text}T00:00:00Z`).toLocaleDateStrin
 
 /** How a plain field value is shown, by type, as the shared words have it, with a date in the person's locale. */
 export const showValue = (field, value) => (field?.type === "date" && isDay(value) ? dayText(value) : showSharedValue(field, value));
+/**
+ * A title or subtitle that reads one field of a query's record ("=data.<query>.<field>") as that field shows it: a link
+ * by the linked record's name, a date in words. Null for anything else, which the formula says itself.
+ */
+export function shownField(runtime, setting) {
+  const match = /^=data\.(\w+)\.(\w+)$/u.exec(String(setting ?? ""));
+  const record = match && runtime.data?.[match[1]];
+  const field = record && runtime.queryTable(match[1])?.fields.find((entry) => entry.key === match[2]);
+  if (!field) return null;
+  const value = record[field.key];
+  return value === undefined || value === null || value === "" ? "" : showValue(field, value);
+}
 
 // A totals group's name: a link group's title, else the key shown by the field's type.
 export const groupLabel = (field, item) => item.label ?? (item.key === null || item.key === undefined || item.key === "" ? "(none)" : field?.type === "link" ? `#${item.key}` : showValue(field, item.key));

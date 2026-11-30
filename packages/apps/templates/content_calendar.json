@@ -78,23 +78,18 @@
     }
   ],
   "definition": {
-    "home": "calendar",
+    "home": "posts",
     "navigation": {
       "items": [
+        {
+          "screen": "posts",
+          "label": "Posts",
+          "icon": "notes"
+        },
         {
           "screen": "calendar",
           "label": "Calendar",
           "icon": "calendar"
-        },
-        {
-          "screen": "board",
-          "label": "Board",
-          "icon": "star"
-        },
-        {
-          "screen": "posts",
-          "label": "All posts",
-          "icon": "search"
         },
         {
           "screen": "summary",
@@ -104,290 +99,99 @@
       ]
     },
     "screens": {
-      "calendar": {
-        "data": {
-          "soon": {
-            "from": "content_posts",
-            "where": "=publish_on >= addDays(today(), -31)",
-            "sort": "publish_on"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "text",
-                "value": "Drag a post to another day to move it.",
-                "size": "body"
-              },
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New post",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_post"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "calendar",
-            "rows": "=data.soon",
-            "date": "publish_on",
-            "title": "=row.title",
-            "subtitle": "=row.channel",
-            "span": "month",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "post",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "board": {
-        "data": {
-          "open": {
-            "from": "content_posts",
-            "where": "=status != \"Published\" || publish_on >= addDays(today(), -14)",
-            "sort": "publish_on"
-          }
-        },
-        "content": [
-          {
-            "type": "board",
-            "rows": "=data.open",
-            "groupBy": "status",
-            "title": "=row.title",
-            "subtitle": "=row.channel + \" · \" + formatDate(row.publish_on, \"d MMM\")",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "post",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      },
       "posts": {
-        "data": {
-          "all": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
             "from": "content_posts",
-            "sort": "-publish_on"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New post",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_post"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.publish_on"
-              },
-              {
-                "label": "Post",
-                "value": "=row.title"
-              },
-              {
-                "label": "Channel",
-                "value": "=row.channel"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              },
-              {
-                "label": "Owner",
-                "value": "=row.owner"
-              }
-            ],
-            "search": "Find a post",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "post",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No posts yet: plan the first one."
-          }
-        ]
-      },
-      "post": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "content_posts",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
+            "where": "=status != \"Published\"",
+            "sort": "publish_on",
+            "name": "post",
+            "title": "=row.title",
+            "overline": "=row.channel",
+            "supporting": "=formatDate(row.publish_on, \"d MMM\")",
+            "groupBy": "=due_group(row.publish_on)",
+            "image": "=row.channel",
+            "colour": "=channel_colour(row.channel)",
+            "chip": {
+              "value": "=row.status == \"\" ? \"Idea\" : row.status",
+              "tone": "=status_tone(row.status)"
+            },
+            "open": "post",
+            "preset": {
+              "status": "Idea"
+            },
             "fields": [
               "title",
               "channel",
-              "publish_on",
-              "status",
+              {
+                "field": "publish_on",
+                "label": "Goes out on"
+              },
               "owner",
               "copy",
               "graphic",
               "link",
               "tags"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "posts"
-                    }
-                  }
-                ]
-              }
-            ]
+            "search": "Find a post",
+            "empty": "Nothing planned: add the next post."
           },
           {
-            "type": "row",
+            "type": "supporting",
+            "label": "Published",
+            "narrow": "hidden",
             "content": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this post? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "posts"
-                    }
-                  }
-                ]
+                "type": "records",
+                "kind": "list",
+                "from": "content_posts",
+                "where": "=status == \"Published\"",
+                "sort": "-publish_on",
+                "label": "Published",
+                "icon": "done",
+                "name": "post",
+                "title": "=row.title",
+                "supporting": "=formatDate(row.publish_on, \"d MMM\")",
+                "image": "=row.channel",
+                "colour": "=channel_colour(row.channel)",
+                "open": "post",
+                "add": false,
+                "empty": "Nothing published yet."
               }
             ]
           }
-        ],
-        "title": "=data.item.title"
+        ]
       },
-      "new_post": {
+      "calendar": {
         "content": [
           {
-            "type": "form",
-            "table": "content_posts",
+            "type": "records",
+            "kind": "calendar",
+            "from": "content_posts",
+            "date": "publish_on",
+            "name": "post",
+            "title": "=row.channel + \" · \" + row.title",
+            "open": "post",
+            "preset": {
+              "status": "Idea"
+            },
             "fields": [
               "title",
               "channel",
-              "publish_on",
+              {
+                "field": "publish_on",
+                "label": "Goes out on"
+              },
               "owner",
               "copy",
               "graphic",
+              "link",
               "tags"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "content_posts",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Idea"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "calendar"
-                    }
-                  }
-                ]
-              }
             ]
           }
-        ],
-        "title": "New post"
+        ]
       },
       "summary": {
         "data": {
@@ -423,8 +227,206 @@
             ]
           }
         ]
+      },
+      "post": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "posts",
+        "content": [
+          {
+            "type": "record",
+            "from": "content_posts",
+            "name": "post",
+            "title": "=row.title",
+            "subtitle": "=row.channel",
+            "focus": {
+              "value": "=due_words(row.publish_on)",
+              "label": "=formatDate(row.publish_on, \"d MMM yyyy\")",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=row.status == \"\" ? \"Idea\" : row.status",
+                "tone": "=status_tone(row.status)"
+              },
+              {
+                "value": "=row.channel",
+                "tone": "=channel_colour(row.channel)",
+                "showIf": "=row.channel != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "copy",
+                "label": "The post"
+              },
+              {
+                "field": "owner",
+                "label": "Owner",
+                "icon": "person"
+              },
+              {
+                "field": "graphic",
+                "label": "Graphic",
+                "icon": "picture"
+              },
+              {
+                "field": "link",
+                "label": "Link",
+                "icon": "open"
+              },
+              {
+                "field": "tags",
+                "label": "Tags"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Ready",
+                "icon": "done",
+                "showIf": "=row.status == \"\" || row.status == \"Idea\" || row.status == \"Writing\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Ready"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Ready."
+                  }
+                ]
+              },
+              {
+                "label": "Scheduled",
+                "icon": "clock",
+                "showIf": "=row.status == \"Ready\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Scheduled"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Scheduled."
+                  }
+                ]
+              },
+              {
+                "label": "Published",
+                "icon": "open",
+                "showIf": "=row.status != \"Published\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Published"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Published!"
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "title",
+              "channel",
+              {
+                "field": "publish_on",
+                "label": "Goes out on"
+              },
+              "owner",
+              "copy",
+              "graphic",
+              "link",
+              "tags",
+              "status"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with the Content calendar. Answer what's going out when, on which channel, what's still being written and who owns it from the app's own posts (title, channel, publish_on, status, owner, copy, tags), never from memory.",
+    "suggestions": {
+      "posts": [
+        "What's going out this week?",
+        "What's still being written?"
+      ]
+    },
+    "formulas": {
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Past\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day ago\" : \" days ago\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"neutral\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "channel_colour": {
+        "params": [
+          "channel"
+        ],
+        "formula": "=channel == \"Instagram\" ? \"pink\" : channel == \"Facebook\" ? \"blue\" : channel == \"LinkedIn\" ? \"indigo\" : channel == \"X\" ? \"grey\" : channel == \"TikTok\" ? \"teal\" : channel == \"Newsletter\" ? \"orange\" : channel == \"Blog\" ? \"green\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Idea\" ? \"neutral\" : status == \"Writing\" ? \"warning\" : status == \"Ready\" ? \"primary\" : status == \"Scheduled\" ? \"purple\" : status == \"Published\" ? \"success\" : \"neutral\""
+      }
+    },
+    "tests": [
+      {
+        "name": "Posts going out this week, coloured by channel",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "content_posts",
+            "values": {
+              "title": "Summer menu",
+              "channel": "Instagram",
+              "publish_on": "2026-06-10",
+              "status": "Writing"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "This week",
+                "Summer menu",
+                "Instagram",
+                "10 Jun",
+                "Writing"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "content_posts": [

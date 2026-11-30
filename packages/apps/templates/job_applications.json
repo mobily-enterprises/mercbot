@@ -78,197 +78,117 @@
     }
   ],
   "definition": {
-    "home": "board",
+    "home": "applications",
     "navigation": {
       "items": [
         {
-          "screen": "board",
-          "label": "Board",
-          "icon": "star"
+          "screen": "applications",
+          "label": "Applications",
+          "icon": "document"
         },
         {
           "screen": "next",
           "label": "Next steps",
           "icon": "calendar"
-        },
-        {
-          "screen": "applications",
-          "label": "All",
-          "icon": "search"
         }
       ]
     },
     "screens": {
-      "board": {
-        "data": {
-          "open": {
-            "from": "job_applications",
-            "where": "=(status != \"Rejected\" && status != \"Withdrawn\") || applied_on >= addDays(today(), -30)",
-            "sort": "next_date"
-          }
-        },
+      "applications": {
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "job_applications",
+            "where": "=status != \"Rejected\" && status != \"Withdrawn\"",
+            "sort": "status",
+            "name": "application",
+            "title": "=row.role",
+            "overline": "=row.company",
+            "supporting": "=row.next_step != \"\" ? row.next_step + (row.next_date != \"\" ? \" · \" + formatDate(row.next_date, \"d MMM\") : \"\") : \"\"",
+            "groupBy": "=row.status == \"\" ? \"Saved\" : row.status",
+            "image": "=row.company",
+            "colour": "=status_colour(row.status)",
+            "open": "application",
+            "preset": {
+              "status": "Saved"
+            },
+            "fields": [
+              "role",
+              "company",
+              "link",
               {
-                "type": "spacer"
+                "field": "applied_on",
+                "label": "Applied on"
+              },
+              "salary",
+              "contact",
+              {
+                "field": "next_step",
+                "label": "Next step"
               },
               {
-                "type": "button",
-                "label": "New application",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_application"
-                    }
-                  }
-                ]
-              }
-            ]
+                "field": "next_date",
+                "label": "When"
+              },
+              "cv",
+              "notes"
+            ],
+            "search": "Find a role",
+            "empty": "No applications yet: save the first job you like."
           },
           {
-            "type": "board",
-            "rows": "=data.open",
-            "groupBy": "status",
-            "title": "=row.role",
-            "subtitle": "=row.next_step",
-            "onClick": [
+            "type": "supporting",
+            "label": "Closed",
+            "narrow": "hidden",
+            "content": [
               {
-                "go": {
-                  "screen": "application",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "type": "records",
+                "kind": "list",
+                "from": "job_applications",
+                "where": "=status == \"Rejected\" || status == \"Withdrawn\"",
+                "sort": "-applied_on",
+                "label": "Closed",
+                "icon": "box",
+                "name": "application",
+                "title": "=row.role",
+                "supporting": "=row.company",
+                "image": "=row.company",
+                "colour": "=status_colour(row.status)",
+                "chip": {
+                  "value": "=row.status",
+                  "tone": "=status_tone(row.status)"
+                },
+                "open": "application",
+                "add": false,
+                "empty": "Nothing closed."
               }
             ]
           }
         ]
       },
       "next": {
-        "data": {
-          "next": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
             "from": "job_applications",
             "where": "=next_date >= today()",
-            "sort": "next_date"
-          }
-        },
-        "content": [
-          {
-            "type": "table",
-            "rows": "=data.next",
-            "columns": [
-              {
-                "label": "When",
-                "value": "=row.next_date"
-              },
-              {
-                "label": "Next step",
-                "value": "=row.next_step"
-              },
-              {
-                "label": "Role",
-                "value": "=row.role"
-              },
-              {
-                "label": "Company",
-                "value": "=row.company"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "application",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No next steps coming up."
-          }
-        ]
-      },
-      "applications": {
-        "data": {
-          "all": {
-            "from": "job_applications",
-            "sort": "-applied_on"
-          },
-          "byStatus": {
-            "from": "job_applications",
-            "groupBy": "status"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New application",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_application"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Role",
-                "value": "=row.role"
-              },
-              {
-                "label": "Company",
-                "value": "=row.company"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              },
-              {
-                "label": "Applied",
-                "value": "=row.applied_on"
-              },
-              {
-                "label": "Next",
-                "value": "=row.next_date"
-              }
-            ],
-            "search": "Find an application",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "application",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No applications yet: add the jobs you apply for."
-          },
-          {
-            "type": "chart",
-            "kind": "bar",
-            "label": "By status",
-            "rows": "=data.byStatus"
+            "sort": "next_date",
+            "name": "application",
+            "title": "=row.next_step",
+            "overline": "=row.company",
+            "supporting": "=row.role",
+            "groupBy": "=due_group(row.next_date)",
+            "image": "=row.company",
+            "colour": "=status_colour(row.status)",
+            "chip": {
+              "value": "=due_words(row.next_date)",
+              "tone": "=due_tone(row.next_date)"
+            },
+            "open": "application",
+            "add": false,
+            "empty": "Nothing coming up."
           }
         ]
       },
@@ -278,133 +198,213 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "job_applications",
-            "id": "=params.id"
-          }
-        },
+        "parent": "applications",
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "role",
-              "company",
-              "link",
-              "status",
-              "applied_on",
-              "salary",
-              "contact",
-              "next_step",
-              "next_date",
-              "cv",
-              "notes"
-            ],
-            "buttons": [
+            "type": "record",
+            "from": "job_applications",
+            "name": "application",
+            "title": "=row.role",
+            "subtitle": "=row.company",
+            "focus": {
+              "value": "=row.status == \"\" ? \"Saved\" : row.status",
+              "label": "=row.applied_on != \"\" ? \"Applied \" + formatDate(row.applied_on, \"d MMM yyyy\") : \"Not applied yet\"",
+              "tone": "=row.status == \"Offer\" ? \"primary\" : \"neutral\""
+            },
+            "notices": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
+                "tone": "primary",
+                "title": "=row.next_step",
+                "text": "=due_words(row.next_date)",
+                "showIf": "=row.next_step != \"\" && row.next_date >= today()"
+              }
+            ],
+            "fields": [
+              {
+                "field": "salary",
+                "label": "Salary",
+                "icon": "money"
+              },
+              {
+                "field": "contact",
+                "label": "Contact",
+                "icon": "person"
+              },
+              {
+                "field": "link",
+                "label": "Advert",
+                "icon": "open"
+              },
+              {
+                "field": "cv",
+                "label": "CV sent",
+                "icon": "document"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Applied",
+                "icon": "mail",
+                "showIf": "=row.status == \"\" || row.status == \"Saved\"",
                 "do": [
                   {
                     "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "applications"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this application? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "applications"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.role"
-      },
-      "new_application": {
-        "content": [
-          {
-            "type": "form",
-            "table": "job_applications",
-            "fields": [
-              "role",
-              "company",
-              "link",
-              "salary",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "job_applications",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Saved"
+                      "record": "=row",
+                      "set": {
+                        "status": "Applied",
+                        "applied_on": "=today()"
                       }
                     }
                   },
                   {
-                    "notify": "=\"Added.\""
+                    "notify": "Applied: good luck!"
+                  }
+                ]
+              },
+              {
+                "label": "Interview",
+                "icon": "person",
+                "showIf": "=row.status == \"Applied\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Interview"
+                      }
+                    }
                   },
                   {
-                    "go": {
-                      "screen": "board"
+                    "notify": "Interview!"
+                  }
+                ]
+              },
+              {
+                "label": "Offer",
+                "icon": "star",
+                "showIf": "=row.status == \"Interview\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Offer"
+                      }
                     }
+                  },
+                  {
+                    "notify": "An offer!"
                   }
                 ]
               }
-            ]
+            ],
+            "edit": [
+              "role",
+              "company",
+              "link",
+              {
+                "field": "applied_on",
+                "label": "Applied on"
+              },
+              "salary",
+              "contact",
+              {
+                "field": "next_step",
+                "label": "Next step"
+              },
+              {
+                "field": "next_date",
+                "label": "When"
+              },
+              "cv",
+              "notes",
+              "status"
+            ],
+            "remove": true
+          }
+        ]
+      }
+    },
+    "brief": "You help with Job applications. Answer where the person has applied, what stage each is at and what's next from their own applications (role, company, status, applied_on, salary, next_step, next_date), never from memory. Be encouraging.",
+    "suggestions": {
+      "applications": [
+        "What's my next interview?",
+        "Where am I waiting to hear back?"
+      ]
+    },
+    "formulas": {
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Past\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day ago\" : \" days ago\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"neutral\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "status_colour": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Saved\" ? \"grey\" : status == \"Applied\" ? \"blue\" : status == \"Interview\" ? \"purple\" : status == \"Offer\" ? \"green\" : status == \"Rejected\" ? \"red\" : status == \"Withdrawn\" ? \"brown\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Applied\" ? \"primary\" : status == \"Interview\" ? \"purple\" : status == \"Offer\" ? \"success\" : status == \"Rejected\" ? \"danger\" : \"neutral\""
+      }
+    },
+    "tests": [
+      {
+        "name": "Applications by stage, with the next step",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "job_applications",
+            "values": {
+              "role": "Designer",
+              "status": "Interview",
+              "next_step": "Second interview",
+              "next_date": "2026-06-10"
+            }
           }
         ],
-        "title": "New application"
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Interview",
+                "Designer",
+                "Second interview · 10 Jun"
+              ]
+            }
+          },
+          {
+            "screen": "next",
+            "expect": {
+              "shows": [
+                "This week",
+                "In 2 days"
+              ]
+            }
+          }
+        ]
       }
-    }
+    ]
   },
   "sample": {
     "organisations": [
@@ -420,7 +420,10 @@
     "job_applications": [
       {
         "role": "Senior designer",
-        "company": { "sample": "organisations", "name": "Fernhill Studio" },
+        "company": {
+          "sample": "organisations",
+          "name": "Fernhill Studio"
+        },
         "status": "Interview",
         "applied_on": "2026-11-10",
         "next_step": "Second interview: portfolio review",
@@ -428,7 +431,10 @@
       },
       {
         "role": "Product manager",
-        "company": { "sample": "organisations", "name": "Atlas Logistics" },
+        "company": {
+          "sample": "organisations",
+          "name": "Atlas Logistics"
+        },
         "status": "Applied",
         "applied_on": "2026-11-20",
         "next_step": "Chase if no answer",

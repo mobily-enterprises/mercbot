@@ -6677,3 +6677,9 @@ budget category's) has no grid, where it used to stop the save check with an err
 `formatDate(moment, "d MMM, HH:mm")` gives the time of day in the home's time zone; a plain date has none, so its
 "HH:mm" (and the comma or space joining it) is left out. It used to print "HH:mm" as it was, which an earlier week
 calendar's subtitles did. Proved by `tests/server/appsDates.test.js` (red without it).
+
+### D-177, amended: a record page's head names a linked record (2026-11-30)
+
+A record piece's title or subtitle that is one field of its record (a CRM lead's contact) shows as the field shows it,
+a link by the linked record's name, in the page's head and its top bar (`appRuntime.js` shownField); it had shown the
+linked record's id. Proved by `tests/client/appScreenParts.vitest.js` (red without it).

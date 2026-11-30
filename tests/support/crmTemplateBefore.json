@@ -1,0 +1,752 @@
+{
+  "key": "crm",
+  "name": "CRM",
+  "icon": "person",
+  "glyph": "handshake",
+  "color": "#1E5BD8",
+  "audiences": [
+    "corporate",
+    "business"
+  ],
+  "description": "Your pipeline on the home's contacts: each contact's stage, value and next step, and the deals you're working on.",
+  "bot": "customer-follow-up",
+  "uses": [
+    "contacts",
+    "organisations",
+    "crm_contacts",
+    "deals"
+  ],
+  "tables": [],
+  "definition": {
+    "suggestions": {
+      "pipeline": [
+        "Which deals need a follow-up?",
+        "What's likely to close this month?"
+      ],
+      "contact": [
+        "Summarise this contact",
+        "Draft a follow-up email"
+      ]
+    },
+    "home": "pipeline",
+    "navigation": {
+      "items": [
+        {
+          "screen": "pipeline",
+          "label": "Pipeline",
+          "icon": "chart"
+        },
+        {
+          "screen": "contacts",
+          "label": "Contacts",
+          "icon": "person"
+        },
+        {
+          "screen": "deals",
+          "label": "Deals",
+          "icon": "star"
+        }
+      ]
+    },
+    "screens": {
+      "pipeline": {
+        "data": {
+          "leads": {
+            "from": "crm_contacts",
+            "sort": "stage"
+          },
+          "byStage": {
+            "from": "crm_contacts",
+            "groupBy": "stage",
+            "sum": "value"
+          }
+        },
+        "content": [
+          {
+            "type": "chart",
+            "kind": "bar",
+            "label": "Pipeline by stage",
+            "rows": "=data.byStage",
+            "measure": "total"
+          },
+          {
+            "type": "table",
+            "rows": "=data.leads",
+            "columns": [
+              {
+                "label": "Contact",
+                "value": "=row.contact"
+              },
+              {
+                "label": "Stage",
+                "value": "=row.stage",
+                "display": "chip"
+              },
+              {
+                "label": "Value",
+                "value": "=row.value"
+              },
+              {
+                "label": "Next step",
+                "value": "=row.next_step"
+              },
+              {
+                "label": "By",
+                "value": "=row.next_step_date"
+              }
+            ],
+            "onRowClick": [
+              {
+                "go": {
+                  "screen": "lead",
+                  "params": {
+                    "id": "=row.id",
+                    "contact": "=row.contact"
+                  }
+                }
+              }
+            ],
+            "empty": "No one in the pipeline yet: add a contact to follow up."
+          }
+        ]
+      },
+      "contacts": {
+        "state": {
+          "search": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "data": {
+          "people": {
+            "from": "contacts",
+            "where": "=state.search == \"\" || name.lowerAscii().contains(state.search.lowerAscii())",
+            "sort": "name"
+          }
+        },
+        "content": [
+          {
+            "type": "row",
+            "content": [
+              {
+                "type": "input",
+                "bind": "state.search",
+                "label": "Search",
+                "icon": "search"
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "button",
+                "label": "New contact",
+                "do": [
+                  {
+                    "go": {
+                      "screen": "new_contact"
+                    }
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "rows": "=data.people",
+            "title": "=row.name",
+            "supporting": "=row.organisation",
+            "leading": {
+              "avatar": "=row.name"
+            },
+            "onOpen": [
+              {
+                "go": {
+                  "screen": "contact",
+                  "params": {
+                    "id": "=row.id"
+                  }
+                }
+              }
+            ],
+            "empty": "No contacts yet: add the people you sell to."
+          }
+        ]
+      },
+      "contact": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "data": {
+          "person": {
+            "record": "contacts",
+            "id": "=params.id"
+          },
+          "pipeline": {
+            "from": "crm_contacts",
+            "where": "=contact == params.id"
+          },
+          "deals": {
+            "from": "deals",
+            "where": "=contact == params.id",
+            "sort": "-amount"
+          }
+        },
+        "content": [
+          {
+            "type": "form",
+            "record": "=data.person",
+            "fields": [
+              "name",
+              "email",
+              "phone",
+              "mobile",
+              "organisation",
+              "role",
+              "tags",
+              "owner"
+            ],
+            "buttons": [
+              {
+                "type": "button",
+                "label": "Save",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=data.person",
+                      "set": "=form.values"
+                    }
+                  },
+                  {
+                    "notify": "=\"Saved \" + form.name"
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          },
+          {
+            "type": "row",
+            "content": [
+              {
+                "type": "text",
+                "value": "In the pipeline",
+                "size": "title"
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "button",
+                "label": "Add to the pipeline",
+                "do": [
+                  {
+                    "create": {
+                      "table": "crm_contacts",
+                      "values": {
+                        "contact": "=params.id",
+                        "stage": "Lead"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Added to the pipeline."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "rows": "=data.pipeline",
+            "columns": [
+              {
+                "label": "Stage",
+                "value": "=row.stage",
+                "display": "chip"
+              },
+              {
+                "label": "Value",
+                "value": "=row.value"
+              },
+              {
+                "label": "Next step",
+                "value": "=row.next_step"
+              },
+              {
+                "label": "By",
+                "value": "=row.next_step_date"
+              }
+            ],
+            "onRowClick": [
+              {
+                "go": {
+                  "screen": "lead",
+                  "params": {
+                    "id": "=row.id",
+                    "contact": "=params.id"
+                  }
+                }
+              }
+            ],
+            "empty": "This contact isn't in the pipeline yet."
+          },
+          {
+            "type": "text",
+            "value": "Deals",
+            "size": "title"
+          },
+          {
+            "type": "table",
+            "rows": "=data.deals",
+            "columns": [
+              {
+                "label": "Deal",
+                "value": "=row.title"
+              },
+              {
+                "label": "Amount",
+                "value": "=row.amount"
+              },
+              {
+                "label": "Stage",
+                "value": "=row.stage",
+                "display": "chip"
+              },
+              {
+                "label": "Closes",
+                "value": "=row.closes"
+              }
+            ],
+            "onRowClick": [
+              {
+                "go": {
+                  "screen": "deal",
+                  "params": {
+                    "id": "=row.id"
+                  }
+                }
+              }
+            ],
+            "empty": "No deals with this contact yet."
+          }
+        ],
+        "title": "=data.person.name",
+        "parent": "contacts"
+      },
+      "lead": {
+        "params": {
+          "id": {
+            "type": "string"
+          },
+          "contact": {
+            "type": "string"
+          }
+        },
+        "data": {
+          "pipeline": {
+            "record": "crm_contacts",
+            "id": "=params.id"
+          },
+          "person": {
+            "record": "contacts",
+            "id": "=params.contact"
+          }
+        },
+        "content": [
+          {
+            "type": "row",
+            "content": [
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "button",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
+                "do": [
+                  {
+                    "openDialog": "edit_person"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Name",
+                "value": "=data.person.name"
+              },
+              {
+                "type": "field",
+                "label": "Email",
+                "value": "=data.person.email"
+              },
+              {
+                "type": "field",
+                "label": "Phone",
+                "value": "=data.person.phone"
+              },
+              {
+                "type": "field",
+                "label": "Organisation",
+                "value": "=data.person.organisation"
+              },
+              {
+                "type": "field",
+                "label": "Role",
+                "value": "=data.person.role"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "edit_person",
+            "title": "Edit person",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.person",
+                "fields": [
+                  "name",
+                  "email",
+                  "phone",
+                  "organisation",
+                  "role"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save contact",
+                    "do": [
+                      {
+                        "update": {
+                          "record": "=data.person",
+                          "set": "=form.values"
+                        }
+                      },
+                      {
+                        "notify": "=\"Saved \" + form.name"
+                      },
+                      {
+                        "closeDialog": "edit_person"
+                      }
+                    ],
+                    "emphasis": "primary"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "value": "In the pipeline",
+            "size": "title"
+          },
+          {
+            "type": "form",
+            "record": "=data.pipeline",
+            "fields": [
+              "stage",
+              "source",
+              "value",
+              "next_step",
+              "next_step_date"
+            ],
+            "buttons": [
+              {
+                "type": "button",
+                "label": "Save pipeline",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=data.pipeline",
+                      "set": "=form.values"
+                    }
+                  },
+                  {
+                    "notify": "Saved."
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          }
+        ],
+        "title": "=data.person.name"
+      },
+      "new_contact": {
+        "content": [
+          {
+            "type": "form",
+            "table": "contacts",
+            "fields": [
+              "name",
+              "email",
+              "phone",
+              "mobile",
+              "role",
+              "tags",
+              "owner"
+            ],
+            "buttons": [
+              {
+                "type": "button",
+                "label": "Add",
+                "do": [
+                  {
+                    "create": {
+                      "table": "contacts",
+                      "values": "=form.values"
+                    }
+                  },
+                  {
+                    "notify": "=\"Added \" + form.name"
+                  },
+                  {
+                    "go": {
+                      "screen": "contacts"
+                    }
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          }
+        ],
+        "title": "New contact",
+        "parent": "contacts"
+      },
+      "deals": {
+        "data": {
+          "open": {
+            "from": "deals",
+            "sort": "stage"
+          },
+          "byStage": {
+            "from": "deals",
+            "groupBy": "stage",
+            "sum": "amount"
+          }
+        },
+        "content": [
+          {
+            "type": "row",
+            "content": [
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "button",
+                "label": "New deal",
+                "do": [
+                  {
+                    "go": {
+                      "screen": "new_deal"
+                    }
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          },
+          {
+            "type": "chart",
+            "kind": "bar",
+            "label": "Deals by stage",
+            "rows": "=data.byStage",
+            "measure": "total"
+          },
+          {
+            "type": "table",
+            "rows": "=data.open",
+            "columns": [
+              {
+                "label": "Deal",
+                "value": "=row.title"
+              },
+              {
+                "label": "Contact",
+                "value": "=row.contact"
+              },
+              {
+                "label": "Organisation",
+                "value": "=row.organisation"
+              },
+              {
+                "label": "Amount",
+                "value": "=row.amount"
+              },
+              {
+                "label": "Stage",
+                "value": "=row.stage",
+                "display": "chip"
+              },
+              {
+                "label": "Closes",
+                "value": "=row.closes"
+              }
+            ],
+            "onRowClick": [
+              {
+                "go": {
+                  "screen": "deal",
+                  "params": {
+                    "id": "=row.id"
+                  }
+                }
+              }
+            ],
+            "empty": "No deals yet: add the ones you're working on."
+          }
+        ]
+      },
+      "deal": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "data": {
+          "deal": {
+            "record": "deals",
+            "id": "=params.id"
+          }
+        },
+        "content": [
+          {
+            "type": "form",
+            "record": "=data.deal",
+            "fields": [
+              "title",
+              "contact",
+              "organisation",
+              "amount",
+              "stage",
+              "closes",
+              "owner"
+            ],
+            "buttons": [
+              {
+                "type": "button",
+                "label": "Save",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=data.deal",
+                      "set": "=form.values"
+                    }
+                  },
+                  {
+                    "notify": "Saved."
+                  },
+                  {
+                    "go": {
+                      "screen": "deals"
+                    }
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          }
+        ],
+        "title": "=data.deal.title"
+      },
+      "new_deal": {
+        "content": [
+          {
+            "type": "form",
+            "table": "deals",
+            "fields": [
+              "title",
+              "amount",
+              "stage",
+              "closes",
+              "owner"
+            ],
+            "buttons": [
+              {
+                "type": "button",
+                "label": "Add",
+                "do": [
+                  {
+                    "create": {
+                      "table": "deals",
+                      "values": "=form.values"
+                    }
+                  },
+                  {
+                    "notify": "=\"Added \" + form.title"
+                  },
+                  {
+                    "go": {
+                      "screen": "deals"
+                    }
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          }
+        ],
+        "title": "New deal",
+        "parent": "deals"
+      }
+    }
+  },
+  "sample": {
+    "contacts": [
+      {
+        "name": "Ana Ruiz",
+        "email": "ana@example.com",
+        "role": "Owner"
+      },
+      {
+        "name": "Ben Okafor",
+        "email": "ben@example.com",
+        "role": "Buyer"
+      }
+    ],
+    "deals": [
+      {
+        "title": "Website refresh",
+        "contact": { "sample": "contacts", "name": "Ana Ruiz" },
+        "amount": 480000,
+        "stage": "Proposal",
+        "closes": "2026-12-15"
+      },
+      {
+        "title": "Support plan",
+        "contact": { "sample": "contacts", "name": "Ben Okafor" },
+        "amount": 120000,
+        "stage": "Won"
+      }
+    ],
+    "crm_contacts": [
+      {
+        "contact": { "sample": "contacts", "name": "Ana Ruiz" },
+        "stage": "Qualified",
+        "source": "Website",
+        "value": 480000,
+        "next_step": "Follow up on the proposal",
+        "next_step_date": "2026-12-08"
+      },
+      {
+        "contact": { "sample": "contacts", "name": "Ben Okafor" },
+        "stage": "Customer",
+        "source": "Referral",
+        "value": 120000,
+        "next_step": "Check in on the support plan",
+        "next_step_date": "2027-01-15"
+      }
+    ]
+  }
+}

@@ -113,133 +113,57 @@
     },
     "screens": {
       "inbox": {
-        "data": {
-          "all": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
             "from": "feedback",
-            "sort": "-received"
-          }
-        },
-        "content": [
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Received",
-                "value": "=row.received"
-              },
-              {
-                "label": "Rating",
-                "value": "=row.rating"
-              },
-              {
-                "label": "About",
-                "value": "=row.about"
-              },
-              {
-                "label": "Comments",
-                "value": "=row.comments"
-              },
-              {
-                "label": "Wants a reply",
-                "value": "=row.wants_reply"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
-            ],
+            "where": "=status != \"Followed up\"",
+            "sort": "-received",
+            "name": "feedback",
+            "title": "=row.comments",
+            "overline": "=row.about + (row.name != \"\" ? \" · \" + row.name : \"\")",
+            "image": "=string(int(row.rating))",
+            "colour": "=rating_colour(row.rating)",
+            "chip": {
+              "value": "=stars(row.rating)",
+              "tone": "=rating_tone(row.rating)"
+            },
+            "open": "item",
+            "add": false,
+            "supporting": "=row.wants_reply ? \"Wants a reply\" : \"\"",
             "search": "Find feedback",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "item",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "rowActions": [
-              {
-                "type": "button",
-                "label": "Read",
-                "emphasis": "subtle",
-                "icon": "check",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Read"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Done.\""
-                  }
-                ]
-              }
-            ],
-            "empty": "No feedback yet: it arrives here from your feedback page."
-          }
-        ]
-      },
-      "item": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "feedback",
-            "id": "=params.id"
-          }
-        },
-        "content": [
+            "empty": "No feedback yet: share the public page."
+          },
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "rating",
-              "about",
-              "comments",
-              "name",
-              "email",
-              "wants_reply",
-              "status",
-              "received"
-            ],
-            "buttons": [
+            "type": "supporting",
+            "label": "Wants a reply",
+            "narrow": "below",
+            "content": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "inbox"
-                    }
-                  }
-                ]
+                "type": "records",
+                "kind": "list",
+                "from": "feedback",
+                "where": "=wants_reply == true && status != \"Followed up\"",
+                "sort": "-received",
+                "name": "feedback",
+                "title": "=row.comments",
+                "overline": "=row.about + (row.name != \"\" ? \" · \" + row.name : \"\")",
+                "image": "=string(int(row.rating))",
+                "colour": "=rating_colour(row.rating)",
+                "chip": {
+                  "value": "=stars(row.rating)",
+                  "tone": "=rating_tone(row.rating)"
+                },
+                "open": "item",
+                "add": false,
+                "label": "Wants a reply",
+                "icon": "mail",
+                "empty": "Nobody's waiting for a reply."
               }
             ]
           }
-        ],
-        "title": "=data.item.name",
-        "parent": "inbox"
+        ]
       },
       "scores": {
         "data": {
@@ -277,6 +201,91 @@
             "type": "totals",
             "label": "Average rating by topic",
             "rows": "=data.byTopic"
+          }
+        ]
+      },
+      "item": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "inbox",
+        "title": "Feedback",
+        "content": [
+          {
+            "type": "record",
+            "from": "feedback",
+            "name": "feedback",
+            "title": "=row.about != \"\" ? row.about : \"Feedback\"",
+            "subtitle": "=row.name",
+            "focus": {
+              "value": "=stars(row.rating)",
+              "label": "=formatDate(row.received, \"d MMM yyyy\")",
+              "tone": "=row.rating < 3.0 ? \"danger\" : \"primary\""
+            },
+            "chips": [
+              {
+                "value": "=status_of(row.status)",
+                "tone": "=row.status == \"Followed up\" ? \"success\" : \"neutral\""
+              },
+              {
+                "value": "Wants a reply",
+                "tone": "warning",
+                "showIf": "=row.wants_reply == true"
+              }
+            ],
+            "fields": [
+              {
+                "field": "comments",
+                "label": "What they said"
+              },
+              {
+                "field": "email",
+                "label": "Email",
+                "icon": "mail"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Read",
+                "icon": "done",
+                "showIf": "=status_of(row.status) == \"New\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Read"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Marked read."
+                  }
+                ]
+              },
+              {
+                "label": "Followed up",
+                "icon": "check",
+                "showIf": "=row.status != \"Followed up\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Followed up"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Followed up."
+                  }
+                ]
+              }
+            ],
+            "edit": false,
+            "remove": true
           }
         ]
       },
@@ -352,7 +361,72 @@
         "title": "Thanks",
         "parent": "give"
       }
-    }
+    },
+    "brief": "You help with Customer feedback. Answer what customers said, how they rated it, what about, and who wants a reply from the app's own feedback (rating, about, comments, name, email, wants_reply, status, received), never from memory.",
+    "suggestions": {
+      "inbox": [
+        "What did people say this week?",
+        "Who wants a reply?"
+      ]
+    },
+    "formulas": {
+      "stars": {
+        "params": [
+          "r"
+        ],
+        "formula": "=string(int(r)) + \" of 5\""
+      },
+      "rating_tone": {
+        "params": [
+          "r"
+        ],
+        "formula": "=r >= 4.0 ? \"success\" : r >= 3.0 ? \"warning\" : \"danger\""
+      },
+      "rating_colour": {
+        "params": [
+          "r"
+        ],
+        "formula": "=r >= 4.0 ? \"green\" : r >= 3.0 ? \"amber\" : \"red\""
+      },
+      "status_of": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"New\" : status"
+      }
+    },
+    "tests": [
+      {
+        "name": "Feedback shows its rating in colour and who wants a reply",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "feedback",
+            "values": {
+              "rating": 2,
+              "about": "Delivery",
+              "comments": "It came late.",
+              "name": "Ola",
+              "wants_reply": true,
+              "status": "New",
+              "received": "2026-06-07"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "It came late.",
+                "Delivery · Ola",
+                "2 of 5",
+                "Wants a reply"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "feedback": [

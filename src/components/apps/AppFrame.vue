@@ -15,7 +15,7 @@ import { screenSnapshot } from "@/components/apps/appSnapshot.js";
 import { followChatNews, offersChat } from "@/components/apps/appBotChat.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import { appsApi, errorText } from "@/components/apps/appsApi.js";
-import { createScreenRuntime, previewNotice, screenLocation as addressOf, screenParams } from "@/components/apps/appRuntime.js";
+import { createScreenRuntime, previewNotice, screenLocation as addressOf, screenParams, shownField } from "@/components/apps/appRuntime.js";
 import { expandApp, expandLines, suggestionsFor, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
 import { browserFunctions } from "@/components/apps/scriptFunctions.js";
 import { askBuilder as openBuilderChat } from "@/components/apps/askInChat.js";
@@ -375,7 +375,7 @@ const screenTitle = computed(() => {
   if (settingsShown.value) return "Settings";
   const words = String(shownKey.value || "").replace(/[_-]+/gu, " ");
   const title = runtime.value?.screen?.title;
-  const own = title === undefined ? null : runtime.value.evaluate(title);
+  const own = title === undefined ? null : shownField(runtime.value, title) ?? runtime.value.evaluate(title);
   if (own !== null && own !== undefined && String(own).trim()) return String(own);
   return (definition.value?.navigation?.items || []).find((item) => item.screen === shownKey.value)?.label || `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 });

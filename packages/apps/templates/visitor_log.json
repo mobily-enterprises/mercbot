@@ -110,39 +110,140 @@
     },
     "screens": {
       "here": {
-        "data": {
-          "here": {
-            "from": "office_visits",
-            "where": "=status == \"Here\"",
-            "sort": "-arrived"
-          }
-        },
         "content": [
           {
-            "type": "text",
-            "value": "Everyone signed in and not yet out. Press Signed out as they leave.",
-            "size": "body"
-          },
-          {
-            "type": "list",
-            "rows": "=data.here",
-            "overline": "=row.arrived",
+            "type": "records",
+            "kind": "list",
+            "from": "office_visits",
+            "where": "=status == \"Here\"",
+            "name": "visit",
             "title": "=row.name",
-            "supporting": "=row.company + \" · \" + row.purpose",
-            "onOpen": [
-              {
-                "go": {
-                  "screen": "visit",
-                  "params": {
-                    "id": "=row.id"
+            "overline": "=row.company",
+            "image": "=row.name",
+            "colour": "=purpose_colour(row.purpose)",
+            "open": "visit",
+            "add": false,
+            "sort": "-arrived",
+            "supporting": "=\"Visiting \" + row.visiting + \" · since \" + formatDate(row.arrived, \"HH:mm\")",
+            "chip": {
+              "value": "=row.purpose",
+              "tone": "=purpose_colour(row.purpose)"
+            },
+            "tick": {
+              "checked": "=row.status == \"Left\"",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "status": "Left",
+                      "left_at": "=now()"
+                    }
+                  }
+                },
+                {
+                  "notify": "=row.name + \" has left\""
+                }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "status": "Here",
+                      "left_at": null
+                    }
                   }
                 }
+              ]
+            },
+            "empty": "Nobody's signed in right now."
+          }
+        ]
+      },
+      "visits": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "office_visits",
+            "name": "visit",
+            "title": "=row.name",
+            "overline": "=row.company",
+            "image": "=row.name",
+            "colour": "=purpose_colour(row.purpose)",
+            "open": "visit",
+            "add": false,
+            "sort": "-arrived",
+            "supporting": "=\"Visiting \" + row.visiting",
+            "groupBy": "=formatDate(row.arrived, \"d MMM yyyy\")",
+            "chip": {
+              "value": "=row.status",
+              "tone": "=row.status == \"Here\" ? \"success\" : \"neutral\""
+            },
+            "search": "Find a visitor",
+            "empty": "No visits yet."
+          }
+        ]
+      },
+      "visit": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "here",
+        "content": [
+          {
+            "type": "record",
+            "from": "office_visits",
+            "name": "visit",
+            "title": "=row.name",
+            "subtitle": "=row.company",
+            "focus": {
+              "value": "=formatDate(row.arrived, \"HH:mm\")",
+              "label": "=\"Arrived \" + formatDate(row.arrived, \"d MMM yyyy\")",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=row.status",
+                "tone": "=row.status == \"Here\" ? \"success\" : \"neutral\"",
+                "showIf": "=row.status != \"\""
+              },
+              {
+                "value": "=row.purpose",
+                "tone": "=purpose_colour(row.purpose)",
+                "showIf": "=row.purpose != \"\""
               }
             ],
-            "trailing": {
-              "button": {
+            "fields": [
+              {
+                "field": "visiting",
+                "label": "Visiting",
+                "icon": "person"
+              },
+              {
+                "field": "badge_number",
+                "label": "Badge",
+                "icon": "tag"
+              },
+              {
+                "field": "email",
+                "label": "Email",
+                "icon": "mail"
+              },
+              {
+                "field": "left_at",
+                "label": "Left at",
+                "icon": "clock"
+              }
+            ],
+            "actions": [
+              {
                 "label": "Signed out",
                 "icon": "close",
+                "showIf": "=row.status == \"Here\"",
                 "do": [
                   {
                     "update": {
@@ -154,133 +255,22 @@
                     }
                   },
                   {
-                    "notify": "=row.name + \" signed out\""
-                  }
-                ],
-                "undo": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Here",
-                        "left_at": null
-                      }
-                    }
+                    "notify": "Signed out."
                   }
                 ]
               }
-            },
-            "empty": "No one is in the building."
-          }
-        ]
-      },
-      "visits": {
-        "data": {
-          "all": {
-            "from": "office_visits",
-            "sort": "-arrived"
-          }
-        },
-        "content": [
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Arrived",
-                "value": "=row.arrived"
-              },
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Company",
-                "value": "=row.company"
-              },
-              {
-                "label": "Visiting",
-                "value": "=row.visiting"
-              },
-              {
-                "label": "Left",
-                "value": "=row.left_at"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
             ],
-            "search": "Find a visitor",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "visit",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No visits yet."
-          }
-        ]
-      },
-      "visit": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "office_visits",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
+            "edit": [
               "name",
               "company",
               "email",
               "visiting",
               "purpose",
-              "arrived",
-              "left_at",
-              "badge_number",
-              "status"
+              "badge_number"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "here"
-                    }
-                  }
-                ]
-              }
-            ]
+            "remove": true
           }
-        ],
-        "title": "=data.item.name"
+        ]
       },
       "sign_in": {
         "public": true,
@@ -364,7 +354,73 @@
         "title": "Welcome",
         "parent": "sign_in"
       }
-    }
+    },
+    "brief": "You help with Visitor sign-in. Answer who's in the building now, who they're visiting and who came when from the app's own visits (name, company, visiting, purpose, arrived, left_at, badge_number, status), never from memory.",
+    "suggestions": {
+      "here": [
+        "Who's here now?",
+        "Who visited yesterday?"
+      ]
+    },
+    "formulas": {
+      "purpose_colour": {
+        "params": [
+          "purpose"
+        ],
+        "formula": "=purpose == \"Meeting\" ? \"blue\" : purpose == \"Interview\" ? \"purple\" : purpose == \"Delivery\" ? \"orange\" : purpose == \"Contractor\" ? \"brown\" : \"grey\""
+      }
+    },
+    "tests": [
+      {
+        "name": "Who's here now, signed out with a tick",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "office_visits",
+            "values": {
+              "name": "Dan Lee",
+              "company": "Acme",
+              "visiting": "Ana",
+              "purpose": "Meeting",
+              "arrived": "2026-06-08T09:15:00.000Z",
+              "status": "Here"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Dan Lee",
+                "Acme",
+                "Visiting Ana · since 09:15",
+                "Meeting"
+              ]
+            }
+          },
+          {
+            "press": "content/0/leading/checkbox/do",
+            "row": {
+              "name": "Dan Lee"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "office_visits",
+                  "action": "update",
+                  "values": {
+                    "status": "Left"
+                  }
+                }
+              ],
+              "hides": [
+                "Dan Lee"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "office_visits": [

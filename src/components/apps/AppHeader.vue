@@ -1,5 +1,6 @@
 <script setup>
 import { initialsOf } from "./appListItems.js";
+import { shownField } from "./appRuntime.js";
 import { computed, inject, ref } from "vue";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
@@ -16,6 +17,8 @@ const props = defineProps({
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
 const said = (setting) => {
+  const field = shownField(runtime, setting);
+  if (field !== null) return field;
   const result = setting === undefined ? "" : runtime.evaluate(setting, props.scope);
   return result === undefined || result === null ? "" : String(result);
 };
