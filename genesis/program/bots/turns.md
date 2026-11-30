@@ -292,7 +292,9 @@ due again with its turns, attempts and reply as they were, and `bots-requests` h
 steps it kept. Request turns are `viaBot`: anything needing approval asks the person, and the answer resumes the request.
 Limits: passed on at most twice, no bot already in the chain, one open request per pair and person, 3 questions, 8
 turns; three failed attempts fail it. `POST /api/w/:workspaceSlug/bot-requests/:requestId/cancel` is the person's it's for (404
-`bots_request_not_found` otherwise); a step still running finishes, but its answer is no longer used.
+`bots_request_not_found` otherwise); a step still running stops with it, mid model call too, so nothing more of it
+runs, calls a tool or is posted: at once on the server running it, at the step's next heartbeat from another server
+(`RequestCancelled`).
 
 **A held computer's warning** (D-153, `holdWarning.js`, from the computers' `onHoldEnding`, registered in `botLoops.js`;
 its prompt in `replyPrompts.js`): a hand-over holds its computer awake for an hour at most

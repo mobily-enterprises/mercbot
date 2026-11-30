@@ -25,6 +25,15 @@ export const REQUEST_LIMITS = {
 
 const isOpen = (request) => OPEN_REQUESTS.includes(request.status);
 
+/** What the step of a request the person cancelled stops with (cancel), told apart from a hand-over (RunTakenOver). */
+class RequestCancelled extends Error {
+  /** @param {string} id the request's */
+  constructor(id) {
+    super(`Bot request ${id} was cancelled by the person it's for, so its step stopped.`);
+    this.name = "RequestCancelled";
+  }
+}
+
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} CallOptions */
 
 /**
@@ -60,6 +69,8 @@ export function createBotRequests({
   let handingOver = false;
   /** @type {AbortController | null} */
   let stepping = null;
+  // The request whose step `stepping` runs, while a Cancel stops it (it was open when it started), else null.
+  let steppingId = null;
   let handed = 0;
   const wake = () => notices.publish("bots-requests", "all", {}).catch((error) => console.warn("Waking the bot requests loop failed; it picks the request up on its next poll.", error));
   const look = (bot) => ({ id: String(bot.id), name: bot.name, color: bot.color, shape: bot.shape });
@@ -142,8 +153,8 @@ export function createBotRequests({
   }
 
   /**
-   * The person a request is for stops it from its card. A step still running finishes, but its answer is no longer
-   * used.
+   * The person a request is for stops it from its card. Its step still running stops with it, mid model call too, so
+   * nothing more of it runs, calls a tool or is posted: at once on this server, at its next heartbeat on another (step).
    */
   async function cancel(requestId, options) {
     const request = await work.request(requestId, options, { userId: resolveActorId(options.context) });
@@ -155,6 +166,7 @@ export function createBotRequests({
       { status: "cancelled" },
       options
     );
+    if (steppingId === String(request.id)) stepping?.abort(new RequestCancelled(String(request.id)));
     background(runDue());
     return updated;
   }
@@ -342,14 +354,25 @@ export function createBotRequests({
       await work.changeRequest(request.id, { leaseUntil: null, runAfter: work.secondsFromNow(limits.retryMs / 1000) }, options);
       return;
     }
+    // This server's stop ends the step at its next step (drain), for another server to carry on. The person's Cancel of
+    // a request open when its step started ends the step at once here (cancel), and from another server at the step's
+    // next heartbeat, which looks for it.
+    const control = new AbortController();
+    const cancellable = isOpen(request);
+    const cancelled = () => control.abort(new RequestCancelled(String(request.id)));
     const keep = setInterval(() => {
       work.extendLease(request.id, limits.leaseSeconds, options).catch(() => {});
       if (seat.chat_bot_id) runs.heartbeat(seat.chat_bot_id).catch((error) => console.warn("A run's heartbeat failed; the next one renews it.", error));
+      if (cancellable) {
+        work.request(request.id, options).then(
+          (now) => now?.status === "cancelled" && cancelled(),
+          (error) => console.warn("Looking for a Cancel of a bot request failed; the next heartbeat looks again.", error)
+        );
+      }
     }, runs.limits.heartbeatMs);
     const call = seats.readerOf(seat);
-    // This server's stop ends the step at its next step (drain), for another server to carry on.
-    const control = new AbortController();
     stepping = control;
+    steppingId = cancellable ? String(request.id) : null;
     if (handingOver) control.abort(new RunTakenOver(`Bot request ${request.id}`));
     try {
       await seats.working(seat, true, null, options);
@@ -400,6 +423,11 @@ export function createBotRequests({
         await work.changeRequest(request.id, { leaseUntil: null }, options);
       }
     } catch (error) {
+      if (control.signal.reason instanceof RequestCancelled) {
+        // Cancelled: the step stopped, and the asking bot hears so next (cancel); nothing of it is counted or carried on.
+        await work.changeRequest(request.id, { leaseUntil: null }, options);
+        return;
+      }
       if (control.signal.aborted) {
         // Handed over as this server stops: due again now, with its turns, attempts and the asking bot's reply as they
         // were, carried on by another server from the steps it kept.
@@ -434,7 +462,7 @@ export function createBotRequests({
       }
     } finally {
       clearInterval(keep);
-      if (stepping === control) stepping = null;
+      if (stepping === control) [stepping, steppingId] = [null, null];
       if (seat.chat_bot_id) {
         await runs.release(seat.chat_bot_id).catch((error) => console.warn("Releasing a bot's run in a chat failed; its lease runs out instead.", error));
       }

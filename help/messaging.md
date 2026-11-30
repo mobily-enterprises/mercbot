@@ -125,7 +125,7 @@ A bot that's in the chat with you is asked right there: the other bot mentions i
 
 Otto's answer, and any card Otto needs you to answer, come to the chat you asked in, so everyone who can open that chat sees them.
 
-The card has **Cancel** while the request is open. Cancelling tells the first bot, which says so; a step already running finishes, but its answer isn't used.
+The card has **Cancel** while the request is open. Cancelling stops the other bot's work on it within seconds, even part-way through, and tells the first bot, which says so.
 
 A bot's request is never your own words. Anything that needs your approval, such as sending, paying, deleting or inviting people, still shows you an approval card in the chat you asked in, and the first bot's card says **Waiting for your OK below**. Only you can tell a bot to send a draft.
 
