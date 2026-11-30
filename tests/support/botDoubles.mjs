@@ -287,7 +287,8 @@ export function sharedNotices() {
  * the chats') is answered for the test to refresh and forget with, and `commonKnowledge` (the home's, which the turns
  * read) for it to list and remove with.
  * @param {import("node:test").TestContext} context
- * @param {object} [options] createChatTurns's collaborators over the neutral ones; `reply` stands in for the model
+ * @param {object} [options] createChatTurns's collaborators over the neutral ones; `reply` stands in for the model;
+ *   `records`, given the bots' records, answers the records the turns use (a stand-in around one of them)
  */
 export async function startChatTurns(context, options = {}) {
   const cleanup = cleanupStack(context);
@@ -295,6 +296,7 @@ export async function startChatTurns(context, options = {}) {
   cleanup.after(() => knex.destroy());
   const parts = await startBotParts(knex, cleanup);
   const filled = { env: process.env, model: createChatModel(process.env), ...parts, ...options };
+  filled.records = options.records ? options.records(parts.records) : parts.records;
   for (const name of ["notices", "computer", "integrations", "files", "apps"]) filled[name] = complete(name, options[name]);
   for (const [name, make] of Object.entries(turnsNeutral)) filled[name] = options[name] ? { ...make(), ...options[name] } : make();
   const background = createBackgroundWork();

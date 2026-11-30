@@ -376,6 +376,51 @@ test("a Cancel on another server stops the asked bot's turn at its next heartbea
   }));
 });
 
+test("a Cancel just after the asked bot's step is picked up, before it starts working, ends the step there: the request stays cancelled and the bot never works on it", async (context) => {
+  let builderTurns = 0;
+  let told = null;
+  let cancelledAt = null;
+  // Where the step is picked up: once the asked bot's first step is claimed, the person cancels, before the step runs.
+  const cancelOnPickUp = (records) => ({
+    ...records,
+    work: {
+      ...records.work,
+      claimRequest: async (...args) => {
+        const claimed = await records.work.claimRequest(...args);
+        if (claimed?.nextStep === "target_turn" && !cancelledAt) {
+          cancelledAt = claimed.status;
+          await f.turns.cancelRequest(claimed.id, f.as);
+        }
+        return claimed;
+      }
+    }
+  });
+  const f = await setup(context, ["Asker", "Builder"], {
+    records: cancelOnPickUp,
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Builder.id)) {
+        builderTurns += 1;
+        await tools.answerRequest.execute({ answer: "Made it." });
+        return { text: "Sent.", transcript: [] };
+      }
+      if (!prompt) await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make an app." });
+      if (prompt.includes("cancelled")) told = prompt;
+      return { text: prompt.includes("cancelled") ? "Cancelled, as you asked." : "OK.", transcript: [] };
+    }
+  });
+  await f.ask("Ask the Builder for an app");
+  await settle(f);
+  assert.equal(cancelledAt, "queued", "the Cancel came after the step was picked up, while the request was still queued");
+  assert.equal(builderTurns, 0, "the asked bot never worked on it");
+  const request = await requestOf(f);
+  assert.deepEqual([request.status, request.answer, request.turns, request.attempts, request.next_step], ["cancelled", null, 0, 0, null], "it stays cancelled");
+  assert.equal((await card(f)).status, "cancelled", "and its card says so");
+  assert.equal(await lastText(f, f.bots.Builder), undefined, "the asked bot said nothing");
+  assert.ok(told, "the asking bot hears it was cancelled");
+  assert.equal(await lastText(f, f.bots.Asker), "Cancelled, as you asked.");
+  assert.equal(await f.knex("agent_runs").whereIn("conversation_id", f.seats).first(), undefined, "no turn is left claimed");
+});
+
 test("a step whose server stopped is picked up by another server", async (context) => {
   const f = await setup(context, ["Asker", "Builder"], {
     reply: async (current, _history, tools, _state, prompt) => {
