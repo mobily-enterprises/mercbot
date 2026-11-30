@@ -4,6 +4,7 @@ import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { createScriptChecks } from "../../packages/apps/src/server/scriptChecks.js";
 import { CATALOG } from "../../packages/apps/src/server/tableCatalog.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
+import { expandApp } from "../../packages/apps/src/shared/library.js";
 
 // Shopping's Kitchen (D-171): what was bought and isn't used up, each thing's life worked out by its script from the
 // home's day, Opened and Used up each with Undo, the reddest few to use first, its items' three settings, and the
@@ -79,7 +80,8 @@ test("the Kitchen is a main screen: its things by Open and Unopened with their l
 });
 
 test("an item's page shows what of it is in the kitchen, with its ring and words", () => {
-  const item = shopping().definition.screens.item;
+  // The page is a record piece (D-177), read as the parts it stands for.
+  const item = expandApp(shopping().definition, [...CATALOG.values()]).screens.item;
   assert.deepEqual(item.data.kitchen, { script: "kitchen", input: { only: "things", item: "=params.id" } });
   const title = item.content.findIndex((part) => part.type === "text" && part.value === "In the kitchen");
   assert.deepEqual(item.content[title + 1], {
@@ -94,10 +96,11 @@ test("an item's page shows what of it is in the kitchen, with its ring and words
 });
 
 test("an item's page shows its three kitchen settings, and its Edit sets them with hints and days", () => {
-  const item = shopping().definition.screens.item;
+  // The page is a record piece (D-177), read as the parts it stands for.
+  const item = expandApp(shopping().definition, [...CATALOG.values()]).screens.item;
   const fields = partsIn(item.content).filter((part) => part.type === "field").map((part) => part.label);
   assert.deepEqual(fields.slice(-3), ["Keeps once open", "Keeps unopened", "Open once bought"]);
-  const edit = item.content.find((part) => part.key === "edit_item").content[0];
+  const edit = item.content.find((part) => part.key === "edit_shopping_items_record").content[0];
   assert.deepEqual(edit.fields.slice(-3), [
     { field: "open_days", label: "Keeps once open", hint: "How long it's good for once it's opened", suffix: "days" },
     { field: "closed_days", label: "Keeps unopened", hint: "Leave it empty if it keeps, like long-life milk", suffix: "days" },

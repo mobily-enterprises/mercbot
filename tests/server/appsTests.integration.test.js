@@ -234,3 +234,22 @@ test("a template update whose new tests pass goes through, with its tests in the
   const left = await lab.knex("any_records").whereLike("tenant_id", `${tenantOf(lab.workspaceId)}:p:x_%`).count("* as n").first();
   assert.equal(Number(left.n), 0);
 });
+
+test("a template update's test that presses a button running a script writes in the update's own transaction", async (context) => {
+  const lab = await labHome(context, "tests-update-script");
+  // The new version: notes' names are unique, and a button's script adds one or counts it again; its test starts with a
+  // note and types it again, as Shopping's starts with milk and adds milk (the script must see the note its test made).
+  const noteTable = { key: "lab_notes", fields: [{ key: "name", type: "text", required: true, unique: true }, { key: "times", type: "number" }] };
+  const add = { key: "add_note", kind: "action", summary: "Adds a note", code: "async function main(input) { const [had] = await records.list('lab_notes', { where: '=name == params.name', params: { name: input.text } }); if (had) { await records.update('lab_notes', had.id, { times: (had.times || 1) + 1 }); return 'again' } await records.create('lab_notes', { name: input.text, times: 1 }); return 'added' }", tests: [{ name: "adds", input: { text: "Buy milk" }, records: { lab_notes: [] }, expect: "added" }, { name: "counts again", input: { text: "Buy milk" }, records: { lab_notes: [{ name: "Buy milk", times: 1 }] }, expect: "again" }] };
+  lab.template.tables = [noteTable];
+  lab.template.scripts = [add];
+  lab.template.definition = {
+    ...lab.template.definition,
+    screens: { main: { ...lab.template.definition.screens.main, content: [{ type: "input", label: "Note", icon: "add", onEnter: [{ runScript: { script: "add_note", input: { text: "=input.value" } } }] }, lab.template.definition.screens.main.content[1]] } },
+    tests: [{ name: "A note is added by its script", given: [{ table: "lab_notes", values: { name: "Call Ana", times: 1 } }], steps: [{ press: "Note (Enter)", typed: "Call Ana", expect: { saved: [{ table: "lab_notes", action: "update", values: { times: 2 } }], shows: ["Call Ana"] } }] }]
+  };
+  const started = Date.now();
+  const result = await lab.apps.takeTemplateUpdate(lab.app.slug, lab.ctx.actor, lab.options);
+  assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
+  assert.ok(Date.now() - started < 15_000, `the update took ${Date.now() - started} ms: a script's writes waited for the update's own locks`);
+});

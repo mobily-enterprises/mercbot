@@ -6,7 +6,7 @@ import { checkApp, viewBody, withCopies } from "../shared/check.js";
 import { expandApp } from "../shared/library.js";
 import { isAppIcon } from "../shared/appIcons.js";
 import { scriptWrites } from "../shared/listParts.js";
-import { checkTheme, effectiveTheme } from "../shared/theme/index.js";
+import { checkTheme, appLook, effectiveTheme } from "../shared/theme/index.js";
 import { checkStyle } from "./appStyle.js";
 import { mapBots, mapViews, toIds, toNames } from "../shared/definitions.js";
 import { removeFieldFromApp } from "../shared/removal.js";
@@ -683,11 +683,11 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       await appRows.patch(app.id, { theme: clean && Object.keys(clean).length ? clean : null }, { ...txOptions, returning: "none" });
       await audit({ actor, via: { kind: "app", appId: app.id }, action: "schema", changes: { appTheme: { name: app.name, ...(clean || {}) } } }, txOptions);
     });
-    return effectiveTheme(home, clean);
+    return appLook(home, { color: app.color, theme: clean });
   }
 
-  /** An app's look: the home's, with the app record's own colour and density. */
-  const themeOf = async (app, options) => effectiveTheme(await homeTheme(options), app.theme);
+  /** An app's look: the home's, seeded by the app's own colour (its tile's) unless its look sets one, and its density. */
+  const themeOf = async (app, options) => appLook(await homeTheme(options), app);
 
   /** A task for a bot, run in the background by the bots package (app_jobs, D-15). */
   async function queueTask(task, options) {

@@ -341,10 +341,10 @@ test("Shopping, from one typed line to a shop's way round, and Pantry saying the
 
   await context.test("an item's and a shop's bar actions open their Edit, and Remove puts the record away and goes back", async () => {
     const [oat] = (await query("items", "shopping_items_shown", { state: { shopping_items_search: "oat milk" } })).records;
-    assert.deepEqual((await press("item", `${ITEM_BAR}/content/0/do`, { params: { id: oat.id } })).effects, [{ openDialog: "edit_item" }]);
+    assert.deepEqual((await press("item", `${ITEM_BAR}/content/0/do`, { params: { id: oat.id } })).effects, [{ openDialog: "edit_shopping_items_record" }]);
     assert.deepEqual((await press("item", `${ITEM_BAR}/content/1/do`, { params: { id: oat.id } })).effects, [{ notify: "Removed." }, { go: { screen: "items", params: {} } }]);
     assert.deepEqual((await query("items", "shopping_items_shown", { state: { shopping_items_search: "oat milk" } })).records, [], "Oat milk is put away");
-    assert.deepEqual((await press("shop_page", `${SHOP_BAR}/content/0/do`, { params: { id: fishmonger.id } })).effects, [{ openDialog: "edit_shop" }]);
+    assert.deepEqual((await press("shop_page", `${SHOP_BAR}/content/0/do`, { params: { id: fishmonger.id } })).effects, [{ openDialog: "edit_shopping_shops_record" }]);
     assert.deepEqual((await press("shop_page", `${SHOP_BAR}/content/1/do`, { params: { id: fishmonger.id } })).effects, [{ notify: "Removed." }, { go: { screen: "shops", params: {} } }]);
     assert.deepEqual((await query("shops", "shopping_shops_shown")).records.map((row) => row.name), ["Coles", "Aldi"], "the Fishmonger is put away");
   });

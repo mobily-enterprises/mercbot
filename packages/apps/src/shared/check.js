@@ -4,7 +4,7 @@ import { closest, fieldsIn, isObject, toIds } from "./definitions.js";
 import { callProblem, checkNamedFormulas, filterCallProblem, functionsForCheck, knownCalls } from "./namedFormulas.js";
 import { checkVisitorAccess } from "./visitorAccess.js";
 import { LINES_TABLES, checkLines, expandLines } from "./lines.js";
-import { SHOWN_PARTS, expandApp, pieceAt, pieceNamed, piecedScreen, refuseOverlappingScreens } from "./library.js";
+import { LIBRARY_PARTS, LOOK_PARTS, checkLookPart, expandApp, pieceAt, pieceNamed, piecedScreen, refuseOverlappingScreens } from "./library.js";
 import { checkOnSubmit } from "./onSubmit.js";
 import { checkComputer } from "./computerCheck.js";
 import { checkBrief } from "./botBrief.js";
@@ -36,7 +36,7 @@ const CATALOG = {
   list: ["rows", "title", "supporting", "overline", "leading", "life", "trailing", "onOpen", "groupBy", "swipe", "empty"],
   chips: ["rows", "label", "selected", "do"],
   fab: ["label", "icon", "do"],
-  field: ["label", "value"],
+  field: ["label", "value", "icon"],
   form: ["record", "table", "fields", "buttons", "onSubmit"],
   totals: ["label", "rows"],
   chart: ["label", "kind", "rows", "measure"],
@@ -46,7 +46,7 @@ const CATALOG = {
   view: ["view", "copy", "screen", "params"],
   // Line items (lines.js): the shown record's child records, added, edited and removed in place.
   lines: ["record", "table", "link", "columns", "fields", "label", "add", "preset"],
-  ...SHOWN_PARTS, // records as cards, picture tiles or a feed of entries (D-177, library.js)
+  ...LIBRARY_PARTS, // records as cards, tiles or a feed; a record's head, focal value and notices (library.js)
   // Boards, calendars and timelines (boards.js); a screen's supporting pane and its bar actions (D-170, screenShape.js).
   ...BOARD_CATALOG,
   ...PANE_CATALOG
@@ -57,7 +57,7 @@ const READ_ONLY = {
   input: ["bind", "label", "icon", "inputType"],
   table: ["rows", "columns", "groupBy", "empty"],
   list: ["rows", "title", "supporting", "overline", "life", "groupBy", "empty"],
-  ...Object.fromEntries(Object.entries(SHOWN_PARTS).map(([type, keys]) => [type, keys.filter((key) => key !== "onOpen")])),
+  ...Object.fromEntries(Object.entries(LIBRARY_PARTS).map(([type, keys]) => [type, keys.filter((key) => key !== "onOpen")])),
   ...BOARD_READ_ONLY
 };
 const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit", "groupBy", "by", "sum", "avg", "grandTotal", "every"]);
@@ -65,7 +65,7 @@ const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit
 const GROUP_PERIODS = ["day", "week", "month", "year"];
 const VIEW_SETTINGS = new Set(["params", "state", "data", "content", "style"]);
 const STEPS = ["go", "create", "update", "markObsolete", "notify", "celebrate", "openDialog", "closeDialog", "askBot", "runScript", "set", "if"];
-export const ICONS = ["search", "edit", "back", "save", "add", "open", "check", "close", "person", "mail", "phone", "calendar", "chart", "star", "cart", "box", "shop", "tag", "kitchen", "hourglass", "done", "unlock", "lock"];
+export const ICONS = ["search", "edit", "back", "save", "add", "open", "check", "close", "person", "mail", "phone", "calendar", "chart", "star", "cart", "box", "shop", "tag", "kitchen", "hourglass", "done", "unlock", "lock", "money", "clock", "place", "notes", "document", "picture", "alert", "idea"];
 const CHOICES = {
   size: ["headline", "title", "body"],
   tone: ["success", "neutral", "warning", "danger", "primary"],
@@ -585,7 +585,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     if (count === LIMITS.nodes + 1) report(base, `At most ${LIMITS.nodes} parts per screen.`);
     if (depth > LIMITS.depth) return report(path, `Parts nest at most ${LIMITS.depth} deep.`);
     const allowed = catalog[node?.type];
-    if (!allowed) return node?.type === "records" ? undefined : report(path, `"${node?.type}" isn't a known part. Parts: records (a ready-made piece showing a table's records), ${Object.keys(catalog).join(", ")}.`);
+    if (!allowed) return ["records", "record"].includes(node?.type) ? undefined : report(path, `"${node?.type}" isn't a known part. Parts: records (a ready-made piece showing a table's records), ${Object.keys(catalog).join(", ")}.`);
     for (const [key, value] of Object.entries(node)) {
       if (key === "type") continue;
       if (key === "class") {
@@ -612,6 +612,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       if (typeof value === "string") formula(`${path}.${key}`, value, variables, BOOLEAN_SETTINGS.has(key) ? "bool" : node.type === "progress" && key !== "label" ? "a number" : null);
     }
     if (node.type === "view") checkViewPart(path, node, variables);
+    if (LOOK_PARTS[node.type]) checkLookPart(path, node, report);
     if (node.type === "progress" && typeof node.value !== "number" && !isFormula(node.value)) report(`${path}.value`, 'is how far along it is: a number, or a formula giving one, such as "=data.course.done".');
     if (node.type === "progress" && node.max !== undefined && !(node.max > 0) && !isFormula(node.max)) report(`${path}.max`, "is a number over 0 (100 unless it says), or a formula giving one.");
     if (node.type === "input") checkInput(path, node, { report, checkSteps, variables, onlyShows, screenData, screenState });
@@ -717,7 +718,6 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     }
     if (node.content) checkNodes(`${path}.content`, node.content, variables, depth + 1);
   };
-
   const fabs = [];
   checkNodes(`${base}.content`, screen.content, pageVariables, 1);
   if (fabs.length > 1) report(fabs[1], "a screen has at most one FAB: its one main action.");

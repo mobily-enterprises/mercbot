@@ -141,7 +141,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
     const { app, version, definition, tables } = await apps.get(request.params.slug, {
       version: request.query?.version === "draft" ? "draft" : "live"
     }, ctx.options);
-    const theme = await apps.themeOf({ theme: app.themeOverride }, ctx.options);
+    const theme = await apps.themeOf({ color: app.color, theme: app.themeOverride }, ctx.options);
     return {
       app: withTemplateState(app),
       version,

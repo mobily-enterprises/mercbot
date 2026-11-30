@@ -59,5 +59,13 @@ export function effectiveTheme(home = null, app = null) {
   return merged;
 }
 
+/**
+ * An app's look: the home's, seeded by the app's own colour (the one on its tile, which suits what it's for) unless the
+ * app's own look sets one, with its density.
+ * @param {object | null} home the home's look
+ * @param {{ color?: string | null, theme?: object | null }} app
+ */
+export const appLook = (home, app) => effectiveTheme(home, { color: app?.color || null, ...(app?.theme || {}) });
+
 /** Pure helpers and data the tests reach directly (rule 64). */
 export const __testables = Object.freeze({ contrast });

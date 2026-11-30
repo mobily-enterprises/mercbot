@@ -8514,10 +8514,6 @@
           }
         },
         "data": {
-          "item": {
-            "record": "shopping_items",
-            "id": "=params.id"
-          },
           "places": {
             "from": "shopping_item_shops",
             "where": "=item == params.id",
@@ -8543,124 +8539,65 @@
         },
         "content": [
           {
-            "type": "actions",
-            "content": [
+            "type": "record",
+            "from": "shopping_items",
+            "name": "item",
+            "title": "=row.name",
+            "subtitle": "=row.section",
+            "fields": [
               {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "do": [
-                  {
-                    "openDialog": "edit_item"
-                  }
-                ]
+                "field": "unit",
+                "label": "Unit"
               },
               {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "confirm": "Remove this item? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "Removed."
-                  },
-                  {
-                    "go": {
-                      "screen": "items"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "Unit",
-                "value": "=data.item.unit"
-              },
-              {
-                "type": "field",
+                "field": "usual_amount",
                 "label": "Usually buy",
-                "value": "=data.item.usual_amount"
+                "icon": "cart"
               },
               {
-                "type": "field",
-                "label": "Section",
-                "value": "=data.item.section"
+                "field": "notes",
+                "label": "Notes"
               },
               {
-                "type": "field",
-                "label": "Notes",
-                "value": "=data.item.notes"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_item",
-            "title": "Edit item",
-            "content": [
+                "value": "=row.open_days > 0.0 ? string(row.open_days) + (row.open_days == 1.0 ? \" day\" : \" days\") : \"Not set\"",
+                "label": "Keeps once open",
+                "icon": "clock"
+              },
               {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "name",
-                  "unit",
-                  "usual_amount",
-                  "section",
-                  "notes",
-                  {
-                    "field": "open_days",
-                    "label": "Keeps once open",
-                    "hint": "How long it's good for once it's opened",
-                    "suffix": "days"
-                  },
-                  {
-                    "field": "closed_days",
-                    "label": "Keeps unopened",
-                    "hint": "Leave it empty if it keeps, like long-life milk",
-                    "suffix": "days"
-                  },
-                  {
-                    "field": "opens_at_once",
-                    "label": "Open once bought",
-                    "hint": "Like fruit: its open life starts the day it's bought"
-                  }
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "icon": "save",
-                    "emphasis": "primary",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "closeDialog": "edit_item"
-                      },
-                      {
-                        "notify": "Saved."
-                      }
-                    ]
-                  }
-                ]
+                "value": "=row.closed_days > 0.0 ? string(row.closed_days) + (row.closed_days == 1.0 ? \" day\" : \" days\") : \"Keeps\"",
+                "label": "Keeps unopened",
+                "icon": "clock"
+              },
+              {
+                "field": "opens_at_once",
+                "label": "Open once bought"
               }
-            ]
+            ],
+            "edit": [
+              "name",
+              "unit",
+              "usual_amount",
+              "section",
+              "notes",
+              {
+                "field": "open_days",
+                "label": "Keeps once open",
+                "hint": "How long it's good for once it's opened",
+                "suffix": "days"
+              },
+              {
+                "field": "closed_days",
+                "label": "Keeps unopened",
+                "hint": "Leave it empty if it keeps, like long-life milk",
+                "suffix": "days"
+              },
+              {
+                "field": "opens_at_once",
+                "label": "Open once bought",
+                "hint": "Like fruit: its open life starts the day it's bought"
+              }
+            ],
+            "remove": true
           },
           {
             "type": "text",
@@ -8679,27 +8616,6 @@
             },
             "showIf": "=size(data.kitchen) > 0",
             "empty": "None of it is in the kitchen."
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "Keeps once open",
-                "value": "=data.item.open_days > 0.0 ? string(data.item.open_days) + (data.item.open_days == 1.0 ? \" day\" : \" days\") : \"Not set\""
-              },
-              {
-                "type": "field",
-                "label": "Keeps unopened",
-                "value": "=data.item.closed_days > 0.0 ? string(data.item.closed_days) + (data.item.closed_days == 1.0 ? \" day\" : \" days\") : \"Keeps\""
-              },
-              {
-                "type": "field",
-                "label": "Open once bought",
-                "value": "=data.item.opens_at_once"
-              }
-            ]
           },
           {
             "type": "text",
@@ -8891,7 +8807,6 @@
             "empty": "Not bought yet."
           }
         ],
-        "title": "=data.item.name",
         "parent": "items"
       },
       "shops": {
@@ -8936,10 +8851,6 @@
           }
         },
         "data": {
-          "shop": {
-            "record": "shopping_shops",
-            "id": "=params.id"
-          },
           "sold": {
             "from": "shopping_item_shops",
             "where": "=shop == params.id",
@@ -8952,99 +8863,30 @@
         },
         "content": [
           {
-            "type": "actions",
-            "content": [
+            "type": "record",
+            "from": "shopping_shops",
+            "name": "shop",
+            "title": "=row.name",
+            "fields": [
               {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "do": [
-                  {
-                    "openDialog": "edit_shop"
-                  }
-                ]
+                "field": "position",
+                "label": "Order"
               },
               {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "confirm": "Remove this shop? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.shop"
-                    }
-                  },
-                  {
-                    "notify": "Removed."
-                  },
-                  {
-                    "go": {
-                      "screen": "shops"
-                    }
-                  }
-                ]
+                "field": "notes",
+                "label": "Notes"
               }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
+            ],
+            "edit": [
+              "name",
               {
-                "type": "field",
+                "field": "position",
                 "label": "Order",
-                "value": "=data.shop.position"
+                "hint": "1 comes first"
               },
-              {
-                "type": "field",
-                "label": "Notes",
-                "value": "=data.shop.notes"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_shop",
-            "title": "Edit shop",
-            "content": [
-              {
-                "type": "form",
-                "record": "=data.shop",
-                "fields": [
-                  "name",
-                  {
-                    "field": "position",
-                    "label": "Order",
-                    "hint": "1 comes first"
-                  },
-                  "notes"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "icon": "save",
-                    "emphasis": "primary",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.shop",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "closeDialog": "edit_shop"
-                      },
-                      {
-                        "notify": "Saved."
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
+              "notes"
+            ],
+            "remove": true
           },
           {
             "type": "text",
@@ -9221,7 +9063,6 @@
             ]
           }
         ],
-        "title": "=data.shop.name",
         "parent": "shops"
       },
       "units": {
@@ -9568,7 +9409,7 @@
             "press": "Edit"
           },
           {
-            "press": "content/2/content/0/buttons/0/do",
+            "press": "content/12/content/0/buttons/0/do",
             "values": {
               "name": "Whole milk"
             },

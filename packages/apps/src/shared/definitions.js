@@ -262,6 +262,30 @@ function convertDefinition(definition, map) {
         // What every new line is given besides its link (a shared list's namespace), by field ids.
         if (item.preset) item.preset = mapValues(item.preset, target, scope, `${path}.preset`);
         inner = { ...scope, row: target, form: target };
+      } else if (item.type === "record") {
+        // A record page piece (library.js): its table, its fields by name, and its formulas over the shown record.
+        const [converted, target] = tableRef(item.from, `${path}.from`);
+        item.from = converted;
+        inner = { ...scope, row: target };
+        const over = (value, at) => formula(value, inner, at);
+        for (const key of ["title", "subtitle", "image"]) if (item[key] !== undefined) item[key] = over(item[key], `${path}.${key}`);
+        if (isObject(item.focus)) item.focus = Object.fromEntries(Object.entries(item.focus).map(([key, value]) => [key, over(value, `${path}.focus.${key}`)]));
+        for (const list of ["chips", "notices"]) {
+          if (Array.isArray(item[list])) item[list] = item[list].map((entry, index) => (isObject(entry) ? Object.fromEntries(Object.entries(entry).map(([key, value]) => [key, over(value, `${path}.${list}[${index}].${key}`)])) : entry));
+        }
+        if (Array.isArray(item.edit)) {
+          item.edit = item.edit.map((entry, index) => (typeof entry === "string"
+            ? field(target, entry, `${path}.edit[${index}]`)
+            : isObject(entry) ? { ...entry, field: field(target, entry.field, `${path}.edit[${index}]`) } : entry));
+        }
+        if (Array.isArray(item.fields)) {
+          item.fields = item.fields.map((entry, index) => {
+            const at = `${path}.fields[${index}]`;
+            if (typeof entry === "string") return field(target, entry, at);
+            if (!isObject(entry)) return entry;
+            return { ...entry, ...(typeof entry.field === "string" ? { field: field(target, entry.field, at) } : {}), ...(entry.value === undefined ? {} : { value: over(entry.value, `${at}.value`) }) };
+          });
+        }
       } else if (item.type === "records") {
         // A records piece (library.js): its table, its filter over the table's fields, the fields it names, and its
         // lines, picture, headings, columns and form fields over the record.
@@ -307,6 +331,7 @@ function convertDefinition(definition, map) {
         if (item.type === "lines" && key === "preset") continue;
         if ((item.type === "list" || item.type === "chips" || ["cards", "gallery", "feed"].includes(item.type)) && key !== "rows") continue;
         if (item.type === "records" && ["from", "where", "rows", "life", ...PIECE_FIELDS, ...PIECE_ROW_FORMULAS].includes(key)) continue;
+        if (item.type === "record") continue; // converted above
         if (BOARD_FIELDS[item.type] && ["title", "subtitle", ...BOARD_FIELDS[item.type]].includes(key)) continue;
         item[key] = formula(value, scope, `${path}.${key}`);
       }
@@ -317,7 +342,7 @@ function convertDefinition(definition, map) {
       listOf(item.columns).forEach((column, index) => {
         for (const [key, value] of entriesOf(column)) column[key] = formula(value, inner, `${path}.columns[${index}].${key}`);
       });
-      if (Array.isArray(item.fields)) {
+      if (Array.isArray(item.fields) && item.type !== "record") {
         item.fields = item.fields.map((entry, index) => {
           const at = `${path}.fields[${index}]`;
           if (typeof entry === "string") return field(inner.form, entry, at);

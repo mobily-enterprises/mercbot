@@ -34,7 +34,17 @@ export const ICON_PATHS = {
   done: "$checkCircle",
   unlock: "$lockOpenRight",
   lock: "$lock",
-  apps: "$gridView"
+  apps: "$gridView",
+  // What a finished screen draws beside its values and in its notices: a field's icon by its type, a chip's by its
+  // tone, a notice's by its tone.
+  money: appGlyph("payments"),
+  clock: appGlyph("schedule"),
+  place: appGlyph("locationOn"),
+  notes: appGlyph("editNote"),
+  document: appGlyph("description"),
+  picture: appGlyph("photoCamera"),
+  alert: appGlyph("notificationImportant"),
+  idea: appGlyph("lightbulb")
 };
 
 const DATA_REFERENCE = /^=data\.(\w+)$/u;

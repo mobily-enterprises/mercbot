@@ -41,6 +41,21 @@ export const SHOWN_PARTS = Object.freeze({
   feed: ["rows", "time", "by", "title", "text", "image", "onOpen", "empty"]
 });
 
+/** A record page's own parts (D-177): its head, its one focal value, and a notice. */
+export const LOOK_PARTS = Object.freeze({
+  header: ["title", "subtitle", "image"],
+  focus: ["value", "label", "tone"],
+  notice: ["tone", "title", "text"]
+});
+/** Every part a library piece stands for that a free screen may also hold. */
+export const LIBRARY_PARTS = Object.freeze({ ...SHOWN_PARTS, ...LOOK_PARTS });
+
+/** A head's, focal value's or notice's own words, past their catalog's (their formulas and tones are checked as any part's). */
+export function checkLookPart(path, node, report) {
+  const needs = { header: ["title"], focus: ["value", "label"], notice: ["text"] }[node.type];
+  for (const key of needs) if (node[key] === undefined || node[key] === "") report(`${path}.${key}`, `a ${node.type} needs its ${key}: words, or a formula.`);
+}
+
 /** Where a piece's expanded parts came from (the piece's path) and its settings under their part names. */
 export const PIECE_ORIGINS = new WeakMap();
 const RENAMED = { subtitle: "supporting", groupBy: "column", onClick: "open", onRowClick: "open", onOpen: "open", rows: "from", "leading.checkbox": "tick", life: "life" };
@@ -53,7 +68,7 @@ const firstText = (table) => fieldsOf(table).find((field) => ["text", "longtext"
 const typing = (table) => fieldsOf(table).filter((field) => !field.options?.formula && !isRollup(field)).map((field) => field.key);
 
 /** Whether a screen holds a records piece anywhere in its parts. */
-export const hasPieces = (screen) => Boolean(screen) && JSON.stringify(screen.content || []).includes('"records"');
+export const hasPieces = (screen) => Boolean(screen) && /"type":"records?"/u.test(JSON.stringify(screen.content || []));
 
 /**
  * The save check of each records piece of a screen, by names, before it's expanded: its kind and settings, its name,
@@ -70,10 +85,10 @@ export function checkPieces(base, screen, { screens = {}, tableNamed, report, na
     const at = `${path}[${index}]`;
     walk(`${at}.content`, node?.content);
     (Array.isArray(node?.tabs) ? node.tabs : []).forEach((tab, tabIndex) => walk(`${at}.tabs[${tabIndex}].content`, tab?.content));
-    if (node?.type !== "records") return;
+    if (node?.type !== "records" && node?.type !== "record") return;
     // A piece naming a table or field that isn't there is reported by the names check, and not expanded.
     if ([...named].some((place) => place === at || place.startsWith(`${at}.`))) whole = false;
-    checkPiece(at, node, { screen, screens, tableNamed, refuse });
+    (node.type === "record" ? checkRecordPiece : checkPiece)(at, node, { screen, screens, tableNamed, refuse });
   });
   walk(`${base}.content`, screen?.content);
   return whole;
@@ -182,6 +197,7 @@ export function expandPieces(screen, tables, base = "") {
   const data = { ...(screen.data || {}) };
   const state = { ...(screen.state || {}) };
   const tail = [];
+  const titles = [];
   let count = 0;
   const free = (name) => {
     let key = name;
@@ -195,6 +211,12 @@ export function expandPieces(screen, tables, base = "") {
   const expand = (list, path) => (Array.isArray(list) ? list : []).flatMap((node, index) => {
     const at = `${path}[${index}]`;
     if (!isObject(node)) return [node];
+    if (node.type === "record") {
+      const table = (tables || []).find((entry) => !entry.obsolete && entry.key === node.from);
+      if (!table) return [remember({ ...node }, at)];
+      count += 1;
+      return recordParts(node, at, { table, screen, data, tail, free, remember, titles });
+    }
     if (node.type !== "records") {
       const out = { ...node };
       if (Array.isArray(node.content)) out.content = expand(node.content, `${at}.content`);
@@ -208,7 +230,7 @@ export function expandPieces(screen, tables, base = "") {
   });
   const content = expand(screen.content, `${base}.content`);
   if (!count) return screen;
-  return { ...screen, data, state, content: [...content, ...tail] };
+  return { ...screen, ...(titles.length ? { title: titles[0] } : {}), data, state, content: [...content, ...tail] };
 }
 
 function pieceParts(node, at, { table, data, state, tail, free, remember }) {
@@ -309,12 +331,90 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
       const ticks = typeof node.tick === "string"
         ? { checked: `=row.${node.tick}`, do: [{ update: { record: "=row", set: { [node.tick]: true } } }] }
         : node.tick;
-      const avatar = node.image === undefined || node.life !== undefined ? {} : { leading: { avatar: node.image } };
+      // A record of a list has a face (D-177): its picture, else its title's initials.
+      const avatar = node.life !== undefined ? {} : { leading: { avatar: node.image ?? title } };
       const leading = ticks ? { leading: { checkbox: ticks } } : avatar;
       part = { type: "list", ...shared, title, ...show("supporting"), ...show("overline"), ...leading, ...show("life"), ...show("groupBy"), ...open, empty: node.empty };
     }
   }
   parts.push(remember(part, at, RENAMED));
+  return parts;
+}
+
+const RECORD_SETTINGS = ["type", "from", "name", "title", "subtitle", "image", "focus", "fields", "chips", "notices", "edit", "remove", "showIf", "class"];
+
+/** The save check of a record page piece (D-177): its table, its screen's id, its fields, focal value, chips and notices. */
+function checkRecordPiece(at, node, { screen, tableNamed, refuse }) {
+  for (const key of Object.keys(node)) {
+    if (node[key] !== undefined && !RECORD_SETTINGS.includes(key)) refuse(`${at}.${key}`, `isn't a setting of record. Settings: ${RECORD_SETTINGS.slice(1, -2).join(", ")}.`);
+  }
+  const table = tableNamed(node.from);
+  if (!table) return refuse(`${at}.from`, "names the table whose record the page shows.");
+  if (screen.params?.id?.type !== "string") refuse(at, 'a record page shows the record its screen opens with: give the screen "params": { "id": { "type": "string" } }.');
+  if (node.title === undefined && !firstText(table)) refuse(`${at}.title`, 'is the record\'s name, such as "=row.name".');
+  const entry = (item) => typeof item === "string" || (isObject(item) && (typeof item.field === "string" || isFormula(item.value)) && (item.value === undefined || typeof item.label === "string"));
+  if (!Array.isArray(node.fields) || !node.fields.length || !node.fields.every(entry)) {
+    refuse(`${at}.fields`, 'lists what the page shows, each a field\'s name, { "field", "label"?, "icon"? }, or { "value": "=row.…", "label", "icon"? }.');
+  }
+  if (node.focus !== undefined && !(isObject(node.focus) && node.focus.value !== undefined && typeof node.focus.label === "string")) {
+    refuse(`${at}.focus`, 'is the page\'s one focal value: { "value": "=row.left", "label": "Left", "tone": "primary" | "danger" | "neutral" or a formula }.');
+  }
+  for (const [key, words] of [["chips", '{ "value", "tone"? }'], ["notices", '{ "text", "title"?, "tone"?, "showIf"? }']]) {
+    const needed = key === "chips" ? "value" : "text";
+    if (node[key] !== undefined && !(Array.isArray(node[key]) && node[key].every((item) => isObject(item) && item[needed] !== undefined))) refuse(`${at}.${key}`, `is a list, each ${words}.`);
+  }
+  if ((node.edit !== false || node.remove) && (typeof node.name !== "string" || !/^[a-z][^=]{0,29}$/u.test(node.name))) {
+    refuse(`${at}.name`, 'is one record in lowercase words, such as "plant", for its Edit and Remove ("Edit plant", "Remove this plant?").');
+  }
+  const formEntry = (item) => typeof item === "string" || (isObject(item) && typeof item.field === "string");
+  if (node.edit !== undefined && typeof node.edit !== "boolean" && !(Array.isArray(node.edit) && node.edit.length && node.edit.every(formEntry))) {
+    refuse(`${at}.edit`, 'is false for no Edit, or the fields its Edit form asks for, each a name or { "field", "label"?, "hint"?, "suffix"? } (by default the table fields the page shows).');
+  }
+  if (node.remove && typeof screen.parent !== "string") refuse(`${at}.remove`, 'Remove goes back to the screen listing the records: give the screen its "parent".');
+}
+
+/** A record page piece's parts: its query, head, focal value, notices, chips, fields as icon rows, and Edit and Remove. */
+function recordParts(node, at, { table, screen, data, tail, free, remember, titles }) {
+  const query = free(`${node.from}_record`);
+  data[query] = { record: node.from, id: "=params.id" };
+  const record = `=data.${query}`;
+  const read = (value) => (typeof value === "string" && value.startsWith("=") ? value.replace(/\brow\./gu, `data.${query}.`) : value);
+  const label = (key) => fieldsOf(table).find((field) => field.key === key)?.label || key;
+  // The page's top bar names the record, unless the screen names it itself.
+  if (screen.title === undefined) titles.push(read(node.title ?? `=row.${firstText(table)}`));
+  const parts = [remember({ type: "header", title: read(node.title ?? `=row.${firstText(table)}`), ...(node.subtitle === undefined ? {} : { subtitle: read(node.subtitle) }), ...(node.image === undefined ? {} : { image: read(node.image) }) }, at)];
+  if (node.focus) parts.push(remember({ type: "focus", value: read(node.focus.value), label: read(node.focus.label), tone: read(node.focus.tone ?? "primary") }, `${at}.focus`));
+  (node.notices || []).forEach((notice, index) => parts.push(remember({ type: "notice", tone: read(notice.tone ?? "primary"), text: read(notice.text), ...(notice.title === undefined ? {} : { title: read(notice.title) }), ...(notice.showIf === undefined ? {} : { showIf: read(notice.showIf) }) }, `${at}.notices[${index}]`)));
+  if (node.chips?.length) parts.push(remember({ type: "row", content: node.chips.map((chip, index) => remember({ type: "chip", value: read(chip.value), tone: read(chip.tone ?? "neutral") }, `${at}.chips[${index}]`)) }, `${at}.chips`));
+  // Every row has an icon, so its words line up: its type's (the platform picks it), else one that fits what it holds.
+  const iconOf = (entry) => entry.icon ?? (entry.field ? { text: "notes", number: "tag", link: "box" }[typed(table, entry.field)?.type] : "tag");
+  const rows = node.fields.map((item, index) => {
+    const entry = typeof item === "string" ? { field: item } : item;
+    const shown = entry.field ? { label: entry.label ?? label(entry.field), value: `=data.${query}.${entry.field}` } : { label: entry.label, value: read(entry.value) };
+    const icon = iconOf(entry);
+    return remember({ type: "field", ...shown, ...(icon === undefined ? {} : { icon }) }, `${at}.fields[${index}]`);
+  });
+  parts.push(remember({ type: "grid", columns: 2, content: rows }, `${at}.fields`));
+  const shownFields = node.fields.map((item) => (typeof item === "string" ? item : item.field)).filter((key) => key && typing(table).includes(key));
+  const editable = Array.isArray(node.edit) ? node.edit : shownFields;
+  const buttons = [];
+  if (node.edit !== false && editable.length) {
+    const dialog = free(`edit_${node.from}_record`);
+    buttons.push({ type: "button", label: "Edit", icon: "edit", do: [{ openDialog: dialog }] });
+    tail.push(remember({
+      type: "dialog",
+      key: dialog,
+      title: `Edit ${node.name}`,
+      content: [remember({
+        type: "form",
+        record,
+        fields: editable,
+        buttons: [{ type: "button", label: "Save", icon: "save", emphasis: "primary", disabled: "=!form.valid || !form.changed", do: [{ update: { record, set: "=form.values" } }, { closeDialog: dialog }, { notify: "Saved." }] }]
+      }, at)]
+    }, at));
+  }
+  if (node.remove) buttons.push({ type: "button", label: "Remove", icon: "close", confirm: `Remove this ${node.name}? It can be brought back from the Data tab.`, do: [{ markObsolete: { record } }, { notify: "Removed." }, { go: { screen: screen.parent } }] });
+  if (buttons.length) parts.push(remember({ type: "actions", content: buttons }, at));
   return parts;
 }
 

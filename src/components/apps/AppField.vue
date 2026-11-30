@@ -1,6 +1,6 @@
 <script setup>
 import { computed, inject } from "vue";
-import { FIELD_REFERENCE, dayText, isDay, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, showValue } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 import { isFileField } from "@local/apps/shared";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
@@ -9,6 +9,9 @@ import { fileUrl } from "@/components/mercbot/filesApi.js";
 // list item's title) and the field's label under it as its supporting text (12px, `on-surface-variant`), so a record's
 // page reads as what it is ("2 bags", Unit) rather than as a form's labels. Its words start on the screen's keyline,
 // where the list items' words do. A plain reference to a field is shown by its type; a picture field shows the picture.
+// A row may carry an icon (the part's `icon`, a key of ICON_PATHS, else one for the field's type): then it is Material 3's
+// two-line list item with a leading 24px icon in on-surface-variant, 16px before the words; a text, number or link field
+// has none, and its row is as it was.
 // Read by people as label then value: the label comes first in the page, the value first on screen. A date is written in
 // the person's own locale, a script's whole-value day too; a field with nothing in it says "Not set", quietly, in the
 // value's place, so the page keeps its rows and no dash stands for it.
@@ -43,6 +46,12 @@ const value = computed(() => {
   if (field.value) return showValue(field.value, stored.value);
   return isDay(stored.value) ? dayText(stored.value) : String(stored.value);
 });
+// The icon a field's type has by default (a text, number or link field has none).
+const TYPE_ICONS = { date: "calendar", datetime: "calendar", money: "money", email: "mail", phone: "phone", person: "person", longtext: "notes", choice: "tag", yesno: "check", image: "picture", file: "document", url: "open" };
+const icon = computed(() => {
+  const named = ICON_PATHS[props.node.icon];
+  return named || ICON_PATHS[TYPE_ICONS[field.value?.type]] || null;
+});
 const picture = computed(() => {
   const stored = field.value?.type === "image" && runtime.showsPictures ? source.value.record[field.value.key] : null;
   return stored?.path ? { src: fileUrl(null, stored.path, { download: false, chat: null }), name: stored.name } : null;
@@ -51,6 +60,16 @@ const picture = computed(() => {
 
 <template>
   <v-skeleton-loader v-if="loading" type="list-item-two-line" class="app-field app-field--loading" />
+  <div v-else-if="icon" class="app-field-row">
+    <v-icon :icon="icon" size="24" color="on-surface-variant" aria-hidden="true" />
+    <dl class="app-field">
+      <dt class="app-field__label">{{ label }}</dt>
+      <dd class="app-field__value" :class="{ 'app-field__value--empty': empty }">
+        <v-img v-if="picture && !empty" :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="bg-surface-container-low" />
+        <template v-else>{{ value }}</template>
+      </dd>
+    </dl>
+  </div>
   <dl v-else class="app-field">
     <dt class="app-field__label">{{ label }}</dt>
     <dd class="app-field__value" :class="{ 'app-field__value--empty': empty }">
@@ -61,6 +80,16 @@ const picture = computed(() => {
 </template>
 
 <style scoped>
+/* With an icon: the icon, 16px, then the two lines, which take the rest of the row. */
+.app-field-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.app-field-row > dl {
+  flex: 1 1 0;
+  min-width: 0;
+}
 /* Material 3's two-line list item, value first: 56px at least, 8px above and below, no inset of its own (the screen's
    margin is its keyline). */
 .app-field {

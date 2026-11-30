@@ -30,6 +30,10 @@ const AppChips = defineAsyncComponent(() => import("./AppChips.vue"));
 const AppCards = defineAsyncComponent(() => import("./AppCards.vue"));
 const AppGallery = defineAsyncComponent(() => import("./AppGallery.vue"));
 const AppFeed = defineAsyncComponent(() => import("./AppFeed.vue"));
+// The notice, header and focus parts (a finished screen's banner, record head and one focal tile) load only where used.
+const AppNotice = defineAsyncComponent(() => import("./AppNotice.vue"));
+const AppHeader = defineAsyncComponent(() => import("./AppHeader.vue"));
+const AppFocus = defineAsyncComponent(() => import("./AppFocus.vue"));
 
 // One part of an app screen (D-35): only the catalog's parts, drawn with Vuetify and the app's
 // theme, restyled as the app's own CSS likes (`app-node--<type>`, and `.x-<name>` for each name in
@@ -53,6 +57,8 @@ const form = inject(APP_FORM_KEY, NO_APP_FORM);
 /** @type {import("vue").Ref<HTMLElement | null>} Where a FAB floats: the frame's layer over the window, outside the app's area (D-168). */
 const layer = inject(APP_LAYER_KEY, ref(null));
 const tones = { success: "success", warning: "warning", danger: "error", primary: "primary", neutral: undefined };
+// A chip's icon by its tone, so its meaning is not carried by colour alone; primary and neutral have none.
+const toneIcons = { success: ICON_PATHS.check, warning: ICON_PATHS.clock, danger: ICON_PATHS.alert };
 // A text part's size on Mercbot's type scale (docs/ui-style.md, section 2): a page's title, a section's (Material 3's
 // title-medium, its own style below), and reading text. Its `app-text--<size>` class is the size's name for the app's
 // own CSS, whatever the scale's class.
@@ -234,7 +240,7 @@ function undoSwipe() {
       <span v-else :class="textClasses(node.size)">{{ shown(node.value, scope, fieldSource?.record, fieldSource?.table) }}</span>
     </template>
 
-    <v-chip v-else-if="node.type === 'chip'" size="small" :color="tones[value(node.tone)]" variant="tonal">{{ value(node.value) }}</v-chip>
+    <v-chip v-else-if="node.type === 'chip'" size="small" :color="tones[value(node.tone)]" :prepend-icon="toneIcons[value(node.tone)]" variant="tonal">{{ value(node.value) }}</v-chip>
 
     <v-spacer v-else-if="node.type === 'spacer'" />
 
@@ -437,6 +443,9 @@ function undoSwipe() {
     <AppGallery v-else-if="node.type === 'gallery'" :node="node" :path="path" />
     <AppFeed v-else-if="node.type === 'feed'" :node="node" :path="path" />
     <AppChips v-else-if="node.type === 'chips'" :node="node" :path="path" />
+    <AppNotice v-else-if="node.type === 'notice'" :node="node" :scope="scope" />
+    <AppHeader v-else-if="node.type === 'header'" :node="node" :scope="scope" />
+    <AppFocus v-else-if="node.type === 'focus'" :node="node" :scope="scope" />
 
     <!-- A FAB (D-167): the screen's one main action, an extended FAB at the bottom right of the window, clear of a phone's
          bottom bar, in the frame's layer outside the app's area (D-168). -->

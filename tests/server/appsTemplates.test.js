@@ -179,6 +179,8 @@ test("Study tells a book waiting for its file from one whose file is being opene
 // the app and Pantry say the same. Its screens are the platform's layouts (D-170): Running low and Got today in the
 // list's supporting pane, an item's and a shop's Edit and Remove in the bar's actions.
 const shoppingTemplate = () => TEMPLATES.find((template) => template.key === "shopping_list");
+/** Shopping as it runs: its records and record pieces as the parts they stand for (D-177). */
+const shoppingRunning = () => ({ ...shoppingTemplate(), definition: expandApp(shoppingTemplate().definition, [...CATALOG.values()]) });
 /** Every part of a list of parts, those inside others (a row, the supporting pane, the bar's actions) included. */
 const partsIn = (nodes) => (nodes || []).flatMap((node) => [node, ...partsIn(node.type === "dialog" ? [] : node.content)]);
 const partOf = (screen, found) => partsIn(screen.content).find(found);
@@ -259,9 +261,11 @@ test("Shopping's Settings: each item and shop opens its own page, each unit its 
     assert.deepEqual(partOf(screens[key], (part) => part.type === "fab").do, [{ openDialog: dialog }], key);
     assert.equal(partOf(screens[key], (part) => part.key === dialog).content[0].table, table, `${key}: the FAB's dialog adds`);
   }
-  for (const [key, record] of [["item", "item"], ["shop_page", "shop"]]) {
-    assert.deepEqual([screens[key].title, screens[key].parent], [`=data.${record}.name`, key === "item" ? "items" : "shops"], `${key}: its name in the bar, and the platform's Up`);
-    assert.equal(screens[key].content.filter((part) => part.type === "form").length, 0, `${key}: shows its record; its edit is in a dialog`);
+  // Each page is a record piece (D-177): its record's query, and its name in the bar.
+  const running = shoppingRunning().definition.screens;
+  for (const [key, record] of [["item", "shopping_items_record"], ["shop_page", "shopping_shops_record"]]) {
+    assert.deepEqual([running[key].title, running[key].parent], [`=data.${record}.name`, key === "item" ? "items" : "shops"], `${key}: its name in the bar, and the platform's Up`);
+    assert.equal(running[key].content.filter((part) => part.type === "form").length, 0, `${key}: shows its record; its edit is in a dialog`);
   }
   const places = partOf(screens.item, (part) => part.rows === "=data.places");
   assert.deepEqual([places.title, places.onOpen], ["=row.shop", [{ set: { state: "place", value: "=row.id" } }, { openDialog: "edit_place" }]]);
@@ -270,7 +274,7 @@ test("Shopping's Settings: each item and shop opens its own page, each unit its 
 });
 
 test("Shopping's every swipe can be undone, and what can't be undone asks first", () => {
-  const { definition } = shoppingTemplate();
+  const { definition } = shoppingRunning();
   const parts = Object.values(definition.screens).flatMap((screen) => partsIn(screen.content));
   for (const part of parts.filter((node) => node.swipe)) assert.ok(part.swipe.undo?.length, `${part.rows}'s swipe has an Undo`);
   const forms = parts.filter((node) => node.type === "dialog").flatMap((dialog) => dialog.content).filter((node) => node.type === "form");
@@ -319,7 +323,7 @@ test("Shopping's Running low and Got today are the list's supporting pane", () =
 // Material 3's text field (D-170 amended): a label names the field; the example goes in its hint and the unit in its
 // suffix, as the save check holds every app to.
 test("Shopping's fields name themselves, their examples in hints and their units in suffixes", () => {
-  const { definition } = shoppingTemplate();
+  const { definition } = shoppingRunning();
   const add = partOf(definition.screens.list, (part) => part.type === "input");
   assert.deepEqual([add.label, add.hint], ["Add to the list", 'Like "2 milk" or "milk x2"']);
   const entries = [];
@@ -338,8 +342,8 @@ test("Shopping's fields name themselves, their examples in hints and their units
 });
 
 test("Shopping's item and shop pages put Edit and Remove in the bar's actions, Remove asking first", () => {
-  const { screens } = shoppingTemplate().definition;
-  for (const [key, record, dialog, back] of [["item", "item", "edit_item", "items"], ["shop_page", "shop", "edit_shop", "shops"]]) {
+  const { screens } = shoppingRunning().definition;
+  for (const [key, record, dialog, back] of [["item", "shopping_items_record", "edit_shopping_items_record", "items"], ["shop_page", "shopping_shops_record", "edit_shopping_shops_record", "shops"]]) {
     const actions = screens[key].content.filter((part) => part.type === "actions");
     assert.equal(actions.length, 1, key);
     const [edit, remove] = actions[0].content;

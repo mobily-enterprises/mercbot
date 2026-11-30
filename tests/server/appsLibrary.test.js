@@ -161,3 +161,27 @@ test("a piece shows the rows a script works out, still its table's records, tick
   // A tick's step that can't run on a script's row is named at the tick.
   assert.deepEqual(saved(app([due({ tick: { checked: "=row.today == true", do: [{ update: { record: "=row", set: { done: true } } }], undo: run("undone") } })])).map((line) => line.split(":")[0]), [`${at}.tick.do`]);
 });
+
+test("a record page piece runs as its record's head, focal value, notices, chips, icon rows, and Edit and Remove", () => {
+  const page = (extra = {}) => ({
+    ...app([]).screens.item,
+    content: [{ type: "record", from: "items", name: "item", subtitle: "=row.aisle", focus: { value: "=row.qty", label: "Left", tone: "=row.qty < 1.0 ? \"danger\" : \"primary\"" }, fields: ["aisle", { field: "bought_on", icon: "clock" }, { value: "=row.qty * 2.0", label: "Twice" }], chips: [{ value: "=row.status", tone: "success" }], notices: [{ text: "Nothing left.", tone: "warning", showIf: "=row.qty < 1.0" }], remove: true, ...extra }]
+  });
+  const definition = (screen) => ({ ...app([piece()]), screens: { ...app([piece()]).screens, item: screen } });
+  assert.deepEqual(messages(definition(page())), []);
+  const shown = expandApp(definition(page()), tables).screens.item;
+  assert.deepEqual(shown.data.items_record, { record: "items", id: "=params.id" });
+  assert.deepEqual(shown.content.map((part) => part.type), ["header", "focus", "notice", "row", "grid", "actions", "dialog"]);
+  assert.deepEqual(shown.content[0], { type: "header", title: "=data.items_record.name", subtitle: "=data.items_record.aisle" });
+  assert.equal(shown.content[1].tone, '=data.items_record.qty < 1.0 ? "danger" : "primary"');
+  assert.deepEqual(shown.content[4].content.map((row) => [row.label, row.value, row.icon ?? null]), [["aisle", "=data.items_record.aisle", "notes"], ["bought_on", "=data.items_record.bought_on", "clock"], ["Twice", "=data.items_record.qty * 2.0", "tag"]]);
+  assert.deepEqual(shown.content[5].content.map((button) => [button.label, button.confirm ?? null]), [["Edit", null], ["Remove", "Remove this item? It can be brought back from the Data tab."]]);
+  assert.deepEqual(shown.content[6].content[0].fields, ["aisle", "bought_on"], "its edit form asks for the table fields it shows");
+  // Its names go to ids and back with the rest, and a misspelt one is named at the piece.
+  assert.deepEqual(toIds(definition(page()), tables).errors, []);
+  assert.deepEqual(messages(definition(page({ fields: ["asile"] }))), ['screens.item.content[0].fields[0]: items has no field "asile". Did you mean "aisle"?']);
+  // Remove goes back to the screen listing the records; a page without its id or a field list is refused.
+  const { parent: _parent, ...orphan } = page();
+  assert.deepEqual(messages(definition(orphan)), ['screens.item.content[0].remove: Remove goes back to the screen listing the records: give the screen its "parent".']);
+  assert.deepEqual(messages(definition(page({ fields: [] })))[0], `screens.item.content[0].fields: lists what the page shows, each a field's name, { "field", "label"?, "icon"? }, or { "value": "=row.…", "label", "icon"? }.`);
+});

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_THEME, __testables, checkTheme, effectiveTheme, onColor } from "../../packages/apps/src/shared/theme/index.js";
+import { DEFAULT_THEME, __testables, appLook, checkTheme, effectiveTheme, onColor } from "../../packages/apps/src/shared/theme/index.js";
 
 const { contrast } = __testables;
 
@@ -21,4 +21,12 @@ test("a theme is fixed choices with a colour that seeds a scheme readable in lig
   assert.equal(onColor("#FFEE58"), "#000000");
   assert.ok(Math.abs(contrast("#FFFFFF", "#000000") - 21) < 0.01);
   assert.deepEqual(effectiveTheme({ ...DEFAULT_THEME, corners: "round" }, { color: "#0B7A5B" }), { ...DEFAULT_THEME, corners: "round", color: "#0B7A5B" });
+});
+
+test("an app is seeded by its own colour unless its look sets one; the home's look gives the rest", () => {
+  const home = { ...DEFAULT_THEME, color: "#1C1C1C", corners: "round" };
+  assert.deepEqual([appLook(home, { color: "#0B7A5B" }).color, appLook(home, { color: "#0B7A5B" }).corners], ["#0B7A5B", "round"]);
+  assert.equal(appLook(home, { color: "#0B7A5B", theme: { color: "#AA3300" } }).color, "#AA3300");
+  assert.equal(appLook(home, { color: null, theme: null }).color, "#1C1C1C");
+  assert.equal(appLook(home, { color: "#0B7A5B", theme: { density: "compact" } }).density, "compact");
 });

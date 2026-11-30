@@ -63,7 +63,7 @@ test("a swipe has a label, steps on the row, an optional icon and only those set
     'screens.list.content[1].swipe.undo[0].update.set.gone: items has no field "gone". Did you mean "done"?',
     "screens.list.content[1].swipe.colour: swipe has only label, icon, do and undo.",
     'screens.list.content[1].swipe.label: is the action\'s name in plain words, 1 to 40 characters, such as "Remove".',
-    "screens.list.content[1].swipe.icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock.",
+    "screens.list.content[1].swipe.icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock, money, clock, place, notes, document, picture, alert, idea.",
     "screens.list.content[1].swipe.do: needs at least one step, run on the swiped row."
   ]);
   const shapeless = app();
