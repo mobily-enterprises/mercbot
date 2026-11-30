@@ -108,33 +108,33 @@ test("Contacts and To-dos install on the shared tables, and their screens find w
   await gate.create(ctx, "todos", { title: "Find her number", parent: call.id, status: "To do" });
   const query = async (slug, screen, name, extra = {}) => (await runtime.query(ctx, { slug, screen, query: name, ...extra })).records.map((record) => record.name ?? record.title);
 
-  assert.deepEqual(await query("contacts", "people", "people", { state: { search: "", tag: "vip" } }), ["Ann"]);
-  assert.deepEqual(await query("contacts", "people", "people", { state: { search: "", tag: "other" } }), []);
-  assert.deepEqual(await query("contacts", "mine", "people"), ["Ann"]);
-  assert.deepEqual(await query("contacts", "contact", "todos", { params: { id: ann.id } }), ["Call Ann"]);
-  // A person opens as their record to read; Edit opens the form, and saving it comes back to the record.
+  assert.deepEqual(await query("contacts", "people", "contacts_shown", { state: { search: "vip", mine: "" } }), ["Ann"]);
+  assert.deepEqual(await query("contacts", "people", "contacts_shown", { state: { search: "other", mine: "" } }), []);
+  assert.deepEqual(await query("contacts", "people", "contacts_shown", { state: { search: "", mine: "yes" } }), ["Ann"]);
+  assert.deepEqual(await query("contacts", "person", "todos_shown", { params: { id: ann.id } }), ["Call Ann"]);
+  // A person opens as their record to read; Edit opens the form in a dialog, and saving it keeps the record's page.
   const steps = async (screen, path, values = {}) =>
     (await runtime.action(ctx, { slug: "contacts", screen, path, params: { id: ann.id }, values })).effects;
-  assert.deepEqual(await steps("contact", "content/0/content/1/do"), [{ go: { screen: "edit_contact", params: { id: String(ann.id) } } }]);
-  const saved = await steps("edit_contact", "content/0/buttons/0/do", { name: "Ann Lee" });
-  assert.deepEqual(saved.at(-1), { go: { screen: "contact", params: { id: String(ann.id) } } });
-  assert.equal((await runtime.query(ctx, { slug: "contacts", screen: "contact", query: "person", params: { id: ann.id } })).record.name, "Ann Lee");
-  // Cancel is the platform's back arrow (D-167): the form has only Save, and the screen its title.
-  await assert.rejects(steps("edit_contact", "content/0/buttons/1/do"), { code: "apps_button_not_found" });
-  assert.equal((await apps.get("contacts", { version: "live" }, options)).definition.screens.edit_contact.title, "=data.person.name");
-  assert.deepEqual(await query("to-dos", "mine", "tasks"), ["Call Ann"]);
-  assert.deepEqual(await query("to-dos", "overdue", "tasks"), ["Call Ann"]);
-  assert.deepEqual((await query("to-dos", "todo_list", "tasks", { params: { id: general.id } })).sort(), ["Book a room", "Call Ann"], "a list's to-dos, not their subtasks");
-  assert.deepEqual(await query("to-dos", "task", "subtasks", { params: { id: call.id } }), ["Find her number"]);
+  assert.deepEqual(await steps("person", "content/5/content/2/do"), [{ openDialog: "edit_contacts_record" }]);
+  const saved = await steps("person", "content/9/content/0/buttons/0/do", { name: "Ann Lee" });
+  assert.deepEqual(saved.at(-1), { notify: "Saved." });
+  assert.equal((await runtime.query(ctx, { slug: "contacts", screen: "person", query: "contacts_record", params: { id: ann.id } })).record.name, "Ann Lee");
+  // Cancel is the platform's: the dialog has only Save.
+  await assert.rejects(steps("person", "content/9/content/0/buttons/1/do"), { code: "apps_button_not_found" });
+  assert.deepEqual(await query("to-dos", "todos", "todos_shown"), ["Call Ann"]);
+  assert.deepEqual(await query("to-dos", "todos", "todos_shown_2"), ["Call Ann"]);
+  assert.deepEqual(await query("to-dos", "todo_list", "todos_shown", { params: { id: general.id } }), ["Call Ann"], "a list's open to-dos, not their subtasks");
+  assert.deepEqual(await query("to-dos", "todo_list", "todos_shown_2", { params: { id: general.id } }), ["Book a room"], "and what's done");
+  assert.deepEqual(await query("to-dos", "task", "todos_shown", { params: { id: call.id } }), ["Find her number"]);
 
   // Its quick status: Done, with when.
-  await runtime.action(ctx, { slug: "to-dos", screen: "task", path: "content/0/content/2/do", params: { id: call.id } });
+  await runtime.action(ctx, { slug: "to-dos", screen: "task", path: "content/5/content/1/do", params: { id: call.id } });
   const done = await gate.get(ctx, "todos", call.id);
   const todos = (await registry.loadTables(options)).find((table) => table.key === "todos");
   const valueOf = (key) => done[todos.fields.find((field) => field.key === key).id];
   assert.equal(valueOf("status"), "Done");
   assert.ok(Date.now() - Date.parse(valueOf("done_on")) < 60_000);
-  assert.deepEqual(await query("to-dos", "overdue", "tasks"), []);
+  assert.deepEqual(await query("to-dos", "todos", "todos_shown_2"), []);
 });
 
 // The CRM on the shared tables (D-130): a contact joins the pipeline once, from their page, and a second pipeline row
@@ -213,18 +213,18 @@ test("an app from a template knows when the template has improved, and is brough
   assert.equal((await stateOf(app.slug)).state, "an update is ready");
   // The person's own change to the live app, which the update hands back.
   const live = (await apps.get(app.slug, {}, options)).definition;
-  const mine = { ...live, home: "mine" };
-  assert.deepEqual((await apps.saveDraft(ctx.actor, app.slug, mine, "Mine first", options)).errors, []);
+  const mine = { ...live, brief: "A brief of my own." };
+  assert.deepEqual((await apps.saveDraft(ctx.actor, app.slug, mine, "Brief of my own", options)).errors, []);
   await apps.publish(ctx.actor, app.slug, {}, options);
 
   const updated = await capability.updateFromTemplate(ctx, app.slug);
   assert.deepEqual(updated.errors, []);
-  assert.equal(updated.previous.home, "mine", "the screens it had, the person's change included");
+  assert.equal(updated.previous.brief, "A brief of my own.", "the screens it had, the person's change included");
   const draft = await apps.get(app.slug, { version: "draft" }, options);
   assert.equal(draft.version.draft, true);
   assert.equal(draft.version.summary, "Updated from the Contacts template");
   assert.equal(draft.definition.home, "people", "the template's screens");
-  assert.equal((await apps.get(app.slug, {}, options)).definition.home, "mine", "live unchanged until published");
+  assert.equal((await apps.get(app.slug, {}, options)).definition.brief, "A brief of my own.", "live unchanged until published");
   assert.equal((await stateOf(app.slug)).state, "up to date");
 
   // An app made before apps remembered their template: matched by its name, and the Builder checks with the person.

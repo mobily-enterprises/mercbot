@@ -147,8 +147,9 @@ export function createTrial({ apps, runtime, scripts }) {
         const path = `${at}/${index}`;
         const part = describePart(node, path, scope);
         if (!part) return;
-        if (node.showIf !== undefined && evaluate(node.showIf, `${path}/showIf`, scope) !== true) part.hidden = true;
-        parts.push(...(Array.isArray(part) ? part : [part]));
+        // A hidden row or grid hides every part in it, as the screen does.
+        const hidden = node.showIf !== undefined && evaluate(node.showIf, `${path}/showIf`, scope) !== true;
+        for (const each of Array.isArray(part) ? part : [part]) parts.push(hidden ? { ...each, hidden: true } : each);
       });
       return parts;
     };
@@ -217,10 +218,16 @@ export function createTrial({ apps, runtime, scripts }) {
           const items = records.slice(0, ROWS_SHOWN).map((record) => {
             const scope = rowScope(table, record);
             const item = { id: record?.id ?? null };
-            for (const key of lines) if (node[key] !== undefined) item[key] = shown(node[key], `${path}/${key}`, scope, record, table);
+            for (const key of lines) {
+              const line = node[key] === undefined ? "—" : shown(node[key], `${path}/${key}`, scope, record, table);
+              if (line !== "—" || key === "title") item[key] = line; // an empty line isn't shown, as the list draws it
+            }
+            // The heading it sits under, as the list draws it (its groupBy).
+            if (node.groupBy !== undefined) item.group = shown(node.groupBy, `${path}/groupBy`, scope, record, table);
             if (node.type === "chips") item.selected = evaluate(node.selected, `${path}/selected`, scope) === true;
             if (node.leading?.checkbox) item.checked = evaluate(node.leading.checkbox.checked, `${path}/leading/checkbox/checked`, scope) === true;
             if (node.trailing?.text !== undefined) item.trailing = shown(node.trailing.text, `${path}/trailing/text`, scope, record, table);
+            if (node.trailing?.chip?.value !== undefined) item.chip = shown(node.trailing.chip.value, `${path}/trailing/chip/value`, scope, record, table);
             // A life ring's words, beside it as a person reads them (D-171).
             if (node.life?.label !== undefined) item.life = shown(node.life.label, `${path}/life/label`, scope, record, table);
             return item;

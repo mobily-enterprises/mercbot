@@ -903,7 +903,7 @@
               {
                 "goal": "How plants grow",
                 "status": "Planning",
-                "plan": "COURSE: \ud83c\udf31 Plants 101\nUNIT: \ud83c\udf30 Seeds | How seeds start\nLESSON: \ud83d\udca7 Water | Why seeds need water | 1\nLESSON: \u2600\ufe0f Light | Why light matters | 2\n**UNIT: \ud83c\udf3f Leaves | What leaves do**\n- LESSON: \ud83c\udf43 Making food | How leaves make food | 3, 4"
+                "plan": "COURSE: 🌱 Plants 101\nUNIT: 🌰 Seeds | How seeds start\nLESSON: 💧 Water | Why seeds need water | 1\nLESSON: ☀️ Light | Why light matters | 2\n**UNIT: 🌿 Leaves | What leaves do**\n- LESSON: 🍃 Making food | How leaves make food | 3, 4"
               }
             ]
           },
@@ -940,13 +940,13 @@
               {
                 "goal": "How plants grow",
                 "status": "Planning",
-                "plan": "COURSE: \ud83c\udf31 Plants 101\nUNIT: \ud83c\udf30 Seeds | How seeds start\nLESSON: \ud83d\udca6 water! | Why seeds need water | 1\nLESSON: \ud83e\udeb1 Soil | What soil gives | 2"
+                "plan": "COURSE: 🌱 Plants 101\nUNIT: 🌰 Seeds | How seeds start\nLESSON: 💦 water! | Why seeds need water | 1\nLESSON: 🪱 Soil | What soil gives | 2"
               }
             ],
             "study_units": [
               {
                 "course": "1",
-                "title": "\ud83c\udf30 Seeds",
+                "title": "🌰 Seeds",
                 "position": 1
               }
             ],
@@ -954,14 +954,14 @@
               {
                 "course": "1",
                 "unit": "1",
-                "title": "\ud83d\udca7 Water",
+                "title": "💧 Water",
                 "position": 101,
                 "status": "Done"
               },
               {
                 "course": "1",
                 "unit": "1",
-                "title": "\u2600\ufe0f Light",
+                "title": "☀️ Light",
                 "position": 102,
                 "status": "New"
               }
@@ -1427,7 +1427,7 @@
           "now"
         ]
       },
-      "code": "// Roughly how long the lessons still being written will take: as long each as the written ones took so far, in\n// minutes, rounded up; nothing to say before the first one is written.\nfunction main(started, done, waiting, now) {\n  const seconds = (Date.parse(now) - Date.parse(started)) / 1000;\n  if (!(seconds > 0) || !(done > 0) || !(waiting > 0)) return \"\";\n  const minutes = Math.ceil(((seconds / done) * waiting) / 60);\n  return minutes <= 1 ? \"\u23f1\ufe0f About a minute left\" : \"\u23f1\ufe0f About \" + minutes + \" minutes left\";\n}",
+      "code": "// Roughly how long the lessons still being written will take: as long each as the written ones took so far, in\n// minutes, rounded up; nothing to say before the first one is written.\nfunction main(started, done, waiting, now) {\n  const seconds = (Date.parse(now) - Date.parse(started)) / 1000;\n  if (!(seconds > 0) || !(done > 0) || !(waiting > 0)) return \"\";\n  const minutes = Math.ceil(((seconds / done) * waiting) / 60);\n  return minutes <= 1 ? \"⏱️ About a minute left\" : \"⏱️ About \" + minutes + \" minutes left\";\n}",
       "tests": [
         {
           "name": "as long each as the written ones took",
@@ -1437,7 +1437,7 @@
             4,
             "2026-11-28T10:01:00Z"
           ],
-          "expect": "\u23f1\ufe0f About 2 minutes left"
+          "expect": "⏱️ About 2 minutes left"
         },
         {
           "name": "under a minute says about a minute",
@@ -1447,7 +1447,7 @@
             2,
             "2026-11-28T10:00:30Z"
           ],
-          "expect": "\u23f1\ufe0f About a minute left"
+          "expect": "⏱️ About a minute left"
         },
         {
           "name": "nothing to say before the first is written",
@@ -1610,7 +1610,7 @@
       "kind": "action",
       "summary": "Marks the lesson done for the person and celebrates their score.",
       "settings": {},
-      "code": "// The person's lesson done, with a celebration of their own score, and back to the lesson.\nasync function main(input) {\n  const lessonId = String(input.lesson);\n  const lesson = await records.get(\"study_lessons\", lessonId);\n  if (!lesson) return { notify: \"That lesson is no longer there.\" };\n  let [progress] = await records.list(\"study_progress\", { where: \"=lesson == params.lesson\", params: { lesson: lessonId }, limit: 1 });\n  if (!progress) progress = await records.create(\"study_progress\", { course: lesson.course, lesson: lessonId, done: false });\n  await records.update(\"study_progress\", progress.id, { done: true, finished: String(input.today || \"\") || null });\n  const total = Number(lesson.questions || 0);\n  const right = Number(progress.stars || 0);\n  return {\n    celebrate: total ? \"Lesson done! \" + right + \" of \" + total + \" right \u2b50\" : \"Lesson done! \ud83c\udf1f\",\n    go: { screen: \"lesson\", params: { id: lessonId } }\n  };\n}",
+      "code": "// The person's lesson done, with a celebration of their own score, and back to the lesson.\nasync function main(input) {\n  const lessonId = String(input.lesson);\n  const lesson = await records.get(\"study_lessons\", lessonId);\n  if (!lesson) return { notify: \"That lesson is no longer there.\" };\n  let [progress] = await records.list(\"study_progress\", { where: \"=lesson == params.lesson\", params: { lesson: lessonId }, limit: 1 });\n  if (!progress) progress = await records.create(\"study_progress\", { course: lesson.course, lesson: lessonId, done: false });\n  await records.update(\"study_progress\", progress.id, { done: true, finished: String(input.today || \"\") || null });\n  const total = Number(lesson.questions || 0);\n  const right = Number(progress.stars || 0);\n  return {\n    celebrate: total ? \"Lesson done! \" + right + \" of \" + total + \" right ⭐\" : \"Lesson done! 🌟\",\n    go: { screen: \"lesson\", params: { id: lessonId } }\n  };\n}",
       "tests": [
         {
           "name": "marks the lesson done and celebrates the score",
@@ -1638,7 +1638,7 @@
             ]
           },
           "expect": {
-            "celebrate": "Lesson done! 3 of 4 right \u2b50",
+            "celebrate": "Lesson done! 3 of 4 right ⭐",
             "go": {
               "screen": "lesson",
               "params": {
@@ -1665,7 +1665,7 @@
             ]
           },
           "expect": {
-            "celebrate": "Lesson done! \ud83c\udf1f",
+            "celebrate": "Lesson done! 🌟",
             "go": {
               "screen": "lesson",
               "params": {
@@ -1681,7 +1681,7 @@
       "kind": "action",
       "summary": "Opens what comes next for the person: a course's first lesson they haven't done, or a lesson's first question they haven't answered.",
       "settings": {},
-      "code": "// Where the person goes next: a course's first lesson they haven't done, or a lesson's first question they haven't\n// answered (the lesson itself once they've answered every one). Their progress and answers are their own.\nasync function main(input) {\n  if (input.course) {\n    const course = String(input.course);\n    const lessons = await records.list(\"study_lessons\", { where: \"=course == params.course && status != \\\"Writing\\\" && status != \\\"Put away\\\"\", params: { course }, sort: \"position\", limit: 100 });\n    const done = new Set((await records.list(\"study_progress\", { where: \"=course == params.course && done == true\", params: { course }, limit: 100 })).map((row) => row.lesson));\n    const lesson = lessons.find((row) => !done.has(row.id));\n    return lesson ? { go: { screen: \"lesson\", params: { id: lesson.id } } } : { notify: \"You've done every lesson! \ud83c\udfc6\" };\n  }\n  const lesson = String(input.lesson);\n  const questions = await records.list(\"study_questions\", { where: \"=lesson == params.lesson\", params: { lesson }, sort: \"position\", limit: 20 });\n  const [progress] = await records.list(\"study_progress\", { where: \"=lesson == params.lesson\", params: { lesson }, limit: 1 });\n  const answered = new Set(progress ? (await records.list(\"study_answers\", { where: \"=progress == params.progress\", params: { progress: progress.id }, limit: 40 })).map((row) => row.question) : []);\n  const question = questions.find((row) => !answered.has(row.id));\n  return question ? { go: { screen: \"quiz\", params: { lesson, id: question.id } } } : { go: { screen: \"lesson\", params: { id: lesson } } };\n}",
+      "code": "// Where the person goes next: a course's first lesson they haven't done, or a lesson's first question they haven't\n// answered (the lesson itself once they've answered every one). Their progress and answers are their own.\nasync function main(input) {\n  if (input.course) {\n    const course = String(input.course);\n    const lessons = await records.list(\"study_lessons\", { where: \"=course == params.course && status != \\\"Writing\\\" && status != \\\"Put away\\\"\", params: { course }, sort: \"position\", limit: 100 });\n    const done = new Set((await records.list(\"study_progress\", { where: \"=course == params.course && done == true\", params: { course }, limit: 100 })).map((row) => row.lesson));\n    const lesson = lessons.find((row) => !done.has(row.id));\n    return lesson ? { go: { screen: \"lesson\", params: { id: lesson.id } } } : { notify: \"You've done every lesson! 🏆\" };\n  }\n  const lesson = String(input.lesson);\n  const questions = await records.list(\"study_questions\", { where: \"=lesson == params.lesson\", params: { lesson }, sort: \"position\", limit: 20 });\n  const [progress] = await records.list(\"study_progress\", { where: \"=lesson == params.lesson\", params: { lesson }, limit: 1 });\n  const answered = new Set(progress ? (await records.list(\"study_answers\", { where: \"=progress == params.progress\", params: { progress: progress.id }, limit: 40 })).map((row) => row.question) : []);\n  const question = questions.find((row) => !answered.has(row.id));\n  return question ? { go: { screen: \"quiz\", params: { lesson, id: question.id } } } : { go: { screen: \"lesson\", params: { id: lesson } } };\n}",
       "tests": [
         {
           "name": "a course opens the first lesson the person hasn't done",
@@ -1753,7 +1753,7 @@
             ]
           },
           "expect": {
-            "notify": "You've done every lesson! \ud83c\udfc6"
+            "notify": "You've done every lesson! 🏆"
           }
         },
         {
@@ -2107,6 +2107,396 @@
           }
         }
       ]
+    },
+    {
+      "key": "my_courses",
+      "kind": "source",
+      "summary": "The person's courses that aren't archived, newest first, each with how many of its lessons they've done and the stars they've won.",
+      "settings": {},
+      "code": "// The person's courses (not archived), newest first, each with their own progress in it: the lessons they've done and\n// their stars. The course, its lessons and its state are everyone's; the progress is each person's own.\nasync function main() {\n  const courses = await records.list(\"study_courses\", { where: \"=archived != true\", sort: \"-started\", limit: 100 });\n  if (!courses.length) return [];\n  const done = await records.totals(\"study_progress\", { groupBy: \"course\", where: \"=done == true\" });\n  const stars = await records.totals(\"study_progress\", { groupBy: \"course\", sum: \"stars\" });\n  const doneIn = new Map(done.map((group) => [String(group.key), Number(group.count || 0)]));\n  const starsIn = new Map(stars.map((group) => [String(group.key), Number(group.total || 0)]));\n  return courses.map((course) => ({\n    id: course.id,\n    title: course.title || course.goal || \"\",\n    cover: course.cover || null,\n    status: course.status || \"Planning\",\n    to_write: Number(course.to_write || 0),\n    lessons: Number(course.lessons || 0),\n    written: Number(course.written || 0),\n    done: doneIn.get(String(course.id)) || 0,\n    stars: starsIn.get(String(course.id)) || 0\n  }));\n}\n",
+      "tests": [
+        {
+          "name": "each course has the person's own lessons done and stars",
+          "input": null,
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "title": "Plants 101",
+                "started": "2026-11-20",
+                "status": "Ready",
+                "lessons": 3,
+                "written": 3,
+                "archived": false
+              },
+              {
+                "goal": "Cooking",
+                "started": "2026-11-25",
+                "status": "Writing",
+                "to_write": 4,
+                "lessons": 4,
+                "written": 1,
+                "archived": false
+              },
+              {
+                "goal": "Old one",
+                "title": "Chess",
+                "started": "2026-10-01",
+                "status": "Ready",
+                "archived": true
+              }
+            ],
+            "study_progress": [
+              {
+                "course": "1",
+                "lesson": "1",
+                "done": true,
+                "stars": 2
+              },
+              {
+                "course": "1",
+                "lesson": "2",
+                "done": true,
+                "stars": 1
+              },
+              {
+                "course": "1",
+                "lesson": "3",
+                "done": false,
+                "stars": 1
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "2",
+              "title": "Cooking",
+              "cover": null,
+              "status": "Writing",
+              "to_write": 4,
+              "lessons": 4,
+              "written": 1,
+              "done": 0,
+              "stars": 0
+            },
+            {
+              "id": "1",
+              "title": "Plants 101",
+              "cover": null,
+              "status": "Ready",
+              "to_write": 0,
+              "lessons": 3,
+              "written": 3,
+              "done": 2,
+              "stars": 4
+            }
+          ]
+        },
+        {
+          "name": "no courses, no rows",
+          "input": null,
+          "records": {},
+          "expect": []
+        }
+      ]
+    },
+    {
+      "key": "up_next",
+      "kind": "source",
+      "summary": "The lesson the person carries on with: the first one they haven't done in the course they last finished a lesson in, else in the newest course.",
+      "settings": {},
+      "code": "// Where the person carries on: the first lesson they haven't done in the course they last finished a lesson in, else in\n// the newest course that has one. A lesson still being written, or put away, isn't offered.\nasync function next() {\n  const [latest] = await records.list(\"study_progress\", { where: \"=done == true\", sort: \"-finished\", limit: 1 });\n  const courses = await records.list(\"study_courses\", { where: \"=archived != true\", sort: \"-started\", limit: 6 });\n  const first = latest ? courses.filter((course) => course.id === latest.course) : [];\n  for (const course of [...first, ...courses.filter((entry) => !first.includes(entry))].slice(0, 6)) {\n    const lessons = await records.list(\"study_lessons\", { where: \"=course == params.course && status != \\\"Writing\\\" && status != \\\"Put away\\\"\", params: { course: course.id }, sort: \"position\", limit: 100 });\n    const done = new Set((await records.list(\"study_progress\", { where: \"=course == params.course && done == true\", params: { course: course.id }, limit: 100 })).map((row) => row.lesson));\n    const lesson = lessons.find((row) => !done.has(row.id));\n    if (lesson) return { lesson, course, done: done.size, total: lessons.length };\n  }\n  return null;\n}\n\nasync function main() {\n  const found = await next();\n  if (!found) return [];\n  return [{ id: found.lesson.id, title: found.lesson.title, course: found.course.id, course_title: found.course.title || found.course.goal || \"\", done: found.done, total: found.total }];\n}\n",
+      "tests": [
+        {
+          "name": "the course they last finished a lesson in, at its first lesson not done",
+          "input": null,
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "title": "Plants 101",
+                "started": "2026-11-20",
+                "status": "Ready",
+                "archived": false
+              },
+              {
+                "goal": "Cooking",
+                "title": "Pasta",
+                "started": "2026-11-25",
+                "status": "Ready",
+                "archived": false
+              }
+            ],
+            "study_lessons": [
+              {
+                "course": "1",
+                "title": "Water",
+                "position": 101,
+                "status": "New"
+              },
+              {
+                "course": "1",
+                "title": "Light",
+                "position": 102,
+                "status": "New"
+              },
+              {
+                "course": "2",
+                "title": "Boiling",
+                "position": 101,
+                "status": "New"
+              },
+              {
+                "course": "2",
+                "title": "Salt",
+                "position": 102,
+                "status": "Writing"
+              }
+            ],
+            "study_progress": [
+              {
+                "course": "1",
+                "lesson": "1",
+                "done": true,
+                "finished": "2026-11-27"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "2",
+              "title": "Light",
+              "course": "1",
+              "course_title": "Plants 101",
+              "done": 1,
+              "total": 2
+            }
+          ]
+        },
+        {
+          "name": "with nothing done yet, the newest course's first lesson",
+          "input": null,
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "title": "Plants 101",
+                "started": "2026-11-20",
+                "status": "Ready",
+                "archived": false
+              },
+              {
+                "goal": "Cooking",
+                "title": "Pasta",
+                "started": "2026-11-25",
+                "status": "Ready",
+                "archived": false
+              }
+            ],
+            "study_lessons": [
+              {
+                "course": "1",
+                "title": "Water",
+                "position": 101,
+                "status": "New"
+              },
+              {
+                "course": "1",
+                "title": "Light",
+                "position": 102,
+                "status": "New"
+              },
+              {
+                "course": "2",
+                "title": "Boiling",
+                "position": 101,
+                "status": "New"
+              },
+              {
+                "course": "2",
+                "title": "Salt",
+                "position": 102,
+                "status": "Writing"
+              }
+            ],
+            "study_progress": []
+          },
+          "expect": [
+            {
+              "id": "3",
+              "title": "Boiling",
+              "course": "2",
+              "course_title": "Pasta",
+              "done": 0,
+              "total": 1
+            }
+          ]
+        },
+        {
+          "name": "no courses, nowhere to carry on",
+          "input": null,
+          "records": {},
+          "expect": []
+        }
+      ]
+    },
+    {
+      "key": "carry_on",
+      "kind": "action",
+      "summary": "Opens the lesson the person carries on with: the first one they haven't done in the course they last finished a lesson in, else in the newest course.",
+      "settings": {},
+      "code": "// Where the person carries on: the first lesson they haven't done in the course they last finished a lesson in, else in\n// the newest course that has one. A lesson still being written, or put away, isn't offered.\nasync function next() {\n  const [latest] = await records.list(\"study_progress\", { where: \"=done == true\", sort: \"-finished\", limit: 1 });\n  const courses = await records.list(\"study_courses\", { where: \"=archived != true\", sort: \"-started\", limit: 6 });\n  const first = latest ? courses.filter((course) => course.id === latest.course) : [];\n  for (const course of [...first, ...courses.filter((entry) => !first.includes(entry))].slice(0, 6)) {\n    const lessons = await records.list(\"study_lessons\", { where: \"=course == params.course && status != \\\"Writing\\\" && status != \\\"Put away\\\"\", params: { course: course.id }, sort: \"position\", limit: 100 });\n    const done = new Set((await records.list(\"study_progress\", { where: \"=course == params.course && done == true\", params: { course: course.id }, limit: 100 })).map((row) => row.lesson));\n    const lesson = lessons.find((row) => !done.has(row.id));\n    if (lesson) return { lesson, course, done: done.size, total: lessons.length };\n  }\n  return null;\n}\n\nasync function main() {\n  const found = await next();\n  return found ? { go: { screen: \"lesson\", params: { id: found.lesson.id } } } : { notify: \"You've done every lesson.\" };\n}\n",
+      "tests": [
+        {
+          "name": "opens the lesson they carry on with",
+          "input": {},
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "title": "Plants 101",
+                "started": "2026-11-20",
+                "status": "Ready",
+                "archived": false
+              },
+              {
+                "goal": "Cooking",
+                "title": "Pasta",
+                "started": "2026-11-25",
+                "status": "Ready",
+                "archived": false
+              }
+            ],
+            "study_lessons": [
+              {
+                "course": "1",
+                "title": "Water",
+                "position": 101,
+                "status": "New"
+              },
+              {
+                "course": "1",
+                "title": "Light",
+                "position": 102,
+                "status": "New"
+              },
+              {
+                "course": "2",
+                "title": "Boiling",
+                "position": 101,
+                "status": "New"
+              },
+              {
+                "course": "2",
+                "title": "Salt",
+                "position": 102,
+                "status": "Writing"
+              }
+            ],
+            "study_progress": [
+              {
+                "course": "1",
+                "lesson": "1",
+                "done": true,
+                "finished": "2026-11-27"
+              }
+            ]
+          },
+          "expect": {
+            "go": {
+              "screen": "lesson",
+              "params": {
+                "id": "2"
+              }
+            }
+          }
+        },
+        {
+          "name": "every lesson done says so",
+          "input": {},
+          "records": {
+            "study_courses": [
+              {
+                "goal": "Cooking",
+                "title": "Pasta",
+                "started": "2026-11-25",
+                "status": "Ready",
+                "archived": false
+              }
+            ],
+            "study_lessons": [
+              {
+                "course": "1",
+                "title": "Boiling",
+                "position": 101,
+                "status": "New"
+              }
+            ],
+            "study_progress": [
+              {
+                "course": "1",
+                "lesson": "1",
+                "done": true,
+                "finished": "2026-11-27"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "You've done every lesson."
+          }
+        }
+      ]
+    },
+    {
+      "key": "quiz_choices",
+      "kind": "source",
+      "summary": "A question's answers to pick from, each with its letter, as the rows of a list.",
+      "settings": {},
+      "code": "// A question's choices, lettered, as a list of rows to tap (the ones the question leaves empty aren't offered).\nasync function main(input) {\n  const question = await records.get(\"study_questions\", String(input.id || \"\"));\n  if (!question) return [];\n  return [[\"A\", question.choice_a], [\"B\", question.choice_b], [\"C\", question.choice_c], [\"D\", question.choice_d]]\n    .filter(([, text]) => String(text || \"\").trim() !== \"\")\n    .map(([letter, text]) => ({ letter, text }));\n}\n",
+      "tests": [
+        {
+          "name": "the choices a question has, lettered",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "study_questions": [
+              {
+                "lesson": "1",
+                "position": 1,
+                "question": "What?",
+                "choice_a": "Water",
+                "choice_b": "Wind",
+                "choice_c": "",
+                "choice_d": "Sun",
+                "answer": "A"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "letter": "A",
+              "text": "Water"
+            },
+            {
+              "letter": "B",
+              "text": "Wind"
+            },
+            {
+              "letter": "D",
+              "text": "Sun"
+            }
+          ]
+        },
+        {
+          "name": "a question that isn't there has none",
+          "input": {
+            "id": "9"
+          },
+          "records": {},
+          "expect": []
+        }
+      ]
     }
   ],
   "definition": {
@@ -2135,6 +2525,14 @@
       "progress": [
         "Where am I weakest?",
         "What should I go over again?"
+      ],
+      "book": [
+        "What is this book about?",
+        "What can I learn from it?"
+      ],
+      "unit": [
+        "What's in this unit?",
+        "Which lesson next?"
       ]
     },
     "home": "learn",
@@ -2148,7 +2546,7 @@
         {
           "screen": "books",
           "label": "Books",
-          "icon": "open"
+          "icon": "document"
         },
         {
           "screen": "progress",
@@ -2185,7 +2583,7 @@
           "mine",
           "lesson"
         ],
-        "formula": "=status == \"Writing\" ? \"\u270d\ufe0f Being written\" : my_done(mine, lesson) ? \"\u2705 Done\" : \"\u2728 New\""
+        "formula": "=status == \"Writing\" ? \"Being written\" : my_done(mine, lesson) ? \"Done\" : \"New\""
       },
       "answered_in": {
         "params": [
@@ -2260,7 +2658,7 @@
           "read",
           "file"
         ],
-        "formula": "=status == \"Reading\" && parts > 0.0 && read >= parts ? \"\u2705 Ready\" : status == \"Reading\" ? \"\ud83d\udcd6 Reading: \" + string(int(read)) + \" of \" + string(int(parts)) : status == \"Problem\" ? \"\ud83d\ude15 Problem\" : file != \"\" ? \"\ud83d\udcd6 Opening its file\u2026\" : \"\u23f3 Waiting for its file\""
+        "formula": "=status == \"Reading\" && parts > 0.0 && read >= parts ? \"Ready\" : status == \"Reading\" ? \"Reading: \" + string(int(read)) + \" of \" + string(int(parts)) : status == \"Problem\" ? \"Problem\" : file != \"\" ? \"Opening its file…\" : \"Waiting for its file\""
       },
       "written_now": {
         "params": [
@@ -2284,7 +2682,7 @@
           "lessons",
           "written"
         ],
-        "formula": "=status == \"Planning\" ? \"\ud83e\udde0 Planning the units\u2026\" : status == \"Writing\" ? \"\u270d\ufe0f \" + of(written_now(to_write, lessons, written), to_write_now(to_write, lessons)) + \" lessons written\" : status == \"Problem\" ? \"\ud83d\ude15 Problem\" : \"\u2705 Ready\""
+        "formula": "=status == \"Planning\" ? \"Planning the units…\" : status == \"Writing\" ? of(written_now(to_write, lessons, written), to_write_now(to_write, lessons)) + \" lessons written\" : status == \"Problem\" ? \"Problem\" : \"Ready\""
       },
       "right_answer": {
         "params": [
@@ -2295,27 +2693,30 @@
           "d"
         ],
         "formula": "=answer == \"A\" ? a : answer == \"B\" ? b : answer == \"C\" ? c : d"
+      },
+      "course_name": {
+        "params": [
+          "title",
+          "goal"
+        ],
+        "formula": "=title != \"\" ? title : goal"
+      },
+      "stars_words": {
+        "params": [
+          "n"
+        ],
+        "formula": "=string(int(n)) + (n == 1.0 ? \" star\" : \" stars\")"
+      },
+      "time_words": {
+        "params": [
+          "text"
+        ],
+        "formula": "=text == \"\" ? \"\" : text.split(\"⏱️ \")[1]"
       }
     },
     "screens": {
       "learn": {
         "data": {
-          "courses": {
-            "from": "study_courses",
-            "sort": "-started",
-            "limit": 50,
-            "where": "=archived != true"
-          },
-          "done": {
-            "from": "study_progress",
-            "where": "=done == true",
-            "groupBy": "course"
-          },
-          "stars": {
-            "from": "study_progress",
-            "groupBy": "course",
-            "sum": "stars"
-          },
           "readyBooks": {
             "from": "books",
             "where": "=contents_status == \"Reading\" && parts > 0.0 && parts_read >= parts",
@@ -2325,31 +2726,31 @@
             "from": "study_courses",
             "where": "=archived == true",
             "limit": 1
+          },
+          "carry": {
+            "script": "up_next",
+            "input": {}
           }
         },
         "content": [
           {
+            "type": "focus",
+            "value": "=size(data.carry) > 0 ? data.carry[0].title : \"\"",
+            "label": "=size(data.carry) > 0 ? \"Carry on in \" + data.carry[0].course_title : \"\"",
+            "showIf": "=size(data.carry) > 0"
+          },
+          {
             "type": "row",
-            "showIf": "=size(data.courses) > 0 && !state.adding",
+            "showIf": "=size(data.carry) > 0",
             "content": [
               {
-                "type": "text",
-                "value": "Your courses",
-                "size": "title"
-              },
-              {
-                "type": "spacer"
-              },
-              {
                 "type": "button",
-                "label": "New course",
-                "icon": "add",
-                "emphasis": "primary",
+                "label": "Carry on",
                 "do": [
                   {
-                    "set": {
-                      "state": "adding",
-                      "value": true
+                    "runScript": {
+                      "script": "carry_on",
+                      "input": {}
                     }
                   }
                 ]
@@ -2357,111 +2758,29 @@
             ]
           },
           {
-            "type": "list",
-            "class": "course-cards",
-            "rows": "=data.courses",
-            "title": "=row.title != \"\" ? row.title : row.goal",
-            "supporting": "=of(group_count(data.done, row.id), row.lessons) + \" lessons \u00b7 \u2b50 \" + string(int(group_total(data.stars, row.id)))",
-            "trailing": {
-              "text": "=course_state(row.status, row.to_write, row.lessons, row.written)"
+            "type": "records",
+            "kind": "cards",
+            "from": "study_courses",
+            "rows": {
+              "script": "my_courses"
             },
-            "onOpen": [
-              {
-                "go": {
-                  "screen": "course",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "showIf": "=size(data.courses) > 0 && !state.adding",
-            "empty": "No courses yet: start one from a book you've added."
-          },
-          {
-            "type": "text",
-            "value": "What do you want to learn today? \u2728",
-            "size": "headline",
-            "class": "hero-title",
-            "showIf": "=size(data.courses) == 0 || state.adding"
-          },
-          {
-            "type": "text",
-            "value": "Say it in your own words, pick one of your books if you like, and I'll make you a whole course: units, short lessons and a quiz for each one.",
-            "size": "body",
-            "class": "hero-sub",
-            "showIf": "=size(data.courses) == 0 || state.adding"
-          },
-          {
-            "type": "form",
-            "class": "new-course",
-            "table": "study_courses",
-            "fields": [
-              {
-                "field": "goal",
-                "label": "I want to learn\u2026"
-              },
-              {
-                "field": "book",
-                "label": "From my book (optional)",
-                "choices": "=data.readyBooks"
-              },
-              {
-                "field": "level",
-                "label": "How much I know already"
-              }
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Make my course \ud83d\ude80",
-                "emphasis": "primary",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "study_courses",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Planning",
-                        "started": "=today()",
-                        "learner": "=me.id"
-                      }
-                    }
-                  },
-                  {
-                    "set": {
-                      "state": "adding",
-                      "value": false
-                    }
-                  },
-                  {
-                    "celebrate": "Planning your course: it's ready in a minute or two! \ud83e\udde0"
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Cancel",
-                "showIf": "=size(data.courses) > 0",
-                "do": [
-                  {
-                    "set": {
-                      "state": "adding",
-                      "value": false
-                    }
-                  }
-                ]
-              }
-            ],
-            "showIf": "=size(data.courses) == 0 || state.adding"
+            "name": "course",
+            "label": "Your courses",
+            "icon": "idea",
+            "title": "=row.title",
+            "overline": "=course_state(row.status, row.to_write, row.lessons, row.written)",
+            "supporting": "=row.lessons > 0.0 ? of(row.done, row.lessons) + \" lessons done\" + (row.stars > 0.0 ? \" · \" + stars_words(row.stars) : \"\") : \"Getting ready\"",
+            "image": "=row.cover",
+            "open": "course",
+            "add": false,
+            "empty": "No courses yet: press Make a course and say what you want to learn."
           },
           {
             "type": "button",
             "label": "Archived courses",
             "icon": "box",
             "emphasis": "subtle",
-            "showIf": "=size(data.archived) > 0 && !state.adding",
+            "showIf": "=size(data.archived) > 0",
             "do": [
               {
                 "go": {
@@ -2469,14 +2788,72 @@
                 }
               }
             ]
+          },
+          {
+            "type": "fab",
+            "label": "Make a course",
+            "icon": "add",
+            "do": [
+              {
+                "openDialog": "new_course"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "new_course",
+            "title": "Make a course",
+            "content": [
+              {
+                "type": "form",
+                "table": "study_courses",
+                "fields": [
+                  {
+                    "field": "goal",
+                    "label": "I want to learn…"
+                  },
+                  {
+                    "field": "book",
+                    "label": "From my book (optional)",
+                    "choices": "=data.readyBooks"
+                  },
+                  {
+                    "field": "level",
+                    "label": "How much I know already"
+                  }
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Make my course",
+                    "icon": "add",
+                    "emphasis": "primary",
+                    "disabled": "=!form.valid",
+                    "do": [
+                      {
+                        "create": {
+                          "table": "study_courses",
+                          "values": "=form.values",
+                          "preset": {
+                            "status": "Planning",
+                            "started": "=today()",
+                            "learner": "=me.id"
+                          }
+                        }
+                      },
+                      {
+                        "closeDialog": "new_course"
+                      },
+                      {
+                        "celebrate": "Planning your course: it's ready in a minute or two!"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           }
-        ],
-        "state": {
-          "adding": {
-            "type": "bool",
-            "default": false
-          }
-        }
+        ]
       },
       "archived": {
         "data": {
@@ -2489,37 +2866,13 @@
         },
         "content": [
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "text",
-                "value": "Archived courses",
-                "size": "headline",
-                "class": "hero-title"
-              },
-              {
-                "type": "spacer"
-              }
-            ]
-          },
-          {
-            "type": "text",
-            "value": "Courses you put aside, with your progress kept. Unarchive one to bring it back to Learn.",
-            "size": "body"
-          },
-          {
-            "type": "text",
-            "value": "No archived courses.",
-            "size": "body",
-            "showIf": "=size(data.courses) == 0"
-          },
-          {
             "type": "list",
-            "class": "course-cards",
             "rows": "=data.courses",
-            "showIf": "=size(data.courses) > 0",
-            "title": "=row.title != \"\" ? row.title : row.goal",
+            "title": "=course_name(row.title, row.goal)",
             "supporting": "=row.status",
+            "leading": {
+              "avatar": "=course_name(row.title, row.goal)"
+            },
             "onOpen": [
               {
                 "go": {
@@ -2559,138 +2912,135 @@
                 ]
               }
             },
-            "empty": "No archived courses."
+            "empty": "No archived courses: put a course aside from its page and it waits here."
           }
         ],
         "title": "Archived courses",
         "parent": "learn"
       },
       "books": {
-        "data": {
-          "books": {
-            "from": "books",
-            "where": "=contents_status == \"\" || contents_status != \"Put away\"",
-            "sort": "title"
-          }
-        },
         "content": [
           {
-            "type": "text",
-            "value": "Add the books you learn from, as a text, Word or PDF file. I read each one and write its contents, with a short summary of every part.",
-            "size": "body",
-            "class": "hero-sub"
-          },
-          {
-            "type": "form",
-            "class": "new-book",
-            "table": "books",
+            "type": "records",
+            "kind": "list",
+            "from": "books",
+            "where": "=contents_status == \"\" || contents_status != \"Put away\"",
+            "sort": "title",
+            "name": "book",
+            "title": "=row.title",
+            "overline": "=row.author",
+            "supporting": "=book_state(row.contents_status, row.parts, row.parts_read, row.file)",
+            "search": "Find a book",
+            "open": "book",
             "fields": [
               "title",
               "author",
               "file"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add this book",
-                "emphasis": "primary",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "books",
-                      "values": "=form.values",
-                      "preset": {
-                        "contents_status": "Waiting"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Reading \" + form.title + \": its contents appear here in a few minutes.\""
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "class": "book-cards",
-            "rows": "=data.books",
-            "search": "Find a book",
-            "columns": [
-              {
-                "label": "Title",
-                "value": "=row.title"
-              },
-              {
-                "label": "Author",
-                "value": "=row.author"
-              },
-              {
-                "label": "State",
-                "value": "=book_state(row.contents_status, row.parts, row.parts_read, row.file)",
-                "display": "chip"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "book",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No books yet: add one you learn from."
+            "empty": "No books yet: add a text, Word or PDF file and I'll read it."
           }
         ]
       },
       "book": {
+        "title": "=data.book.title",
         "params": {
           "id": {
             "type": "string"
           }
         },
         "data": {
-          "book": {
-            "record": "books",
-            "id": "=params.id"
-          },
           "parts": {
             "from": "book_parts",
             "where": "=book == params.id",
             "sort": "position"
+          },
+          "book": {
+            "record": "books",
+            "id": "=params.id"
           }
         },
+        "parent": "books",
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "books",
+            "name": "book",
+            "title": "=row.title",
+            "subtitle": "=row.author",
+            "focus": {
+              "value": "=book_state(row.contents_status, row.parts, row.parts_read, row.file)",
+              "label": "Its contents",
+              "tone": "=row.contents_status == \"Problem\" ? \"danger\" : \"primary\""
+            },
+            "notices": [
               {
-                "type": "text",
-                "value": "=data.book.title",
-                "size": "headline",
-                "class": "hero-title"
+                "showIf": "=row.contents_status == \"Problem\"",
+                "tone": "danger",
+                "title": "I couldn't read it",
+                "text": "=row.contents_note"
               },
               {
-                "type": "spacer"
+                "showIf": "=row.contents_status != \"Problem\" && row.contents_note != \"\"",
+                "tone": "warning",
+                "text": "=row.contents_note"
+              },
+              {
+                "showIf": "=row.file == \"\"",
+                "tone": "primary",
+                "text": "Add the book's file with Edit, and I'll read it."
               }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
+            ],
+            "chips": [
               {
-                "type": "text",
-                "value": "=\"by \" + data.book.author",
-                "size": "body",
-                "showIf": "=data.book.author != \"\""
+                "value": "=book_state(row.contents_status, row.parts, row.parts_read, row.file)",
+                "tone": "=row.contents_status == \"Problem\" ? \"danger\" : row.contents_status == \"Reading\" && row.parts > 0.0 && row.parts_read >= row.parts ? \"success\" : \"primary\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "author",
+                "label": "Author",
+                "icon": "person"
               },
               {
-                "type": "chip",
-                "value": "=book_state(data.book.contents_status, data.book.parts, data.book.parts_read, data.book.file)",
-                "tone": "primary"
+                "field": "parts",
+                "label": "Parts",
+                "icon": "tag"
+              }
+            ],
+            "edit": [
+              "title",
+              "author",
+              "file"
+            ],
+            "actions": [
+              {
+                "label": "Make a course",
+                "icon": "add",
+                "do": [
+                  {
+                    "openDialog": "new_course"
+                  }
+                ]
+              },
+              {
+                "label": "Read again",
+                "icon": "hourglass",
+                "showIf": "=row.file != \"\"",
+                "do": [
+                  {
+                    "openDialog": "read_again"
+                  }
+                ]
+              },
+              {
+                "label": "Put this book away",
+                "icon": "close",
+                "do": [
+                  {
+                    "openDialog": "put_away"
+                  }
+                ]
               }
             ]
           },
@@ -2703,121 +3053,12 @@
           },
           {
             "type": "text",
-            "value": "=data.book.contents_note",
-            "size": "body",
-            "showIf": "=data.book.contents_note != \"\"",
-            "class": "note"
-          },
-          {
-            "type": "text",
-            "value": "Add the book's file below, and I'll read it.",
-            "size": "body",
-            "showIf": "=data.book.file == \"\""
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "button",
-                "label": "Make a course from it \ud83d\ude80",
-                "emphasis": "primary",
-                "do": [
-                  {
-                    "openDialog": "new_course"
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Try again",
-                "emphasis": "primary",
-                "showIf": "=data.book.file != \"\" && data.book.contents_status != \"Reading\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.book",
-                      "set": {
-                        "contents_status": "Problem"
-                      }
-                    }
-                  },
-                  {
-                    "update": {
-                      "record": "=data.book",
-                      "set": {
-                        "contents_status": "Waiting",
-                        "contents_note": ""
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Reading it again."
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Read it again",
-                "confirm": "Read this book again? Its contents are written again.",
-                "showIf": "=data.book.file != \"\" && data.book.contents_status == \"Reading\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.book",
-                      "set": {
-                        "contents_status": "Waiting",
-                        "contents_note": ""
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Reading it again."
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "do": [
-                  {
-                    "openDialog": "edit_book"
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Put this book away",
-                "confirm": "Put this book away? It leaves your shelf with its contents; courses made from it stay.",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.book",
-                      "set": {
-                        "contents_status": "Put away"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Put away \" + data.book.title + \" and its contents.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "books"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "text",
             "value": "Contents",
-            "size": "title"
+            "size": "title",
+            "icon": "document"
           },
           {
             "type": "table",
-            "class": "contents",
             "rows": "=data.parts",
             "search": "Find a part",
             "columns": [
@@ -2847,7 +3088,7 @@
                 "fields": [
                   {
                     "field": "goal",
-                    "label": "I want to learn\u2026"
+                    "label": "I want to learn…"
                   },
                   {
                     "field": "level",
@@ -2857,7 +3098,8 @@
                 "buttons": [
                   {
                     "type": "button",
-                    "label": "Make my course \ud83d\ude80",
+                    "label": "Make my course",
+                    "icon": "add",
                     "emphasis": "primary",
                     "disabled": "=!form.valid",
                     "do": [
@@ -2877,7 +3119,7 @@
                         "closeDialog": "new_course"
                       },
                       {
-                        "celebrate": "Planning your course: find it under Learn in a minute or two! \ud83e\udde0"
+                        "celebrate": "Planning your course: find it under Learn in a minute or two!"
                       }
                     ]
                   }
@@ -2887,49 +3129,93 @@
           },
           {
             "type": "dialog",
-            "key": "edit_book",
-            "title": "Edit the book",
+            "key": "read_again",
+            "title": "Read this book again?",
             "content": [
               {
-                "type": "form",
-                "record": "=data.book",
-                "fields": [
-                  "title",
-                  "author",
-                  "file"
-                ],
-                "buttons": [
+                "type": "text",
+                "value": "Its contents are written again, part by part.",
+                "size": "body"
+              },
+              {
+                "type": "button",
+                "label": "Read it again",
+                "icon": "hourglass",
+                "emphasis": "primary",
+                "do": [
                   {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.book",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "closeDialog": "edit_book"
+                    "update": {
+                      "record": "=data.book",
+                      "set": {
+                        "contents_status": "Problem"
                       }
-                    ]
+                    }
+                  },
+                  {
+                    "update": {
+                      "record": "=data.book",
+                      "set": {
+                        "contents_status": "Waiting",
+                        "contents_note": ""
+                      }
+                    }
+                  },
+                  {
+                    "closeDialog": "read_again"
+                  },
+                  {
+                    "notify": "Reading it again."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "put_away",
+            "title": "Put this book away?",
+            "content": [
+              {
+                "type": "text",
+                "value": "It leaves your shelf with its contents; courses made from it stay.",
+                "size": "body"
+              },
+              {
+                "type": "button",
+                "label": "Put it away",
+                "icon": "close",
+                "emphasis": "primary",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=data.book",
+                      "set": {
+                        "contents_status": "Put away"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "=\"Put away \" + data.book.title + \" and its contents.\""
+                  },
+                  {
+                    "go": {
+                      "screen": "books"
+                    }
                   }
                 ]
               }
             ]
           }
-        ],
-        "title": "=data.book.title",
-        "parent": "books"
+        ]
       },
       "course": {
+        "title": "=course_name(data.course.title, data.course.goal)",
         "params": {
           "id": {
             "type": "string"
           }
         },
+        "parent": "learn",
         "data": {
           "course": {
             "record": "study_courses",
@@ -2963,65 +3249,104 @@
         },
         "content": [
           {
-            "type": "row",
-            "class": "course-hero",
-            "content": [
+            "type": "record",
+            "from": "study_courses",
+            "name": "course",
+            "title": "=course_name(row.title, row.goal)",
+            "image": "=row.cover",
+            "focus": {
+              "value": "=size(next_lessons(data.lessons, data.mine)) > 0 ? next_lessons(data.lessons, data.mine)[0].title : size(data.lessons) > 0 ? \"Every lesson done\" : \"Getting ready\"",
+              "label": "=size(next_lessons(data.lessons, data.mine)) > 0 ? \"Carry on where you left off\" : \"Your course\"",
+              "tone": "=size(next_lessons(data.lessons, data.mine)) > 0 ? \"primary\" : \"neutral\""
+            },
+            "notices": [
               {
-                "type": "field",
-                "label": "",
-                "value": "=data.course.cover",
-                "showIf": "=data.course.cover != \"\""
+                "showIf": "=row.status == \"Planning\"",
+                "tone": "primary",
+                "title": "Step 1 of 2",
+                "text": "Planning the units and lessons. This usually takes about a minute. Then each lesson is written, and you'll see them counted here as they're done, without reloading."
               },
               {
-                "type": "grid",
-                "columns": 1,
-                "content": [
+                "showIf": "=row.status == \"Writing\"",
+                "tone": "primary",
+                "title": "Step 2 of 2",
+                "text": "=\"Writing your lessons: \" + of(written_now(row.to_write, row.lessons, row.written), to_write_now(row.to_write, row.lessons)) + \" written. \" + time_words(time_left(row.writing_started, written_now(row.to_write, row.lessons, row.written), row.lessons - row.written, now()))"
+              },
+              {
+                "showIf": "=row.status == \"Problem\"",
+                "tone": "danger",
+                "title": "Something went wrong",
+                "text": "=row.note"
+              },
+              {
+                "showIf": "=size(data.lessons) > 0 && count_in(data.done) >= size(data.lessons)",
+                "tone": "success",
+                "title": "You finished the whole course",
+                "text": "Take any quiz again, or change the course to learn more."
+              }
+            ],
+            "chips": [
+              {
+                "value": "=course_state(row.status, row.to_write, row.lessons, row.written)",
+                "tone": "=row.status == \"Ready\" ? \"success\" : row.status == \"Problem\" ? \"danger\" : \"primary\""
+              },
+              {
+                "value": "=stars_words(total_in(data.stars))",
+                "tone": "warning"
+              },
+              {
+                "value": "=of(count_in(data.done), size(data.lessons)) + \" lessons done\"",
+                "tone": "=size(data.lessons) > 0 && count_in(data.done) >= size(data.lessons) ? \"success\" : \"primary\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "goal",
+                "label": "I want to learn",
+                "icon": "idea"
+              },
+              {
+                "field": "level",
+                "label": "How much I know",
+                "icon": "person"
+              },
+              {
+                "field": "book",
+                "label": "From the book",
+                "icon": "document"
+              },
+              {
+                "field": "started",
+                "label": "Started",
+                "icon": "calendar"
+              }
+            ],
+            "edit": false,
+            "remove": true,
+            "actions": [
+              {
+                "label": "Carry on",
+                "icon": "open",
+                "showIf": "=size(next_lessons(data.lessons, data.mine)) > 0",
+                "do": [
                   {
-                    "type": "text",
-                    "value": "=data.course.title != \"\" ? data.course.title : data.course.goal",
-                    "size": "headline",
-                    "class": "hero-title"
-                  },
-                  {
-                    "type": "text",
-                    "value": "=data.course.goal",
-                    "size": "body",
-                    "showIf": "=data.course.title != \"\""
-                  },
-                  {
-                    "type": "row",
-                    "content": [
-                      {
-                        "type": "chip",
-                        "value": "=data.course.status",
-                        "tone": "primary"
-                      },
-                      {
-                        "type": "chip",
-                        "value": "=\"\u2b50 \" + string(int(total_in(data.stars))) + (total_in(data.stars) == 1.0 ? \" star\" : \" stars\")",
-                        "tone": "warning"
-                      },
-                      {
-                        "type": "chip",
-                        "value": "=of(count_in(data.done), size(data.lessons)) + \" lessons done\"",
-                        "tone": "success"
+                    "runScript": {
+                      "script": "next",
+                      "input": {
+                        "course": "=params.id"
                       }
-                    ]
+                    }
                   }
                 ]
               },
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
                 "label": "Archive",
-                "emphasis": "subtle",
-                "showIf": "=data.course.archived != true",
+                "icon": "box",
+                "showIf": "=row.archived != true",
                 "do": [
                   {
                     "update": {
-                      "record": "=data.course",
+                      "record": "=row",
                       "set": {
                         "archived": true
                       }
@@ -3038,14 +3363,13 @@
                 ]
               },
               {
-                "type": "button",
                 "label": "Unarchive",
-                "emphasis": "subtle",
-                "showIf": "=data.course.archived == true",
+                "icon": "unlock",
+                "showIf": "=row.archived == true",
                 "do": [
                   {
                     "update": {
-                      "record": "=data.course",
+                      "record": "=row",
                       "set": {
                         "archived": false
                       }
@@ -3059,64 +3383,18 @@
             ]
           },
           {
-            "type": "text",
-            "value": "Step 1 of 2 \u00b7 \ud83e\udde0 Planning the units and lessons\u2026 This usually takes about a minute. Then each lesson is written, and you'll see them counted here as they're done, without reloading.",
-            "size": "body",
-            "showIf": "=data.course.status == \"Planning\"",
-            "class": "working"
-          },
-          {
             "type": "progress",
-            "label": "=\"Step 2 of 2 \u00b7 \u270d\ufe0f \" + of(written_now(data.course.to_write, data.course.lessons, data.course.written), to_write_now(data.course.to_write, data.course.lessons)) + \" lessons written\"",
+            "label": "=\"Writing lessons: \" + of(written_now(data.course.to_write, data.course.lessons, data.course.written), to_write_now(data.course.to_write, data.course.lessons))",
             "value": "=written_now(data.course.to_write, data.course.lessons, data.course.written)",
             "max": "=to_write_now(data.course.to_write, data.course.lessons)",
-            "showIf": "=data.course.status == \"Writing\"",
-            "class": "big-progress"
-          },
-          {
-            "type": "text",
-            "value": "=time_left(data.course.writing_started, written_now(data.course.to_write, data.course.lessons, data.course.written), data.course.lessons - data.course.written, now())",
-            "size": "body",
-            "showIf": "=data.course.status == \"Writing\" && time_left(data.course.writing_started, written_now(data.course.to_write, data.course.lessons, data.course.written), data.course.lessons - data.course.written, now()) != \"\""
-          },
-          {
-            "type": "text",
-            "value": "=\"\ud83d\ude15 \" + data.course.note",
-            "size": "body",
-            "showIf": "=data.course.status == \"Problem\"",
-            "class": "note"
+            "showIf": "=data.course.status == \"Writing\""
           },
           {
             "type": "progress",
             "label": "Your progress",
             "value": "=count_in(data.done)",
             "max": "=size(data.lessons)",
-            "showIf": "=size(data.lessons) > 0",
-            "class": "big-progress"
-          },
-          {
-            "type": "button",
-            "label": "=\"Continue: \" + next_lessons(data.lessons, data.mine)[0].title + \" \u25b6\"",
-            "emphasis": "primary",
-            "showIf": "=size(next_lessons(data.lessons, data.mine)) > 0",
-            "class": "continue",
-            "do": [
-              {
-                "runScript": {
-                  "script": "next",
-                  "input": {
-                    "course": "=params.id"
-                  }
-                }
-              }
-            ]
-          },
-          {
-            "type": "text",
-            "value": "\ud83c\udfc6 You finished the whole course! Take any quiz again, or change the course to learn more.",
-            "size": "title",
-            "showIf": "=size(data.lessons) > 0 && count_in(data.done) >= size(data.lessons)",
-            "class": "trophy"
+            "showIf": "=size(data.lessons) > 0"
           },
           {
             "type": "tabs",
@@ -3126,10 +3404,12 @@
                 "content": [
                   {
                     "type": "list",
-                    "class": "unit-cards",
                     "rows": "=data.units",
                     "title": "=row.title",
-                    "supporting": "=of(unit_done(data.lessons, data.mine, row.id), unit_size(data.lessons, row.id)) + \" done \u00b7 \" + row.about",
+                    "supporting": "=of(unit_done(data.lessons, data.mine, row.id), unit_size(data.lessons, row.id)) + \" done\" + (row.about != \"\" ? \" · \" + row.about : \"\")",
+                    "leading": {
+                      "avatar": "=row.title"
+                    },
                     "onOpen": [
                       {
                         "go": {
@@ -3182,10 +3462,10 @@
                 "title": "Change the course",
                 "content": [
                   {
-                    "type": "text",
-                    "value": "Change anything, any time. Edit what you want to learn or say what should change, and press Plan again: lessons that keep their title keep your progress, new ones are written for you and show as New, and ones the new plan leaves out are put away. You can also add a unit here, and add, rewrite, reorder or put away lessons in each unit.",
-                    "size": "body",
-                    "class": "change-words"
+                    "type": "notice",
+                    "tone": "primary",
+                    "title": "Change anything, any time",
+                    "text": "Edit what you want to learn or say what should change, and press Plan again. Lessons that keep their title keep your progress, new ones are written for you, and ones the new plan leaves out are put away."
                   },
                   {
                     "type": "form",
@@ -3198,13 +3478,15 @@
                       "level",
                       {
                         "field": "changes",
-                        "label": "What should change? (optional)"
+                        "label": "What should change?",
+                        "hint": "Optional"
                       }
                     ],
                     "buttons": [
                       {
                         "type": "button",
-                        "label": "Plan again \u2728",
+                        "label": "Plan again",
+                        "icon": "idea",
                         "emphasis": "primary",
                         "confirm": "Plan the course again? Lessons that keep their title keep your progress.",
                         "disabled": "=!form.valid || data.course.status == \"Planning\" || data.course.status == \"Writing\"",
@@ -3226,83 +3508,62 @@
                         ]
                       }
                     ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "fab",
+            "label": "Add a unit",
+            "icon": "add",
+            "do": [
+              {
+                "openDialog": "add_unit"
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "add_unit",
+            "title": "Add a unit",
+            "content": [
+              {
+                "type": "form",
+                "table": "study_units",
+                "fields": [
+                  {
+                    "field": "title",
+                    "label": "Unit"
                   },
                   {
-                    "type": "row",
-                    "content": [
+                    "field": "about",
+                    "label": "What it covers"
+                  }
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Add the unit",
+                    "icon": "add",
+                    "emphasis": "primary",
+                    "disabled": "=!form.valid",
+                    "do": [
                       {
-                        "type": "button",
-                        "label": "Add a unit",
-                        "icon": "add",
-                        "do": [
-                          {
-                            "openDialog": "add_unit"
+                        "create": {
+                          "table": "study_units",
+                          "values": "=form.values",
+                          "preset": {
+                            "course": "=params.id",
+                            "position": "=data.course.units + 1.0"
                           }
-                        ]
+                        }
                       },
                       {
-                        "type": "button",
-                        "label": "Put this course away",
-                        "confirm": "Put this course away? It leaves your courses.",
-                        "do": [
-                          {
-                            "markObsolete": {
-                              "record": "=data.course"
-                            }
-                          },
-                          {
-                            "go": {
-                              "screen": "learn"
-                            }
-                          }
-                        ]
-                      }
-                    ]
-                  },
-                  {
-                    "type": "dialog",
-                    "key": "add_unit",
-                    "title": "Add a unit",
-                    "content": [
+                        "closeDialog": "add_unit"
+                      },
                       {
-                        "type": "form",
-                        "table": "study_units",
-                        "fields": [
-                          {
-                            "field": "title",
-                            "label": "Unit"
-                          },
-                          {
-                            "field": "about",
-                            "label": "What it covers"
-                          }
-                        ],
-                        "buttons": [
-                          {
-                            "type": "button",
-                            "label": "Add the unit",
-                            "emphasis": "primary",
-                            "disabled": "=!form.valid",
-                            "do": [
-                              {
-                                "create": {
-                                  "table": "study_units",
-                                  "values": "=form.values",
-                                  "preset": {
-                                    "course": "=params.id",
-                                    "position": "=data.course.units + 1.0"
-                                  }
-                                }
-                              },
-                              {
-                                "closeDialog": "add_unit"
-                              },
-                              {
-                                "notify": "Added: open it to add its lessons."
-                              }
-                            ]
-                          }
-                        ]
+                        "notify": "Added: open it to add its lessons."
                       }
                     ]
                   }
@@ -3310,10 +3571,10 @@
               }
             ]
           }
-        ],
-        "title": "=data.course.title != \"\" ? data.course.title : data.course.goal"
+        ]
       },
       "unit": {
+        "title": "=data.unit.title",
         "params": {
           "id": {
             "type": "string"
@@ -3336,38 +3597,43 @@
         },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "study_units",
+            "name": "unit",
+            "title": "=row.title",
+            "subtitle": "=row.about",
+            "focus": {
+              "value": "=of(unit_done(data.lessons, data.mine, row.id), unit_size(data.lessons, row.id))",
+              "label": "Lessons done",
+              "tone": "=size(data.lessons) > 0 && unit_done(data.lessons, data.mine, row.id) >= size(data.lessons) ? \"neutral\" : \"primary\""
+            },
+            "fields": [
               {
-                "type": "text",
-                "value": "=data.unit.title",
-                "size": "headline",
-                "class": "hero-title"
+                "field": "about",
+                "label": "What it covers",
+                "icon": "notes"
               },
               {
-                "type": "spacer"
-              },
+                "field": "course",
+                "label": "In the course",
+                "icon": "idea"
+              }
+            ],
+            "edit": [
+              "title",
+              "about"
+            ],
+            "actions": [
               {
-                "type": "button",
-                "label": "Back to the course",
-                "icon": "back",
+                "label": "Put this unit away",
+                "icon": "close",
                 "do": [
                   {
-                    "go": {
-                      "screen": "course",
-                      "params": {
-                        "id": "=data.unit.course"
-                      }
-                    }
+                    "openDialog": "put_away"
                   }
                 ]
               }
             ]
-          },
-          {
-            "type": "text",
-            "value": "=data.unit.about",
-            "size": "body"
           },
           {
             "type": "progress",
@@ -3377,11 +3643,19 @@
             "showIf": "=size(data.lessons) > 0"
           },
           {
+            "type": "text",
+            "value": "Lessons",
+            "size": "title",
+            "icon": "notes"
+          },
+          {
             "type": "list",
-            "class": "lesson-list",
             "rows": "=data.lessons",
             "title": "=row.title",
-            "supporting": "=lesson_state(row.status, data.mine, row.id) + \" \u00b7 \u2b50 \" + of(my_stars(data.mine, row.id), row.questions)",
+            "supporting": "=lesson_state(row.status, data.mine, row.id) + (row.questions > 0.0 ? \" · \" + of(my_stars(data.mine, row.id), row.questions) + \" right\" : \"\")",
+            "leading": {
+              "avatar": "=row.title"
+            },
             "onOpen": [
               {
                 "go": {
@@ -3429,43 +3703,12 @@
             "empty": "This unit's lessons are being written: they show here as they're ready."
           },
           {
-            "type": "row",
-            "content": [
+            "type": "fab",
+            "label": "Add a lesson",
+            "icon": "add",
+            "do": [
               {
-                "type": "button",
-                "label": "Add a lesson",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "openDialog": "add_lesson"
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Edit the unit",
-                "icon": "edit",
-                "do": [
-                  {
-                    "openDialog": "edit_unit"
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Put this unit away",
-                "confirm": "Put this unit and its lessons away?",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "remove_unit",
-                      "input": {
-                        "id": "=params.id"
-                      }
-                    }
-                  }
-                ]
+                "openDialog": "add_lesson"
               }
             ]
           },
@@ -3490,7 +3733,8 @@
                 "buttons": [
                   {
                     "type": "button",
-                    "label": "Write it for me \u270d\ufe0f",
+                    "label": "Write it for me",
+                    "icon": "add",
                     "emphasis": "primary",
                     "disabled": "=!form.valid",
                     "do": [
@@ -3520,42 +3764,39 @@
           },
           {
             "type": "dialog",
-            "key": "edit_unit",
-            "title": "Edit the unit",
+            "key": "put_away",
+            "title": "Put this unit away?",
             "content": [
               {
-                "type": "form",
-                "record": "=data.unit",
-                "fields": [
-                  "title",
-                  "about"
-                ],
-                "buttons": [
+                "type": "text",
+                "value": "The unit and its lessons leave the course.",
+                "size": "body"
+              },
+              {
+                "type": "button",
+                "label": "Put it away",
+                "icon": "close",
+                "emphasis": "primary",
+                "do": [
                   {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.unit",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "closeDialog": "edit_unit"
+                    "runScript": {
+                      "script": "remove_unit",
+                      "input": {
+                        "id": "=params.id"
                       }
-                    ]
+                    }
+                  },
+                  {
+                    "closeDialog": "put_away"
                   }
                 ]
               }
             ]
           }
-        ],
-        "title": "=data.unit.title"
+        ]
       },
       "lesson": {
+        "title": "=data.lesson.title",
         "params": {
           "id": {
             "type": "string"
@@ -3579,65 +3820,54 @@
         },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "study_lessons",
+            "name": "lesson",
+            "title": "=row.title",
+            "image": "=row.picture",
+            "focus": {
+              "value": "=row.status == \"Writing\" ? \"Writing…\" : row.questions > 0.0 ? of(stars_in(data.mine), row.questions) : \"No quiz\"",
+              "label": "=row.questions > 0.0 ? \"Right answers in the quiz\" : \"Quiz\"",
+              "tone": "=row.status == \"Writing\" ? \"neutral\" : \"primary\""
+            },
+            "notices": [
               {
-                "type": "chip",
-                "value": "=lesson_state(data.lesson.status, data.mine, params.id)",
-                "tone": "primary"
+                "showIf": "=row.status == \"Writing\"",
+                "tone": "primary",
+                "title": "Writing this lesson",
+                "text": "I'm writing this lesson and its quiz. It appears here by itself in a moment."
+              }
+            ],
+            "chips": [
+              {
+                "value": "=lesson_state(row.status, data.mine, row.id)",
+                "tone": "=row.status == \"Writing\" ? \"warning\" : my_done(data.mine, row.id) ? \"success\" : \"primary\""
               },
               {
-                "type": "chip",
-                "value": "=\"\u2b50 \" + of(stars_in(data.mine), data.lesson.questions)",
-                "tone": "warning",
-                "showIf": "=data.lesson.questions > 0.0"
-              },
+                "value": "=stars_words(stars_in(data.mine))",
+                "tone": "warning"
+              }
+            ],
+            "fields": [
               {
-                "type": "spacer"
-              },
+                "field": "goal",
+                "label": "What you'll learn",
+                "icon": "idea"
+              }
+            ],
+            "edit": false,
+            "actions": [
               {
-                "type": "button",
-                "label": "Back to the unit",
-                "icon": "back",
+                "label": "Change this lesson",
+                "icon": "edit",
+                "showIf": "=row.status != \"Writing\"",
                 "do": [
                   {
-                    "go": {
-                      "screen": "unit",
-                      "params": {
-                        "id": "=data.lesson.unit"
-                      }
-                    }
+                    "openDialog": "change_lesson"
                   }
                 ]
               }
             ]
-          },
-          {
-            "type": "text",
-            "value": "=data.lesson.title",
-            "size": "headline",
-            "class": "hero-title"
-          },
-          {
-            "type": "field",
-            "label": "",
-            "value": "=data.lesson.picture",
-            "showIf": "=data.lesson.picture != \"\"",
-            "class": "lesson-picture"
-          },
-          {
-            "type": "text",
-            "value": "=\"You'll learn: \" + data.lesson.goal",
-            "size": "body",
-            "showIf": "=data.lesson.goal != \"\"",
-            "class": "lesson-goal"
-          },
-          {
-            "type": "text",
-            "value": "\u270d\ufe0f I'm writing this lesson and its quiz. It appears here by itself in a moment.",
-            "size": "body",
-            "showIf": "=data.lesson.status == \"Writing\"",
-            "class": "working"
           },
           {
             "type": "text",
@@ -3651,7 +3881,8 @@
             "content": [
               {
                 "type": "button",
-                "label": "Take the quiz \ud83c\udfaf",
+                "label": "Take the quiz",
+                "icon": "open",
                 "emphasis": "primary",
                 "showIf": "=data.lesson.status != \"Writing\" && data.lesson.questions > 0.0 && answered_in(data.mine) < data.lesson.questions",
                 "do": [
@@ -3667,7 +3898,8 @@
               },
               {
                 "type": "button",
-                "label": "Try the quiz again \ud83d\udd01",
+                "label": "Try the quiz again",
+                "icon": "open",
                 "emphasis": "primary",
                 "showIf": "=data.lesson.status != \"Writing\" && data.lesson.questions > 0.0 && answered_in(data.mine) >= data.lesson.questions",
                 "do": [
@@ -3683,7 +3915,8 @@
               },
               {
                 "type": "button",
-                "label": "I've learnt this \u2705",
+                "label": "I've learnt this",
+                "icon": "done",
                 "emphasis": "primary",
                 "showIf": "=data.lesson.status == \"New\" && data.lesson.questions == 0.0 && !done_in(data.mine)",
                 "do": [
@@ -3695,17 +3928,6 @@
                         "today": "=today()"
                       }
                     }
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Change this lesson",
-                "icon": "edit",
-                "showIf": "=data.lesson.status != \"Writing\"",
-                "do": [
-                  {
-                    "openDialog": "change_lesson"
                   }
                 ]
               }
@@ -3741,7 +3963,7 @@
                 "buttons": [
                   {
                     "type": "button",
-                    "label": "Rewrite it \u270d\ufe0f",
+                    "label": "Rewrite it",
                     "emphasis": "primary",
                     "disabled": "=!form.valid",
                     "do": [
@@ -3763,7 +3985,8 @@
                       {
                         "notify": "Rewriting it: the new lesson shows here in a moment."
                       }
-                    ]
+                    ],
+                    "icon": "edit"
                   },
                   {
                     "type": "button",
@@ -3795,7 +4018,7 @@
                 "content": [
                   {
                     "type": "button",
-                    "label": "=data.lesson.picture != \"\" ? \"Change the picture\" : \"Add a picture \ud83c\udfa8\"",
+                    "label": "=data.lesson.picture != \"\" ? \"Change the picture\" : \"Add a picture\"",
                     "do": [
                       {
                         "closeDialog": "change_lesson"
@@ -3831,7 +4054,7 @@
                 "buttons": [
                   {
                     "type": "button",
-                    "label": "Draw one for me \ud83c\udfa8",
+                    "label": "Draw one for me",
                     "emphasis": "primary",
                     "do": [
                       {
@@ -3845,7 +4068,8 @@
                           }
                         }
                       }
-                    ]
+                    ],
+                    "icon": "picture"
                   },
                   {
                     "type": "button",
@@ -3860,8 +4084,7 @@
               }
             ]
           }
-        ],
-        "title": "=data.lesson.title"
+        ]
       },
       "quiz": {
         "params": {
@@ -3890,6 +4113,12 @@
             "from": "study_answers",
             "where": "=question == params.id",
             "limit": 1
+          },
+          "choices": {
+            "script": "quiz_choices",
+            "input": {
+              "id": "=params.id"
+            }
           }
         },
         "content": [
@@ -3917,7 +4146,7 @@
               },
               {
                 "type": "chip",
-                "value": "=\"\u2b50 \" + string(int(stars_in(data.mine)))",
+                "value": "=stars_words(stars_in(data.mine))",
                 "tone": "warning"
               }
             ]
@@ -3926,8 +4155,7 @@
             "type": "progress",
             "label": "=\"Question \" + string(int(data.q.position)) + \" of \" + string(int(data.lesson.questions))",
             "value": "=answered_in(data.mine)",
-            "max": "=data.lesson.questions",
-            "class": "quiz-progress"
+            "max": "=data.lesson.questions"
           },
           {
             "type": "text",
@@ -3936,166 +4164,82 @@
             "class": "question"
           },
           {
-            "type": "grid",
-            "columns": 2,
-            "class": "choices",
+            "type": "list",
+            "rows": "=data.choices",
             "showIf": "=size(data.answer) == 0",
-            "content": [
+            "title": "=row.text",
+            "leading": {
+              "avatar": "=row.letter"
+            },
+            "onOpen": [
               {
-                "type": "button",
-                "label": "=data.q.choice_a",
-                "class": "choice choice-a",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "answer",
-                      "input": {
-                        "question": "=params.id",
-                        "pick": "A"
-                      }
-                    }
-                  },
-                  {
-                    "if": {
-                      "when": "=data.q.answer == \"A\"",
-                      "then": [
-                        {
-                          "celebrate": "Right! \ud83c\udf89"
-                        }
-                      ]
-                    }
+                "runScript": {
+                  "script": "answer",
+                  "input": {
+                    "question": "=params.id",
+                    "pick": "=row.letter"
                   }
-                ]
+                }
               },
               {
-                "type": "button",
-                "label": "=data.q.choice_b",
-                "class": "choice choice-b",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "answer",
-                      "input": {
-                        "question": "=params.id",
-                        "pick": "B"
-                      }
+                "if": {
+                  "when": "=row.letter == data.q.answer",
+                  "then": [
+                    {
+                      "celebrate": "Right!"
                     }
-                  },
-                  {
-                    "if": {
-                      "when": "=data.q.answer == \"B\"",
-                      "then": [
-                        {
-                          "celebrate": "Right! \ud83c\udf89"
-                        }
-                      ]
-                    }
-                  }
-                ]
-              },
+                  ]
+                }
+              }
+            ],
+            "empty": "This question has no answers to pick from."
+          },
+          {
+            "type": "notice",
+            "tone": "success",
+            "title": "Right!",
+            "text": "=\"The answer is \" + data.q.answer + \": \" + right_answer(data.q.answer, data.q.choice_a, data.q.choice_b, data.q.choice_c, data.q.choice_d) + \". \" + data.q.why",
+            "showIf": "=size(data.answer) > 0 && data.answer[0].correct == true"
+          },
+          {
+            "type": "notice",
+            "tone": "warning",
+            "title": "Not quite",
+            "text": "=\"The answer is \" + data.q.answer + \": \" + right_answer(data.q.answer, data.q.choice_a, data.q.choice_b, data.q.choice_c, data.q.choice_d) + \". \" + data.q.why",
+            "showIf": "=size(data.answer) > 0 && data.answer[0].correct != true"
+          },
+          {
+            "type": "button",
+            "label": "Next question",
+            "icon": "open",
+            "emphasis": "primary",
+            "showIf": "=size(data.answer) > 0 && answered_in(data.mine) < data.lesson.questions",
+            "do": [
               {
-                "type": "button",
-                "label": "=data.q.choice_c",
-                "class": "choice choice-c",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "answer",
-                      "input": {
-                        "question": "=params.id",
-                        "pick": "C"
-                      }
-                    }
-                  },
-                  {
-                    "if": {
-                      "when": "=data.q.answer == \"C\"",
-                      "then": [
-                        {
-                          "celebrate": "Right! \ud83c\udf89"
-                        }
-                      ]
-                    }
+                "runScript": {
+                  "script": "next",
+                  "input": {
+                    "lesson": "=params.lesson"
                   }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "=data.q.choice_d",
-                "class": "choice choice-d",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "answer",
-                      "input": {
-                        "question": "=params.id",
-                        "pick": "D"
-                      }
-                    }
-                  },
-                  {
-                    "if": {
-                      "when": "=data.q.answer == \"D\"",
-                      "then": [
-                        {
-                          "celebrate": "Right! \ud83c\udf89"
-                        }
-                      ]
-                    }
-                  }
-                ]
+                }
               }
             ]
           },
           {
-            "type": "grid",
-            "columns": 1,
-            "class": "verdict",
-            "showIf": "=size(data.answer) > 0",
-            "content": [
+            "type": "button",
+            "label": "Finish the lesson",
+            "icon": "done",
+            "emphasis": "primary",
+            "showIf": "=size(data.answer) > 0 && answered_in(data.mine) >= data.lesson.questions",
+            "do": [
               {
-                "type": "text",
-                "value": "=data.answer[0].correct == true ? \"\ud83c\udf89 Right!\" : \"\ud83d\udca1 Not quite.\"",
-                "size": "headline",
-                "class": "verdict-title"
-              },
-              {
-                "type": "text",
-                "value": "=\"The answer is \" + data.q.answer + \": \" + right_answer(data.q.answer, data.q.choice_a, data.q.choice_b, data.q.choice_c, data.q.choice_d) + \". \" + data.q.why",
-                "size": "body"
-              },
-              {
-                "type": "button",
-                "label": "Next question \u2192",
-                "emphasis": "primary",
-                "showIf": "=answered_in(data.mine) < data.lesson.questions",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "next",
-                      "input": {
-                        "lesson": "=params.lesson"
-                      }
-                    }
+                "runScript": {
+                  "script": "finish",
+                  "input": {
+                    "lesson": "=params.lesson",
+                    "today": "=today()"
                   }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Finish the lesson \ud83c\udfc1",
-                "emphasis": "primary",
-                "showIf": "=answered_in(data.mine) >= data.lesson.questions",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "finish",
-                      "input": {
-                        "lesson": "=params.lesson",
-                        "today": "=today()"
-                      }
-                    }
-                  }
-                ]
+                }
               }
             ]
           }
@@ -4104,11 +4248,6 @@
       },
       "progress": {
         "data": {
-          "courses": {
-            "from": "study_courses",
-            "sort": "-started",
-            "limit": 50
-          },
           "weeks": {
             "from": "study_progress",
             "where": "=done == true",
@@ -4119,14 +4258,16 @@
             "from": "study_progress",
             "groupBy": "course",
             "sum": "stars"
-          },
-          "done": {
-            "from": "study_progress",
-            "where": "=done == true",
-            "groupBy": "course"
           }
         },
         "content": [
+          {
+            "type": "notice",
+            "tone": "primary",
+            "title": "Nothing finished yet",
+            "text": "Finish a lesson and your week shows here, with the stars you win.",
+            "showIf": "=size(data.weeks) == 0"
+          },
           {
             "type": "grid",
             "columns": 2,
@@ -4144,29 +4285,397 @@
                 "rows": "=data.stars"
               }
             ]
-          },
-          {
-            "type": "list",
-            "class": "course-cards",
-            "rows": "=data.courses",
-            "title": "=row.title != \"\" ? row.title : row.goal",
-            "supporting": "=of(group_count(data.done, row.id), row.lessons) + \" lessons \u00b7 \u2b50 \" + string(int(group_total(data.stars, row.id)))",
-            "onOpen": [
-              {
-                "go": {
-                  "screen": "course",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No courses yet: your progress shows here once you start one."
           }
         ]
       }
     },
-    "style": ":root {\n  font-family: ui-rounded, \"SF Pro Rounded\", \"Nunito\", \"Quicksand\", \"Segoe UI\", system-ui, sans-serif;\n  background:\n    radial-gradient(circle at 6% 0%, rgba(253, 186, 116, 0.32), transparent 38%),\n    radial-gradient(circle at 94% 8%, rgba(196, 181, 253, 0.38), transparent 42%),\n    radial-gradient(circle at 50% 100%, rgba(134, 239, 172, 0.26), transparent 48%),\n    rgb(var(--v-theme-surface));\n}\n.v-btn { text-transform: none; letter-spacing: 0; border-radius: 999px; font-weight: 700; }\n.v-btn--variant-flat {\n  background: linear-gradient(90deg, #6D28D9, #BE185D) !important;\n  color: #fff !important;\n  box-shadow: 0 6px 16px rgba(190, 24, 93, 0.28);\n  transition: transform 0.15s ease, box-shadow 0.15s ease;\n}\n.v-btn--variant-flat:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 10px 22px rgba(190, 24, 93, 0.32); }\n.v-btn--disabled.v-btn--variant-flat { opacity: 0.45; box-shadow: none; }\n.v-chip { font-weight: 700; }\n.x-hero-title > span {\n  display: inline-block;\n  font-size: clamp(1.6rem, 4.2vw, 2.5rem);\n  line-height: 1.15;\n  font-weight: 800;\n  background: linear-gradient(90deg, #6D28D9, #BE185D 55%, #C2410C);\n  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent;\n}\n.x-hero-sub > span { display: block; max-width: 62ch; opacity: 0.85; }\n.x-new-course > .v-card, .x-new-book > .v-card, .x-change-words > span {\n  border-radius: 24px;\n  background: rgba(var(--v-theme-surface), 0.88);\n  border: 2px solid rgba(109, 40, 217, 0.22);\n  box-shadow: 0 12px 30px rgba(109, 40, 217, 0.12);\n}\n.x-change-words > span { display: block; padding: 16px 20px; }\n.x-course-cards .v-card, .x-unit-cards .v-card, .x-lesson-cards .v-card, .x-book-cards .v-card, .x-contents .v-card { background: transparent; }\n.x-course-cards .v-table, .x-unit-cards .v-table, .x-lesson-cards .v-table, .x-book-cards .v-table { background: transparent; }\n.x-course-cards table, .x-unit-cards table, .x-lesson-cards table, .x-book-cards table { border-collapse: separate; border-spacing: 0 10px; }\n.x-course-cards thead, .x-unit-cards thead, .x-lesson-cards thead, .x-book-cards thead { display: none; }\n.x-course-cards tbody tr, .x-unit-cards tbody tr, .x-lesson-cards tbody tr, .x-book-cards tbody tr {\n  background: rgb(var(--v-theme-surface));\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);\n  transition: transform 0.15s ease, box-shadow 0.15s ease;\n}\n.x-course-cards tbody tr:hover, .x-unit-cards tbody tr:hover, .x-lesson-cards tbody tr:hover, .x-book-cards tbody tr:hover {\n  transform: translateY(-2px);\n  box-shadow: 0 10px 22px rgba(109, 40, 217, 0.16);\n}\n.x-course-cards td, .x-unit-cards td, .x-lesson-cards td, .x-book-cards td { border: none !important; padding: 14px 16px !important; }\n.x-course-cards td:first-child, .x-unit-cards td:first-child, .x-lesson-cards td:first-child, .x-book-cards td:first-child { border-radius: 18px 0 0 18px; box-shadow: inset 6px 0 0 #6D28D9; }\n.x-course-cards td:last-child, .x-unit-cards td:last-child, .x-lesson-cards td:last-child, .x-book-cards td:last-child { border-radius: 0 18px 18px 0; }\n.x-course-cards tr:nth-child(4n+2) td:first-child, .x-unit-cards tr:nth-child(4n+2) td:first-child, .x-lesson-cards tr:nth-child(4n+2) td:first-child, .x-book-cards tr:nth-child(4n+2) td:first-child { box-shadow: inset 6px 0 0 #BE185D; }\n.x-course-cards tr:nth-child(4n+3) td:first-child, .x-unit-cards tr:nth-child(4n+3) td:first-child, .x-lesson-cards tr:nth-child(4n+3) td:first-child, .x-book-cards tr:nth-child(4n+3) td:first-child { box-shadow: inset 6px 0 0 #C2410C; }\n.x-course-cards tr:nth-child(4n) td:first-child, .x-unit-cards tr:nth-child(4n) td:first-child, .x-lesson-cards tr:nth-child(4n) td:first-child, .x-book-cards tr:nth-child(4n) td:first-child { box-shadow: inset 6px 0 0 #15803D; }\n.x-course-cards td:nth-child(2), .x-unit-cards td:first-child, .x-lesson-cards td:first-child, .x-book-cards td:first-child { font-weight: 800; font-size: 1.08rem; }\n.x-contents .v-table { background: rgba(var(--v-theme-surface), 0.9); border-radius: 20px; }\n.x-contents td:nth-child(2) { font-weight: 800; }\n.x-contents td { padding-top: 10px !important; padding-bottom: 10px !important; vertical-align: top; }\n.x-lesson-list .v-card, .x-lesson-list .v-table { background: transparent; }\n.x-lesson-list thead { display: none; }\n.x-lesson-list tbody { counter-reset: lesson; }\n.x-lesson-list tbody tr { counter-increment: lesson; }\n.x-lesson-list td { border-bottom: 1px dashed rgba(109, 40, 217, 0.22) !important; padding: 10px 8px !important; }\n.x-lesson-list td:first-child { font-weight: 700; }\n.x-lesson-list td:first-child::before {\n  content: counter(lesson);\n  display: inline-grid;\n  place-items: center;\n  width: 28px;\n  height: 28px;\n  margin-right: 12px;\n  border-radius: 50%;\n  background: rgba(109, 40, 217, 0.12);\n  color: rgb(var(--v-theme-primary));\n  font-weight: 800;\n  font-size: 0.85rem;\n}\n.x-lesson-list td:nth-child(2) { opacity: 0.75; font-size: 0.92rem; }\n.x-lesson-list td:nth-child(4) { white-space: nowrap; }\n.x-lesson-list .v-btn { min-width: 32px !important; height: 32px !important; padding: 0 6px; }\n.x-course-hero .v-img { border-radius: 24px !important; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.15); }\n.x-course-hero .text-caption { display: none; }\n.x-lesson-picture .text-caption { display: none; }\n.x-lesson-picture .v-img { width: min(100%, 300px) !important; height: auto !important; aspect-ratio: 3 / 4; border-radius: 24px !important; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.15); }\n.app-node--progress .v-progress-linear { border-radius: 999px; }\n.app-node--progress .v-progress-linear__determinate { background: linear-gradient(90deg, #15803D, #CA8A04, #C2410C) !important; border-radius: 999px; }\n.x-big-progress .v-progress-linear, .x-quiz-progress .v-progress-linear { height: 18px !important; }\n.x-continue .v-btn { height: auto !important; min-height: 56px; padding: 12px 30px; font-size: 1.1rem; }\n.x-continue .v-btn__content { white-space: normal; }\n.x-lesson-goal > span { display: block; font-weight: 700; color: rgb(var(--v-theme-primary)); }\n.x-lesson-text > span {\n  display: block;\n  max-width: 68ch;\n  white-space: pre-line;\n  font-size: 1.12rem;\n  line-height: 1.7;\n  padding: 22px 26px;\n  border-radius: 24px;\n  background: rgba(var(--v-theme-surface), 0.92);\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);\n}\n.x-working > span, .x-note > span { display: block; padding: 14px 18px; border-radius: 18px; background: rgba(202, 138, 4, 0.14); }\n.x-working > span { animation: pulse 1.8s ease-in-out infinite; }\n.x-trophy > span { display: block; padding: 18px 22px; border-radius: 24px; background: rgba(21, 128, 61, 0.14); font-weight: 800; }\n.x-question > span {\n  display: block;\n  max-width: 32ch;\n  margin: 16px auto 8px;\n  text-align: center;\n  font-size: clamp(1.35rem, 3.6vw, 2rem);\n  line-height: 1.25;\n  font-weight: 800;\n}\n.x-choice .v-btn {\n  width: 100%;\n  min-height: 76px;\n  height: auto !important;\n  padding: 14px 18px;\n  border-radius: 22px;\n  justify-content: flex-start;\n  text-align: left;\n  font-size: 1.05rem;\n  color: #fff !important;\n  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.22);\n  transition: transform 0.1s ease, box-shadow 0.1s ease;\n}\n.x-choice .v-btn__content { white-space: normal; }\n.x-choice .v-btn__content::before {\n  display: inline-grid;\n  place-items: center;\n  flex: none;\n  width: 34px;\n  height: 34px;\n  margin-right: 12px;\n  border-radius: 50%;\n  background: rgba(255, 255, 255, 0.26);\n  font-weight: 800;\n}\n.x-choice .v-btn:hover { transform: translateY(-2px); }\n.x-choice .v-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.22); }\n.x-choice-a .v-btn { background: #C2410C !important; }\n.x-choice-b .v-btn { background: #1D4ED8 !important; }\n.x-choice-c .v-btn { background: #15803D !important; }\n.x-choice-d .v-btn { background: #BE185D !important; }\n.x-choice-a .v-btn__content::before { content: \"A\"; }\n.x-choice-b .v-btn__content::before { content: \"B\"; }\n.x-choice-c .v-btn__content::before { content: \"C\"; }\n.x-choice-d .v-btn__content::before { content: \"D\"; }\n.x-verdict { text-align: center; }\n.x-verdict-title > span { display: inline-block; font-size: 2.2rem; font-weight: 800; animation: pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }\n@keyframes pop { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }\n@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }\n@media (max-width: 600px) {\n  .x-course-cards tr, .x-unit-cards tr, .x-lesson-cards tr, .x-book-cards tr { display: block; margin-bottom: 12px; border-radius: 20px; padding: 8px 0; box-shadow: inset 6px 0 0 #6D28D9, 0 4px 14px rgba(0, 0, 0, 0.08) !important; }\n  .x-course-cards td, .x-unit-cards td, .x-lesson-cards td, .x-book-cards td { display: block; height: auto !important; padding: 4px 16px 4px 20px !important; box-shadow: none !important; border-radius: 0 !important; }\n  .x-course-cards table, .x-unit-cards table, .x-lesson-cards table, .x-book-cards table { border-spacing: 0; }\n  .x-choice .v-btn { min-height: 64px; }\n  .x-lesson-list td:nth-child(2) { display: none; }\n  .x-lesson-text > span { padding: 16px 18px; font-size: 1.05rem; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .x-working > span, .x-verdict-title > span { animation: none; }\n  .v-btn, .x-choice .v-btn, .x-course-cards tbody tr, .x-unit-cards tbody tr, .x-lesson-cards tbody tr, .x-book-cards tbody tr { transition: none; }\n}\n"
+    "style": ":root { font-family: ui-rounded, \"SF Pro Rounded\", \"Nunito\", \"Quicksand\", \"Segoe UI\", system-ui, sans-serif; }\n.x-lesson-text > span {\n  display: block;\n  max-width: 68ch;\n  white-space: pre-line;\n  font-size: 1.1rem;\n  line-height: 1.7;\n  padding: 20px 24px;\n  border-radius: 24px;\n  background: rgba(var(--v-theme-tertiary-container), 0.5);\n  color: rgb(var(--v-theme-on-surface));\n}\n.x-question > span {\n  display: block;\n  max-width: 32ch;\n  margin: 8px auto;\n  padding: 18px 22px;\n  border-radius: 24px;\n  text-align: center;\n  font-weight: 700;\n  line-height: 1.3;\n  background: rgba(var(--v-theme-secondary-container), 0.6);\n  color: rgb(var(--v-theme-on-secondary-container));\n}\n@media (max-width: 600px) {\n  .x-lesson-text > span { padding: 16px 18px; font-size: 1.05rem; }\n}\n",
+    "tests": [
+      {
+        "name": "A first visit says how to start a course, and the form to make one opens",
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "No courses yet: press Make a course and say what you want to learn."
+              ],
+              "hides": [
+                "Carry on"
+              ]
+            }
+          },
+          {
+            "press": "Make a course",
+            "expect": {
+              "shows": [
+                "Make my course"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A course says where its lessons are, and Carry on opens the first",
+        "given": [
+          {
+            "table": "study_courses",
+            "values": {
+              "goal": "How plants grow",
+              "title": "Plants 101",
+              "started": "2026-11-20",
+              "status": "Ready",
+              "archived": false
+            }
+          },
+          {
+            "table": "study_units",
+            "values": {
+              "course": "Plants 101",
+              "position": 1,
+              "title": "Seeds",
+              "about": "How seeds start"
+            }
+          },
+          {
+            "table": "study_lessons",
+            "values": {
+              "course": "Plants 101",
+              "unit": "Seeds",
+              "position": 101,
+              "title": "Water",
+              "goal": "Why seeds drink",
+              "status": "New",
+              "text": "Seeds drink."
+            }
+          },
+          {
+            "table": "study_lessons",
+            "values": {
+              "course": "Plants 101",
+              "unit": "Seeds",
+              "position": 102,
+              "title": "Light",
+              "goal": "Why plants need light",
+              "status": "New",
+              "text": "Plants love light."
+            }
+          },
+          {
+            "table": "study_questions",
+            "values": {
+              "lesson": "Water",
+              "position": 1,
+              "question": "What do seeds drink?",
+              "choice_a": "Water",
+              "choice_b": "Juice",
+              "choice_c": "Milk",
+              "choice_d": "Oil",
+              "answer": "A",
+              "why": "Seeds wake up when water soaks in."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Plants 101",
+                "0 of 2 lessons done",
+                "Ready",
+                "Carry on in Plants 101",
+                "Water"
+              ]
+            }
+          },
+          {
+            "press": "Carry on",
+            "expect": {
+              "screen": "lesson",
+              "shows": [
+                "Water",
+                "Why seeds drink"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A lesson's quiz offers each of its choices",
+        "given": [
+          {
+            "table": "study_courses",
+            "values": {
+              "goal": "How plants grow",
+              "title": "Plants 101",
+              "started": "2026-11-20",
+              "status": "Ready",
+              "archived": false
+            }
+          },
+          {
+            "table": "study_units",
+            "values": {
+              "course": "Plants 101",
+              "position": 1,
+              "title": "Seeds",
+              "about": "How seeds start"
+            }
+          },
+          {
+            "table": "study_lessons",
+            "values": {
+              "course": "Plants 101",
+              "unit": "Seeds",
+              "position": 101,
+              "title": "Water",
+              "goal": "Why seeds drink",
+              "status": "New",
+              "text": "Seeds drink."
+            }
+          },
+          {
+            "table": "study_lessons",
+            "values": {
+              "course": "Plants 101",
+              "unit": "Seeds",
+              "position": 102,
+              "title": "Light",
+              "goal": "Why plants need light",
+              "status": "New",
+              "text": "Plants love light."
+            }
+          },
+          {
+            "table": "study_questions",
+            "values": {
+              "lesson": "Water",
+              "position": 1,
+              "question": "What do seeds drink?",
+              "choice_a": "Water",
+              "choice_b": "Juice",
+              "choice_c": "Milk",
+              "choice_d": "Oil",
+              "answer": "A",
+              "why": "Seeds wake up when water soaks in."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "Carry on"
+          },
+          {
+            "press": "Take the quiz",
+            "expect": {
+              "screen": "quiz",
+              "shows": [
+                "What do seeds drink?",
+                "Water",
+                "Juice",
+                "Milk",
+                "Oil"
+              ],
+              "hides": [
+                "Right!",
+                "Not quite"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A course still being written counts its lessons as they come",
+        "given": [
+          {
+            "table": "study_courses",
+            "values": {
+              "goal": "How plants grow",
+              "title": "Plants 101",
+              "started": "2026-11-20",
+              "status": "Writing",
+              "archived": false
+            }
+          },
+          {
+            "table": "study_units",
+            "values": {
+              "course": "Plants 101",
+              "position": 1,
+              "title": "Seeds"
+            }
+          },
+          {
+            "table": "study_lessons",
+            "values": {
+              "course": "Plants 101",
+              "unit": "Seeds",
+              "position": 101,
+              "title": "Water",
+              "status": "New"
+            }
+          },
+          {
+            "table": "study_lessons",
+            "values": {
+              "course": "Plants 101",
+              "unit": "Seeds",
+              "position": 102,
+              "title": "Light",
+              "status": "Writing"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "1 of 2 lessons written"
+              ]
+            }
+          },
+          {
+            "press": "content/3/onOpen",
+            "row": {
+              "title": "Plants 101"
+            },
+            "expect": {
+              "screen": "course",
+              "shows": [
+                "Step 2 of 2",
+                "Writing your lessons: 1 of 2 written."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Archiving a course takes it off Learn",
+        "given": [
+          {
+            "table": "study_courses",
+            "values": {
+              "goal": "How plants grow",
+              "title": "Plants 101",
+              "started": "2026-11-20",
+              "status": "Ready",
+              "archived": false
+            }
+          },
+          {
+            "table": "study_units",
+            "values": {
+              "course": "Plants 101",
+              "position": 1,
+              "title": "Seeds",
+              "about": "How seeds start"
+            }
+          },
+          {
+            "table": "study_lessons",
+            "values": {
+              "course": "Plants 101",
+              "unit": "Seeds",
+              "position": 101,
+              "title": "Water",
+              "goal": "Why seeds drink",
+              "status": "New",
+              "text": "Seeds drink."
+            }
+          },
+          {
+            "table": "study_lessons",
+            "values": {
+              "course": "Plants 101",
+              "unit": "Seeds",
+              "position": 102,
+              "title": "Light",
+              "goal": "Why plants need light",
+              "status": "New",
+              "text": "Plants love light."
+            }
+          },
+          {
+            "table": "study_questions",
+            "values": {
+              "lesson": "Water",
+              "position": 1,
+              "question": "What do seeds drink?",
+              "choice_a": "Water",
+              "choice_b": "Juice",
+              "choice_c": "Milk",
+              "choice_d": "Oil",
+              "answer": "A",
+              "why": "Seeds wake up when water soaks in."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/3/onOpen",
+            "row": {
+              "title": "Plants 101"
+            },
+            "expect": {
+              "screen": "course",
+              "shows": [
+                "Carry on where you left off",
+                "Water"
+              ]
+            }
+          },
+          {
+            "press": "Archive",
+            "expect": {
+              "saved": [
+                {
+                  "table": "study_courses",
+                  "action": "update",
+                  "values": {
+                    "archived": true
+                  }
+                }
+              ],
+              "screen": "learn",
+              "hides": [
+                "Plants 101"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A book is added to the shelf",
+        "steps": [
+          {
+            "screen": "books",
+            "press": "Add a book"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "title": "Plants for Beginners",
+              "author": "Mira Green"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "books",
+                  "action": "create",
+                  "values": {
+                    "title": "Plants for Beginners"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "expect": {
+          "shows": [
+            "Plants for Beginners"
+          ]
+        }
+      }
+    ]
   },
   "sample": {
     "books": [
@@ -4211,7 +4720,7 @@
     "study_courses": [
       {
         "goal": "How plants grow, so I can look after my garden",
-        "title": "\ud83c\udf31 Plants 101",
+        "title": "🌱 Plants 101",
         "book": {
           "sample": "books",
           "title": "Plants for Beginners"
@@ -4225,19 +4734,19 @@
       {
         "course": {
           "sample": "study_courses",
-          "title": "\ud83c\udf31 Plants 101"
+          "title": "🌱 Plants 101"
         },
         "position": 1,
-        "title": "\ud83c\udf30 Seeds and soil",
+        "title": "🌰 Seeds and soil",
         "about": "Where every plant starts"
       },
       {
         "course": {
           "sample": "study_courses",
-          "title": "\ud83c\udf31 Plants 101"
+          "title": "🌱 Plants 101"
         },
         "position": 2,
-        "title": "\ud83c\udf43 Leaves and light",
+        "title": "🍃 Leaves and light",
         "about": "How a plant makes its own food"
       }
     ],
@@ -4245,14 +4754,14 @@
       {
         "course": {
           "sample": "study_courses",
-          "title": "\ud83c\udf31 Plants 101"
+          "title": "🌱 Plants 101"
         },
         "unit": {
           "sample": "study_units",
-          "title": "\ud83c\udf30 Seeds and soil"
+          "title": "🌰 Seeds and soil"
         },
         "position": 101,
-        "title": "\ud83d\udca7 Why seeds need water",
+        "title": "💧 Why seeds need water",
         "goal": "What wakes a seed up",
         "parts": "1",
         "status": "New",
@@ -4261,14 +4770,14 @@
       {
         "course": {
           "sample": "study_courses",
-          "title": "\ud83c\udf31 Plants 101"
+          "title": "🌱 Plants 101"
         },
         "unit": {
           "sample": "study_units",
-          "title": "\ud83c\udf30 Seeds and soil"
+          "title": "🌰 Seeds and soil"
         },
         "position": 102,
-        "title": "\ud83e\udeb1 What good soil does",
+        "title": "🪱 What good soil does",
         "goal": "Why roots love crumbly soil",
         "parts": "2",
         "status": "New",
@@ -4277,14 +4786,14 @@
       {
         "course": {
           "sample": "study_courses",
-          "title": "\ud83c\udf31 Plants 101"
+          "title": "🌱 Plants 101"
         },
         "unit": {
           "sample": "study_units",
-          "title": "\ud83c\udf43 Leaves and light"
+          "title": "🍃 Leaves and light"
         },
         "position": 201,
-        "title": "\u2600\ufe0f How leaves make food",
+        "title": "☀️ How leaves make food",
         "goal": "Photosynthesis in plain words",
         "parts": "3",
         "status": "New",
@@ -4295,7 +4804,7 @@
       {
         "lesson": {
           "sample": "study_lessons",
-          "title": "\ud83d\udca7 Why seeds need water"
+          "title": "💧 Why seeds need water"
         },
         "position": 1,
         "question": "What wakes a sleeping seed?",
@@ -4309,7 +4818,7 @@
       {
         "lesson": {
           "sample": "study_lessons",
-          "title": "\ud83d\udca7 Why seeds need water"
+          "title": "💧 Why seeds need water"
         },
         "position": 2,
         "question": "What does a seed send down first?",
@@ -4323,7 +4832,7 @@
       {
         "lesson": {
           "sample": "study_lessons",
-          "title": "\ud83e\udeb1 What good soil does"
+          "title": "🪱 What good soil does"
         },
         "position": 1,
         "question": "What should good soil feel like?",
@@ -4337,7 +4846,7 @@
       {
         "lesson": {
           "sample": "study_lessons",
-          "title": "\ud83e\udeb1 What good soil does"
+          "title": "🪱 What good soil does"
         },
         "position": 2,
         "question": "How do worms help the soil?",
@@ -4351,7 +4860,7 @@
       {
         "lesson": {
           "sample": "study_lessons",
-          "title": "\u2600\ufe0f How leaves make food"
+          "title": "☀️ How leaves make food"
         },
         "position": 1,
         "question": "What does a leaf make with sunlight?",
@@ -4365,7 +4874,7 @@
       {
         "lesson": {
           "sample": "study_lessons",
-          "title": "\u2600\ufe0f How leaves make food"
+          "title": "☀️ How leaves make food"
         },
         "position": 2,
         "question": "What does a plant give off that we breathe?",

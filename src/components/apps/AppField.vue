@@ -47,7 +47,7 @@ const value = computed(() => {
   return isDay(stored.value) ? dayText(stored.value) : String(stored.value);
 });
 // The icon a field's type has by default (a text, number or link field has none).
-const TYPE_ICONS = { date: "calendar", datetime: "calendar", money: "money", email: "mail", phone: "phone", person: "person", longtext: "notes", choice: "tag", yesno: "check", image: "picture", file: "document", url: "open" };
+const TYPE_ICONS = { date: "calendar", datetime: "calendar", money: "money", email: "mail", phone: "phone", person: "person", longtext: "notes", choice: "tag", tags: "tag", yesno: "check", image: "picture", file: "document", url: "open" };
 const icon = computed(() => {
   const named = ICON_PATHS[props.node.icon];
   return named || ICON_PATHS[TYPE_ICONS[field.value?.type]] || null;

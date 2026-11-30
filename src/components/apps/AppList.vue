@@ -3,6 +3,7 @@ import { computed, inject, reactive, ref, watch } from "vue";
 import { useDisplay, useTheme } from "vuetify";
 import AppLife from "./AppLife.vue";
 import { lifeScale } from "./appLife.js";
+import { namedColour } from "./appColours.js";
 import AppSwipeRow from "./AppSwipeRow.vue";
 import AppEmpty from "./AppEmpty.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
@@ -48,7 +49,8 @@ function shown(setting, record) {
   const scope = rowScope(record);
   const key = FIELD_REFERENCE.exec(String(setting ?? ""))?.[1];
   const field = key && scope.table?.fields.find((entry) => entry.key === key);
-  if (field) return showValue(field, record[key]);
+  // A row's line with nothing in it says nothing: never a dash standing for it (D-177, amended).
+  if (field) return record[key] === null || record[key] === undefined || record[key] === "" ? "" : showValue(field, record[key]);
   const result = runtime.evaluate(setting, scope);
   if (result === undefined || result === null) return "";
   // A script's day ("2026-12-03") reads as the person's locale writes it, as a date field's does.
@@ -62,6 +64,19 @@ const chevron = computed(() => opensScreen(props.node) && !props.node.trailing?.
 const checkbox = computed(() => props.node.leading?.checkbox || null);
 const checked = (record) => runtime.evaluate(checkbox.value.checked, rowScope(record)) === true;
 const trailing = computed(() => props.node.trailing || {});
+// A trailing chip's tone, from its words or a formula of the row; its colour and icon are the chip part's (AppNode.vue).
+const CHIP_COLOURS = { success: "success", warning: "warning", danger: "error", primary: "primary", neutral: undefined };
+const CHIP_ICONS = { success: ICON_PATHS.check, warning: ICON_PATHS.clock, danger: ICON_PATHS.alert };
+const chipToneOf = (record) => {
+  const tone = trailing.value.chip?.tone;
+  return typeof tone === "string" && tone.startsWith("=") ? runtime.evaluate(tone, rowScope(record)) : tone;
+};
+const chipTone = (record) => (Object.hasOwn(CHIP_COLOURS, chipToneOf(record)) ? chipToneOf(record) : "neutral");
+// A chip in a named colour ("Orange", appColours.js) is filled with its tonal pair.
+const chipStyle = (record) => {
+  const colour = namedColour(chipToneOf(record), theme.current.value.dark);
+  return colour ? { background: colour.container, color: colour.on } : undefined;
+};
 // A trailing button may show on some rows only (its `showIf`, D-171).
 const showsButton = (record) => !trailing.value.button?.showIf || runtime.evaluate(trailing.value.button.showIf, rowScope(record)) === true;
 
@@ -82,6 +97,14 @@ const lifeWords = (record) => shown(props.node.life.label, record);
 // another list in its pane has one, so the two lists' words line up (a supporting pane's lists among themselves).
 const bleeds = computed(() => bleedsToKeyline(props.path, runtime.screen?.content));
 const keepsSlot = computed(() => keepsLeadingSlot(props.node, props.path, runtime.screen?.content));
+
+// An avatar in the record's own colour (`colour`, a named colour such as the list's "Orange"), else the secondary
+// container (appColours.js).
+const avatarColour = (record) => (props.node.colour === undefined ? null : namedColour(shown(props.node.colour, record), theme.current.value.dark));
+function avatarStyle(record) {
+  const colour = avatarColour(record);
+  return colour ? { background: colour.container, color: colour.on } : undefined;
+}
 
 // A leading picture: a plain reference to a picture field shows it; anything else, its first letter.
 function avatarOf(record) {
@@ -236,22 +259,32 @@ const empty = computed(() => {
                   />
                 </span>
                 <v-icon v-else-if="node.leading.icon" :icon="ICON_PATHS[node.leading.icon]" color="on-surface-variant" />
-                <v-avatar v-else color="secondary-container" size="40">
+                <v-avatar v-else :color="avatarColour(entry.record) ? undefined : 'secondary-container'" :style="avatarStyle(entry.record)" size="40">
                   <v-img v-if="avatarOf(entry.record).src" :src="avatarOf(entry.record).src" :alt="avatarOf(entry.record).name" cover />
                   <span v-else class="mb-text-15">{{ avatarOf(entry.record).letter }}</span>
                 </v-avatar>
               </template>
-              <div v-if="node.overline !== undefined" class="app-list__overline mb-text-12 text-on-surface-variant">{{ shown(node.overline, entry.record) }}</div>
+              <div v-if="node.overline !== undefined && shown(node.overline, entry.record)" class="app-list__overline mb-text-12 text-on-surface-variant">{{ shown(node.overline, entry.record) }}</div>
               <v-list-item-title class="app-list__title">{{ shown(node.title, entry.record) }}</v-list-item-title>
               <v-list-item-subtitle v-if="node.life" class="app-list__supporting app-list__supporting--life">
                 <span class="app-life__words" :style="{ color: lifeOf(entry.record).color }">{{ lifeWords(entry.record) }}</span>
                 <template v-if="node.supporting !== undefined && shown(node.supporting, entry.record)"> · {{ shown(node.supporting, entry.record) }}</template>
               </v-list-item-subtitle>
-              <v-list-item-subtitle v-else-if="node.supporting !== undefined" class="app-list__supporting">{{ shown(node.supporting, entry.record) }}</v-list-item-subtitle>
-              <template v-if="trailing.text !== undefined || trailing.button || trailing.menu || node.swipe || chevron" #append>
+              <v-list-item-subtitle v-else-if="node.supporting !== undefined && shown(node.supporting, entry.record)" class="app-list__supporting">{{ shown(node.supporting, entry.record) }}</v-list-item-subtitle>
+              <template v-if="trailing.text !== undefined || trailing.chip || trailing.button || trailing.menu || node.swipe || chevron" #append>
                 <!-- Each action's button is 40px with a 48px target, 8px apart, so the targets meet and never overlap. -->
                 <span class="app-list__actions d-flex align-center ga-2" @click.stop @pointerdown.stop @keydown.stop>
                   <span v-if="trailing.text !== undefined" class="app-list__trailing-text mb-text-12 text-on-surface-variant">{{ shown(trailing.text, entry.record) }}</span>
+                  <!-- A row's status in colour (D-177, amended): a tonal chip, its icon by its tone, its words always shown. -->
+                  <v-chip
+                    v-if="trailing.chip && shown(trailing.chip.value, entry.record)"
+                    size="small"
+                    :variant="chipStyle(entry.record) ? 'flat' : 'tonal'"
+                    :style="chipStyle(entry.record)"
+                    :color="chipStyle(entry.record) ? undefined : CHIP_COLOURS[chipTone(entry.record)]"
+                    :prepend-icon="CHIP_ICONS[chipTone(entry.record)]"
+                    class="app-list__chip"
+                  >{{ shown(trailing.chip.value, entry.record) }}</v-chip>
                   <!-- On a compact window, where nothing hovers, a trailing button says its name: Material 3's tonal button. -->
                   <v-btn
                     v-if="trailing.button && ICON_PATHS[trailing.button.icon] && showsButton(entry.record) && compact"

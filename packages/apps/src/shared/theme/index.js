@@ -70,5 +70,8 @@ export function appLook(home, app) {
   return effectiveTheme(home, { ...own, color: own.color || (home?.color ? null : app?.color) || null });
 }
 
+/** Named colours a chip's tone or a list's avatar may take, for what a record says it is ("Orange"); the browser's tonal pairs. */
+export const COLOUR_NAMES = Object.freeze(["red", "orange", "amber", "yellow", "green", "teal", "blue", "indigo", "purple", "pink", "brown", "grey", "gray"]);
+
 /** Pure helpers and data the tests reach directly (rule 64). */
 export const __testables = Object.freeze({ contrast });

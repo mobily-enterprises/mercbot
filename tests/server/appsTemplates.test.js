@@ -165,10 +165,10 @@ test("Study tells a book waiting for its file from one whose file is being opene
   const study = TEMPLATES.find((template) => template.key === "study");
   const functions = withNamedFormulas(study.definition.formulas, null);
   const state = (status, file) => evaluateFormula({}, `=book_state("${status}", 0.0, 0.0, "${file}")`, {}, functions);
-  assert.equal(state("Waiting", ""), "⏳ Waiting for its file");
-  assert.equal(state("Waiting", "vet-nursing.pdf"), "📖 Opening its file…");
-  assert.equal(state("", "vet-nursing.pdf"), "📖 Opening its file…");
-  assert.equal(state("Problem", "vet-nursing.pdf"), "😕 Problem");
+  assert.equal(state("Waiting", ""), "Waiting for its file");
+  assert.equal(state("Waiting", "vet-nursing.pdf"), "Opening its file…");
+  assert.equal(state("", "vet-nursing.pdf"), "Opening its file…");
+  assert.equal(state("Problem", "vet-nursing.pdf"), "Problem");
 });
 
 // Shopping is a whole shopping system (D-166) on Material 3's parts (D-167): a one-line add at the top of its list, the

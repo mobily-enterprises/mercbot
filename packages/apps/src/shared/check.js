@@ -1,3 +1,4 @@
+import { COLOUR_NAMES } from "./theme/index.js";
 import { ME, VISITOR, celSchema, checkFormula, isFixedFormula, isFormula } from "./formulas.js";
 import { calculatedFormulas, calculatedFrom, isCalculated, storedFieldIds } from "./calculated.js";
 import { closest, fieldsIn, isObject, toIds } from "./definitions.js";
@@ -23,7 +24,7 @@ export { withCopies } from "./viewCopies.js";
 const CATALOG = {
   row: ["content"],
   grid: ["columns", "content"],
-  text: ["value", "size"],
+  text: ["value", "size", "icon"], // a section title's icon, on a small tonal tile (D-177, amended)
   chip: ["value", "tone"],
   spacer: [],
   button: ["label", "icon", "emphasis", "disabled", "do", "confirm"],
@@ -33,10 +34,10 @@ const CATALOG = {
   table: ["rows", "columns", "onRowClick", "rowActions", "search", "groupBy", "swipe", "empty"],
   // Material 3's list, filter chips and FAB (D-167, listParts.js): an item's tap opens it; its checkbox and its trailing
   // button or menu run their own steps; chips pick several things; a FAB is the screen's one main action.
-  list: ["rows", "title", "supporting", "overline", "leading", "life", "trailing", "onOpen", "groupBy", "swipe", "empty"],
+  list: ["rows", "title", "supporting", "overline", "leading", "colour", "life", "trailing", "onOpen", "groupBy", "swipe", "empty"],
   chips: ["rows", "label", "selected", "do"],
   fab: ["label", "icon", "do"],
-  field: ["label", "value", "icon"],
+  field: ["label", "value", "icon", "hideEmpty"],
   form: ["record", "table", "fields", "buttons", "onSubmit"],
   totals: ["label", "rows"],
   chart: ["label", "kind", "rows", "measure"],
@@ -56,7 +57,7 @@ const READ_ONLY = {
   ...Object.fromEntries(["row", "grid", "text", "chip", "spacer", "field", "totals", "chart", "progress", "tabs"].map((type) => [type, CATALOG[type]])),
   input: ["bind", "label", "icon", "inputType"],
   table: ["rows", "columns", "groupBy", "empty"],
-  list: ["rows", "title", "supporting", "overline", "life", "groupBy", "empty"],
+  list: ["rows", "title", "supporting", "overline", "colour", "life", "groupBy", "empty"],
   ...Object.fromEntries(Object.entries(LIBRARY_PARTS).map(([type, keys]) => [type, keys.filter((key) => key !== "onOpen")])),
   ...BOARD_READ_ONLY
 };
@@ -68,7 +69,7 @@ const STEPS = ["go", "create", "update", "markObsolete", "notify", "celebrate", 
 export const ICONS = ["search", "edit", "back", "save", "add", "open", "check", "close", "person", "mail", "phone", "calendar", "chart", "star", "cart", "box", "shop", "tag", "kitchen", "hourglass", "done", "unlock", "lock", "money", "clock", "place", "notes", "document", "picture", "alert", "idea"];
 const CHOICES = {
   size: ["headline", "title", "body"],
-  tone: ["success", "neutral", "warning", "danger", "primary"],
+  tone: ["success", "neutral", "warning", "danger", "primary", ...COLOUR_NAMES],
   emphasis: ["primary", "subtle"],
   icon: ICONS,
   inputType: ["text", "number"],

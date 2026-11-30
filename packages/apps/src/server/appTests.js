@@ -9,11 +9,12 @@ import { onDay } from "./homeZone.js";
 // data or the draft's own practice copy, which a person may be looking at. It is practice mode, so a button that would ask
 // a bot or send something is only recorded as "would have", never run.
 //
-// The budget keeps them light: 2 seconds a test and 15 a run, counted on the clock `now` gives, and checked before each
+// The budget keeps them light: 5 seconds a test and 60 a run (a busy server's replay never blocks a Publish),
+// counted on the clock `now` gives, and checked before each
 // step, so a step that has begun finishes (a script holds its own limits). A test that goes past its own seconds fails,
 // naming the step; a run that goes past its own stops there and says so.
-const TEST_MS = 2000;
-const RUN_MS = 15000;
+const TEST_MS = 5000;
+const RUN_MS = 60000;
 // What the screen's description holds besides what it shows: where to press, what to type into, where it sits.
 const NOT_SHOWN = new Set(["press", "presses", "bind", "enter", "rowClick", "swipe", "undo", "where", "in", "form", "id", "table", "list", "chips", "chart", "totals", "screen", "params", "dialog", "view"]);
 const ACTION_WORDS = { create: "a create", update: "an update", markObsolete: "a mark obsolete" };

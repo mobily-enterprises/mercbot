@@ -1,0 +1,598 @@
+{
+  "key": "contacts",
+  "name": "Contacts",
+  "icon": "person",
+  "glyph": "contacts",
+  "color": "#1E86FC",
+  "audiences": [
+    "corporate",
+    "business",
+    "family",
+    "personal"
+  ],
+  "description": "The home's people and organisations in one place: find anyone, see their organisation and what's linked to them.",
+  "uses": [
+    "contacts",
+    "todos"
+  ],
+  "tables": [],
+  "definition": {
+    "home": "people",
+    "navigation": {
+      "items": [
+        {
+          "screen": "people",
+          "label": "People",
+          "icon": "person"
+        },
+        {
+          "screen": "mine",
+          "label": "Mine",
+          "icon": "star"
+        },
+        {
+          "screen": "organisations",
+          "label": "Orgs",
+          "icon": "open"
+        }
+      ]
+    },
+    "screens": {
+      "people": {
+        "state": {
+          "search": {
+            "type": "string",
+            "default": ""
+          },
+          "tag": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "data": {
+          "people": {
+            "from": "contacts",
+            "where": "=(state.search == \"\" || name.lowerAscii().contains(state.search.lowerAscii()) || email.lowerAscii().contains(state.search.lowerAscii())) && (state.tag == \"\" || state.tag in tags)",
+            "sort": "name"
+          }
+        },
+        "content": [
+          {
+            "type": "row",
+            "content": [
+              {
+                "type": "input",
+                "bind": "state.search",
+                "label": "Search",
+                "icon": "search"
+              },
+              {
+                "type": "input",
+                "bind": "state.tag",
+                "label": "Tag"
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "button",
+                "label": "New contact",
+                "do": [
+                  {
+                    "go": {
+                      "screen": "new_contact"
+                    }
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "rows": "=data.people",
+            "title": "=row.name",
+            "supporting": "=row.organisation",
+            "leading": {
+              "avatar": "=row.name"
+            },
+            "onOpen": [
+              {
+                "go": {
+                  "screen": "contact",
+                  "params": {
+                    "id": "=row.id"
+                  }
+                }
+              }
+            ],
+            "empty": "No one yet: add the people you work with."
+          }
+        ]
+      },
+      "mine": {
+        "data": {
+          "people": {
+            "from": "contacts",
+            "where": "=owner == me.id",
+            "sort": "name"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "value": "The contacts you look after."
+          },
+          {
+            "type": "table",
+            "rows": "=data.people",
+            "columns": [
+              {
+                "label": "Name",
+                "value": "=row.name"
+              },
+              {
+                "label": "Organisation",
+                "value": "=row.organisation"
+              },
+              {
+                "label": "Email",
+                "value": "=row.email"
+              },
+              {
+                "label": "Last contacted",
+                "value": "=row.last_contacted"
+              }
+            ],
+            "onRowClick": [
+              {
+                "go": {
+                  "screen": "contact",
+                  "params": {
+                    "id": "=row.id"
+                  }
+                }
+              }
+            ],
+            "empty": "No one is yours yet: people you own show here."
+          }
+        ]
+      },
+      "contact": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "data": {
+          "person": {
+            "record": "contacts",
+            "id": "=params.id"
+          },
+          "todos": {
+            "from": "todos",
+            "where": "=contact == params.id",
+            "sort": "due"
+          }
+        },
+        "content": [
+          {
+            "type": "row",
+            "content": [
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "button",
+                "label": "Edit",
+                "icon": "edit",
+                "emphasis": "primary",
+                "do": [
+                  {
+                    "go": {
+                      "screen": "edit_contact",
+                      "params": {
+                        "id": "=params.id"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Organisation",
+                "value": "=data.person.organisation"
+              },
+              {
+                "type": "field",
+                "label": "Role",
+                "value": "=data.person.role"
+              },
+              {
+                "type": "field",
+                "label": "Email",
+                "value": "=data.person.email"
+              },
+              {
+                "type": "field",
+                "label": "Phone",
+                "value": "=data.person.phone"
+              },
+              {
+                "type": "field",
+                "label": "Mobile",
+                "value": "=data.person.mobile"
+              },
+              {
+                "type": "field",
+                "label": "Website",
+                "value": "=data.person.website"
+              },
+              {
+                "type": "field",
+                "label": "Birthday",
+                "value": "=data.person.birthday"
+              },
+              {
+                "type": "field",
+                "label": "Owner",
+                "value": "=data.person.owner"
+              },
+              {
+                "type": "field",
+                "label": "Tags",
+                "value": "=data.person.tags"
+              },
+              {
+                "type": "field",
+                "label": "Last contacted",
+                "value": "=data.person.last_contacted"
+              }
+            ]
+          },
+          {
+            "type": "field",
+            "label": "Address",
+            "value": "=data.person.address"
+          },
+          {
+            "type": "field",
+            "label": "Notes",
+            "value": "=data.person.notes"
+          },
+          {
+            "type": "text",
+            "value": "To-dos about them",
+            "size": "title"
+          },
+          {
+            "type": "table",
+            "rows": "=data.todos",
+            "columns": [
+              {
+                "label": "To-do",
+                "value": "=row.title"
+              },
+              {
+                "label": "Status",
+                "value": "=row.status",
+                "display": "chip"
+              },
+              {
+                "label": "Due",
+                "value": "=row.due"
+              },
+              {
+                "label": "Assignee",
+                "value": "=row.assignee"
+              }
+            ],
+            "empty": "No to-dos about this person."
+          }
+        ],
+        "title": "=data.person.name"
+      },
+      "edit_contact": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "data": {
+          "person": {
+            "record": "contacts",
+            "id": "=params.id"
+          }
+        },
+        "content": [
+          {
+            "type": "form",
+            "record": "=data.person",
+            "fields": [
+              "name",
+              "first_name",
+              "last_name",
+              "photo",
+              "role",
+              "email",
+              "phone",
+              "mobile",
+              "address",
+              "website",
+              "birthday",
+              "tags",
+              "owner",
+              "last_contacted",
+              "notes"
+            ],
+            "buttons": [
+              {
+                "type": "button",
+                "label": "Save",
+                "emphasis": "primary",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=data.person",
+                      "set": "=form.values"
+                    }
+                  },
+                  {
+                    "notify": "=\"Saved \" + form.name"
+                  },
+                  {
+                    "go": {
+                      "screen": "contact",
+                      "params": {
+                        "id": "=params.id"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "title": "=data.person.name",
+        "parent": "contact"
+      },
+      "new_contact": {
+        "content": [
+          {
+            "type": "form",
+            "table": "contacts",
+            "fields": [
+              "name",
+              "first_name",
+              "last_name",
+              "role",
+              "email",
+              "phone",
+              "mobile",
+              "tags",
+              "owner",
+              "notes"
+            ],
+            "buttons": [
+              {
+                "type": "button",
+                "label": "Add",
+                "do": [
+                  {
+                    "create": {
+                      "table": "contacts",
+                      "values": "=form.values"
+                    }
+                  },
+                  {
+                    "notify": "=\"Added \" + form.name"
+                  },
+                  {
+                    "go": {
+                      "screen": "people"
+                    }
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          }
+        ],
+        "title": "New contact",
+        "parent": "people"
+      },
+      "organisations": {
+        "state": {
+          "search": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "data": {
+          "organisations": {
+            "from": "organisations",
+            "where": "=state.search == \"\" || name.lowerAscii().contains(state.search.lowerAscii())",
+            "sort": "name"
+          }
+        },
+        "content": [
+          {
+            "type": "row",
+            "content": [
+              {
+                "type": "input",
+                "bind": "state.search",
+                "label": "Search",
+                "icon": "search"
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "button",
+                "label": "New organisation",
+                "do": [
+                  {
+                    "go": {
+                      "screen": "new_organisation"
+                    }
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "rows": "=data.organisations",
+            "title": "=row.name",
+            "supporting": "=row.kind",
+            "leading": {
+              "avatar": "=row.name"
+            },
+            "onOpen": [
+              {
+                "go": {
+                  "screen": "organisation",
+                  "params": {
+                    "id": "=row.id"
+                  }
+                }
+              }
+            ],
+            "empty": "No organisations yet: add the companies and groups you deal with."
+          }
+        ]
+      },
+      "organisation": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "data": {
+          "organisation": {
+            "record": "organisations",
+            "id": "=params.id"
+          },
+          "people": {
+            "from": "contacts",
+            "where": "=organisation == params.id",
+            "sort": "name"
+          }
+        },
+        "content": [
+          {
+            "type": "form",
+            "record": "=data.organisation",
+            "fields": [
+              "name",
+              "kind",
+              "logo",
+              "website",
+              "email",
+              "phone",
+              "address",
+              "tags",
+              "notes"
+            ],
+            "buttons": [
+              {
+                "type": "button",
+                "label": "Save",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=data.organisation",
+                      "set": "=form.values"
+                    }
+                  },
+                  {
+                    "notify": "=\"Saved \" + form.name"
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "value": "People",
+            "size": "title"
+          },
+          {
+            "type": "list",
+            "rows": "=data.people",
+            "title": "=row.name",
+            "supporting": "=row.role",
+            "leading": {
+              "avatar": "=row.name"
+            },
+            "onOpen": [
+              {
+                "go": {
+                  "screen": "contact",
+                  "params": {
+                    "id": "=row.id"
+                  }
+                }
+              }
+            ],
+            "empty": "No one here yet: add a person and pick this organisation."
+          }
+        ],
+        "title": "=data.organisation.name",
+        "parent": "organisations"
+      },
+      "new_organisation": {
+        "content": [
+          {
+            "type": "form",
+            "table": "organisations",
+            "fields": [
+              "name",
+              "kind",
+              "website",
+              "email",
+              "phone",
+              "address",
+              "tags",
+              "notes"
+            ],
+            "buttons": [
+              {
+                "type": "button",
+                "label": "Add",
+                "do": [
+                  {
+                    "create": {
+                      "table": "organisations",
+                      "values": "=form.values"
+                    }
+                  },
+                  {
+                    "notify": "=\"Added \" + form.name"
+                  },
+                  {
+                    "go": {
+                      "screen": "organisations"
+                    }
+                  }
+                ],
+                "emphasis": "primary"
+              }
+            ]
+          }
+        ],
+        "title": "New organisation",
+        "parent": "organisations"
+      }
+    }
+  }
+}

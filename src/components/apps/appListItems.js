@@ -49,10 +49,14 @@ export function tickSnackbar(node, result, title) {
   return { label: undoWords(result, "Ticked", title), place: "leading/checkbox/undo" };
 }
 
-/** The letter an avatar without a picture shows: the first of its words, in capitals. */
+/** The letter an avatar without a picture shows: the first letter or digit of its words (never an emoji), in capitals. */
 export function initialOf(value) {
-  const text = String(value ?? "").trim();
-  return text ? Array.from(text)[0].toUpperCase() : "";
+  return initialsOf(value, 1);
+}
+
+/** The first letter or digit of each of the first `count` words that have one, in capitals: "🪐 Solar System" is "SS". */
+export function initialsOf(value, count = 2) {
+  return String(value ?? "").split(/\s+/u).map((word) => /[\p{L}\p{N}]/u.exec(word)?.[0]).filter(Boolean).slice(0, count).join("").toUpperCase();
 }
 
 /** The list parts among `nodes`, inside rows, grids and other parts too, never inside a dialog or a supporting pane. */

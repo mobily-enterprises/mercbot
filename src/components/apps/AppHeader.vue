@@ -1,4 +1,5 @@
 <script setup>
+import { initialsOf } from "./appListItems.js";
 import { computed, inject, ref } from "vue";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
@@ -21,7 +22,7 @@ const said = (setting) => {
 const title = computed(() => said(props.node.title));
 const subtitle = computed(() => said(props.node.subtitle));
 // The first letters of the title's first two words.
-const initials = computed(() => title.value.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => Array.from(word)[0].toUpperCase()).join(""));
+const initials = computed(() => initialsOf(title.value));
 // The picture a record gives; one that can't be read gives way to the initials.
 const failed = ref(false);
 const picture = computed(() => {

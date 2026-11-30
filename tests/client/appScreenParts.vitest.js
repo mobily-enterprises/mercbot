@@ -25,6 +25,7 @@ const FIELDS = [
   { key: "owner", label: "Owner", type: "person" },
   { key: "notes", label: "Notes", type: "longtext" },
   { key: "kind", label: "Kind", type: "choice" },
+  { key: "labels", label: "Tags", type: "tags" },
   { key: "done", label: "Done", type: "yesno" },
   { key: "photo", label: "Photo", type: "image" },
   { key: "scan", label: "Scan", type: "file" },
@@ -33,8 +34,8 @@ const FIELDS = [
   { key: "count", label: "Count", type: "number" },
   { key: "parent", label: "Parent", type: "link" }
 ];
-const RECORD = { when: "2026-11-30", price: 1250, name: "Fern", count: 3, done: true, kind: "Herb" };
-const VARIABLES = { tone: "danger", say: "Water it", first: "Basil Plant", missing: "" };
+const RECORD = { when: "2026-11-30", price: 1250, name: "Fern", count: 3, done: true, kind: "Herb", labels: ["home"] };
+const VARIABLES = { tone: "danger", say: "Water it", first: "Basil Plant", missing: "", planets: "🪐 Solar System" };
 
 function vuetify(width = 390) {
   return createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: width, clientHeight: 800 } });
@@ -87,7 +88,7 @@ describe("the parts' new icons", () => {
 });
 
 describe("a field row's icon", () => {
-  const BY_TYPE = { when: "calendar", moment: "calendar", price: "money", contact: "mail", mobile: "phone", owner: "person", notes: "notes", kind: "tag", done: "check", photo: "picture", scan: "document", site: "open" };
+  const BY_TYPE = { when: "calendar", moment: "calendar", price: "money", contact: "mail", mobile: "phone", owner: "person", notes: "notes", kind: "tag", labels: "tag", done: "check", photo: "picture", scan: "document", site: "open" };
   for (const [key, icon] of Object.entries(BY_TYPE)) {
     it(`is ${icon} for a ${FIELDS.find((entry) => entry.key === key).type} field`, async () => {
       expect(drawings(await field(key))).toEqual([await glyph(icon)]);
@@ -138,6 +139,20 @@ describe("a chip's icon", () => {
   });
 });
 
+describe("a section title's icon", () => {
+  it("sits on a 32px tonal tile in secondary-container, 12px before the words", async () => {
+    const html = await part({ type: "text", value: "Coming up", size: "title", icon: "calendar" });
+    expect(drawings(html)).toEqual([await glyph("calendar")]);
+    expect(words(html)).toBe("Coming up");
+    const tile = rule(styleOf("AppNode.vue"), ".app-heading__tile");
+    expect([tile.width, tile.height, tile["border-radius"], tile.background, tile.color]).toEqual(["32px", "32px", "8px", role("secondary-container"), role("on-secondary-container")]);
+    expect(rule(styleOf("AppNode.vue"), ".app-heading").gap).toBe("12px");
+  });
+  it("is none without an icon, and the title is as it was", async () => {
+    expect(drawings(await part({ type: "text", value: "Coming up", size: "title" }))).toEqual([]);
+  });
+});
+
 describe("an empty state", () => {
   it("shows its icon at 40px on a 72px circle in primary-container, then the words, as a status", async () => {
     const html = await draw(AppEmpty, { text: "Nothing yet", icon: ICON_PATHS.idea });
@@ -184,7 +199,24 @@ describe("a notice part", () => {
   });
 });
 
+describe("a record page's grid of rows", () => {
+  it("leaves out a row marked hideEmpty when it says nothing, and keeps the rest", async () => {
+    const html = await part({ type: "grid", columns: 2, content: [
+      { type: "field", label: "Kind", value: "=data.one.kind", hideEmpty: true },
+      { type: "field", label: "Missing", value: "=var.missing", hideEmpty: true },
+      { type: "field", label: "Always", value: "=var.missing" }
+    ] });
+    expect(words(html)).toContain("Herb");
+    expect(words(html)).not.toContain("Missing");
+    expect(words(html)).toContain("Always");
+  });
+});
+
 describe("a header part", () => {
+  it("takes its initials from letters, never an emoji", async () => {
+    expect(await part({ type: "header", title: "=var.planets" })).toMatch(/<span class="app-header__initials"[^>]*>(?:<!--\[-->)?SS/u);
+  });
+
   const header = (extra = {}) => part({ type: "header", title: "=var.first", subtitle: "Water weekly", ...extra });
 
   it("shows the title's initials on a primary-container circle when it has no picture", async () => {

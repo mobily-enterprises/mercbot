@@ -62,7 +62,7 @@ test("a list's lines, leading, trailing, open and empty are each said wrong in w
     "screens.list.content[0].title: is each item's first line: words, or a formula of the row such as \"=row.name\".",
     'screens.list.content[0].supporting: is a line of each item: words, or a formula of the row such as "=row.name".',
     'screens.list.content[0].leading: is one of { "icon": "check" }, { "avatar": "=row.photo" } or { "checkbox": { "checked": "=row.done", "do": [steps], "undo": [steps] } }.',
-    'screens.list.content[0].trailing: is one of { "text": "=row.amount" }, { "button": { "label": "Remove", "icon": "close", "do": [steps] } } or { "menu": [{ "label": "Edit", "do": [steps] }] }.',
+    'screens.list.content[0].trailing: is one of { "text": "=row.amount" }, { "chip": { "value": "=row.state", "tone": "=row.late ? \\"danger\\" : \\"neutral\\"" } }, { "button": { "label": "Remove", "icon": "close", "do": [steps] } } or { "menu": [{ "label": "Edit", "do": [steps] }] }.',
     "screens.list.content[0].onOpen: needs at least one step, run on the item's row, opening it.",
     'screens.list.content[0].empty: is what the list says when it has nothing, in plain words (at most 120 characters), such as "Nothing to buy."'
   ]);

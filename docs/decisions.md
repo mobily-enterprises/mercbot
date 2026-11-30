@@ -6543,3 +6543,41 @@ never restyled.
 
 Proved by `tests/server/appsTheme.test.js` (each refusal, the theme's colours accepted, a template's style untouched),
 red without the rail.
+
+### D-177, amended again: a section's heading on a tonal tile (2026-11-30)
+
+The owner: apps Material 3 "but also coloured", with Material's own touches. A title-sized text part takes an `icon`,
+drawn on a 32 px tonal tile (secondary-container) 12 px before its words, as Material 3's section headers; a records
+piece's `label` takes it as `icon`. Proved by `tests/client/appScreenParts.vitest.js` (red without the tile) and
+`tests/server/appsLibrary.test.js`.
+
+
+### D-175, amended: more headroom for a saved test (2026-11-30)
+
+A saved test has 5 seconds (was 2) and an app's tests 60 (was 15). Installing the new To-dos in the dev home while the
+machine ran other tests, one of its saved tests took just over 2 seconds and Publish refused it: a budget a busy server
+can break blocks people for nothing. The budget still stops a runaway test and says so.
+
+### D-177, amended: a row's status chip, and named colours (2026-11-30)
+
+Reshaped templates came out colour-flat: a list row had no way to say its status in colour, and a record's own colour
+("Orange", a to-do list's) showed as a grey chip with the word. A list row (and a list piece) takes a trailing `chip`
+`{ value, tone }`, its tone a formula of the row; a chip's tone may also name a colour (red, orange, amber, yellow,
+green, teal, blue, indigo, purple, pink, brown, grey), drawn as that colour's Material 3 tonal pair in light and dark
+(`appColours.js`, from the colour's hue at the scheme's container tones); a list (and a list piece) takes `colour`, its
+avatars in the record's named colour. Proved by `tests/client/appRowChips.vitest.js` (red without them) and
+`tests/server/appsLibrary.test.js`.
+
+
+### D-177, amended: what the first templates taught (2026-11-30)
+
+Reshaping Contacts, To-dos and Study and looking at each screen found platform gaps, fixed for every app:
+- A record page's rows that say nothing leave the page (`hideEmpty`, set by the record piece unless a field says
+  `"always": true`): no wall of "Not set".
+- A list row's empty supporting or overline line is left out, never a "—"; tryouts read it the same way and show each
+  row's group heading.
+- Initials come from letters and digits only: "🪐 Solar System" is "SS".
+- A tryout (and so a saved test) hides what's inside a row its showIf hides, as the screen does.
+- A tags field's row has its tag icon.
+Proved by `tests/client/appScreenParts.vitest.js`, `tests/client/appRowChips.vitest.js` and
+`tests/server/appsTests.integration.test.js`, each red without its fix.

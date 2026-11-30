@@ -134,25 +134,25 @@ test("practice mode: a button that would ask a bot sends nothing, and the test s
   assert.equal(await count("app_jobs", { workspace_id: workspaceId }), 0, "no task was queued");
 });
 
-test("the budget: a test past its 2 seconds stops, and the run past its 15 stops there and says so", async (context) => {
-  const tests = Array.from({ length: 10 }, (_, index) => ({ name: `Typing ${index}`, steps: [{ press: "Add (Enter)", typed: `milk ${index}`, expect: { notify: "Added" } }] }));
+test("the budget: a test past its 5 seconds stops, and the run past its 60 stops there and says so", async (context) => {
+  const tests = Array.from({ length: 15 }, (_, index) => ({ name: `Typing ${index}`, steps: [{ press: "Add (Enter)", typed: `milk ${index}`, expect: { notify: "Added" } }] }));
   const slow = { name: "A slow one", steps: [{ press: "Add (Enter)", typed: "a", expect: { notify: "Added" } }, { press: "Add (Enter)", typed: "b", expect: { notify: "Added" } }, { press: "Add (Enter)", typed: "c", expect: { notify: "Added" } }] };
   const { capability, ctx } = await pantryHome(context, "tests-budget", [slow, ...tests]);
-  // The clock the budgets are counted on moves with each step, as a slow screen would: a step takes 1.9 seconds.
+  // The clock the budgets are counted on moves with each step, as a slow screen would.
   let clock = 0;
   const stepTakes = (ms) => ({ ...capability.trial, tryScreen: async (...args) => { const answer = await capability.trial.tryScreen(...args); clock += ms; return answer; } });
   const timed = (ms) => createAppTests({ apps: capability.apps, trial: stepTakes(ms), gate: capability.gate, practices: capability.practices, now: () => clock });
-  const outcome = await timed(1100).run(ctx, { slug: "pantry", only: "A slow one" });
-  assert.deepEqual(outcome.results, [{ name: "A slow one", ok: false, step: 3, why: 'Test "A slow one", step 3: it took longer than its 2 seconds, so it was stopped before this step: keep a test to one thing.' }]);
+  const outcome = await timed(2600).run(ctx, { slug: "pantry", only: "A slow one" });
+  assert.deepEqual(outcome.results, [{ name: "A slow one", ok: false, step: 3, why: 'Test "A slow one", step 3: it took longer than its 5 seconds, so it was stopped before this step: keep a test to one thing.' }]);
   clock = 0;
-  const whole = await timed(1900).run(ctx, { slug: "pantry", tests: tests });
+  const whole = await timed(4900).run(ctx, { slug: "pantry", tests: tests });
   assert.equal(whole.passed, false);
-  assert.equal(whole.ran, 8);
-  assert.equal(whole.stopped, "Stopped after 15 seconds: 8 of 10 tests ran, and the rest didn't.");
-  assert.equal(whole.line, "Tests: 8 of 10 pass");
-  assert.deepEqual(whole.results.slice(8), [
-    { name: "Typing 8", ok: false, why: 'Test "Typing 8" didn\'t run: the app\'s tests ran out of their 15 seconds.' },
-    { name: "Typing 9", ok: false, why: 'Test "Typing 9" didn\'t run: the app\'s tests ran out of their 15 seconds.' }
+  assert.equal(whole.ran, 13);
+  assert.equal(whole.stopped, "Stopped after 60 seconds: 13 of 15 tests ran, and the rest didn't.");
+  assert.equal(whole.line, "Tests: 13 of 15 pass");
+  assert.deepEqual(whole.results.slice(13), [
+    { name: "Typing 13", ok: false, why: 'Test "Typing 13" didn\'t run: the app\'s tests ran out of their 60 seconds.' },
+    { name: "Typing 14", ok: false, why: 'Test "Typing 14" didn\'t run: the app\'s tests ran out of their 60 seconds.' }
   ]);
 });
 
@@ -284,4 +284,25 @@ test("a test about dates runs on the day it gives, in its screens' filters and i
   // A day that isn't one is refused, saying what to give.
   const wrong = await capability.apps.saveDraft(person, "chores", { ...definition, tests: [{ ...definition.tests[0], today: "10 Jan" }] }, "Chores", options);
   assert.deepEqual(wrong.errors.map((error) => error.path), ["tests[0].today"]);
+});
+
+test("a tryout hides what's inside a row its showIf hides, as the screen does", async (context) => {
+  const cleanup = cleanupStack(context);
+  const knex = await connectTestDatabase();
+  cleanup.after(() => knex.destroy());
+  const { options, apps: capability, userId } = await appsHome(cleanup, { slug: "tests-hidden-row", knex, records: botsOf(knex) });
+  const person = { type: "person", id: String(userId), name: "Pat" };
+  await capability.registry.createTable(person, { key: "notes", fields: [{ key: "name", type: "text", required: true }] }, options);
+  await capability.apps.createApp(person, { name: "Notes" }, options);
+  const definition = {
+    home: "main",
+    screens: { main: { data: { all: { from: "notes" } }, content: [
+      { type: "list", rows: "=data.all", title: "=row.name", empty: "No notes." },
+      { type: "row", showIf: "=size(data.all) > 0", content: [{ type: "button", label: "Carry on", do: [{ notify: "On" }] }] }
+    ] } },
+    tests: [{ name: "With no notes there's nothing to carry on", steps: [{ expect: { shows: ["No notes."], hides: ["Carry on"] } }] }]
+  };
+  assert.deepEqual((await capability.apps.saveDraft(person, "notes", definition, "Notes", options)).errors, []);
+  const outcome = await capability.appTests.run({ options, userId, actor: person, via: { kind: "data" } }, { slug: "notes" });
+  assert.equal(outcome.passed, true, JSON.stringify(outcome.results));
 });

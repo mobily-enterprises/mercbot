@@ -304,6 +304,8 @@ function convertDefinition(definition, map) {
           item.tick = { ...item.tick, checked: formula(item.tick.checked, inner, `${path}.tick.checked`) };
           for (const key of ["do", "undo"]) steps(item.tick[key], inner, `${path}.tick.${key}`);
         }
+        if (isObject(item.preset)) item.preset = mapValues(item.preset, target, scope, `${path}.preset`);
+        if (isObject(item.chip)) item.chip = Object.fromEntries(Object.entries(item.chip).map(([key, value]) => [key, formula(value, inner, `${path}.chip.${key}`)]));
         if (isObject(item.life)) item.life = Object.fromEntries(Object.entries(item.life).map(([key, value]) => [key, formula(value, inner, `${path}.life.${key}`)]));
         if (isObject(item.rows?.input)) for (const key of Object.keys(item.rows.input)) item.rows.input[key] = formula(item.rows.input[key], scope, `${path}.rows.input.${key}`);
         for (const key of PIECE_FIELDS) {
@@ -336,7 +338,7 @@ function convertDefinition(definition, map) {
         }
         if (item.type === "lines" && key === "preset") continue;
         if ((item.type === "list" || item.type === "chips" || ["cards", "gallery", "feed"].includes(item.type)) && key !== "rows") continue;
-        if (item.type === "records" && ["from", "where", "rows", "life", ...PIECE_FIELDS, ...PIECE_ROW_FORMULAS].includes(key)) continue;
+        if (item.type === "records" && ["from", "where", "rows", "life", "preset", "chip", ...PIECE_FIELDS, ...PIECE_ROW_FORMULAS].includes(key)) continue;
         if (item.type === "record") continue; // converted above
         if (BOARD_FIELDS[item.type] && ["title", "subtitle", ...BOARD_FIELDS[item.type]].includes(key)) continue;
         item[key] = formula(value, scope, `${path}.${key}`);

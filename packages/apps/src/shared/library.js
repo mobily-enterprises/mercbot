@@ -15,7 +15,7 @@ import { expandLines } from "./lines.js";
 
 /** The kinds, each with the settings it takes besides the shared ones, and what it fits. */
 export const KINDS = Object.freeze({
-  list: ["overline", "image", "tick", "life"],
+  list: ["overline", "image", "colour", "tick", "life", "chip"],
   cards: ["overline", "image"],
   gallery: ["image"],
   table: ["columns"],
@@ -25,10 +25,10 @@ export const KINDS = Object.freeze({
   map: ["place"],
   feed: ["time", "by", "text", "image"]
 });
-const SHARED = ["kind", "from", "rows", "where", "sort", "search", "name", "label", "title", "supporting", "groupBy", "open", "add", "fields", "remove", "empty"];
+const SHARED = ["kind", "from", "rows", "where", "sort", "search", "icon", "preset", "name", "label", "title", "supporting", "groupBy", "open", "add", "fields", "remove", "empty"];
 /** The settings that name a field of the piece's table, and those that are formulas of its row. */
 export const PIECE_FIELDS = ["tick", "column", "date", "end", "start", "lane", "place", "time", "sort"];
-export const PIECE_ROW_FORMULAS = ["title", "supporting", "overline", "image", "groupBy", "by", "text"];
+export const PIECE_ROW_FORMULAS = ["title", "supporting", "overline", "image", "colour", "groupBy", "by", "text"];
 /** Kinds that show every record at once, laid out by a field, with no words when empty. */
 const LAID_OUT = new Set(["board", "calendar", "timeline"]);
 const DATED = new Set(["date", "datetime"]);
@@ -58,7 +58,7 @@ export function checkLookPart(path, node, report) {
 
 /** Where a piece's expanded parts came from (the piece's path) and its settings under their part names. */
 export const PIECE_ORIGINS = new WeakMap();
-const RENAMED = { subtitle: "supporting", groupBy: "column", onClick: "open", onRowClick: "open", onOpen: "open", rows: "from", "leading.checkbox": "tick", life: "life" };
+const RENAMED = { subtitle: "supporting", groupBy: "column", onClick: "open", onRowClick: "open", onOpen: "open", rows: "from", "leading.checkbox": "tick", life: "life", "trailing.chip": "chip" };
 
 const article = (name) => (/^[aeiou]/iu.test(name) ? "an" : "a");
 const fieldsOf = (table) => (table?.fields || []).filter((field) => !field.obsolete);
@@ -174,6 +174,10 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
   } else if (node.search !== undefined && !ROW_FIELD.test(String(node.title ?? `=row.${firstText(table)}`))) {
     refuse(`${at}.search`, 'a search finds records by their title: its title is "=row.<a text field>".');
   }
+  const presetFields = isObject(node.preset) ? Object.keys(node.preset) : [];
+  if (node.preset !== undefined && !(presetFields.length && presetFields.every((key) => typed(table, key)))) {
+    refuse(`${at}.preset`, 'is what every record added here is given, by field: { "<link field>": "=params.id" } on a record\'s page, so a new one belongs to it.');
+  }
   if (node.remove !== undefined && typeof node.remove !== "boolean") refuse(`${at}.remove`, "is true to offer Remove in a record's form (with a confirm).");
   if (node.where !== undefined && !isFormula(node.where)) refuse(`${at}.where`, 'is a formula of the record\'s fields keeping some records, such as "=done != true".');
   const adds = node.add !== false && !LAID_OUT.has(node.kind);
@@ -252,10 +256,12 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
   data[rows] = remember(node.rows
     ? { script: node.rows.script, input: node.rows.input || {} }
     : { from: node.from, ...(where ? { where } : {}), ...(sort ? { sort } : {}) }, at);
-  const fields = Array.isArray(node.fields) ? node.fields : typing(table);
+  // What every record added here is given (a link to the record whose page this is: "=params.id"), never asked for.
+  const presets = isObject(node.preset) ? { preset: node.preset } : {};
+  const fields = Array.isArray(node.fields) ? node.fields : typing(table).filter((key) => !Object.hasOwn(node.preset || {}, key));
   const show = (key) => (node[key] === undefined ? {} : { [key]: node[key] });
   const parts = [];
-  if (node.label) parts.push(remember({ type: "text", value: node.label, size: "title" }, `${at}.label`));
+  if (node.label) parts.push(remember({ type: "text", value: node.label, size: "title", ...(node.icon ? { icon: node.icon } : {}) }, `${at}.label`));
   if (searchBox) parts.push(remember(searchBox, `${at}.search`));
 
   // Opening a record: its edit form in a dialog, with Remove when the piece offers it; or its own screen.
@@ -287,7 +293,7 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
 
   // Adding: a box that adds on Enter, above the records; or the screen's floating button opening a form.
   if (node.add === "quick" && titleField) {
-    parts.push(remember({ type: "input", label: `Add ${article(name)} ${name}`, icon: "add", onEnter: [{ create: { table: node.from, values: { [titleField]: "=input.value" } } }] }, `${at}.add`));
+    parts.push(remember({ type: "input", label: `Add ${article(name)} ${name}`, icon: "add", onEnter: [{ create: { table: node.from, values: { [titleField]: "=input.value" }, ...presets } }] }, `${at}.add`));
   } else if (node.add !== false && !LAID_OUT.has(node.kind)) {
     const adding = free(`add_${node.from}`);
     tail.push(remember({ type: "fab", label: `Add ${article(name)} ${name}`, icon: "add", do: [{ openDialog: adding }] }, `${at}.add`));
@@ -299,7 +305,7 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
         type: "form",
         table: node.from,
         fields,
-        buttons: [{ type: "button", label: "Add", icon: "add", emphasis: "primary", disabled: "=!form.valid", do: [{ create: { table: node.from, values: "=form.values" } }, { closeDialog: adding }, { notify: "Added." }] }]
+        buttons: [{ type: "button", label: "Add", icon: "add", emphasis: "primary", disabled: "=!form.valid", do: [{ create: { table: node.from, values: "=form.values", ...presets } }, { closeDialog: adding }, { notify: "Added." }] }]
       }, at)]
     }, at));
   }
@@ -334,7 +340,9 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
       // A record of a list has a face (D-177): its picture, else its title's initials.
       const avatar = node.life !== undefined ? {} : { leading: { avatar: node.image ?? title } };
       const leading = ticks ? { leading: { checkbox: ticks } } : avatar;
-      part = { type: "list", ...shared, title, ...show("supporting"), ...show("overline"), ...leading, ...show("life"), ...show("groupBy"), ...open, empty: node.empty };
+      const chip = isObject(node.chip) ? { trailing: { chip: node.chip } } : {};
+      const colour = node.colour === undefined ? {} : { colour: node.colour };
+      part = { type: "list", ...shared, title, ...show("supporting"), ...show("overline"), ...leading, ...colour, ...show("life"), ...chip, ...show("groupBy"), ...open, empty: node.empty };
     }
   }
   parts.push(remember(part, at, RENAMED));
@@ -352,14 +360,14 @@ function checkRecordPiece(at, node, { screen, tableNamed, refuse }) {
   if (!table) return refuse(`${at}.from`, "names the table whose record the page shows.");
   if (screen.params?.id?.type !== "string") refuse(at, 'a record page shows the record its screen opens with: give the screen "params": { "id": { "type": "string" } }.');
   if (node.title === undefined && !firstText(table)) refuse(`${at}.title`, 'is the record\'s name, such as "=row.name".');
-  const entry = (item) => typeof item === "string" || (isObject(item) && (typeof item.field === "string" || isFormula(item.value)) && (item.value === undefined || typeof item.label === "string"));
+  const entry = (item) => typeof item === "string" || (isObject(item) && (typeof item.field === "string" || isFormula(item.value)) && (item.value === undefined || typeof item.label === "string") && (item.always === undefined || typeof item.always === "boolean"));
   if (!Array.isArray(node.fields) || !node.fields.length || !node.fields.every(entry)) {
     refuse(`${at}.fields`, 'lists what the page shows, each a field\'s name, { "field", "label"?, "icon"? }, or { "value": "=row.…", "label", "icon"? }.');
   }
   if (node.focus !== undefined && !(isObject(node.focus) && node.focus.value !== undefined && typeof node.focus.label === "string")) {
     refuse(`${at}.focus`, 'is the page\'s one focal value: { "value": "=row.left", "label": "Left", "tone": "primary" | "danger" | "neutral" or a formula }.');
   }
-  for (const [key, words] of [["chips", '{ "value", "tone"? }'], ["notices", '{ "text", "title"?, "tone"?, "showIf"? }']]) {
+  for (const [key, words] of [["chips", '{ "value", "tone"?, "showIf"? }'], ["notices", '{ "text", "title"?, "tone"?, "showIf"? }']]) {
     const needed = key === "chips" ? "value" : "text";
     if (node[key] !== undefined && !(Array.isArray(node[key]) && node[key].every((item) => isObject(item) && item[needed] !== undefined))) refuse(`${at}.${key}`, `is a list, each ${words}.`);
   }
@@ -389,14 +397,15 @@ function recordParts(node, at, { table, screen, data, tail, free, remember, titl
   const parts = [remember({ type: "header", title: read(node.title ?? `=row.${firstText(table)}`), ...(node.subtitle === undefined ? {} : { subtitle: read(node.subtitle) }), ...(node.image === undefined ? {} : { image: read(node.image) }) }, at)];
   if (node.focus) parts.push(remember({ type: "focus", value: read(node.focus.value), label: read(node.focus.label), tone: read(node.focus.tone ?? "primary") }, `${at}.focus`));
   (node.notices || []).forEach((notice, index) => parts.push(remember({ type: "notice", tone: read(notice.tone ?? "primary"), text: read(notice.text), ...(notice.title === undefined ? {} : { title: read(notice.title) }), ...(notice.showIf === undefined ? {} : { showIf: read(notice.showIf) }) }, `${at}.notices[${index}]`)));
-  if (node.chips?.length) parts.push(remember({ type: "row", content: node.chips.map((chip, index) => remember({ type: "chip", value: read(chip.value), tone: read(chip.tone ?? "neutral") }, `${at}.chips[${index}]`)) }, `${at}.chips`));
+  if (node.chips?.length) parts.push(remember({ type: "row", content: node.chips.map((chip, index) => remember({ type: "chip", value: read(chip.value), tone: read(chip.tone ?? "neutral"), ...(chip.showIf === undefined ? {} : { showIf: read(chip.showIf) }) }, `${at}.chips[${index}]`)) }, `${at}.chips`));
   // Every row has an icon, so its words line up: its type's (the platform picks it), else one that fits what it holds.
   const iconOf = (entry) => entry.icon ?? (entry.field ? { text: "notes", number: "tag", link: "box" }[typed(table, entry.field)?.type] : "tag");
   const rows = node.fields.map((item, index) => {
     const entry = typeof item === "string" ? { field: item } : item;
     const shown = entry.field ? { label: entry.label ?? label(entry.field), value: `=data.${query}.${entry.field}` } : { label: entry.label, value: read(entry.value) };
     const icon = iconOf(entry);
-    return remember({ type: "field", ...shown, ...(icon === undefined ? {} : { icon }) }, `${at}.fields[${index}]`);
+    // A row with nothing in it is left out, unless the page says it always shows ("always": true).
+    return remember({ type: "field", ...shown, ...(icon === undefined ? {} : { icon }), ...(entry.always ? {} : { hideEmpty: true }) }, `${at}.fields[${index}]`);
   });
   parts.push(remember({ type: "grid", columns: 2, content: rows }, `${at}.fields`));
   const shownFields = node.fields.map((item) => (typeof item === "string" ? item : item.field)).filter((key) => key && typing(table).includes(key));

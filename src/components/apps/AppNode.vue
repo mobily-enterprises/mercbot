@@ -13,6 +13,8 @@ import { FIELD_REFERENCE, ICON_PATHS, dayText, groupLabel, isDay, refersToRemove
 import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
+import { namedColour } from "./appColours.js";
+import { useTheme } from "vuetify";
 
 // Chart.js loads only on screens that show a chart.
 const AppChart = defineAsyncComponent(() => import("./AppChart.vue"));
@@ -59,6 +61,9 @@ const layer = inject(APP_LAYER_KEY, ref(null));
 const tones = { success: "success", warning: "warning", danger: "error", primary: "primary", neutral: undefined };
 // A chip's icon by its tone, so its meaning is not carried by colour alone; primary and neutral have none.
 const toneIcons = { success: ICON_PATHS.check, warning: ICON_PATHS.clock, danger: ICON_PATHS.alert };
+// A chip whose tone names a colour ("Orange", appColours.js) is filled with that colour's tonal pair.
+const vuetifyTheme = useTheme();
+const namedChip = (node) => namedColour(value(node.tone), vuetifyTheme.current.value.dark);
 // A text part's size on Mercbot's type scale (docs/ui-style.md, section 2): a page's title, a section's (Material 3's
 // title-medium, its own style below), and reading text. Its `app-text--<size>` class is the size's name for the app's
 // own CSS, whatever the scale's class.
@@ -67,6 +72,10 @@ const textClasses = (size = "body") => [`app-text--${size}`, sizes[size]].filter
 
 const value = (setting, scope = props.scope) => runtime.evaluate(setting, scope);
 const visible = computed(() => props.node.showIf === undefined || value(props.node.showIf) === true);
+// A grid's parts, less a field marked `hideEmpty` whose value is empty (a record page's optional rows).
+const isEmptyValue = (raw) => raw === undefined || raw === null || raw === "" || (Array.isArray(raw) && !raw.length) || (typeof raw === "object" && !Array.isArray(raw) && !raw.name && !raw.path && !Object.keys(raw).length);
+const gridChildren = computed(() => (props.node.content || []).map((child, index) => ({ child, index }))
+  .filter(({ child }) => !(child?.type === "field" && child.hideEmpty && isEmptyValue(runtime.evaluate(child.value, props.scope)))));
 const queryName = computed(() => runtime.referenced(props.node.rows));
 const isLoading = (name) => Boolean(name) && runtime.loading.has(name);
 
@@ -230,17 +239,30 @@ function undoSwipe() {
     </div>
 
     <v-row v-else-if="node.type === 'grid'" dense>
-      <v-col v-for="(child, index) in node.content" :key="index" cols="12" :md="12 / (node.columns || 1)">
+      <!-- A record page's rows that say nothing are left out (D-177, amended): no wall of "Not set". -->
+      <v-col v-for="{ child, index } in gridChildren" :key="index" cols="12" :md="12 / (node.columns || 1)">
         <AppNode :node="child" :path="`${path}/content/${index}`" :scope="scope" />
       </v-col>
     </v-row>
 
     <template v-else-if="node.type === 'text'">
       <v-skeleton-loader v-if="fieldSource && isLoading(fieldSource.name)" type="heading" width="240" />
+      <!-- A section's title with its icon on a small tonal tile (D-177, amended), as Material 3's section headers. -->
+      <span v-else-if="node.icon && ICON_PATHS[node.icon]" class="app-heading" :class="textClasses(node.size)">
+        <span class="app-heading__tile" aria-hidden="true"><v-icon :icon="ICON_PATHS[node.icon]" size="18" /></span>
+        <span>{{ shown(node.value, scope, fieldSource?.record, fieldSource?.table) }}</span>
+      </span>
       <span v-else :class="textClasses(node.size)">{{ shown(node.value, scope, fieldSource?.record, fieldSource?.table) }}</span>
     </template>
 
-    <v-chip v-else-if="node.type === 'chip'" size="small" :color="tones[value(node.tone)]" :prepend-icon="toneIcons[value(node.tone)]" variant="tonal">{{ value(node.value) }}</v-chip>
+    <v-chip
+      v-else-if="node.type === 'chip'"
+      size="small"
+      :color="namedChip(node) ? undefined : tones[value(node.tone)]"
+      :style="namedChip(node) ? { background: namedChip(node).container, color: namedChip(node).on } : undefined"
+      :prepend-icon="toneIcons[value(node.tone)]"
+      :variant="namedChip(node) ? 'flat' : 'tonal'"
+    >{{ value(node.value) }}</v-chip>
 
     <v-spacer v-else-if="node.type === 'spacer'" />
 
@@ -509,6 +531,21 @@ function undoSwipe() {
   font-size: 16px;
   line-height: 24px;
   font-weight: 600;
+}
+.app-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.app-heading__tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgb(var(--v-theme-secondary-container));
+  color: rgb(var(--v-theme-on-secondary-container));
 }
 .app-clickable {
   cursor: pointer;

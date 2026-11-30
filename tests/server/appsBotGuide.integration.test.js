@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { appsHome, botsOf } from "../support/appsHome.mjs";
 import { membersOn } from "../support/appsFeatures.mjs";
@@ -11,6 +11,12 @@ import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDa
 // person's chat with it. The bots' chats are a stand-in here (appBotChats.integration.test.js has the real ones).
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+
+// A template with neither a brief nor a bot of its own: its app is told the brief written from its name and purpose.
+const PLAIN_TEMPLATES = new URL("../../packages/apps/templates/", import.meta.url);
+const PLAIN = readdirSync(PLAIN_TEMPLATES).filter((name) => name.endsWith(".json")).sort()
+  .map((name) => JSON.parse(readFileSync(new URL(name, PLAIN_TEMPLATES), "utf8")))
+  .find((template) => !template.bot && !template.definition.brief);
 
 /** A home with Otto (its main bot) and Coach, and the chats the app's chat button asks for, kept to be read. */
 async function setup(context) {
@@ -70,14 +76,14 @@ test("saving and publishing keep the version's app guide, and an app chat's turn
 test("an app's chat is with its own bot, else the home's main bot, and an app without a brief gets one from its name and purpose", async (context) => {
   const { knex, home, ids, asked, actor } = await setup(context);
   const { apps, appBots } = home.apps;
-  const { app } = await home.apps.installTemplate(home.ctx(actor), "todos", {});
+  const { app } = await home.apps.installTemplate(home.ctx(actor), PLAIN.key, {});
   await earlierTransactionsEnded(knex);
   await apps.publish(actor, app.slug, {}, home.options);
   const answered = await appBots.botChat(app.slug, home.options);
   assert.deepEqual(answered.bot, { id: ids.otto, name: "Otto", color: "#1E86FC", shape: "cloud" }, "no bot of its own: the main bot");
   assert.deepEqual(asked, [{ appId: app.id, botId: ids.otto, title: app.name }], "the person's chat with it, named after the app");
   const { brief } = await appBots.forTurn(app.id, home.options);
-  assert.equal(brief, `You're the bot of the app "${app.name}", which is for this: ${(await import("../../packages/apps/src/server/templates.js")).templateDescription("todos")}. ` +
+  assert.equal(brief, `You're the bot of the app "${app.name}", which is for this: ${(await import("../../packages/apps/src/server/templates.js")).templateDescription(PLAIN.key)}. ` +
     "Help the person with what they're doing in it: answer questions about what's on their screen, explain how the app works, and look up or change its records for them when they ask.");
 
   await knex("apps").where({ id: app.id }).update({ bot_id: ids.coach });

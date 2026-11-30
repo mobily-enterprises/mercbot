@@ -217,3 +217,42 @@ test("a piece's filter that can't run in the database is named at the piece's ow
   const refused = checkApp(app([piece({ where: "=low" })]), [worked]).map((error) => error.path);
   assert.ok(refused.length && refused.every((path) => path === `${at}.where`), JSON.stringify(refused));
 });
+
+test("a section title, and a records piece's label, may carry an icon on a tonal tile; an unknown icon is refused", () => {
+  assert.deepEqual(messages(app([piece(), { type: "text", value: "Coming up", size: "title", icon: "calendar" }, piece({ label: "Plants", icon: "check", add: false })])), []);
+  const shown = expandApp(app([piece({ label: "Plants", icon: "check" })]), tables).screens.list.content[0];
+  assert.deepEqual(shown, { type: "text", value: "Plants", size: "title", icon: "check" });
+  assert.match(messages(app([piece(), { type: "text", value: "Coming up", size: "title", icon: "rocket" }])).join("\n"), /content\[1\]\.icon: must be one of/u);
+});
+
+test("a records piece on a record's page adds records already linked to it (preset), and a record piece's chip shows only when it should", () => {
+  const linked = [...tables, { id: "t_notes", key: "notes", label: "Notes", obsolete: false, fields: [field("n_text", "text", "text", { required: true }), field("n_item", "item", "link", { target: "t_items" })] }];
+  const page = { ...app([]).screens.item, content: [
+    { type: "record", from: "items", name: "item", fields: ["aisle"], chips: [{ value: "Out", tone: "danger", showIf: "=row.qty < 1.0" }] },
+    { type: "records", kind: "list", from: "notes", where: "=item == params.id", preset: { item: "=params.id" }, name: "note", title: "=row.text", label: "Notes", icon: "notes", open: false, empty: "No notes." }
+  ] };
+  const definition = { ...app([piece()]), screens: { ...app([piece()]).screens, item: page } };
+  assert.deepEqual(checkApp(definition, linked).map((error) => `${error.path}: ${error.message}`), []);
+  const shown = expandApp(definition, linked).screens.item.content;
+  const add = shown.find((part) => part.type === "dialog" && part.key === "add_notes").content[0];
+  assert.deepEqual([add.fields, add.buttons[0].do[0].create.preset], [["text"], { item: "=params.id" }], "the link isn't asked for, it's given");
+  assert.equal(shown.find((part) => part.type === "row").content[0].showIf, "=data.items_record.qty < 1.0");
+  assert.deepEqual(toIds(definition, linked).errors, []);
+  const wrong = { ...definition, screens: { ...definition.screens, item: { ...page, content: [page.content[0], { ...page.content[1], preset: { iten: "=params.id" } }] } } };
+  assert.match(checkApp(wrong, linked).map((error) => `${error.path}: ${error.message}`).join("\n"), /content\[1\]\.preset/u);
+});
+
+test("a list row's status chip: its words and tone from the row, refused at the piece when wrong", () => {
+  const chip = { value: "=row.done ? \"Done\" : \"Open\"", tone: "=row.done ? \"success\" : \"warning\"" };
+  assert.deepEqual(messages(app([piece({ chip })])), []);
+  assert.deepEqual(expandApp(app([piece({ chip })]), tables).screens.list.content[0].trailing, { chip });
+  assert.deepEqual(messages(app([piece({ chip: { ...chip, tone: "scarlet" } })])).map((line) => line.split(":")[0]), [`${at}.chip.tone`]);
+  assert.deepEqual(messages(app([piece({ chip: { value: "=row.dnoe" } })])).map((line) => line.split(":")[0]), [`${at}.chip.value`]);
+  assert.deepEqual(toIds(app([piece({ chip })]), tables).errors, []);
+});
+
+test("a list piece's avatar and chip may take a named colour from the row", () => {
+  assert.deepEqual(messages(app([piece({ colour: "=row.aisle", chip: { value: "=row.aisle", tone: "orange" } })])), []);
+  assert.equal(expandApp(app([piece({ colour: "=row.aisle" })]), tables).screens.list.content[0].colour, "=row.aisle");
+  assert.deepEqual(messages(app([piece({ colour: "chartreuse" })])).map((line) => line.split(":")[0]), [`${at}.colour`]);
+});

@@ -1,5 +1,6 @@
 import { isObject } from "./definitions.js";
 import { celSchema } from "./formulas.js";
+import { COLOUR_NAMES } from "./theme/index.js";
 
 // Lists with headings, swipe and Undo, and quick add, for every app (D-165): the save check of a table's swipe and of
 // a quick-add box (an input with `onEnter`), with the screen check's own report and step check (check.js).
@@ -124,7 +125,7 @@ export function checkScriptRowSteps(path, node, report) {
 
 /** A list's row formulas, as key paths in the part: its lines, its headings, its avatar, its checkbox's state, its text. */
 const LIST_FORMULAS = [
-  ["title"], ["supporting"], ["overline"], ["groupBy"], ["leading", "avatar"], ["leading", "checkbox", "checked"], ["trailing", "text"],
+  ["title"], ["supporting"], ["overline"], ["groupBy"], ["leading", "avatar"], ["leading", "checkbox", "checked"], ["trailing", "text"], ["trailing", "chip", "value"], ["trailing", "chip", "tone"], ["colour"],
   ["trailing", "button", "showIf"], ["life", "used"], ["life", "days"], ["life", "label"]
 ];
 const CHIP_FORMULAS = [["label"], ["selected"]];
@@ -192,7 +193,8 @@ export const dottedPlace = (place) => place.replace(/\/(\d+)/gu, "[$1]").replace
 
 const PLAIN_WORDS = /^[^=\s].{0,39}$/su;
 const LEADING = 'is one of { "icon": "check" }, { "avatar": "=row.photo" } or { "checkbox": { "checked": "=row.done", "do": [steps], "undo": [steps] } }.';
-const TRAILING = 'is one of { "text": "=row.amount" }, { "button": { "label": "Remove", "icon": "close", "do": [steps] } } or { "menu": [{ "label": "Edit", "do": [steps] }] }.';
+const TRAILING = 'is one of { "text": "=row.amount" }, { "chip": { "value": "=row.state", "tone": "=row.late ? \\"danger\\" : \\"neutral\\"" } }, { "button": { "label": "Remove", "icon": "close", "do": [steps] } } or { "menu": [{ "label": "Edit", "do": [steps] }] }.';
+const CHIP_TONES = ["success", "neutral", "warning", "danger", "primary", ...COLOUR_NAMES];
 /** Why a checkbox may only lead (D-167): the two targets of an item, apart to the eye and the finger. */
 export const CHECKBOX_LEADS =
   "a checkbox is the item's leading control, and the rest of the item opens it, so the two never overlap (Material 3): put it in leading.";
@@ -285,17 +287,43 @@ export function checkList(path, node, { report, checkSteps, formula, rowVariable
   }
   if (node.trailing !== undefined) {
     const [kind, ...more] = isObject(node.trailing) ? Object.keys(node.trailing) : [];
-    if (kind === "checkbox" && !more.length) report(`${path}.trailing.checkbox`, CHECKBOX_LEADS);
-    else if (more.length || !["text", "button", "menu"].includes(kind)) report(`${path}.trailing`, TRAILING);
-    else if (kind === "text") line(`${path}.trailing.text`, node.trailing.text);
-    else if (kind === "button") button(`${path}.trailing.button`, node.trailing.button, { trailing: true });
-    else if (!Array.isArray(node.trailing.menu) || !node.trailing.menu.length || node.trailing.menu.length > 8) report(`${path}.trailing.menu`, "is a list of 1 to 8 buttons, each { \"label\", \"icon\"?, \"do\" }.");
-    else node.trailing.menu.forEach((item, index) => button(`${path}.trailing.menu[${index}]`, item));
+    if (kind === "checkbox" && !more.length) {
+      report(`${path}.trailing.checkbox`, CHECKBOX_LEADS);
+    } else if (more.length || !["text", "chip", "button", "menu"].includes(kind)) {
+      report(`${path}.trailing`, TRAILING);
+    } else if (kind === "text") {
+      line(`${path}.trailing.text`, node.trailing.text);
+    } else if (kind === "chip") {
+      checkRowChip(`${path}.trailing.chip`, node.trailing.chip, { report, line, formula, rowVariables });
+    } else if (kind === "button") {
+      button(`${path}.trailing.button`, node.trailing.button, { trailing: true });
+    } else if (!Array.isArray(node.trailing.menu) || !node.trailing.menu.length || node.trailing.menu.length > 8) {
+      report(`${path}.trailing.menu`, "is a list of 1 to 8 buttons, each { \"label\", \"icon\"?, \"do\" }.");
+    } else {
+      node.trailing.menu.forEach((item, index) => button(`${path}.trailing.menu[${index}]`, item));
+    }
   }
   if (node.life !== undefined) checkLife(`${path}.life`, node, { report, formula, rowVariables });
+  // The record's own colour for its avatar (D-177, amended): a named colour, or a formula of the row giving one.
+  if (node.colour !== undefined) {
+    if (typeof node.colour === "string" && node.colour.startsWith("=")) formula(`${path}.colour`, node.colour, rowVariables, "string");
+    else if (!COLOUR_NAMES.includes(node.colour)) report(`${path}.colour`, `is the avatar's colour: one of ${COLOUR_NAMES.join(", ")}, or a formula of the row giving one, such as "=row.colour".`);
+  }
   if (node.onOpen !== undefined) steps(`${path}.onOpen`, node.onOpen, ", opening it");
   if (node.empty !== undefined) checkEmpty(`${path}.empty`, node.empty, report);
   if (node.swipe !== undefined) checkSwipe(`${path}.swipe`, node.swipe, { report, checkSteps, rowVariables, icons });
+}
+
+/** A row's status chip (D-177, amended): its words, and a tone (one of the chip's, or a formula of the row giving one). */
+function checkRowChip(path, chip, { report, line, formula, rowVariables }) {
+  if (!isObject(chip) || chip.value === undefined || Object.keys(chip).some((key) => !["value", "tone"].includes(key))) {
+    report(path, TRAILING);
+    return;
+  }
+  line(`${path}.value`, chip.value);
+  const toneFormula = typeof chip.tone === "string" && chip.tone.startsWith("=");
+  if (toneFormula) formula(`${path}.tone`, chip.tone, rowVariables, "string");
+  else if (chip.tone !== undefined && !CHIP_TONES.includes(chip.tone)) report(`${path}.tone`, `is one of ${CHIP_TONES.join(", ")}, or a formula of the row giving one.`);
 }
 
 /**
