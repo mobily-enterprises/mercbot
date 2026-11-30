@@ -624,6 +624,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         :width="geometry.detailsVisible ? geometry.detailsWidth : geometry.phone ? geometry.chatWidth : DETAILS_MIN"
         :member="details.member"
         :chat="details.chat"
+        :chat-messages="details.chat ? messagesByChat[details.chat.id] || [] : []"
         :chats="chats"
         :me="me"
         :home-name="homeName"

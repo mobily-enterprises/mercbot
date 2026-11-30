@@ -14,6 +14,8 @@ const props = defineProps({
   member: { type: Object, default: null },
   // The direct chat it's shown from, or null for a card opened beside the chat.
   chat: { type: Object, default: null },
+  // The chat's messages the page has: which of its bots are asleep (D-174).
+  chatMessages: { type: Array, default: () => [] },
   chats: { type: Array, default: () => [] },
   me: { type: String, default: "" },
   homeName: { type: String, default: "this home" },
@@ -72,6 +74,7 @@ const botCommand = (name, args = {}) => emit("command", { name, args: { botId: S
       <MercbotChatDetails
         :key="chat.id"
         :chat="chat"
+        :messages="chatMessages"
         :me="me"
         :home-name="homeName"
         :manages="manages"

@@ -133,13 +133,19 @@ own open questions, above all an answer to a question it asked), and which reads
 marked ">>") through the chat's own reader, answering REPLY or PASS. REPLY starts its turn, told nobody called it and
 that exactly `PASS` stays quiet (`joiningIn.js` `UNCALLED`, `generateReply`'s `followUp`); anything else, a failure, a
 message the chat has moved past or a paused home ends `runReply` there, with nothing posted or shown (`working` is never
-sent), and the bot is free as after a reply (a call that came meanwhile is answered). Off, alone in the chat, or for `<@everyone>`, nothing
-decides: only the bots called answer, as before. The inbox (D-48) stays for the bots a message calls.
+sent), and the bot is free as after a reply (a call that came meanwhile is answered). Alone in the chat, or for
+`<@everyone>`, nothing decides: only the bots called answer, as before. Off, the same holds for the bots awake in the
+chat alone (D-174, `shared/awake.js`, `botPicks.js` `presentIn`): a bot whose reply to a person there (a bot message
+with `body.answers`, not a reply to a bot, a hand-back, a routine's or a discussion's) is under 30 minutes old decides on
+every message as if the switch were on, and is carried on with; every other bot sleeps and answers only when called,
+which wakes it. `presentIn` reads them in one query of the chat's bot messages of the last 30 minutes (`createdSince`),
+only off with several people. The inbox (D-48) stays for the bots a message calls.
 A person carrying on with a bot is answered by it without deciding (D-156, `addressedBots.js` `talkingWith`): a person's
 message that calls no bot and doesn't turn to another person (names or @-mentions one, or replies to a person's
 message) goes, as if called, to the one bot whose reply to that person is the latest, when no other person has written
 since and no message of theirs since turned to someone else (one read of the chat's 12 text messages before it; a bot's
-reply to a bot, a hand-back line, a routine's and a discussion's don't count). Every other bot decides as above, and a
+reply to a bot, a hand-back line, a routine's and a discussion's don't count), unless the message calls a bot itself,
+an archived one too (D-174). Every other bot decides as above, and a
 bot's message never carries a conversation on: bots answer each other by mention alone, within the limit (D-124).
 
 **Discuss (D-115, `discussions.js`, `MercbotDiscussionCard.vue`).** In a chat with two or more live bots, `POST

@@ -1,9 +1,19 @@
 // A bot's own question to its person (ask_with_options, D-173) and the pick that answers it, with the few reads a reply's
 // turns share: who is in the chat, the messages after one, and who pays for a seat's turn.
+import { AWAKE_MS, awakeBots } from "../shared/awake.js";
 
-/** Who is in a chat for R3 (addressedBots): its people, its bots, and whether its bots join in (D-115, D-129). */
-export const presentIn = async ({ chats }, chatId, joinIn, call) =>
-  ({ people: await chats.people(chatId, call), bots: await chats.bots(chatId, call), joinIn });
+/**
+ * Who is in a chat for R3 (addressedBots): its people, its bots, whether its bots join in (D-115, D-129), and, when they
+ * don't, the bots awake in it (D-174): those whose reply to a person there is under AWAKE_MS old, read in one query of
+ * the bots' messages since.
+ */
+export async function presentIn({ chats, turns }, chatId, joinIn, call) {
+  const [people, bots] = await Promise.all([chats.people(chatId, call), chats.bots(chatId, call)]);
+  if (joinIn || people.length <= 1) return { people, bots, joinIn };
+  const now = Date.now();
+  const since = await turns.messages(chatId, { role: "bot", kind: "text", createdSince: new Date(now - AWAKE_MS).toISOString() }, {}, call);
+  return { people, bots, joinIn, awake: awakeBots(since, now) };
+}
 
 /** The messages after a message id; every one when there is none yet (0: nothing read or answered). */
 export const newerThan = (id) => (Number(id) > 0 ? { afterId: String(id) } : {});

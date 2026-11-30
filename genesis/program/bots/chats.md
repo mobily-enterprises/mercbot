@@ -257,8 +257,12 @@ Hide from sidebar (a Private chat the person is in and hasn't hidden) and Delete
 Under Bots, a chat with bots shows **Bots join in when useful** (D-115, the chat view's `botsJoinIn`, on by default,
 D-129: every live bot reads every message and replies when it has something useful to say, `genesis/program/bots/turns.md`),
 a switch for whoever may rename it (`chatRights` `joinIn`), with "On: a bot may reply without being called. Off: only
-when called."; for anyone else it is shown but disabled, with "Only the person who started this chat and the home's
-owners and admins can change this."
+when called, then it listens for 30 minutes."; for anyone else it is shown but disabled, with "Only the person who
+started this chat and the home's owners and admins can change this." Off, in a chat of several people, a bot not awake
+(D-174, `asleepNote.js` `asleepBots`, from the messages the page has, the clock moving each minute) reads "· asleep"
+after its name, and the timeline says "<Name> is asleep. @<Name> to wake them up." once, centred, under the person's
+first message that calls no bot after the bot they were talking with fell asleep (`withAsleepNotes`; again only after
+it wakes and sleeps again).
 
 ## Proved by
 

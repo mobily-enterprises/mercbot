@@ -2,6 +2,10 @@
 
 What's new in Mercbot, newest first. To see which version you're using, open the account menu, choose **Help and support**, then **About Mercbot**. You can also ask any bot "What's new in Mercbot?"
 
+## 1 December 2026
+
+- **Bots keep listening after you call them:** in a chat where bots don't join in, a bot you call now keeps listening for 30 minutes after its last reply, so you can carry on without naming it each time. After that it's asleep: **Chat details** shows it, and the chat tells you once that it's asleep and to @-mention it to wake it up.
+
 ## 30 November 2026
 
 - **Shopping's Kitchen:** what you buy goes into the **Kitchen**, open or unopened, each thing with a ring coloured by the days it has left (green, then amber at 3 days, red on its last 2, a red circle with "!" once past it), and its words beside it ("2 days left", "Use today"). Mark things **Open** and **Used up**, each with **Undo** saying what happened, see what to **Use first**, tap a thing to open its item, and set how long each item keeps on its page. Pantry suggests using what's going off first. Things you bought before this update count as used up, so the Kitchen starts empty.

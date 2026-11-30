@@ -26,6 +26,8 @@ export const TURN_MESSAGE_SEARCH = Object.freeze({
   answersFrom: onBody("integer", (query, body, input) => query.whereRaw("(?? ->> 'answers')::bigint >= ?", [body, Number(input)])),
   // A question card the person answered.
   answeredQuestion: onBody("boolean", (query, body) => query.whereRaw("?? ->> 'purpose' = 'question' and ?? ->> 'chosen' is not null", [body, body])),
+  // The messages written since a moment: a chat's bots awake now (D-174).
+  createdSince: Object.freeze({ type: "dateTime", actualField: "createdAt", filterOperator: ">=" }),
   // The to-do card of one bot in a chat (agent-runtime planning: body.list is its chat_bots id).
   todoList: onBody("string", (query, body, input) => query.whereRaw("?? ->> 'list' = ?", [body, String(input)]))
 });

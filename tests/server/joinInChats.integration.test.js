@@ -360,7 +360,7 @@ test("on, a bot that is called answers and can't pass, by name, @-mention, reply
   assert.equal(calls.judged.length, 0);
 });
 
-test("off, it's as before: only a bot that is called answers, and nothing else calls the model; alone, every bot answers", async (context) => {
+test("off, only a bot that is called answers, and nothing calls the model while no bot is awake; alone, every bot answers", async (context) => {
   const { knex, pat, kim, studio, calls, turns, steer, chatOf, say } = await setup(context);
   const off = await chatOf([pat, kim], { botsJoinIn: false });
   steer.decide = () => "REPLY";
@@ -369,6 +369,9 @@ test("off, it's as before: only a bot that is called answers, and nothing else c
   assert.deepEqual(await say(off, kim, "Does anyone know a good plumber?"), [], "a message that calls no bot is left to the people");
   assert.deepEqual(await say(off, pat, "There is no real requirement about this one"), []);
   assert.equal(turns.length, 0);
+  assert.equal(calls.decisions.length, 0, "no bot is awake: none decided anything");
+  // A bot a call wakes listens for 30 minutes after its reply (D-174): here it decides on each later message, and passes.
+  steer.decide = () => "PASS";
 
   let at = turns.length;
   assert.deepEqual(await say(off, kim, "Chorus, does anyone know a good plumber?"), ["Chorus here."]);
@@ -390,8 +393,40 @@ test("off, it's as before: only a bot that is called answers, and nothing else c
     assert.deepEqual(await say(alone, pat, "Does anyone know a good plumber?"), ["Studio here.", "Chorus here."], `alone, ${joinIn ? "on" : "off"}: every bot (R3)`);
     assert.deepEqual(turnsSince(at), [["Studio", false, ""], ["Chorus", false, ""]], "none of which may pass");
   }
-  assert.equal(calls.decisions.length, 0, "no bot decided anything");
+  assert.deepEqual(calls.decisions.map((call) => call.bot), ["Chorus", "Chorus"], "only Chorus, awake since its reply, decided, where it wasn't called");
   assert.equal(calls.judged.length, 0, "no judge");
+});
+
+test("off, a bot that answered a person listens as if on for 30 minutes after its reply, then sleeps until called (D-174)", async (context) => {
+  const { knex, pat, kim, studio, calls, turns, steer, chatOf, say } = await setup(context);
+  const off = await chatOf([pat, kim], { botsJoinIn: false });
+  const bots = (from) => turns.slice(from).map((turn) => [turn.bot, turn.mayPass]);
+  /** Studio's replies in the chat, written `minutes` ago. */
+  const studioRepliedAgo = (minutes) => knex("messages").where({ conversation_id: off, author_bot_id: studio, role: "bot" })
+    .update({ created_at: knex.raw("now() - ?::interval", [`${minutes} minutes`]) });
+
+  assert.deepEqual(await say(off, pat, `<@bot:${studio}> can you plan the poster?`), ["Studio here."]);
+  let at = turns.length;
+  assert.deepEqual(await say(off, pat, "and for Saturday?"), ["Studio here."], "Pat carrying on with Studio: answered, without deciding");
+  assert.deepEqual(bots(at), [["Studio", false]]);
+  assert.equal(calls.decisions.length, 0);
+
+  at = turns.length;
+  steer.decide = (bot) => (bot === "Studio" ? "REPLY" : "PASS");
+  assert.deepEqual(await say(off, kim, "Does the poster need a date?"), ["Studio here."], "Kim's message: Studio, awake, decides and replies");
+  assert.deepEqual(calls.decisions.map((call) => call.bot), ["Studio"], "Chorus, never called, sleeps and decides nothing");
+  assert.deepEqual(bots(at), [["Studio", true]]);
+
+  await studioRepliedAgo(31);
+  at = turns.length;
+  const decided = calls.decisions.length;
+  assert.deepEqual(await say(off, pat, "and for Sunday?"), [], "31 minutes after its reply Studio sleeps: nobody answers");
+  assert.equal(calls.decisions.length, decided, "and nothing decides");
+  assert.deepEqual(await say(off, pat, `<@bot:${studio}> and for Sunday?`), ["Studio here."], "a call wakes it again");
+  assert.deepEqual(await say(off, pat, "and Monday?"), ["Studio here."], "and it listens again");
+
+  await studioRepliedAgo(29);
+  assert.deepEqual(await say(off, pat, "and Tuesday?"), ["Studio here."], "29 minutes after its reply it's still awake");
 });
 
 test("on, a paused home decides nothing: a message that calls no bot gets nothing, a call the paused line as before", async (context) => {

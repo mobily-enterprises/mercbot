@@ -6308,3 +6308,28 @@ Proved by `tests/server/appsMaterialRules.test.js` (each refusal and what it lea
 `tests/server/builderInstructions.test.js` (`script_save`, the guidance), `tests/server/appGuide.test.js`,
 `tests/server/appsJustMadeTables.integration.test.js` (the tables just made) and
 `tests/server/botGoals.integration.test.js` (a question waiting for its pick, and the pick reaching the Builder).
+
+## D-174 — A bot that's called keeps listening for 30 minutes, then sleeps (2026-12-01)
+
+*Amends D-129 and D-156 for a chat whose bots don't join in. The owner: "for 30 minutes, it will be as if the switch is
+on … Use the exact same system for 30 minutes if they are talked to. If possible, make them look 'asleep' while they
+are not listening … 'twiddle is asleep, @twiddle to wake them up' (only once)."*
+
+With the switch off, a bot answered only when called: a person who had just @-called it and carried on without its name
+got nothing.
+
+- **Awake for 30 minutes after a reply** (`packages/bots/src/shared/awake.js`, `botPicks.js` `presentIn`,
+  `addressedBots.js`): off, in a chat of several people, a bot whose reply to a person there is under 30 minutes old
+  (a bot message with `body.answers`; a reply to a bot, a hand-back, a routine's and a discussion's don't count) is
+  treated as if the switch were on: it decides on every person's message (D-129), and the person carrying on with it is
+  answered without deciding (D-156). Each reply starts the 30 minutes again. Every other bot sleeps and answers only
+  when called, which wakes it. One query of the chat's bot messages of the last 30 minutes, only off with several people.
+- **Calling a bot isn't carrying on**: a message that calls any bot, an archived one too, no longer goes to the bot the
+  person was talking with (on or off); the others decide.
+- **Asleep, shown** (`src/components/mercbot/asleepNote.js`): Chat details reads "· asleep" after a sleeping bot's
+  name, and the timeline says "<Name> is asleep. @<Name> to wake them up." once, under the person's first message that
+  calls no bot after the bot they were talking with fell asleep; once more only after it wakes and sleeps again. The
+  page works it out from the messages it has; nothing is posted or kept.
+
+Proved by `tests/server/awakeBots.test.js`, `tests/server/joinInChats.integration.test.js` (awake for 29 minutes,
+asleep at 31, woken by a call; Chorus, never called, decides nothing) and `tests/client/asleepNote.vitest.js`.

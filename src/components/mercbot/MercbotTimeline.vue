@@ -25,6 +25,7 @@ import extensions from "./extensions.js";
 import { ONBOARDING_BLACK, ON_IDENTITY, PAPER } from "@/theme/palettes.js";
 import { choiceColor, isBlack, mixColor, onChoiceColor } from "./accent.js";
 import { botFace } from "./chatView.js";
+import { withAsleepNotes } from "./asleepNote.js";
 import { GONE_BOT, authorOf, hasSeveral, isLabelled, mayReact, myReaction, reactionsOf, sideOf } from "./messageAuthors.js";
 import { mentionParts } from "./mentions.js";
 import { screenshotUrl } from "./computerApi.js";
@@ -285,7 +286,7 @@ const items = computed(() => {
     result.push(message);
     previous = message;
   }
-  return result;
+  return withAsleepNotes(result, props.chat, props.messages, props.me);
 });
 
 function spacing(index) {
@@ -335,7 +336,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
         </template>
       </div>
 
-      <p v-else-if="message.kind === 'gap-stamp' || message.kind === 'event'" class="mb-timeline__centred">
+      <p v-else-if="message.kind === 'gap-stamp' || message.kind === 'event' || message.kind === 'asleep-note'" class="mb-timeline__centred">
         <v-icon v-if="message.body.icon === 'routine'" icon="$schedule" size="12" class="mb-timeline__event-icon" />
         <v-icon v-else-if="message.body.icon === 'command'" icon="$terminal" size="12" class="mb-timeline__event-icon" />
         <!-- A person taking over a bot's computer in this chat, or handing it back (D16). -->

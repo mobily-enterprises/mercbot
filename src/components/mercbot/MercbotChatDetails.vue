@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { AWAKE_MINUTES } from "@local/bots/shared/awake";
 import FileBrowser from "../files/FileBrowser.vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotChatAvatar from "./MercbotChatAvatar.vue";
@@ -10,12 +11,15 @@ import { botFace, chatTitle, kindIcon, kindLabel, kindMeaning } from "./chatView
 import { chatsApi } from "./chatsApi.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { initialsOf } from "./messageAuthors.js";
+import { asleepBots } from "./asleepNote.js";
 
 // Chat details (plan 4.4), for any chat but a direct one: who's in it (each opens their card), whether it's Public or
 // Private and what that means, its files, its bots' computers (D16) and routines, and leave, archive or delete. Every
 // change is a command for the shell, which the server refuses for anyone it isn't theirs to make.
 const props = defineProps({
   chat: { type: Object, required: true },
+  // The chat's messages the page has: which of its bots are asleep (D-174).
+  messages: { type: Array, default: () => [] },
   me: { type: String, default: "" },
   homeName: { type: String, default: "this home" },
   manages: { type: Boolean, default: false },
@@ -58,8 +62,16 @@ const people = computed(() => [...props.chat.people].sort((a, b) =>
 // taken out by anyone in the home from a public room, by its people from a private one.
 const mayRemovePerson = (person) => may.value.removeMembers && !props.chat.everyone && String(person.userId) !== String(props.me);
 // Whether its bots join in when useful (D-115): they and everyone else see it; they switch it.
+// Off, a bot that answers when called listens for AWAKE_MINUTES after its reply, then sleeps (D-174); the clock moves
+// once a minute, so a bot falls asleep while the details are open.
+const now = ref(Date.now());
+let clock = null;
+onMounted(() => { clock = setInterval(() => { now.value = Date.now(); }, 60000); });
+onBeforeUnmount(() => clearInterval(clock));
+const asleep = computed(() => asleepBots(props.chat, props.messages, now.value));
+
 const joinInNote = computed(() => (may.value.joinIn
-  ? "On: a bot may reply without being called. Off: only when called."
+  ? `On: a bot may reply without being called. Off: only when called, then it listens for ${AWAKE_MINUTES} minutes.`
   : "Only the person who started this chat and the home's owners and admins can change this."));
 
 // Routines that run in this chat (B): each one's bot, schedule, a switch (anyone pauses one; only its maker resumes it,
@@ -169,7 +181,7 @@ function confirmAsked() {
           <li v-for="member in chat.bots" :key="member.botId">
             <button type="button" class="mb-chat-details__member" @click="emit('open-member', `bot:${member.botId}`)">
               <MercbotAvatar :bot="botFace(member)" :size="24" still />
-              <span class="mb-chat-details__member-name">{{ member.name }}<template v-if="member.archived"> · archived</template></span>
+              <span class="mb-chat-details__member-name">{{ member.name }}<template v-if="member.archived"> · archived</template><template v-else-if="asleep.has(String(member.botId))"> · asleep</template></span>
             </button>
             <button
               v-if="may.removeBots"
