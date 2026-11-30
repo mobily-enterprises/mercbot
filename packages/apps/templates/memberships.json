@@ -82,11 +82,6 @@
           "icon": "person"
         },
         {
-          "screen": "renewing",
-          "label": "Renewing",
-          "icon": "calendar"
-        },
-        {
           "screen": "summary",
           "label": "Summary",
           "icon": "chart"
@@ -95,295 +90,70 @@
     },
     "screens": {
       "members": {
-        "data": {
-          "all": {
-            "from": "members",
-            "sort": "name"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "members",
+            "sort": "name",
+            "name": "member",
+            "title": "=row.name",
+            "overline": "=row.member_number",
+            "supporting": "=row.plan",
+            "image": "=row.name",
+            "colour": "=plan_colour(row.plan)",
+            "chip": {
+              "value": "=row.status == \"Active\" ? (row.renews != \"\" ? \"Renews \" + formatDate(row.renews, \"d MMM\") : \"Active\") : row.status",
+              "tone": "=row.status == \"Active\" && row.renews_soon ? \"warning\" : status_tone(row.status)"
+            },
+            "open": "member",
+            "preset": {
+              "status": "Active",
+              "joined": "=today()"
+            },
+            "fields": [
+              "name",
+              "email",
+              "phone",
               {
-                "type": "spacer"
+                "field": "member_number",
+                "label": "Member number"
               },
-              {
-                "type": "button",
-                "label": "New member",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_member"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Number",
-                "value": "=row.member_number"
-              },
-              {
-                "label": "Plan",
-                "value": "=row.plan"
-              },
-              {
-                "label": "Renews",
-                "value": "=row.renews"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              },
-              {
-                "label": "Renews soon",
-                "value": "=row.renews_soon"
-              }
+              "plan",
+              "joined",
+              "renews",
+              "notes"
             ],
             "search": "Find a member",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "member",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
             "empty": "No members yet: add the first one."
-          }
-        ]
-      },
-      "member": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "members",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "member_number",
-              "email",
-              "phone",
-              "plan",
-              "joined",
-              "renews",
-              "status",
-              "renews_soon",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "members"
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Renewed for a year",
-                "icon": "check",
-                "confirm": "Renew this membership for a year?",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": {
-                        "renews": "=addMonths(data.item.renews == \"\" ? today() : data.item.renews, 12)",
-                        "status": "Active"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Renewed for a year.\""
-                  }
-                ]
-              }
-            ]
           },
           {
-            "type": "row",
+            "type": "supporting",
+            "label": "Renewing soon",
+            "narrow": "below",
             "content": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this member? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "members"
-                    }
-                  }
-                ]
+                "type": "records",
+                "kind": "list",
+                "from": "members",
+                "where": "=status == \"Active\" && renews >= addDays(today(), -30) && renews <= addDays(today(), 30)",
+                "sort": "renews",
+                "label": "Renewing soon",
+                "icon": "clock",
+                "name": "member",
+                "title": "=row.name",
+                "supporting": "=row.plan",
+                "image": "=row.name",
+                "colour": "=plan_colour(row.plan)",
+                "chip": {
+                  "value": "=due_words(row.renews)",
+                  "tone": "=due_tone(row.renews)"
+                },
+                "open": "member",
+                "add": false,
+                "empty": "Nobody renews in the next month."
               }
             ]
-          }
-        ],
-        "title": "=data.item.name"
-      },
-      "new_member": {
-        "content": [
-          {
-            "type": "form",
-            "table": "members",
-            "fields": [
-              "name",
-              "member_number",
-              "email",
-              "phone",
-              "plan",
-              "joined",
-              "renews",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "members",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Active"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "members"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New member",
-        "parent": "members"
-      },
-      "renewing": {
-        "data": {
-          "soon": {
-            "from": "members",
-            "where": "=status == \"Active\" && renews >= addDays(today(), -30) && renews <= addDays(today(), 30)",
-            "sort": "renews"
-          }
-        },
-        "content": [
-          {
-            "type": "text",
-            "value": "Renewals from a month ago to a month ahead.",
-            "size": "body"
-          },
-          {
-            "type": "list",
-            "rows": "=data.soon",
-            "title": "=row.name",
-            "overline": "=row.plan",
-            "supporting": "=row.renews",
-            "onOpen": [
-              {
-                "go": {
-                  "screen": "member",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "trailing": {
-              "button": {
-                "label": "Renewed",
-                "icon": "check",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "renews": "=addMonths(row.renews, row.plan == \"Monthly\" ? 1 : 12)",
-                        "status": "Active"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=row.name + \" renewed\""
-                  }
-                ],
-                "undo": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "renews": "=addMonths(row.renews, row.plan == \"Monthly\" ? -1 : -12)"
-                      }
-                    }
-                  }
-                ]
-              }
-            },
-            "empty": "No one renews in the next month."
           }
         ]
       },
@@ -420,8 +190,257 @@
             ]
           }
         ]
+      },
+      "member": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "members",
+        "content": [
+          {
+            "type": "record",
+            "from": "members",
+            "name": "member",
+            "title": "=row.name",
+            "subtitle": "=row.member_number",
+            "focus": {
+              "value": "=row.renews != \"\" ? formatDate(row.renews, \"d MMM yyyy\") : \"No date\"",
+              "label": "Renews",
+              "tone": "=row.renews_soon ? \"danger\" : \"primary\""
+            },
+            "chips": [
+              {
+                "value": "=row.status",
+                "tone": "=status_tone(row.status)",
+                "showIf": "=row.status != \"\""
+              },
+              {
+                "value": "=row.plan",
+                "tone": "=plan_colour(row.plan)",
+                "showIf": "=row.plan != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "email",
+                "label": "Email",
+                "icon": "mail"
+              },
+              {
+                "field": "phone",
+                "label": "Phone",
+                "icon": "phone"
+              },
+              {
+                "field": "joined",
+                "label": "Joined",
+                "icon": "calendar"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Renewed",
+                "icon": "done",
+                "showIf": "=row.status == \"Active\" || row.status == \"Lapsed\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Active",
+                        "renews": "=next_renewal(row.renews, row.plan)"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Renewed."
+                  }
+                ]
+              },
+              {
+                "label": "Lapsed",
+                "icon": "alert",
+                "showIf": "=row.status == \"Active\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Lapsed"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Marked lapsed."
+                  }
+                ]
+              },
+              {
+                "label": "Cancelled",
+                "icon": "close",
+                "showIf": "=row.status == \"Active\" || row.status == \"Lapsed\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Cancelled"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Cancelled."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "name",
+              "email",
+              "phone",
+              {
+                "field": "member_number",
+                "label": "Member number"
+              },
+              "plan",
+              "joined",
+              "renews",
+              "notes",
+              "status"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with Members and renewals. Answer who's a member, on which plan, who renews soon and who has lapsed from the app's own members (name, email, plan, joined, renews, status, member_number), never from memory.",
+    "suggestions": {
+      "members": [
+        "Who renews this month?",
+        "How many members are on a yearly plan?"
+      ]
+    },
+    "formulas": {
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "plan_colour": {
+        "params": [
+          "plan"
+        ],
+        "formula": "=plan == \"Monthly\" ? \"blue\" : plan == \"Yearly\" ? \"purple\" : plan == \"Student\" ? \"teal\" : plan == \"Life\" ? \"amber\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Active\" ? \"success\" : status == \"Lapsed\" ? \"warning\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
+      },
+      "next_renewal": {
+        "params": [
+          "renews",
+          "plan"
+        ],
+        "formula": "=plan == \"Monthly\" ? addMonths(renews, 1) : plan == \"Life\" ? renews : addMonths(renews, 12)"
+      }
+    },
+    "tests": [
+      {
+        "name": "A member renewing soon is listed",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "members",
+            "values": {
+              "name": "Hannah Ito",
+              "member_number": "M-0042",
+              "plan": "Yearly",
+              "renews": "2026-06-12",
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Hannah Ito",
+                "M-0042",
+                "Renews 12 Jun",
+                "Renewing soon",
+                "In 4 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Renewing a member moves their date on a year",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "members",
+            "values": {
+              "name": "Hannah Ito",
+              "plan": "Yearly",
+              "renews": "2026-06-12",
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Hannah Ito"
+            },
+            "expect": {
+              "screen": "member",
+              "shows": [
+                "12 Jun 2026",
+                "Active",
+                "Yearly"
+              ]
+            }
+          },
+          {
+            "press": "Renewed",
+            "expect": {
+              "saved": [
+                {
+                  "table": "members",
+                  "action": "update",
+                  "values": {
+                    "renews": "2027-06-12"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "members": [

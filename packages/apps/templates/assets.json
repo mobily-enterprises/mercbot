@@ -101,12 +101,7 @@
         {
           "screen": "assets",
           "label": "Assets",
-          "icon": "check"
-        },
-        {
-          "screen": "warranty",
-          "label": "Warranties",
-          "icon": "calendar"
+          "icon": "box"
         },
         {
           "screen": "summary",
@@ -117,266 +112,82 @@
     },
     "screens": {
       "assets": {
-        "data": {
-          "all": {
-            "from": "assets",
-            "sort": "name"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "assets",
+            "where": "=status != \"Retired\"",
+            "sort": "name",
+            "name": "asset",
+            "title": "=row.name",
+            "overline": "=row.asset_tag",
+            "supporting": "=row.assigned_to",
+            "image": "=row.photo",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=row.status",
+              "tone": "=status_tone(row.status)"
+            },
+            "open": "asset",
+            "preset": {
+              "status": "In use"
+            },
+            "fields": [
+              "name",
               {
-                "type": "spacer"
+                "field": "asset_tag",
+                "label": "Asset tag"
+              },
+              "kind",
+              "serial",
+              {
+                "field": "assigned_to",
+                "label": "Who has it"
               },
               {
-                "type": "button",
-                "label": "New asset",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_asset"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Asset",
-                "value": "=row.name"
+                "field": "location",
+                "label": "Where"
               },
+              "bought",
+              "cost",
               {
-                "label": "Tag",
-                "value": "=row.asset_tag"
+                "field": "warranty_until",
+                "label": "Warranty until"
               },
-              {
-                "label": "Kind",
-                "value": "=row.kind"
-              },
-              {
-                "label": "With",
-                "value": "=row.assigned_to"
-              },
-              {
-                "label": "Where",
-                "value": "=row.location"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
+              "photo",
+              "notes"
             ],
             "search": "Find an asset",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "asset",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No assets yet: add the equipment you look after."
-          }
-        ]
-      },
-      "asset": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "assets",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "asset_tag",
-              "kind",
-              "serial",
-              "assigned_to",
-              "location",
-              "status",
-              "bought",
-              "cost",
-              "warranty_until",
-              "under_warranty",
-              "photo",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "assets"
-                    }
-                  }
-                ]
-              }
-            ]
+            "empty": "No assets yet: add laptops, phones and the rest."
           },
           {
-            "type": "row",
+            "type": "supporting",
+            "label": "Warranty ending",
+            "narrow": "below",
             "content": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this asset? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "assets"
-                    }
-                  }
-                ]
+                "type": "records",
+                "kind": "list",
+                "from": "assets",
+                "where": "=warranty_until >= today() && warranty_until <= addDays(today(), 90)",
+                "sort": "warranty_until",
+                "label": "Warranty ending",
+                "icon": "alert",
+                "name": "asset",
+                "title": "=row.name",
+                "supporting": "=row.assigned_to",
+                "image": "=row.photo",
+                "colour": "=kind_colour(row.kind)",
+                "chip": {
+                  "value": "=due_words(row.warranty_until)",
+                  "tone": "warning"
+                },
+                "open": "asset",
+                "add": false,
+                "empty": "No warranty ends in the next three months."
               }
             ]
-          }
-        ],
-        "title": "=data.item.name"
-      },
-      "new_asset": {
-        "content": [
-          {
-            "type": "form",
-            "table": "assets",
-            "fields": [
-              "name",
-              "asset_tag",
-              "kind",
-              "serial",
-              "assigned_to",
-              "location",
-              "bought",
-              "cost",
-              "warranty_until",
-              "photo",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "assets",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "In use"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "assets"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New asset",
-        "parent": "assets"
-      },
-      "warranty": {
-        "data": {
-          "soon": {
-            "from": "assets",
-            "where": "=warranty_until >= today() && warranty_until <= addDays(today(), 90)",
-            "sort": "warranty_until"
-          }
-        },
-        "content": [
-          {
-            "type": "text",
-            "value": "Assets whose warranty ends in the next 90 days.",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.soon",
-            "columns": [
-              {
-                "label": "Asset",
-                "value": "=row.name"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind"
-              },
-              {
-                "label": "With",
-                "value": "=row.assigned_to"
-              },
-              {
-                "label": "Warranty until",
-                "value": "=row.warranty_until"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "asset",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No warranty ends in the next 90 days."
           }
         ]
       },
@@ -419,8 +230,270 @@
             "rows": "=data.value"
           }
         ]
+      },
+      "asset": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "assets",
+        "content": [
+          {
+            "type": "record",
+            "from": "assets",
+            "name": "asset",
+            "title": "=row.name",
+            "subtitle": "=row.asset_tag",
+            "image": "=row.photo",
+            "focus": {
+              "value": "=row.status == \"\" ? \"In use\" : row.status",
+              "label": "=row.under_warranty ? \"Under warranty\" : \"No warranty\"",
+              "tone": "=row.status == \"Being repaired\" ? \"danger\" : \"primary\""
+            },
+            "chips": [
+              {
+                "value": "=row.kind",
+                "tone": "=kind_colour(row.kind)",
+                "showIf": "=row.kind != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "assigned_to",
+                "label": "Who has it",
+                "icon": "person"
+              },
+              {
+                "field": "location",
+                "label": "Where",
+                "icon": "place"
+              },
+              {
+                "field": "serial",
+                "label": "Serial",
+                "icon": "tag"
+              },
+              {
+                "field": "bought",
+                "label": "Bought",
+                "icon": "calendar"
+              },
+              {
+                "field": "cost",
+                "label": "Cost",
+                "icon": "money"
+              },
+              {
+                "field": "warranty_until",
+                "label": "Warranty until",
+                "icon": "clock"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Being repaired",
+                "icon": "alert",
+                "showIf": "=row.status == \"\" || row.status == \"In use\" || row.status == \"In storage\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Being repaired"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Off for repair."
+                  }
+                ]
+              },
+              {
+                "label": "Back in use",
+                "icon": "done",
+                "showIf": "=row.status == \"Being repaired\" || row.status == \"In storage\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "In use"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Back in use."
+                  }
+                ]
+              },
+              {
+                "label": "Retire",
+                "icon": "close",
+                "showIf": "=row.status != \"Retired\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Retired"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Retired."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "name",
+              {
+                "field": "asset_tag",
+                "label": "Asset tag"
+              },
+              "kind",
+              "serial",
+              {
+                "field": "assigned_to",
+                "label": "Who has it"
+              },
+              {
+                "field": "location",
+                "label": "Where"
+              },
+              "bought",
+              "cost",
+              {
+                "field": "warranty_until",
+                "label": "Warranty until"
+              },
+              "photo",
+              "notes",
+              "status"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with the Asset register. Answer who has which laptop, phone or tool, where things are, what's being repaired and whose warranty ends soon from the app's own assets (name, asset_tag, kind, serial, assigned_to, location, status, bought, cost, warranty_until), never from memory.",
+    "suggestions": {
+      "assets": [
+        "Whose laptop's warranty ends soon?",
+        "What's in storage?"
+      ]
+    },
+    "formulas": {
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Past\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day ago\" : \" days ago\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"neutral\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "kind_colour": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind == \"Laptop\" ? \"blue\" : kind == \"Phone\" ? \"teal\" : kind == \"Monitor\" ? \"indigo\" : kind == \"Furniture\" ? \"brown\" : kind == \"Vehicle\" ? \"orange\" : kind == \"Tool\" ? \"amber\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"In use\" ? \"success\" : status == \"In storage\" ? \"neutral\" : status == \"Being repaired\" ? \"warning\" : status == \"Retired\" ? \"neutral\" : \"neutral\""
+      }
+    },
+    "tests": [
+      {
+        "name": "An asset shows its tag, who has it and its status",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "assets",
+            "values": {
+              "name": "MacBook Pro",
+              "asset_tag": "IT-0042",
+              "kind": "Laptop",
+              "status": "In use",
+              "warranty_until": "2026-07-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "MacBook Pro",
+                "IT-0042",
+                "In use",
+                "Warranty ending",
+                "In 23 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Sending an asset for repair",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "assets",
+            "values": {
+              "name": "Office chair",
+              "kind": "Furniture",
+              "status": "In use"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Office chair"
+            },
+            "expect": {
+              "screen": "asset",
+              "shows": [
+                "In use",
+                "Furniture"
+              ]
+            }
+          },
+          {
+            "press": "Being repaired",
+            "expect": {
+              "saved": [
+                {
+                  "table": "assets",
+                  "action": "update",
+                  "values": {
+                    "status": "Being repaired"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "assets": [

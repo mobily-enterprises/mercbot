@@ -71,11 +71,6 @@
           "icon": "calendar"
         },
         {
-          "screen": "new_day",
-          "label": "Cash up",
-          "icon": "add"
-        },
-        {
           "screen": "trend",
           "label": "Trend",
           "icon": "chart"
@@ -85,10 +80,6 @@
     "screens": {
       "days": {
         "data": {
-          "all": {
-            "from": "takings",
-            "sort": "-day"
-          },
           "thisMonth": {
             "from": "takings",
             "where": "=day >= startOfMonth(today())",
@@ -99,210 +90,52 @@
         },
         "content": [
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New day",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_day"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "totals",
-            "label": "This month so far",
-            "rows": "=data.thisMonth"
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.day"
-              },
-              {
-                "label": "Till",
-                "value": "=row.till"
-              },
-              {
-                "label": "Cash",
-                "value": "=row.cash"
-              },
-              {
-                "label": "Card",
-                "value": "=row.card"
-              },
-              {
-                "label": "Total",
-                "value": "=row.total"
-              },
-              {
-                "label": "Counted by",
-                "value": "=row.counted_by"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "day",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No days counted yet: add today's takings."
-          }
-        ]
-      },
-      "day": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "takings",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
+            "type": "records",
+            "kind": "list",
+            "from": "takings",
+            "sort": "-day",
+            "name": "day",
+            "title": "=formatDate(row.day, \"d MMM yyyy\")",
+            "overline": "=row.till",
+            "supporting": "=\"Cash \" + money(row.cash) + \" · card \" + money(row.card)",
+            "groupBy": "=formatDate(row.day, \"MMM yyyy\")",
+            "image": "=row.till",
+            "colour": "=till_colour(row.till)",
+            "chip": {
+              "value": "=money(row.total)",
+              "tone": "primary"
+            },
+            "open": "day",
+            "preset": {
+              "day": "=today()",
+              "till": "Main till"
+            },
             "fields": [
               "day",
               "till",
               "cash",
               "card",
-              "total",
-              "float_left",
-              "counted_by",
+              {
+                "field": "float_left",
+                "label": "Float left"
+              },
+              {
+                "field": "counted_by",
+                "label": "Counted by"
+              },
               "summary"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "days"
-                    }
-                  }
-                ]
-              }
-            ]
+            "empty": "No days yet: cash up today with the button."
           },
           {
-            "type": "row",
+            "type": "supporting",
+            "label": "This month",
+            "narrow": "below",
             "content": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this day? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "days"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "Day",
-        "parent": "days"
-      },
-      "new_day": {
-        "content": [
-          {
-            "type": "form",
-            "table": "takings",
-            "fields": [
-              "day",
-              "till",
-              "cash",
-              "card",
-              "float_left",
-              "summary"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save the day",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "takings",
-                      "values": "=form.values",
-                      "preset": {
-                        "counted_by": "=me.id"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "days"
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "days"
-                    }
-                  }
-                ]
+                "type": "totals",
+                "label": "This month, by till",
+                "rows": "=data.thisMonth"
               }
             ]
           }
@@ -340,8 +173,156 @@
             "measure": "total"
           }
         ]
+      },
+      "day": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "days",
+        "title": "Cash up",
+        "content": [
+          {
+            "type": "record",
+            "from": "takings",
+            "name": "day",
+            "title": "=formatDate(row.day, \"d MMM yyyy\")",
+            "subtitle": "=row.till",
+            "focus": {
+              "value": "=money(row.total)",
+              "label": "Taken",
+              "tone": "primary"
+            },
+            "fields": [
+              {
+                "field": "cash",
+                "label": "Cash",
+                "icon": "money"
+              },
+              {
+                "field": "card",
+                "label": "Card",
+                "icon": "money"
+              },
+              {
+                "field": "float_left",
+                "label": "Float left",
+                "icon": "box"
+              },
+              {
+                "field": "counted_by",
+                "label": "Counted by",
+                "icon": "person"
+              },
+              {
+                "field": "summary",
+                "label": "How it went"
+              }
+            ],
+            "edit": [
+              "day",
+              "till",
+              "cash",
+              "card",
+              {
+                "field": "float_left",
+                "label": "Float left"
+              },
+              {
+                "field": "counted_by",
+                "label": "Counted by"
+              },
+              "summary"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with Daily takings. Answer what each day and till took, in cash and card, and how weeks and months compare from the app's own takings (day, till, cash, card, total, float_left, counted_by), never from memory. Money is in cents.",
+    "suggestions": {
+      "days": [
+        "What did we take this week?",
+        "Which day was busiest this month?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "till_colour": {
+        "params": [
+          "till"
+        ],
+        "formula": "=till == \"Main till\" ? \"blue\" : till == \"Second till\" ? \"teal\" : till == \"Web shop\" ? \"purple\" : till == \"Market stall\" ? \"orange\" : \"grey\""
+      }
+    },
+    "tests": [
+      {
+        "name": "A day shows what each till took",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "takings",
+            "values": {
+              "day": "2026-06-05",
+              "till": "Main till",
+              "cash": 18450,
+              "card": 61230
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Jun 2026",
+                "5 Jun 2026",
+                "Main till",
+                "Cash 184.50 · card 612.30",
+                "796.80"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Cashing up dates it today",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "press": "Add a day"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "cash": 10000,
+              "card": 20000
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "takings",
+                  "action": "create",
+                  "values": {
+                    "day": "2026-06-08",
+                    "till": "Main till"
+                  }
+                }
+              ],
+              "shows": [
+                "8 Jun 2026",
+                "300.00"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "takings": [

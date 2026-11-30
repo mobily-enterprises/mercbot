@@ -107,27 +107,18 @@
         {
           "screen": "contracts",
           "label": "Contracts",
-          "icon": "edit"
-        },
-        {
-          "screen": "ending",
-          "label": "Ending soon",
-          "icon": "calendar"
+          "icon": "document"
         },
         {
           "screen": "timeline",
           "label": "Timeline",
-          "icon": "chart"
+          "icon": "calendar"
         }
       ]
     },
     "screens": {
       "contracts": {
         "data": {
-          "all": {
-            "from": "contracts",
-            "sort": "ends"
-          },
           "byKind": {
             "from": "contracts",
             "where": "=status == \"Active\"",
@@ -138,77 +129,101 @@
         },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "contracts",
+            "where": "=status != \"Ended\"",
+            "sort": "ends",
+            "name": "contract",
+            "title": "=row.title",
+            "overline": "=row.organisation",
+            "supporting": "=row.renewal != \"\" ? renewal_words(row.renewal) : row.kind",
+            "image": "=row.title",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=row.ends != \"\" ? \"Ends \" + formatDate(row.ends, \"d MMM yyyy\") : \"\"",
+              "tone": "=due_tone(row.ends)"
+            },
+            "open": "contract",
+            "preset": {
+              "status": "Active"
+            },
+            "fields": [
+              "title",
+              "organisation",
+              "kind",
               {
-                "type": "spacer"
+                "field": "owner",
+                "label": "Looked after by"
+              },
+              "starts",
+              "ends",
+              "renewal",
+              {
+                "field": "notice_days",
+                "label": "Notice",
+                "suffix": "days"
               },
               {
-                "type": "button",
-                "label": "New contract",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_contract"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Contract",
-                "value": "=row.title"
+                "field": "value",
+                "label": "Worth a year"
               },
-              {
-                "label": "With",
-                "value": "=row.organisation"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind"
-              },
-              {
-                "label": "Ends",
-                "value": "=row.ends"
-              },
-              {
-                "label": "Notice by",
-                "value": "=row.notice_by"
-              },
-              {
-                "label": "Value a year",
-                "value": "=row.value"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
+              "document",
+              "notes"
             ],
             "search": "Find a contract",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "contract",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No contracts yet: add the ones you have."
+            "empty": "No contracts yet: add suppliers, leases and software."
           },
           {
-            "type": "totals",
-            "label": "Active contracts, value a year",
-            "rows": "=data.byKind"
+            "type": "supporting",
+            "label": "Ending soon",
+            "narrow": "below",
+            "content": [
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "contracts",
+                "where": "=status == \"Active\" && ends >= today() && ends <= addDays(today(), 120)",
+                "sort": "ends",
+                "label": "Ending soon",
+                "icon": "alert",
+                "name": "contract",
+                "title": "=row.title",
+                "supporting": "=row.organisation",
+                "image": "=row.title",
+                "colour": "=kind_colour(row.kind)",
+                "chip": {
+                  "value": "=row.notice_by != \"\" ? \"Notice by \" + formatDate(row.notice_by, \"d MMM\") : \"Ends \" + formatDate(row.ends, \"d MMM\")",
+                  "tone": "warning"
+                },
+                "open": "contract",
+                "add": false,
+                "empty": "Nothing ends in the next four months."
+              },
+              {
+                "type": "totals",
+                "label": "Active, worth a year",
+                "rows": "=data.byKind"
+              }
+            ]
+          }
+        ]
+      },
+      "timeline": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "timeline",
+            "from": "contracts",
+            "where": "=ends >= addDays(today(), -90)",
+            "start": "starts",
+            "end": "ends",
+            "lane": "kind",
+            "name": "contract",
+            "title": "=row.title",
+            "supporting": "=row.organisation",
+            "open": "contract",
+            "add": false
           }
         ]
       },
@@ -218,225 +233,252 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "contracts",
-            "id": "=params.id"
-          }
-        },
+        "parent": "contracts",
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "title",
-              "organisation",
-              "kind",
-              "owner",
-              "starts",
-              "ends",
-              "renewal",
-              "notice_days",
-              "notice_by",
-              "value",
-              "status",
-              "document",
-              "notes"
-            ],
-            "buttons": [
+            "type": "record",
+            "from": "contracts",
+            "name": "contract",
+            "title": "=row.title",
+            "subtitle": "=row.organisation",
+            "focus": {
+              "value": "=row.ends != \"\" ? formatDate(row.ends, \"d MMM yyyy\") : \"Open-ended\"",
+              "label": "=row.renewal == \"Renews by itself\" ? \"Renews on\" : \"Ends\"",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
+                "value": "=row.status",
+                "tone": "=status_tone(row.status)",
+                "showIf": "=row.status != \"\""
+              },
+              {
+                "value": "=row.kind",
+                "tone": "=kind_colour(row.kind)",
+                "showIf": "=row.kind != \"\""
+              }
+            ],
+            "notices": [
+              {
+                "tone": "warning",
+                "title": "Give notice",
+                "text": "=\"Give notice by \" + formatDate(row.notice_by, \"d MMM yyyy\") + \" if you don't want it to renew.\"",
+                "showIf": "=row.status == \"Active\" && row.notice_by != \"\" && row.notice_by >= today() && daysBetween(today(), row.notice_by) <= 60"
+              }
+            ],
+            "fields": [
+              {
+                "field": "value",
+                "label": "Worth a year",
+                "icon": "money"
+              },
+              {
+                "field": "owner",
+                "label": "Looked after by",
+                "icon": "person"
+              },
+              {
+                "field": "starts",
+                "label": "Started",
+                "icon": "calendar"
+              },
+              {
+                "field": "notice_days",
+                "label": "Notice in days",
+                "icon": "clock"
+              },
+              {
+                "field": "document",
+                "label": "Contract",
+                "icon": "document"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Ending it",
+                "icon": "close",
+                "showIf": "=row.status == \"Active\"",
                 "do": [
                   {
                     "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "contracts"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this contract? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "contracts"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.title"
-      },
-      "new_contract": {
-        "content": [
-          {
-            "type": "form",
-            "table": "contracts",
-            "fields": [
-              "title",
-              "organisation",
-              "kind",
-              "owner",
-              "starts",
-              "ends",
-              "renewal",
-              "notice_days",
-              "value",
-              "document",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "contracts",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Active"
+                      "record": "=row",
+                      "set": {
+                        "status": "Ending"
                       }
                     }
                   },
                   {
-                    "notify": "=\"Added.\""
+                    "notify": "Marked as ending."
+                  }
+                ]
+              },
+              {
+                "label": "Ended",
+                "icon": "done",
+                "showIf": "=row.status == \"Ending\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Ended"
+                      }
+                    }
                   },
                   {
-                    "go": {
-                      "screen": "contracts"
-                    }
+                    "notify": "Ended."
                   }
                 ]
               }
-            ]
-          }
-        ],
-        "title": "New contract",
-        "parent": "contracts"
-      },
-      "ending": {
-        "data": {
-          "soon": {
-            "from": "contracts",
-            "where": "=ends >= today() && ends <= addDays(today(), 120)",
-            "sort": "ends"
-          }
-        },
-        "content": [
-          {
-            "type": "text",
-            "value": "Contracts ending in the next four months. Check the notice date before it passes.",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.soon",
-            "columns": [
-              {
-                "label": "Contract",
-                "value": "=row.title"
-              },
-              {
-                "label": "With",
-                "value": "=row.organisation"
-              },
-              {
-                "label": "Ends",
-                "value": "=row.ends"
-              },
-              {
-                "label": "Notice by",
-                "value": "=row.notice_by"
-              },
-              {
-                "label": "Renewal",
-                "value": "=row.renewal"
-              }
             ],
-            "onRowClick": [
+            "edit": [
+              "title",
+              "organisation",
+              "kind",
               {
-                "go": {
-                  "screen": "contract",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
+                "field": "owner",
+                "label": "Looked after by"
+              },
+              "starts",
+              "ends",
+              "renewal",
+              {
+                "field": "notice_days",
+                "label": "Notice",
+                "suffix": "days"
+              },
+              {
+                "field": "value",
+                "label": "Worth a year"
+              },
+              "document",
+              "notes",
+              "status"
             ],
-            "empty": "No contract ends in the next four months."
-          }
-        ]
-      },
-      "timeline": {
-        "data": {
-          "all": {
-            "from": "contracts",
-            "where": "=ends >= addDays(today(), -90)",
-            "sort": "starts"
-          }
-        },
-        "content": [
-          {
-            "type": "timeline",
-            "rows": "=data.all",
-            "start": "starts",
-            "end": "ends",
-            "groupBy": "kind",
-            "title": "=row.title",
-            "move": false,
-            "onClick": [
-              {
-                "go": {
-                  "screen": "contract",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
+            "remove": true
           }
         ]
       }
-    }
+    },
+    "brief": "You help with Contracts and renewals. Answer what's ending, when notice must be given, what renews by itself and what contracts are worth from the app's own contracts (title, organisation, kind, owner, starts, ends, renewal, notice_days, notice_by, value, status), never from memory. Money is in cents.",
+    "suggestions": {
+      "contracts": [
+        "What renews in the next three months?",
+        "When do we need to give notice on the cleaning contract?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Past\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day ago\" : \" days ago\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"neutral\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "kind_colour": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind == \"Supplier\" ? \"blue\" : kind == \"Customer\" ? \"green\" : kind == \"Lease\" ? \"brown\" : kind == \"Software\" ? \"indigo\" : kind == \"Insurance\" ? \"purple\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Active\" ? \"success\" : status == \"Ending\" ? \"warning\" : status == \"Ended\" ? \"neutral\" : status == \"Draft\" ? \"neutral\" : \"neutral\""
+      },
+      "renewal_words": {
+        "params": [
+          "renewal"
+        ],
+        "formula": "=renewal == \"Renews by itself\" ? \"Renews by itself\" : renewal == \"Ends\" ? \"Doesn't renew\" : renewal == \"Rolling\" ? \"Rolling\" : \"\""
+      }
+    },
+    "tests": [
+      {
+        "name": "A contract whose notice is due soon is listed",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Office cleaning",
+              "kind": "Supplier",
+              "ends": "2026-07-31",
+              "renewal": "Renews by itself",
+              "notice_days": 30,
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Office cleaning",
+                "Renews by itself",
+                "Ends 31 Jul 2026",
+                "Ending soon",
+                "Notice by 1 Jul"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A contract's page says when to give notice",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Office cleaning",
+              "kind": "Supplier",
+              "ends": "2026-07-31",
+              "renewal": "Renews by itself",
+              "notice_days": 30,
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Office cleaning"
+            },
+            "expect": {
+              "screen": "contract",
+              "shows": [
+                "Renews on",
+                "Give notice by 1 Jul 2026 if you don't want it to renew."
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "organisations": [
@@ -452,7 +494,10 @@
     "contracts": [
       {
         "title": "Office cleaning",
-        "organisation": { "sample": "organisations", "name": "Brightline Cleaning" },
+        "organisation": {
+          "sample": "organisations",
+          "name": "Brightline Cleaning"
+        },
         "kind": "Supplier",
         "starts": "2026-01-01",
         "ends": "2026-12-31",
@@ -463,7 +508,10 @@
       },
       {
         "title": "Cloud hosting",
-        "organisation": { "sample": "organisations", "name": "Nimbus Cloud" },
+        "organisation": {
+          "sample": "organisations",
+          "name": "Nimbus Cloud"
+        },
         "kind": "Software",
         "starts": "2025-04-01",
         "ends": "2027-03-31",

@@ -133,191 +133,160 @@
     }
   ],
   "definition": {
-    "home": "schedule",
+    "home": "jobs",
     "navigation": {
       "items": [
+        {
+          "screen": "jobs",
+          "label": "Jobs",
+          "icon": "check"
+        },
         {
           "screen": "schedule",
           "label": "Schedule",
           "icon": "calendar"
         },
         {
-          "screen": "board",
-          "label": "Board",
-          "icon": "star"
-        },
-        {
-          "screen": "jobs",
-          "label": "Jobs",
-          "icon": "search"
+          "screen": "all",
+          "label": "All",
+          "icon": "notes"
         }
       ]
     },
     "screens": {
-      "schedule": {
-        "data": {
-          "current": {
-            "from": "work_orders",
-            "where": "=finishes >= addDays(today(), -14)",
-            "sort": "starts"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "text",
-                "value": "Each crew's jobs. Drag a bar to move a job.",
-                "size": "body"
-              },
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New job",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_job"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "timeline",
-            "rows": "=data.current",
-            "start": "starts",
-            "end": "finishes",
-            "groupBy": "crew",
-            "title": "=row.title",
-            "subtitle": "=row.status",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "job",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "board": {
-        "data": {
-          "all": {
-            "from": "work_orders",
-            "where": "=status != \"Invoiced\" || finishes >= addDays(today(), -30)",
-            "sort": "starts"
-          }
-        },
-        "content": [
-          {
-            "type": "board",
-            "rows": "=data.all",
-            "groupBy": "status",
-            "title": "=row.title",
-            "subtitle": "=row.crew + \" \u00b7 \" + formatDate(row.starts, \"d MMM\")",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "job",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      },
       "jobs": {
-        "data": {
-          "all": {
-            "from": "work_orders",
-            "sort": "-starts"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "work_orders",
+            "where": "=status != \"Done\" && status != \"Invoiced\"",
+            "sort": "starts",
+            "name": "job",
+            "title": "=row.title",
+            "overline": "=row.priority == \"Urgent\" ? \"Urgent · \" + row.crew : row.crew",
+            "supporting": "=job_dates(row.starts, row.finishes)",
+            "groupBy": "=job_group(row.starts, row.finishes)",
+            "image": "=row.crew",
+            "colour": "=crew_colour(row.crew)",
+            "chip": {
+              "value": "=row.status == \"\" ? \"Booked\" : row.status",
+              "tone": "=status_tone(row.status)"
+            },
+            "open": "job",
+            "preset": {
+              "status": "Booked",
+              "priority": "Normal"
+            },
+            "fields": [
+              "title",
+              "customer",
+              "address",
+              "starts",
+              "finishes",
+              "crew",
+              "priority",
+              "price",
               {
-                "type": "spacer"
+                "field": "before_photo",
+                "label": "Before"
               },
               {
-                "type": "button",
-                "label": "New job",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_job"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Job",
-                "value": "=row.title"
+                "field": "after_photo",
+                "label": "After"
               },
-              {
-                "label": "Customer",
-                "value": "=row.customer"
-              },
-              {
-                "label": "Starts",
-                "value": "=row.starts"
-              },
-              {
-                "label": "Crew",
-                "value": "=row.crew"
-              },
-              {
-                "label": "Priority",
-                "value": "=row.priority",
-                "display": "chip"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              },
-              {
-                "label": "Price",
-                "value": "=row.price"
-              },
-              {
-                "label": "Total",
-                "value": "=row.total"
-              }
+              "notes"
             ],
             "search": "Find a job",
-            "onRowClick": [
+            "empty": "No jobs on: add the next one with the button."
+          },
+          {
+            "type": "supporting",
+            "label": "Done, to invoice",
+            "narrow": "below",
+            "content": [
               {
-                "go": {
-                  "screen": "job",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "type": "records",
+                "kind": "list",
+                "from": "work_orders",
+                "where": "=status == \"Done\"",
+                "sort": "finishes",
+                "label": "Done, to invoice",
+                "icon": "money",
+                "name": "job",
+                "title": "=row.title",
+                "supporting": "=money(row.price)",
+                "image": "=row.crew",
+                "colour": "green",
+                "open": "job",
+                "add": false,
+                "empty": "Nothing to invoice."
               }
-            ],
-            "empty": "No jobs yet: add the first work order."
+            ]
+          }
+        ]
+      },
+      "schedule": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "timeline",
+            "from": "work_orders",
+            "where": "=finishes >= addDays(today(), -14)",
+            "start": "starts",
+            "end": "finishes",
+            "lane": "crew",
+            "name": "job",
+            "title": "=row.title",
+            "supporting": "=row.customer",
+            "open": "job",
+            "preset": {
+              "status": "Booked",
+              "priority": "Normal"
+            },
+            "fields": [
+              "title",
+              "customer",
+              "address",
+              "starts",
+              "finishes",
+              "crew",
+              "priority",
+              "price",
+              {
+                "field": "before_photo",
+                "label": "Before"
+              },
+              {
+                "field": "after_photo",
+                "label": "After"
+              },
+              "notes"
+            ]
+          }
+        ]
+      },
+      "all": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "work_orders",
+            "sort": "-starts",
+            "name": "job",
+            "title": "=row.title",
+            "overline": "=row.customer",
+            "supporting": "=job_dates(row.starts, row.finishes)",
+            "image": "=row.crew",
+            "colour": "=crew_colour(row.crew)",
+            "chip": {
+              "value": "=row.status == \"\" ? \"Booked\" : row.status",
+              "tone": "=status_tone(row.status)"
+            },
+            "open": "job",
+            "add": false,
+            "search": "Find a job",
+            "empty": "No jobs yet."
           }
         ]
       },
@@ -327,153 +296,140 @@
             "type": "string"
           }
         },
+        "parent": "jobs",
         "data": {
           "item": {
             "record": "work_orders",
             "id": "=params.id"
-          },
-          "parts": {
-            "from": "work_parts",
-            "where": "=work_order == params.id",
-            "groupBy": "work_order",
-            "sum": "line_cost"
           }
         },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "work_orders",
+            "name": "job",
+            "title": "=row.title",
+            "subtitle": "=row.customer",
+            "image": "=row.after_photo",
+            "focus": {
+              "value": "=job_dates(row.starts, row.finishes)",
+              "label": "=row.crew",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "spacer"
+                "value": "=row.status == \"\" ? \"Booked\" : row.status",
+                "tone": "=status_tone(row.status)"
               },
               {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "emphasis": "primary",
+                "value": "Urgent",
+                "tone": "danger",
+                "showIf": "=row.priority == \"Urgent\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "address",
+                "label": "Where",
+                "icon": "place"
+              },
+              {
+                "field": "price",
+                "label": "Price",
+                "icon": "money"
+              },
+              {
+                "field": "total",
+                "label": "Parts",
+                "icon": "box"
+              },
+              {
+                "field": "before_photo",
+                "label": "Before",
+                "icon": "picture"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Start",
+                "icon": "open",
+                "showIf": "=row.status == \"\" || row.status == \"Booked\"",
                 "do": [
                   {
-                    "openDialog": "edit_item"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "Job",
-                "value": "=data.item.title"
-              },
-              {
-                "type": "field",
-                "label": "Customer",
-                "value": "=data.item.customer"
-              },
-              {
-                "type": "field",
-                "label": "Address",
-                "value": "=data.item.address"
-              },
-              {
-                "type": "field",
-                "label": "Starts",
-                "value": "=data.item.starts"
-              },
-              {
-                "type": "field",
-                "label": "Finishes",
-                "value": "=data.item.finishes"
-              },
-              {
-                "type": "field",
-                "label": "Crew",
-                "value": "=data.item.crew"
-              },
-              {
-                "type": "field",
-                "label": "Status",
-                "value": "=data.item.status"
-              },
-              {
-                "type": "field",
-                "label": "Priority",
-                "value": "=data.item.priority"
-              },
-              {
-                "type": "field",
-                "label": "Agreed price",
-                "value": "=data.item.price"
-              },
-              {
-                "type": "field",
-                "label": "Before photo",
-                "value": "=data.item.before_photo"
-              },
-              {
-                "type": "field",
-                "label": "After photo",
-                "value": "=data.item.after_photo"
-              },
-              {
-                "type": "field",
-                "label": "Notes",
-                "value": "=data.item.notes"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_item",
-            "title": "Edit item",
-            "content": [
-              {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "title",
-                  "customer",
-                  "address",
-                  "starts",
-                  "finishes",
-                  "crew",
-                  "status",
-                  "priority",
-                  "price",
-                  "before_photo",
-                  "after_photo",
-                  "notes"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "icon": "save",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "notify": "=\"Saved.\""
-                      },
-                      {
-                        "go": {
-                          "screen": "jobs"
-                        }
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "In progress"
                       }
-                    ]
+                    }
+                  },
+                  {
+                    "notify": "Started."
+                  }
+                ]
+              },
+              {
+                "label": "Done",
+                "icon": "done",
+                "showIf": "=row.status == \"In progress\" || row.status == \"Waiting for parts\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Done"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Done: invoice it when you can."
+                  }
+                ]
+              },
+              {
+                "label": "Invoiced",
+                "icon": "money",
+                "showIf": "=row.status == \"Done\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Invoiced"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Invoiced."
                   }
                 ]
               }
-            ]
+            ],
+            "edit": [
+              "title",
+              "customer",
+              "address",
+              "starts",
+              "finishes",
+              "crew",
+              "priority",
+              "price",
+              {
+                "field": "before_photo",
+                "label": "Before"
+              },
+              {
+                "field": "after_photo",
+                "label": "After"
+              },
+              "notes",
+              "status"
+            ],
+            "remove": true
           },
           {
             "type": "lines",
@@ -504,94 +460,139 @@
               "quantity",
               "cost"
             ]
-          },
-          {
-            "type": "totals",
-            "label": "Parts",
-            "rows": "=data.parts"
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this job? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "jobs"
-                    }
-                  }
-                ]
-              }
-            ]
           }
-        ],
-        "title": "=data.item.title"
-      },
-      "new_job": {
-        "content": [
-          {
-            "type": "form",
-            "table": "work_orders",
-            "fields": [
-              "title",
-              "customer",
-              "address",
-              "starts",
-              "finishes",
-              "crew",
-              "priority",
-              "price",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "work_orders",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Booked"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "schedule"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New job"
+        ]
       }
-    }
+    },
+    "brief": "You help with Jobs and work orders. Answer which crew is where, what's on now, what's waiting for parts and what's done but not invoiced from the app's own jobs (title, customer, starts, finishes, crew, status, priority, price) and their parts, never from memory. Money is in cents.",
+    "suggestions": {
+      "jobs": [
+        "What's Crew A on this week?",
+        "What's waiting for parts?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "crew_colour": {
+        "params": [
+          "crew"
+        ],
+        "formula": "=crew == \"Crew A\" ? \"blue\" : crew == \"Crew B\" ? \"purple\" : crew == \"Crew C\" ? \"teal\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Booked\" ? \"primary\" : status == \"In progress\" ? \"orange\" : status == \"Waiting for parts\" ? \"warning\" : status == \"Done\" ? \"success\" : status == \"Invoiced\" ? \"neutral\" : \"neutral\""
+      },
+      "job_group": {
+        "params": [
+          "starts",
+          "finishes"
+        ],
+        "formula": "=starts <= today() && finishes >= today() ? \"On now\" : starts < today() ? \"Running late\" : daysBetween(today(), starts) <= 7 ? \"This week\" : \"Later\""
+      },
+      "job_dates": {
+        "params": [
+          "starts",
+          "finishes"
+        ],
+        "formula": "=formatDate(starts, \"d MMM\") + \" – \" + formatDate(finishes, \"d MMM\")"
+      }
+    },
+    "tests": [
+      {
+        "name": "Jobs on now and this week, each with its crew and status",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "work_orders",
+            "values": {
+              "title": "Bathroom refit",
+              "starts": "2026-06-06",
+              "finishes": "2026-06-10",
+              "crew": "Crew A",
+              "status": "In progress"
+            }
+          },
+          {
+            "table": "work_orders",
+            "values": {
+              "title": "Boiler swap",
+              "starts": "2026-06-11",
+              "finishes": "2026-06-11",
+              "crew": "Crew A",
+              "status": "Booked",
+              "priority": "Urgent"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "On now",
+                "Bathroom refit",
+                "In progress",
+                "This week",
+                "Boiler swap",
+                "Urgent · Crew A"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A job is started from its page",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "work_orders",
+            "values": {
+              "title": "Boiler swap",
+              "starts": "2026-06-11",
+              "finishes": "2026-06-11",
+              "crew": "Crew A",
+              "status": "Booked"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Boiler swap"
+            },
+            "expect": {
+              "screen": "job",
+              "shows": [
+                "Boiler swap",
+                "Booked"
+              ]
+            }
+          },
+          {
+            "press": "Start",
+            "expect": {
+              "saved": [
+                {
+                  "table": "work_orders",
+                  "action": "update",
+                  "values": {
+                    "status": "In progress"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "contacts": [
@@ -604,7 +605,10 @@
     "work_orders": [
       {
         "title": "Bathroom refit",
-        "customer": { "sample": "contacts", "name": "Sofia Marin" },
+        "customer": {
+          "sample": "contacts",
+          "name": "Sofia Marin"
+        },
         "address": "14 Elm Road, Bristol",
         "starts": "2026-11-30",
         "finishes": "2026-12-04",

@@ -138,148 +138,90 @@
     }
   ],
   "definition": {
-    "home": "board",
+    "home": "orders",
     "navigation": {
       "items": [
         {
-          "screen": "board",
-          "label": "Board",
-          "icon": "star"
-        },
-        {
           "screen": "orders",
           "label": "Orders",
-          "icon": "check"
-        },
-        {
-          "screen": "products",
-          "label": "Products",
-          "icon": "search"
+          "icon": "box"
         },
         {
           "screen": "summary",
           "label": "Summary",
           "icon": "chart"
+        },
+        {
+          "screen": "products",
+          "label": "Products",
+          "icon": "tag",
+          "settings": true
         }
       ]
     },
     "screens": {
-      "board": {
-        "data": {
-          "open": {
-            "from": "orders",
-            "where": "=status != \"Cancelled\" && ordered_on >= addDays(today(), -60)",
-            "sort": "-ordered_on"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New order",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_order"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "board",
-            "rows": "=data.open",
-            "groupBy": "status",
-            "title": "=row.number",
-            "subtitle": "=formatDate(row.ordered_on, \"d MMM\")",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "order",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      },
       "orders": {
-        "data": {
-          "all": {
-            "from": "orders",
-            "sort": "-ordered_on"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "orders",
+            "sort": "-ordered_on",
+            "name": "order",
+            "title": "=row.customer",
+            "overline": "=\"Order \" + row.number",
+            "supporting": "=money(row.total) + \" · \" + formatDate(row.ordered_on, \"d MMM\")",
+            "image": "=row.customer",
+            "colour": "=status_colour(order_status(row.status))",
+            "chip": {
+              "value": "=order_status(row.status)",
+              "tone": "=status_tone(order_status(row.status))"
+            },
+            "open": "order",
+            "preset": {
+              "status": "New",
+              "ordered_on": "=today()"
+            },
+            "fields": [
+              "number",
+              "customer",
               {
-                "type": "spacer"
+                "field": "ordered_on",
+                "label": "Ordered on"
               },
               {
-                "type": "button",
-                "label": "New order",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_order"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Order",
-                "value": "=row.number"
+                "field": "ship_to",
+                "label": "Ship to"
               },
-              {
-                "label": "Customer",
-                "value": "=row.customer"
-              },
-              {
-                "label": "Ordered",
-                "value": "=row.ordered_on"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              },
-              {
-                "label": "Total",
-                "value": "=row.total"
-              }
+              "notes"
             ],
             "search": "Find an order",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "order",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
             "empty": "No orders yet."
+          },
+          {
+            "type": "supporting",
+            "label": "To pack",
+            "narrow": "below",
+            "content": [
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "orders",
+                "where": "=status == \"Paid\"",
+                "sort": "ordered_on",
+                "label": "To pack",
+                "icon": "box",
+                "name": "order",
+                "title": "=row.customer",
+                "overline": "=\"Order \" + row.number",
+                "supporting": "=money(row.total)",
+                "image": "=row.customer",
+                "colour": "blue",
+                "open": "order",
+                "add": false,
+                "empty": "Nothing to pack: every paid order is on its way."
+              }
+            ]
           }
         ]
       },
@@ -289,117 +231,113 @@
             "type": "string"
           }
         },
+        "parent": "orders",
         "data": {
           "item": {
             "record": "orders",
             "id": "=params.id"
-          },
-          "total": {
-            "from": "order_lines",
-            "where": "=order == params.id",
-            "groupBy": "order",
-            "sum": "amount"
           }
         },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "orders",
+            "name": "order",
+            "title": "=\"Order \" + row.number",
+            "subtitle": "=row.customer",
+            "focus": {
+              "value": "=money(row.total)",
+              "label": "=formatDate(row.ordered_on, \"d MMM yyyy\")",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "spacer"
+                "value": "=order_status(row.status)",
+                "tone": "=status_tone(order_status(row.status))"
+              }
+            ],
+            "fields": [
+              {
+                "field": "ship_to",
+                "label": "Ship to",
+                "icon": "place"
               },
               {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "emphasis": "primary",
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Paid",
+                "icon": "money",
+                "showIf": "=order_status(row.status) == \"New\"",
                 "do": [
                   {
-                    "openDialog": "edit_item"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "Order number",
-                "value": "=data.item.number"
-              },
-              {
-                "type": "field",
-                "label": "Customer",
-                "value": "=data.item.customer"
-              },
-              {
-                "type": "field",
-                "label": "Ordered on",
-                "value": "=data.item.ordered_on"
-              },
-              {
-                "type": "field",
-                "label": "Status",
-                "value": "=data.item.status"
-              },
-              {
-                "type": "field",
-                "label": "Ship to",
-                "value": "=data.item.ship_to"
-              },
-              {
-                "type": "field",
-                "label": "Notes",
-                "value": "=data.item.notes"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_item",
-            "title": "Edit item",
-            "content": [
-              {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "number",
-                  "customer",
-                  "ordered_on",
-                  "status",
-                  "ship_to",
-                  "notes"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "icon": "save",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "notify": "=\"Saved.\""
-                      },
-                      {
-                        "go": {
-                          "screen": "orders"
-                        }
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Paid"
                       }
-                    ]
+                    }
+                  },
+                  {
+                    "notify": "Paid."
+                  }
+                ]
+              },
+              {
+                "label": "Packed",
+                "icon": "check",
+                "showIf": "=row.status == \"Paid\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Packed"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Packed."
+                  }
+                ]
+              },
+              {
+                "label": "Shipped",
+                "icon": "open",
+                "showIf": "=row.status == \"Packed\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Shipped"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Shipped."
                   }
                 ]
               }
-            ]
+            ],
+            "edit": [
+              "number",
+              "customer",
+              {
+                "field": "ordered_on",
+                "label": "Ordered on"
+              },
+              {
+                "field": "ship_to",
+                "label": "Ship to"
+              },
+              "notes",
+              "status"
+            ],
+            "remove": true
           },
           {
             "type": "lines",
@@ -430,290 +368,8 @@
               "quantity",
               "unit_price"
             ]
-          },
-          {
-            "type": "totals",
-            "label": "Order total",
-            "rows": "=data.total"
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this order? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "orders"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.number"
-      },
-      "new_order": {
-        "content": [
-          {
-            "type": "form",
-            "table": "orders",
-            "fields": [
-              "number",
-              "customer",
-              "ordered_on",
-              "ship_to",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "orders",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "New"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "board"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New order"
-      },
-      "products": {
-        "data": {
-          "all": {
-            "from": "products",
-            "sort": "name"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New product",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_product"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Product",
-                "value": "=row.name"
-              },
-              {
-                "label": "SKU",
-                "value": "=row.sku"
-              },
-              {
-                "label": "Price",
-                "value": "=row.price"
-              },
-              {
-                "label": "Unit",
-                "value": "=row.unit"
-              },
-              {
-                "label": "Category",
-                "value": "=row.category"
-              },
-              {
-                "label": "On sale",
-                "value": "=row.active"
-              }
-            ],
-            "search": "Find a product",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "product",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No products yet: add what you sell."
           }
         ]
-      },
-      "product": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "products",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "sku",
-              "price",
-              "unit",
-              "category",
-              "active",
-              "photo"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "products"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this product? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "products"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.name",
-        "parent": "products"
-      },
-      "new_product": {
-        "content": [
-          {
-            "type": "form",
-            "table": "products",
-            "fields": [
-              "name",
-              "sku",
-              "price",
-              "unit",
-              "category",
-              "active",
-              "photo"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "products",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "products"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New product",
-        "parent": "products"
       },
       "summary": {
         "data": {
@@ -750,8 +406,165 @@
             ]
           }
         ]
+      },
+      "products": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "products",
+            "sort": "name",
+            "name": "product",
+            "title": "=row.name",
+            "overline": "=row.category",
+            "supporting": "=money(row.price) + (row.unit != \"\" ? \" \" + row.unit : \"\")",
+            "image": "=row.photo",
+            "chip": {
+              "value": "=row.active ? \"\" : \"Not on sale\"",
+              "tone": "neutral"
+            },
+            "fields": [
+              "name",
+              {
+                "field": "sku",
+                "label": "SKU"
+              },
+              "price",
+              "unit",
+              "category",
+              {
+                "field": "active",
+                "label": "On sale"
+              },
+              "photo"
+            ],
+            "preset": {
+              "active": true
+            },
+            "search": "Find a product",
+            "empty": "No products yet: add what you sell."
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with Customer orders. Answer what's to pack and ship, what each customer ordered and what sells from the app's own orders (number, customer, ordered_on, status, total), their lines and products, never from memory. Money is in cents.",
+    "suggestions": {
+      "orders": [
+        "What needs packing today?",
+        "What sold most this month?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "status_colour": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"New\" ? \"grey\" : status == \"Paid\" ? \"blue\" : status == \"Packed\" ? \"purple\" : status == \"Shipped\" ? \"teal\" : status == \"Delivered\" ? \"green\" : status == \"Cancelled\" ? \"red\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"New\" ? \"grey\" : status == \"Paid\" ? \"blue\" : status == \"Packed\" ? \"purple\" : status == \"Shipped\" ? \"teal\" : status == \"Delivered\" ? \"success\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
+      },
+      "order_status": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"New\" : status"
+      }
+    },
+    "tests": [
+      {
+        "name": "An order shows its customer, total and status",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Jonas Weber"
+            }
+          },
+          {
+            "table": "orders",
+            "values": {
+              "number": "1001",
+              "customer": "Jonas Weber",
+              "ordered_on": "2026-06-05",
+              "status": "Paid"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Order 1001",
+                "Jonas Weber",
+                "Paid",
+                "To pack"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A paid order is packed",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Jonas Weber"
+            }
+          },
+          {
+            "table": "orders",
+            "values": {
+              "number": "1001",
+              "customer": "Jonas Weber",
+              "ordered_on": "2026-06-05",
+              "status": "Paid"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "number": "1001"
+            },
+            "expect": {
+              "screen": "order",
+              "shows": [
+                "Order 1001",
+                "Paid"
+              ]
+            }
+          },
+          {
+            "press": "Packed",
+            "expect": {
+              "saved": [
+                {
+                  "table": "orders",
+                  "action": "update",
+                  "values": {
+                    "status": "Packed"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "contacts": [
@@ -781,7 +594,10 @@
     "orders": [
       {
         "number": "1001",
-        "customer": { "sample": "contacts", "name": "Jonas Weber" },
+        "customer": {
+          "sample": "contacts",
+          "name": "Jonas Weber"
+        },
         "ordered_on": "2026-11-25",
         "status": "Paid",
         "ship_to": "Kastanienallee 5, Berlin"
@@ -793,7 +609,10 @@
           "sample": "orders",
           "number": "1001"
         },
-        "product": { "sample": "products", "name": "Linen tea towel" },
+        "product": {
+          "sample": "products",
+          "name": "Linen tea towel"
+        },
         "quantity": 2,
         "unit_price": 1200,
         "amount": 2400
@@ -803,7 +622,10 @@
           "sample": "orders",
           "number": "1001"
         },
-        "product": { "sample": "products", "name": "Beeswax candle" },
+        "product": {
+          "sample": "products",
+          "name": "Beeswax candle"
+        },
         "quantity": 1,
         "unit_price": 1650,
         "amount": 1650

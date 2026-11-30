@@ -79,339 +79,88 @@
     }
   ],
   "definition": {
-    "home": "board",
+    "home": "requests",
     "navigation": {
       "items": [
         {
-          "screen": "board",
-          "label": "Board",
-          "icon": "star"
-        },
-        {
           "screen": "requests",
           "label": "Requests",
-          "icon": "search"
+          "icon": "cart"
         },
         {
           "screen": "big",
           "label": "Over 1,000",
-          "icon": "chart"
+          "icon": "money"
         }
       ]
     },
     "screens": {
-      "board": {
-        "data": {
-          "all": {
+      "requests": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
             "from": "purchase_requests",
             "where": "=status != \"Declined\"",
-            "sort": "-total"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Ask to buy",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_request"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "board",
-            "rows": "=data.all",
-            "groupBy": "status",
+            "sort": "-total",
+            "name": "request",
             "title": "=row.item",
-            "subtitle": "=formatMoney(row.total)",
-            "onClick": [
+            "overline": "=row.supplier",
+            "supporting": "=string(int(row.quantity)) + \" × \" + money(row.unit_price) + \" = \" + money(row.total)",
+            "image": "=row.item",
+            "colour": "=status_colour(req_status(row.status))",
+            "chip": {
+              "value": "=req_status(row.status)",
+              "tone": "=status_tone(req_status(row.status))"
+            },
+            "open": "request",
+            "preset": {
+              "status": "Requested",
+              "requested_by": "=me.id"
+            },
+            "fields": [
+              "item",
+              "supplier",
+              "quantity",
               {
-                "go": {
-                  "screen": "request",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "requests": {
-        "data": {
-          "all": {
-            "from": "purchase_requests",
-            "sort": "-total"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
+                "field": "unit_price",
+                "label": "Price each"
               },
               {
-                "type": "button",
-                "label": "New request",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_request"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "What",
-                "value": "=row.item"
+                "field": "needed_by",
+                "label": "Needed by"
               },
-              {
-                "label": "Supplier",
-                "value": "=row.supplier"
-              },
-              {
-                "label": "Qty",
-                "value": "=row.quantity"
-              },
-              {
-                "label": "Total",
-                "value": "=row.total"
-              },
-              {
-                "label": "Needed by",
-                "value": "=row.needed_by"
-              },
-              {
-                "label": "Asked by",
-                "value": "=row.requested_by"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
+              "reason",
+              "quote"
             ],
             "search": "Find a request",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "request",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No requests yet: ask for what you need."
-          }
-        ]
-      },
-      "request": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "purchase_requests",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "item",
-              "supplier",
-              "quantity",
-              "unit_price",
-              "total",
-              "needed_by",
-              "requested_by",
-              "approver",
-              "reason",
-              "status",
-              "quote"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "requests"
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Approve",
-                "icon": "check",
-                "showIf": "=data.item.status == \"Requested\"",
-                "confirm": "Approve this purchase?",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": {
-                        "status": "Approved"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Approved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "board"
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Decline",
-                "icon": "close",
-                "showIf": "=data.item.status == \"Requested\"",
-                "confirm": "Decline this purchase?",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": {
-                        "status": "Declined"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Declined.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "board"
-                    }
-                  }
-                ]
-              }
-            ]
+            "empty": "Nothing asked for yet: ask to buy something with the button."
           },
           {
-            "type": "row",
+            "type": "supporting",
+            "label": "To approve",
+            "narrow": "below",
             "content": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this request? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "requests"
-                    }
-                  }
-                ]
+                "type": "records",
+                "kind": "list",
+                "from": "purchase_requests",
+                "where": "=status == \"\" || status == \"Requested\"",
+                "sort": "needed_by",
+                "label": "To approve",
+                "icon": "alert",
+                "name": "request",
+                "title": "=row.item",
+                "supporting": "=money(row.total)",
+                "image": "=row.item",
+                "colour": "amber",
+                "open": "request",
+                "add": false,
+                "empty": "Nothing waiting for approval."
               }
             ]
           }
-        ],
-        "title": "=data.item.item"
-      },
-      "new_request": {
-        "content": [
-          {
-            "type": "form",
-            "table": "purchase_requests",
-            "fields": [
-              "item",
-              "supplier",
-              "quantity",
-              "unit_price",
-              "needed_by",
-              "approver",
-              "reason",
-              "quote"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Send request",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "purchase_requests",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Requested",
-                        "requested_by": "=me.id"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "board"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New request"
+        ]
       },
       "big": {
         "data": {
@@ -473,8 +222,281 @@
             "rows": "=data.byStatus"
           }
         ]
+      },
+      "request": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "requests",
+        "data": {
+          "item": {
+            "record": "purchase_requests",
+            "id": "=params.id"
+          }
+        },
+        "content": [
+          {
+            "type": "record",
+            "from": "purchase_requests",
+            "name": "request",
+            "title": "=row.item",
+            "subtitle": "=row.supplier",
+            "focus": {
+              "value": "=money(row.total)",
+              "label": "=string(int(row.quantity)) + \" × \" + money(row.unit_price)",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=req_status(row.status)",
+                "tone": "=status_tone(req_status(row.status))"
+              }
+            ],
+            "notices": [
+              {
+                "tone": "warning",
+                "text": "Over 1,000: a bigger spend, so look twice.",
+                "showIf": "=row.total > 100000"
+              }
+            ],
+            "fields": [
+              {
+                "field": "needed_by",
+                "label": "Needed by",
+                "icon": "calendar"
+              },
+              {
+                "field": "requested_by",
+                "label": "Asked by",
+                "icon": "person"
+              },
+              {
+                "field": "approver",
+                "label": "Approver",
+                "icon": "person"
+              },
+              {
+                "field": "reason",
+                "label": "Why"
+              },
+              {
+                "field": "quote",
+                "label": "Quote",
+                "icon": "document"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Approve",
+                "icon": "done",
+                "showIf": "=req_status(row.status) == \"Requested\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Approved",
+                        "approver": "=me.id"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Approved."
+                  }
+                ]
+              },
+              {
+                "label": "Ordered",
+                "icon": "open",
+                "showIf": "=row.status == \"Approved\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Ordered"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Ordered."
+                  }
+                ]
+              },
+              {
+                "label": "Received",
+                "icon": "box",
+                "showIf": "=row.status == \"Ordered\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Received"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Received."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "item",
+              "supplier",
+              "quantity",
+              {
+                "field": "unit_price",
+                "label": "Price each"
+              },
+              {
+                "field": "needed_by",
+                "label": "Needed by"
+              },
+              "reason",
+              "quote",
+              "status"
+            ],
+            "remove": true
+          },
+          {
+            "type": "row",
+            "showIf": "=data.item.status == \"\" || data.item.status == \"Requested\"",
+            "content": [
+              {
+                "type": "button",
+                "label": "Decline",
+                "icon": "close",
+                "emphasis": "subtle",
+                "confirm": "Decline this request?",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=data.item",
+                      "set": {
+                        "status": "Declined"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Declined."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with Purchase requests. Answer what's been asked for, what's waiting for approval, what's on order and what it all costs from the app's own requests (item, supplier, quantity, unit_price, total, needed_by, requested_by, status, approver), never from memory. Money is in cents.",
+    "suggestions": {
+      "requests": [
+        "What's waiting for approval?",
+        "What's over 1,000?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "status_colour": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Requested\" ? \"amber\" : status == \"Approved\" ? \"blue\" : status == \"Ordered\" ? \"purple\" : status == \"Received\" ? \"green\" : status == \"Declined\" ? \"red\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Requested\" ? \"warning\" : status == \"Approved\" ? \"primary\" : status == \"Ordered\" ? \"purple\" : status == \"Received\" ? \"success\" : status == \"Declined\" ? \"danger\" : \"neutral\""
+      },
+      "req_status": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Requested\" : status"
+      }
+    },
+    "tests": [
+      {
+        "name": "A request shows how many, what each costs and its total",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "purchase_requests",
+            "values": {
+              "item": "Ergonomic chairs",
+              "quantity": 6,
+              "unit_price": 32900,
+              "status": "Requested"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Ergonomic chairs",
+                "6 × 329.00 = 1,974.00",
+                "Requested",
+                "To approve"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Approving a request",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "purchase_requests",
+            "values": {
+              "item": "Label printer",
+              "quantity": 1,
+              "unit_price": 12900,
+              "status": "Requested"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "item": "Label printer"
+            },
+            "expect": {
+              "screen": "request",
+              "shows": [
+                "129.00",
+                "Requested"
+              ]
+            }
+          },
+          {
+            "press": "Approve",
+            "expect": {
+              "saved": [
+                {
+                  "table": "purchase_requests",
+                  "action": "update",
+                  "values": {
+                    "status": "Approved"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "purchase_requests": [

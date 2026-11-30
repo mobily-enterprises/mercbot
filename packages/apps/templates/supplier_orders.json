@@ -108,7 +108,7 @@
         {
           "screen": "orders",
           "label": "Orders",
-          "icon": "check"
+          "icon": "box"
         },
         {
           "screen": "arriving",
@@ -118,82 +118,76 @@
         {
           "screen": "suppliers",
           "label": "Suppliers",
-          "icon": "person"
+          "icon": "shop"
         }
       ]
     },
     "screens": {
       "orders": {
-        "data": {
-          "all": {
-            "from": "supplier_orders",
-            "sort": "-ordered_on"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "supplier_orders",
+            "sort": "-ordered_on",
+            "name": "order",
+            "title": "=row.supplier",
+            "overline": "=row.number",
+            "supporting": "=money(row.total)",
+            "image": "=row.supplier",
+            "colour": "=status_colour(po_status(row.status))",
+            "chip": {
+              "value": "=po_status(row.status)",
+              "tone": "=status_tone(po_status(row.status))"
+            },
+            "open": "order",
+            "preset": {
+              "status": "Draft",
+              "ordered_on": "=today()"
+            },
+            "fields": [
+              "number",
+              "supplier",
               {
-                "type": "spacer"
+                "field": "ordered_on",
+                "label": "Ordered on"
               },
               {
-                "type": "button",
-                "label": "New order",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_order"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Order",
-                "value": "=row.number"
+                "field": "expected",
+                "label": "Expected"
               },
-              {
-                "label": "Supplier",
-                "value": "=row.supplier"
-              },
-              {
-                "label": "Ordered",
-                "value": "=row.ordered_on"
-              },
-              {
-                "label": "Expected",
-                "value": "=row.expected"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              },
-              {
-                "label": "Total",
-                "value": "=row.total"
-              }
+              "notes"
             ],
             "search": "Find an order",
-            "onRowClick": [
+            "empty": "No orders yet: add what you order from suppliers."
+          },
+          {
+            "type": "supporting",
+            "label": "Arriving soon",
+            "narrow": "below",
+            "content": [
               {
-                "go": {
-                  "screen": "order",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "type": "records",
+                "kind": "list",
+                "from": "supplier_orders",
+                "where": "=(status == \"Ordered\" || status == \"Part received\") && expected <= addDays(today(), 7)",
+                "sort": "expected",
+                "label": "Arriving soon",
+                "icon": "clock",
+                "name": "order",
+                "title": "=row.supplier",
+                "overline": "=row.number",
+                "image": "=row.supplier",
+                "colour": "blue",
+                "chip": {
+                  "value": "=due_words(row.expected)",
+                  "tone": "=due_tone(row.expected)"
+                },
+                "open": "order",
+                "add": false,
+                "empty": "Nothing due in the next week."
               }
-            ],
-            "empty": "No orders yet."
+            ]
           }
         ]
       },
@@ -203,117 +197,104 @@
             "type": "string"
           }
         },
+        "parent": "orders",
         "data": {
           "item": {
             "record": "supplier_orders",
             "id": "=params.id"
-          },
-          "total": {
-            "from": "supplier_order_lines",
-            "where": "=supplier_order == params.id",
-            "groupBy": "supplier_order",
-            "sum": "line_cost"
           }
         },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "supplier_orders",
+            "name": "order",
+            "title": "=row.number",
+            "subtitle": "=row.supplier",
+            "focus": {
+              "value": "=money(row.total)",
+              "label": "=row.expected != \"\" ? \"Expected \" + formatDate(row.expected, \"d MMM\") : \"Total\"",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "spacer"
+                "value": "=po_status(row.status)",
+                "tone": "=status_tone(po_status(row.status))"
+              }
+            ],
+            "notices": [
+              {
+                "tone": "danger",
+                "title": "Late",
+                "text": "=\"It was expected \" + due_words(row.expected) + \".\"",
+                "showIf": "=(row.status == \"Ordered\" || row.status == \"Part received\") && row.expected != \"\" && row.expected < today()"
+              }
+            ],
+            "fields": [
+              {
+                "field": "ordered_on",
+                "label": "Ordered on",
+                "icon": "calendar"
               },
               {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "emphasis": "primary",
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Ordered",
+                "icon": "mail",
+                "showIf": "=po_status(row.status) == \"Draft\"",
                 "do": [
                   {
-                    "openDialog": "edit_item"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "Order number",
-                "value": "=data.item.number"
-              },
-              {
-                "type": "field",
-                "label": "Supplier",
-                "value": "=data.item.supplier"
-              },
-              {
-                "type": "field",
-                "label": "Ordered on",
-                "value": "=data.item.ordered_on"
-              },
-              {
-                "type": "field",
-                "label": "Expected",
-                "value": "=data.item.expected"
-              },
-              {
-                "type": "field",
-                "label": "Status",
-                "value": "=data.item.status"
-              },
-              {
-                "type": "field",
-                "label": "Notes",
-                "value": "=data.item.notes"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_item",
-            "title": "Edit item",
-            "content": [
-              {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "number",
-                  "supplier",
-                  "ordered_on",
-                  "expected",
-                  "status",
-                  "notes"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "icon": "save",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "notify": "=\"Saved.\""
-                      },
-                      {
-                        "go": {
-                          "screen": "orders"
-                        }
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Ordered",
+                        "ordered_on": "=today()"
                       }
-                    ]
+                    }
+                  },
+                  {
+                    "notify": "Ordered."
+                  }
+                ]
+              },
+              {
+                "label": "All received",
+                "icon": "done",
+                "showIf": "=row.status == \"Ordered\" || row.status == \"Part received\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Received"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Marked received."
                   }
                 ]
               }
-            ]
+            ],
+            "edit": [
+              "number",
+              "supplier",
+              {
+                "field": "ordered_on",
+                "label": "Ordered on"
+              },
+              {
+                "field": "expected",
+                "label": "Expected"
+              },
+              "notes",
+              "status"
+            ],
+            "remove": true
           },
           {
             "type": "lines",
@@ -349,144 +330,22 @@
               "unit_cost",
               "received"
             ]
-          },
-          {
-            "type": "totals",
-            "label": "Order total",
-            "rows": "=data.total"
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "All received",
-                "icon": "done",
-                "showIf": "=data.item.status != \"Received\"",
-                "confirm": "Mark the whole order received?",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": {
-                        "status": "Received"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Marked received.\""
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this order? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "orders"
-                    }
-                  }
-                ]
-              }
-            ]
           }
-        ],
-        "title": "=data.item.number"
-      },
-      "new_order": {
-        "content": [
-          {
-            "type": "form",
-            "table": "supplier_orders",
-            "fields": [
-              "number",
-              "supplier",
-              "ordered_on",
-              "expected",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "supplier_orders",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Ordered"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "orders"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New order",
-        "parent": "orders"
+        ]
       },
       "arriving": {
-        "data": {
-          "soon": {
-            "from": "supplier_orders",
-            "where": "=expected >= addDays(today(), -31) && status != \"Cancelled\"",
-            "sort": "expected"
-          }
-        },
         "content": [
           {
-            "type": "calendar",
-            "rows": "=data.soon",
+            "type": "records",
+            "kind": "calendar",
+            "from": "supplier_orders",
+            "where": "=status == \"\" || status == \"Draft\" || status == \"Ordered\" || status == \"Part received\"",
             "date": "expected",
+            "name": "order",
             "title": "=row.number",
-            "subtitle": "=row.status",
-            "span": "month",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "order",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
+            "supporting": "=row.supplier",
+            "open": "order",
+            "add": false
           }
         ]
       },
@@ -638,7 +497,146 @@
         "title": "=data.item.name",
         "parent": "suppliers"
       }
-    }
+    },
+    "brief": "You help with Suppliers and orders. Answer what's on order, what's arriving and what's late, and what each supplier supplies from the app's own supplier orders (number, supplier, ordered_on, expected, status, total) and their lines, never from memory. Money is in cents.",
+    "suggestions": {
+      "orders": [
+        "What's arriving this week?",
+        "What's late?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "status_colour": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Draft\" ? \"grey\" : status == \"Ordered\" ? \"blue\" : status == \"Part received\" ? \"amber\" : status == \"Received\" ? \"green\" : status == \"Cancelled\" ? \"red\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Ordered\" ? \"primary\" : status == \"Part received\" ? \"warning\" : status == \"Received\" ? \"success\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
+      },
+      "po_status": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Draft\" : status"
+      }
+    },
+    "tests": [
+      {
+        "name": "An order arriving soon says when",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Bean Brothers"
+            }
+          },
+          {
+            "table": "supplier_orders",
+            "values": {
+              "number": "PO-2207",
+              "supplier": "Bean Brothers",
+              "ordered_on": "2026-06-01",
+              "expected": "2026-06-10",
+              "status": "Ordered"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Bean Brothers",
+                "PO-2207",
+                "Ordered",
+                "Arriving soon",
+                "In 2 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A late order says so on its page",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Bean Brothers"
+            }
+          },
+          {
+            "table": "supplier_orders",
+            "values": {
+              "number": "PO-2206",
+              "supplier": "Bean Brothers",
+              "ordered_on": "2026-06-01",
+              "expected": "2026-06-05",
+              "status": "Ordered"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "number": "PO-2206"
+            },
+            "expect": {
+              "screen": "order",
+              "shows": [
+                "Late",
+                "It was expected 3 days late."
+              ]
+            }
+          },
+          {
+            "press": "All received",
+            "expect": {
+              "saved": [
+                {
+                  "table": "supplier_orders",
+                  "action": "update",
+                  "values": {
+                    "status": "Received"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "organisations": [
@@ -654,7 +652,10 @@
     "supplier_orders": [
       {
         "number": "PO-2207",
-        "supplier": { "sample": "organisations", "name": "Bean Brothers Roasters" },
+        "supplier": {
+          "sample": "organisations",
+          "name": "Bean Brothers Roasters"
+        },
         "ordered_on": "2026-11-24",
         "expected": "2026-12-01",
         "status": "Ordered"
