@@ -224,7 +224,7 @@
               {
                 "type": "button",
                 "label": "Reviewed today",
-                "icon": "check",
+                "icon": "done",
                 "confirm": "Record that this policy was reviewed today?",
                 "do": [
                   {

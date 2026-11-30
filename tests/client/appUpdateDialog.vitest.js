@@ -5,7 +5,8 @@ import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 
-// Has updates (D-162, D-169): an update whose records couldn't come along changed nothing; the dialog shows the server's
+// Has updates (D-162, D-169): an update that failed (its records couldn't come along, or it doesn't fit the home) changed
+// nothing, and the app still follows its template, its update still there to take; the dialog shows the server's
 // warning instead of closing, and opens the Builder's chat for the app, where the Builder has already taken it over.
 // The apps routes and the router are stand-ins.
 const api = vi.hoisted(() => ({ answer: null, pushed: [] }));
@@ -36,9 +37,9 @@ async function dialog(steps) {
   return emitted;
 }
 
-describe("an update whose records couldn't come along", () => {
+describe("an update that failed", () => {
   it("shows the warning and opens the Builder's chat where it took over", async () => {
-    api.answer = { updated: false, forked: true, warning: "Orders's update couldn't bring your records along, so nothing changed.", builder: { id: "4", name: "Mercbot", chatId: "77" } };
+    api.answer = { updated: false, failed: true, warning: "Orders's update couldn't bring your records along, so nothing changed.", builder: { id: "4", name: "Mercbot", chatId: "77" } };
     api.pushed = [];
     const seen = [];
     const emitted = await dialog(async (setup, sent) => {
@@ -52,12 +53,21 @@ describe("an update whose records couldn't come along", () => {
   });
 
   it("closed, it tells the page the app is as it was, its update waiting in the Builder's chat", async () => {
-    api.answer = { updated: false, forked: true, warning: "Nothing changed." };
+    api.answer = { updated: false, failed: true, warning: "Nothing changed.", builder: { id: "4", name: "Mercbot", chatId: "77" } };
     const emitted = await dialog(async (setup) => {
       await setup.update();
       setup.closeFailure();
     });
     expect(emitted).toEqual([["updated", "Orders is as it was: its update is waiting for you in the Builder's chat."]]);
+  });
+
+  it("closed when the Builder couldn't be told, it tells the page the app is as it was, its update still there to take", async () => {
+    api.answer = { updated: false, failed: true, warning: "Orders's update doesn't fit this home as it is, so nothing changed." };
+    const emitted = await dialog(async (setup) => {
+      await setup.update();
+      setup.closeFailure();
+    });
+    expect(emitted).toEqual([["updated", "Orders is as it was, and its update is still there: ask the Builder to finish it, or press Update again later."]]);
   });
 
   it("an update that goes through still says so and closes", async () => {

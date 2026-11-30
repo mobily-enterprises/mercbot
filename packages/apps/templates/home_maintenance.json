@@ -220,7 +220,7 @@
               {
                 "type": "button",
                 "label": "Done today",
-                "icon": "check",
+                "icon": "done",
                 "showIf": "=data.item.every_months > 0.0",
                 "confirm": "Record it done today and plan the next one?",
                 "do": [

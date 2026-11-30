@@ -396,6 +396,48 @@ test("an app takes its template's update only when asked, and a fork is compared
   assert.deepEqual(forked, ["budget", "canary"]);
 });
 
+// An update that failed once marked its app a fork, though nothing of it stayed (the owner, 30 Nov: "Why am I not
+// getting the ability to just update?"). Migration 20261211120000_apps_unforked.cjs repairs those apps: a template app
+// marked forked with no change of its own (every version its template's, no script saved or removed by the Builder)
+// follows its template again; one really changed stays a fork, whether its change made a version of its own or went,
+// as a script's does, into the draft its template made.
+test("the repair unforks a template app with no change of its own, and keeps a changed one a fork", async (context) => {
+  const home = await appsHome(context, { slug: "apps-tpl-unfork" });
+  const { knex, apps: capability, userId, workspaceId, options, ctx: ctxOf } = home;
+  const { apps, scripts } = capability;
+  const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
+  const builder = { type: "bot", id: "1", name: "Mercbot" };
+  const { unforkUnchanged } = await import("../../migrations/20261211120000_apps_unforked.cjs");
+  const { __testables } = await import("../../packages/apps/src/server/templates.js");
+  const scriptOf = (key) => __testables.TEMPLATES.find((template) => template.key === key).scripts[0];
+  // Updated from its template and published, then marked forked by an update that failed.
+  for (const key of ["habits", "budget"]) {
+    const { app } = await capability.installTemplate(ctx, key);
+    await apps.publish(ctx.actor, app.slug, { canManage: true }, options);
+  }
+  // A screen changed: a version of its own.
+  const draft = await apps.get("budget", { version: "draft" }, options);
+  const changed = structuredClone(draft.definition);
+  changed.screens[Object.keys(changed.screens)[0]].content.unshift({ type: "text", value: "My own note" });
+  assert.deepEqual((await apps.saveDraft(builder, "budget", changed, "My own change", options)).errors, []);
+  // Never published: a script the Builder changed, and one it took away, each in the draft its template made.
+  await capability.installTemplate(ctx, "invoices");
+  assert.deepEqual((await scripts.save(builder, "invoices", { ...scriptOf("invoices"), summary: "Mine now" }, options)).errors, []);
+  await capability.installTemplate(ctx, "quotes");
+  await scripts.remove(builder, "quotes", scriptOf("quotes").key, options);
+  const summaries = await knex("app_versions").whereIn("app_id", knex("apps").where({ workspace_id: workspaceId, slug: "invoices" }).select("id")).pluck("summary");
+  assert.deepEqual(summaries, ["From the Invoices template"], "a script's change made no version of its own");
+  // The Builder's script row is enough by itself: an older home's audit may not reach back to the change.
+  const invoices = await knex("apps").where({ workspace_id: workspaceId, slug: "invoices" }).first("id");
+  await knex("audit_events").where({ workspace_id: workspaceId, action: "script" }).whereRaw("via->>'appId' = ?", [invoices.id]).delete();
+  await knex("apps").where({ workspace_id: workspaceId, slug: "habit-tracker" }).update({ forked_at: knex.fn.now() });
+  const forked = () => knex("apps").where({ workspace_id: workspaceId }).whereNotNull("forked_at").orderBy("slug").pluck("slug");
+  assert.deepEqual(await forked(), ["budget", "habit-tracker", "invoices", "quotes"]);
+
+  await unforkUnchanged(knex);
+  assert.deepEqual(await forked(), ["budget", "invoices", "quotes"]);
+});
+
 // Shared lists (D-141, D-166): Shopping and Meal planner keep the home's one shopping list in Shopping's tables, so
 // each sees the other's things; Packing list keeps its own kind of list in the shared list_items.
 test("list apps share their tables, each seeing its own list", async (context) => {

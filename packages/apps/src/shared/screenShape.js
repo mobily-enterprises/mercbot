@@ -103,6 +103,8 @@ function buttonsIn(nodes, path, found = []) {
  * screen's Save going back to its record opens the record too, yet the record's Edit is no way back).
  */
 export function checkScreenPlaces(definition, { report, icons = [] }) {
+  // An action's icon never means a destination too (Material 3).
+  checkActionIcons(definition, { report });
   const screens = isObject(definition?.screens) ? definition.screens : {};
   const top = topLevelScreens(definition);
   const openers = openersOf(screens);
@@ -192,10 +194,16 @@ export function putsAway(steps) {
 }
 
 /** The settings of a screen's supporting pane and of its bar actions, for the save check's catalog. */
-export const PANE_CATALOG = Object.freeze({ supporting: ["label", "content"], actions: ["content"] });
+export const PANE_CATALOG = Object.freeze({ supporting: ["label", "content", "narrow"], actions: ["content"] });
+/**
+ * Where a supporting pane goes on a compact or medium window (D-170 amended): "hidden" by default, since a pane that
+ * repeats the screen's own list only adds length there, or "below" the screen's content when it holds what the screen
+ * doesn't.
+ */
+export const SUPPORTING_NARROW = Object.freeze(["hidden", "below"]);
 
 const PANE_PARTS = {
-  supporting: "is the screen's supporting pane, beside it on a wide window and under it otherwise: put it in the screen's own content, not inside another part.",
+  supporting: 'is the screen\'s supporting pane, beside it on a wide window (under it on a narrower one only with "narrow": "below"): put it in the screen\'s own content, not inside another part.',
   actions: "is the screen's actions in its top app bar: put it in the screen's own content, not inside another part."
 };
 
@@ -231,6 +239,9 @@ export function checkPanes(base, screen, { report, icons }) {
       else if ((seen[node.type] += 1) > 1) report(at, node.type === "supporting" ? "a screen has one supporting pane: put all its secondary content in it." : "a screen has one set of bar actions: put them all in it.");
       if (node.type === "actions") checkBarButtons(at, node.content, { report, icons });
       else if (!Array.isArray(node.content) || !node.content.length) report(`${at}.content`, "is the pane's parts, such as a heading and a list.");
+      if (node.type === "supporting" && node.narrow !== undefined && !SUPPORTING_NARROW.includes(node.narrow)) {
+        report(`${at}.narrow`, 'is where the pane goes on a compact or medium window: "below" the screen\'s content, or "hidden" (the default, for a pane that repeats what the screen shows).');
+      }
     }
     walk(node.content, `${at}.content`, false);
     (Array.isArray(node.tabs) ? node.tabs : []).forEach((tab, tabIndex) => walk(tab?.content, `${at}.tabs[${tabIndex}].content`, false));
@@ -285,6 +296,56 @@ export function checkMaterialParts(base, screen, { report }) {
     }
     if (node.type === "input" && node.onEnter !== undefined && node.icon === "search") {
       report(`${path}.icon`, 'an input that adds on Enter is a text field with the "add" icon; the search bar (icon "search") is only for finding things.');
+    }
+  }
+}
+
+/** The suggestion for an action whose icon is taken: one that means an action only. */
+const OWN_ACTION_ICON = "done";
+
+/**
+ * The icons a screen's actions wear, with their places: buttons (in a form, a dialog, the bar or the screen), its FAB, a
+ * list's trailing button and menu, a table's row actions, and swipes. A list's leading icon and an input's are not
+ * actions: they say what a thing is.
+ */
+function actionIcons(nodes, path, found = []) {
+  const take = (action, at) => {
+    if (isObject(action) && typeof action.icon === "string") found.push({ icon: action.icon, path: at, goes: goSteps(action.do, "do").map((step) => step.go.screen) });
+  };
+  (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
+    if (!isObject(node)) return;
+    const at = `${path}[${index}]`;
+    if (node.type === "button" || node.type === "fab") take(node, `${at}.icon`);
+    take(node.swipe, `${at}.swipe.icon`);
+    const trailing = isObject(node.trailing) ? node.trailing : {};
+    take(trailing.button, `${at}.trailing.button.icon`);
+    (Array.isArray(trailing.menu) ? trailing.menu : []).forEach((item, place) => take(item, `${at}.trailing.menu[${place}].icon`));
+    (Array.isArray(node.rowActions) ? node.rowActions : []).forEach((button, place) => take(button, `${at}.rowActions[${place}].icon`));
+    actionIcons(node.content, `${at}.content`, found);
+    (Array.isArray(node.tabs) ? node.tabs : []).forEach((tab, tabIndex) => actionIcons(tab?.content, `${at}.tabs[${tabIndex}].content`, found));
+    if (Array.isArray(node.buttons)) actionIcons(node.buttons, `${at}.buttons`, found);
+  });
+  return found;
+}
+
+/**
+ * The save check of an action's icon (Material 3, D-171 amended): it never reuses an icon a navigation item wears, which
+ * means going to that destination everywhere in the app (the navigation shows beside every screen, a rail or a bar). A
+ * tick that is also List's reads as "go to List". A button that does go to that destination's screen, or one on that
+ * screen itself (a Send on the Report screen), keeps its icon: there it means the same.
+ */
+export function checkActionIcons(definition, { report }) {
+  const destinations = new Map();
+  for (const item of Array.isArray(definition?.navigation?.items) ? definition.navigation.items : []) {
+    if (isObject(item) && typeof item.icon === "string" && !destinations.has(item.icon)) destinations.set(item.icon, { label: String(item.label ?? item.screen), screen: item.screen });
+  }
+  if (!destinations.size) return;
+  for (const [key, screen] of Object.entries(isObject(definition.screens) ? definition.screens : {})) {
+    if (!isObject(screen) || screen.copiedFrom) continue;
+    for (const { icon, path, goes } of actionIcons(screen.content, `screens.${key}.content`)) {
+      const destination = destinations.get(icon);
+      if (!destination || destination.screen === key || goes.includes(destination.screen)) continue;
+      report(path, `"${icon}" is the navigation's icon for ${destination.label}, so here it would read as going there: give this action an icon of its own, such as "${icon === OWN_ACTION_ICON ? "add" : OWN_ACTION_ICON}".`);
     }
   }
 }

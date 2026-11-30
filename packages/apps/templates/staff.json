@@ -129,7 +129,7 @@
         {
           "screen": "private",
           "label": "Private details",
-          "icon": "close"
+          "icon": "lock"
         },
         {
           "screen": "summary",

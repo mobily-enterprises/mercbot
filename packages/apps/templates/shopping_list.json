@@ -8,7 +8,7 @@
     "family",
     "personal"
   ],
-  "description": "The home's whole shopping: your shops, your usual things and where each shop keeps them. Add by typing one line, tick off in the shop, see what's running low, plan a shop run across your shops and walk each one to the tills. Meal planner adds to it.",
+  "description": "The home's whole shopping: your shops, your usual things and where each shop keeps them. Add by typing one line, tick off in the shop, see what's running low, plan a shop run across your shops and walk each one to the tills. What you buy goes into the Kitchen, which shows what's open and what to use first. Meal planner adds to it.",
   "bot": "weekly-meal-planner",
   "uses": [
     "shopping_shops",
@@ -6121,10 +6121,1570 @@
           }
         }
       ]
+    },
+    {
+      "key": "kitchen",
+      "kind": "source",
+      "summary": "What's in the kitchen, open or not, how much of its life each thing has used and its words, the most urgent first; the reddest few, or whether there's more than is read.",
+      "settings": {
+        "tool": {
+          "description": "What's in the kitchen: each thing bought and not used up yet, open or not, with how long it has left (left: whole days, 0 its last day, below 0 past it; used: 0 fresh to 1 none left; empty: no time set), open things first, the soonest to go off first.",
+          "input": {}
+        }
+      },
+      "code": "// What's in the kitchen (D-171, amended): every purchase not used up yet, open or not, with the share of its life it has\n// used, the whole days it has left and its words, open things first, the soonest to go off first. A thing is open once\n// it's opened, or from the day it's bought when it opens at once (fruit). Open, its life is the days since it was opened\n// (or bought) over how long it keeps once open; unopened, the days since it was bought over how long it keeps unopened.\n// Its days left are 0 on its last day (\"Use today\") and below 0 once past it (\"Open too long\", \"Past its date\"); the screen colours a thing by them, as\n// people read them, and draws the share used as its arc (capped at 1). Without a time it has no colour (used and left\n// null): \"Keeps unopened\", or \"No time set\" once open. Its day is the home's, from today(). At most the 100 longest in\n// the kitchen are read, so a read costs the same however full it is: past them, a last row (or \"more\") says so, never\n// silently. With input.item, only that item's things (its page), and no last row.\nconst DAY = 86400000;\nconst MOST = 100;\nconst FIRST = 3;\nconst SOON = 3;\nconst MORE = \"More is in the kitchen than this: only the 100 longest there are shown. Mark what's used up and the rest show.\";\nconst dayOf = (text) => Math.round(Date.parse(String(text) + \"T00:00:00Z\") / DAY);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\n// Short, so a row's words fit one line beside its ring and its buttons on a phone: \"opened 3d ago\".\nfunction ago(days, what) {\n  return days <= 0 ? what + \" today\" : what + \" \" + days + \"d ago\";\n}\n\n// A thing's life on `day`: open or not, the share of its life used (0 to 1), its whole days left (null without a time)\n// and its words.\nfunction lifeOf(purchase, item, day) {\n  const open = Boolean(purchase.opened_on) || item.opens_at_once === true;\n  const since = purchase.opened_on || purchase.bought_on;\n  const days = Math.max(0, dayOf(day) - dayOf(since));\n  const keeps = open ? item.open_days : item.closed_days;\n  const detail = ago(days, purchase.opened_on ? \"opened\" : \"bought\");\n  if (!(typeof keeps === \"number\" && keeps > 0)) return { open, used: null, left: null, life: open ? \"No time set\" : \"Keeps unopened\", days, detail };\n  const left = Math.ceil(keeps - days);\n  const life = left > 1 ? plural(left, \"day\") + \" left\" : left === 1 ? \"1 day left\" : left === 0 ? \"Use today\" : open ? \"Open too long\" : \"Past its date\";\n  return { open, used: Math.round(Math.min(1, days / keeps) * 1000) / 1000, left, life, days, detail };\n}\n\n// Open things first, then the fewest days left (no time last), then the most of its life used, then the longest there,\n// then by name.\nfunction urgency(a, b) {\n  if (a.open !== b.open) return a.open ? -1 : 1;\n  if (a.left !== b.left) return a.left === null ? 1 : b.left === null ? -1 : a.left - b.left;\n  if (a.used !== b.used) return b.used - a.used;\n  return b.days - a.days || a.item.localeCompare(b.item);\n}\n\nasync function main(input) {\n  const only = input && input.only;\n  const one = input && input.item ? String(input.item) : null;\n  const kept = one ? { where: \"=used_up != true && item == params.item\", params: { item: one } } : { where: \"=used_up != true\" };\n  // How many are in the kitchen, counted in the database: more than are read, and the last row says so.\n  const more = !one && (await records.totals(\"shopping_purchases\", { ...kept, groupBy: \"used_up\" })).reduce((sum, group) => sum + group.count, 0) > MOST;\n  if (only === \"more\") return more ? [{ text: MORE }] : [];\n  const purchases = await records.list(\"shopping_purchases\", { ...kept, sort: \"bought_on\", limit: MOST });\n  const ids = [...new Set(purchases.map((purchase) => purchase.item))];\n  const items = ids.length ? await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids }, limit: MOST }) : [];\n  const day = today();\n  const things = [];\n  for (const purchase of purchases) {\n    const item = items.find((entry) => entry.id === purchase.item);\n    if (item) things.push({ id: purchase.id, item: item.name, item_id: item.id, ...lifeOf(purchase, item, day) });\n  }\n  const rows = things\n    .sort(urgency)\n    .map(({ id, item, item_id, open, used, left, life, detail }) => ({ id, item, item_id, state: open ? \"Open\" : \"Unopened\", used, left, life, detail }));\n  // Use first: what's amber or red, 3 days left or fewer, the soonest first.\n  if (only === \"first\") return rows.filter((row) => row.left !== null && row.left <= SOON).sort((a, b) => a.left - b.left || b.used - a.used).slice(0, FIRST);\n  if (only === \"things\" || !more) return rows;\n  return [...rows, { id: null, item: \"More in the kitchen\", item_id: null, state: \"More\", used: null, left: null, life: MORE, detail: \"\" }];\n}\n",
+      "tests": [
+        {
+          "name": "opened: the days since it was opened over how long it keeps once open",
+          "input": {
+            "only": "things"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false,
+                "opened_on": "2026-11-28"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "item": "Milk",
+              "item_id": "1",
+              "state": "Open",
+              "used": 0.4,
+              "left": 3,
+              "life": "3 days left",
+              "detail": "opened 2d ago"
+            }
+          ]
+        },
+        {
+          "name": "opens at once: open from the day it's bought",
+          "input": {
+            "only": "things"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-27",
+                "used_up": false
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "item": "Bananas",
+              "item_id": "2",
+              "state": "Open",
+              "used": 0.429,
+              "left": 4,
+              "life": "4 days left",
+              "detail": "bought 3d ago"
+            }
+          ]
+        },
+        {
+          "name": "unopened: the days since it was bought over how long it keeps unopened",
+          "input": {
+            "only": "things"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-29",
+                "used_up": false
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "item": "Milk",
+              "item_id": "1",
+              "state": "Unopened",
+              "used": 0.1,
+              "left": 9,
+              "life": "9 days left",
+              "detail": "bought 1d ago"
+            }
+          ]
+        },
+        {
+          "name": "no limit: an unopened thing without a time keeps, with no colour",
+          "input": {
+            "only": "things"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-10-01",
+                "used_up": false
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "item": "Long-life milk",
+              "item_id": "3",
+              "state": "Unopened",
+              "used": null,
+              "left": null,
+              "life": "Keeps unopened",
+              "detail": "bought 60d ago"
+            }
+          ]
+        },
+        {
+          "name": "no open days: an open thing without a time has no colour",
+          "input": {
+            "only": "things"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "4",
+                "amount": 1,
+                "bought_on": "2026-11-01",
+                "used_up": false,
+                "opened_on": "2026-11-10"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "item": "Ketchup",
+              "item_id": "4",
+              "state": "Open",
+              "used": null,
+              "left": null,
+              "life": "No time set",
+              "detail": "opened 20d ago"
+            }
+          ]
+        },
+        {
+          "name": "its last day: all its days used, 0 left, and not past it yet",
+          "input": {
+            "only": "things"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-20",
+                "used_up": false,
+                "opened_on": "2026-11-27"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "item": "Yoghurt",
+              "item_id": "5",
+              "state": "Open",
+              "used": 1,
+              "left": 0,
+              "life": "Use today",
+              "detail": "opened 3d ago"
+            }
+          ]
+        },
+        {
+          "name": "past it: below 0 days left, its share used capped at 1",
+          "input": {
+            "only": "things"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-20",
+                "used_up": false,
+                "opened_on": "2026-11-25"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "item": "Yoghurt",
+              "item_id": "5",
+              "state": "Open",
+              "used": 1,
+              "left": -2,
+              "life": "Open too long",
+              "detail": "opened 5d ago"
+            }
+          ]
+        },
+        {
+          "name": "the kitchen: open things first, the fewest days left first, nothing used up",
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false,
+                "opened_on": "2026-11-28"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-27",
+                "used_up": false
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-10-01",
+                "used_up": false
+              },
+              {
+                "item": "4",
+                "amount": 1,
+                "bought_on": "2026-11-01",
+                "used_up": false,
+                "opened_on": "2026-11-10"
+              },
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-20",
+                "used_up": false,
+                "opened_on": "2026-11-25"
+              },
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-29",
+                "used_up": false
+              },
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-16",
+                "used_up": false
+              },
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-01",
+                "used_up": true
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "5",
+              "item": "Yoghurt",
+              "item_id": "5",
+              "state": "Open",
+              "used": 1,
+              "left": -2,
+              "life": "Open too long",
+              "detail": "opened 5d ago"
+            },
+            {
+              "id": "1",
+              "item": "Milk",
+              "item_id": "1",
+              "state": "Open",
+              "used": 0.4,
+              "left": 3,
+              "life": "3 days left",
+              "detail": "opened 2d ago"
+            },
+            {
+              "id": "2",
+              "item": "Bananas",
+              "item_id": "2",
+              "state": "Open",
+              "used": 0.429,
+              "left": 4,
+              "life": "4 days left",
+              "detail": "bought 3d ago"
+            },
+            {
+              "id": "4",
+              "item": "Ketchup",
+              "item_id": "4",
+              "state": "Open",
+              "used": null,
+              "left": null,
+              "life": "No time set",
+              "detail": "opened 20d ago"
+            },
+            {
+              "id": "7",
+              "item": "Yoghurt",
+              "item_id": "5",
+              "state": "Unopened",
+              "used": 1,
+              "left": 0,
+              "life": "Use today",
+              "detail": "bought 14d ago"
+            },
+            {
+              "id": "6",
+              "item": "Milk",
+              "item_id": "1",
+              "state": "Unopened",
+              "used": 0.1,
+              "left": 9,
+              "life": "9 days left",
+              "detail": "bought 1d ago"
+            },
+            {
+              "id": "3",
+              "item": "Long-life milk",
+              "item_id": "3",
+              "state": "Unopened",
+              "used": null,
+              "left": null,
+              "life": "Keeps unopened",
+              "detail": "bought 60d ago"
+            }
+          ]
+        },
+        {
+          "name": "use first: amber or red, 3 days left or fewer, the soonest first",
+          "input": {
+            "only": "first"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false,
+                "opened_on": "2026-11-28"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-27",
+                "used_up": false
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-10-01",
+                "used_up": false
+              },
+              {
+                "item": "4",
+                "amount": 1,
+                "bought_on": "2026-11-01",
+                "used_up": false,
+                "opened_on": "2026-11-10"
+              },
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-20",
+                "used_up": false,
+                "opened_on": "2026-11-25"
+              },
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-29",
+                "used_up": false
+              },
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-16",
+                "used_up": false
+              },
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-01",
+                "used_up": true
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "5",
+              "item": "Yoghurt",
+              "item_id": "5",
+              "state": "Open",
+              "used": 1,
+              "left": -2,
+              "life": "Open too long",
+              "detail": "opened 5d ago"
+            },
+            {
+              "id": "7",
+              "item": "Yoghurt",
+              "item_id": "5",
+              "state": "Unopened",
+              "used": 1,
+              "left": 0,
+              "life": "Use today",
+              "detail": "bought 14d ago"
+            },
+            {
+              "id": "1",
+              "item": "Milk",
+              "item_id": "1",
+              "state": "Open",
+              "used": 0.4,
+              "left": 3,
+              "life": "3 days left",
+              "detail": "opened 2d ago"
+            }
+          ]
+        },
+        {
+          "name": "one item's things: only its own, for its page",
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false,
+                "opened_on": "2026-11-28"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-27",
+                "used_up": false
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-10-01",
+                "used_up": false
+              },
+              {
+                "item": "4",
+                "amount": 1,
+                "bought_on": "2026-11-01",
+                "used_up": false,
+                "opened_on": "2026-11-10"
+              },
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-20",
+                "used_up": false,
+                "opened_on": "2026-11-25"
+              },
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-29",
+                "used_up": false
+              },
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-16",
+                "used_up": false
+              },
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-01",
+                "used_up": true
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "5",
+              "item": "Yoghurt",
+              "item_id": "5",
+              "state": "Open",
+              "used": 1,
+              "left": -2,
+              "life": "Open too long",
+              "detail": "opened 5d ago"
+            },
+            {
+              "id": "7",
+              "item": "Yoghurt",
+              "item_id": "5",
+              "state": "Unopened",
+              "used": 1,
+              "left": 0,
+              "life": "Use today",
+              "detail": "bought 14d ago"
+            }
+          ],
+          "input": {
+            "only": "things",
+            "item": "5"
+          }
+        },
+        {
+          "name": "an empty kitchen",
+          "today": "2026-11-30",
+          "records": {
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "a kitchen that isn't too full has no more",
+          "input": {
+            "only": "more"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false,
+                "opened_on": "2026-11-28"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-27",
+                "used_up": false
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-10-01",
+                "used_up": false
+              },
+              {
+                "item": "4",
+                "amount": 1,
+                "bought_on": "2026-11-01",
+                "used_up": false,
+                "opened_on": "2026-11-10"
+              },
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-20",
+                "used_up": false,
+                "opened_on": "2026-11-25"
+              },
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-29",
+                "used_up": false
+              },
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-16",
+                "used_up": false
+              },
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-01",
+                "used_up": true
+              }
+            ]
+          },
+          "expect": []
+        }
+      ]
+    },
+    {
+      "key": "opened",
+      "kind": "action",
+      "summary": "The Kitchen's Opened: a thing opened today.",
+      "settings": {},
+      "code": "// Opened today (D-171): a thing in the kitchen opened now, so its open life starts; the Kitchen's Opened, whose Undo is\n// not_opened. One already open keeps the day it was opened.\nasync function main(input) {\n  const purchase = input && input.id ? await records.get(\"shopping_purchases\", String(input.id)) : null;\n  if (!purchase || purchase.used_up) return { notify: \"That's no longer in the kitchen.\" };\n  if (!purchase.opened_on) await records.update(\"shopping_purchases\", purchase.id, { opened_on: today() });\n  return {};\n}",
+      "tests": [
+        {
+          "name": "a thing in the kitchen",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "a purchase that's gone",
+          "input": {
+            "id": "9"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "That's no longer in the kitchen."
+          }
+        },
+        {
+          "name": "a thing used up already",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": true
+              }
+            ]
+          },
+          "expect": {
+            "notify": "That's no longer in the kitchen."
+          }
+        }
+      ]
+    },
+    {
+      "key": "not_opened",
+      "kind": "action",
+      "summary": "Opened's Undo: the thing is unopened again.",
+      "settings": {},
+      "code": "// Opened's Undo (D-171): the thing is unopened again, its unopened life counting from the day it was bought.\nasync function main(input) {\n  const purchase = input && input.id ? await records.get(\"shopping_purchases\", String(input.id)) : null;\n  if (!purchase) return { notify: \"That's no longer in the kitchen.\" };\n  await records.update(\"shopping_purchases\", purchase.id, { opened_on: null });\n  return {};\n}",
+      "tests": [
+        {
+          "name": "a thing in the kitchen",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "a purchase that's gone",
+          "input": {
+            "id": "9"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "That's no longer in the kitchen."
+          }
+        }
+      ]
+    },
+    {
+      "key": "used_up",
+      "kind": "action",
+      "summary": "The Kitchen's Used up: the thing leaves the kitchen.",
+      "settings": {},
+      "code": "// Used up (D-171): the thing leaves the kitchen; the swipe's Undo (put_in_kitchen) brings it back as it was.\nasync function main(input) {\n  const purchase = input && input.id ? await records.get(\"shopping_purchases\", String(input.id)) : null;\n  if (!purchase) return { notify: \"That's no longer in the kitchen.\" };\n  await records.update(\"shopping_purchases\", purchase.id, { used_up: true });\n  return {};\n}",
+      "tests": [
+        {
+          "name": "a thing in the kitchen",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "a purchase that's gone",
+          "input": {
+            "id": "9"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "That's no longer in the kitchen."
+          }
+        }
+      ]
+    },
+    {
+      "key": "put_in_kitchen",
+      "kind": "action",
+      "summary": "Used up's Undo: the thing is back in the kitchen.",
+      "settings": {},
+      "code": "// Used up's Undo (D-171): the thing is back in the kitchen, opened or not as it was.\nasync function main(input) {\n  const purchase = input && input.id ? await records.get(\"shopping_purchases\", String(input.id)) : null;\n  if (!purchase) return { notify: \"That isn't one of your purchases any more.\" };\n  await records.update(\"shopping_purchases\", purchase.id, { used_up: false });\n  return {};\n}",
+      "tests": [
+        {
+          "name": "a thing in the kitchen",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "a purchase that's gone",
+          "input": {
+            "id": "9"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "That isn't one of your purchases any more."
+          }
+        }
+      ]
     }
   ],
   "definition": {
-    "brief": "You're Pantry in Shopping. Answer what to buy, where and the way round a shop from the app's own tools, never from memory: to_buy for what's on the list and running low; shop_run with the shops someone is going to, for what to get at each and what they'll miss; shop_route with the shop they're in, for the way round it, area by area to the tills. Say each thing's note (\"Only non-organic\") and where it is. add puts a thing on the list when they ask. Ticking things off is theirs: a tick on the list or on the shop's way round.",
+    "brief": "You're Pantry in Shopping. Answer what to buy, where and the way round a shop from the app's own tools, never from memory: to_buy for what's on the list and running low; shop_run with the shops someone is going to, for what to get at each and what they'll miss; shop_route with the shop they're in, for the way round it, area by area to the tills. Say each thing's note (\"Only non-organic\") and where it is. add puts a thing on the list when they ask. Ticking things off is theirs: a tick on the list or on the shop's way round. kitchen says what's in the kitchen, open or not, and how long each thing has left: when someone asks what to cook, eat or use, suggest what's going off first, and say how long it has left.",
     "suggestions": {
       "list": [
         "What's running low?",
@@ -6138,6 +7698,10 @@
       "shop": [
         "What's next on my way round?",
         "Where's the milk here?"
+      ],
+      "kitchen": [
+        "What should I use first?",
+        "What can I cook with what's open?"
       ]
     },
     "home": "list",
@@ -6152,6 +7716,11 @@
           "screen": "run",
           "label": "Shop run",
           "icon": "cart"
+        },
+        {
+          "screen": "kitchen",
+          "label": "Kitchen",
+          "icon": "kitchen"
         },
         {
           "screen": "items",
@@ -6370,6 +7939,7 @@
           {
             "type": "supporting",
             "label": "Running low and got today",
+            "narrow": "below",
             "content": [
               {
                 "type": "row",
@@ -6544,6 +8114,139 @@
             "title": "=row.item",
             "supporting": "=[row.amount == null ? \"\" : how_many(row.amount, row.unit), row.note, row.area].filter(s, s != \"\").join(\" · \")",
             "empty": "Nothing on the list to get there."
+          }
+        ]
+      },
+      "kitchen": {
+        "data": {
+          "things": {
+            "script": "kitchen",
+            "input": {
+              "only": "things"
+            }
+          },
+          "first": {
+            "script": "kitchen",
+            "input": {
+              "only": "first"
+            }
+          },
+          "more": {
+            "script": "kitchen",
+            "input": {
+              "only": "more"
+            }
+          }
+        },
+        "content": [
+          {
+            "type": "list",
+            "rows": "=data.things",
+            "title": "=row.item",
+            "supporting": "=row.detail",
+            "life": {
+              "used": "=row.used",
+              "days": "=row.left",
+              "label": "=row.life"
+            },
+            "groupBy": "=row.state",
+            "onOpen": [
+              {
+                "go": {
+                  "screen": "item",
+                  "params": {
+                    "id": "=row.item_id"
+                  }
+                }
+              }
+            ],
+            "trailing": {
+              "button": {
+                "label": "Open",
+                "icon": "unlock",
+                "showIf": "=row.state == \"Unopened\"",
+                "do": [
+                  {
+                    "runScript": {
+                      "script": "opened",
+                      "input": {
+                        "id": "=row.id"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "=row.item + \" opened\""
+                  }
+                ],
+                "undo": [
+                  {
+                    "runScript": {
+                      "script": "not_opened",
+                      "input": {
+                        "id": "=row.id"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "swipe": {
+              "label": "Used up",
+              "icon": "done",
+              "do": [
+                {
+                  "runScript": {
+                    "script": "used_up",
+                    "input": {
+                      "id": "=row.id"
+                    }
+                  }
+                },
+                {
+                  "notify": "=row.item + \" marked used up\""
+                }
+              ],
+              "undo": [
+                {
+                  "runScript": {
+                    "script": "put_in_kitchen",
+                    "input": {
+                      "id": "=row.id"
+                    }
+                  }
+                }
+              ]
+            },
+            "empty": "Nothing in the kitchen yet: tick things off your list as you buy them and they show up here."
+          },
+          {
+            "type": "text",
+            "value": "More is in the kitchen than this: only the 100 longest there are shown. Mark what's used up and the rest show.",
+            "size": "body",
+            "showIf": "=size(data.more) > 0"
+          },
+          {
+            "type": "supporting",
+            "label": "Use first",
+            "content": [
+              {
+                "type": "text",
+                "value": "Use first",
+                "size": "title"
+              },
+              {
+                "type": "list",
+                "rows": "=data.first",
+                "title": "=row.item",
+                "supporting": "=row.detail",
+                "life": {
+                  "used": "=row.used",
+                  "days": "=row.left",
+                  "label": "=row.life"
+                },
+                "empty": "Nothing's close to going off."
+              }
+            ]
           }
         ]
       },
@@ -6736,6 +8439,13 @@
             "where": "=item == params.id",
             "sort": "-bought_on",
             "limit": 20
+          },
+          "kitchen": {
+            "script": "kitchen",
+            "input": {
+              "only": "things",
+              "item": "=params.id"
+            }
           }
         },
         "content": [
@@ -6814,7 +8524,24 @@
                   "unit",
                   "usual_amount",
                   "section",
-                  "notes"
+                  "notes",
+                  {
+                    "field": "open_days",
+                    "label": "Keeps once open",
+                    "hint": "How long it's good for once it's opened",
+                    "suffix": "days"
+                  },
+                  {
+                    "field": "closed_days",
+                    "label": "Keeps unopened",
+                    "hint": "Leave it empty if it keeps, like long-life milk",
+                    "suffix": "days"
+                  },
+                  {
+                    "field": "opens_at_once",
+                    "label": "Open once bought",
+                    "hint": "Like fruit: its open life starts the day it's bought"
+                  }
                 ],
                 "buttons": [
                   {
@@ -6839,6 +8566,44 @@
                     ]
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "value": "In the kitchen",
+            "size": "title"
+          },
+          {
+            "type": "list",
+            "rows": "=data.kitchen",
+            "title": "=row.state",
+            "supporting": "=row.detail",
+            "life": {
+              "used": "=row.used",
+              "days": "=row.left",
+              "label": "=row.life"
+            },
+            "showIf": "=size(data.kitchen) > 0"
+          },
+          {
+            "type": "grid",
+            "columns": 2,
+            "content": [
+              {
+                "type": "field",
+                "label": "Keeps once open",
+                "value": "=data.item.open_days > 0.0 ? string(data.item.open_days) + (data.item.open_days == 1.0 ? \" day\" : \" days\") : \"Not set\""
+              },
+              {
+                "type": "field",
+                "label": "Keeps unopened",
+                "value": "=data.item.closed_days > 0.0 ? string(data.item.closed_days) + (data.item.closed_days == 1.0 ? \" day\" : \" days\") : \"Keeps\""
+              },
+              {
+                "type": "field",
+                "label": "Open once bought",
+                "value": "=data.item.opens_at_once"
               }
             ]
           },
@@ -7577,6 +9342,21 @@
     },
     "style": "/* Shopping: the platform lays out its screens. The quick-add box stays at the top as the list scrolls; hints are the\n   supporting text's colour. A part's own box is its first child (the part's wrapper only names it). */\n.x-quick-add {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: rgb(var(--v-theme-surface));\n}\n.x-hint > span {\n  color: rgb(var(--v-theme-on-surface-variant));\n}\n"
   },
+  "upgrades": [
+    {
+      "id": "kitchen-old-purchases",
+      "note": "What was bought before the Kitchen came is taken as used up, so old purchases don't fill the kitchen.",
+      "steps": [
+        {
+          "fill": {
+            "table": "shopping_purchases",
+            "field": "used_up",
+            "value": true
+          }
+        }
+      ]
+    }
+  ],
   "sample": {
     "shopping_units": [
       {

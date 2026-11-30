@@ -324,7 +324,8 @@ export function createRuntime({ apps, gate, scripts, practices }) {
    * around them. Only `do`, `onRowClick` and a card's `onClick` lists can be run, and (D-165) a row's swipe and its
    * Undo ("content/1/swipe/do", "content/1/swipe/undo") and a quick-add box's Enter ("content/0/onEnter"), which
    * answers `entered`; and (D-167) a list's item's open ("content/0/onOpen"), its checkbox's tick and untick
-   * ("content/0/leading/checkbox/do", ".../undo"), its trailing button's and menu's ("content/0/trailing/menu/1/do")
+   * ("content/0/leading/checkbox/do", ".../undo"), its trailing button's and menu's ("content/0/trailing/menu/1/do"), the
+   * trailing button's Undo ("content/0/trailing/button/undo", D-171)
    * and a chip's tap ("content/0/do"), each on the row, as a table's are.
    */
   function stepsAt(screen, path) {
@@ -345,7 +346,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const listed = tableNode?.type === "table" || tableNode?.type === "list";
     const runnable = ["do", "onRowClick", "onClick"].includes(last) || entered ||
       (last === "undo" && parts.at(-2) === "swipe" && listed) ||
-      (tableNode?.type === "list" && (last === "onOpen" || (last === "undo" && parts.at(-2) === "checkbox")));
+      (tableNode?.type === "list" && (last === "onOpen" || (last === "undo" && (parts.at(-2) === "checkbox" || (parts.at(-2) === "button" && parts.at(-3) === "trailing")))));
     if (!Array.isArray(node) || !runnable) {
       throw new GateError(404, "That isn't a button of this screen.", { code: "apps_button_not_found" });
     }

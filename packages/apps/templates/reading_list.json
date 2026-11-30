@@ -275,7 +275,6 @@
               {
                 "type": "button",
                 "label": "Start reading",
-                "icon": "star",
                 "showIf": "=data.item.status == \"Want to read\"",
                 "do": [
                   {

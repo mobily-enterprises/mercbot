@@ -301,7 +301,7 @@
               {
                 "type": "button",
                 "label": "Approve",
-                "icon": "check",
+                "icon": "done",
                 "showIf": "=data.item.status == \"Done\"",
                 "do": [
                   {

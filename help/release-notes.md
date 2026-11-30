@@ -2,6 +2,11 @@
 
 What's new in Mercbot, newest first. To see which version you're using, open the account menu, choose **Help and support**, then **About Mercbot**. You can also ask any bot "What's new in Mercbot?"
 
+## 30 November 2026
+
+- **Shopping's Kitchen:** what you buy goes into the **Kitchen**, open or unopened, each thing with a ring coloured by the days it has left (green, then amber at 3 days, red on its last 2, a red circle with "!" once past it), and its words beside it ("2 days left", "Use today"). Mark things **Open** and **Used up**, each with **Undo** saying what happened, see what to **Use first**, tap a thing to open its item, and set how long each item keeps on its page. Pantry suggests using what's going off first. Things you bought before this update count as used up, so the Kitchen starts empty.
+- **Clearer app screens on a phone:** a record's page keeps its title in the bar, with its other actions in one ⋮ menu; short forms open as a small dialog instead of filling the screen; long lists end with **Show more** instead of stopping at 100; and fields can show a hint under them and a unit after the value.
+
 ## 29 November 2026
 
 - **Shopping, redone screen by screen:** tick a thing's box once you've got it (untick to put it back), and tap it to change how many: a tap never ticks. On a shop's way round, what you've ticked stays at the end under **Got here today**, so a mis-tap can be unticked, and Meal planner's Shopping list has **Got today** too. **Running low** lists everything that's due, and **Add them all** adds 40 at a time. **Shop run** picks your shops with chips and offers **Walk round** each one. In **Settings**, items, shops and units are plain lists: tap one to open its own page, with **Edit**, its shops and what you bought, and add from the round **+** button. Pantry now works out "today" in your home's time zone, so what's running low is right wherever you live.

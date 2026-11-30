@@ -7,7 +7,8 @@ const sameParams = (one, other) => JSON.stringify(one || {}) === JSON.stringify(
  * An app frame's canonical layouts (D-170, Material 3), by the width the app's area has beside the open chat: on an
  * expanded window (840 and over) a detail beside the list it was opened from, through that list's own screen runtime
  * (`paneRuntime`), and a screen's supporting content beside it; on compact and medium each screen alone, its supporting
- * content under it. Also the screen's bar actions and where every app snackbar sits (`--app-snackbar-bottom`).
+ * content not shown (it repeats what the screen shows, so under it only adds length) unless the part says it goes
+ * below (`"narrow": "below"`, D-170 amended), then under it. Also the screen's bar actions and where every app snackbar sits (`--app-snackbar-bottom`).
  * @param {object} frame
  * @param {import("vue").Ref<any>} frame.definition
  * @param {import("vue").Ref<any>} frame.runtime The screen on show's runtime.
@@ -58,18 +59,21 @@ export function useAppPanes({ definition, runtime, shownParams, areaWidth, displ
 
   const shownParts = computed(() => screenParts(runtime.value?.screen));
   const shows = (part) => part && (part.node.showIf === undefined || runtime.value.evaluate(part.node.showIf) === true);
-  const supporting = computed(() => (shows(shownParts.value.supporting) ? partsIn(shownParts.value.supporting) : []));
-  const supportingBeside = computed(() => supporting.value.length > 0 && expanded.value && !paneRuntime.value);
+  const goesBelow = (part) => part?.node.narrow === "below";
+  const supportingBeside = computed(() => shows(shownParts.value.supporting) && partsIn(shownParts.value.supporting).length > 0 && expanded.value && !paneRuntime.value);
+  // Its parts where they show: beside the screen, or under it when the part says so; else none.
+  const supporting = computed(() => (shows(shownParts.value.supporting) && (supportingBeside.value || goesBelow(shownParts.value.supporting)) ? partsIn(shownParts.value.supporting) : []));
   const supportingLabel = computed(() => String(runtime.value?.evaluate(shownParts.value.supporting?.node.label) ?? "") || "More on this screen");
   const barActionsPart = computed(() => (shows(shownParts.value.actions) ? shownParts.value.actions : null));
   // A screen of words alone reads at a comfortable measure; any other fills its pane.
   const reading = computed(() => textOnly(shownParts.value.main));
   const hasFab = computed(() => shownParts.value.main.some((part) => part.node?.type === "fab"));
 
-  // The list pane's parts: its screen's content, then its supporting content under it; its bar actions are its own page's.
+  // The list pane's parts: its screen's content, then its supporting content under it when that goes below on a narrow
+  // window (the pane is one); its bar actions are its own page's.
   const paneParts = computed(() => {
     const parts = screenParts(paneRuntime.value?.screen);
-    return [...parts.main, ...partsIn(parts.supporting)];
+    return [...parts.main, ...(goesBelow(parts.supporting) ? partsIn(parts.supporting) : [])];
   });
   const paneTitle = computed(() => (definition.value?.navigation?.items || []).find((item) => item.screen === paneRuntime.value?.screenKey)?.label || "List");
   const paneHasFab = computed(() => Boolean(paneRuntime.value) && paneParts.value.some((part) => part.node?.type === "fab"));

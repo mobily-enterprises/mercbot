@@ -133,8 +133,9 @@ function partLines(nodes, depth, { scriptOf, brief, data = {} }) {
         inner(section?.content, 1);
       }
     } else if (type === "supporting") {
-      // The screen's supporting pane (D-170), drawn beside the screen on a wide window.
-      add(`the supporting pane${node.label ? ` ${said(node.label)}` : ""} (beside the screen on a wide window, under it otherwise):`);
+      // The screen's supporting pane (D-170), drawn beside the screen on a wide window; on a narrower one under it only
+      // when it says so, else not at all (it repeats what the screen shows).
+      add(`the supporting pane${node.label ? ` ${said(node.label)}` : ""} (beside the screen on a wide window, ${node.narrow === "below" ? "under it on a narrower one" : "not shown on a narrower one"}):`);
       inner(node.content, 1);
     } else if (type === "actions") {
       // The screen's top bar's actions (D-170), each where the bar draws it, so the bot can say where to press.
@@ -189,7 +190,9 @@ const ACTS = {
       `list of ${said(node.rows)}, each item ${said(node.title ?? "")}${node.supporting ? ` over ${said(node.supporting)}` : ""}${node.groupBy ? `, under headings by ${said(node.groupBy)}` : ""}${paged}${shownWhen(node)}`,
       ...(node.onOpen ? [`tapping an item ${stepsWords(node.onOpen, scriptOf)}`] : []),
       ...(checkbox ? [`its checkbox, ticked when ${said(checkbox.checked)}: ticking it ${stepsWords(checkbox.do, scriptOf)}${checkbox.undo ? `; unticking it ${stepsWords(checkbox.undo, scriptOf)}` : ""}`] : []),
-      ...(trailing.button ? [`on each item, ${buttonLine(trailing.button, scriptOf)}`] : []),
+      // An item's life indicator (D-171), and a trailing button the snackbar's Undo undoes.
+      ...(node.life ? [`its life indicator: ${said(node.life.used ?? "")} of its life used (its arc), coloured by its days left${node.life.days !== undefined ? ` ${said(node.life.days)}` : ""} (green, amber from 3 days, red on the last 2, a red disc past it), with its words ${said(node.life.label ?? "")}`] : []),
+      ...(trailing.button ? [`on each item, ${buttonLine(trailing.button, scriptOf)}${trailing.button.undo ? `; its Undo ${stepsWords(trailing.button.undo, scriptOf)}` : ""}`] : []),
       ...[].concat(trailing.menu || []).map((item) => `in each item's menu, ${buttonLine(item, scriptOf)}`),
       ...(node.swipe?.do ? [`swiping an item left (or its ${said(node.swipe.label)} button) ${stepsWords(node.swipe.do, scriptOf)}${node.swipe.undo ? `; its Undo ${stepsWords(node.swipe.undo, scriptOf)}` : ""}`] : [])
     ];

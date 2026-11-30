@@ -124,7 +124,7 @@
         {
           "screen": "quotes",
           "label": "Quotes",
-          "icon": "edit"
+          "icon": "tag"
         },
         {
           "screen": "summary",

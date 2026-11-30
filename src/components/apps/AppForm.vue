@@ -109,9 +109,9 @@ watch(record, (next, previous) => {
 
 const typedIn = (entry) => !isFileField(entry.def) && !isWorkedOut(entry.def);
 // Material 3's text field (D-170 amended): its helper text under it, shown until a problem takes its place, and its
-// suffix (the unit) after the value; the label only names the field.
+// suffix (the unit) after the value; the label only names the field. A hinted field keeps 8px under its hint.
 const helper = (entry) => ({
-  ...(entry.hint ? { hint: String(entry.hint), persistentHint: true } : {}),
+  ...(entry.hint ? { hint: String(entry.hint), persistentHint: true, class: "app-form__hinted" } : {}),
   ...(entry.suffix ? { suffix: String(entry.suffix) } : {})
 });
 
@@ -380,7 +380,7 @@ provide(APP_FORM_KEY, {
               @cancel="attaching.stop?.abort()"
               @retry="retry(entry)"
             />
-            <v-switch v-else-if="entry.def.type === 'yesno'" v-model="draft[entry.field]" :label="entry.def.label" color="primary" inset hide-details class="mb-4" />
+            <v-switch v-else-if="entry.def.type === 'yesno'" v-model="draft[entry.field]" v-bind="helper(entry)" :label="entry.def.label" color="primary" inset :hide-details="!entry.hint" :class="entry.hint ? '' : 'mb-4'" />
             <SelectField
               v-else-if="entry.def.type === 'link'"
               v-bind="helper(entry)"
@@ -429,6 +429,15 @@ provide(APP_FORM_KEY, {
    between fields keeps the two apart. */
 .app-form :deep(.v-input + .v-input) {
   margin-top: 8px;
+}
+/* A hint fills its message line to the bottom, where the next outlined field's floating label rides: 8px more under it,
+   as padding, since a margin would fold into the next field's. */
+.app-form :deep(.app-form__hinted) {
+  padding-bottom: 8px;
+}
+/* A switch has no outline for its message line to sit inside: its hint starts under its label, on the form's keyline. */
+.app-form :deep(.v-switch .v-input__details) {
+  padding-inline: 0;
 }
 .app-form--in-dialog {
   overflow: visible;

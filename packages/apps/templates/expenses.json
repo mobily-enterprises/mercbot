@@ -362,7 +362,7 @@
               {
                 "type": "button",
                 "label": "Submit for approval",
-                "icon": "check",
+                "icon": "mail",
                 "showIf": "=data.item.status == \"Draft\"",
                 "confirm": "Submit this claim for approval?",
                 "do": [
@@ -383,7 +383,7 @@
               {
                 "type": "button",
                 "label": "Approve",
-                "icon": "check",
+                "icon": "done",
                 "showIf": "=data.item.status == \"Submitted\"",
                 "confirm": "Approve this claim?",
                 "do": [

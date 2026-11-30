@@ -553,7 +553,7 @@ async function publish() {
               <v-card v-else-if="!screen" flat class="pa-6">That screen doesn't exist in this app.</v-card>
               <div v-else :key="runs" class="app-frame__parts d-flex flex-column ga-4" :class="{ 'app-frame__parts--reading': reading }">
                 <AppNode v-for="part in shownParts.main" :key="part.path" :node="part.node" :path="part.path" />
-                <!-- The supporting pane's content (D-170) under the screen's, where the window has no room beside it. -->
+                <!-- The supporting pane's content (D-170) under the screen's, where the window has no room beside it and the pane says it goes below. -->
                 <div v-if="supporting.length && !supportingBeside" class="app-frame__parts d-flex flex-column ga-4" :data-app-path="shownParts.supporting.path" data-app-type="supporting" data-testid="app-supporting">
                   <AppNode v-for="part in supporting" :key="part.path" :node="part.node" :path="part.path" />
                 </div>

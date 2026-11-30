@@ -29,6 +29,11 @@ export const ICON_PATHS = {
   box: appGlyph("inventory2"),
   shop: appGlyph("storefront"),
   tag: appGlyph("sell"),
+  kitchen: appGlyph("kitchen"),
+  hourglass: appGlyph("hourglassTop"),
+  done: "$checkCircle",
+  unlock: "$lockOpenRight",
+  lock: "$lock",
   apps: "$gridView"
 };
 
@@ -305,15 +310,16 @@ export function createScreenRuntime({
   const leaves = (effects = []) => effects.some((effect) => effect.go && (effect.go.screen !== screenKey
     || Object.entries(effect.go.params || {}).some(([key, value]) => String(params?.[key] ?? "") !== String(value ?? ""))));
 
-  // `typed`: what a quick-add box's Enter adds (D-165), which its steps read as input.value.
-  async function run(path, { row = null, formValues = null, typed = "" } = {}) {
+  // `typed`: what a quick-add box's Enter adds (D-165), which its steps read as input.value. `saysItself`: the caller
+  // shows the steps' notify itself (a row's Undo snackbar says it), so the frame's snackbar doesn't say it too.
+  async function run(path, { row = null, formValues = null, typed = "", saysItself = false } = {}) {
     busy.value = true;
     try {
       const result = await api.action(slug, { version, screen: screenKey, path, row, values: formValues || {}, ...(typed ? { typed } : {}), state: { ...state }, params });
       // A screen being left reads nothing again; one staying reads again quietly, what it shows kept until the new
       // answers arrive, so a button never flashes the screen's parts into skeletons (D-161).
       if (!result.dryRun && !leaves(result.effects)) await loadAll({ quiet: true });
-      onEffects(result);
+      onEffects(saysItself ? { ...result, effects: (result.effects || []).filter((effect) => !effect?.notify) } : result);
       return result;
     } catch (error) {
       onError(error);

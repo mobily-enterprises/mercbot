@@ -13,6 +13,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `src/components/apps/AppUpdateDialog.vue`
 - `migrations/20261207120000_apps_forked.cjs`
 - `migrations/20261210120000_apps_template_upgrades.cjs`
+- `migrations/20261211120000_apps_unforked.cjs`
 - `packages/apps/templates/appointments.json`
 - `packages/apps/templates/assets.json`
 - `packages/apps/templates/bookings.json`
@@ -175,7 +176,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   apps are read. Has updates (`POST /api/w/:slug/apps/:slug/template-update`, owners and admins, else 403
   `apps_template_update_forbidden`) runs `takeUpdate(slug, actor)` for an app not forked: it claims the update under
   the row's lock (moving the recorded version on) and runs `updateFromTemplate` then `publish` as the person, with no
-  AI, answering `{ updated, forked }`; a draft that fails its check puts the version back and forks the app. A fork is
+  AI, answering `{ updated, forked }`; an update that fails puts the version back and never forks the app, so Has
+  updates still offers Update (D-169's amendment; migration `20261211120000_apps_unforked.cjs` unforked the apps an
+  earlier failure had marked, `unforkUnchanged`). A fork is
   refused there (409 `apps_template_forked`): the Builder's `template_compare` (`compareWithTemplate`, changing
   nothing: screens and scripts added, removed or changed, each with the app's and the template's version, compared by
   content whatever the key order, and the tables and fields it would add) comes first, then `template_update` when the
@@ -200,8 +203,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   draft, marks the version and runs `then` (Has updates' publish): a failure rolls all of it back, 409
   `apps_template_upgrade_failed` naming the upgrade, step and why (with `strict`, Has updates', a draft or script that
   doesn't pass throws `UpdateDoesntFit`). The bot it comes with is made before that transaction (its making locks the
-  home). Has updates whose upgrade fails answers `{ updated: false, forked: true, warning, failure, builder }`: the app
-  is a fork at the version it had, and `connected().builderTakesOver` posts the failure as the person's message in the
+  home). Has updates that fails answers `{ updated: false, failed: true, warning, failure?, builder? }` (`failure` for
+  an upgrade; a draft that doesn't fit, `UpdateDoesntFit` or a table's refusal, has the check's words in `warning`): the
+  app is as it was, at the version it had and still following its template, and `connected().builderTakesOver` posts the failure as the person's message in the
   app's Builder chat (`apps.appChat`), which the Builder answers by itself; `AppUpdateDialog.vue` shows the warning and
   opens that chat. `compareWithTemplate`'s `data`: `emptyFields` (fields the update adds to tables with records, with
   how many and the upgrade that fills one), `unusedTables` (tables the app's screens use now and the new version

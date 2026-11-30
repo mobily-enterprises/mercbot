@@ -74,7 +74,7 @@ test("a list's lines, leading, trailing, open and empty are each said wrong in w
     "screens.list.content[0].leading.checkbox.checked: is a formula of the row saying whether it's ticked, such as \"=row.done\".",
     "screens.list.content[0].leading.checkbox.do: needs at least one step, run on the item's row, ticking it.",
     'screens.list.content[0].trailing.menu[0].label: is the action\'s name in plain words, 1 to 40 characters, such as "Remove".',
-    "screens.list.content[0].trailing.menu[0].icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star, cart, box, shop, tag."
+    "screens.list.content[0].trailing.menu[0].icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock."
   ]);
 });
 
@@ -286,9 +286,9 @@ test("every part the Builder's skill shows for screens that make sense passes th
   const section = skill.slice(skill.indexOf("Screens that make sense"), skill.indexOf("- Parts: list ("));
   // A screen value's declaration ({ "type": "string", "default": "" }) is no part.
   const parts = examplesIn(section, '{ "type"').filter((found) => !("default" in found));
-  assert.deepEqual(parts.map((part) => part.type), ["list", "list", "table", "chips", "fab", "dialog", "input", "input", "actions", "supporting", "field", "text", "dialog"]);
+  assert.deepEqual(parts.map((part) => part.type), ["list", "list", "list", "table", "chips", "fab", "dialog", "input", "input", "actions", "supporting", "field", "text", "dialog"]);
   const own = [
-    { id: "t_items", key: "items", label: "Items", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_aisle", "aisle", "text"), field("f_qty", "qty", "number")] },
+    { id: "t_items", key: "items", label: "Items", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_aisle", "aisle", "text"), field("f_qty", "qty", "number"), field("f_used", "used", "number"), field("f_left", "left", "text"), field("f_days", "days_left", "number")] },
     { id: "t_chores", key: "chores", label: "Chores", obsolete: false, fields: [field("c_name", "name", "text", { required: true }), field("c_done", "done", "yesno")] },
     { id: "t_shops", key: "shops", label: "Shops", obsolete: false, fields: [field("s_name", "name", "text", { required: true })] }
   ];

@@ -4813,7 +4813,8 @@ templates, and "a GENERIC table called list that every app can use, with a names
   from its template, makes it a fork (`apps.forked_at`): it keeps its changes and shows **Forked**, and once its
   template improves, **Update available**, with Ask the Builder to merge it (`template_update`, then the person's
   changes carried over). Pictures, colours and names don't fork. Each update is taken once, under the app row's lock;
-  one whose draft doesn't pass its save check makes the app a fork at the version it had. Apps made before this follow
+  one whose draft doesn't pass its save check makes the app a fork at the version it had (changed by D-169's amendment of
+  2026-11-30: a failed update leaves the app following its template). Apps made before this follow
   their template when every version of theirs came from it (migration `20261207120000_apps_forked.cjs`).
 - **Uploads show how far they are:** a record's file or picture goes up through XMLHttpRequest (`uploadFile.js`),
   which tells how much has gone, so its field shows a bar and "Uploading… N%" (forms, the record dialog, public forms).
@@ -5522,7 +5523,7 @@ person's to choose:
 - **An app not forked:** the dialog says a new version is ready, that it changes for everyone in the home, keeps all its
   records and uses no AI; Update takes it (`POST …/apps/:slug/template-update`, `takeUpdate`), published as
   the person when it was live, a draft brought up to date when it wasn't, and a fork at its old version when the
-  update doesn't fit.
+  update doesn't fit (changed by D-169's amendment of 2026-11-30: at its old version, still following its template).
 - **A fork, in two steps.** The dialog says the update must be merged with the person's changes: first the Builder
   explores the differences and explains what would change and how, changing nothing; then, when the person says so,
   it applies them as a draft to check and publish. Both are AI work, counted in Spending, applying more. Explore the differences
@@ -5979,6 +5980,22 @@ starts its setup for whom it was made), `tests/client/appUpdateDialog.vitest.js`
 `tests/server/appsRules.test.js`, `tests/server/standInRooms.test.js` and
 `tests/server/startRoomCard.integration.test.js`, each seen to fail with its rule taken out.
 
+*Amended 2026-11-30 (the owner, on Study apps marked forked by an update that failed: "Why am I not getting the ability
+to just update?"): a failed update never makes an app a fork. It changed nothing, so the app still follows its
+template and Has updates still offers Update, to press again once what stopped it is fixed: `giveUp` puts its version
+back, leaves `forked_at` alone and logs why, and Has updates answers `{ updated: false, failed: true, warning,
+failure?, builder? }` (`failure` for an upgrade). A draft that doesn't fit the home (`UpdateDoesntFit`, or a table's
+refusal) warns the person in its own words and hands off to the Builder too, to finish with template_compare and
+template_update; another error puts the version back and is answered as an error. Migration
+`20261211120000_apps_unforked.cjs` (data only; its down does nothing, as the apps it unforked can't be told apart)
+unforks the template apps so marked: no version but their template's, and no script the Builder saved or took away
+(a script's change goes into a draft that's already there without a version of its own). This changes D-141's and
+D-162's "a fork at the version it had" too. Proved by `tests/server/appsUpgrades.integration.test.js` (an upgrade that
+fails and a draft that doesn't fit each leave the app not forked, at its old version, Has updates on, with the
+person's warning and the Builder's turn; template_update's words), `tests/server/appsTemplates.integration.test.js`
+(the repair unforks an app with no change of its own and keeps one changed by a version, a script saved or a script
+removed a fork) and `tests/client/appUpdateDialog.vitest.js`, each seen to fail first.*
+
 ## D-170 — An app's screens in Material 3's canonical layouts, actions in the bar, and dialogs in Mercbot's frame (2026-11-30)
 
 The owner wants an app's screens to be a Material 3 masterclass, with Shopping the reference. An independent audit of
@@ -5998,7 +6015,9 @@ its own and Remove a black text button; and a record's fields read label first. 
   the list shows; here Up stays, as the owner's brief asks, and an app's screens share one route, which that component
   doesn't serve.
 - **The supporting pane.** A part `{ "type": "supporting", "label"?, "content": [parts] }` in a screen's own content is
-  a 360 px pane on its right on an expanded window without a list pane, and under its content otherwise.
+  a 360 px pane on its right on an expanded window without a list pane, and under its content otherwise. (Changed by
+  D-171's amendment of 2026-11-30: under it only when the part says `"narrow": "below"`; by default a compact or medium
+  window, or a list pane, doesn't show it, since a pane repeating the screen's list only adds length there.)
 - **Bar actions.** A part `{ "type": "actions", "content": [buttons] }` in a screen's own content is drawn in its top app
   bar (`AppBarActions.vue`): the first two that put nothing away as icon buttons named by their labels, the rest in the
   bar's overflow menu, a destructive one (it marks a record obsolete) always there, last, in `error`, asking first; on a
@@ -6093,3 +6112,115 @@ and suffix, the gap), `tests/client/apps.vitest.js` (Show more's pages, kept thr
 `tests/server/appsTemplates.test.js` (Shopping's labels, hints and suffixes; red against the old template, whose labels
 the new check refuses) and `tests/server/appsListRows.integration.test.js` (250 records as three pages, each once, in
 order); and in Preview at 390, 800 and 1400 px, light and dark.
+
+## D-171 — Shopping's Kitchen, and a list item's life indicator for every app (2026-11-30)
+
+The owner: "For a bought item, have it "In the kitchen"; for items "in the kitchen", being able to mark it open. For each
+item, the user must be able to set how long it can stay open for. Have a colour system for items: green is good, and
+then more and more red, and red when they reached their opened life. Same thing for unopened. Some items won't have an
+"unopened expiry" (long life milk), and some items are marked as "immediately open" (fruit) ... I can't stress enough
+how GOOD this must look."
+
+- **No new table: a purchase is what's in the kitchen.** `shopping_purchases` gains `opened_on` and `used_up`;
+  `shopping_items` gains `open_days` (how long it keeps once open), `closed_days` (unopened; empty: it keeps) and
+  `opens_at_once` (fruit: open from the day it's bought). A purchase not used up is in the kitchen, so a tick on the
+  list puts the thing there at once. Shopping's upgrade (D-169) `kitchen-old-purchases` fills `used_up` on every purchase
+  kept before it, once, so years of history don't fill the kitchen.
+- **Life, worked out by one script, the same for the screen and Pantry.** `kitchen` (a source and Pantry's read-only
+  `kitchen()` tool, D-164): open (opened, or opening at once), used = days since opened (or bought) / `open_days`;
+  unopened, days since bought / `closed_days`; capped at 1; no `closed_days` is no clock ("Keeps unopened"), and no
+  `open_days` none once open ("No time set"), both drawn neutral. Its words: "N days left", "1 day left", "Use today",
+  "Past its open life" or "Past its shelf life". Its day is the home's, from `today()`. Open things first, then the most
+  of their life used, then the longest there. It reads at most the 100 longest in the kitchen and counts them in the
+  database, so a read costs the same at 5 things and at 300, and past 100 it says so (its `more`, and a last row for
+  Pantry), never silently. `opened`, `not_opened`, `used_up` and `put_in_kitchen` are the screen's steps and Undos.
+- **The Kitchen**, a main screen with a fridge in the navigation: the things grouped Open then Unopened, each with its
+  life indicator and words, Opened (an hourglass, on unopened things only) and Used up (a swipe and its tick button),
+  each with Undo; an empty state saying how things get there; and a supporting pane, Use first, the reddest three of at
+  least half their life. An item's page shows its three settings under In the kitchen, set in its Edit with hints and a
+  "days" suffix. Pantry's brief says to suggest what's going off first.
+- **The platform's life indicator** (every app's list): `"life": { "used": "=<0..1>", "label": "=<words>" }`, the item's
+  leading part (with `leading` refused), its words starting the item's second line at 600 in the indicator's colour,
+  before its supporting text, so colour is never the only cue. It is Material 3's circular progress indicator at a
+  leading avatar's size, 40px: a 4px ring whose arc is the life left, from twelve o'clock clockwise, round ends, a 4px
+  gap to its track; past its life the whole ring is `error-container` with a red "!"; with no clock, `outline-variant`
+  and no arc. A change runs the arc to its new length in 500ms on Material 3's emphasized easing; with reduced motion it
+  jumps. Its colours are a scale built from the app's scheme in HCT (`appLife.js`): Material's green and amber
+  harmonized toward the app's colour (not for a grey app), eased so a quarter used still reads green, then on to the
+  scheme's own `error` at 1; its words at the tone `error` is drawn at (40 light, 80 dark), so they meet WCAG AA on the
+  app's surfaces for every colour an app can pick; its ring lighter in light (52, WCAG's 3:1 for graphics) so amber is
+  amber, not brown; its track the same hue at the containers' tone, quieter in dark. The save check, the app guide and
+  the Builder's skill (with an example the skill's test takes) describe it.
+- **A trailing button can be undone and shown on some rows:** `trailing.button` takes `undo` (the snackbar after it
+  offers Undo, running it on the same row, `…/trailing/button/undo`) and `showIf` (a formula of the row). A menu's
+  buttons stay label, icon and do. New part icons: `kitchen` and `hourglass`.
+- A yes/no field shows its hint under its switch.
+
+Proved by `tests/server/appsKitchen.test.js` (the scripts' own tests in the sandbox: opened, opens at once, unopened, no
+limit, no open days, capped at 1, the kitchen's order, use first; Opened and Used up and their Undos; the screen, the
+item's settings, the upgrade and the tool), `tests/server/appsKitchen.integration.test.js` (the update marks old
+purchases used up, once; a tick puts a thing in the kitchen; Opened and Used up with their Undos; Pantry's `kitchen()`
+equal to the screen; the same queries at 5 and at 300 things, and the 100's note), `tests/server/appsLife.test.js` (the
+save check of the life indicator and the trailing button, the icons, the guide), `tests/client/appLife.vitest.js`
+(green at 0, the scheme's error at 1, amber half way, green at a quarter, AA words and a 3:1 ring for every app colour,
+light and dark; the ring, its words, a button by row and its Undo) and `tests/client/appForm.vitest.js` (a switch's
+hint), each seen to fail first; `tests/server/appsTemplates.integration.test.js` (every template still installs); and in
+Preview at 390, 800 and 1400 px, light and dark, the dev app's 17 old purchases marked used up by the update.
+
+Amended (2026-11-30, a Material 3 expert's review of the Kitchen and earlier screens). The owner: "I can't stress enough
+how GOOD this must look." Each fix is the platform's, so every app gets it; the template changed only where it was its
+own. Each was seen to fail first:
+- **Colour means one fact: the days left.** Fish fillets showed the past-life ring while its words said "Use today"
+  (`used` was capped at 1 on its last day), and "2 days left" showed in three colours, because colour followed the share
+  of life used while people read days. Now the life indicator takes `days` beside `used` (`"life": { "used", "days",
+  "label" }`, a formula of the row: whole days left, 0 its last day, below 0 past it): its colour comes from the days,
+  its arc from the share used, so the same words are always the same colour. Four bands (`appLife.js` `lifeBand`):
+  **fresh**, 4 days or more, green; **near**, 2 or 3, amber; **soon**, its last day ("Use today") and the day before,
+  the scheme's `error`, its arc at least a short one (10%) so the last day is never an empty ring; **past**, after its
+  last day ends, a full `error` disc with an `on-error` "!". Without `days` the share used picks the band (under half,
+  under three quarters, under all, all). Why these: two days is when a person changes plans (amber), the last two are
+  when it must be eaten (red), and past it is a different kind of fact (the disc). Green and amber stay Material's
+  harmonized custom colours; the words keep tone 40/80 (AA) and the ring 52/80 (3:1).
+- **The most urgent state has the most weight.** The past ring was `error-container`, 1.23:1 in light and 1.99:1 in
+  dark, the faintest ring on screen; it is the `error` disc, at least 3:1 on every surface for every app colour, its "!"
+  `on-error`. A track is quieter in dark (tone 17, chroma 8), so it reads as lightly as in light.
+- **Lists.** A leading ring or avatar's words start at 72 (Vuetify's 16 px spacer; `me-4` added 16 more), an icon's at
+  56. A trailing action's button is 40 px with a 48 px target, 8 px apart, named with its item ("Used up: Milk"); on a
+  compact window a trailing button is a labelled tonal button, 16 px in. A row with its own actions ends in no chevron
+  (it still opens on a tap). A life list's second line is one line, its words first, ending in an ellipsis, so rows keep
+  one height. A row stops at 840 px, so its actions stay near its words at 1400. Headings and rows are one keyed run in
+  a `TransitionGroup` (`appListItems.js` `listEntries`): a row that changes group moves there and keeps its ring, whose
+  arc and track run to their new lengths and colours; a row leaving fades as the rest close up; reduced motion jumps. A
+  swipe shows a `secondary-container` layer with its icon behind the row, which stays out while its steps run.
+- **Undo says what happened.** A row's Undo snackbar says its steps' notify ("Milk marked used up"), else the action and
+  its item; the frame doesn't say it again (`appRuntime.js` `run(…, { saysItself })`).
+- **Icons.** New part icons `done` (a ticked circle) and `unlock` (an open padlock), and `lock`. The save check refuses an
+  action's icon equal to a navigation item's (`screenShape.js` `checkActionIcons`), except a button going to that
+  destination or on its own screen: it found 15 templates, 11 of them with a tick meaning both a destination and
+  "done"; those now wear `done` (Expenses' Submit for approval `mail`), Quotes' destination `tag` (it was `edit`, its
+  records' Edit), Staff's Private details `lock` (it was `close`, Remove), Study's Archived courses `box`, and Reading
+  list's Start reading no icon (it was Shelf's star).
+- **The supporting pane shows only on an expanded window** unless it says `"narrow": "below"` (D-170 changed): Kitchen's
+  Use first stacked after 13 rows on a phone and repeated 3 of them. Shopping's List pane (Running low, Got today) says
+  below.
+- **Forms.** An off switch was nearly invisible (`#E2E2E2` on `#F9F9F9`, 1.23:1): every app switch, off, has a 2 dp
+  `outline` border on a `surface-container-highest` track and an `outline` handle, 3:1 on every surface, light and dark
+  (`AppTheme.vue`); on, its track is `primary` at full strength and its handle `on-primary`. A hinted field keeps 8 px
+  under its hint (it ended 1 px above the next label), and a switch's hint starts under its label.
+- **Records and Settings.** A yes/no field never set reads "No", not "—" (`AppField.vue`). The Settings page reaches into
+  the screen's margin, so its icons start on the keyline, and stops at 720 px.
+- **Shopping.** Kitchen rows open their item, whose page shows what of it is in the kitchen with its ring and words
+  (`kitchen` takes `item`). Its rows give `left` and `item_id`; its words are shorter ("2 days left · opened 3d ago",
+  "Open too long", "Past its date"); things sort by days left; Use first is what's amber or red, the soonest first. Its
+  Open and Used up end with a notify naming the thing. The Builder's skill has seven more rules (11 to 17), the app
+  guide says what colours a life indicator and where the pane shows, and `docs/ui-style.md` the measures.
+Proved by `tests/client/appLife.vitest.js` (colour by days, equal words equal colours, the bands without days, the last
+day's arc, the past disc's weight and 3:1, the dark track, the 72 px inset, names with items, the 48 px targets, the
+compact tonal button, one keyed run, the motion's rules, the Undo's words, one line), `tests/client/appForm.vitest.js`
+(8 px under a hint, a switch's hint, the off switch and its 3:1), `tests/client/appLayouts.vitest.js` (the pane hidden at
+390 and 800, below when it says so; "No"), `tests/client/appMaterial.vitest.js` (no chevron beside actions, 840 px, a
+list's swipe named with its item), `tests/client/appNavigation.vitest.js` (Settings' keyline and 720 px),
+`tests/server/appsLife.test.js` (`days`, the icons, the refusal and its exceptions, the guide), `tests/server/appsPanes.test.js`
+(`narrow`, the guide), `tests/server/appsKitchen.test.js` (the script's own tests: its last day, past it, one item's;
+the screen, Use first, the item's page) and `tests/server/appsKitchen.integration.test.js`; and in Preview at 390, 800
+and 1400 px, light and dark.

@@ -1,7 +1,7 @@
 {
   "key": "shopping_items",
   "label": "Shopping items",
-  "description": "The things a home buys again and again, each with its unit, how many it usually buys and its section (Dairy, Bakery).",
+  "description": "The things a home buys again and again, each with its unit, how many it usually buys, its section (Dairy, Bakery) and how long it keeps: once open, unopened (none: it keeps), and whether it is open from the day it is bought (fruit).",
   "aliases": [
     "groceries",
     "pantry items",
@@ -36,6 +36,21 @@
       "key": "notes",
       "type": "text",
       "label": "Notes"
+    },
+    {
+      "key": "open_days",
+      "type": "number",
+      "label": "Keeps once open"
+    },
+    {
+      "key": "closed_days",
+      "type": "number",
+      "label": "Keeps unopened"
+    },
+    {
+      "key": "opens_at_once",
+      "type": "yesno",
+      "label": "Open once bought"
     }
   ]
 }

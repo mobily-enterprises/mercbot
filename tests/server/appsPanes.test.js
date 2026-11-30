@@ -34,8 +34,17 @@ test("a screen's supporting pane and its bar actions, in its own content, pass",
 
 test("a supporting pane or bar actions inside another part are refused, saying where they go", () => {
   assert.deepEqual(messages(app({ list: [{ type: "row", content: [supporting] }], item: [{ type: "row", content: [{ type: "actions", content: [edit] }] }] })), [
-    "screens.list.content[1].content[0]: is the screen's supporting pane, beside it on a wide window and under it otherwise: put it in the screen's own content, not inside another part.",
+    "screens.list.content[1].content[0]: is the screen's supporting pane, beside it on a wide window (under it on a narrower one only with \"narrow\": \"below\"): put it in the screen's own content, not inside another part.",
     "screens.item.content[2].content[0]: is the screen's actions in its top app bar: put it in the screen's own content, not inside another part."
+  ]);
+});
+
+// A supporting pane that repeats the main list shows only on an expanded window; one that doesn't says so (D-170 amended).
+test("a supporting pane says where it goes on a narrower window: below the screen's content, or hidden", () => {
+  assert.deepEqual(messages(app({ list: [{ ...supporting, narrow: "below" }] })), []);
+  assert.deepEqual(messages(app({ list: [{ ...supporting, narrow: "hidden" }] })), []);
+  assert.deepEqual(messages(app({ list: [{ ...supporting, narrow: "under" }] })), [
+    'screens.list.content[1].narrow: is where the pane goes on a compact or medium window: "below" the screen\'s content, or "hidden" (the default, for a pane that repeats what the screen shows).'
   ]);
 });
 
@@ -57,7 +66,7 @@ test("a bar action is a button with an icon and a name in words, without emphasi
   const actions = [{ type: "text", value: "Hi" }, { type: "button", label: "Share", do: [{ notify: "Shared" }] }, { type: "button", label: "=data.item.name", icon: "star", emphasis: "primary", do: [{ notify: "Starred" }] }];
   assert.deepEqual(messages(app({ item: [{ type: "actions", content: actions }] })), [
     "screens.item.content[2].content[0]: the bar's actions are buttons only.",
-    "screens.item.content[2].content[1].icon: shows as an icon button in the bar: one of search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star, cart, box, shop, tag.",
+    "screens.item.content[2].content[1].icon: shows as an icon button in the bar: one of search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock.",
     "screens.item.content[2].content[2].label: is the action's name in plain words, 1 to 40 characters, such as \"Edit\": its icon's name and tooltip.",
     "screens.item.content[2].content[2].emphasis: the bar's actions are icon buttons: leave emphasis out (the screen's one main action is its FAB)."
   ]);
@@ -98,7 +107,9 @@ test("a hand-made back button in the bar is refused as anywhere below the top le
 
 test("the app guide says what the supporting pane holds and what the bar's actions do", () => {
   const guide = appGuide({ name: "Shop", definition: app({ list: [supporting], item: [{ type: "actions", content: [edit, remove] }] }), tables });
-  assert.ok(guide.includes("- the supporting pane Also (beside the screen on a wide window, under it otherwise):\n  - text: Running low\n"), guide);
+  assert.ok(guide.includes("- the supporting pane Also (beside the screen on a wide window, not shown on a narrower one):\n  - text: Running low\n"), guide);
+  const below = appGuide({ name: "Shop", definition: app({ list: [{ ...supporting, narrow: "below" }] }), tables });
+  assert.ok(below.includes("- the supporting pane Also (beside the screen on a wide window, under it on a narrower one):\n"), below);
   // Where each is drawn, so the bot can tell a person: the first two as icons, a destructive one in the ⋮ menu.
   assert.ok(guide.includes("- the top bar's actions (on a phone only the first icon stays an icon, the rest in its ⋮ menu):\n  - as an icon, button Edit: opens the dialog edit\n  - in its ⋮ menu, button Remove this item: asks first (Remove it?), then puts away =data.item\n"), guide);
 });

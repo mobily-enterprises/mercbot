@@ -226,7 +226,7 @@ test("a tap on a thing on Shopping's list opens its How many and never buys it",
 test("Shopping's shop run picks shops with chips, and a shop's way round is ticked off as you go", () => {
   const { definition, scripts } = shoppingTemplate();
   const tools = Object.fromEntries(scripts.filter((script) => script.settings.tool).map((script) => [script.key, [script.kind, script.settings.tool.input, Boolean(script.settings.tool.writes)]]));
-  assert.deepEqual(tools, { to_buy: ["source", {}, false], shop_run: ["source", { shops: "list" }, false], shop_route: ["source", { shop: "string" }, false], add: ["action", { text: "string" }, true] });
+  assert.deepEqual(tools, { to_buy: ["source", {}, false], shop_run: ["source", { shops: "list" }, false], shop_route: ["source", { shop: "string" }, false], add: ["action", { text: "string" }, true], kitchen: ["source", {}, false] });
   const { run, shop } = definition.screens;
   assert.deepEqual(run.data.run, { script: "shop_run", input: { shops: "=state.chosen" } });
   assert.equal(partOf(run, (part) => part.type === "chips").rows, "=data.shops");

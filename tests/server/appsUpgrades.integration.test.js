@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { __testables } from "../../packages/apps/src/server/templates.js";
+import { withTemplateState } from "../../packages/apps/src/server/templateFollow.js";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 import { appsHome } from "../support/appsHome.mjs";
 import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
@@ -93,7 +94,12 @@ async function labHome(context, slug, { key, records, extras } = {}) {
   };
   const add = (table, values) => capability.gate.create(ctx, table, values);
   const appRow = () => knex("apps").where({ id: app.id }).first("template_version", "template_upgrades", "forked_at", "live_version_id", "draft_version_id");
-  return { ...home, knex, cleanup, capability, template, ctx, app, rows, add, appRow, botRecords };
+  /** What the home's apps list says of it: whether it's a fork, and whether Has updates shows. */
+  const shown = async () => {
+    const { forked, templateUpdate } = withTemplateState((await capability.apps.get(app.slug, {}, options)).app);
+    return { forked, templateUpdate };
+  };
+  return { ...home, knex, cleanup, capability, template, ctx, app, rows, add, appRow, shown, botRecords };
 }
 
 test("an install marks every upgrade its template has as done", async (context) => {
@@ -267,6 +273,13 @@ test("an upgrade's queries are as many for 500 records as for 5", async (context
   assert.equal(many, few);
 });
 
+// A home whose Builder takes a failed update over, its turn going nowhere.
+const TAKES_OVER = Object.freeze({ records: "real", extras: { inputs: { "mercbot.app-connected": { ...NO_CONNECTED_APPS, builderTakesOver: async () => {} } } } });
+
+// A failed update leaves the app exactly as it was, so it isn't a fork (the owner, 30 Nov: "Why am I not getting the
+// ability to just update?"): it still follows its template, and Has updates still offers Update once things are fixed.
+// These two once answered `forked: true` and left `forked_at` set; a fork's update is an AI merge, which these apps,
+// never changed, don't need.
 test("Has updates: an upgrade that fails changes nothing, warns the person, and the Builder takes over in its chat", async (context) => {
   const turns = [];
   const connected = { ...NO_CONNECTED_APPS, builderTakesOver: async (options, turn) => turns.push(turn) };
@@ -274,7 +287,7 @@ test("Has updates: an upgrade that fails changes nothing, warns the person, and 
   await lab.add("lab_things", { name: "Milk" });
   await lab.add("lab_old_items", { title: "Jam" });
   await lab.add("lab_old_items", { title: "Jam" });
-  const live = (await lab.appRow()).live_version_id;
+  const before = await lab.appRow();
   lab.template.upgrades = [CODES];
   // The template "improves": a new version of it.
   lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab, improved" }] } } };
@@ -285,7 +298,7 @@ test("Has updates: an upgrade that fails changes nothing, warns the person, and 
   const chat = await lab.knex("conversations").where({ workspace_id: lab.workspaceId, app_id: lab.app.id }).first("id");
   assert.deepEqual(result, {
     updated: false,
-    forked: true,
+    failed: true,
     warning: "Lab upg-handoff's update couldn't bring your records along, so nothing changed: Lab upg-handoff and its records are as they were. " +
       `The step that failed: copy Lab old items to Lab codes (${CODES.note}): Code: another record already has that, and each record's must be different. ` +
       "Mercbot, your Builder, is taking over in its chat for Lab upg-handoff: it explains what went wrong and finishes the update with you, " +
@@ -297,15 +310,91 @@ test("Has updates: an upgrade that fails changes nothing, warns the person, and 
   assert.equal(turns.length, 1);
   assert.equal(turns[0].chatId, String(chat.id));
   assert.equal(turns[0].text, [
-    "I pressed Update on Lab upg-handoff, and its template's new version couldn't bring our records along, so nothing changed: Lab upg-handoff is as it was, with its records, and it's a fork now.",
+    "I pressed Update on Lab upg-handoff, and its template's new version couldn't bring our records along, so nothing changed: Lab upg-handoff is as it was, with its records, and still follows its template.",
     `The upgrade that failed: "codes" (${CODES.note}), at step 2 (copy Lab old items to Lab codes): Code: another record already has that, and each record's must be different.`,
     'Its steps before that, undone with it: {"fill":"Lab things: Place","filled":1}.',
     "Please explain what went wrong, in plain words. Then finish the update by hand: template_compare first, then, when I say yes, template_update and app_data_upgrade for the records (a dry run first, telling me its counts). Change nothing until I say yes."
   ].join("\n\n"));
-  // Nothing changed: its records, its live version; it waits, a fork, at the version it had.
+  // Nothing changed: its records, its live version, the version it had.
   assert.deepEqual((await lab.rows("lab_things")).map((thing) => thing.place), [null]);
   const after = await lab.appRow();
-  assert.deepEqual([after.live_version_id, after.template_upgrades, Boolean(after.forked_at)], [live, [], true]);
+  assert.deepEqual([after.live_version_id, after.template_version, after.template_upgrades], [before.live_version_id, before.template_version, []]);
+});
+
+test("Has updates: an upgrade that fails leaves the app following its template, not a fork, with Has updates still on", async (context) => {
+  const lab = await labHome(context, "upg-fail-follow", TAKES_OVER);
+  await lab.add("lab_old_items", { title: "Jam" });
+  await lab.add("lab_old_items", { title: "Jam" });
+  lab.template.upgrades = [CODES];
+  lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab, improved" }] } } };
+  const { updated, failed } = await lab.capability.takeTemplateUpdate(lab.app.slug, lab.ctx.actor, lab.options);
+  assert.deepEqual([updated, failed], [false, true]);
+  assert.equal((await lab.appRow()).forked_at, null);
+  assert.deepEqual(await lab.shown(), { forked: false, templateUpdate: true });
+});
+
+// A draft that doesn't pass its save check (here, a home screen the new version doesn't have): the person is warned in
+// the check's words and the Builder takes over, as for an upgrade that fails; the app stays as it was, following its
+// template, so Update is offered again.
+const UNFIT_WHY = '"nowhere" must name one of the screens: main.';
+const UNFIT = Object.freeze({ home: "nowhere", screens: { main: { content: [{ type: "text", value: "Lab, improved" }] } } });
+
+test("Has updates: an update that doesn't fit changes nothing, warns the person, and the Builder takes over in its chat", async (context) => {
+  const turns = [];
+  const connected = { ...NO_CONNECTED_APPS, builderTakesOver: async (options, turn) => turns.push(turn) };
+  const lab = await labHome(context, "upg-unfit", { records: "real", extras: { inputs: { "mercbot.app-connected": connected } } });
+  const before = await lab.appRow();
+  lab.template.definition = UNFIT;
+  const result = await lab.capability.takeTemplateUpdate(lab.app.slug, lab.ctx.actor, lab.options);
+  const [main] = await lab.knex("bots").where({ workspace_id: lab.workspaceId }).select("id", "name");
+  const chat = await lab.knex("conversations").where({ workspace_id: lab.workspaceId, app_id: lab.app.id }).first("id");
+  assert.deepEqual(result, {
+    updated: false,
+    failed: true,
+    warning: "Lab upg-unfit's update doesn't fit this home as it is, so nothing changed: Lab upg-unfit and its records are as they were. " +
+      `What didn't fit: ${UNFIT_WHY} ` +
+      "Mercbot, your Builder, is taking over in its chat for Lab upg-unfit: it explains what went wrong and finishes the update with you, " +
+      "changing nothing until you say yes. That's AI work, counted in Spending.",
+    builder: { id: String(main.id), name: "Mercbot", chatId: String(chat.id) }
+  });
+  assert.deepEqual(turns, [{
+    chatId: String(chat.id),
+    text: [
+      "I pressed Update on Lab upg-unfit, and its template's new version doesn't fit this home as it is, so nothing changed: Lab upg-unfit is as it was, with its records, and still follows its template.",
+      `What didn't fit: ${UNFIT_WHY}`,
+      "Please explain what went wrong, in plain words. Then finish the update by hand: template_compare first, then, when I say yes, template_update, fixing what doesn't fit in its draft. Change nothing until I say yes."
+    ].join("\n\n")
+  }]);
+  const after = await lab.appRow();
+  assert.deepEqual([after.live_version_id, after.draft_version_id, after.template_version], [before.live_version_id, null, before.template_version]);
+});
+
+test("Has updates: an update that doesn't fit leaves the app following its template, not a fork, with Has updates still on", async (context) => {
+  const lab = await labHome(context, "upg-unfit-follow", TAKES_OVER);
+  lab.template.definition = UNFIT;
+  const { updated, failed } = await lab.capability.takeTemplateUpdate(lab.app.slug, lab.ctx.actor, lab.options);
+  assert.deepEqual([updated, failed], [false, true]);
+  assert.equal((await lab.appRow()).forked_at, null);
+  assert.deepEqual(await lab.shown(), { forked: false, templateUpdate: true });
+});
+
+test("the Builder's template_update, when an upgrade fails, says nothing changed and an app that followed its template still does", async (context) => {
+  const lab = await labHome(context, "upg-tool-fail", { records: "real" });
+  await lab.add("lab_old_items", { title: "Jam" });
+  await lab.add("lab_old_items", { title: "Jam" });
+  lab.template.upgrades = [CODES];
+  lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab, improved" }] } } };
+  const tools = buildAppTools({ apps: lab.capability, directory: lab.botRecords.directory, call: lab.options, botId: "1", conversationId: null, userId: null, isBuilder: true, after: [], attempted: [], via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
+  const answer = await tools.templateUpdate.execute({ app: lab.app.slug }, {});
+  assert.deepEqual([answer.status, answer.next], [
+    "nothing changed: an upgrade failed",
+    "Nothing changed: the app, its screens and its records are as they were. A failed update never makes an app a fork: " +
+      "one that followed its template still does, and Has updates still offers it Update. Tell the person, in plain words, what failed and " +
+      "why. Then, on their yes, bring it up by hand: app_data_upgrade with the steps that fit this home's records (dry_run " +
+      "first, telling them its counts, then again without it), and template_update once the records no longer stop it; or, " +
+      "if they'd rather, leave those records where they are and say so."
+  ]);
+  assert.deepEqual([(await lab.appRow()).forked_at, await lab.shown()], [null, { forked: false, templateUpdate: true }]);
 });
 
 test("the Builder's app_data_upgrade runs the steps on the app's tables, a dry run changing nothing, for owners and admins only", async (context) => {

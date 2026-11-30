@@ -127,15 +127,17 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
       };
     } catch (error) {
       if (error?.code !== "apps_template_upgrade_failed") return failed(error);
-      // Its upgrades couldn't bring the records along (D-169): nothing changed, and the Builder carries on by hand.
+      // Its upgrades couldn't bring the records along (D-169): nothing changed, the app isn't a fork for it, and the
+      // Builder carries on by hand.
       const { upgrade, note, step, what, why, done } = error.params;
       return {
         status: "nothing changed: an upgrade failed",
         error: error.message,
         failed: { upgrade, note, step, what, why, stepsBefore: done },
         next:
-          "Nothing changed: the app, its screens and its records are as they were. Tell the person, in plain words, what " +
-          "failed and why. Then, on their yes, bring it up by hand: app_data_upgrade with the steps that fit this home's " +
+          "Nothing changed: the app, its screens and its records are as they were. A failed update never makes an app a " +
+          "fork: one that followed its template still does, and Has updates still offers it Update. Tell the person, in " +
+          "plain words, what failed and why. Then, on their yes, bring it up by hand: app_data_upgrade with the steps that fit this home's " +
           "records (dry_run first, telling them its counts, then again without it), and template_update once the records " +
           "no longer stop it; or, if they'd rather, leave those records where they are and say so."
       };

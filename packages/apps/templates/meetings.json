@@ -457,7 +457,7 @@
                 "type": "button",
                 "label": "Done",
                 "emphasis": "subtle",
-                "icon": "check",
+                "icon": "done",
                 "do": [
                   {
                     "update": {
@@ -522,7 +522,7 @@
                 "type": "button",
                 "label": "Done",
                 "emphasis": "subtle",
-                "icon": "check",
+                "icon": "done",
                 "do": [
                   {
                     "update": {

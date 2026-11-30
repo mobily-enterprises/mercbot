@@ -31,7 +31,7 @@ const CATALOG = {
   table: ["rows", "columns", "onRowClick", "rowActions", "search", "groupBy", "swipe", "empty"],
   // Material 3's list, filter chips and FAB (D-167, listParts.js): an item's tap opens it; its checkbox and its trailing
   // button or menu run their own steps; chips pick several things; a FAB is the screen's one main action.
-  list: ["rows", "title", "supporting", "overline", "leading", "trailing", "onOpen", "groupBy", "swipe", "empty"],
+  list: ["rows", "title", "supporting", "overline", "leading", "life", "trailing", "onOpen", "groupBy", "swipe", "empty"],
   chips: ["rows", "label", "selected", "do"],
   fab: ["label", "icon", "do"],
   field: ["label", "value"],
@@ -53,7 +53,7 @@ const READ_ONLY = {
   ...Object.fromEntries(["row", "grid", "text", "chip", "spacer", "field", "totals", "chart", "progress", "tabs"].map((type) => [type, CATALOG[type]])),
   input: ["bind", "label", "icon", "inputType"],
   table: ["rows", "columns", "groupBy", "empty"],
-  list: ["rows", "title", "supporting", "overline", "groupBy", "empty"],
+  list: ["rows", "title", "supporting", "overline", "life", "groupBy", "empty"],
   ...BOARD_READ_ONLY
 };
 const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit", "groupBy", "by", "sum", "avg", "grandTotal", "every"]);
@@ -61,7 +61,7 @@ const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit
 const GROUP_PERIODS = ["day", "week", "month", "year"];
 const VIEW_SETTINGS = new Set(["params", "state", "data", "content", "style"]);
 const STEPS = ["go", "create", "update", "markObsolete", "notify", "celebrate", "openDialog", "closeDialog", "askBot", "runScript", "set", "if"];
-export const ICONS = ["search", "edit", "back", "save", "add", "open", "check", "close", "person", "mail", "phone", "calendar", "chart", "star", "cart", "box", "shop", "tag"];
+export const ICONS = ["search", "edit", "back", "save", "add", "open", "check", "close", "person", "mail", "phone", "calendar", "chart", "star", "cart", "box", "shop", "tag", "kitchen", "hourglass", "done", "unlock", "lock"];
 const CHOICES = {
   size: ["headline", "title", "body"],
   tone: ["success", "neutral", "warning", "danger", "primary"],

@@ -73,7 +73,7 @@ const DEFINITION = {
   navigation: { items: [{ screen: "list", label: "List" }, { screen: "run", label: "Shop run" }, { screen: "items", label: "Items", settings: true }] },
   screens: {
     list: { content: [{ type: "text", value: "To get" }, { type: "fab", label: "Add", icon: "add", do: [{ notify: "Added" }] }, { type: "supporting", label: "Also", content: [{ type: "text", value: "Running low" }, { type: "text", value: "Got today" }] }] },
-    run: { content: [{ type: "text", value: "Shops" }] },
+    run: { content: [{ type: "text", value: "Shops" }, { type: "supporting", label: "Low", narrow: "below", content: [{ type: "text", value: "Running low" }] }] },
     items: { data: { all: { from: "items" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }] }] },
     item: {
       params: { id: { type: "string" } },
@@ -181,11 +181,21 @@ describe("the supporting pane", () => {
     expect(html.indexOf("app-pane--supporting")).toBeGreaterThan(html.indexOf("</main>"));
   });
 
-  it("sits under the screen's content on a phone", async () => {
-    const html = await frame(["list"], 390);
-    expect(html).not.toContain("app-pane--supporting");
-    expect(mainParts(html)).toEqual(["list:content/0", "list:content/1", "list:content/2/content/0", "list:content/2/content/1"]);
-    expect(partsIn(html, "app-supporting")).toEqual(["list:content/2/content/0", "list:content/2/content/1"]);
+  // Under a screen's list on a phone, a pane that repeats some of it only adds length (Kitchen's Use first stacked
+  // after 13 rows): it shows only beside the screen, unless it says it goes below (D-170 amended).
+  it("isn't shown on a phone or a medium window, by default", async () => {
+    for (const width of [390, 800]) {
+      const html = await frame(["list"], width);
+      expect([width, html.includes("app-pane--supporting")]).toEqual([width, false]);
+      expect([width, mainParts(html)]).toEqual([width, ["list:content/0", "list:content/1"]]);
+      expect([width, partsIn(html, "app-supporting")]).toEqual([width, null]);
+    }
+  });
+
+  it("sits under the screen's content on a phone when it says \"narrow\": \"below\"", async () => {
+    const html = await frame(["run"], 390);
+    expect(mainParts(html)).toEqual(["run:content/0", "run:content/1/content/0"]);
+    expect(partsIn(html, "app-supporting")).toEqual(["run:content/1/content/0"]);
   });
 });
 
@@ -244,6 +254,26 @@ describe("a field on a record's page", () => {
     const { readFile } = await import("node:fs/promises");
     const source = await readFile(new URL("../../src/components/apps/AppField.vue", import.meta.url), "utf8");
     expect(/\.app-field \{([^}]*)\}/u.exec(source)?.[1]).toContain("flex-direction: column-reverse;");
+  });
+
+  // A yes/no field never set reads as off, as its switch shows it: "No", never the dash of a field with nothing in it.
+  it("shows a yes/no field that is off or never set as No", async () => {
+    const { default: AppField } = await import("../../src/components/apps/AppField.vue");
+    const { APP_SCREEN_KEY } = await import("../../src/components/apps/screenKeys.js");
+    const shown = async (value) => {
+      const runtime = {
+        data: { item: { id: "7", fruit: value } },
+        loading: new Set(),
+        showsPictures: true,
+        queryTable: () => ({ key: "items", fields: [{ key: "fruit", label: "Open once bought", type: "yesno" }] }),
+        evaluate: (setting) => setting
+      };
+      const app = createSSRApp({ render: () => h(AppField, { node: { type: "field", label: "Open once bought", value: "=data.item.fruit" } }) });
+      app.provide(APP_SCREEN_KEY, runtime);
+      app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+      return /<dd class="app-field__value"[^>]*>(?:<!--\[-->)?([^<]*)(?:<!--\]-->)?<\/dd>/u.exec(await renderToString(app))?.[1];
+    };
+    expect([await shown(null), await shown(false), await shown(true)]).toEqual(["No", "No", "Yes"]);
   });
 });
 

@@ -151,6 +151,14 @@ describe("the app's Settings page", () => {
       expect(row.match(/class="[^"]*v-list-item__append/gu), "its chevron").toHaveLength(1);
     }
   });
+
+  // On the screen's keyline, as every app list is (its icons started 16px past it at 1400, its rows 1376px wide), and at
+  // a reading width: the list reaches into the screen's margin and stops at 720px.
+  it("reaches into the screen's margin, so its icons start on the keyline, and stops at 720px", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/apps/AppSettingsPage.vue", import.meta.url), "utf8");
+    expect(/\.app-settings-page \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("padding: 0; margin-inline: -16px; max-width: 720px;");
+  });
 });
 
 describe("the phone's More menu", () => {

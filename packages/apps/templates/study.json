@@ -2473,7 +2473,7 @@
           {
             "type": "button",
             "label": "Archived courses",
-            "icon": "open",
+            "icon": "box",
             "emphasis": "subtle",
             "showIf": "=size(data.archived) > 0 && !state.adding",
             "do": [

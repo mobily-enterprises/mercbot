@@ -123,7 +123,10 @@ export function checkScriptRowSteps(path, node, report) {
 // row steps do, and a script's rows (D-166) take only the steps that hand them on.
 
 /** A list's row formulas, as key paths in the part: its lines, its headings, its avatar, its checkbox's state, its text. */
-const LIST_FORMULAS = [["title"], ["supporting"], ["overline"], ["groupBy"], ["leading", "avatar"], ["leading", "checkbox", "checked"], ["trailing", "text"]];
+const LIST_FORMULAS = [
+  ["title"], ["supporting"], ["overline"], ["groupBy"], ["leading", "avatar"], ["leading", "checkbox", "checked"], ["trailing", "text"],
+  ["trailing", "button", "showIf"], ["life", "used"], ["life", "days"], ["life", "label"]
+];
 const CHIP_FORMULAS = [["label"], ["selected"]];
 const formulaPaths = (node) => (node?.type === "list" ? LIST_FORMULAS : node?.type === "chips" ? CHIP_FORMULAS : []);
 const valueAt = (node, keys) => keys.reduce((value, key) => (isObject(value) ? value[key] : undefined), node);
@@ -157,6 +160,7 @@ export function rowStepPlaces(node) {
     ["leading/checkbox/do", checkbox.do],
     ["leading/checkbox/undo", checkbox.undo],
     ["trailing/button/do", isObject(trailing.button) ? trailing.button.do : undefined],
+    ["trailing/button/undo", isObject(trailing.button) ? trailing.button.undo : undefined],
     ...(Array.isArray(trailing.menu) ? trailing.menu.map((item, index) => [`trailing/menu/${index}/do`, isObject(item) ? item.do : undefined]) : []),
     ["swipe/do", swipe.do],
     ["swipe/undo", swipe.undo]
@@ -187,12 +191,22 @@ export function checkList(path, node, { report, checkSteps, formula, rowVariable
     if (!Array.isArray(list) || !list.length) report(at, `needs at least one step, run on the item's row${what}.`);
     else checkSteps(at, list, rowVariables);
   };
-  const button = (at, value) => {
+  // An item's trailing button may be undone (`undo`, offered as the snackbar's Undo after it ran) and shown only on the
+  // rows its `showIf` keeps (D-171); a menu's buttons are label, icon and do.
+  const button = (at, value, { trailing = false } = {}) => {
     if (!isObject(value)) return report(at, 'is { "label": "Remove", "icon": "close", "do": [steps] }.');
-    for (const key of Object.keys(value)) if (!["label", "icon", "do"].includes(key)) report(`${at}.${key}`, "a button on an item has only label, icon and do.");
+    const keys = trailing ? ["label", "icon", "do", "undo", "showIf"] : ["label", "icon", "do"];
+    for (const key of Object.keys(value)) {
+      if (!keys.includes(key)) report(`${at}.${key}`, trailing ? "a button on an item has only label, icon, do, undo and showIf." : "a button in an item's menu has only label, icon and do.");
+    }
     if (typeof value.label !== "string" || !PLAIN_WORDS.test(value.label)) report(`${at}.label`, 'is the action\'s name in plain words, 1 to 40 characters, such as "Remove".');
     if (value.icon !== undefined && !icons.includes(value.icon)) report(`${at}.icon`, `must be one of: ${icons.join(", ")}.`);
     steps(`${at}.do`, value.do, "");
+    if (trailing && value.undo !== undefined) steps(`${at}.undo`, value.undo, ", undoing it");
+    if (trailing && value.showIf !== undefined) {
+      if (typeof value.showIf !== "string" || !value.showIf.startsWith("=")) report(`${at}.showIf`, 'is a formula of the row saying whether the button shows on it, such as "=!row.open".');
+      else formula(`${at}.showIf`, value.showIf, rowVariables, "bool");
+    }
   };
   if (node.title === undefined) report(`${path}.title`, 'is each item\'s first line: words, or a formula of the row such as "=row.name".');
   for (const key of ["title", "supporting", "overline"]) if (node[key] !== undefined) line(`${path}.${key}`, node[key]);
@@ -225,13 +239,47 @@ export function checkList(path, node, { report, checkSteps, formula, rowVariable
     if (kind === "checkbox" && !more.length) report(`${path}.trailing.checkbox`, CHECKBOX_LEADS);
     else if (more.length || !["text", "button", "menu"].includes(kind)) report(`${path}.trailing`, TRAILING);
     else if (kind === "text") line(`${path}.trailing.text`, node.trailing.text);
-    else if (kind === "button") button(`${path}.trailing.button`, node.trailing.button);
+    else if (kind === "button") button(`${path}.trailing.button`, node.trailing.button, { trailing: true });
     else if (!Array.isArray(node.trailing.menu) || !node.trailing.menu.length || node.trailing.menu.length > 8) report(`${path}.trailing.menu`, "is a list of 1 to 8 buttons, each { \"label\", \"icon\"?, \"do\" }.");
     else node.trailing.menu.forEach((item, index) => button(`${path}.trailing.menu[${index}]`, item));
   }
+  if (node.life !== undefined) checkLife(`${path}.life`, node, { report, formula, rowVariables });
   if (node.onOpen !== undefined) steps(`${path}.onOpen`, node.onOpen, ", opening it");
   if (node.empty !== undefined) checkEmpty(`${path}.empty`, node.empty, report);
   if (node.swipe !== undefined) checkSwipe(`${path}.swipe`, node.swipe, { report, checkSteps, rowVariables, icons });
+}
+
+/**
+ * A list item's life indicator (D-171, amended): `used`, a formula of the row from 0 (fresh) to 1 (all of it; empty is
+ * no clock: drawn neutral), which its arc shows; `days`, the whole days it has left (0 its last day, below 0 past it),
+ * which its colour follows, as its words do, so equal words are equal colours (without days the share used picks it);
+ * and `label`, its words, always shown so colour is never the only cue. It takes the leading slot; its colours are the
+ * platform's, from the app's scheme.
+ */
+function checkLife(path, node, { report, formula, rowVariables }) {
+  const life = node.life;
+  if (!isObject(life)) return report(path, 'is { "used": "=row.used", "days": "=row.left", "label": "=row.life" }: the share of its life the item has used (0 to 1), its days left, and its words.');
+  if (node.leading !== undefined) report(path, "a life indicator is the item's leading part: leave leading out.");
+  if (typeof life.used !== "string" || !life.used.startsWith("=")) {
+    report(`${path}.used`, 'is a formula of the row giving the share of its life used, from 0 (fresh) to 1 (all of it), which its arc shows, such as "=row.used".');
+  } else {
+    formula(`${path}.used`, life.used, rowVariables, "a number");
+  }
+  if (life.days !== undefined) {
+    if (typeof life.days !== "string" || !life.days.startsWith("=")) {
+      report(`${path}.days`, 'is a formula of the row giving the whole days it has left, 0 on its last day and below 0 once past it, such as "=row.left": its colour follows them, as its words do.');
+    } else {
+      formula(`${path}.days`, life.days, rowVariables, "a number");
+    }
+  }
+  if (typeof life.label !== "string" || !life.label.trim()) {
+    report(`${path}.label`, 'is the words beside the indicator, always shown so colour is never the only cue: a formula of the row such as "=row.life", or words.');
+  } else {
+    formula(`${path}.label`, life.label, rowVariables);
+  }
+  for (const key of Object.keys(life)) {
+    if (!["used", "days", "label"].includes(key)) report(`${path}.${key}`, "a life indicator has only used, days and label: its colours are the platform's, from its days left.");
+  }
 }
 
 /**

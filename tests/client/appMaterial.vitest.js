@@ -76,11 +76,11 @@ describe("a swipe's button on each row", () => {
     for (const html of [list, table]) {
       const buttons = buttonsOf(html);
       expect(buttons).toHaveLength(3);
-      for (const button of buttons) {
-        expect(button).toContain('aria-label="Remove"');
-        expect(text(button)).toBe("");
-      }
+      for (const button of buttons) expect(text(button)).toBe("");
     }
+    // A list's row button is named with its item, as its menu is; a table's by its label.
+    expect(buttonsOf(list).map((button) => /aria-label="([^"]*)"/u.exec(button)?.[1])).toEqual(ROWS.map((row) => `Remove: ${row.name}`));
+    for (const button of buttonsOf(table)) expect(button).toContain('aria-label="Remove"');
   });
 
   it("keeps its label as words when the swipe has no icon", async () => {
@@ -152,6 +152,25 @@ describe("a list's items", () => {
     expect([opensScreen(opens), opensScreen(runs)]).toEqual([true, false]);
     expect((await render(AppList, { node: opens, path: "content/0" })).match(/app-list__chevron/gu)).toHaveLength(3);
     expect(await render(AppList, { node: runs, path: "content/0" })).not.toContain("app-list__chevron");
+  });
+
+  // At 1400 a list's rows were 944px wide, their words ending near x 470 and their actions at 995: a row stops at 840px,
+  // so its actions stay near its words.
+  it("stop at 840px wide, so a row's actions stay near its words", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/apps/AppList.vue", import.meta.url), "utf8");
+    expect(/\.app-list__items \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("position: relative; max-width: 840px;");
+  });
+
+  // A row's trailing end holds one kind of thing (Material 3): its actions, or the chevron saying a tap opens it. Beside
+  // a button, a menu or a swipe's button the chevron only crowds the words (at 390 they wrapped to three lines); the row
+  // still opens on a tap.
+  it("end in no chevron when the row has its own actions", async () => {
+    const opens = { type: "list", rows: "=data.all", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }] };
+    for (const extra of [{ trailing: { button: { label: "Add", icon: "add", do: [{ notify: "Added" }] } } }, { trailing: { menu: [{ label: "Rename", do: [{ notify: "Hi" }] }] } }, { swipe: { label: "Remove", icon: "close", do: [{ notify: "Gone" }] } }]) {
+      expect(await render(AppList, { node: { ...opens, ...extra }, path: "content/0" })).not.toContain("app-list__chevron");
+    }
+    expect((await render(AppList, { node: { ...opens, trailing: { text: "=row.name" } }, path: "content/0" })).match(/app-list__chevron/gu)).toHaveLength(3);
   });
 
   it("sit under a heading for each value of groupBy, in the order of their first rows", async () => {

@@ -8,8 +8,9 @@ import { askBuilder } from "./askInChat.js";
 // Has updates (D-162): an app's template has improved, and the update is the person's choice. An app that still follows
 // its template takes the new version at once, with no AI; a fork's update is merged by the Builder in two steps, first
 // explaining what would change, then, when the person says so, applying it, which is AI work, counted in the home's Spending.
-// An update that couldn't bring the app's records along (D-169) changed nothing: the dialog says so, in the server's
-// words, and the Builder has already taken it over in its chat for the app, which it opens.
+// An update that failed (its records couldn't come along, D-169, or it doesn't fit the home) changed nothing, and the app
+// still follows its template, its update still there to take: the dialog says so, in the server's words, and the
+// Builder has already taken it over in its chat for the app, which it opens.
 const props = defineProps({
   // The app: { slug, name, forked }.
   app: { type: Object, default: null }
@@ -18,7 +19,7 @@ const emit = defineEmits(["close", "updated", "failed"]);
 const router = useRouter();
 const paths = usePaths();
 const busy = ref(false);
-// An update whose records couldn't come along: { warning, chatId } (chatId null when the Builder couldn't be told).
+// An update that failed: { warning, chatId } (chatId null when the Builder couldn't be told).
 const failure = ref(null);
 watch(() => props.app, () => {
   failure.value = null;
@@ -31,14 +32,12 @@ const EXPLORE = "Its template has an update. Before changing anything, compare t
 async function update() {
   busy.value = true;
   try {
-    const { updated, forked, warning, builder } = await appsApi.takeTemplateUpdate(props.app.slug);
-    if (warning) {
+    const { updated, failed, warning, builder } = await appsApi.takeTemplateUpdate(props.app.slug);
+    if (failed) {
       failure.value = { warning, chatId: builder?.chatId ?? null };
       return;
     }
-    emit("updated", forked
-      ? `${props.app.name}'s update doesn't fit with this home as it is: ask the Builder to merge it.`
-      : updated ? `${props.app.name} is on its new version.` : `${props.app.name} was up to date already.`);
+    emit("updated", updated ? `${props.app.name} is on its new version.` : `${props.app.name} was up to date already.`);
   } catch (error) {
     emit("failed", error?.message || "The update didn't go through. Try again.");
   } finally {
@@ -46,10 +45,13 @@ async function update() {
   }
 }
 
-/** Closing after a failed update: the app is a fork now, at the version it had, so its page reads it again. */
+/** Closing after a failed update: the app is as it was, still with its update, and its page reads it again. */
 function closeFailure() {
+  const told = Boolean(failure.value.chatId);
   failure.value = null;
-  emit("updated", `${props.app.name} is as it was: its update is waiting for you in the Builder's chat.`);
+  emit("updated", told
+    ? `${props.app.name} is as it was: its update is waiting for you in the Builder's chat.`
+    : `${props.app.name} is as it was, and its update is still there: ask the Builder to finish it, or press Update again later.`);
 }
 
 function openBuilderChat() {

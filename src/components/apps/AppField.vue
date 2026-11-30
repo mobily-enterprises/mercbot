@@ -28,6 +28,8 @@ const field = computed(() => {
 });
 const label = computed(() => String(runtime.evaluate(props.node.label, props.scope) ?? ""));
 const value = computed(() => {
+  // A yes/no never set is off, as its switch shows it: "No", never a dash.
+  if (field.value?.type === "yesno") return source.value.record[field.value.key] === true ? "Yes" : "No";
   if (field.value) return showValue(field.value, source.value.record[field.value.key]);
   const result = runtime.evaluate(props.node.value, props.scope);
   return result === undefined || result === null || result === "" ? "—" : String(result);

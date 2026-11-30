@@ -142,4 +142,26 @@ const defaults = computed(() => {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: -2px;
 }
+/* Material 3's switch (WCAG 1.4.11's 3:1 for a control's edge): its track at full strength, its colour changing in
+   200ms; off, the track surface-container-highest with a 2dp outline-coloured border and the handle (16dp) the outline's
+   colour, so an off switch reads on any surface; on, the track the app's primary and the handle on-primary. */
+:is(.app-theme, .v-overlay[class*="v-theme--app-"]) .v-switch--inset .v-switch__track {
+  opacity: 1;
+  transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1), box-shadow 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+:is(.app-theme, .v-overlay[class*="v-theme--app-"]) .v-switch--inset .v-selection-control:not(.v-selection-control--dirty) .v-switch__track {
+  background-color: rgb(var(--v-theme-surface-container-highest));
+  box-shadow: inset 0 0 0 2px rgb(var(--v-theme-outline));
+}
+:is(.app-theme, .v-overlay[class*="v-theme--app-"]) .v-switch--inset .v-selection-control:not(.v-selection-control--dirty) .v-switch__thumb {
+  background-color: rgb(var(--v-theme-outline));
+}
+:is(.app-theme, .v-overlay[class*="v-theme--app-"]) .v-switch--inset .v-selection-control--dirty .v-switch__thumb {
+  background-color: rgb(var(--v-theme-on-primary));
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.app-theme, .v-overlay[class*="v-theme--app-"]) .v-switch--inset .v-switch__track {
+    transition: none;
+  }
+}
 </style>

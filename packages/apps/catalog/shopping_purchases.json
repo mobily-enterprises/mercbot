@@ -1,7 +1,7 @@
 {
   "key": "shopping_purchases",
   "label": "Purchases",
-  "description": "What the home bought, when, how many and where: the history that tells how fast each item runs out.",
+  "description": "What the home bought, when, how many and where: the history that tells how fast each item runs out. A purchase not used up yet is in the kitchen, opened on the day it was opened.",
   "aliases": [
     "bought items",
     "shopping history",
@@ -31,6 +31,16 @@
       "type": "date",
       "label": "Bought on",
       "required": true
+    },
+    {
+      "key": "opened_on",
+      "type": "date",
+      "label": "Opened on"
+    },
+    {
+      "key": "used_up",
+      "type": "yesno",
+      "label": "Used up"
     }
   ]
 }

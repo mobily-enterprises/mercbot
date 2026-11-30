@@ -4,7 +4,8 @@
 
 /** How many lines an item has, by what the list gives: a title, then an overline and supporting text. */
 export function lineCount(node) {
-  const count = 1 + (node.overline !== undefined ? 1 : 0) + (node.supporting !== undefined ? 1 : 0);
+  // A life indicator's words start the second line (D-171), with the supporting text or without.
+  const count = 1 + (node.overline !== undefined ? 1 : 0) + (node.supporting !== undefined || node.life ? 1 : 0);
   return ["one", "two", "three"][count - 1];
 }
 
@@ -58,7 +59,7 @@ function listsAmong(nodes) {
  * @param {any[]} content The screen's content.
  */
 export function keepsLeadingSlot(node, path, content) {
-  if (node?.leading || !Array.isArray(content)) return false;
+  if (node?.leading || node?.life || !Array.isArray(content)) return false;
   const [top, inner] = [...String(path).matchAll(/content\/(\d+)/gu)].map((found) => Number(found[1]));
   const supporting = content[top]?.type === "supporting";
   const pane = supporting ? content[top].content || [] : content;
@@ -69,7 +70,7 @@ export function keepsLeadingSlot(node, path, content) {
   while (start > 0 && !titled(pane[start - 1])) start -= 1;
   let end = at + 1;
   while (end < pane.length && !titled(pane[end])) end += 1;
-  return listsAmong(pane.slice(start, end)).some((other) => other !== node && other.leading);
+  return listsAmong(pane.slice(start, end)).some((other) => other !== node && (other.leading || other.life));
 }
 
 /**
@@ -82,4 +83,46 @@ export function bleedsToKeyline(path, content) {
   if (/^content\/\d+$/u.test(String(path))) return true;
   const inner = /^content\/(\d+)\/content\/\d+$/u.exec(String(path));
   return Boolean(inner && Array.isArray(content) && content[Number(inner[1])]?.type === "supporting");
+}
+
+/**
+ * A list's groups as one keyed run of headings and rows, for one TransitionGroup: a row is keyed by its record's id
+ * wherever it sits, so a row that changes group moves there (Vue's FLIP) and keeps its parts, its life ring's arc
+ * running to its new length. A row without an id is keyed by its place.
+ * @param {{ heading: string | null, rows: any[] }[]} groups
+ */
+export function listEntries(groups) {
+  return groups.flatMap((group, at) => [
+    ...(group.heading === null ? [] : [{ key: `heading:${group.heading}`, heading: group.heading }]),
+    ...group.rows.map((record, index) => ({ key: record?.id === undefined || record?.id === null ? `place:${at}:${index}` : `row:${record.id}`, record }))
+  ]);
+}
+
+/**
+ * What a row's Undo snackbar says (after a swipe, or a trailing button that can be undone): what happened, the steps'
+ * own notify when they give one ("Milk marked used up"), else the platform's words, the action and its item.
+ * @param {{ effects?: any[] } | false} result What the steps answered.
+ * @param {string} label The action's name.
+ * @param {string} title The item's title.
+ */
+export function undoWords(result, label, title) {
+  const said = (result?.effects || []).find((effect) => typeof effect?.notify === "string" && effect.notify.trim());
+  if (said) return said.notify;
+  return title ? `${label}: ${title}` : label;
+}
+
+/**
+ * Which rows of a list moved, and by how much (its FLIP, D-171 amended): `[key, dy]` for each row in both maps (its
+ * key to its top, before and after the screen's data changed) whose top changed, so it can slide from where it was. A
+ * row that came or went has nowhere to slide from.
+ * @param {Map<string, number>} before
+ * @param {Map<string, number>} after
+ */
+export function rowMoves(before, after) {
+  const moves = [];
+  for (const [key, top] of after) {
+    const was = before.get(key);
+    if (was !== undefined && Math.abs(was - top) >= 1) moves.push([key, was - top]);
+  }
+  return moves;
 }

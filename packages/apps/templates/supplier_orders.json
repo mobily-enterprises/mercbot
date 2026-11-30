@@ -363,7 +363,7 @@
               {
                 "type": "button",
                 "label": "All received",
-                "icon": "check",
+                "icon": "done",
                 "showIf": "=data.item.status != \"Received\"",
                 "confirm": "Mark the whole order received?",
                 "do": [

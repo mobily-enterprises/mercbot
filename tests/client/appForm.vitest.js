@@ -59,7 +59,8 @@ const graphics = {
   label: "Graphics",
   fields: [
     { key: "title", label: "Title", type: "text", options: {} },
-    { key: "picture", label: "Picture", type: "image", options: {} }
+    { key: "picture", label: "Picture", type: "image", options: {} },
+    { key: "framed", label: "Framed", type: "yesno", options: {} }
   ]
 };
 const runtime = {
@@ -242,9 +243,65 @@ describe("a form's field with a hint and a suffix", () => {
     expect(/\.app-form :deep\(\.v-input \+ \.v-input\) \{([^}]*)\}/u.exec(source)?.[1].trim()).toBe("margin-top: 8px;");
   });
 
+  it("shows a yes/no field's hint under its switch", async () => {
+    const html = await render([{ field: "framed", label: "Open once bought", hint: "Like fruit" }]);
+    expect(/<div class="v-messages__message"[^>]*>([^<]*)</u.exec(html)?.[1]).toBe("Like fruit");
+  });
+
+  // A hint fills its field's message line to the bottom, where the next outlined field's floating label rides: 8px more
+  // under each hinted field keeps the two apart (it ended 1px above the next label).
+  it("puts 8px under each hinted field", async () => {
+    const html = await render([{ field: "title", label: "Title", hint: "Like \"Poster\"" }, { field: "framed", label: "Framed", hint: "Like fruit" }, "title"]);
+    expect([...html.matchAll(/<div class="v-input [^"]*"/gu)].map((match) => match[0].includes("app-form__hinted"))).toEqual([true, true, false]);
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/apps/AppForm.vue", import.meta.url), "utf8");
+    expect(/\.app-form :deep\(\.app-form__hinted\) \{([^}]*)\}/u.exec(source)?.[1].trim()).toBe("padding-bottom: 8px;");
+  });
+
+  // A switch's label starts on the form's keyline; Vuetify insets its message line 16px, as a text field's sits inside
+  // its outline. A switch has no outline, so its hint starts under its label.
+  it("starts a switch's hint under its label", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/apps/AppForm.vue", import.meta.url), "utf8");
+    expect(/\.app-form :deep\(\.v-switch \.v-input__details\) \{([^}]*)\}/u.exec(source)?.[1].trim()).toBe("padding-inline: 0;");
+  });
+
   it("has neither without them", async () => {
     const html = await render(["title"]);
     expect(html).not.toContain("v-text-field__suffix");
     expect(html).not.toContain("v-messages__message");
+  });
+});
+
+// Material 3's switch, off (WCAG 1.4.11): its track was #E2E2E2 on #F9F9F9, 1.23:1, and worse in dark. Off, its track
+// has a 2dp outline-coloured border and its handle is the outline's colour; the outline holds 3:1 against the dialog's
+// surfaces and the track, light and dark, for every colour an app can pick.
+describe("an app's switch, off", () => {
+  it("has an outline border on its track and an outline handle", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/apps/AppTheme.vue", import.meta.url), "utf8");
+    const rule = (selector) => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} \\{([^}]*)\\}`, "u").exec(source)?.[1].replace(/\s+/gu, " ").trim();
+    const off = ':is(.app-theme, .v-overlay[class*="v-theme--app-"]) .v-switch--inset .v-selection-control:not(.v-selection-control--dirty)';
+    expect(rule(`${off} .v-switch__track`)).toBe("background-color: rgb(var(--v-theme-surface-container-highest)); box-shadow: inset 0 0 0 2px rgb(var(--v-theme-outline));");
+    expect(rule(`${off} .v-switch__thumb`)).toBe("background-color: rgb(var(--v-theme-outline));");
+  });
+
+  it("holds 3:1 against what it sits on, light and dark, for every app colour", async () => {
+    const { APP_SWATCHES } = await import("../../src/theme/palettes.js");
+    const { DEFAULT_THEME, __testables } = await import("../../packages/apps/src/shared/theme/index.js");
+    const { default: AppTheme } = await import("../../src/components/apps/AppTheme.vue");
+    for (const color of APP_SWATCHES) {
+      for (const dark of [false, true]) {
+        const options = createMaterialVuetifyOptions(theme);
+        const vuetify = createVuetify({ ...options, theme: { ...options.theme, defaultTheme: dark ? "dark" : "light" }, ssr: true });
+        const app = createSSRApp({ render: () => h(AppTheme, { theme: { ...DEFAULT_THEME, color } }) });
+        app.use(vuetify);
+        await renderToString(app);
+        const colors = vuetify.theme.themes.value[`app-${dark ? "dark" : "light"}-${color.slice(1).toLowerCase()}-soft`].colors;
+        for (const under of ["surface", "surface-container-high", "surface-container-highest"]) {
+          expect([color, dark, under, __testables.contrast(colors.outline, colors[under]) >= 3]).toEqual([color, dark, under, true]);
+        }
+      }
+    }
   });
 });

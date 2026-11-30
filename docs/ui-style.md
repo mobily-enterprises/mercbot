@@ -162,15 +162,21 @@ in a UI pass.
     15px/24px; supporting text Material 3's body-medium, 14px/20px `on-surface-variant`, which a two-line item lets
     wrap to a second line, making it an 88px three-line item; overline 12px), `v-list-subheader` headings in Material 3's
     title-small (14px/20px/600, `on-surface-variant`; a table's group headings the same, `.app-subheader`), a leading
-    `v-checkbox-btn`, 24px icon or 40px avatar (`secondary-container`), and trailing 12px text, an icon button named by
-    its label, a 40px text button (48px target, 14px label) or a `$moreVert` menu (`mb-popover`, `role="menu"`, 48px
-    items). Supporting text was 12px here until 2026-11-30; it moved to 14/20 because Material 3's list gives it
+    `v-checkbox-btn`, 24px icon or 40px avatar (`secondary-container`), the words 16px after it (Vuetify's spacer: 72px
+    from the item's edge after an avatar or ring, 56px after an icon), and trailing 12px text, an icon button named with
+    its item ("Used up: Milk"), a 40px text button (48px target, 14px label) or a `$moreVert` menu (`mb-popover`,
+    `role="menu"`, 48px items); each trailing button 40px with a 48px target, 8px apart, and in a compact window a
+    trailing button with an icon is a tonal button with its label, 16px in. A row stops at 840px. Supporting text was 12px here until 2026-11-30; it moved to 14/20 because Material 3's list gives it
     body-medium, and at 12px under a 15px title the item read as one line of text with a caption. A tap on the item
-    opens it, ending in a `$chevronRight` when it goes to a screen; in a checklist without an open it ticks. The
+    opens it, ending in a `$chevronRight` when it goes to a screen and has no trailing button, menu or swipe of its own;
+    in a checklist without an open it ticks. The
     checkbox and trailing controls are their own targets. A ticked item's title is struck through in
     `on-surface-variant`. A swipe's button is an icon button named by its label, with it as its tooltip
     (`MercbotTooltip`), at every width, in a list and a table alike; only a swipe without an icon shows its label as a
-    text button. While a press's steps run, the control pressed (checkbox, trailing button, menu, swipe button, chip,
+    text button. A swipe slides the row over a `secondary-container` layer with the action's icon at its end; past the
+    threshold the row stays out while its steps run. A list's headings and rows are one keyed run: a row that changes
+    group moves there, one that leaves fades as the rest close up (300ms, emphasized easing, transform and opacity; none
+    with reduced motion). The Undo snackbar says what happened: the steps' notify, else the action and its item. While a press's steps run, the control pressed (checkbox, trailing button, menu, swipe button, chip,
     button or FAB) alone is `v-pending` (`aria-disabled`, a second press ignored), never disabled, so nothing fades for
     the moment the steps take and every other control stays usable; a quick-add box shows its own loading line. The
     Undo after a swipe opens over the page as every app snackbar does, 8px above the frame's `--app-snackbar-bottom`
@@ -211,7 +217,18 @@ in a UI pass.
     the app's area, whose CSS fence would hold it there (D-168). A form in a dialog, full screen or not, puts its fields straight on the
     dialog's surface: no card of its own (`AppForm.vue`, a `text` card without padding). A field's helper text (`hint`)
     sits under it, always shown until a problem takes its line, and its unit (`suffix`) after its value; fields stand
-    8px apart, so a hint never touches the next field's floating label.
+    8px apart, and 8px more under a hinted one, so a hint never touches the next field's floating label; a switch's hint
+    starts under its label. A switch is Material 3's (`AppTheme.vue`): off, a `surface-container-highest` track with a
+    2px `outline` border and a 16px `outline` handle (3:1 on every surface); on, a `primary` track and an `on-primary`
+    handle; its colour changes in 200ms.
+  - **A life indicator** (`AppLife.vue`, D-171): an item's leading 40px ring, 4px, its arc the share of life left from
+    twelve o'clock clockwise with round ends and a 4px gap to its track; its colour by its days left (one fact, so equal
+    words are equal colours): green 4 days or more, amber 2 or 3, `error` on its last day and the day before (an arc of at
+    least 10%), and after its last day a full 38px `error` disc with an `on-error` "!", the heaviest mark on screen (3:1
+    on every surface); without a clock `outline-variant` alone. Its colours come from the app's scheme (`appLife.js`);
+    its words start the item's second line at 600 in the indicator's colour (AA on every surface), on one line ending in
+    an ellipsis, its ring lighter in light (3:1), its track quieter in dark (tone 17). The arc and track move in 500ms on
+    Material 3's emphasized easing and their colours in 200ms, not with reduced motion.
   - **A long list** ends with "N of M" (12px, `on-surface-variant`, tabular figures, a polite live region) and a Show
     more text button (`$expand`) on one 48px line, adding the next page at the end.
   - **Empty state** (`AppEmpty.vue`): a 32px icon (`$inbox`; `$lock`, `$warning`, `$searchOff` for why) over one 13px
@@ -267,7 +284,8 @@ current destination's 600).
   `surface-container` once the page scrolls under it (200ms); its leading control 16px in (4px on a phone), its title
   title-large, 22px/28px at 400; icon actions Vuetify's default 40px buttons (48px targets).
 - **Settings page** (`AppSettingsPage.vue`, `/apps/<slug>/settings`): one-line list items 56px high, each its leading
-  icon (`on-surface-variant`), its label (15px) and a trailing `$chevronRight`; one group, so no section title. The
+  icon (`on-surface-variant`), its label (15px) and a trailing `$chevronRight`; one group, so no section title. The list
+  reaches 16px into the screen's margin, so its icons start on the keyline, and stops at 720px. The
   phone's More menu has one Settings entry for it; the rail's last destination is it.
 - **Outside the app's area.** The bar, the rail, dialogs and a screen's FAB sit outside the app's area (its CSS fence,
   `contain: paint`, would hold anything fixed to the area), so an app's CSS styles its screens only.

@@ -422,7 +422,7 @@
               {
                 "type": "button",
                 "label": "Mark as paid",
-                "icon": "check",
+                "icon": "done",
                 "showIf": "=data.item.status == \"Sent\"",
                 "confirm": "Mark this invoice as paid today?",
                 "do": [
@@ -575,7 +575,7 @@
                 "type": "button",
                 "label": "Paid",
                 "emphasis": "subtle",
-                "icon": "check",
+                "icon": "done",
                 "confirm": "Mark this invoice as paid today?",
                 "do": [
                   {
