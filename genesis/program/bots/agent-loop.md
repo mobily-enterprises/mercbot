@@ -76,8 +76,14 @@ evaluations is `docs/agent-loop.md`.
   neither: their `run_command` is `@local/files`'s command line (`files/shell.md`), which reaches public internet
   addresses through Mercbot's gateway (D-126), within its limits, whose words a command's output ends with (D-127).
 
+- **A bot's thoughts (D-178):** the loop hands each step's reasoning to `onStep` and leaves it out of the stored
+  transcript; Mercbot's `generateReply` passes it on (`onReasoning`) and, outside production (`keepsThoughts(env)`),
+  `botReplies.js` keeps it in `bot_thoughts` (`records/thoughtRepository.js`), one row a step of a reply in its chat,
+  never in its messages, to read why a bot did what it did.
+
 ## Proved by
 
+- `tests/server/botThoughts.test.js`, `tests/server/replyUsage.integration.test.js` (thoughts kept, D-178)
 - `tests/server/leakedMarkup.test.js`
 - `tests/server/turnContext.test.js`
 - `tests/server/stoppedShort.test.js`

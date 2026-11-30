@@ -60,12 +60,15 @@ export function effectiveTheme(home = null, app = null) {
 }
 
 /**
- * An app's look: the home's, seeded by the app's own colour (the one on its tile, which suits what it's for) unless the
- * app's own look sets one, with its density.
- * @param {object | null} home the home's look
+ * An app's look: its own look's colour and density first; else the home's look, every app in its colour once the home has
+ * chosen one (Apps → Look); until then, each app in its own colour (the one on its tile, which suits what it's for).
+ * @param {object | null} home the home's saved look, null while it has none
  * @param {{ color?: string | null, theme?: object | null }} app
  */
-export const appLook = (home, app) => effectiveTheme(home, { color: app?.color || null, ...(app?.theme || {}) });
+export function appLook(home, app) {
+  const own = app?.theme || {};
+  return effectiveTheme(home, { ...own, color: own.color || (home?.color ? null : app?.color) || null });
+}
 
 /** Pure helpers and data the tests reach directly (rule 64). */
 export const __testables = Object.freeze({ contrast });

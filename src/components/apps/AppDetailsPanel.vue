@@ -194,7 +194,7 @@ async function restore() {
         <div class="text-on-surface-variant">Look</div>
         <div class="mb-2">The home's look (Apps → Look), with this app's own colour and spacing if you set them.</div>
         <div class="d-flex flex-wrap ga-2 mb-2">
-          <v-text-field v-model="look.color" label="Colour (e.g. #1E5BD8; empty: the app's own)" variant="outlined" density="compact" hide-details class="flex-grow-1" :disabled="savingLook" />
+          <v-text-field v-model="look.color" label="Colour (e.g. #1E5BD8; empty: the home's, or the app's own)" variant="outlined" density="compact" hide-details class="flex-grow-1" :disabled="savingLook" />
           <v-select v-model="look.density" :items="[{ value: '', title: 'The home’s spacing' }, { value: 'comfortable', title: 'Comfortable' }, { value: 'compact', title: 'Compact' }]" label="Spacing" variant="outlined" density="compact" hide-details :disabled="savingLook" />
         </div>
         <div class="d-flex justify-end mb-4">

@@ -6,6 +6,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 ## Sources
 
 - Main: `packages/apps/src/server/runtime.js`
+- `packages/apps/src/shared/library.js`
+- `src/components/apps/AppCards.vue`, `AppGallery.vue`, `AppFeed.vue`, `AppHeader.vue`, `AppFocus.vue`, `AppNotice.vue`
 - `src/components/apps/AppFrame.vue`
 - `src/components/apps/appExit.js`
 - `src/components/apps/useAppExit.js`
@@ -188,6 +190,17 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - **Line items (D-140, `shared/lines.js` `expandLines`):** a `lines` part stands for a list query of the shown record's
   child records, a table with Edit and Remove, an add form presetting the link and an edit dialog; the server and the
   browser run the screen expanded, so paths agree; `checkLines` validates it (never on a public screen).
+- **Ready-made pieces (D-177, `shared/library.js`):** a `records` piece shows a table's records in one of nine kinds
+  (list, cards, gallery, table, board, calendar, timeline, feed; map refused) from a few settings: its query (or a source
+  script's `rows`), what a tap opens (its form's dialog, or a screen), adding (a FAB and form, or quick add), a tick (a
+  yes/no field, or steps with Undo), a life ring, search by title, and empty words. A `record` piece is a record's page:
+  its head, one focal value, notices, chips, fields as icon rows, its own `actions` and Edit and Remove in the bar. Both
+  are checked by names (each kind's settings and fit rules, refusals at the piece's own settings, a filter that can't run
+  in the database at its `where`) and run as the parts they stand for (`expandApp`, `apps.get(..., { running: true })`,
+  the app frame), as line items do. The Builder's draft is refused a free part a piece would do, a row button that ticks,
+  and a second main screen over the same records; templates and people's apps keep their free parts. New parts they stand
+  for: `cards`, `gallery`, `feed`, `header`, `focus`, `notice`; a field row's icon comes from its field's type, a chip's from
+  its tone, and an app wears its own colour until the home chooses a look (`appLook`).
 - **Boards, calendars and timelines (D-140, `shared/boards.js`):** over a list query of a table's records; moving a
   card (`runtime.move`, `POST …/apps/:slug/move`) changes its record through the gate as an edit, a board's to a
   column's choice, a calendar's or a timeline's by whole days; `move: false` keeps cards still; a view only shows them.
@@ -246,6 +259,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 ## Proved by
 
+- `tests/server/appsLibrary.test.js` (pieces, their checks and expansion, the Builder's refusals)
+- `tests/client/appCards.vitest.js`, `tests/client/appScreenParts.vitest.js`
 - `tests/server/appsMaterialScreens.test.js`
 - `tests/server/appsListRows.integration.test.js`
 - `tests/client/appMaterial.vitest.js`

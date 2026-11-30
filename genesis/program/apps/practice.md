@@ -51,6 +51,10 @@ instead of the live ones, so Save works in a preview without touching the live a
 
 ## Proved by
 
+- A saved test may give `today` ("YYYY-MM-DD", D-175 amended): while it runs, today() and now() in formulas, list
+  filters and scripts are that day (`homeZone.js` `onDay`, formulas' `useDaySource`), so a test about dates passes on any
+  day it's replayed. A script a test's press runs joins the caller's transaction (`scripts.js` passes its options on), so
+  in a template update's tests it sees the records its test made.
 - `tests/server/appsPractice.integration.test.js`
 - `tests/server/appsTests.integration.test.js`, `tests/server/appsTestTools.integration.test.js` and
   `tests/server/appsTemplateTests.integration.test.js` (saved tests, D-175)

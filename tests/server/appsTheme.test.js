@@ -23,10 +23,11 @@ test("a theme is fixed choices with a colour that seeds a scheme readable in lig
   assert.deepEqual(effectiveTheme({ ...DEFAULT_THEME, corners: "round" }, { color: "#0B7A5B" }), { ...DEFAULT_THEME, corners: "round", color: "#0B7A5B" });
 });
 
-test("an app is seeded by its own colour unless its look sets one; the home's look gives the rest", () => {
-  const home = { ...DEFAULT_THEME, color: "#1C1C1C", corners: "round" };
-  assert.deepEqual([appLook(home, { color: "#0B7A5B" }).color, appLook(home, { color: "#0B7A5B" }).corners], ["#0B7A5B", "round"]);
-  assert.equal(appLook(home, { color: "#0B7A5B", theme: { color: "#AA3300" } }).color, "#AA3300");
-  assert.equal(appLook(home, { color: null, theme: null }).color, "#1C1C1C");
-  assert.equal(appLook(home, { color: "#0B7A5B", theme: { density: "compact" } }).density, "compact");
+test("an app wears its own colour until the home chooses a look, then the home's; its own look's colour wins over both", () => {
+  assert.equal(appLook(null, { color: "#0B7A5B" }).color, "#0B7A5B");
+  assert.equal(appLook(null, { color: null }).color, DEFAULT_THEME.color);
+  const home = { ...DEFAULT_THEME, color: "#AA3300", corners: "round" };
+  assert.deepEqual([appLook(home, { color: "#0B7A5B" }).color, appLook(home, { color: "#0B7A5B" }).corners], ["#AA3300", "round"]);
+  assert.equal(appLook(home, { color: "#0B7A5B", theme: { color: "#123456" } }).color, "#123456");
+  assert.equal(appLook(null, { color: "#0B7A5B", theme: { density: "compact" } }).density, "compact");
 });
