@@ -126,72 +126,110 @@
     },
     "screens": {
       "starters": {
-        "data": {
-          "all": {
-            "from": "starters",
-            "sort": "-start_date"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "starters",
+            "sort": "-start_date",
+            "name": "starter",
+            "title": "=row.name",
+            "overline": "=row.department",
+            "supporting": "=row.role + \" · starts \" + formatDate(row.start_date, \"d MMM\")",
+            "image": "=row.name",
+            "chip": {
+              "value": "=row.status == \"\" ? \"Preparing\" : row.status",
+              "tone": "=status_tone(row.status == \"\" ? \"Preparing\" : row.status)"
+            },
+            "open": "starter",
+            "preset": {
+              "status": "Preparing"
+            },
+            "fields": [
+              "name",
+              "role",
+              "department",
               {
-                "type": "spacer"
+                "field": "start_date",
+                "label": "Starts on"
               },
-              {
-                "type": "button",
-                "label": "New starter",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_starter"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Role",
-                "value": "=row.role"
-              },
-              {
-                "label": "Department",
-                "value": "=row.department"
-              },
-              {
-                "label": "Starts",
-                "value": "=row.start_date"
-              },
-              {
-                "label": "Stage",
-                "value": "=row.status",
-                "display": "chip"
-              }
+              "email",
+              "manager",
+              "buddy",
+              "notes"
             ],
             "search": "Find a starter",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "starter",
-                  "params": {
-                    "id": "=row.id"
+            "empty": "No new starters yet."
+          }
+        ]
+      },
+      "steps": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "onboarding_steps",
+            "where": "=done != true",
+            "sort": "due",
+            "name": "step",
+            "title": "=row.step",
+            "overline": "=row.starter",
+            "supporting": "=row.stage",
+            "groupBy": "=due_group(row.due)",
+            "image": "=row.stage",
+            "colour": "=stage_colour(row.stage)",
+            "chip": {
+              "value": "=due_words(row.due)",
+              "tone": "=due_tone(row.due)"
+            },
+            "tick": {
+              "checked": "=row.done == true",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "done": true
+                    }
                   }
                 }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "done": false
+                    }
+                  }
+                }
+              ]
+            },
+            "add": false,
+            "fields": [
+              "step",
+              "stage",
+              "due",
+              {
+                "field": "owner",
+                "label": "Who does it"
               }
             ],
-            "empty": "No starters yet: add the next person joining."
+            "empty": "Nothing left to do: every step is done."
+          }
+        ]
+      },
+      "calendar": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "calendar",
+            "from": "starters",
+            "date": "start_date",
+            "name": "starter",
+            "title": "=row.name",
+            "open": "starter",
+            "add": false
           }
         ]
       },
@@ -201,340 +239,294 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "starters",
-            "id": "=params.id"
-          }
-        },
+        "parent": "starters",
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "starters",
+            "name": "starter",
+            "title": "=row.name",
+            "subtitle": "=row.role",
+            "focus": {
+              "value": "=due_words(row.start_date)",
+              "label": "=\"Starts \" + formatDate(row.start_date, \"d MMM yyyy\")",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "emphasis": "primary",
-                "do": [
-                  {
-                    "openDialog": "edit_item"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "Name",
-                "value": "=data.item.name"
-              },
-              {
-                "type": "field",
-                "label": "Role",
-                "value": "=data.item.role"
-              },
-              {
-                "type": "field",
-                "label": "Department",
-                "value": "=data.item.department"
-              },
-              {
-                "type": "field",
-                "label": "Start date",
-                "value": "=data.item.start_date"
-              },
-              {
-                "type": "field",
-                "label": "Email",
-                "value": "=data.item.email"
-              },
-              {
-                "type": "field",
-                "label": "Manager",
-                "value": "=data.item.manager"
-              },
-              {
-                "type": "field",
-                "label": "Buddy",
-                "value": "=data.item.buddy"
-              },
-              {
-                "type": "field",
-                "label": "Status",
-                "value": "=data.item.status"
-              },
-              {
-                "type": "field",
-                "label": "Notes",
-                "value": "=data.item.notes"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_item",
-            "title": "Edit item",
-            "content": [
-              {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "name",
-                  "role",
-                  "department",
-                  "start_date",
-                  "email",
-                  "manager",
-                  "buddy",
-                  "status",
-                  "notes"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "icon": "save",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "notify": "=\"Saved.\""
-                      },
-                      {
-                        "go": {
-                          "screen": "starters"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "lines",
-            "label": "Checklist",
-            "record": "=data.item",
-            "table": "onboarding_steps",
-            "link": "starter",
-            "columns": [
-              {
-                "label": "Step",
-                "value": "=row.step"
-              },
-              {
-                "label": "When",
-                "value": "=row.stage"
-              },
-              {
-                "label": "Due",
-                "value": "=row.due"
-              },
-              {
-                "label": "Who",
-                "value": "=row.owner"
-              },
-              {
-                "label": "Done",
-                "value": "=row.done"
+                "value": "=row.status == \"\" ? \"Preparing\" : row.status",
+                "tone": "=status_tone(row.status == \"\" ? \"Preparing\" : row.status)"
               }
             ],
+            "fields": [
+              {
+                "field": "department",
+                "label": "Department",
+                "icon": "person"
+              },
+              {
+                "field": "manager",
+                "label": "Manager",
+                "icon": "person"
+              },
+              {
+                "field": "buddy",
+                "label": "Buddy",
+                "icon": "person"
+              },
+              {
+                "field": "email",
+                "label": "Email",
+                "icon": "mail"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Started",
+                "icon": "open",
+                "showIf": "=row.status == \"\" || row.status == \"Preparing\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "First week"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Welcome aboard!"
+                  }
+                ]
+              },
+              {
+                "label": "Settled in",
+                "icon": "done",
+                "showIf": "=row.status == \"First week\" || row.status == \"First month\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Done"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Onboarding done."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "name",
+              "role",
+              "department",
+              {
+                "field": "start_date",
+                "label": "Starts on"
+              },
+              "email",
+              "manager",
+              "buddy",
+              "notes",
+              "status"
+            ],
+            "remove": true
+          },
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "onboarding_steps",
+            "where": "=starter == params.id",
+            "sort": "due",
+            "label": "Steps",
+            "icon": "check",
+            "name": "step",
+            "title": "=row.step",
+            "supporting": "=row.stage",
+            "groupBy": "=row.stage",
+            "chip": {
+              "value": "=row.done ? \"\" : due_words(row.due)",
+              "tone": "=due_tone(row.due)"
+            },
+            "tick": {
+              "checked": "=row.done == true",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "done": true
+                    }
+                  }
+                }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "done": false
+                    }
+                  }
+                }
+              ]
+            },
+            "preset": {
+              "starter": "=params.id",
+              "done": false
+            },
             "fields": [
               "step",
               "stage",
               "due",
-              "owner",
-              "done"
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this starter? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "starters"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.name"
-      },
-      "new_starter": {
-        "content": [
-          {
-            "type": "form",
-            "table": "starters",
-            "fields": [
-              "name",
-              "role",
-              "department",
-              "start_date",
-              "email",
-              "manager",
-              "buddy",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "starters",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Preparing"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "starters"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New starter",
-        "parent": "starters"
-      },
-      "steps": {
-        "data": {
-          "open": {
-            "from": "onboarding_steps",
-            "where": "=done != true",
-            "sort": "due"
-          }
-        },
-        "content": [
-          {
-            "type": "text",
-            "value": "Every starter's steps that aren't done yet, soonest first.",
-            "size": "body"
-          },
-          {
-            "type": "list",
-            "rows": "=data.open",
-            "overline": "=row.starter",
-            "title": "=row.step",
-            "supporting": "=row.due",
-            "onOpen": [
-              {
-                "go": {
-                  "screen": "starter",
-                  "params": {
-                    "id": "=row.starter"
-                  }
-                }
+                "field": "owner",
+                "label": "Who does it"
               }
             ],
-            "trailing": {
-              "button": {
-                "label": "Done",
-                "icon": "done",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "done": "=true"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=row.step + \" done\""
-                  }
-                ],
-                "undo": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "done": "=false"
-                      }
-                    }
-                  }
-                ]
-              }
-            },
-            "empty": "Every step is done: a new starter's steps show here."
-          }
-        ]
-      },
-      "calendar": {
-        "data": {
-          "soon": {
-            "from": "starters",
-            "where": "=start_date >= addDays(today(), -31)",
-            "sort": "start_date"
-          }
-        },
-        "content": [
-          {
-            "type": "calendar",
-            "rows": "=data.soon",
-            "date": "start_date",
-            "title": "=row.name",
-            "subtitle": "=row.role",
-            "span": "month",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "starter",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
+            "empty": "No steps yet: add what needs doing."
           }
         ]
       }
-    }
+    },
+    "brief": "You help with New starter onboarding. Answer who's starting when, what's still to do for each new starter and who's doing it from the app's own starters (name, role, department, start_date, manager, buddy, status) and their steps (step, stage, due, owner, done), never from memory.",
+    "suggestions": {
+      "starters": [
+        "Who starts this month?",
+        "What's left to do for the next starter?"
+      ]
+    },
+    "formulas": {
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Preparing\" ? \"warning\" : status == \"First week\" ? \"primary\" : status == \"First month\" ? \"teal\" : status == \"Done\" ? \"success\" : \"neutral\""
+      },
+      "stage_colour": {
+        "params": [
+          "stage"
+        ],
+        "formula": "=stage == \"Before day one\" ? \"amber\" : stage == \"Day one\" ? \"blue\" : stage == \"First week\" ? \"teal\" : stage == \"First month\" ? \"purple\" : \"grey\""
+      }
+    },
+    "tests": [
+      {
+        "name": "A starter's page counts down to their first day and lists their steps",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "starters",
+            "values": {
+              "name": "Priya",
+              "role": "Designer",
+              "start_date": "2026-06-15",
+              "status": "Preparing"
+            }
+          },
+          {
+            "table": "onboarding_steps",
+            "values": {
+              "starter": "Priya",
+              "step": "Order a laptop",
+              "stage": "Before day one",
+              "due": "2026-06-10",
+              "done": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Priya"
+            },
+            "expect": {
+              "screen": "starter",
+              "shows": [
+                "In 7 days",
+                "Starts 15 Jun 2026",
+                "Before day one",
+                "Order a laptop",
+                "In 2 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Ticking a step done",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "starters",
+            "values": {
+              "name": "Priya",
+              "role": "Designer",
+              "start_date": "2026-06-15",
+              "status": "Preparing"
+            }
+          },
+          {
+            "table": "onboarding_steps",
+            "values": {
+              "starter": "Priya",
+              "step": "Order a laptop",
+              "stage": "Before day one",
+              "due": "2026-06-10",
+              "done": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "steps",
+            "press": "content/0/leading/checkbox/do",
+            "row": {
+              "step": "Order a laptop"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "onboarding_steps",
+                  "action": "update",
+                  "values": {
+                    "done": true
+                  }
+                }
+              ],
+              "hides": [
+                "Order a laptop"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "starters": [
@@ -548,35 +540,50 @@
     ],
     "onboarding_steps": [
       {
-        "starter": { "sample": "starters", "name": "Priya Shah" },
+        "starter": {
+          "sample": "starters",
+          "name": "Priya Shah"
+        },
         "step": "Order a laptop and a second screen",
         "stage": "Before day one",
         "due": "2026-12-18",
         "done": true
       },
       {
-        "starter": { "sample": "starters", "name": "Priya Shah" },
+        "starter": {
+          "sample": "starters",
+          "name": "Priya Shah"
+        },
         "step": "Create her accounts and add her to the design chat",
         "stage": "Before day one",
         "due": "2026-12-22",
         "done": false
       },
       {
-        "starter": { "sample": "starters", "name": "Priya Shah" },
+        "starter": {
+          "sample": "starters",
+          "name": "Priya Shah"
+        },
         "step": "Welcome lunch with the team",
         "stage": "Day one",
         "due": "2027-01-04",
         "done": false
       },
       {
-        "starter": { "sample": "starters", "name": "Priya Shah" },
+        "starter": {
+          "sample": "starters",
+          "name": "Priya Shah"
+        },
         "step": "First check-in with her manager",
         "stage": "First week",
         "due": "2027-01-08",
         "done": false
       },
       {
-        "starter": { "sample": "starters", "name": "Priya Shah" },
+        "starter": {
+          "sample": "starters",
+          "name": "Priya Shah"
+        },
         "step": "Thirty-day review",
         "stage": "First month",
         "due": "2027-02-03",

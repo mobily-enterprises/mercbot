@@ -109,18 +109,13 @@
     }
   ],
   "definition": {
-    "home": "board",
+    "home": "objectives",
     "navigation": {
       "items": [
         {
-          "screen": "board",
-          "label": "Board",
-          "icon": "star"
-        },
-        {
           "screen": "objectives",
-          "label": "Objectives",
-          "icon": "check"
+          "label": "Goals",
+          "icon": "star"
         },
         {
           "screen": "results",
@@ -130,65 +125,8 @@
       ]
     },
     "screens": {
-      "board": {
-        "data": {
-          "all": {
-            "from": "objectives",
-            "sort": "title"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "text",
-                "value": "Move an objective to change its status.",
-                "size": "body"
-              },
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New objective",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_objective"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "board",
-            "rows": "=data.all",
-            "groupBy": "status",
-            "title": "=row.title",
-            "subtitle": "=row.quarter",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "objective",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      },
       "objectives": {
         "data": {
-          "all": {
-            "from": "objectives",
-            "sort": "title"
-          },
           "byStatus": {
             "from": "objectives",
             "groupBy": "status"
@@ -196,70 +134,81 @@
         },
         "content": [
           {
-            "type": "row",
+            "type": "records",
+            "kind": "list",
+            "from": "objectives",
+            "sort": "title",
+            "name": "objective",
+            "title": "=row.title",
+            "overline": "=row.quarter != \"\" ? row.quarter + \" \" + string(int(row.year)) : \"\"",
+            "supporting": "=row.department",
+            "groupBy": "=row.status == \"\" ? \"On track\" : row.status",
+            "image": "=row.title",
+            "colour": "=status_colour(row.status == \"\" ? \"On track\" : row.status)",
+            "chip": {
+              "value": "=row.status == \"\" ? \"On track\" : row.status",
+              "tone": "=status_tone(row.status == \"\" ? \"On track\" : row.status)"
+            },
+            "open": "objective",
+            "preset": {
+              "status": "On track"
+            },
+            "fields": [
+              "title",
+              "owner",
+              "department",
+              "quarter",
+              "year",
+              "why"
+            ],
+            "search": "Find a goal",
+            "empty": "No goals yet: add this quarter's."
+          },
+          {
+            "type": "supporting",
+            "label": "How they stand",
+            "narrow": "below",
             "content": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New objective",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_objective"
-                    }
-                  }
-                ]
+                "type": "chart",
+                "kind": "pie",
+                "label": "Goals by status",
+                "rows": "=data.byStatus",
+                "measure": "count"
               }
             ]
-          },
+          }
+        ]
+      },
+      "results": {
+        "content": [
           {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
+            "type": "records",
+            "kind": "list",
+            "from": "key_results",
+            "sort": "objective",
+            "name": "key result",
+            "title": "=row.title",
+            "overline": "=row.objective",
+            "supporting": "=kr_line(row.current, row.target, row.unit)",
+            "groupBy": "=row.objective",
+            "chip": {
+              "value": "=pct(row.progress)",
+              "tone": "=pct_tone(row.progress)"
+            },
+            "add": false,
+            "fields": [
+              "title",
+              "owner",
               {
-                "label": "Objective",
-                "value": "=row.title"
+                "field": "start_value",
+                "label": "Started at"
               },
-              {
-                "label": "Owner",
-                "value": "=row.owner"
-              },
-              {
-                "label": "Quarter",
-                "value": "=row.quarter"
-              },
-              {
-                "label": "Year",
-                "value": "=row.year"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
+              "target",
+              "current",
+              "unit"
             ],
-            "search": "Find an objective",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "objective",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No objectives yet: add this quarter's."
-          },
-          {
-            "type": "chart",
-            "kind": "pie",
-            "label": "Objectives by status",
-            "rows": "=data.byStatus"
+            "empty": "No key results yet: add them on a goal's page."
           }
         ]
       },
@@ -269,286 +218,226 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "objectives",
-            "id": "=params.id"
-          }
-        },
+        "parent": "objectives",
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "objectives",
+            "name": "objective",
+            "title": "=row.title",
+            "subtitle": "=row.department",
+            "focus": {
+              "value": "=row.status == \"\" ? \"On track\" : row.status",
+              "label": "=row.quarter != \"\" ? row.quarter + \" \" + string(int(row.year)) : \"Status\"",
+              "tone": "=row.status == \"Off track\" ? \"danger\" : \"primary\""
+            },
+            "fields": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "emphasis": "primary",
-                "do": [
-                  {
-                    "openDialog": "edit_item"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "Title",
-                "value": "=data.item.title"
-              },
-              {
-                "type": "field",
+                "field": "owner",
                 "label": "Owner",
-                "value": "=data.item.owner"
+                "icon": "person"
               },
               {
-                "type": "field",
-                "label": "Department",
-                "value": "=data.item.department"
-              },
-              {
-                "type": "field",
-                "label": "Quarter",
-                "value": "=data.item.quarter"
-              },
-              {
-                "type": "field",
-                "label": "Year",
-                "value": "=data.item.year"
-              },
-              {
-                "type": "field",
-                "label": "Status",
-                "value": "=data.item.status"
-              },
-              {
-                "type": "field",
-                "label": "Why it matters",
-                "value": "=data.item.why"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_item",
-            "title": "Edit item",
-            "content": [
-              {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "title",
-                  "owner",
-                  "department",
-                  "quarter",
-                  "year",
-                  "status",
-                  "why"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "icon": "save",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "notify": "=\"Saved.\""
-                      },
-                      {
-                        "go": {
-                          "screen": "objectives"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "lines",
-            "label": "Key results",
-            "record": "=data.item",
-            "table": "key_results",
-            "link": "objective",
-            "columns": [
-              {
-                "label": "Key result",
-                "value": "=row.title"
-              },
-              {
-                "label": "Now",
-                "value": "=row.current"
-              },
-              {
-                "label": "Target",
-                "value": "=row.target"
-              },
-              {
-                "label": "Unit",
-                "value": "=row.unit"
-              },
-              {
-                "label": "Progress (%)",
-                "value": "=row.progress"
+                "field": "why",
+                "label": "Why it matters"
               }
             ],
-            "fields": [
-              "title",
-              "owner",
-              "start_value",
-              "target",
-              "current",
-              "unit"
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
+            "actions": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this objective? It can be brought back from the Data tab.",
+                "label": "On track",
+                "icon": "done",
+                "showIf": "=row.status != \"On track\" && row.status != \"Done\"",
                 "do": [
                   {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "objectives"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.title"
-      },
-      "new_objective": {
-        "content": [
-          {
-            "type": "form",
-            "table": "objectives",
-            "fields": [
-              "title",
-              "owner",
-              "department",
-              "quarter",
-              "year",
-              "why"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "objectives",
-                      "values": "=form.values",
-                      "preset": {
+                    "update": {
+                      "record": "=row",
+                      "set": {
                         "status": "On track"
                       }
                     }
                   },
                   {
-                    "notify": "=\"Added.\""
+                    "notify": "On track."
+                  }
+                ]
+              },
+              {
+                "label": "At risk",
+                "icon": "alert",
+                "showIf": "=row.status == \"\" || row.status == \"On track\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "At risk"
+                      }
+                    }
                   },
                   {
-                    "go": {
-                      "screen": "objectives"
+                    "notify": "Marked at risk."
+                  }
+                ]
+              },
+              {
+                "label": "Done",
+                "icon": "check",
+                "showIf": "=row.status != \"Done\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Done"
+                      }
                     }
+                  },
+                  {
+                    "notify": "Done!"
                   }
                 ]
               }
-            ]
-          }
-        ],
-        "title": "New objective"
-      },
-      "results": {
-        "data": {
-          "all": {
-            "from": "key_results",
-            "sort": "objective"
-          }
-        },
-        "content": [
+            ],
+            "edit": [
+              "title",
+              "owner",
+              "department",
+              "quarter",
+              "year",
+              "why",
+              "status"
+            ],
+            "remove": true
+          },
           {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
+            "type": "records",
+            "kind": "list",
+            "from": "key_results",
+            "where": "=objective == params.id",
+            "sort": "title",
+            "label": "Key results",
+            "icon": "chart",
+            "name": "key result",
+            "title": "=row.title",
+            "supporting": "=kr_line(row.current, row.target, row.unit)",
+            "chip": {
+              "value": "=pct(row.progress)",
+              "tone": "=pct_tone(row.progress)"
+            },
+            "preset": {
+              "objective": "=params.id",
+              "start_value": 0
+            },
+            "fields": [
+              "title",
+              "owner",
               {
-                "label": "Objective",
-                "value": "=row.objective"
+                "field": "start_value",
+                "label": "Started at"
               },
-              {
-                "label": "Key result",
-                "value": "=row.title"
-              },
-              {
-                "label": "Owner",
-                "value": "=row.owner"
-              },
-              {
-                "label": "Now",
-                "value": "=row.current"
-              },
-              {
-                "label": "Target",
-                "value": "=row.target"
-              },
-              {
-                "label": "Progress (%)",
-                "value": "=row.progress"
-              }
+              "target",
+              "current",
+              "unit"
             ],
-            "search": "Find a key result",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "objective",
-                  "params": {
-                    "id": "=row.objective"
-                  }
-                }
-              }
-            ],
-            "empty": "No key results yet: add them to an objective."
+            "empty": "No key results yet: add how you'll measure it."
           }
         ]
       }
-    }
+    },
+    "brief": "You help with Goals and key results. Answer which objectives are on track or at risk, how far each key result has got and who owns what from the app's own objectives (title, owner, department, quarter, year, status) and key results (title, target, current, unit, progress), never from memory.",
+    "suggestions": {
+      "objectives": [
+        "Which goals are at risk?",
+        "How are the sales key results going?"
+      ]
+    },
+    "formulas": {
+      "status_colour": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"On track\" ? \"green\" : status == \"At risk\" ? \"amber\" : status == \"Off track\" ? \"red\" : status == \"Done\" ? \"blue\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"On track\" ? \"success\" : status == \"At risk\" ? \"warning\" : status == \"Off track\" ? \"danger\" : status == \"Done\" ? \"primary\" : \"neutral\""
+      },
+      "pct": {
+        "params": [
+          "p"
+        ],
+        "formula": "=string(int(p)) + \"%\""
+      },
+      "pct_tone": {
+        "params": [
+          "p"
+        ],
+        "formula": "=p >= 100.0 ? \"success\" : p >= 70.0 ? \"primary\" : p >= 40.0 ? \"warning\" : \"danger\""
+      },
+      "kr_line": {
+        "params": [
+          "current",
+          "target",
+          "unit"
+        ],
+        "formula": "=string(current) + \" of \" + string(target) + (unit != \"\" ? \" \" + unit : \"\")"
+      }
+    },
+    "tests": [
+      {
+        "name": "A goal's page shows its key results and how far they've got",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "objectives",
+            "values": {
+              "title": "Grow sales",
+              "quarter": "Q2",
+              "year": 2026,
+              "status": "At risk"
+            }
+          },
+          {
+            "table": "key_results",
+            "values": {
+              "objective": "Grow sales",
+              "title": "New customers",
+              "start_value": 0,
+              "target": 40,
+              "current": 10
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "At risk",
+                "Grow sales",
+                "Q2 2026"
+              ]
+            }
+          },
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Grow sales"
+            },
+            "expect": {
+              "screen": "objective",
+              "shows": [
+                "At risk",
+                "New customers",
+                "10 of 40",
+                "25%"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "objectives": [

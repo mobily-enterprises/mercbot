@@ -77,143 +77,112 @@
     }
   ],
   "definition": {
-    "home": "week",
+    "home": "bookings",
     "navigation": {
       "items": [
         {
-          "screen": "week",
-          "label": "This week",
-          "icon": "calendar"
-        },
-        {
           "screen": "bookings",
           "label": "Bookings",
-          "icon": "search"
+          "icon": "clock"
+        },
+        {
+          "screen": "week",
+          "label": "Calendar",
+          "icon": "calendar"
         },
         {
           "screen": "rooms",
           "label": "Rooms",
-          "icon": "star"
+          "icon": "place",
+          "settings": true
         }
       ]
     },
     "screens": {
-      "week": {
-        "data": {
-          "soon": {
-            "from": "room_bookings",
-            "where": "=ends >= addDays(today(), -7)",
-            "sort": "starts"
-          }
-        },
+      "bookings": {
         "content": [
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Book a room",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_booking"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "calendar",
-            "rows": "=data.soon",
-            "date": "starts",
-            "end": "ends",
+            "type": "records",
+            "kind": "list",
+            "from": "room_bookings",
+            "where": "=ends >= today()",
+            "sort": "starts",
+            "name": "booking",
             "title": "=row.title",
-            "span": "week",
-            "onClick": [
+            "overline": "=row.room",
+            "supporting": "=hours(row.starts, row.ends) + (row.booked_by != \"\" ? \" · \" + row.booked_by : \"\")",
+            "open": "booking",
+            "groupBy": "=day_group(row.starts) == \"This week\" || day_group(row.starts) == \"Later\" ? formatDate(row.starts, \"d MMM\") : day_group(row.starts)",
+            "image": "=row.room",
+            "preset": {
+              "booked_by": "=me.id"
+            },
+            "fields": [
+              "room",
+              "title",
+              "starts",
+              "ends",
               {
-                "go": {
-                  "screen": "booking",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "field": "people",
+                "label": "How many"
+              }
+            ],
+            "search": "Find a booking",
+            "empty": "Nothing booked: book a room with the button."
+          }
+        ]
+      },
+      "week": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "calendar",
+            "from": "room_bookings",
+            "where": "=ends >= addDays(today(), -7)",
+            "date": "starts",
+            "name": "booking",
+            "title": "=row.room + \" · \" + formatDate(row.starts, \"HH:mm\")",
+            "open": "booking",
+            "preset": {
+              "booked_by": "=me.id"
+            },
+            "fields": [
+              "room",
+              "title",
+              "starts",
+              "ends",
+              {
+                "field": "people",
+                "label": "How many"
               }
             ]
           }
         ]
       },
-      "bookings": {
-        "data": {
-          "all": {
-            "from": "room_bookings",
-            "where": "=ends >= today()",
-            "sort": "starts"
-          }
-        },
+      "rooms": {
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "rooms",
+            "sort": "name",
+            "name": "room",
+            "title": "=row.name",
+            "overline": "=row.floor",
+            "supporting": "=room_line(row.seats, row.has_screen)",
+            "image": "=row.name",
+            "open": "room",
+            "fields": [
+              "name",
+              "floor",
+              "seats",
               {
-                "type": "spacer"
+                "field": "has_screen",
+                "label": "Has a screen"
               },
-              {
-                "type": "button",
-                "label": "New booking",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_booking"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Starts",
-                "value": "=row.starts"
-              },
-              {
-                "label": "Ends",
-                "value": "=row.ends"
-              },
-              {
-                "label": "Room",
-                "value": "=row.room"
-              },
-              {
-                "label": "What for",
-                "value": "=row.title"
-              },
-              {
-                "label": "Booked by",
-                "value": "=row.booked_by"
-              }
+              "notes"
             ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "booking",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No bookings coming up."
+            "empty": "No rooms yet: add each one you can book."
           }
         ]
       },
@@ -223,188 +192,42 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "room_bookings",
-            "id": "=params.id"
-          }
-        },
+        "parent": "bookings",
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
+            "type": "record",
+            "from": "room_bookings",
+            "name": "booking",
+            "title": "=row.title",
+            "subtitle": "=row.room",
+            "focus": {
+              "value": "=hours(row.starts, row.ends)",
+              "label": "=formatDate(row.starts, \"d MMM yyyy\")",
+              "tone": "primary"
+            },
             "fields": [
+              {
+                "field": "booked_by",
+                "label": "Booked by",
+                "icon": "person"
+              },
+              {
+                "field": "people",
+                "label": "How many",
+                "icon": "person"
+              }
+            ],
+            "edit": [
               "room",
               "title",
               "starts",
               "ends",
-              "booked_by",
-              "people"
-            ],
-            "buttons": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "bookings"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this booking? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "bookings"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.title"
-      },
-      "new_booking": {
-        "content": [
-          {
-            "type": "form",
-            "table": "room_bookings",
-            "fields": [
-              "room",
-              "title",
-              "starts",
-              "ends",
-              "people"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Book",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "room_bookings",
-                      "values": "=form.values",
-                      "preset": {
-                        "booked_by": "=me.id"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "week"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New booking"
-      },
-      "rooms": {
-        "data": {
-          "all": {
-            "from": "rooms",
-            "sort": "name"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New room",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_room"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Room",
-                "value": "=row.name"
-              },
-              {
-                "label": "Floor",
-                "value": "=row.floor"
-              },
-              {
-                "label": "Seats",
-                "value": "=row.seats"
-              },
-              {
-                "label": "Screen",
-                "value": "=row.has_screen"
+                "field": "people",
+                "label": "How many"
               }
             ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "room",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No rooms yet: add the rooms people book."
+            "remove": true
           }
         ]
       },
@@ -414,170 +237,141 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "rooms",
-            "id": "=params.id"
+        "parent": "rooms",
+        "content": [
+          {
+            "type": "record",
+            "from": "rooms",
+            "name": "room",
+            "title": "=row.name",
+            "subtitle": "=row.floor",
+            "focus": {
+              "value": "=row.seats > 0.0 ? string(int(row.seats)) : \"Not set\"",
+              "label": "Seats",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "Screen",
+                "tone": "blue",
+                "showIf": "=row.has_screen == true"
+              }
+            ],
+            "fields": [
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "edit": [
+              "name",
+              "floor",
+              "seats",
+              {
+                "field": "has_screen",
+                "label": "Has a screen"
+              },
+              "notes"
+            ],
+            "remove": true
           },
-          "next": {
+          {
+            "type": "records",
+            "kind": "list",
             "from": "room_bookings",
             "where": "=room == params.id && ends >= today()",
             "sort": "starts",
-            "limit": 20
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
+            "name": "booking",
+            "title": "=row.title",
+            "overline": "=row.room",
+            "supporting": "=hours(row.starts, row.ends) + (row.booked_by != \"\" ? \" · \" + row.booked_by : \"\")",
+            "open": "booking",
+            "label": "Coming up",
+            "icon": "calendar",
+            "preset": {
+              "room": "=params.id",
+              "booked_by": "=me.id"
+            },
             "fields": [
-              "name",
-              "floor",
-              "seats",
-              "has_screen",
-              "notes"
-            ],
-            "buttons": [
+              "room",
+              "title",
+              "starts",
+              "ends",
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "rooms"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "text",
-            "value": "Coming up",
-            "size": "title"
-          },
-          {
-            "type": "table",
-            "rows": "=data.next",
-            "columns": [
-              {
-                "label": "Starts",
-                "value": "=row.starts"
-              },
-              {
-                "label": "Ends",
-                "value": "=row.ends"
-              },
-              {
-                "label": "What for",
-                "value": "=row.title"
-              },
-              {
-                "label": "Booked by",
-                "value": "=row.booked_by"
+                "field": "people",
+                "label": "How many"
               }
             ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "booking",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "This room has no bookings coming up."
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this room? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "rooms"
-                    }
-                  }
-                ]
-              }
-            ]
+            "empty": "Nothing booked in this room."
           }
-        ],
-        "title": "=data.item.name",
-        "parent": "rooms"
-      },
-      "new_room": {
-        "content": [
-          {
-            "type": "form",
-            "table": "rooms",
-            "fields": [
-              "name",
-              "floor",
-              "seats",
-              "has_screen",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "rooms",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "rooms"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New room",
-        "parent": "rooms"
+        ]
       }
-    }
+    },
+    "brief": "You help with Room bookings. Answer which rooms are free, who has booked what and when, and how big each room is from the app's own rooms (name, floor, seats, has_screen) and bookings (room, title, starts, ends, booked_by, people), never from memory.",
+    "suggestions": {
+      "bookings": [
+        "Is a room free this afternoon?",
+        "What's booked tomorrow?"
+      ]
+    },
+    "formulas": {
+      "day_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=daysBetween(today(), d) < 0 ? \"Earlier\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "hours": {
+        "params": [
+          "starts",
+          "ends"
+        ],
+        "formula": "=formatDate(starts, \"HH:mm\") + \" – \" + formatDate(ends, \"HH:mm\")"
+      },
+      "room_line": {
+        "params": [
+          "seats",
+          "screen"
+        ],
+        "formula": "=(seats > 0.0 ? string(int(seats)) + \" seats\" : \"\") + (screen ? \" · screen\" : \"\")"
+      }
+    },
+    "tests": [
+      {
+        "name": "Bookings are grouped by day, with their times and room",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "rooms",
+            "values": {
+              "name": "Garden room",
+              "seats": 8
+            }
+          },
+          {
+            "table": "room_bookings",
+            "values": {
+              "room": "Garden room",
+              "title": "Planning",
+              "starts": "2026-06-08T10:00:00.000Z",
+              "ends": "2026-06-08T11:00:00.000Z"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Today",
+                "Planning",
+                "Garden room",
+                "10:00 – 11:00"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "rooms": [
@@ -596,14 +390,20 @@
     ],
     "room_bookings": [
       {
-        "room": { "sample": "rooms", "name": "Atlas" },
+        "room": {
+          "sample": "rooms",
+          "name": "Atlas"
+        },
         "title": "Quarterly planning",
         "starts": "2026-12-01T09:00:00.000Z",
         "ends": "2026-12-01T11:00:00.000Z",
         "people": 7
       },
       {
-        "room": { "sample": "rooms", "name": "Nook" },
+        "room": {
+          "sample": "rooms",
+          "name": "Nook"
+        },
         "title": "Interview: designer",
         "starts": "2026-12-02T14:00:00.000Z",
         "ends": "2026-12-02T15:00:00.000Z",

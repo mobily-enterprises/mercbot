@@ -91,17 +91,7 @@
         {
           "screen": "incidents",
           "label": "Incidents",
-          "icon": "search"
-        },
-        {
-          "screen": "board",
-          "label": "Follow-up",
-          "icon": "star"
-        },
-        {
-          "screen": "new_incident",
-          "label": "Report",
-          "icon": "add"
+          "icon": "alert"
         },
         {
           "screen": "summary",
@@ -112,256 +102,69 @@
     },
     "screens": {
       "incidents": {
-        "data": {
-          "all": {
-            "from": "incidents",
-            "sort": "-happened"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "incidents",
+            "where": "=status != \"Closed\"",
+            "sort": "-happened",
+            "name": "incident",
+            "title": "=row.title",
+            "overline": "=row.kind",
+            "supporting": "=formatDate(row.happened, \"d MMM, HH:mm\") + (row.place != \"\" ? \" · \" + row.place : \"\")",
+            "image": "=row.kind",
+            "colour": "=sev_colour(row.severity)",
+            "chip": {
+              "value": "=row.severity",
+              "tone": "=sev_tone(row.severity)"
+            },
+            "open": "incident",
+            "preset": {
+              "status": "Reported",
+              "reported_by": "=me.id"
+            },
+            "fields": [
+              "title",
+              "happened",
+              "place",
+              "kind",
+              "severity",
               {
-                "type": "spacer"
+                "field": "people_involved",
+                "label": "Who was involved"
               },
+              "description",
+              "photo",
               {
-                "type": "button",
-                "label": "New incident",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_incident"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "When",
-                "value": "=row.happened"
-              },
-              {
-                "label": "What happened",
-                "value": "=row.title"
-              },
-              {
-                "label": "Where",
-                "value": "=row.place"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind"
-              },
-              {
-                "label": "Severity",
-                "value": "=row.severity",
-                "display": "chip"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
+                "field": "actions_taken",
+                "label": "What was done"
               }
             ],
             "search": "Find an incident",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "incident",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No incidents reported."
-          }
-        ]
-      },
-      "incident": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "incidents",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "title",
-              "happened",
-              "place",
-              "kind",
-              "severity",
-              "people_involved",
-              "description",
-              "photo",
-              "actions_taken",
-              "status"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "incidents"
-                    }
-                  }
-                ]
-              }
-            ]
+            "empty": "Nothing open. Report anything that happens with the button."
           },
           {
-            "type": "row",
+            "type": "supporting",
+            "label": "Closed",
+            "narrow": "hidden",
             "content": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this incident? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "incidents"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.title"
-      },
-      "new_incident": {
-        "content": [
-          {
-            "type": "form",
-            "table": "incidents",
-            "fields": [
-              "title",
-              "happened",
-              "place",
-              "kind",
-              "severity",
-              "people_involved",
-              "description",
-              "photo"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Report",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "incidents",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Reported",
-                        "reported_by": "=me.id"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "incidents"
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Back",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "incidents"
-                    }
-                  }
-                ]
-              }
-            ],
-            "onSubmit": [
-              {
-                "notify": {
-                  "to": "owners",
-                  "text": "=\"Incident reported (\" + record.severity + \"): \" + record.title"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "board": {
-        "data": {
-          "all": {
-            "from": "incidents",
-            "where": "=status != \"Closed\" || happened >= addDays(today(), -30)",
-            "sort": "-happened"
-          }
-        },
-        "content": [
-          {
-            "type": "board",
-            "rows": "=data.all",
-            "groupBy": "status",
-            "title": "=row.title",
-            "subtitle": "=row.severity + \" · \" + row.kind",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "incident",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "type": "records",
+                "kind": "list",
+                "from": "incidents",
+                "where": "=status == \"Closed\"",
+                "sort": "-happened",
+                "label": "Closed",
+                "icon": "done",
+                "name": "incident",
+                "title": "=row.title",
+                "supporting": "=formatDate(row.happened, \"d MMM yyyy\")",
+                "image": "=row.kind",
+                "colour": "grey",
+                "open": "incident",
+                "add": false,
+                "empty": "Nothing closed yet."
               }
             ]
           }
@@ -398,8 +201,178 @@
             ]
           }
         ]
+      },
+      "incident": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "incidents",
+        "content": [
+          {
+            "type": "record",
+            "from": "incidents",
+            "name": "incident",
+            "title": "=row.title",
+            "subtitle": "=row.place",
+            "image": "=row.photo",
+            "focus": {
+              "value": "=row.severity != \"\" ? row.severity : \"Not rated\"",
+              "label": "=formatDate(row.happened, \"d MMM yyyy, HH:mm\")",
+              "tone": "=row.severity == \"High\" || row.severity == \"Critical\" ? \"danger\" : \"primary\""
+            },
+            "chips": [
+              {
+                "value": "=status_of(row.status)",
+                "tone": "=row.status == \"Closed\" ? \"success\" : \"warning\""
+              },
+              {
+                "value": "=row.kind",
+                "tone": "neutral",
+                "showIf": "=row.kind != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "description",
+                "label": "What happened"
+              },
+              {
+                "field": "people_involved",
+                "label": "Who was involved",
+                "icon": "person"
+              },
+              {
+                "field": "reported_by",
+                "label": "Reported by",
+                "icon": "person"
+              },
+              {
+                "field": "actions_taken",
+                "label": "What was done",
+                "icon": "done"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Investigate",
+                "icon": "search",
+                "showIf": "=status_of(row.status) == \"Reported\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Investigating"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Being looked into."
+                  }
+                ]
+              },
+              {
+                "label": "Close",
+                "icon": "done",
+                "showIf": "=row.status != \"Closed\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Closed"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Closed."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "title",
+              "happened",
+              "place",
+              "kind",
+              "severity",
+              {
+                "field": "people_involved",
+                "label": "Who was involved"
+              },
+              "description",
+              "photo",
+              {
+                "field": "actions_taken",
+                "label": "What was done"
+              },
+              "status"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with Health and safety incidents. Answer what happened, how serious it was, what's still being looked into and what was done from the app's own incidents (title, happened, place, kind, severity, reported_by, description, actions_taken, status), never from memory.",
+    "suggestions": {
+      "incidents": [
+        "What's still open?",
+        "How many near misses this month?"
+      ]
+    },
+    "formulas": {
+      "sev_colour": {
+        "params": [
+          "severity"
+        ],
+        "formula": "=severity == \"Low\" ? \"green\" : severity == \"Medium\" ? \"amber\" : severity == \"High\" ? \"orange\" : severity == \"Critical\" ? \"red\" : \"grey\""
+      },
+      "sev_tone": {
+        "params": [
+          "severity"
+        ],
+        "formula": "=severity == \"Low\" ? \"success\" : severity == \"Medium\" ? \"warning\" : severity == \"High\" ? \"orange\" : severity == \"Critical\" ? \"danger\" : \"neutral\""
+      },
+      "status_of": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Reported\" : status"
+      }
+    },
+    "tests": [
+      {
+        "name": "An open incident shows its severity and time",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "incidents",
+            "values": {
+              "title": "Slip in the kitchen",
+              "happened": "2026-06-07T10:30:00.000Z",
+              "kind": "Injury",
+              "severity": "Medium",
+              "description": "Wet floor.",
+              "status": "Reported"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Slip in the kitchen",
+                "Injury",
+                "7 Jun, 10:30",
+                "Medium"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "incidents": [

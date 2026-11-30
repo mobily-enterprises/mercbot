@@ -85,88 +85,86 @@
         {
           "screen": "policies",
           "label": "Policies",
-          "icon": "check"
+          "icon": "document"
         },
         {
           "screen": "due",
           "label": "Reviews due",
-          "icon": "calendar"
+          "icon": "clock"
         }
       ]
     },
     "screens": {
       "policies": {
-        "data": {
-          "all": {
-            "from": "policies",
-            "where": "=status != \"Retired\"",
-            "sort": "title"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "policies",
+            "where": "=status != \"Retired\"",
+            "sort": "title",
+            "name": "policy",
+            "title": "=row.title",
+            "overline": "=row.area",
+            "supporting": "=row.version != \"\" ? \"Version \" + row.version : \"\"",
+            "groupBy": "=row.area",
+            "image": "=row.title",
+            "colour": "=area_colour(row.area)",
+            "chip": {
+              "value": "=row.status",
+              "tone": "=status_tone(row.status)"
+            },
+            "open": "policy",
+            "preset": {
+              "status": "Draft"
+            },
+            "fields": [
+              "title",
+              "area",
+              "owner",
+              "version",
               {
-                "type": "spacer"
+                "field": "approved_on",
+                "label": "Approved on"
               },
               {
-                "type": "button",
-                "label": "New policy",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_policy"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Policy",
-                "value": "=row.title"
+                "field": "review_every_months",
+                "label": "Review every",
+                "suffix": "months"
               },
               {
-                "label": "Area",
-                "value": "=row.area"
+                "field": "next_review",
+                "label": "Next review"
               },
-              {
-                "label": "Owner",
-                "value": "=row.owner"
-              },
-              {
-                "label": "Version",
-                "value": "=row.version"
-              },
-              {
-                "label": "Next review",
-                "value": "=row.next_review"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
+              "document",
+              "summary"
             ],
             "search": "Find a policy",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "policy",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
             "empty": "No policies yet: add the ones you keep."
+          }
+        ]
+      },
+      "due": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "policies",
+            "where": "=next_review != \"\" && next_review <= addDays(today(), 60) && status != \"Retired\"",
+            "sort": "next_review",
+            "name": "policy",
+            "title": "=row.title",
+            "supporting": "=row.owner",
+            "groupBy": "=due_group(row.next_review)",
+            "image": "=row.title",
+            "colour": "=area_colour(row.area)",
+            "chip": {
+              "value": "=due_words(row.next_review)",
+              "tone": "=due_tone(row.next_review)"
+            },
+            "open": "policy",
+            "add": false,
+            "empty": "No reviews due in the next two months."
           }
         ]
       },
@@ -176,203 +174,198 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "policies",
-            "id": "=params.id"
-          }
-        },
+        "parent": "policies",
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "title",
-              "area",
-              "owner",
-              "version",
-              "approved_on",
-              "review_every_months",
-              "next_review",
-              "status",
-              "document",
-              "summary"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "policies"
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "Reviewed today",
-                "icon": "done",
-                "confirm": "Record that this policy was reviewed today?",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": {
-                        "approved_on": "=today()",
-                        "next_review": "=addMonths(today(), data.item.review_every_months)",
-                        "status": "Approved"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Review recorded.\""
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this policy? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "policies"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.title"
-      },
-      "new_policy": {
-        "content": [
-          {
-            "type": "form",
-            "table": "policies",
-            "fields": [
-              "title",
-              "area",
-              "owner",
-              "version",
-              "approved_on",
-              "review_every_months",
-              "next_review",
-              "document",
-              "summary"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "policies",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Approved"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "policies"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New policy",
-        "parent": "policies"
-      },
-      "due": {
-        "data": {
-          "due": {
+            "type": "record",
             "from": "policies",
-            "where": "=next_review != \"\" && next_review <= addDays(today(), 60) && status != \"Retired\"",
-            "sort": "next_review"
-          }
-        },
-        "content": [
-          {
-            "type": "text",
-            "value": "Policies whose review is due in the next 60 days, or overdue.",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.due",
-            "columns": [
+            "name": "policy",
+            "title": "=row.title",
+            "subtitle": "=row.area",
+            "focus": {
+              "value": "=row.next_review != \"\" ? due_words(row.next_review) : \"Not set\"",
+              "label": "Next review",
+              "tone": "=due_tone(row.next_review) == \"danger\" ? \"danger\" : \"primary\""
+            },
+            "chips": [
               {
-                "label": "Policy",
-                "value": "=row.title"
+                "value": "=row.status",
+                "tone": "=status_tone(row.status)",
+                "showIf": "=row.status != \"\""
               },
               {
+                "value": "=\"Version \" + row.version",
+                "tone": "neutral",
+                "showIf": "=row.version != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "owner",
                 "label": "Owner",
-                "value": "=row.owner"
+                "icon": "person"
               },
               {
-                "label": "Next review",
-                "value": "=row.next_review"
-              }
-            ],
-            "onRowClick": [
+                "field": "approved_on",
+                "label": "Approved on",
+                "icon": "done"
+              },
               {
-                "go": {
-                  "screen": "policy",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "field": "document",
+                "label": "Policy",
+                "icon": "document"
+              },
+              {
+                "field": "summary",
+                "label": "Summary"
               }
             ],
-            "empty": "No reviews due in the next two months."
+            "actions": [
+              {
+                "label": "Reviewed",
+                "icon": "done",
+                "showIf": "=row.status != \"Retired\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Approved",
+                        "approved_on": "=today()",
+                        "next_review": "=next_after(row.review_every_months, row.next_review)"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Reviewed: moved to its next review."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "title",
+              "area",
+              "owner",
+              "version",
+              {
+                "field": "approved_on",
+                "label": "Approved on"
+              },
+              {
+                "field": "review_every_months",
+                "label": "Review every",
+                "suffix": "months"
+              },
+              {
+                "field": "next_review",
+                "label": "Next review"
+              },
+              "document",
+              "summary",
+              "status"
+            ],
+            "remove": true
           }
         ]
       }
-    }
+    },
+    "brief": "You help with Policies and reviews. Answer which policies there are, who owns each, when each is next reviewed and which are overdue from the app's own policies (title, area, owner, version, approved_on, review_every_months, next_review, status), never from memory.",
+    "suggestions": {
+      "policies": [
+        "Which reviews are overdue?",
+        "Who owns the data policy?"
+      ]
+    },
+    "formulas": {
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "area_colour": {
+        "params": [
+          "area"
+        ],
+        "formula": "=area == \"People\" ? \"blue\" : area == \"Security\" ? \"red\" : area == \"Data\" ? \"indigo\" : area == \"Finance\" ? \"green\" : area == \"Health and safety\" ? \"orange\" : area == \"Environment\" ? \"teal\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Approved\" ? \"success\" : status == \"Under review\" ? \"warning\" : status == \"Draft\" ? \"neutral\" : status == \"Retired\" ? \"neutral\" : \"neutral\""
+      },
+      "next_after": {
+        "params": [
+          "months",
+          "fallback"
+        ],
+        "formula": "=months > 0.0 ? addMonths(today(), int(months)) : fallback"
+      }
+    },
+    "tests": [
+      {
+        "name": "A review overdue is flagged",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "policies",
+            "values": {
+              "title": "Data protection",
+              "area": "Data",
+              "next_review": "2026-06-01",
+              "review_every_months": 12,
+              "status": "Approved"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "due",
+            "expect": {
+              "shows": [
+                "Overdue",
+                "Data protection",
+                "7 days late"
+              ]
+            }
+          },
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "title": "Data protection"
+            }
+          },
+          {
+            "press": "Reviewed",
+            "expect": {
+              "saved": [
+                {
+                  "table": "policies",
+                  "action": "update",
+                  "values": {
+                    "next_review": "2027-06-08",
+                    "approved_on": "2026-06-08"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "policies": [

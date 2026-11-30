@@ -67,12 +67,17 @@
     }
   ],
   "definition": {
-    "home": "mine",
+    "home": "entries",
     "navigation": {
       "items": [
         {
+          "screen": "entries",
+          "label": "Time",
+          "icon": "clock"
+        },
+        {
           "screen": "mine",
-          "label": "My time",
+          "label": "Mine",
           "icon": "person"
         },
         {
@@ -81,94 +86,33 @@
           "icon": "chart"
         },
         {
-          "screen": "entries",
-          "label": "All entries",
-          "icon": "search"
-        },
-        {
           "screen": "clients",
           "label": "By client",
-          "icon": "star"
+          "icon": "money"
         }
       ]
     },
     "screens": {
       "mine": {
-        "data": {
-          "mine": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
             "from": "time_entries",
             "where": "=person == me.id",
             "sort": "-worked_on",
-            "limit": 50
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "text",
-                "value": "Your latest entries.",
-                "size": "body"
-              },
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Log time",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_entry"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.mine",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.worked_on"
-              },
-              {
-                "label": "Client",
-                "value": "=row.client"
-              },
-              {
-                "label": "Project",
-                "value": "=row.project"
-              },
-              {
-                "label": "What",
-                "value": "=row.task"
-              },
-              {
-                "label": "Hours",
-                "value": "=row.hours"
-              },
-              {
-                "label": "Billable",
-                "value": "=row.billable"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "entry",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No time logged yet: add what you worked on."
+            "name": "entry",
+            "title": "=row.task",
+            "overline": "=row.client",
+            "supporting": "=row.project",
+            "groupBy": "=formatDate(row.worked_on, \"d MMM yyyy\")",
+            "chip": {
+              "value": "=hours_words(row.hours)",
+              "tone": "=row.billable ? \"green\" : \"neutral\""
+            },
+            "open": "entry",
+            "add": false,
+            "empty": "Nothing logged by you yet."
           }
         ]
       },
@@ -204,215 +148,6 @@
           }
         ]
       },
-      "entries": {
-        "data": {
-          "all": {
-            "from": "time_entries",
-            "sort": "-worked_on"
-          }
-        },
-        "content": [
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New entry",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_entry"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.worked_on"
-              },
-              {
-                "label": "Who",
-                "value": "=row.person"
-              },
-              {
-                "label": "Client",
-                "value": "=row.client"
-              },
-              {
-                "label": "Project",
-                "value": "=row.project"
-              },
-              {
-                "label": "Hours",
-                "value": "=row.hours"
-              },
-              {
-                "label": "Billable",
-                "value": "=row.billable"
-              },
-              {
-                "label": "Value",
-                "value": "=row.value"
-              }
-            ],
-            "search": "Find an entry",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "entry",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No time logged yet."
-          }
-        ]
-      },
-      "entry": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "time_entries",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "person",
-              "worked_on",
-              "client",
-              "project",
-              "task",
-              "hours",
-              "billable",
-              "rate",
-              "value"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "entries"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this entry? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "entries"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.task"
-      },
-      "new_entry": {
-        "content": [
-          {
-            "type": "form",
-            "table": "time_entries",
-            "fields": [
-              "worked_on",
-              "client",
-              "project",
-              "task",
-              "hours",
-              "billable",
-              "rate"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Log it",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "time_entries",
-                      "values": "=form.values",
-                      "preset": {
-                        "person": "=me.id"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "mine"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New entry"
-      },
       "clients": {
         "data": {
           "byClient": {
@@ -442,8 +177,161 @@
             "rows": "=data.byClient"
           }
         ]
+      },
+      "entries": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "time_entries",
+            "sort": "-worked_on",
+            "name": "entry",
+            "title": "=row.task",
+            "overline": "=row.client",
+            "supporting": "=row.person",
+            "groupBy": "=formatDate(row.worked_on, \"d MMM yyyy\")",
+            "chip": {
+              "value": "=hours_words(row.hours)",
+              "tone": "=row.billable ? \"green\" : \"neutral\""
+            },
+            "open": "entry",
+            "preset": {
+              "person": "=me.id",
+              "worked_on": "=today()",
+              "billable": true
+            },
+            "fields": [
+              {
+                "field": "worked_on",
+                "label": "Day"
+              },
+              "client",
+              "project",
+              "task",
+              "hours",
+              "billable",
+              "rate"
+            ],
+            "search": "Find a task",
+            "empty": "Nobody has logged time yet: log today's with the button."
+          }
+        ]
+      },
+      "entry": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "entries",
+        "content": [
+          {
+            "type": "record",
+            "from": "time_entries",
+            "name": "entry",
+            "title": "=row.task",
+            "subtitle": "=row.client",
+            "focus": {
+              "value": "=hours_words(row.hours)",
+              "label": "=formatDate(row.worked_on, \"d MMM yyyy\")",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=row.billable ? \"Billable\" : \"Not billable\"",
+                "tone": "=row.billable ? \"success\" : \"neutral\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "project",
+                "label": "Project",
+                "icon": "notes"
+              },
+              {
+                "field": "person",
+                "label": "Who",
+                "icon": "person"
+              },
+              {
+                "field": "value",
+                "label": "Worth",
+                "icon": "money"
+              }
+            ],
+            "edit": [
+              {
+                "field": "worked_on",
+                "label": "Day"
+              },
+              "client",
+              "project",
+              "task",
+              "hours",
+              "billable",
+              "rate"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with Timesheets. Answer how many hours people logged, on which clients and projects, and what's billable from the app's own entries (person, worked_on, client, project, task, hours, billable, rate, value), never from memory. Money is in cents.",
+    "suggestions": {
+      "entries": [
+        "How many hours did I log this week?",
+        "What's billable to clients this month?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "hours_words": {
+        "params": [
+          "hours"
+        ],
+        "formula": "=string(hours) + (hours == 1.0 ? \" hour\" : \" hours\")"
+      }
+    },
+    "tests": [
+      {
+        "name": "Logging time dates it today and shows its hours",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "press": "Add an entry"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "task": "Design review",
+              "hours": 2
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "time_entries",
+                  "action": "create",
+                  "values": {
+                    "worked_on": "2026-06-08",
+                    "task": "Design review"
+                  }
+                }
+              ],
+              "shows": [
+                "8 Jun 2026",
+                "Design review",
+                "2 hours"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "organisations": [
@@ -455,7 +343,10 @@
     "time_entries": [
       {
         "worked_on": "2026-11-23",
-        "client": { "sample": "organisations", "name": "Northwind Traders" },
+        "client": {
+          "sample": "organisations",
+          "name": "Northwind Traders"
+        },
         "project": "Spring catalogue",
         "task": "Layout of pages 1 to 12",
         "hours": 5.5,
@@ -464,7 +355,10 @@
       },
       {
         "worked_on": "2026-11-24",
-        "client": { "sample": "organisations", "name": "Northwind Traders" },
+        "client": {
+          "sample": "organisations",
+          "name": "Northwind Traders"
+        },
         "project": "Spring catalogue",
         "task": "Photo retouching",
         "hours": 3,

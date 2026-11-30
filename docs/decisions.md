@@ -6671,3 +6671,9 @@ kind of list. Trip planner's packing list is ticked off on each trip's page, a t
 A record piece's `fields` is optional: a page that says all it needs in its head, focal value, chips and notices (a
 budget category's) has no grid, where it used to stop the save check with an error. Proved by
 `tests/server/appsLibrary.test.js` (red without it).
+
+### D-140, amended again: a moment's time of day in formatDate (2026-11-30)
+
+`formatDate(moment, "d MMM, HH:mm")` gives the time of day in the home's time zone; a plain date has none, so its
+"HH:mm" (and the comma or space joining it) is left out. It used to print "HH:mm" as it was, which an earlier week
+calendar's subtitles did. Proved by `tests/server/appsDates.test.js` (red without it).

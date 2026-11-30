@@ -55,6 +55,12 @@ test("a moment is the day it falls on in the home's time zone, in every date fun
   useTimeZoneSource(() => "UTC");
   assert.equal(plain(run(`=daysBetween("2026-11-30", "${swimming}")`)), 1, "in UTC, the 1st");
   assert.equal(run('=formatDate("not a date", "d MMM")'), "", "nothing that isn't a date");
+  // A moment's time of day, in the home's time zone (5pm UTC is 4am the next day in Sydney); a date has none.
+  useTimeZoneSource(() => "Australia/Sydney");
+  assert.equal(run(`=formatDate("${swimming}", "d MMM, HH:mm")`), "2 Dec, 04:00");
+  useTimeZoneSource(() => "UTC");
+  assert.equal(run(`=formatDate("${swimming}", "HH:mm")`), "17:00");
+  assert.equal(run('=formatDate("2026-12-01", "d MMM HH:mm")'), "1 Dec", "a date has no time of day");
 });
 
 test("a period's group as people read it, and the check of a grouping by period", () => {

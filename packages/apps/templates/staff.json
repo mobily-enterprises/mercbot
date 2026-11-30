@@ -140,72 +140,68 @@
     },
     "screens": {
       "directory": {
-        "data": {
-          "all": {
-            "from": "staff",
-            "where": "=status != \"Left\"",
-            "sort": "name"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "staff",
+            "where": "=status != \"Left\"",
+            "sort": "name",
+            "name": "person",
+            "title": "=row.name",
+            "supporting": "=row.job_title",
+            "overline": "=row.department",
+            "image": "=row.photo",
+            "chip": {
+              "value": "=row.status == \"On leave\" ? \"On leave\" : \"\"",
+              "tone": "warning"
+            },
+            "open": "person",
+            "preset": {
+              "status": "Active"
+            },
+            "fields": [
+              "name",
               {
-                "type": "spacer"
+                "field": "job_title",
+                "label": "Job title"
               },
+              "department",
+              "email",
+              "phone",
               {
-                "type": "button",
-                "label": "New person",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_person"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
+                "field": "start_date",
+                "label": "Started"
               },
-              {
-                "label": "Job",
-                "value": "=row.job_title"
-              },
-              {
-                "label": "Department",
-                "value": "=row.department"
-              },
-              {
-                "label": "Email",
-                "value": "=row.email"
-              },
-              {
-                "label": "Phone",
-                "value": "=row.phone"
-              }
+              "manager",
+              "account",
+              "photo"
             ],
             "search": "Find someone",
-            "onRowClick": [
+            "empty": "Nobody here yet: add each person."
+          },
+          {
+            "type": "supporting",
+            "label": "Left",
+            "narrow": "hidden",
+            "content": [
               {
-                "go": {
-                  "screen": "person",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "type": "records",
+                "kind": "list",
+                "from": "staff",
+                "where": "=status == \"Left\"",
+                "sort": "name",
+                "label": "Left",
+                "icon": "box",
+                "name": "person",
+                "title": "=row.name",
+                "supporting": "=row.job_title",
+                "image": "=row.photo",
+                "open": "person",
+                "add": false,
+                "empty": "Nobody has left."
               }
-            ],
-            "empty": "No one in the directory yet: add your staff."
+            ]
           }
         ]
       },
@@ -215,11 +211,8 @@
             "type": "string"
           }
         },
+        "parent": "directory",
         "data": {
-          "item": {
-            "record": "staff",
-            "id": "=params.id"
-          },
           "private": {
             "from": "staff_private",
             "where": "=staff == params.id"
@@ -227,45 +220,64 @@
         },
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
+            "type": "record",
+            "from": "staff",
+            "name": "person",
+            "title": "=row.name",
+            "subtitle": "=row.job_title",
+            "image": "=row.photo",
+            "chips": [
+              {
+                "value": "=row.status == \"\" ? \"Active\" : row.status",
+                "tone": "=status_tone(row.status == \"\" ? \"Active\" : row.status)"
+              }
+            ],
             "fields": [
+              {
+                "field": "department",
+                "label": "Department",
+                "icon": "person"
+              },
+              {
+                "field": "manager",
+                "label": "Manager",
+                "icon": "person"
+              },
+              {
+                "field": "email",
+                "label": "Email",
+                "icon": "mail"
+              },
+              {
+                "field": "phone",
+                "label": "Phone",
+                "icon": "phone"
+              },
+              {
+                "field": "start_date",
+                "label": "Started",
+                "icon": "calendar"
+              }
+            ],
+            "edit": [
               "name",
-              "job_title",
+              {
+                "field": "job_title",
+                "label": "Job title"
+              },
               "department",
               "email",
               "phone",
-              "start_date",
+              {
+                "field": "start_date",
+                "label": "Started"
+              },
               "manager",
               "account",
-              "status",
-              "photo"
+              "photo",
+              "status"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "directory"
-                    }
-                  }
-                ]
-              }
-            ]
+            "remove": true
           },
           {
             "type": "row",
@@ -273,7 +285,8 @@
               {
                 "type": "text",
                 "value": "Private details",
-                "size": "title"
+                "size": "title",
+                "icon": "lock"
               },
               {
                 "type": "spacer"
@@ -332,89 +345,8 @@
               }
             ],
             "empty": "No private details yet."
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this person? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "directory"
-                    }
-                  }
-                ]
-              }
-            ]
           }
-        ],
-        "title": "=data.item.name",
-        "parent": "directory"
-      },
-      "new_person": {
-        "content": [
-          {
-            "type": "form",
-            "table": "staff",
-            "fields": [
-              "name",
-              "job_title",
-              "department",
-              "email",
-              "phone",
-              "start_date",
-              "manager",
-              "account",
-              "photo"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "staff",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Active"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "directory"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New person",
-        "parent": "directory"
+        ]
       },
       "private": {
         "data": {
@@ -551,7 +483,56 @@
           }
         ]
       }
-    }
+    },
+    "brief": "You help with Staff records. Answer who works here, in which department, their job title and who manages them from the app's own staff (name, job_title, department, email, phone, start_date, manager, status), never from memory. Private details are only for the people allowed to see them: never repeat them to anyone else.",
+    "suggestions": {
+      "directory": [
+        "Who's in the sales team?",
+        "Who started this year?"
+      ]
+    },
+    "formulas": {
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Active\" ? \"success\" : status == \"On leave\" ? \"warning\" : status == \"Left\" ? \"neutral\" : \"neutral\""
+      }
+    },
+    "tests": [
+      {
+        "name": "The directory shows each person's job and department",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "departments",
+            "values": {
+              "name": "Design"
+            }
+          },
+          {
+            "table": "staff",
+            "values": {
+              "name": "Ana Lima",
+              "job_title": "Designer",
+              "department": "Design",
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Ana Lima",
+                "Designer",
+                "Design"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "staff": [
@@ -573,7 +554,10 @@
     ],
     "staff_private": [
       {
-        "staff": { "sample": "staff", "name": "Ana Ruiz" },
+        "staff": {
+          "sample": "staff",
+          "name": "Ana Ruiz"
+        },
         "contract": "Permanent",
         "salary": 5800000,
         "hours_per_week": 37.5,

@@ -62,9 +62,14 @@
     }
   ],
   "definition": {
-    "home": "week",
+    "home": "today",
     "navigation": {
       "items": [
+        {
+          "screen": "today",
+          "label": "Shifts",
+          "icon": "clock"
+        },
         {
           "screen": "week",
           "label": "Week",
@@ -74,157 +79,153 @@
           "screen": "lanes",
           "label": "By person",
           "icon": "person"
-        },
-        {
-          "screen": "today",
-          "label": "Today",
-          "icon": "check"
-        },
-        {
-          "screen": "shifts",
-          "label": "All shifts",
-          "icon": "search"
         }
       ]
     },
     "screens": {
-      "week": {
-        "data": {
-          "soon": {
-            "from": "shifts",
-            "where": "=ends >= addDays(today(), -7)",
-            "sort": "starts"
-          }
-        },
+      "today": {
         "content": [
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New shift",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_shift"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
+            "type": "records",
+            "kind": "list",
+            "from": "shifts",
+            "where": "=ends >= today() && starts <= addDays(today(), 14)",
+            "sort": "starts",
+            "name": "shift",
+            "title": "=row.who",
+            "overline": "=row.role",
+            "supporting": "=hours(row.starts, row.ends) + (row.location != \"\" ? \" · \" + row.location : \"\")",
+            "groupBy": "=day_group(row.starts) == \"This week\" || day_group(row.starts) == \"Later\" ? formatDate(row.starts, \"d MMM\") : day_group(row.starts)",
+            "image": "=row.who",
+            "colour": "=role_colour(row.role)",
+            "chip": {
+              "value": "=row.status",
+              "tone": "=status_tone(row.status)"
+            },
+            "open": "shift",
+            "preset": {
+              "status": "Planned"
+            },
+            "fields": [
+              "who",
+              "role",
+              "starts",
+              "ends",
+              "location",
+              "notes"
+            ],
+            "search": "Find a person",
+            "empty": "No shifts in the next two weeks: add them with the button."
+          }
+        ]
+      },
+      "week": {
+        "content": [
           {
-            "type": "calendar",
-            "rows": "=data.soon",
+            "type": "records",
+            "kind": "calendar",
+            "from": "shifts",
+            "where": "=ends >= addDays(today(), -7)",
             "date": "starts",
-            "end": "ends",
-            "title": "=row.who + \" · \" + row.role",
-            "subtitle": "=formatDate(row.starts, \"HH:mm\") + \"–\" + formatDate(row.ends, \"HH:mm\")",
-            "span": "week",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "shift",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
+            "name": "shift",
+            "title": "=row.who + \" · \" + formatDate(row.starts, \"HH:mm\")",
+            "open": "shift",
+            "preset": {
+              "status": "Planned"
+            },
+            "fields": [
+              "who",
+              "role",
+              "starts",
+              "ends",
+              "location",
+              "notes"
             ]
           }
         ]
       },
       "lanes": {
-        "data": {
-          "soon": {
-            "from": "shifts",
-            "where": "=ends >= addDays(today(), -7) && starts <= addDays(today(), 21)",
-            "sort": "starts"
-          }
-        },
         "content": [
           {
-            "type": "timeline",
-            "rows": "=data.soon",
+            "type": "records",
+            "kind": "timeline",
+            "from": "shifts",
+            "where": "=ends >= addDays(today(), -7) && starts <= addDays(today(), 21)",
             "start": "starts",
             "end": "ends",
-            "groupBy": "who",
+            "lane": "who",
+            "name": "shift",
             "title": "=row.role",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "shift",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
+            "open": "shift",
+            "add": false
           }
         ]
       },
-      "today": {
-        "data": {
-          "on": {
-            "from": "shifts",
-            "where": "=starts >= today() && starts < addDays(today(), 1)",
-            "sort": "starts"
+      "shift": {
+        "params": {
+          "id": {
+            "type": "string"
           }
         },
+        "parent": "today",
         "content": [
           {
-            "type": "text",
-            "value": "Who's working today.",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.on",
-            "columns": [
+            "type": "record",
+            "from": "shifts",
+            "name": "shift",
+            "title": "=row.who",
+            "subtitle": "=row.role",
+            "focus": {
+              "value": "=hours(row.starts, row.ends)",
+              "label": "=formatDate(row.starts, \"d MMM yyyy\")",
+              "tone": "=row.status == \"Off sick\" ? \"danger\" : \"primary\""
+            },
+            "chips": [
               {
-                "label": "Who",
-                "value": "=row.who"
-              },
-              {
-                "label": "Role",
-                "value": "=row.role"
-              },
-              {
-                "label": "From",
-                "value": "=row.starts"
-              },
-              {
-                "label": "Until",
-                "value": "=row.ends"
-              },
-              {
-                "label": "Status",
                 "value": "=row.status",
-                "display": "chip"
+                "tone": "=status_tone(row.status)",
+                "showIf": "=row.status != \"\""
+              },
+              {
+                "value": "=row.role",
+                "tone": "=role_colour(row.role)",
+                "showIf": "=row.role != \"\""
               }
             ],
-            "onRowClick": [
+            "fields": [
               {
-                "go": {
-                  "screen": "shift",
-                  "params": {
-                    "id": "=row.id"
+                "field": "location",
+                "label": "Where",
+                "icon": "place"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Confirm",
+                "icon": "done",
+                "showIf": "=row.status == \"\" || row.status == \"Planned\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Confirmed"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Confirmed."
                   }
-                }
-              }
-            ],
-            "rowActions": [
+                ]
+              },
               {
-                "type": "button",
                 "label": "Off sick",
-                "emphasis": "subtle",
-                "icon": "close",
-                "confirm": "Mark this shift as off sick?",
+                "icon": "alert",
+                "showIf": "=row.status != \"Off sick\"",
                 "do": [
                   {
                     "update": {
@@ -235,215 +236,147 @@
                     }
                   },
                   {
-                    "notify": "=\"Done.\""
+                    "notify": "Marked off sick."
                   }
                 ]
               }
             ],
-            "empty": "No shifts today."
+            "edit": [
+              "who",
+              "role",
+              "starts",
+              "ends",
+              "location",
+              "notes",
+              "status"
+            ],
+            "remove": true
+          }
+        ]
+      }
+    },
+    "brief": "You help with the Staff rota. Answer who's working when, in which role, who's off sick and what's been swapped from the app's own shifts (who, role, starts, ends, location, status), never from memory.",
+    "suggestions": {
+      "week": [
+        "Who's on today?",
+        "Who's working Saturday?"
+      ]
+    },
+    "formulas": {
+      "day_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=daysBetween(today(), d) < 0 ? \"Earlier\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "role_colour": {
+        "params": [
+          "role"
+        ],
+        "formula": "=role == \"Front\" ? \"blue\" : role == \"Kitchen\" ? \"orange\" : role == \"Bar\" ? \"purple\" : role == \"Floor\" ? \"teal\" : role == \"Office\" ? \"indigo\" : role == \"Delivery\" ? \"brown\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Confirmed\" ? \"success\" : status == \"Swapped\" ? \"purple\" : status == \"Off sick\" ? \"danger\" : \"neutral\""
+      },
+      "hours": {
+        "params": [
+          "starts",
+          "ends"
+        ],
+        "formula": "=formatDate(starts, \"HH:mm\") + \" – \" + formatDate(ends, \"HH:mm\")"
+      }
+    },
+    "tests": [
+      {
+        "name": "Today's and tomorrow's shifts, with their hours",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "shifts",
+            "values": {
+              "who": "Sam",
+              "role": "Kitchen",
+              "starts": "2026-06-08T09:00:00.000Z",
+              "ends": "2026-06-08T17:00:00.000Z",
+              "status": "Confirmed"
+            }
+          },
+          {
+            "table": "shifts",
+            "values": {
+              "who": "Kai",
+              "role": "Kitchen",
+              "starts": "2026-06-09T12:00:00.000Z",
+              "ends": "2026-06-09T20:00:00.000Z",
+              "status": "Planned"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Today",
+                "Sam",
+                "09:00 – 17:00",
+                "Confirmed",
+                "Tomorrow",
+                "Kai",
+                "12:00 – 20:00"
+              ]
+            }
           }
         ]
       },
-      "shifts": {
-        "data": {
-          "all": {
-            "from": "shifts",
-            "sort": "-starts"
-          }
-        },
-        "content": [
+      {
+        "name": "Marking a shift off sick",
+        "today": "2026-06-08",
+        "given": [
           {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New shift",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_shift"
-                    }
-                  }
-                ]
-              }
-            ]
+            "table": "shifts",
+            "values": {
+              "who": "Kai",
+              "role": "Kitchen",
+              "starts": "2026-06-09T12:00:00.000Z",
+              "ends": "2026-06-09T20:00:00.000Z",
+              "status": "Planned"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "who": "Kai"
+            },
+            "expect": {
+              "screen": "shift",
+              "shows": [
+                "12:00 – 20:00",
+                "9 Jun 2026"
+              ]
+            }
           },
           {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Starts",
-                "value": "=row.starts"
-              },
-              {
-                "label": "Ends",
-                "value": "=row.ends"
-              },
-              {
-                "label": "Who",
-                "value": "=row.who"
-              },
-              {
-                "label": "Role",
-                "value": "=row.role"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
-            ],
-            "search": "Find a person",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "shift",
-                  "params": {
-                    "id": "=row.id"
+            "press": "Off sick",
+            "expect": {
+              "saved": [
+                {
+                  "table": "shifts",
+                  "action": "update",
+                  "values": {
+                    "status": "Off sick"
                   }
                 }
-              }
-            ],
-            "empty": "No shifts yet: add the first one."
+              ]
+            }
           }
         ]
-      },
-      "shift": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "item": {
-            "record": "shifts",
-            "id": "=params.id"
-          }
-        },
-        "content": [
-          {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "who",
-              "role",
-              "starts",
-              "ends",
-              "location",
-              "status",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "shifts"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this shift? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "shifts"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.who"
-      },
-      "new_shift": {
-        "content": [
-          {
-            "type": "form",
-            "table": "shifts",
-            "fields": [
-              "who",
-              "role",
-              "starts",
-              "ends",
-              "location",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "shifts",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Planned"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "week"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New shift"
       }
-    }
+    ]
   },
   "sample": {
     "shifts": [

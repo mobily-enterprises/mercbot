@@ -10,10 +10,19 @@ function parseDate(text) {
   return match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null;
 }
 
+// A date in words ("d MMM yyyy"); a moment's time of day too ("HH:mm"), in the home's time zone. A plain date has no
+// time of day, so its "HH:mm" (and what joins it) is left out.
 function formatDate(text, pattern) {
   const date = parseDate(text);
   if (!date) return "";
-  return String(pattern)
+  const raw = String(text);
+  const moment = /^\d{4}-\d{2}-\d{2}T/u.test(raw) && !Number.isNaN(Date.parse(raw));
+  const zone = zoneOf() || "UTC";
+  const clock = moment
+    ? new Intl.DateTimeFormat("en-GB", { timeZone: isTimeZone(zone) ? zone : "UTC", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(raw))
+    : "";
+  const timed = moment ? String(pattern).replace("HH:mm", clock) : String(pattern).replace(/[\s,]*HH:mm/u, "");
+  return timed
     .replace("yyyy", String(date.getUTCFullYear()))
     .replace("MMM", MONTHS[date.getUTCMonth()])
     .replace(/\bd\b/u, String(date.getUTCDate()));

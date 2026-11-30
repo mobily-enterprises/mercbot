@@ -100,83 +100,151 @@
         {
           "screen": "meetings",
           "label": "Meetings",
-          "icon": "calendar"
+          "icon": "notes"
         },
         {
           "screen": "actions",
-          "label": "Open actions",
+          "label": "Actions",
           "icon": "check"
-        },
-        {
-          "screen": "my_actions",
-          "label": "My actions",
-          "icon": "person"
         }
       ]
     },
     "screens": {
       "meetings": {
-        "data": {
-          "all": {
-            "from": "meetings",
-            "sort": "-held_on"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "meetings",
+            "sort": "-held_on",
+            "name": "meeting",
+            "title": "=row.title",
+            "overline": "=row.kind",
+            "supporting": "=formatDate(row.held_on, \"d MMM yyyy\")",
+            "image": "=row.kind",
+            "colour": "=kind_colour(row.kind)",
+            "open": "meeting",
+            "preset": {
+              "held_on": "=today()"
+            },
+            "fields": [
+              "title",
               {
-                "type": "spacer"
+                "field": "held_on",
+                "label": "Held on"
               },
-              {
-                "type": "button",
-                "label": "New meeting",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_meeting"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.held_on"
-              },
-              {
-                "label": "Meeting",
-                "value": "=row.title"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind"
-              },
-              {
-                "label": "Chair",
-                "value": "=row.chair"
-              }
+              "kind",
+              "chair",
+              "attendees",
+              "agenda",
+              "notes",
+              "decisions"
             ],
             "search": "Find a meeting",
-            "onRowClick": [
+            "empty": "No meetings yet: note the next one."
+          },
+          {
+            "type": "supporting",
+            "label": "My actions",
+            "narrow": "below",
+            "content": [
               {
-                "go": {
-                  "screen": "meeting",
-                  "params": {
-                    "id": "=row.id"
+                "type": "records",
+                "kind": "list",
+                "from": "meeting_actions",
+                "where": "=owner == me.id && (status == \"\" || status == \"Open\")",
+                "sort": "due",
+                "name": "action",
+                "title": "=row.action",
+                "chip": {
+                  "value": "=due_words(row.due)",
+                  "tone": "=due_tone(row.due)"
+                },
+                "tick": {
+                  "checked": "=row.status == \"Done\"",
+                  "do": [
+                    {
+                      "update": {
+                        "record": "=row",
+                        "set": {
+                          "status": "Done"
+                        }
+                      }
+                    }
+                  ],
+                  "undo": [
+                    {
+                      "update": {
+                        "record": "=row",
+                        "set": {
+                          "status": "Open"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "fields": [
+                  "action",
+                  "owner",
+                  "due"
+                ],
+                "label": "My actions",
+                "icon": "person",
+                "supporting": "=row.meeting",
+                "add": false,
+                "empty": "Nothing on your plate."
+              }
+            ]
+          }
+        ]
+      },
+      "actions": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "meeting_actions",
+            "where": "=status == \"\" || status == \"Open\"",
+            "sort": "due",
+            "name": "action",
+            "title": "=row.action",
+            "chip": {
+              "value": "=due_words(row.due)",
+              "tone": "=due_tone(row.due)"
+            },
+            "tick": {
+              "checked": "=row.status == \"Done\"",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "status": "Done"
+                    }
                   }
                 }
-              }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "status": "Open"
+                    }
+                  }
+                }
+              ]
+            },
+            "fields": [
+              "action",
+              "owner",
+              "due"
             ],
-            "empty": "No meetings yet: add the next one."
+            "supporting": "=row.owner",
+            "overline": "=row.meeting",
+            "groupBy": "=due_group(row.due)",
+            "add": false,
+            "empty": "No open actions."
           }
         ]
       },
@@ -186,361 +254,201 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "meetings",
-            "id": "=params.id"
-          }
-        },
+        "parent": "meetings",
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "meetings",
+            "name": "meeting",
+            "title": "=row.title",
+            "subtitle": "=row.kind",
+            "focus": {
+              "value": "=formatDate(row.held_on, \"d MMM yyyy\")",
+              "label": "Held",
+              "tone": "primary"
+            },
+            "fields": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "emphasis": "primary",
-                "do": [
-                  {
-                    "openDialog": "edit_item"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "field",
-                "label": "Title",
-                "value": "=data.item.title"
-              },
-              {
-                "type": "field",
-                "label": "Date",
-                "value": "=data.item.held_on"
-              },
-              {
-                "type": "field",
-                "label": "Kind",
-                "value": "=data.item.kind"
-              },
-              {
-                "type": "field",
+                "field": "chair",
                 "label": "Chair",
-                "value": "=data.item.chair"
+                "icon": "person"
               },
               {
-                "type": "field",
-                "label": "Attendees",
-                "value": "=data.item.attendees"
+                "field": "attendees",
+                "label": "Who came",
+                "icon": "person"
               },
               {
-                "type": "field",
-                "label": "Agenda",
-                "value": "=data.item.agenda"
+                "field": "agenda",
+                "label": "Agenda"
               },
               {
-                "type": "field",
-                "label": "Notes",
-                "value": "=data.item.notes"
+                "field": "notes",
+                "label": "Notes"
               },
               {
-                "type": "field",
+                "field": "decisions",
                 "label": "Decisions",
-                "value": "=data.item.decisions"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_item",
-            "title": "Edit item",
-            "content": [
-              {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "title",
-                  "held_on",
-                  "kind",
-                  "chair",
-                  "attendees",
-                  "agenda",
-                  "notes",
-                  "decisions"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "icon": "save",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "notify": "=\"Saved.\""
-                      },
-                      {
-                        "go": {
-                          "screen": "meetings"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "lines",
-            "label": "Actions",
-            "record": "=data.item",
-            "table": "meeting_actions",
-            "link": "meeting",
-            "columns": [
-              {
-                "label": "Action",
-                "value": "=row.action"
-              },
-              {
-                "label": "Who",
-                "value": "=row.owner"
-              },
-              {
-                "label": "Due",
-                "value": "=row.due"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
+                "icon": "done"
               }
             ],
-            "fields": [
-              "action",
-              "owner",
-              "due",
-              "status"
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this meeting? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "meetings"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.title"
-      },
-      "new_meeting": {
-        "content": [
-          {
-            "type": "form",
-            "table": "meetings",
-            "fields": [
+            "edit": [
               "title",
-              "held_on",
+              {
+                "field": "held_on",
+                "label": "Held on"
+              },
               "kind",
               "chair",
               "attendees",
-              "agenda"
+              "agenda",
+              "notes",
+              "decisions"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "meetings",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "meetings"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New meeting",
-        "parent": "meetings"
-      },
-      "actions": {
-        "data": {
-          "open": {
-            "from": "meeting_actions",
-            "where": "=status == \"Open\" || status == \"\"",
-            "sort": "due"
-          }
-        },
-        "content": [
-          {
-            "type": "table",
-            "rows": "=data.open",
-            "columns": [
-              {
-                "label": "Action",
-                "value": "=row.action"
-              },
-              {
-                "label": "Who",
-                "value": "=row.owner"
-              },
-              {
-                "label": "Due",
-                "value": "=row.due"
-              },
-              {
-                "label": "From",
-                "value": "=row.meeting"
-              }
-            ],
-            "search": "Find an action",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "meeting",
-                  "params": {
-                    "id": "=row.meeting"
-                  }
-                }
-              }
-            ],
-            "rowActions": [
-              {
-                "type": "button",
-                "label": "Done",
-                "emphasis": "subtle",
-                "icon": "done",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Done"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Done.\""
-                  }
-                ]
-              }
-            ],
-            "empty": "No open actions."
-          }
-        ]
-      },
-      "my_actions": {
-        "data": {
-          "mine": {
-            "from": "meeting_actions",
-            "where": "=owner == me.id && status != \"Done\" && status != \"Dropped\"",
-            "sort": "due"
-          }
-        },
-        "content": [
-          {
-            "type": "text",
-            "value": "Actions you own that are still open.",
-            "size": "body"
+            "remove": true
           },
           {
-            "type": "list",
-            "rows": "=data.mine",
+            "type": "records",
+            "kind": "list",
+            "from": "meeting_actions",
+            "where": "=meeting == params.id",
+            "sort": "due",
+            "name": "action",
             "title": "=row.action",
-            "supporting": "=row.due",
-            "onOpen": [
-              {
-                "go": {
-                  "screen": "meeting",
-                  "params": {
-                    "id": "=row.meeting"
+            "chip": {
+              "value": "=due_words(row.due)",
+              "tone": "=due_tone(row.due)"
+            },
+            "tick": {
+              "checked": "=row.status == \"Done\"",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "status": "Done"
+                    }
                   }
                 }
-              }
-            ],
-            "trailing": {
-              "button": {
-                "label": "Done",
-                "icon": "done",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Done"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=row.action + \" done\""
-                  }
-                ],
-                "undo": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Open"
-                      }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "status": "Open"
                     }
                   }
-                ]
-              }
+                }
+              ]
             },
-            "empty": "Nothing for you to do: actions given to you in meetings show here."
+            "fields": [
+              "action",
+              "owner",
+              "due"
+            ],
+            "label": "Actions",
+            "icon": "check",
+            "supporting": "=row.owner",
+            "preset": {
+              "meeting": "=params.id",
+              "status": "Open"
+            },
+            "empty": "No actions from this meeting."
           }
         ]
       }
-    }
+    },
+    "brief": "You help with Meeting notes and actions. Answer what was decided, what actions are open and who owns them from the app's own meetings (title, held_on, kind, chair, attendees, agenda, notes, decisions) and actions (action, owner, due, status), never from memory.",
+    "suggestions": {
+      "meetings": [
+        "What did we decide last week?",
+        "What actions are still open?"
+      ]
+    },
+    "formulas": {
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "kind_colour": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind == \"Team\" ? \"blue\" : kind == \"One-to-one\" ? \"teal\" : kind == \"Board\" ? \"purple\" : kind == \"Client\" ? \"orange\" : kind == \"Project\" ? \"indigo\" : \"grey\""
+      }
+    },
+    "tests": [
+      {
+        "name": "A meeting's open action can be ticked done",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "meetings",
+            "values": {
+              "title": "Weekly team",
+              "held_on": "2026-06-05",
+              "kind": "Team"
+            }
+          },
+          {
+            "table": "meeting_actions",
+            "values": {
+              "meeting": "Weekly team",
+              "action": "Send the minutes",
+              "due": "2026-06-09",
+              "status": "Open"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "actions",
+            "expect": {
+              "shows": [
+                "This week",
+                "Send the minutes",
+                "Tomorrow"
+              ]
+            }
+          },
+          {
+            "press": "content/0/leading/checkbox/do",
+            "row": {
+              "action": "Send the minutes"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "meeting_actions",
+                  "action": "update",
+                  "values": {
+                    "status": "Done"
+                  }
+                }
+              ],
+              "hides": [
+                "Send the minutes"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "meetings": [

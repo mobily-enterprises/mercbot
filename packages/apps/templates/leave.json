@@ -64,9 +64,9 @@
           "icon": "calendar"
         },
         {
-          "screen": "ask",
-          "label": "Book leave",
-          "icon": "add"
+          "screen": "calendar",
+          "label": "Calendar",
+          "icon": "clock"
         },
         {
           "screen": "summary",
@@ -77,143 +77,78 @@
     },
     "screens": {
       "requests": {
-        "data": {
-          "all": {
-            "from": "leave_requests",
-            "sort": "-from"
-          }
-        },
         "content": [
           {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Who",
-                "value": "=row.person"
-              },
-              {
-                "label": "From",
-                "value": "=row.from"
-              },
-              {
-                "label": "To",
-                "value": "=row.to"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
+            "type": "records",
+            "kind": "list",
+            "from": "leave_requests",
+            "where": "=to >= today() && status != \"Declined\"",
+            "sort": "from",
+            "name": "leave request",
+            "title": "=row.person",
+            "overline": "=row.kind",
+            "supporting": "=dates(row.from, row.to) + \" · \" + days_words(row.from, row.to)",
+            "groupBy": "=day_group(row.from)",
+            "image": "=row.person",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=status_of(row.status)",
+              "tone": "=status_tone(status_of(row.status))"
+            },
+            "open": "request",
+            "preset": {
+              "status": "Pending",
+              "kind": "Holiday"
+            },
+            "fields": [
+              "person",
+              "from",
+              "to",
+              "kind",
+              "note"
             ],
-            "onRowClick": [
+            "search": "Find a person",
+            "empty": "Nobody's booked any leave."
+          },
+          {
+            "type": "supporting",
+            "label": "To approve",
+            "narrow": "below",
+            "content": [
               {
-                "go": {
-                  "screen": "review",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "type": "records",
+                "kind": "list",
+                "from": "leave_requests",
+                "where": "=status == \"\" || status == \"Pending\"",
+                "sort": "from",
+                "label": "To approve",
+                "icon": "alert",
+                "name": "leave request",
+                "title": "=row.person",
+                "supporting": "=dates(row.from, row.to)",
+                "image": "=row.person",
+                "colour": "amber",
+                "open": "request",
+                "add": false,
+                "empty": "Nothing waiting for approval."
               }
-            ],
-            "empty": "No leave requests yet."
+            ]
           }
         ]
       },
-      "review": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "data": {
-          "request": {
-            "record": "leave_requests",
-            "id": "=params.id"
-          }
-        },
+      "calendar": {
         "content": [
           {
-            "type": "form",
-            "record": "=data.request",
-            "fields": [
-              "person",
-              "from",
-              "to",
-              "kind",
-              "status",
-              "note"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.request",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved\""
-                  },
-                  {
-                    "go": {
-                      "screen": "requests"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "Review",
-        "parent": "requests"
-      },
-      "ask": {
-        "content": [
-          {
-            "type": "form",
-            "table": "leave_requests",
-            "fields": [
-              "person",
-              "from",
-              "to",
-              "kind",
-              "note"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Send request",
-                "emphasis": "primary",
-                "do": [
-                  {
-                    "create": {
-                      "table": "leave_requests",
-                      "values": "=form.values",
-                      "preset": {
-                        "status": "Pending"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Request sent\""
-                  },
-                  {
-                    "go": {
-                      "screen": "requests"
-                    }
-                  }
-                ]
-              }
-            ]
+            "type": "records",
+            "kind": "calendar",
+            "from": "leave_requests",
+            "where": "=status != \"Declined\"",
+            "date": "from",
+            "end": "to",
+            "name": "leave request",
+            "title": "=row.person + \" · \" + row.kind",
+            "open": "request",
+            "add": false
           }
         ]
       },
@@ -232,8 +167,217 @@
             "rows": "=data.byStatus"
           }
         ]
+      },
+      "request": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "requests",
+        "content": [
+          {
+            "type": "record",
+            "from": "leave_requests",
+            "name": "leave request",
+            "title": "=row.person",
+            "subtitle": "=row.kind",
+            "focus": {
+              "value": "=days_words(row.from, row.to)",
+              "label": "=dates(row.from, row.to)",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=status_of(row.status)",
+                "tone": "=status_tone(status_of(row.status))"
+              },
+              {
+                "value": "=row.kind",
+                "tone": "=kind_colour(row.kind)",
+                "showIf": "=row.kind != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "note",
+                "label": "Note"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Approve",
+                "icon": "done",
+                "showIf": "=status_of(row.status) == \"Pending\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Approved"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Approved."
+                  }
+                ]
+              },
+              {
+                "label": "Decline",
+                "icon": "close",
+                "showIf": "=status_of(row.status) == \"Pending\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Declined"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Declined."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "person",
+              "from",
+              "to",
+              "kind",
+              "note",
+              "status"
+            ],
+            "remove": true
+          }
+        ]
       }
-    }
+    },
+    "brief": "You help with Leave requests. Answer who's off when, what's waiting for approval and how much leave people have taken from the app's own requests (person, from, to, kind, status, note), never from memory.",
+    "suggestions": {
+      "requests": [
+        "Who's off this week?",
+        "What's waiting for approval?"
+      ]
+    },
+    "formulas": {
+      "kind_colour": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind == \"Holiday\" ? \"teal\" : kind == \"Sick\" ? \"orange\" : kind == \"Other\" ? \"purple\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Approved\" ? \"success\" : status == \"Declined\" ? \"danger\" : \"warning\""
+      },
+      "status_of": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Pending\" : status"
+      },
+      "days_words": {
+        "params": [
+          "from",
+          "to"
+        ],
+        "formula": "=string(daysBetween(from, to) + 1) + (daysBetween(from, to) == 0 ? \" day\" : \" days\")"
+      },
+      "dates": {
+        "params": [
+          "from",
+          "to"
+        ],
+        "formula": "=from == to ? formatDate(from, \"d MMM\") : formatDate(from, \"d MMM\") + \" – \" + formatDate(to, \"d MMM\")"
+      },
+      "day_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=daysBetween(today(), d) < 0 ? \"Earlier\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      }
+    },
+    "tests": [
+      {
+        "name": "Leave shows who, when, how long and its status",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "leave_requests",
+            "values": {
+              "person": "Ana",
+              "from": "2026-06-10",
+              "to": "2026-06-12",
+              "kind": "Holiday",
+              "status": "Pending"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "This week",
+                "Ana",
+                "10 Jun – 12 Jun · 3 days",
+                "Pending",
+                "To approve"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Approving leave",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "leave_requests",
+            "values": {
+              "person": "Ana",
+              "from": "2026-06-10",
+              "to": "2026-06-12",
+              "kind": "Holiday",
+              "status": "Pending"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "person": "Ana"
+            },
+            "expect": {
+              "screen": "request",
+              "shows": [
+                "3 days",
+                "Pending"
+              ]
+            }
+          },
+          {
+            "press": "Approve",
+            "expect": {
+              "saved": [
+                {
+                  "table": "leave_requests",
+                  "action": "update",
+                  "values": {
+                    "status": "Approved"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "leave_requests": [
