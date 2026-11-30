@@ -50,12 +50,12 @@ test("an app on the old Pet care takes the new one and keeps its pets and care, 
   assert.deepEqual(await shown("pets", "pets_shown"), ["Mittens", "Rex"]);
   assert.deepEqual(await shown("pets", "pet_care_events_shown"), await shown("care", "pet_care_events_shown"));
   // Care: reminders from last month to six weeks ahead (never the one two months late), the last two months' care, and
-  // every reminder on the calendar.
+  // every reminder on Calendar.
   const reminders = await shown("care", "pet_care_events_shown");
   assert.deepEqual(reminders, ["Flea and worm", "Vaccination"]);
   const recent = await shown("care", "pet_care_events_shown_2");
   assert.deepEqual(recent, ["Weigh-in", "Weigh-in", "Flea and worm"]);
-  const calendar = await shown("care", "pet_care_events_shown_3");
+  const calendar = await shown("calendar", "pet_care_events_shown");
   assert.deepEqual(calendar.sort(), ["Flea and worm", "Medicine", "Vaccination"]);
   // A pet's page: as it was, its reminders, its care log newest first, and its two weigh-ins for the weight chart.
   const id = String(rex.id);

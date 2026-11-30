@@ -6581,3 +6581,9 @@ Reshaping Contacts, To-dos and Study and looking at each screen found platform g
 - A tags field's row has its tag icon.
 Proved by `tests/client/appScreenParts.vitest.js`, `tests/client/appRowChips.vitest.js` and
 `tests/server/appsTests.integration.test.js`, each red without its fix.
+
+Pet care added two:
+- A list row whose picture field has no picture yet shows the first letter of its title, never an empty circle
+  (`tests/client/appRowChips.vitest.js`, red without it).
+- The app's link colour no longer reaches a Vuetify part drawn as a link: "Open the draft", a filled button with `to`,
+  had link blue on its fill, since the link rule sits outside Vuetify's layer (`src/styles/mercbot.css`).
