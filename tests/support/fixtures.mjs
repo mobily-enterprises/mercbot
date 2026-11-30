@@ -269,7 +269,13 @@ try {
           { type: "view", view: everyones.key },
           { type: "text", value: "Our copy", size: "title" },
           { type: "view", view: everyones.key, copy: true },
-          { type: "table", rows: "=data.people", columns: [{ label: "Person", value: "=row.name" }], onRowClick: [{ go: { screen: "person", params: { id: "=row.id" } } }] }
+          // Two columns: a table compares them (a one-column table of things to open is a list, screenShape.js).
+          {
+            type: "table",
+            rows: "=data.people",
+            columns: [{ label: "Person", value: "=row.name" }, { label: "Stage", value: "=row.stage" }],
+            onRowClick: [{ go: { screen: "person", params: { id: "=row.id" } } }]
+          }
         ]
       },
       person: {
