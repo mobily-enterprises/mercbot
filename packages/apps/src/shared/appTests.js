@@ -11,7 +11,8 @@ import { buttonsOf, pressNames } from "./presses.js";
 //     "expect": { "shows": ["Milk"] } }
 export const TEST_LIMITS = Object.freeze({ tests: 20, steps: 10, given: 30, name: 80, texts: 10, text: 200, saved: 10, row: 5 });
 export const SAVED_ACTIONS = Object.freeze(["create", "update", "markObsolete"]);
-const TEST_KEYS = ["name", "given", "steps", "expect"];
+const TEST_KEYS = ["name", "today", "given", "steps", "expect"];
+const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 const STEP_KEYS = ["screen", "params", "state", "press", "values", "row", "typed", "expect"];
 const EXPECT_KEYS = ["saved", "shows", "hides", "notify", "screen"];
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -123,6 +124,10 @@ export function checkAppTests(definition, { report }) {
     const path = `tests[${index}]`;
     if (!isObject(test)) return report(path, 'is a test: { "name": "...", "steps": [...], "expect"?: {...} }.');
     unknownKeys(path, test, TEST_KEYS, "a test");
+    // The day it runs on, for a test about dates: replayed tomorrow, it sees the same (D-175, amended).
+    if (test.today !== undefined && !(typeof test.today === "string" && DAY.test(test.today) && !Number.isNaN(Date.parse(`${test.today}T00:00:00Z`)))) {
+      report(`${path}.today`, 'is the day the test runs on, "YYYY-MM-DD", such as "2026-06-01": give it to a test about dates, so it passes on any day it\'s run.');
+    }
     const name = typeof test.name === "string" ? test.name.trim() : "";
     if (!name || name.length > TEST_LIMITS.name) report(`${path}.name`, `is the test's name, in words people read, up to ${TEST_LIMITS.name} characters.`);
     else if (seen.has(testKey(name))) report(`${path}.name`, `"${name}" is the name of test ${seen.get(testKey(name)) + 1} too: give each test its own name.`);

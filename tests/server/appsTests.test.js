@@ -84,7 +84,7 @@ test("anything else malformed is refused where it is, in plain words", () => {
   assert.deepEqual(problems(["a test"]), [["tests[0]", 'is a test: { "name": "...", "steps": [...], "expect"?: {...} }.']]);
   assert.deepEqual(one({ steps: [{ press: "Add (Enter)", expect: { notify: "x" } }] }), [["tests[0].name", "is the test's name, in words people read, up to 80 characters."]]);
   assert.deepEqual(one({ name: "Try", steps: [] }), [["tests[0].steps", 'needs at least one step: [{ "press": "<button>", "expect": {} }].']]);
-  assert.deepEqual(one({ name: "Try", steps: [{ press: "Add (Enter)", expect: { notify: "x" } }], colour: "red" }), [["tests[0].colour", "isn't part of a test. It has: name, given, steps, expect."]]);
+  assert.deepEqual(one({ name: "Try", steps: [{ press: "Add (Enter)", expect: { notify: "x" } }], colour: "red" }), [["tests[0].colour", "isn't part of a test. It has: name, today, given, steps, expect."]]);
   assert.deepEqual(one({ name: "Try", steps: [{ press: "Add (Enter)", wait: 3, expect: { notify: "x" } }] }), [["tests[0].steps[0].wait", "isn't part of a step. It has: screen, params, state, press, values, row, typed, expect."]]);
   assert.deepEqual(one({ name: "Try", steps: [{ press: "Add (Enter)" }] }), [["tests[0]", '"Try" checks nothing: give a step an expect, or the test one, saying what was saved or what the screen shows.']]);
   assert.deepEqual(one({ name: "Try", steps: [{ press: "Add (Enter)", expect: {} }] }), [["tests[0].steps[0].expect", "checks nothing: say what to check (saved, shows, hides, notify, screen) or leave it out."]]);

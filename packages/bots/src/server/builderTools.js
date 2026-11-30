@@ -66,6 +66,10 @@ const PRIVATE_PICTURE =
   "That file is in this private chat, and an app's tile is the whole home's: draw the picture with make_picture here, or copy the file to /files/shared with transfer_file first, which asks the person.";
 
 
+/** A test as the Builder sends it, without what it left empty. */
+const testOf = ({ name, today, given, steps, expect }) =>
+  ({ name, ...(today ? { today } : {}), ...(given?.length ? { given } : {}), steps, ...(expect && Object.keys(expect).length ? { expect } : {}) });
+
 /**
  * The Builder's tools, given what they share with the rest of the apps tools.
  * @param {object} shared
@@ -274,11 +278,11 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
    * Keeps a tryout as a test (D-175): it runs first, on practice data of its own, and is saved into the draft, with the
    * app's other tests, only when it passes. A test with the name of one the draft has takes its place.
    */
-  async function appTestSave({ slug, name, steps, expect, given }) {
+  async function appTestSave({ slug, name, today, steps, expect, given }) {
     try {
       const { definition, version } = await appStore.get(slug, { version: "draft" }, call);
       if (!version?.draft) return { error: "This app has no draft yet: save one with app_save_draft first, then keep a tryout as a test." };
-      const test = { name, ...(given?.length ? { given } : {}), steps, ...(expect && Object.keys(expect).length ? { expect } : {}) };
+      const test = testOf({ name, today, given, steps, expect });
       const own = Array.isArray(definition.tests) ? definition.tests : [];
       const replaces = own.some((entry) => testKey(entry.name) === testKey(name));
       const tests = replaces ? own.map((entry) => (testKey(entry.name) === testKey(name) ? test : entry)) : [...own, test];
@@ -565,11 +569,13 @@ ${SCRIPT_GUIDE}`,
           "expect says what to check, on a step or, for the last step, on the whole test: saved [{ table, action: create | update | markObsolete, values? }] " +
           "(each must have been saved by that step; [] means nothing was), shows [texts the screen must show], hides [texts it must not], notify (the notice) and screen (where it ended). " +
           "Every test needs at least one expect. The test runs first on practice data of its own, and is saved only if it passes; otherwise the failure comes back. " +
+          "A test about dates gives today (\"2026-06-01\"), the day it runs on, and its given records' dates around it, so it passes on whatever day it's replayed. " +
           "A name you've used replaces that test. At most 20 tests in an app and 10 steps in a test: keep them few, one for each thing a person does, and test what a person does and sees, never how it looks. " +
           "Example: { slug: \"shopping\", name: \"Typing 2 milk adds it\", steps: [{ press: \"Add to the list (Enter)\", typed: \"2 milk\", expect: { saved: [{ table: \"wants\", action: \"create\", values: { amount: 2 } }], notify: \"Added Milk\" } }], expect: { shows: [\"Milk\"] } }",
         inputSchema: z.object({
           slug: z.string().min(1).max(64).describe("The app's slug"),
           name: z.string().min(1).max(TEST_LIMITS.name).describe("What the test proves, in words people read; the same name replaces that test"),
+          today: z.string().max(10).optional().describe("The day it runs on, \"YYYY-MM-DD\", for a test about dates: it passes on any day it's replayed"),
           steps: z.array(z.object({
             screen: z.string().max(64).optional().describe("The screen's key: only for the first step when it isn't the home screen"),
             press: z.string().max(200).optional().describe("A button's label, or its press path from app_try's answer"),

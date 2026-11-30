@@ -253,3 +253,35 @@ test("a template update's test that presses a button running a script writes in 
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
   assert.ok(Date.now() - started < 15_000, `the update took ${Date.now() - started} ms: a script's writes waited for the update's own locks`);
 });
+
+test("a test about dates runs on the day it gives, in its screens' filters and its scripts alike, whatever day it's replayed", async (context) => {
+  const cleanup = cleanupStack(context);
+  const knex = await connectTestDatabase();
+  cleanup.after(() => knex.destroy());
+  const { options, apps: capability, userId } = await appsHome(cleanup, { slug: "tests-day", knex, records: botsOf(knex) });
+  const person = { type: "person", id: String(userId), name: "Pat" };
+  await capability.registry.createTable(person, { key: "chores", fields: [{ key: "name", type: "text", required: true }, { key: "due", type: "date" }] }, options);
+  await capability.apps.createApp(person, { name: "Chores" }, options);
+  const saved = await capability.scripts.save(person, "chores", { key: "day", kind: "source", summary: "Today, as scripts see it", code: "async function main() { return [{ id: '1', name: 'Script says ' + today() }] }", tests: [{ name: "a day", input: {}, records: {}, today: "2026-03-01", expect: [{ id: "1", name: "Script says 2026-03-01" }] }] }, options);
+  assert.deepEqual(saved.errors, []);
+  // Due today or earlier is due: on 2026-01-10, the chore due the 9th is, the one due the 11th isn't, whatever today really is.
+  const definition = {
+    home: "due",
+    screens: { due: { data: { due: { from: "chores", where: "=due <= today()" }, day: { script: "day", input: {} } }, content: [
+      { type: "list", rows: "=data.due", title: "=row.name", empty: "Nothing due." },
+      { type: "list", rows: "=data.day", title: "=row.name", empty: "No day." }
+    ] } },
+    tests: [{
+      name: "What's due on the 10th",
+      today: "2026-01-10",
+      given: [{ table: "chores", values: { name: "Water the ferns", due: "2026-01-09" } }, { table: "chores", values: { name: "Clean the oven", due: "2026-01-11" } }],
+      steps: [{ expect: { shows: ["Water the ferns", "Script says 2026-01-10"], hides: ["Clean the oven"] } }]
+    }]
+  };
+  assert.deepEqual((await capability.apps.saveDraft(person, "chores", definition, "Chores", options)).errors, []);
+  const outcome = await capability.appTests.run({ options, userId, actor: person, via: { kind: "data" } }, { slug: "chores" });
+  assert.equal(outcome.passed, true, JSON.stringify(outcome.results));
+  // A day that isn't one is refused, saying what to give.
+  const wrong = await capability.apps.saveDraft(person, "chores", { ...definition, tests: [{ ...definition.tests[0], today: "10 Jan" }] }, "Chores", options);
+  assert.deepEqual(wrong.errors.map((error) => error.path), ["tests[0].today"]);
+});

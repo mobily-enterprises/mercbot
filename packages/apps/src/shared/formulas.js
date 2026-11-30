@@ -104,6 +104,13 @@ export function useTimeZoneSource(source) {
   zoneOf = source;
 }
 
+// A fixed day for "today", while an app's test that gives one runs (D-175, amended): none, otherwise.
+let fixedDay = () => null;
+/** Where formulas learn a fixed day for today(): a function answering "YYYY-MM-DD", or null for the real day. */
+export function useDaySource(source) {
+  fixedDay = source;
+}
+
 /** Whether a time zone is one the system knows ("Europe/Rome", "UTC"). */
 export function isTimeZone(zone) {
   try {
@@ -125,8 +132,8 @@ export function homeDay(value) {
 }
 
 /** Today's date (YYYY-MM-DD, like date fields) in the home's time zone, and the current moment (ISO 8601). */
-const today = () => homeDay(new Date().toISOString());
-const now = () => new Date().toISOString();
+const today = () => fixedDay() || homeDay(new Date().toISOString());
+const now = () => (fixedDay() ? `${fixedDay()}T12:00:00.000Z` : new Date().toISOString());
 
 // Every formula runs in a copy of this environment: CEL plus our few functions. Its size is bounded and it always
 // finishes, but list macros and matches can still take long on long values (calculated fields refuse them, D-78).

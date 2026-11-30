@@ -341,7 +341,7 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
   return parts;
 }
 
-const RECORD_SETTINGS = ["type", "from", "name", "title", "subtitle", "image", "focus", "fields", "chips", "notices", "edit", "remove", "showIf", "class"];
+const RECORD_SETTINGS = ["type", "from", "name", "title", "subtitle", "image", "focus", "fields", "chips", "notices", "actions", "edit", "remove", "showIf", "class"];
 
 /** The save check of a record page piece (D-177): its table, its screen's id, its fields, focal value, chips and notices. */
 function checkRecordPiece(at, node, { screen, tableNamed, refuse }) {
@@ -365,6 +365,10 @@ function checkRecordPiece(at, node, { screen, tableNamed, refuse }) {
   }
   if ((node.edit !== false || node.remove) && (typeof node.name !== "string" || !/^[a-z][^=]{0,29}$/u.test(node.name))) {
     refuse(`${at}.name`, 'is one record in lowercase words, such as "plant", for its Edit and Remove ("Edit plant", "Remove this plant?").');
+  }
+  const action = (item) => isObject(item) && typeof item.label === "string" && Array.isArray(item.do) && item.do.length && Object.keys(item).every((key) => ["label", "icon", "do", "showIf"].includes(key));
+  if (node.actions !== undefined && !(Array.isArray(node.actions) && node.actions.length <= 3 && node.actions.every(action))) {
+    refuse(`${at}.actions`, 'is the record\'s own actions in the top bar, at most 3, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…" }: what a person does to this record (Edit and Remove come by themselves).');
   }
   const formEntry = (item) => typeof item === "string" || (isObject(item) && typeof item.field === "string");
   if (node.edit !== undefined && typeof node.edit !== "boolean" && !(Array.isArray(node.edit) && node.edit.length && node.edit.every(formEntry))) {
@@ -397,7 +401,19 @@ function recordParts(node, at, { table, screen, data, tail, free, remember, titl
   parts.push(remember({ type: "grid", columns: 2, content: rows }, `${at}.fields`));
   const shownFields = node.fields.map((item) => (typeof item === "string" ? item : item.field)).filter((key) => key && typing(table).includes(key));
   const editable = Array.isArray(node.edit) ? node.edit : shownFields;
-  const buttons = [];
+  // Its own actions first, in the bar, their formulas over the shown record; then Edit and Remove.
+  const over = (value) => (value === "=row" ? record : read(value));
+  const deep = (value) => {
+    if (Array.isArray(value)) return value.map(deep);
+    return isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, deep(inner)])) : over(value);
+  };
+  const buttons = (node.actions || []).map((item) => ({
+    type: "button",
+    label: item.label,
+    ...(item.icon ? { icon: item.icon } : {}),
+    do: deep(item.do),
+    ...(item.showIf === undefined ? {} : { showIf: over(item.showIf) })
+  }));
   if (node.edit !== false && editable.length) {
     const dialog = free(`edit_${node.from}_record`);
     buttons.push({ type: "button", label: "Edit", icon: "edit", do: [{ openDialog: dialog }] });
@@ -492,6 +508,11 @@ function refuseFreeRecords(base, screen, report) {
     const at = `${path}[${index}]`;
     walk(`${at}.content`, node?.content);
     (Array.isArray(node?.tabs) ? node.tabs : []).forEach((tab, tabIndex) => walk(`${at}.tabs[${tabIndex}].content`, tab?.content));
+    // A row's button that does something and Undo takes back, on a script's rows, is a tick (D-177): a records piece's.
+    const button = node?.type === "list" && !node.leading?.checkbox ? node.trailing?.button : null;
+    if (isObject(button) && Array.isArray(button.undo) && screen.data?.[/^=data\.(\w+)$/u.exec(String(node.rows || ""))?.[1]]?.script) {
+      report(`${at}.trailing.button`, `does something to each row that Undo takes back: that's ticking it off, a checkbox, never a button (D-177). Show these rows with a records piece over the script's rows and its tick: { "type": "records", "kind": "list", "from": "<the table its rows are records of>", "rows": { "script": "…", "input": { … } }, "title": "…", "tick": { "checked": "=row.<done today, true or false>", "do": ${JSON.stringify(button.do)}, "undo": ${JSON.stringify(button.undo)} }, "empty": "…" }.`);
+    }
     const piece = pieceFor(node, screen);
     if (piece) {
       report(at, `shows a table's records, which a ready-made records piece does, with its form, Add and Undo (D-177): write ${JSON.stringify(piece)}, then say how a tap opens a record ("open") and how people add one ("add", with "name").`);
@@ -505,7 +526,7 @@ function recordsOf(screen) {
   let found = null;
   const walk = (list) => (Array.isArray(list) ? list : []).some((node) => {
     if (!isObject(node)) return false;
-    if (node.type === "records" && typeof node.from === "string") found = `the table ${node.from}`;
+    if (node.type === "records" && typeof node.from === "string") found = isObject(node.rows) ? `the script ${node.rows.script}` : `the table ${node.from}`;
     const query = screen.data?.[/^=data\.(\w+)$/u.exec(String(node.rows || ""))?.[1]];
     if (!found && ["list", "table", "board", "calendar", "timeline", ...Object.keys(SHOWN_PARTS)].includes(node.type) && isObject(query)) {
       found = typeof query.from === "string" && !query.groupBy ? `the table ${query.from}` : typeof query.script === "string" ? `the script ${query.script}` : null;

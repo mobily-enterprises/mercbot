@@ -270,6 +270,12 @@ function convertDefinition(definition, map) {
         const over = (value, at) => formula(value, inner, at);
         for (const key of ["title", "subtitle", "image"]) if (item[key] !== undefined) item[key] = over(item[key], `${path}.${key}`);
         if (isObject(item.focus)) item.focus = Object.fromEntries(Object.entries(item.focus).map(([key, value]) => [key, over(value, `${path}.focus.${key}`)]));
+        // Its own bar actions' steps and showIf run on the shown record, as a row's do.
+        listOf(item.actions).forEach((action, index) => {
+          if (!isObject(action)) return;
+          steps(action.do, inner, `${path}.actions[${index}].do`);
+          if (action.showIf !== undefined) action.showIf = over(action.showIf, `${path}.actions[${index}].showIf`);
+        });
         for (const list of ["chips", "notices"]) {
           if (Array.isArray(item[list])) item[list] = item[list].map((entry, index) => (isObject(entry) ? Object.fromEntries(Object.entries(entry).map(([key, value]) => [key, over(value, `${path}.${list}[${index}].${key}`)])) : entry));
         }

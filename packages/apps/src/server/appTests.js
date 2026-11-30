@@ -1,5 +1,6 @@
 import { checkAppTests, sameValue, setsOf, testKey } from "../shared/appTests.js";
 import { GateError } from "./validate.js";
+import { onDay } from "./homeZone.js";
 
 // An app's own tests, replayed (D-175). A test is the Builder's tryouts (trial.js, D-71) kept: its steps are app_try's
 // own inputs, in order, and it passes while what they save and what the screen then shows is what the test says. Each
@@ -236,9 +237,8 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
         }
         if (index) await copy.empty();
         const bad = shape.find((problem) => problem.startsWith(`tests[${tests.indexOf(test)}]`));
-        results.push(bad
-          ? { name: test.name, ok: false, why: `Test "${test.name}" isn't a sound test: ${bad}` }
-          : await runOne(ctx, { slug, home: loaded.definition.home, tables: live, test, copy, deadline: started + RUN_MS }));
+        const one = () => runOne(ctx, { slug, home: loaded.definition.home, tables: live, test, copy, deadline: started + RUN_MS });
+        results.push(bad ? { name: test.name, ok: false, why: `Test "${test.name}" isn't a sound test: ${bad}` } : await onDay(test.today, one));
       }
     } finally {
       await copy.drop();

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
-import { homeDay, isTimeZone, useTimeZoneSource } from "../shared/index.js";
+import { homeDay, isTimeZone, useDaySource, useTimeZoneSource } from "../shared/index.js";
 import { homeIdOf } from "./callOptions.js";
 import { GateError } from "./validate.js";
 
@@ -11,6 +11,11 @@ import { GateError } from "./validate.js";
 const KEPT_MS = 60000;
 const current = new AsyncLocalStorage();
 useTimeZoneSource(() => current.getStore() || "UTC");
+// An app's test that gives its day (D-175, amended) runs on it: today() in formulas, filters and scripts.
+const day = new AsyncLocalStorage();
+useDaySource(() => day.getStore() ?? null);
+/** Runs `work` with today as `fixed` ("YYYY-MM-DD"); without one, on the real day. */
+export const onDay = (fixed, work) => (fixed ? day.run(fixed, work) : work());
 
 /**
  * @param {object} dependencies
@@ -39,7 +44,7 @@ export function createHomeZone({ resources }) {
   }
 
   /** Today's date ("YYYY-MM-DD") in the home's time zone: a script's today() (D-166, amended). */
-  const today = (options) => inHomeZone(options, () => homeDay(new Date().toISOString()));
+  const today = (options) => inHomeZone(options, () => day.getStore() ?? homeDay(new Date().toISOString()));
 
   /** Sets the home's time zone (owners and admins: the route checks who), audited; null goes back to UTC. */
   async function chooseZone(actor, zone, options) {

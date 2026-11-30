@@ -6488,3 +6488,26 @@ reasoning says why). The owner chose to keep it in development and staging, for 
 Proved by `tests/server/botThoughts.test.js` (a step's reasoning handed on, none when there is none; kept everywhere but
 production) and `tests/server/replyUsage.integration.test.js` (a real reply's thoughts kept in its chat, step by step),
 each seen to fail with its wiring taken out.
+
+### D-177, amended: what round 5 taught (2026-11-30)
+
+Round 5 (the cheap-model Builder's "Green Thumb", its reasoning kept, D-178) read and followed the pieces (its record
+page a record piece; a refused second main screen dropped), and slipped only where nothing refused it, saying why: "this
+is what I built into My Plants… it worked". So, generic rails:
+- **A test's day.** A saved test may give `today` ("YYYY-MM-DD"); while it runs, every today() and now() (formulas, list
+  filters, scripts) is that day (homeZone.js `onDay`, formulas' `useDaySource`), so a test about dates passes on any day
+  it's replayed. Without it, the Builder's "overdue by 7 days" test would have failed the next day, stopping Publish and
+  template updates. `app_test_save` takes `today`; the guidance says to give it, never a 3650-day pace instead.
+- **A tick is never a row button.** On a screen the Builder changes, a free list over a script's rows whose row button has
+  steps and an Undo is refused: that is ticking, a records piece's `tick`, written out in the refusal.
+- **One main screen a script's rows.** A records piece over a script's rows counts as that script's screen, so a free list
+  of the same script's rows as another main screen is refused, as it was for a table's.
+- **A record page's own actions.** A record piece's `actions` (at most 3, each label, icon, do, showIf, its steps over the
+  shown record, `=row` the record) go in the top bar before Edit and Remove, never as buttons under its fields.
+- **Say a fact once** (guidance): in the focal value, a notice or a chip, never all three.
+
+Proved by `tests/server/appsTests.integration.test.js` (a test's day in a list filter and a script, red without
+`onDay`) and `tests/server/appsLibrary.test.js` (the tick refusal, the script screen's overlap, record actions).
+
+Mercbot's own lint limits are larger than JSKIT's (the owner, 30 Nov): 1200 lines a file, 900 a function, 180 a line of
+server and shared code (`eslint.config.mjs`), so code is never squeezed or split to fit a count.

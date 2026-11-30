@@ -185,3 +185,29 @@ test("a record page piece runs as its record's head, focal value, notices, chips
   assert.deepEqual(messages(definition(orphan)), ['screens.item.content[0].remove: Remove goes back to the screen listing the records: give the screen its "parent".']);
   assert.deepEqual(messages(definition(page({ fields: [] })))[0], `screens.item.content[0].fields: lists what the page shows, each a field's name, { "field", "label"?, "icon"? }, or { "value": "=row.…", "label", "icon"? }.`);
 });
+
+test("the Builder's tick as a row button over a script's rows is refused for a records piece's tick; a records piece over a script counts as that script's screen", () => {
+  const scripts = [{ key: "due", kind: "source", params: [], writes: false }, { key: "done", kind: "action", params: [], writes: true }, { key: "undone", kind: "action", params: [], writes: true }];
+  const run = (script) => [{ runScript: { script, input: { id: "=row.id" } } }];
+  const button = { type: "list", rows: "=data.due", title: "=row.name", trailing: { button: { label: "Watered", icon: "done", do: run("done"), undo: run("undone") } }, empty: "None." };
+  const free = app([button], { due: { script: "due", input: {} } });
+  const refused = checkApp(free, tables, { scripts, before: null }).map((error) => `${error.path}: ${error.message.slice(0, 98)}`);
+  assert.deepEqual(refused, [`${at}.trailing.button: does something to each row that Undo takes back: that's ticking it off, a checkbox, never a button`]);
+  assert.deepEqual(checkApp(free, tables, { scripts }).map((error) => error.path), [], "a template keeps its own");
+  // Two main screens, one a records piece over the script, the other a free list of the same script's rows: one too many.
+  const due = piece({ rows: { script: "due" }, tick: { checked: "=row.today == true", do: run("done"), undo: run("undone") } });
+  const two = { ...app([due]), navigation: { items: [{ screen: "list", label: "Plants", icon: "check" }, { screen: "today", label: "Due", icon: "box" }] }, screens: { ...app([due]).screens, today: { data: { due: { script: "due", input: { only: "today" } } }, content: [{ type: "list", rows: "=data.due", title: "=row.name", empty: "None." }] } } };
+  assert.match(checkApp(two, tables, { scripts, before: null }).map((error) => `${error.path}: ${error.message}`).join("\n"), /^screens\.today: shows the script due again, as the main screen list does/mu);
+});
+
+test("a record page's own actions go in its top bar before Edit and Remove, their steps on the shown record", () => {
+  const actions = [{ label: "Watered", icon: "done", do: [{ update: { record: "=row", set: { done: true } } }], showIf: "=row.done != true" }];
+  const screen = (extra) => ({ ...app([]).screens.item, content: [{ type: "record", from: "items", name: "item", fields: ["aisle"], remove: true, ...extra }] });
+  const definition = (extra) => ({ ...app([piece()]), screens: { ...app([piece()]).screens, item: screen(extra) } });
+  assert.deepEqual(messages(definition({ actions })), []);
+  const bar = expandApp(definition({ actions }), tables).screens.item.content.find((part) => part.type === "actions").content;
+  assert.deepEqual(bar.map((button) => button.label), ["Watered", "Edit", "Remove"]);
+  assert.deepEqual([bar[0].do, bar[0].showIf], [[{ update: { record: "=data.items_record", set: { done: true } } }], "=data.items_record.done != true"]);
+  assert.deepEqual(toIds(definition({ actions }), tables).errors, []);
+  assert.match(messages(definition({ actions: [{ label: "Watered" }] })).join("\n"), /actions: is the record's own actions in the top bar/u);
+});
