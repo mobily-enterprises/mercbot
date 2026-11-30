@@ -4,8 +4,9 @@ import { __testables, createComputerManager } from "../../packages/computer/src/
 
 // D-19 (28 Nov): a bot's computer comes back with every tab and window it left open, after every sleep, Deploy and
 // restart. Chrome reopens them itself (`--restore-last-session`), from the profile's `Default/Sessions`; a wake keeps
-// them all, the one in front as the bot's tab, and opens nothing. Only with none to reopen does it open the page the bot
-// was on. These wakes run through the manager with a stand-in Chrome (`libraries`), as Stagehand needs AI;
+// them all and opens nothing. The bot's tab is the one it was on (D-178, 30 Nov: recorded as it was put away, by its
+// last pages), or, for a profile saved before then, the one in front. Only with none to reopen does it open the page the
+// bot was on. These wakes run through the manager with a stand-in Chrome (`libraries`), as Stagehand needs AI;
 // restoredTabsChrome.test.js and restoredTabsChromeDied.test.js do it with a real one.
 
 const { chromeArgs, newWindowArgs } = __testables;
@@ -23,10 +24,11 @@ test("the dock's Browser opens a window of the running Chrome and asks for no se
 });
 
 /**
- * A tab as Puppeteer gives it, at `url`, `front` 2 in the focused window, 1 shown in its own, 0 behind another: what's
- * done to it is noted in `done`, and each tab the recorder and the sign-in chain take in `followed`.
+ * A tab as Puppeteer gives it, at `url`, `front` 2 in the focused window, 1 shown in its own, 0 behind another, with the
+ * pages it went through to get there (`history`, oldest first, ending with `url`): what's done to it is noted in `done`,
+ * by its `name` (else its address), and each tab the recorder and the sign-in chain take in `followed`.
  */
-function standInTab(url, front, { done, followed }) {
+function standInTab(url, front, { done, followed }, { history = [url], name = url } = {}) {
   const target = { opener: () => null };
   return {
     url: () => url,
@@ -38,8 +40,16 @@ function standInTab(url, front, { done, followed }) {
     exposeFunction: async () => followed.push(url),
     evaluateOnNewDocument: async () => {},
     evaluate: async (script) => (typeof script === "function" ? front : undefined),
-    createCDPSession: async () => ({ on: () => {}, send: async (method) => (method === "Page.getFrameTree" ? { frameTree: { frame: { id: url, url } } } : {}) }),
-    bringToFront: async () => done.push(`front ${url}`),
+    createCDPSession: async () => ({
+      on: () => {},
+      send: async (method) => {
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: url, url } } };
+        if (method === "Page.getNavigationHistory") return { currentIndex: history.length - 1, entries: history.map((page) => ({ url: page })) };
+        return {};
+      },
+      detach: async () => {}
+    }),
+    bringToFront: async () => done.push(`front ${name}`),
     close: async () => done.push(`close ${url}`),
     goto: async (to) => {
       done.push(`goto ${to}`);
@@ -49,7 +59,10 @@ function standInTab(url, front, { done, followed }) {
   };
 }
 
-/** A computer manager whose Chrome has `tabs` open as Puppeteer connects, and the browser brought back as `saved`. */
+/**
+ * A computer manager whose Chrome has `tabs` open as Puppeteer connects, and the browser brought back as `saved`; what
+ * each browser saved as it's put away keeps besides the profile is noted in `saved`, when `noted` has it.
+ */
 function wakingWith(tabs, saved, noted) {
   const pptr = {
     pages: async () => tabs,
@@ -73,14 +86,17 @@ function wakingWith(tabs, saved, noted) {
     env: {},
     changed: () => {},
     store: async () => "",
-    state: { save: async () => {} },
+    state: { save: async (_computerId, _profile, _url, kept) => noted.saved?.push(kept) },
     apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
     browser: async () => null,
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     coding: { stop: async () => {}, running: () => false },
     withDay: (_computerId, start) => start(),
     noted: () => {},
-    startBrowser: async () => ({ cdpUrl: "ws://browser", extensionCdpUrl: "ws://inside", saved }),
+    startBrowser: async (computer) => {
+      computer.profile = `/data/computers/bot-${computer.computerId}`;
+      return { cdpUrl: "ws://browser", extensionCdpUrl: "ws://inside", saved };
+    },
     libraries: async () => ({
       localBrowser: { connect: async () => ({ close: async () => {} }) },
       Stagehand: { create: async () => ({ close: async () => {} }) },
@@ -89,7 +105,8 @@ function wakingWith(tabs, saved, noted) {
   });
 }
 
-test("a wake keeps every tab Chrome reopened, takes the one in front as the bot's and opens nothing", async (context) => {
+// A profile saved before 30 Nov has no record of which tab was the bot's (D-178).
+test("a wake with no record of the bot's tab keeps every tab Chrome reopened, takes the one in front as its and opens nothing", async (context) => {
   const noted = { done: [], followed: [] };
   const tabs = [
     standInTab("https://ads.example/campaigns", 0, noted),
@@ -108,6 +125,55 @@ test("a wake keeps every tab Chrome reopened, takes the one in front as the bot'
   assert.deepEqual(noted.followed.toSorted(), [
     "chrome://newtab/", "https://ads.example/campaigns", "https://ads.example/reports", "https://shop.example/orders"
   ], "every tab can be recorded and is followed for the sign-in chain");
+});
+
+// D-178 (30 Nov): which tab was the bot's isn't inferred from which one is in front, which a busy server's Chrome took
+// too long to say (the tab in front didn't answer within 2 seconds, and another window's won).
+test("a wake takes as the bot's tab the one it was on when its computer was put away, though another is in front", async (context) => {
+  const noted = { done: [], followed: [] };
+  const tabs = [
+    standInTab("https://ads.example/reports", 2, noted),
+    standInTab("https://ads.example/campaigns", 0, noted, { history: ["chrome://newtab/", "https://ads.example/campaigns"] }),
+    standInTab("https://shop.example/orders", 1, noted)
+  ];
+  const saved = { cookies: [], url: "https://ads.example/campaigns", botTab: ["chrome://newtab/", "https://ads.example/campaigns"] };
+  const manager = wakingWith(tabs, saved, noted);
+  context.after(() => manager.shutdown());
+
+  await manager.wake("5");
+
+  assert.deepEqual([noted.done, manager.status("5").url], [["front https://ads.example/campaigns"], "https://ads.example/campaigns"]);
+});
+
+// Chrome keeps only a tab's last few pages as it reopens it, and two tabs can be on one page: the tab whose pages before
+// it are the bot's last ones is the bot's.
+test("of two tabs on the page the bot was on, a wake takes as its tab the one whose pages before it were the bot's", async (context) => {
+  const noted = { done: [], followed: [] };
+  const tabs = [
+    standInTab("https://ads.example/reports", 2, noted, { history: ["https://ads.example/", "https://ads.example/reports"], name: "the person's" }),
+    standInTab("https://ads.example/reports", 0, noted, { history: ["https://ads.example/billing", "https://ads.example/reports"], name: "the bot's" })
+  ];
+  const botTab = ["https://ads.example/", "https://ads.example/campaigns", "https://ads.example/billing", "https://ads.example/reports"];
+  const manager = wakingWith(tabs, { cookies: [], url: "https://ads.example/reports", botTab }, noted);
+  context.after(() => manager.shutdown());
+
+  await manager.wake("5");
+
+  assert.deepEqual(noted.done, ["front the bot's"]);
+});
+
+// Its last six pages, oldest first: Chrome keeps six before the one a tab is on as it reopens it.
+test("a computer put to sleep records which tab was the bot's by its last six pages", async (context) => {
+  const noted = { done: [], followed: [], saved: [] };
+  const history = ["a", "b", "c", "d", "e", "f", "g", "h"].map((page) => `https://ads.example/${page}`);
+  const tabs = [standInTab("https://ads.example/h", 2, noted, { history }), standInTab("https://shop.example/orders", 1, noted)];
+  const manager = wakingWith(tabs, { cookies: [], url: "https://ads.example/h" }, noted);
+  context.after(() => manager.shutdown());
+  await manager.wake("5");
+
+  await manager.sleep("5");
+
+  assert.deepEqual(noted.saved.map((kept) => kept.botTab), [history.slice(2)]);
 });
 
 test("a wake with no tab to reopen opens the page the bot was on, in one tab", async (context) => {
@@ -139,9 +205,10 @@ test("after a server stopped without putting the computer away, the reopened web
   ]);
 });
 
-// Every 30 seconds an awake computer's cookies, open tabs and open office apps are snapshotted (browserState.js keeps them
-// only when they changed), so a machine that dies without warning loses at most that much (D-19, D-177).
-test("an awake computer's cookies, open tabs and open apps are snapshotted every 30 seconds, from its profile and desktop", async (context) => {
+// Every 30 seconds an awake computer's cookies, open tabs, open office apps and which tab is the bot's are snapshotted
+// (browserState.js keeps them only when they changed), so a machine that dies without warning loses at most that much
+// (D-19, D-177, D-178).
+test("an awake computer's cookies, open tabs, open apps and the bot's tab are snapshotted every 30 seconds", async (context) => {
   context.mock.timers.enable({ apis: ["setInterval"] });
   const noted = { done: [], followed: [] };
   const snapshots = [];
@@ -203,7 +270,7 @@ test("an awake computer's cookies, open tabs and open apps are snapshotted every
     cookies: [{ name: "session", value: "1" }],
     profileDir: "/data/computers/bot-8",
     url: "https://ads.example/reports",
-    apps: [{ app: "word", file: "/files/chat/notes.docx" }]
+    kept: { apps: [{ app: "word", file: "/files/chat/notes.docx" }], botTab: ["https://ads.example/reports"] }
   };
   assert.deepEqual(snapshots, [{ ...taken, last: undefined }, { ...taken, last: "held-1" }], "each round says what the last one held");
 });

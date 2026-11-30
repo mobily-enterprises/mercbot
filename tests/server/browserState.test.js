@@ -119,7 +119,7 @@ test("open tabs snapshotted after the profile was saved come back in place of th
   const restored = await state.restore("14", machineB);
 
   assert.deepEqual(await tabsIn(machineB), { Session_2: "six tabs in two windows", Tabs_2: "their tab strips" });
-  assert.deepEqual(restored, { cookies: [COOKIE], url: "https://ads.example/reports", apps: [] });
+  assert.deepEqual(restored, { cookies: [COOKIE], url: "https://ads.example/reports", apps: [], botTab: null });
 });
 
 test("open tabs snapshotted before the profile was saved leave the profile's own in place", async (context) => {
@@ -134,7 +134,7 @@ test("open tabs snapshotted before the profile was saved leave the profile's own
   const restored = await state.restore("14", machineB);
 
   assert.deepEqual(await tabsIn(machineB), { Session_2: "three tabs" });
-  assert.deepEqual(restored, { cookies: [], url: "https://ads.example/reports", apps: [] });
+  assert.deepEqual(restored, { cookies: [], url: "https://ads.example/reports", apps: [], botTab: null });
 });
 
 test("a snapshot taken before snapshots held tabs brings back its cookies, and the profile's tabs stay", async (context) => {
@@ -174,7 +174,7 @@ const BUDGET = Object.freeze({ app: "sheet", file: "/files/chat/budget.xlsx" });
 test("the office apps a computer had open come back with its profile on another machine", async (context) => {
   const { state, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
   await chromeProfile(machineA, { scripts: false });
-  await state.save("14", machineA, "https://ads.example/campaigns", [BUDGET, NOTES]);
+  await state.save("14", machineA, "https://ads.example/campaigns", { apps: [BUDGET, NOTES] });
 
   const restored = await state.restore("14", machineB);
 
@@ -185,12 +185,41 @@ test("office apps snapshotted after the profile was saved come back in place of 
   context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-30T09:00:00.000Z") });
   const { state, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
   await chromeTabs(machineA, { Session_1: "two tabs" });
-  await state.save("14", machineA, "https://ads.example/campaigns", [NOTES]);
+  await state.save("14", machineA, "https://ads.example/campaigns", { apps: [NOTES] });
   context.mock.timers.tick(30_000);
   // The person opens the budget too, and the server dies after its next snapshot.
-  await state.snapshot("14", { cookies: [COOKIE], profileDir: machineA, url: "https://ads.example/campaigns", apps: [NOTES, BUDGET] });
+  await state.snapshot("14", { cookies: [COOKIE], profileDir: machineA, url: "https://ads.example/campaigns", kept: { apps: [NOTES, BUDGET] } });
 
   const restored = await state.restore("14", machineB);
 
   assert.deepEqual(restored.apps, [NOTES, BUDGET]);
+});
+
+// D-178 (30 Nov): which tab was the bot's, by its last pages, is kept with its saved browser the same way, so a wake
+// takes that tab as the bot's again.
+const BOT_TAB = Object.freeze(["https://ads.example/", "https://ads.example/campaigns"]);
+
+test("which tab was the bot's comes back with its profile on another machine", async (context) => {
+  const { state, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
+  await chromeProfile(machineA, { scripts: false });
+  await state.save("14", machineA, "https://ads.example/campaigns", { botTab: BOT_TAB });
+
+  const restored = await state.restore("14", machineB);
+
+  assert.deepEqual(restored.botTab, BOT_TAB);
+});
+
+test("the bot's tab snapshotted after the profile was saved comes back in place of the profile's", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-30T09:00:00.000Z") });
+  const { state, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
+  await chromeTabs(machineA, { Session_1: "two tabs" });
+  await state.save("14", machineA, "https://ads.example/campaigns", { botTab: BOT_TAB });
+  context.mock.timers.tick(30_000);
+  // The bot goes on to the reports, and the server dies after its next snapshot.
+  const now = [...BOT_TAB, "https://ads.example/reports"];
+  await state.snapshot("14", { cookies: [COOKIE], profileDir: machineA, url: "https://ads.example/reports", kept: { botTab: now } });
+
+  const restored = await state.restore("14", machineB);
+
+  assert.deepEqual(restored.botTab, now);
 });

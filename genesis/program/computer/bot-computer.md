@@ -287,10 +287,11 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   with no script on 28 Nov, which Chrome never started again; with neither kept, it registers the worker again as it starts), sealed
   with the vault key and written under a new name (`profile-<time>-<random>.sealed`); the row is
   updated, and only then is the previous file removed. The profile holds the windows and tabs open
-  (`Default/Sessions`, a few KB) and the office apps open (`.mercbot-open-apps.json`, written into it just before it's
-  archived). While it's awake, every 30 seconds its cookies (read from Chrome), its open tabs (that folder, read from
-  the profile Chrome is using) and its open office apps (read from its desktop) are snapshotted, sealed, to
-  `cookies.sealed` (written whole, then renamed into place) when they've changed, with the current address.
+  (`Default/Sessions`, a few KB), and the office apps open and which tab is the bot's (`.mercbot-kept.json`, written
+  into it just before it's archived). While it's awake, every 30 seconds its cookies (read from Chrome), its open tabs
+  (that folder, read from the profile Chrome is using), its open office apps (read from its desktop) and the bot's tab
+  are snapshotted, sealed, to `cookies.sealed` (written whole, then renamed into place) when they've changed, with the
+  current address.
 - **Shutting down:** a server that's closing puts every computer away (`serveComputers`, in Fastify's
   `preClose`) before Fastify waits for its connections to end, because Puppeteer and Stagehand reach
   each browser through the server's own port (D-68): left until those had ended, it never came. A
@@ -300,18 +301,27 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   says which one is already there) without what saving leaves out, so one saved before 28 Nov comes back without its
   service-worker registrations too. A snapshot newer than it (its server stopped without putting the computer away)
   puts its open tabs in place of the profile's before Chrome starts, its cookies are set once Chrome runs, and its
-  office apps open in place of the profile's. The saved browser is put in place before the desktop sandbox starts: the
+  office apps and bot's tab are used in place of the profile's. The saved browser is put in place before the desktop sandbox starts: the
   sandbox shows Chrome the profile folder as it was when it started, so one unpacked in its place after that (as wakes
   did until 30 Nov) was a deleted folder to Chrome, which stopped at once ("Failed to create /profile/SingletonLock: No
   such file or directory", found with real gVisor), and only the wake's second try started it: every first wake on a
   server without the newest profile, such as a new computers machine after a Deploy.
 - **What a wake brings back (28 Nov):** Chrome starts with `--restore-last-session`, so it reopens every window and tab
   the bot left open, each with its history, scroll position, site storage and form fields (not what a rich editor
-  held). The wake keeps them all and opens nothing (`browserTabs.js`): the bot's tab is the one in front in the window
-  last in focus, Chrome's active tab, which Stagehand's next step takes too, and every tab is followed by the recorder
-  and the sign-in chain. After a snapshot's newer cookies are set, the reopened web pages load once more with them.
+  held). The wake keeps them all and opens nothing (`browserTabs.js`), and every tab is followed by the recorder and the
+  sign-in chain. The bot's tab is brought to the front, where Stagehand's next step is too. After a snapshot's newer cookies are set, the reopened web pages load once more with them.
   With no tab to reopen (a first wake, or a profile saved before then) it opens the last page, in one tab. The dock's
   Browser opens a new window of the Chrome already running, and reopens nothing again.
+- **The bot's tab (D-178, 30 Nov):** the bot carries on in the tab it was on, though the person left another tab or
+  window in front. Chrome gives a tab it reopens no lasting name, so the bot's tab is known by its last pages: as the
+  computer is put away (while Chrome runs) and in each 30-second snapshot, the bot's tab's history is read from Chrome
+  (`Page.getNavigationHistory`, at most 5 seconds) and its last six pages, ending with the one it's on, are kept
+  (`readBotTab`); Chrome keeps six before a tab's page as it reopens it. A wake takes the reopened tab whose last pages
+  match the record most, counted back from the page it's on, which must match (`recordedTab`); two tabs whose last pages
+  are all the same are the same to the bot, and the first is taken. With no record (a profile saved before then) or no
+  reopened tab on the bot's page, it's the one in front in the window last in focus, Chrome's active tab, as each tab
+  says within 2 seconds. That had been the rule for every wake, and on a busy server the tab in front sometimes didn't
+  answer in time, or no window had focus yet, and another window's tab became the bot's.
 - **Apps (D-177, 30 Nov):** the office apps the desktop had open come back too, each on the file it had open
   (`openApps.js`). Each app's window is a program of its own in the desktop sandbox, `/opt/apps/<bin>/bin/<bin>` with
   the file it opened, one of the chat's (`/files/...`), or none when opened from the dock; putting the computer away
