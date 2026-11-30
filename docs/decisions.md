@@ -6658,3 +6658,10 @@ Wishes screen of their own, ticked off once given with Undo. A wish stays a wish
 whose wish it is is someone in the home and a gift is for a contact. Wish list's own template file is gone (no
 production use; apps made from it keep working, with no update offered). Proved by
 `appsGiftIdeasTemplate.integration.test.js`.
+
+### D-162, amended: Packing list's place is Trip planner (2026-11-30)
+
+Trip planner already kept a packing list for each trip (`packing_items`), so Packing list, a free list of things to pack
+by trip name in the shared list items, adds nothing beside it: its template file is gone (no production use; apps made
+from it keep working, with no update offered), and the shared-lists test now proves Gift ideas' wishes keep their own
+kind of list. Trip planner's packing list is ticked off on each trip's page, a thing to pack typed in one line.

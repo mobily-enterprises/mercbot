@@ -79,7 +79,6 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Gift ideas** | Gift ideas for the people in your contacts, from idea to bought, wrapped and given, everyone's wishes beside them, and what you spent. | Personal |
 | **Home maintenance** | Boiler service, gutters, smoke alarms: what's due when, who does it, what it cost. Press Done to plan the next. | Personal |
 | **Meal planner and shopping list** | Plan the week's meals on a calendar; what each needs goes onto your Shopping list, typed in one line. | Personal |
-| **Packing list** | What to pack for each trip, and for whom: tick things off as they go in the bag. | Personal |
 | **Pet care** | Your pets, their vet visits, jabs, flea and worm treatments and weight, with what's due next. | Personal |
 | **Plant care** | Your plants and how often each needs water; today's list shows who's thirsty, and Watered plans the next. | Personal |
 | **Pocket money** | Each child's pocket money: allowance in, spending out, their balance and what they're saving for. | — |
@@ -87,7 +86,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | **School and activities** | Homework, trips, forms to sign, payments and clubs for each child, on a calendar and a to-do list. | — |
 | **Shopping** | The home's whole shopping: your shops, your usual things and where each shop keeps them. Add in one line, tick off in the shop, see what's running low, plan a shop run and walk each shop to the tills. | Personal |
 | **Study** | Upload your books and say what you want to learn: it reads them, writes their contents and makes you a fun course of units, short lessons and quizzes, with stars and progress, that you can change any time. Needs AI. | Personal |
-| **Trip planner** | Each trip's bookings day by day, its costs against the budget, and a packing list to tick off. | Personal |
+| **Trip planner** | Each trip's plan day by day, its costs against the budget, and a packing list to tick off. | Personal |
 
 ### Personal
 
@@ -98,7 +97,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Journal** | A private diary: a few lines a day, your mood and what you're grateful for, on a calendar. Best kept private. | — |
 | **Workouts** | Runs, rides, swims and gym sessions: minutes and distance week by week, and how hard each felt. | — |
 
-Every home already has **Contacts** and **To-dos**, ready to use. Contacts, To-dos and CRM are built on the home's shared tables, so they share one list of contacts, and the CRM keeps each contact's sales details beside it rather than in a copy. **Packing list** and **Wish list** keep their items in the shared **List items** table, each its own kind of list. **Shopping** keeps its shops, items, list and purchases in shared tables of its own, and **Meal planner** adds to the same list. Below the templates, **Shared tables** lists every shared table, what it's for and whether your home has it.
+Every home already has **Contacts** and **To-dos**, ready to use. Contacts, To-dos and CRM are built on the home's shared tables, so they share one list of contacts, and the CRM keeps each contact's sales details beside it rather than in a copy. **Gift ideas** keeps its wishes in the shared **List items** table, as its own kind of list. **Shopping** keeps its shops, items, list and purchases in shared tables of its own, and **Meal planner** adds to the same list. Below the templates, **Shared tables** lists every shared table, what it's for and whether your home has it.
 
 ## Install a template
 

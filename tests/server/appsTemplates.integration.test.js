@@ -396,13 +396,13 @@ test("the repair unforks a template app with no change of its own, and keeps a c
 });
 
 // Shared lists (D-141, D-166): Shopping and Meal planner keep the home's one shopping list in Shopping's tables, so
-// each sees the other's things; Packing list keeps its own kind of list in the shared list_items.
+// each sees the other's things; Gift ideas keeps its wishes as its own kind of list in the shared list_items.
 test("list apps share their tables, each seeing its own list", async (context) => {
   const { apps: capability, userId, ctx: ctxOf } = await appsHome(context, { slug: "apps-tpl-lists" });
   const { apps, runtime } = capability;
   const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
   const live = {};
-  for (const key of ["shopping_list", "meal_planner", "packing_list"]) {
+  for (const key of ["shopping_list", "meal_planner", "gift_ideas"]) {
     const { app, errors, skipped } = await capability.installTemplate(ctx, key, { sample: true });
     assert.deepEqual([errors, skipped], [[], 0], key);
     await apps.publish(ctx.actor, app.slug, {}, ctx.options);
@@ -413,7 +413,7 @@ test("list apps share their tables, each seeing its own list", async (context) =
   const shopping = await names("shopping_list", "list", "wants", "name");
   assert.deepEqual(await names("meal_planner", "shopping", "toGet", "name"), shopping, "one shopping list for both apps");
   assert.ok(shopping.includes("Pasta") && shopping.includes("Lasagne sheets"), "each app's things are on it");
-  assert.deepEqual(await names("packing_list", "list", "open", "title"), ["Passports", "Sun cream", "Swimming goggles"], "packing keeps its own");
+  assert.deepEqual(await names("gift_ideas", "wishes", "list_items_shown", "title"), ["Bike helmet", "Board game night", "Watercolour set"], "wishes keep their own");
 });
 
 // A template that brings scripts (D-141): Canary's job and two buttons are saved into its draft as the person installing

@@ -46,7 +46,6 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `packages/apps/templates/okrs.json`
 - `packages/apps/templates/onboarding.json`
 - `packages/apps/templates/orders.json`
-- `packages/apps/templates/packing_list.json`
 - `packages/apps/templates/pet_care.json`
 - `packages/apps/templates/plants.json`
 - `packages/apps/templates/pocket_money.json`
@@ -84,7 +83,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   table (Meal planner's `meal` on `shopping_wants`). Each has `glyph` (its picture, `APP_ICON_NAMES`) and `audiences`
   (`corporate`, `business`, `family`, `personal`), optionally `needs` (what an owner or admin must switch on: its
   words in the install notice and the Builder's answer) and `scripts`. Contacts, To-dos and CRM are built on the
-  shared tables; Packing list and Wish list on `list_items` (data.md), each filtering on its `kind`; Shopping and Meal
+  shared tables; Gift ideas' wishes on `list_items` (data.md), filtering on its `kind`; Shopping and Meal
   planner on Shopping's `shopping_*` tables (D-166). Contacts and To-dos are every home's starter apps (data.md).
 - `templateSummaries` answers each template's `icon` (its glyph), `audiences`, `abilities` (lines, board, calendar,
   timeline, public, sends, from its definition), `needs` and `bot` (the library bot it comes with, or null, D-148); the Templates tab filters by kind of use and searches
