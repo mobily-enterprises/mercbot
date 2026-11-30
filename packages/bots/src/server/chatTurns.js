@@ -102,8 +102,6 @@ export function createChatTurns({
     runLimits,
     background: background.add
   });
-  // The person's Stop on their bot's work in a chat (D-171): its replies, goal rounds, routines and Apps tasks there.
-  const workStops = createWorkStops({ records, runs: chatHistory.runs, jobs: apps?.jobs ?? null });
 
   // Bots asking bots (O22): botRequests.js keeps each request and runs its steps.
   const requests = createBotRequests({
@@ -182,6 +180,8 @@ export function createChatTurns({
     requests,
     cards
   });
+  // The person's Stop on their bot's work in a chat (D-171): its replies, goal rounds, routines and Apps tasks there.
+  const workStops = createWorkStops({ records, runs: chatHistory.runs, jobs: apps?.jobs ?? null, say: seats.say, goals });
   const replies = createBotReplies({
     records,
     systemContext,

@@ -13,8 +13,10 @@ import { addressedBots, addressedFor } from "./addressedBots.js";
 import { briefAnswerer, mentionedNext, pastTalkLimit } from "./botTalk.js";
 import { replyPrompt } from "./replyPrompts.js";
 import { createStepLine, showOnRun } from "./stepLine.js";
-import { stopWithTurn } from "./workStops.js";
 import { CHECKS, CLAIM_CHECKS, CUT_CHECK, claimsFiles, FILES_CHECK, ONLY_WHAT_WAS_ASKED, turnAbout, withoutRepeat } from "./replyChecks.js";
+
+// A reply, a goal round, a follow-up or a held computer's warning turn claims its seat as its person's to stop (D-171).
+const STOPPABLE = Object.freeze({ stoppable: true });
 
 // Cards a person answers: only the one the bot worked for may (R4), and right after one is answered its bot speaks.
 const CARD_KINDS = new Set(["choice", "handover", "draft", "secure_form", "connect"]);
@@ -24,6 +26,39 @@ const SETTLED = new Set(["done", "skipped", "submitted", "closed", "connected", 
 /** Messages read from storage as every route gives them to the page (toMessage): who said each, and never a reply's
  * transcript or what started it. */
 const pageShaped = (rows) => rows.map(toMessage);
+
+/** @param {{ records: import("./types.js").BotRecords, say: Function, tell: Function }} dependencies createBotReplies' */
+function pausedHome({ records, say, tell }) {
+  /**
+   * A paused home (D-73, R3): one line in the chat, from Mercbot, and nothing runs. Background work no one is waiting on
+   * posts it once, not again until someone says something in the chat: Mercbot's own lines meanwhile (a task's title)
+   * don't count, and only its last few lines after the chat's latest words are read.
+   */
+  async function pausedLine(seat, text, { human = false, call }) {
+    if (!human) {
+      const words = await records.turns.latestMessage(seat.chat_id, { notKind: "event" }, call);
+      const since = { kind: "event", role: "system", ...newerThan(words?.id) };
+      const lines = await records.turns.messages(seat.chat_id, since, { newestFirst: true, limit: PAUSED_LINES_READ }, call);
+      if (lines.some((line) => line.body?.paused)) return [];
+    }
+    const line = await say(seat, [{ kind: "event", role: "system", body: { text, paused: true } }], call);
+    await tell(seat.chat_id, { type: "messages" }, call);
+    return line;
+  }
+
+  /**
+   * In a paused home the bot says why instead of replying: when it's paused before the turn starts, when the turn's work
+   * is refused part-way (meter.js refuseWork), and for a task that can't run now (respond's `stopped`, D-134). A run ends
+   * there unfailed, and a goal's rounds stop, as after any error; the person asks to carry on once it's resumed.
+   */
+  async function pausedTurn(seat, text, { human = false, goalTurn = false, checkpoint = null, call }) {
+    if (checkpoint) await records.chats.withTransaction(call, (txOptions) => checkpoint.settle(txOptions, { failed: false }));
+    const line = await pausedLine(seat, text, { human, call });
+    if (goalTurn) throw new Error(text);
+    return line;
+  }
+  return { pausedLine, pausedTurn };
+}
 
 /**
  * The bots' replies in chats (D-48, R3): to a person's message, after a card they answered, a scheduled routine and a
@@ -70,37 +105,8 @@ export function createBotReplies({
   workStops
 }) {
   const { say, tell, working } = seats;
-  // A reply, a goal round, a follow-up or a held computer's warning turn: its person may stop it (D-171).
-  const STOPPABLE = Object.freeze({ stoppable: true });
 
-  /**
-   * A paused home (D-73, R3): one line in the chat, from Mercbot, and nothing runs. Background work no one is waiting on
-   * posts it once, not again until someone says something in the chat: Mercbot's own lines meanwhile (a task's title)
-   * don't count, and only its last few lines after the chat's latest words are read.
-   */
-  async function pausedLine(seat, text, { human = false, call }) {
-    if (!human) {
-      const words = await records.turns.latestMessage(seat.chat_id, { notKind: "event" }, call);
-      const since = { kind: "event", role: "system", ...newerThan(words?.id) };
-      const lines = await records.turns.messages(seat.chat_id, since, { newestFirst: true, limit: PAUSED_LINES_READ }, call);
-      if (lines.some((line) => line.body?.paused)) return [];
-    }
-    const line = await say(seat, [{ kind: "event", role: "system", body: { text, paused: true } }], call);
-    await tell(seat.chat_id, { type: "messages" }, call);
-    return line;
-  }
-
-  /**
-   * In a paused home the bot says why instead of replying: when it's paused before the turn starts, when the turn's work
-   * is refused part-way (meter.js refuseWork), and for a task that can't run now (respond's `stopped`, D-134). A run ends
-   * there unfailed, and a goal's rounds stop, as after any error; the person asks to carry on once it's resumed.
-   */
-  async function pausedTurn(seat, text, { human = false, goalTurn = false, checkpoint = null, call }) {
-    if (checkpoint) await records.chats.withTransaction(call, (txOptions) => checkpoint.settle(txOptions, { failed: false }));
-    const line = await pausedLine(seat, text, { human, call });
-    if (goalTurn) throw new Error(text);
-    return line;
-  }
+  const { pausedLine, pausedTurn } = pausedHome({ records, say, tell });
 
   async function respond(seat, options) {
     const paused = options.stopped || (await meter.pausedMessage(seat.workspace_id));
@@ -254,17 +260,14 @@ export function createBotReplies({
         : onRun
           ? (steps) => keepOnRun([...resumed, ...steps])
           : keepNoSteps;
-    // The person's Stop (D-171), on the work they may stop: a reply, a goal round, a connect follow-up and a held
-    // computer's warning turn on the seat's run, a routine's or an Apps task's run on its own row. A request's step and a
-    // discussion's turn have their cards' Cancel and Stop instead.
-    const stopAsked = checkpoint?.stopAsked ?? (checkpointed ? () => chatHistory.runs.stopAsked(seat.chat_bot_id) : null);
-    const stops = stopAsked ? workStops.watch(seat, stopAsked) : null;
     // What stops the reply at its next step: its own run taken over (runReply), a follow-up's or a routine's lease, its
-    // request's server stopping (`signal`, botRequests.js), a discussion's stop, its person's Stop.
-    const ending = replyRun?.signal ?? checkpoint?.signal ?? signal ?? undefined;
-    const stopping = stops ? (ending ? AbortSignal.any([ending, stops.signal]) : stops.signal) : ending;
-    // A tool call under way ends with the Stop too: the turn doesn't wait for it.
-    const turnTools = stopWithTurn(shownTools, stops?.signal ?? null);
+    // request's server stopping (`signal`, botRequests.js), a discussion's stop, and its person's Stop (D-171), on the
+    // seat's run or a routine's or an Apps task's own row; a request's step and a discussion's turn have none.
+    const stops = workStops.forTurn(seat, {
+      stopAsked: checkpoint?.stopAsked ?? (checkpointed ? () => chatHistory.runs.stopAsked(seat.chat_bot_id) : null),
+      ending: replyRun?.signal ?? checkpoint?.signal ?? signal ?? undefined,
+      tools: shownTools
+    });
     /**
      * Background work (a routine, a watch run, a task) that fails before doing anything ends with
      * its error, which its runner posts and counts; one that fails part-way still ends with its
@@ -296,6 +299,7 @@ export function createBotReplies({
       // some work) already says where it got to; each check's pass below brings its own.
       let account = "";
       let [passed, cut] = [false, false];
+      await stops.started();
       ({
         text: replyText,
         transcript,
@@ -306,7 +310,7 @@ export function createBotReplies({
       } = await reply(
         bot,
         resumed.length ? [...seen, sofar] : seen,
-        decided ? {} : turnTools,
+        decided ? {} : stops.tools,
         state,
         resumed.length ? CHECKS.resumed : prompt,
         {
@@ -315,7 +319,7 @@ export function createBotReplies({
           followUp: followUp || Boolean(discussion?.mayPass),
           carriesOn: checkpointed,
           throwIf,
-          signal: stopping ?? discussion?.signal,
+          signal: stops.signal ?? discussion?.signal,
           ...discussion?.model
         }
       ));
@@ -338,7 +342,7 @@ export function createBotReplies({
       const again = async (check) => {
         const steps = withoutClosingWords(transcript);
         const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: replyText, transcript: steps, ...(prompt ? { trigger: prompt } : {}) } };
-        const next = await reply(bot, [...seen, sofar], turnTools, state, `${check}\n\n${ONLY_WHAT_WAS_ASKED}`, { summary, signal: stopping });
+        const next = await reply(bot, [...seen, sofar], stops.tools, state, `${check}\n\n${ONLY_WHAT_WAS_ASKED}`, { summary, signal: stops.signal });
         await line.writing();
         return { ...next, transcript: [...steps, ...next.transcript] };
       };
@@ -396,14 +400,14 @@ export function createBotReplies({
       await run.finish();
     } catch (error) {
       // Stopped by its person: whatever the stop ended with (the model call's abort, a tool's), it ends as stopped.
-      if (!stops?.signal.aborted) throw error;
+      if (!stops.stopped()) throw error;
     } finally {
-      stops?.end();
+      stops.end();
       await line.stop();
       await run.close();
     }
     // A Stop that came after its last model call still stops it: nothing it would have said is posted.
-    if (stops?.signal.aborted) return stoppedTurn(seat, run, { checkpoint, replyRun, checkpointed, call });
+    if (stops.stopped()) return workStops.ended(seat, run, { checkpoint, replyRun, checkpointed, call });
     // The card and the waiting state are written together, so they can't disagree (D-14).
     const handover = run.after.find((message) => message.kind === "handover");
     // A password kept in the home's vault never shows in the chat, whatever the bot read.
@@ -454,32 +458,6 @@ export function createBotReplies({
     // What it said in a public chat is for its memory, and its chat's other bots' (D-113). A discussion's turn asks for
     // no refresh: the next one another message asks for reads what it said (D-115).
     if (!discussion) turns.remembered(seat);
-    return appended;
-  }
-
-  /**
-   * A turn its person stopped (D-171), ended by the server holding its run: what its tools already did stays (their
-   * lines), then one line says who stopped it; nothing it would have said, and no card it would have shown, is posted. A
-   * routine's or an Apps task's run ends unfailed (a routine runs again at its next time), a reply's run gives up what
-   * would carry it on, so nobody carries it on, and a goal open in the seat is paused, so no round takes the work up
-   * again: the person asks to carry on when they want it.
-   */
-  async function stoppedTurn(seat, run, { checkpoint, replyRun, checkpointed, call }) {
-    const name = (await records.chats.names([seat.user_id], call)).get(seat.user_id) || "The person it worked for";
-    const line = { kind: "event", role: "system", body: { text: "Stopped", detail: `${name} stopped ${seat.name}'s work here before it finished.`, stopped: true } };
-    const appended = await records.chats.withTransaction(call, async (txOptions) => {
-      const ending = checkpoint ? await checkpoint.settle(txOptions, { failed: false }) : [];
-      if (replyRun) {
-        if (!(await replyRun.settle(txOptions))) throw new RunTakenOver(`Bot ${seat.id}'s reply in chat ${seat.chat_id}`);
-      } else if (checkpointed) {
-        await chatHistory.runs.settle(seat.chat_bot_id, txOptions);
-      }
-      return say(seat, [...run.before, line, ...ending], txOptions);
-    });
-    if (checkpointed) {
-      await goals.operationsFor(seat).update({ action: "pause" })
-        .catch((error) => console.warn("Pausing the goal of a stopped turn failed; its next round runs.", error));
-    }
     return appended;
   }
 
@@ -573,7 +551,6 @@ export function createBotReplies({
     // Whether this server still holds the follow-up it runs: one another server took over is that server's to end.
     let mine = true;
     let paused = false;
-    // Stopped by its person (D-171): nothing more starts after it.
     let stopped = false;
     try {
       // A bot the message doesn't call decides first (D-129): a pass ends here, unseen, and the bot is free as after a reply.

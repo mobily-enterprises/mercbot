@@ -56,6 +56,7 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `src/components/mercbot/useChatActions.js`
 - `src/components/mercbot/composerPlaceholder.js`
 - `src/components/mercbot/MercbotTimeline.vue`
+- `src/components/mercbot/MercbotStatusLine.vue`
 - `src/components/mercbot/MercbotTodoCard.vue`
 - `src/components/mercbot/MercbotDraftCard.vue`
 - `src/components/mercbot/MercbotRequestCard.vue`
@@ -267,10 +268,10 @@ task:
   runs claimed `stoppable` on `agent_runs`), a routine's run and an Apps task's run (a watch's, a button's hand-off, a
   finished command's). It marks each run's own row (`agent_runs.stop_asked_at`, `bot_routines.run_stop_asked_at`,
   `app_jobs.stop_asked_at`), only where the run is the person's; the turn reads its mark at its start and at every
-  heartbeat after, and one on the server the Stop reaches stops at once. Either way its model call ends there, mid
-  stream, and a tool call under way is no longer waited for (`stopWithTurn`; each call also gets the stop as its
+  heartbeat after, and one on the server the Stop reaches stops at once (`forTurn`). One already stopped when it starts
+  makes no model call; otherwise its model call ends there, mid stream, and a tool call under way is no longer waited for (`stopWithTurn`; each call also gets the stop as its
   `abortSignal`), so the tool it would call next never runs and nothing it would say, and no card it would show, is
-  posted. The server holding the run then ends it, never handing it over: one "Stopped" line ("Pat stopped Chef's work
+  posted. The server holding the run then ends it (`ended`), never handing it over: one "Stopped" line ("Pat stopped Chef's work
   here before it finished."), what its tools did before stays, a reply's run is let go (a stopped run that the resumer
   takes over from a server that went away is ended the same way at once), a routine's or a task's run ends unfailed
   (a routine runs again at its next time; a one-off is removed as after any run), and a goal open in the seat pauses,
@@ -393,8 +394,8 @@ The page shows the newest step it heard; its first list, a chat read and a recon
 (`useChatWork.js` `chatFromServer`), skipping a step older than one heard and a bot heard stopping after the read was
 sent, and a reconnect's list, the server's whole word, stops a bot whose end the page missed. A routine's or an Apps
 task's run shows its steps live, but isn't kept: a page opened during one shows it from its next step. While a bot
-works for the person on the page, the line ends with Stop (`MercbotTimeline.vue`, a neutral pill named for the bots
-it stops, beside the line's live region, not in it; `useChatWork.js` `worksFor`); nobody else sees it. A Stop with
+works for the person on the page, the line ends with Stop (`MercbotStatusLine.vue`, a neutral pill named for the
+bots it stops, beside the line's live region, not in it; `useChatWork.js` `worksFor`); nobody else sees it. A Stop with
 nothing left to end says so, and a refused one says why (`useChatActions.js` `stopWork`).
 
 **For a copy built on Mercbot:** `bots.answerOnce(botId, { question, purpose }, options)` gives one answer the

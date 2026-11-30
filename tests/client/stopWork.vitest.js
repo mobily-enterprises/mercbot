@@ -31,12 +31,12 @@ beforeEach(() => {
   api.stopWork.mockReset();
 });
 
-/** The status line's HTML, for Anna (person 1). */
+/** The status line's HTML, for Anna (person 1), without the scoped styles' marks and the fragments' comments. */
 async function statusLine(props) {
   const app = createSSRApp({ render: () => h(MercbotTimeline, { me: "1", chat: KITCHEN, messages: [], status: "Opening facebook.com…", ...props }) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  const html = await renderToString(app);
-  return html.slice(html.indexOf('class="mb-timeline__item mb-timeline__item--turn mb-status"'));
+  const html = (await renderToString(app)).replace(/ data-v-[0-9a-f]+|<!--[[\]]-->/gu, "");
+  return html.slice(html.indexOf('<div class="mb-status mb-timeline__item mb-timeline__item--turn"'));
 }
 const stopIn = (html) => /<button[^>]*mb-status__stop[^>]*>[^<]*<\/button>/u.exec(html)?.[0] ?? null;
 
@@ -49,7 +49,7 @@ describe("Stop on the working line", () => {
     expect(stop).toContain("mb-set-pill");
     expect(stop).toMatch(/>Stop<\/button>$/u);
     // The line (its faces and step) is the live region; the button is beside it, not in what is read out.
-    expect(html, "the row itself isn't read out").toMatch(/^class="mb-timeline__item mb-timeline__item--turn mb-status">/u);
+    expect(html, "the row itself isn't read out").toMatch(/^<div class="mb-status mb-timeline__item mb-timeline__item--turn">/u);
     expect(html).toMatch(/<span class="mb-status__line" role="status">/u);
     expect(html.match(/role="status"/gu)).toHaveLength(1);
     expect(html).toMatch(/Opening facebook\.com…<\/span><\/span><button/u);

@@ -20,7 +20,7 @@ import MercbotGithubRepoPick from "./MercbotGithubRepoPick.vue";
 import MercbotRoomProposal from "./MercbotRoomProposal.vue";
 import MercbotLightbox from "./MercbotLightbox.vue";
 import MercbotContextMenu from "./MercbotContextMenu.vue";
-import MercbotPill from "./MercbotPill.vue";
+import MercbotStatusLine from "./MercbotStatusLine.vue";
 import extensions from "./extensions.js";
 import { ONBOARDING_BLACK, ON_IDENTITY, PAPER } from "@/theme/palettes.js";
 import { choiceColor, isBlack, mixColor, onChoiceColor } from "./accent.js";
@@ -246,11 +246,6 @@ function shownOptions(message) {
 const statusFaces = computed(() => {
   if (props.statusBots.length) return props.statusBots;
   return props.chat.bots?.length === 1 ? [botFace(props.chat.bots[0])] : [];
-});
-// Stop on the status line (D-171) names what it stops for a screen reader: the bots working, or the chat's one bot.
-const stopLabel = computed(() => {
-  const names = statusFaces.value.map((bot) => bot.name).filter(Boolean);
-  return names.length ? `Stop ${names.join(" and ")}` : "Stop the work";
 });
 
 const LETTERS = ["A", "B", "C", "D", "E"];
@@ -738,18 +733,15 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
       @opened="editedOnComputer"
     />
 
-    <div v-if="status" class="mb-timeline__item mb-timeline__item--turn mb-status">
-      <span class="mb-status__line" role="status">
-        <span v-if="statusFaces.length > 1" class="mb-status__group">
-          <span v-for="worker in statusFaces" :key="worker.id" class="mb-status__member">
-            <MercbotAvatar :bot="worker" :size="25" state="working" />
-          </span>
-        </span>
-        <MercbotAvatar v-else-if="statusFaces.length" :bot="statusFaces[0]" :size="25" :state="statusMood" />
-        <span class="mb-status__text">{{ status }}</span>
-      </span>
-      <MercbotPill v-if="stoppable" class="mb-status__stop" :aria-label="stopLabel" @click="emit('stop-work')">Stop</MercbotPill>
-    </div>
+    <MercbotStatusLine
+      v-if="status"
+      class="mb-timeline__item mb-timeline__item--turn"
+      :status="status"
+      :faces="statusFaces"
+      :mood="statusMood"
+      :stoppable="stoppable"
+      @stop="emit('stop-work')"
+    />
   </div>
 </template>
 

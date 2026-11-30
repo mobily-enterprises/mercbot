@@ -164,7 +164,6 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
     }
   }
 
-  // The person stops a request between bots from its card (D-46); the cards update on their own.
   /**
    * Stop on the working line (D-171): the bots working for the person in the chat stop. Their line goes once the
    * server's events say they stopped, and the chat's "Stopped" line arrives as its messages do. A Stop with nothing to
@@ -180,6 +179,7 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
     }
   }
 
+  // The person stops a request between bots from its card (D-46); the cards update on their own.
   async function cancelRequest(requestId) {
     try {
       await botsApi.cancelRequest(requestId);

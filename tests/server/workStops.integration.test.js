@@ -157,10 +157,11 @@ test("a Stop on another server ends Chef's reply at its next heartbeat, mid mode
   assert.equal(f.seen.calls, 1);
 });
 
-test("a stopped reply whose server went away is ended by the server that takes it over: the tool never runs, and its run is let go", async (context) => {
+test("a stopped reply whose server went away is ended by the server that takes it over: no model call, the tool never runs, and its run is let go", async (context) => {
   const f = await setup(context);
   const sent = await f.turns.chat.sendMessage(f.chat, { text: `<@bot:${f.chef}> make the plant app` }, f.as(f.pat, f.homeId));
-  // What a server that went away mid-reply leaves behind, its Stop asked: no step finished, a heartbeat gone quiet.
+  // What a server that went away mid-reply leaves behind, its Stop asked: its start kept (no step finished yet), a
+  // heartbeat gone quiet.
   await f.knex("agent_runs").insert({
     conversation_id: f.seat,
     bot_id: f.chef,
@@ -168,10 +169,12 @@ test("a stopped reply whose server went away is ended by the server that takes i
     stoppable: true,
     stop_asked_at: f.knex.fn.now(),
     heartbeat_at: f.knex.raw("now() - interval '5 minutes'"),
+    steps: JSON.stringify([]),
     input: JSON.stringify({ prompt: "", human: true, goalTurn: false, timeZone: "UTC", language: "", answers: Number(sent.messages.at(-1).id) })
   });
   await f.turns.resumeStalled();
   await f.drain();
+  assert.equal(f.seen.calls, 0, "stopped before it carries on, it makes no model call");
   assert.deepEqual(f.seen.saved, [], "the tool never ran");
   assert.deepEqual(await botTexts(f), [], "nothing said");
   assert.deepEqual(await lastEvent(f), STOPPED_LINE);

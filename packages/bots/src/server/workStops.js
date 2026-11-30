@@ -1,5 +1,6 @@
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { BotsError } from "./botsError.js";
+import { RunTakenOver } from "./runLease.js";
 
 /** What a turn stopped by its person's Stop ends with (D-171), told apart from a hand-over (RunTakenOver) and a failure. */
 export class WorkStopped extends Error {
@@ -21,17 +22,21 @@ export class WorkStopped extends Error {
  * over only to end it the same way.
  * @param {object} dependencies
  * @param {import("./types.js").BotRecords} dependencies.records the chats and the routines
- * @param {{ askStop: Function, stopAsked: Function, anyStoppableIn: Function, limits: { heartbeatMs: number } }} dependencies.runs
- *   the chat's runs (botHistory's), whose heartbeat the turns' looks keep to
+ * @param {{ askStop: Function, stopAsked: Function, anyStoppableIn: Function, settle: Function,
+ *   limits: { heartbeatMs: number } }} dependencies.runs the chat's runs (botHistory's), whose heartbeat the turns' looks
+ *   keep to
  * @param {import("@local/apps/server/types").AppJobs | null} dependencies.jobs apps.jobs, where an Apps task's run is
+ * @param {(seat: object, messages: object[], options: object) => Promise<object[]>} dependencies.say chatSeats' say
+ * @param {{ operationsFor: Function }} dependencies.goals the seats' goals, one of which a stopped turn pauses
  */
-export function createWorkStops({ records, runs, jobs }) {
+export function createWorkStops({ records, runs, jobs, say, goals }) {
   /** The turns running on this server that a Stop reaches, by seat (chat_bots id): each with its person and its stop. */
   const running = new Map();
 
   /**
-   * Keeps a turn stoppable while it runs: `signal` aborts with WorkStopped once its person asked (`stopAsked`, read now
-   * and at every heartbeat) or at once when their Stop reaches this server. `end` once the turn is over.
+   * Keeps a turn stoppable while it runs: `signal` aborts with WorkStopped once its person asked (`stopAsked`, read now,
+   * `looked` once read, and at every heartbeat) or at once when their Stop reaches this server. `end` once the turn is
+   * over.
    * @param {{ chat_bot_id: string, user_id: string, id: string, chat_id: string }} seat
    * @param {() => Promise<boolean>} stopAsked
    */
@@ -41,24 +46,85 @@ export function createWorkStops({ records, runs, jobs }) {
     const entry = { userId: String(seat.user_id), stop: () => controller.abort(new WorkStopped(`Bot ${seat.id}'s work in chat ${seat.chat_id}`)) };
     if (!running.has(key)) running.set(key, new Set());
     running.get(key).add(entry);
-    const look = () => {
-      if (controller.signal.aborted) return;
-      stopAsked().then(
+    const look = () => (controller.signal.aborted
+      ? Promise.resolve()
+      : stopAsked().then(
         (asked) => asked && entry.stop(),
         (error) => console.warn("Looking for its person's Stop of a bot's turn failed; the next heartbeat looks again.", error)
-      );
-    };
-    look();
+      ));
+    const looked = look();
     const timer = setInterval(look, Number(runs.limits.heartbeatMs));
     timer.unref();
     return {
       signal: controller.signal,
+      looked,
       end() {
         clearInterval(timer);
         running.get(key)?.delete(entry);
         if (!running.get(key)?.size) running.delete(key);
       }
     };
+  }
+
+  /**
+   * A turn's Stop as replyTurn runs it, when its person may stop it (`stopAsked`, its run's mark; null for a request's
+   * step or a discussion's turn): `signal` ends its model call at the Stop as at its own `ending`, `tools` end with it
+   * (stopWithTurn), `started` throws the Stop once the turn's first look found one, so a turn already stopped makes no
+   * model call, `stopped` says whether it was, and `end` once the turn is over.
+   * @param {{ chat_bot_id: string, user_id: string, id: string, chat_id: string }} seat
+   * @param {{ stopAsked: (() => Promise<boolean>) | null, ending: AbortSignal | undefined, tools: object }} turn
+   */
+  function forTurn(seat, { stopAsked, ending, tools }) {
+    if (!stopAsked) {
+      return {
+        signal: ending,
+        tools,
+        stopped: () => false,
+        started: async () => {},
+        end: () => {}
+      };
+    }
+    const stops = watch(seat, stopAsked);
+    return {
+      signal: ending ? AbortSignal.any([ending, stops.signal]) : stops.signal,
+      tools: stopWithTurn(tools, stops.signal),
+      stopped: () => stops.signal.aborted,
+      async started() {
+        await stops.looked;
+        if (stops.signal.aborted) throw stops.signal.reason;
+      },
+      end: stops.end
+    };
+  }
+
+  /**
+   * A turn its person stopped, ended by the server holding its run: what its tools already did stays (`run.before`, their
+   * lines), then one line says who stopped it; nothing it would have said, and no card it would have shown, is posted.
+   * A routine's or an Apps task's run (`checkpoint`) ends unfailed, a reply's run gives up what would carry it on, so
+   * nobody carries it on, and a goal open in the seat pauses, so no round takes the work up again: the person asks to
+   * carry on when they want it. Answers the messages posted.
+   * @param {object} seat
+   * @param {{ before: object[] }} run the turn's tools' run (turnTools)
+   * @param {{ checkpoint: import("./types.js").RunCheckpoint | null, replyRun: object | null, checkpointed: boolean,
+   *   call: import("./types.js").CallOptions }} turn
+   */
+  async function ended(seat, run, { checkpoint, replyRun, checkpointed, call }) {
+    const name = (await records.chats.names([seat.user_id], call)).get(seat.user_id) || "The person it worked for";
+    const line = { kind: "event", role: "system", body: { text: "Stopped", detail: `${name} stopped ${seat.name}'s work here before it finished.`, stopped: true } };
+    const appended = await records.chats.withTransaction(call, async (txOptions) => {
+      const ending = checkpoint ? await checkpoint.settle(txOptions, { failed: false }) : [];
+      if (replyRun) {
+        if (!(await replyRun.settle(txOptions))) throw new RunTakenOver(`Bot ${seat.id}'s reply in chat ${seat.chat_id}`);
+      } else if (checkpointed) {
+        await runs.settle(seat.chat_bot_id, txOptions);
+      }
+      return say(seat, [...run.before, line, ...ending], txOptions);
+    });
+    if (checkpointed) {
+      await goals.operationsFor(seat).update({ action: "pause" })
+        .catch((error) => console.warn("Pausing the goal of a stopped turn failed; its next round runs.", error));
+    }
+    return appended;
   }
 
   /**
@@ -95,35 +161,34 @@ export function createWorkStops({ records, runs, jobs }) {
     return { stopped: 0 };
   }
 
-  return Object.freeze({ watch, stop });
+  return Object.freeze({
+    forTurn,
+    ended,
+    stop
+  });
 }
 
 /**
  * A turn's tools, each of whose calls ends as soon as the turn is stopped (`signal`, D-171), instead of when the call
  * would have: the turn doesn't wait for the computer's step, the command or the app it asked, whose answer comes to
  * nothing. Each call also gets the signal as the model engine's own `abortSignal`, which a fetch can end with.
- * @param {Record<string, { execute?: Function }>} tools
- * @param {AbortSignal | null} signal
+ * @param {Record<string, { execute: Function }>} tools
+ * @param {AbortSignal} signal
  */
 export function stopWithTurn(tools, signal) {
-  if (!signal) return tools;
-  return Object.fromEntries(Object.entries(tools).map(([name, tool]) => {
-    if (typeof tool?.execute !== "function") return [name, tool];
-    const execute = tool.execute;
-    return [name, {
-      ...tool,
-      execute: (input, context) => {
-        if (signal.aborted) return Promise.reject(signal.reason);
-        const abortSignal = context?.abortSignal ? AbortSignal.any([context.abortSignal, signal]) : signal;
-        return new Promise((resolve, reject) => {
-          const stopped = () => reject(signal.reason);
-          signal.addEventListener("abort", stopped, { once: true });
-          Promise.resolve()
-            .then(() => execute(input, { ...context, abortSignal }))
-            .then(resolve, reject)
-            .finally(() => signal.removeEventListener("abort", stopped));
-        });
-      }
-    }];
-  }));
+  return Object.fromEntries(Object.entries(tools).map(([name, tool]) => [name, {
+    ...tool,
+    execute: (input, context) => {
+      if (signal.aborted) return Promise.reject(signal.reason);
+      const abortSignal = context?.abortSignal ? AbortSignal.any([context.abortSignal, signal]) : signal;
+      return new Promise((resolve, reject) => {
+        const stopped = () => reject(signal.reason);
+        signal.addEventListener("abort", stopped, { once: true });
+        Promise.resolve()
+          .then(() => tool.execute(input, { ...context, abortSignal }))
+          .then(resolve, reject)
+          .finally(() => signal.removeEventListener("abort", stopped));
+      });
+    }
+  }]));
 }
