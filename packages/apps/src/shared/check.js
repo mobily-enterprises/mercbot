@@ -4,7 +4,7 @@ import { closest, fieldsIn, isObject, toIds } from "./definitions.js";
 import { callProblem, checkNamedFormulas, filterCallProblem, functionsForCheck, knownCalls } from "./namedFormulas.js";
 import { checkVisitorAccess } from "./visitorAccess.js";
 import { LINES_TABLES, checkLines, expandLines } from "./lines.js";
-import { SHOWN_PARTS, expandApp, pieceAt, pieceNamed, piecedScreen } from "./library.js";
+import { SHOWN_PARTS, expandApp, pieceAt, pieceNamed, piecedScreen, refuseOverlappingScreens } from "./library.js";
 import { checkOnSubmit } from "./onSubmit.js";
 import { checkComputer } from "./computerCheck.js";
 import { checkBrief } from "./botBrief.js";
@@ -154,6 +154,7 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
   }
   // Titles, parents and the back arrow the platform gives every screen below the top level (D-167).
   checkScreenPlaces(expandApp(definition, live), { report, icons: ICONS, readOnly });
+  if (before !== undefined) refuseOverlappingScreens(definition, before, report); // the Builder's main screens (D-177)
   return errors.map((error) => ({ ...error, path: pieceNamed(error.path, pieceNames) }));
 }
 
@@ -583,9 +584,8 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     count += 1;
     if (count === LIMITS.nodes + 1) report(base, `At most ${LIMITS.nodes} parts per screen.`);
     if (depth > LIMITS.depth) return report(path, `Parts nest at most ${LIMITS.depth} deep.`);
-    if (node?.type === "records") return; // a piece that isn't whole: checkPieces named what's wrong
     const allowed = catalog[node?.type];
-    if (!allowed) return report(path, `"${node?.type}" isn't a known part. Parts: records (a ready-made piece showing a table's records), ${Object.keys(catalog).join(", ")}.`);
+    if (!allowed) return node?.type === "records" ? undefined : report(path, `"${node?.type}" isn't a known part. Parts: records (a ready-made piece showing a table's records), ${Object.keys(catalog).join(", ")}.`);
     for (const [key, value] of Object.entries(node)) {
       if (key === "type") continue;
       if (key === "class") {

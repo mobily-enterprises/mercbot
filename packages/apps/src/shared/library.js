@@ -321,7 +321,10 @@ export function pieceFor(node, screen) {
   if (!isObject(query) || typeof query.from !== "string" || Object.keys(query).some((key) => !["from", "where", "sort"].includes(key))) return null;
   const steps = node.onOpen ?? node.onRowClick ?? node.onClick;
   const go = Array.isArray(steps) && steps.length === 1 && isObject(steps[0]?.go) ? steps[0].go : null;
-  if (steps !== undefined && !(go && typeof go.screen === "string" && isObject(go.params) && Object.keys(go.params).length === 1 && go.params.id === "=row.id")) return null;
+  const opensRecord = go && typeof go.screen === "string" && isObject(go.params) && Object.keys(go.params).length === 1 && go.params.id === "=row.id";
+  // A tap that keeps the record's id and opens a dialog (its edit form) is what a piece's "open": "dialog" does.
+  const opensDialog = Array.isArray(steps) && steps.length === 2 && steps[0]?.set?.value === "=row.id" && typeof steps[1]?.openDialog === "string";
+  if (steps !== undefined && !opensRecord && !opensDialog) return null;
   if (["trailing", "swipe", "rowActions", "life", "search"].some((key) => node[key] !== undefined)) return null;
   const tick = node.leading?.checkbox;
   const tickField = tick ? ROW_FIELD.exec(String(tick.checked || ""))?.[1] : null;
@@ -340,7 +343,7 @@ export function pieceFor(node, screen) {
   if (node.leading?.avatar) piece.image = node.leading.avatar;
   if (node.title !== undefined) piece.title = node.title;
   if (tickField) piece.tick = tickField;
-  piece.open = go ? go.screen : false;
+  piece.open = opensRecord ? go.screen : opensDialog ? "dialog" : false;
   piece.add = false;
   if (node.empty !== undefined) piece.empty = node.empty;
   return piece;
@@ -375,6 +378,44 @@ function refuseFreeRecords(base, screen, report) {
     }
   });
   walk(`${base}.content`, screen.content);
+}
+
+/** The records a screen shows first: its first part showing records, by the table or script they come from. */
+function recordsOf(screen) {
+  let found = null;
+  const walk = (list) => (Array.isArray(list) ? list : []).some((node) => {
+    if (!isObject(node)) return false;
+    if (node.type === "records" && typeof node.from === "string") found = `the table ${node.from}`;
+    const query = screen.data?.[/^=data\.(\w+)$/u.exec(String(node.rows || ""))?.[1]];
+    if (!found && ["list", "table", "board", "calendar", "timeline", ...Object.keys(SHOWN_PARTS)].includes(node.type) && isObject(query)) {
+      found = typeof query.from === "string" && !query.groupBy ? `the table ${query.from}` : typeof query.script === "string" ? `the script ${query.script}` : null;
+    }
+    return Boolean(found) || walk(node.content);
+  });
+  walk(screen?.content);
+  return found;
+}
+
+/**
+ * The Builder's main screens each show their own records (D-177): a second main screen over the records another shows
+ * (the same table, or the same script's rows filtered or sorted another way) is refused, saying it's the first screen's
+ * supporting pane or its headings, unless neither screen changed in the draft.
+ */
+export function refuseOverlappingScreens(definition, before, report) {
+  const seen = new Map();
+  for (const item of Array.isArray(definition?.navigation?.items) ? definition.navigation.items : []) {
+    const screen = definition.screens?.[item?.screen];
+    if (!isObject(screen) || item.settings === true) continue;
+    const records = recordsOf(screen);
+    if (!records) continue;
+    const first = seen.get(records);
+    const changed = (key) => JSON.stringify(definition.screens[key]) !== JSON.stringify(before?.screens?.[key]);
+    if (first && (changed(first) || changed(item.screen))) {
+      report(`screens.${item.screen}`, `shows ${records} again, as the main screen ${first} does: one main screen shows them, a second view of the same records (what's due, the same grouped another way) is that screen's supporting pane ({ "type": "supporting", ... }) or its headings ("groupBy"), never a second main screen in the navigation.`);
+    } else if (!first) {
+      seen.set(records, item.screen);
+    }
+  }
 }
 
 /**

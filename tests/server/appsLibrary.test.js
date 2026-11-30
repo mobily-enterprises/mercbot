@@ -113,3 +113,25 @@ test("a piece's search box finds records by their title, within its own filter",
   assert.deepEqual(messages(app([piece({ search: "Find an item" })])), []);
   assert.deepEqual(messages(app([piece({ kind: "board", column: "status", search: "Find" })])), [`${at}.search: a board shows every record: leave search out.`]);
 });
+
+test("the Builder is refused a free list whose tap opens its record's edit dialog: a piece's dialog does that", () => {
+  const free = app([{ type: "list", rows: "=data.all", title: "=row.name", onOpen: [{ set: { state: "picked", value: "=row.id" } }, { openDialog: "edit" }], empty: "None." }], { all: { from: "items" } });
+  free.screens.list.state = { picked: { type: "string", default: "" } };
+  assert.match(messages(free, { before: null }).join("\n"), /^screens\.list\.content\[0\]: shows a table's records, .*"open":"dialog"/u);
+});
+
+test("the Builder's second main screen over the records another shows is refused, pointing at the pane or headings", () => {
+  const screen = (input) => ({ data: { rows: { script: "plants", input } }, content: [{ type: "list", rows: "=data.rows", title: "=row.name", empty: "None." }] });
+  const definition = {
+    home: "plants",
+    navigation: { items: [{ screen: "plants", label: "Plants", icon: "check" }, { screen: "due", label: "Due", icon: "box" }, { screen: "rooms", label: "Rooms", icon: "tag", settings: true }] },
+    screens: { plants: screen({}), due: screen({ only: "due" }), rooms: { content: [piece()] } }
+  };
+  const overlap = (options) => checkApp(definition, tables, { scripts: [{ key: "plants", kind: "source", params: [], writes: false }], ...options }).filter((error) => error.path === "screens.due");
+  assert.deepEqual(overlap({ before: null }).map((error) => error.message), [
+    "shows the script plants again, as the main screen plants does: one main screen shows them, a second view of the same records (what's due, the same grouped another way) is that screen's supporting pane ({ \"type\": \"supporting\", ... }) or its headings (\"groupBy\"), never a second main screen in the navigation."
+  ]);
+  // A template, and a draft that leaves both screens as they were, keep theirs.
+  assert.deepEqual(overlap({}), []);
+  assert.deepEqual(overlap({ before: structuredClone(definition) }), []);
+});
