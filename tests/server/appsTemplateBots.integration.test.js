@@ -14,7 +14,7 @@ import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDa
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-const NAMES = Object.freeze({ "household-bills-tracker": "Billfold", "money-check-in": "Nest Egg" });
+const NAMES = Object.freeze({ "weekly-meal-planner": "Pantry", "money-check-in": "Nest Egg" });
 
 /**
  * A home with Otto (its main bot); the bots' answer for an app's bot, kept to be read (`asked`), and the person's chat
@@ -52,15 +52,15 @@ async function setup(context) {
 
 const botOfApp = async (knex, appId) => String((await knex("apps").where({ id: appId }).first("bot_id")).bot_id ?? "");
 
-test("Household bills and Subscriptions each ask for Billfold by its library template and keep the home's one Billfold", async (context) => {
+test("Recipes and Meal planner each ask for Pantry by its library template and keep the home's one Pantry", async (context) => {
   const { knex, home, asked, actor } = await setup(context);
-  const bills = await home.apps.installTemplate(home.ctx(actor), "household_bills", {});
-  const subscriptions = await home.apps.installTemplate(home.ctx(actor), "subscriptions", {});
-  assert.deepEqual([bills.errors, subscriptions.errors], [[], []]);
-  assert.deepEqual(asked, ["household-bills-tracker", "household-bills-tracker"]);
-  const billfold = await knex("bots").where({ workspace_id: home.workspaceId, library_template: "household-bills-tracker" }).pluck("id");
-  assert.equal(billfold.length, 1, "one Billfold in the home");
-  assert.deepEqual([await botOfApp(knex, bills.app.id), await botOfApp(knex, subscriptions.app.id)], [String(billfold[0]), String(billfold[0])]);
+  const recipes = await home.apps.installTemplate(home.ctx(actor), "recipes", {});
+  const meals = await home.apps.installTemplate(home.ctx(actor), "meal_planner", {});
+  assert.deepEqual([recipes.errors, meals.errors], [[], []]);
+  assert.deepEqual(asked, ["weekly-meal-planner", "weekly-meal-planner"]);
+  const pantry = await knex("bots").where({ workspace_id: home.workspaceId, library_template: "weekly-meal-planner" }).pluck("id");
+  assert.equal(pantry.length, 1, "one Pantry in the home");
+  assert.deepEqual([await botOfApp(knex, recipes.app.id), await botOfApp(knex, meals.app.id)], [String(pantry[0]), String(pantry[0])]);
 });
 
 // Since D-162 an app takes its template's update when an owner or admin presses Update, so the note is theirs.

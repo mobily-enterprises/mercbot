@@ -63,7 +63,7 @@ If an app is removed, your chat with its bot isn't lost: it moves to **Archived 
 
 ## Ask the app's bot
 
-Every app has a bot you can talk to from inside it: the bot the app came with (Study's **Learner**, Learn to program's **Coach**, Household bills' **Billfold**), or else your home's main bot. **Ask** and the bot's name, in the app's top bar, opens your private chat with it beside the app, or over the whole screen on a phone. It's Private: only you and the bot are in it, and everyone in the home has their own.
+Every app has a bot you can talk to from inside it: the bot the app came with (Study's **Learner**, Learn to program's **Coach**, Bills and subscriptions' **Billfold**), or else your home's main bot. **Ask** and the bot's name, in the app's top bar, opens your private chat with it beside the app, or over the whole screen on a phone. It's Private: only you and the bot are in it, and everyone in the home has their own.
 
 - **It knows the app.** Mercbot writes each app's guide by itself whenever the app is saved and published: its screens, buttons, tables, fields and scripts. The app can also give its bot a few plain sentences about how to help (a course's bot gives hints before answers).
 - **It sees what you see.** Each message you send from the chat takes what's on your screen with it: the screen, the record open, and what's typed in each box, saved or not, such as the code in a lesson's answer box. A quiet line over the message box says what it will see, by name, never the text itself. A field an app marks as private is left out.

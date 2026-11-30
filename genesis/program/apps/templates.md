@@ -36,7 +36,6 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `packages/apps/templates/helpdesk.json`
 - `packages/apps/templates/hiring.json`
 - `packages/apps/templates/home_maintenance.json`
-- `packages/apps/templates/household_bills.json`
 - `packages/apps/templates/incidents.json`
 - `packages/apps/templates/invoices.json`
 - `packages/apps/templates/job_applications.json`

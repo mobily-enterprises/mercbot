@@ -97,7 +97,6 @@ test("each template that has a natural bot in the library comes with it", () => 
     habits: "habit-tracker",
     hiring: "recruiting-coordinator",
     home_maintenance: "home-maintenance-log",
-    household_bills: "household-bills-tracker",
     invoices: "receipts-and-invoices",
     job_applications: "job-search-helper",
     learn_to_program: "coach",
@@ -156,7 +155,7 @@ test("the courses brief their bot, and the most-used templates suggest questions
   const lessons = Object.keys(named("learn_to_program").screens).filter((screen) => /^l\d\d$/u.test(screen));
   assert.equal(lessons.length, 14, "Make your own LLM's fourteen lessons, in Learn to program");
   assert.deepEqual(lessons.filter((screen) => !named("learn_to_program").suggestions[screen]), [], "every lesson of Make your own LLM has its questions");
-  for (const key of ["shopping_list", "budget", "household_bills", "crm", "helpdesk", "recipes", "chores", "workouts"]) {
+  for (const key of ["shopping_list", "budget", "subscriptions", "crm", "helpdesk", "recipes", "chores", "workouts"]) {
     assert.ok(named(key).suggestions?.[named(key).home]?.length, `${key}: questions on its first screen`);
   }
 });

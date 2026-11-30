@@ -6602,3 +6602,14 @@ person's progress (`tests/server/appsLearnToProgramTemplate.integration.test.js`
 Both courses are reshaped as Study was (D-179): no emoji standing in for icons, no restyled platform parts, colours
 from the theme (Python blue, JavaScript amber), a record page with a focal value for a course and a lesson, notices for
 right, wrong and working, and a lettered list of a quiz's answers.
+
+### D-162, amended: Subscriptions becomes Bills and subscriptions, with Household bills merged in (2026-11-30)
+
+The owner chose to merge the near-duplicate templates. Subscriptions keeps its key and its table, so the one home using
+it takes the update with Has updates and keeps every subscription (`appsSubscriptionsTemplate.integration.test.js`); it
+gains Household bills' `bills` table (with Organisations for who's paid) and its bot, Billfold, which both already
+shared. Household bills' own template file is gone: no home uses it in production, and an app made from it keeps its
+own definition and goes on working, with no update offered. Bills are grouped by when they're due, with a chip saying
+how late or how soon, and ticking one paid moves it to its next due date by how often it's paid (Undo puts it back);
+subscriptions are coloured by kind, with a chip saying when each renews and a notice on its page in the week before.
+The test that two templates asking for one library bot leave the home one now uses Recipes and Meal planner (Pantry).

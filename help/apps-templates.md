@@ -65,7 +65,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Members and renewals** | Your members, their plans and renewal dates; see who renews this month and renew them in one press. | — |
 | **Quotes** | Quotes with their lines and totals; move them from Draft to Sent to Accepted and see what's still open. | — |
 | **Stock** | Items, how many you have and where; each shows when it's time to reorder. | — |
-| **Subscriptions** | Every subscription and what it really costs a month, with the ones renewing in the next fortnight. | Family, Personal |
+| **Bills and subscriptions** | Rent, energy, phone and insurance, and every subscription: what each costs a month, what's due or renewing next, and a tick when a bill is paid that moves it on. | Business, Family, Personal |
 | **Suppliers and orders** | What you've ordered from each supplier, line by line, when it's due and what has arrived. | — |
 
 ### Family
@@ -80,7 +80,6 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Films and shows** | Films and series to watch, where to watch them, who suggested them and what you thought. | Personal |
 | **Gift ideas** | Gift ideas for the people in your contacts, from idea to bought, wrapped and given, and what you spent. | Personal |
 | **Home maintenance** | Boiler service, gutters, smoke alarms: what's due when, who does it, what it cost. Press Done to plan the next. | Personal |
-| **Household bills** | Rent, energy, phone and insurance: what each costs, when it's due, and a Paid button that moves it on. | Personal |
 | **Meal planner and shopping list** | Plan the week's meals on a calendar; what each needs goes onto your Shopping list, typed in one line. | Personal |
 | **Packing list** | What to pack for each trip, and for whom: tick things off as they go in the bag. | Personal |
 | **Pet care** | Your pets, their vet visits, jabs, flea and worm treatments and weight, with what's due next. | Personal |
@@ -132,7 +131,7 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 | Templates | Their bot |
 |---|---|
 | Meal planner and shopping list, Shopping, Family recipes | Pantry |
-| Household bills, Subscriptions | Billfold |
+| Bills and subscriptions | Billfold |
 | Budget | Nest Egg |
 | Chores and points | Sweep |
 | Family calendar | Kitbag |

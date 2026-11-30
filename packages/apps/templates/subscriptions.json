@@ -1,15 +1,15 @@
 {
   "key": "subscriptions",
-  "name": "Subscriptions",
+  "name": "Bills and subscriptions",
   "icon": "calendar",
-  "glyph": "autorenew",
+  "glyph": "payments",
   "color": "#3F4FB8",
   "audiences": [
     "business",
     "family",
     "personal"
   ],
-  "description": "Every subscription and what it really costs a month, with the ones renewing in the next fortnight.",
+  "description": "Rent, energy, phone and insurance, and every subscription: what each costs a month, what's due or renewing next, and a tick when a bill is paid that moves it on.",
   "bot": "household-bills-tracker",
   "tables": [
     {
@@ -73,102 +73,380 @@
           "type": "text"
         }
       ]
+    },
+    {
+      "key": "bills",
+      "fields": [
+        {
+          "key": "name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "payee",
+          "type": "link",
+          "target": "organisations",
+          "label": "Paid to"
+        },
+        {
+          "key": "amount",
+          "type": "money",
+          "min": 0
+        },
+        {
+          "key": "every",
+          "type": "choice",
+          "choices": [
+            "Week",
+            "Month",
+            "Quarter",
+            "Year",
+            "Once"
+          ]
+        },
+        {
+          "key": "next_due",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "paid_last",
+          "type": "date",
+          "label": "Last paid"
+        },
+        {
+          "key": "direct_debit",
+          "type": "yesno",
+          "label": "Pays by itself"
+        },
+        {
+          "key": "account",
+          "type": "text",
+          "label": "Account or reference"
+        },
+        {
+          "key": "per_month",
+          "type": "money",
+          "label": "A month",
+          "formula": "=every == \"Week\" ? amount * 52.0 / 12.0 : every == \"Quarter\" ? amount / 3.0 : every == \"Year\" ? amount / 12.0 : every == \"Once\" ? 0.0 : amount"
+        },
+        {
+          "key": "notes",
+          "type": "longtext"
+        }
+      ]
     }
   ],
   "definition": {
-    "home": "subscriptions",
+    "home": "bills",
     "navigation": {
       "items": [
         {
-          "screen": "subscriptions",
-          "label": "All",
-          "icon": "search"
-        },
-        {
-          "screen": "soon",
-          "label": "Renewing",
+          "screen": "bills",
+          "label": "Bills",
           "icon": "calendar"
         },
         {
-          "screen": "cost",
+          "screen": "subscriptions",
+          "label": "Subscribed",
+          "icon": "clock"
+        },
+        {
+          "screen": "costs",
           "label": "Costs",
-          "icon": "chart"
+          "icon": "money"
         }
       ]
     },
     "screens": {
-      "subscriptions": {
-        "data": {
-          "all": {
-            "from": "subscriptions",
-            "where": "=active == true",
-            "sort": "renews"
-          }
-        },
+      "bills": {
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "bills",
+            "where": "=every != \"Once\" || paid_last == \"\" || paid_last < next_due",
+            "sort": "next_due",
+            "name": "bill",
+            "title": "=row.name",
+            "supporting": "=money(row.amount) + \" \" + every_words(row.every) + (row.direct_debit ? \" · pays by itself\" : \"\")",
+            "groupBy": "=due_group(row.next_due)",
+            "chip": {
+              "value": "=due_words(row.next_due)",
+              "tone": "=due_tone(row.next_due)"
+            },
+            "tick": {
+              "checked": "=row.paid_last != \"\" && daysBetween(row.paid_last, today()) == 0",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "paid_last": "=today()",
+                      "next_due": "=next_after(row.next_due, row.every)"
+                    }
+                  }
+                },
+                {
+                  "notify": "=\"Paid: \" + row.name"
+                }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "paid_last": "=row.paid_last",
+                      "next_due": "=row.next_due"
+                    }
+                  }
+                }
+              ]
+            },
+            "open": "bill",
+            "fields": [
+              "name",
               {
-                "type": "spacer"
+                "field": "payee",
+                "label": "Paid to"
+              },
+              "amount",
+              {
+                "field": "every",
+                "label": "How often"
               },
               {
-                "type": "button",
-                "label": "New subscription",
-                "emphasis": "primary",
-                "icon": "add",
+                "field": "next_due",
+                "label": "Next due"
+              },
+              {
+                "field": "direct_debit",
+                "label": "Pays by itself"
+              },
+              {
+                "field": "account",
+                "label": "Account or reference"
+              },
+              "notes"
+            ],
+            "search": "Find a bill",
+            "empty": "No bills yet: add rent, energy, phone and the rest with the button."
+          },
+          {
+            "type": "supporting",
+            "label": "Renewing soon",
+            "narrow": "below",
+            "content": [
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "subscriptions",
+                "where": "=active == true && renews >= today() && renews <= addDays(today(), 14)",
+                "sort": "renews",
+                "label": "Renewing soon",
+                "icon": "clock",
+                "name": "subscription",
+                "title": "=row.name",
+                "supporting": "=money(row.cost) + \" \" + every_words(row.every)",
+                "image": "=row.name",
+                "colour": "=category_colour(row.category)",
+                "chip": {
+                  "value": "=renew_short(row.renews)",
+                  "tone": "=renew_tone(row.renews)"
+                },
+                "open": "subscription",
+                "add": false,
+                "empty": "Nothing renews in the next two weeks."
+              }
+            ]
+          }
+        ]
+      },
+      "bill": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "bills",
+        "content": [
+          {
+            "type": "record",
+            "from": "bills",
+            "name": "bill",
+            "title": "=row.name",
+            "subtitle": "=money(row.amount) + \" \" + every_words(row.every)",
+            "focus": {
+              "value": "=due_words(row.next_due)",
+              "label": "Next due",
+              "tone": "=due_tone(row.next_due) == \"danger\" ? \"danger\" : \"primary\""
+            },
+            "chips": [
+              {
+                "value": "=row.every",
+                "tone": "=every_colour(row.every)",
+                "showIf": "=row.every != \"\""
+              },
+              {
+                "value": "Pays by itself",
+                "tone": "success",
+                "showIf": "=row.direct_debit == true"
+              }
+            ],
+            "notices": [
+              {
+                "tone": "warning",
+                "text": "=\"This was due \" + due_words(row.next_due) + \" ago: tick it paid once it's paid.\"",
+                "showIf": "=daysBetween(row.next_due, today()) > 0 && row.direct_debit != true"
+              }
+            ],
+            "fields": [
+              {
+                "field": "next_due",
+                "label": "Next due",
+                "icon": "calendar"
+              },
+              {
+                "field": "paid_last",
+                "label": "Last paid",
+                "icon": "done"
+              },
+              {
+                "field": "payee",
+                "label": "Paid to",
+                "icon": "shop"
+              },
+              {
+                "field": "account",
+                "label": "Account or reference",
+                "icon": "tag"
+              },
+              {
+                "field": "per_month",
+                "label": "A month",
+                "icon": "money"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Paid",
+                "icon": "done",
+                "showIf": "=row.every != \"Once\" || row.paid_last == \"\" || row.paid_last < row.next_due",
                 "do": [
                   {
-                    "go": {
-                      "screen": "new_subscription"
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "paid_last": "=today()",
+                        "next_due": "=next_after(row.next_due, row.every)"
+                      }
                     }
+                  },
+                  {
+                    "notify": "=\"Paid: \" + row.name"
                   }
                 ]
               }
-            ]
-          },
+            ],
+            "edit": [
+              "name",
+              {
+                "field": "payee",
+                "label": "Paid to"
+              },
+              "amount",
+              {
+                "field": "every",
+                "label": "How often"
+              },
+              {
+                "field": "next_due",
+                "label": "Next due"
+              },
+              {
+                "field": "direct_debit",
+                "label": "Pays by itself"
+              },
+              {
+                "field": "account",
+                "label": "Account or reference"
+              },
+              "notes"
+            ],
+            "remove": true
+          }
+        ]
+      },
+      "subscriptions": {
+        "content": [
           {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
+            "type": "records",
+            "kind": "list",
+            "from": "subscriptions",
+            "where": "=active == true",
+            "sort": "renews",
+            "name": "subscription",
+            "title": "=row.name",
+            "supporting": "=money(row.cost) + \" \" + every_words(row.every) + (row.category != \"\" ? \" · \" + row.category : \"\")",
+            "image": "=row.name",
+            "colour": "=category_colour(row.category)",
+            "chip": {
+              "value": "=renew_short(row.renews)",
+              "tone": "=renew_tone(row.renews)"
+            },
+            "open": "subscription",
+            "preset": {
+              "active": true
+            },
+            "fields": [
+              "name",
+              "cost",
               {
-                "label": "Name",
-                "value": "=row.name"
+                "field": "every",
+                "label": "How often"
               },
               {
-                "label": "Cost",
-                "value": "=row.cost"
+                "field": "renews",
+                "label": "Renews on"
               },
+              "category",
               {
-                "label": "Every",
-                "value": "=row.every"
+                "field": "cancel_at",
+                "label": "Where to cancel",
+                "hint": "The page where you cancel it"
               },
-              {
-                "label": "A month",
-                "value": "=row.per_month"
-              },
-              {
-                "label": "Renews",
-                "value": "=row.renews"
-              },
-              {
-                "label": "Category",
-                "value": "=row.category",
-                "display": "chip"
-              }
+              "notes"
             ],
             "search": "Find a subscription",
-            "onRowClick": [
+            "empty": "No subscriptions yet: add each one with the button."
+          },
+          {
+            "type": "supporting",
+            "label": "Cancelled",
+            "narrow": "hidden",
+            "content": [
               {
-                "go": {
-                  "screen": "subscription",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
+                "type": "records",
+                "kind": "list",
+                "from": "subscriptions",
+                "where": "=active != true",
+                "sort": "name",
+                "label": "Cancelled",
+                "icon": "close",
+                "name": "subscription",
+                "title": "=row.name",
+                "supporting": "=money(row.cost) + \" \" + every_words(row.every)",
+                "image": "=row.name",
+                "colour": "=category_colour(row.category)",
+                "open": "subscription",
+                "add": false,
+                "empty": "Subscriptions you cancel show here."
               }
-            ],
-            "empty": "No subscriptions yet: add the ones you pay for."
+            ]
           }
         ]
       },
@@ -178,210 +456,149 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "subscriptions",
-            "id": "=params.id"
-          }
-        },
+        "parent": "subscriptions",
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "name",
-              "cost",
-              "every",
-              "renews",
-              "category",
-              "active",
-              "per_month",
-              "cancel_at",
-              "notes"
-            ],
-            "buttons": [
+            "type": "record",
+            "from": "subscriptions",
+            "name": "subscription",
+            "title": "=row.name",
+            "subtitle": "=money(row.cost) + \" \" + every_words(row.every)",
+            "focus": {
+              "value": "=money(row.per_month)",
+              "label": "A month",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
+                "value": "=row.category",
+                "tone": "=category_colour(row.category)",
+                "showIf": "=row.category != \"\""
+              },
+              {
+                "value": "=renew_words(row.renews)",
+                "tone": "=renew_tone(row.renews)",
+                "showIf": "=row.active == true && row.renews != \"\""
+              },
+              {
+                "value": "Cancelled",
+                "tone": "neutral",
+                "showIf": "=row.active != true"
+              }
+            ],
+            "notices": [
+              {
+                "tone": "warning",
+                "title": "=renew_words(row.renews)",
+                "text": "Cancel it before then if you don't need it.",
+                "showIf": "=row.active == true && row.renews != \"\" && daysBetween(today(), row.renews) >= 0 && daysBetween(today(), row.renews) <= 7"
+              }
+            ],
+            "fields": [
+              {
+                "field": "renews",
+                "label": "Renews on",
+                "icon": "calendar"
+              },
+              {
+                "field": "cancel_at",
+                "label": "Where to cancel",
+                "icon": "open"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Renewed",
+                "icon": "back",
+                "showIf": "=row.active == true && row.renews != \"\" && daysBetween(row.renews, today()) >= 0",
                 "do": [
                   {
                     "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
+                      "record": "=row",
+                      "set": {
+                        "renews": "=next_after(row.renews, row.every)"
+                      }
                     }
                   },
                   {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "subscriptions"
-                    }
+                    "notify": "Moved on to its next renewal."
                   }
                 ]
               },
               {
-                "type": "button",
                 "label": "Cancelled it",
                 "icon": "close",
-                "showIf": "=data.item.active == true",
-                "confirm": "Mark this subscription cancelled?",
+                "showIf": "=row.active == true",
                 "do": [
                   {
                     "update": {
-                      "record": "=data.item",
+                      "record": "=row",
                       "set": {
                         "active": false
                       }
                     }
                   },
                   {
-                    "notify": "=\"Marked cancelled.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "subscriptions"
-                    }
+                    "notify": "=row.name + \" is cancelled.\""
                   }
                 ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
               },
               {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this subscription? It can be brought back from the Data tab.",
+                "label": "Started again",
+                "icon": "open",
+                "showIf": "=row.active != true",
                 "do": [
                   {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "subscriptions"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.name"
-      },
-      "new_subscription": {
-        "content": [
-          {
-            "type": "form",
-            "table": "subscriptions",
-            "fields": [
-              "name",
-              "cost",
-              "every",
-              "renews",
-              "category",
-              "cancel_at",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "subscriptions",
-                      "values": "=form.values",
-                      "preset": {
+                    "update": {
+                      "record": "=row",
+                      "set": {
                         "active": true
                       }
                     }
                   },
                   {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "subscriptions"
-                    }
+                    "notify": "=row.name + \" is back on.\""
                   }
                 ]
               }
-            ]
-          }
-        ],
-        "title": "New subscription",
-        "parent": "subscriptions"
-      },
-      "soon": {
-        "data": {
-          "soon": {
-            "from": "subscriptions",
-            "where": "=active == true && renews >= today() && renews <= addDays(today(), 14)",
-            "sort": "renews"
-          }
-        },
-        "content": [
-          {
-            "type": "text",
-            "value": "Renewing in the next two weeks: cancel now if you don't need it.",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.soon",
-            "columns": [
+            ],
+            "edit": [
+              "name",
+              "cost",
               {
-                "label": "Renews",
-                "value": "=row.renews"
+                "field": "every",
+                "label": "How often"
               },
               {
-                "label": "Name",
-                "value": "=row.name"
+                "field": "renews",
+                "label": "Renews on"
               },
+              "category",
               {
-                "label": "Cost",
-                "value": "=row.cost"
-              },
-              {
+                "field": "cancel_at",
                 "label": "Where to cancel",
-                "value": "=row.cancel_at"
-              }
+                "hint": "The page where you cancel it"
+              },
+              "notes"
             ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "subscription",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "Nothing renews in the next two weeks."
+            "remove": true
           }
         ]
       },
-      "cost": {
+      "costs": {
         "data": {
-          "byCategory": {
+          "bills": {
+            "from": "bills",
+            "where": "=every != \"Once\"",
+            "groupBy": "every",
+            "sum": "per_month",
+            "grandTotal": true
+          },
+          "subs": {
             "from": "subscriptions",
             "where": "=active == true",
             "groupBy": "category",
@@ -391,26 +608,235 @@
         },
         "content": [
           {
-            "type": "grid",
-            "columns": 2,
-            "content": [
-              {
-                "type": "chart",
-                "kind": "pie",
-                "label": "A month, by category",
-                "rows": "=data.byCategory",
-                "measure": "total"
-              },
-              {
-                "type": "totals",
-                "label": "A month, by category",
-                "rows": "=data.byCategory"
-              }
-            ]
+            "type": "totals",
+            "label": "Bills a month, by how often they're paid",
+            "rows": "=data.bills"
+          },
+          {
+            "type": "totals",
+            "label": "Subscriptions a month, by kind",
+            "rows": "=data.subs"
+          },
+          {
+            "type": "chart",
+            "kind": "pie",
+            "label": "Subscriptions a month, by kind",
+            "rows": "=data.subs",
+            "measure": "total"
           }
         ]
       }
-    }
+    },
+    "brief": "You help with Bills and subscriptions. Answer what's due, what renews soon and what it all costs from the app's own bills (name, payee, amount, every, next_due, paid_last, direct_debit, per_month) and subscriptions (name, cost, every, renews, category, active, per_month, cancel_at), never from memory. Money is in cents. A bill is overdue when its next due date has passed; ticking it paid moves it to its next due date. A subscription with active off is cancelled.",
+    "suggestions": {
+      "bills": [
+        "What's due this month?",
+        "What do we spend a month in all?"
+      ],
+      "subscriptions": [
+        "Which subscriptions renew this week?",
+        "What could I cancel?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "every_words": {
+        "params": [
+          "every"
+        ],
+        "formula": "=every == \"Week\" ? \"a week\" : every == \"Month\" ? \"a month\" : every == \"Quarter\" ? \"a quarter\" : every == \"Year\" ? \"a year\" : every == \"Once\" ? \"once\" : \"\""
+      },
+      "next_after": {
+        "params": [
+          "due",
+          "every"
+        ],
+        "formula": "=every == \"Week\" ? addDays(due, 7) : every == \"Quarter\" ? addMonths(due, 3) : every == \"Year\" ? addMonths(due, 12) : every == \"Once\" ? due : addMonths(due, 1)"
+      },
+      "due_group": {
+        "params": [
+          "due"
+        ],
+        "formula": "=daysBetween(due, today()) > 0 ? \"Overdue\" : daysBetween(today(), due) <= 7 ? \"This week\" : daysBetween(today(), due) <= 31 ? \"This month\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "due"
+        ],
+        "formula": "=daysBetween(due, today()) > 0 ? string(daysBetween(due, today())) + (daysBetween(due, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), due) == 0 ? \"Today\" : daysBetween(today(), due) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), due)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "due"
+        ],
+        "formula": "=daysBetween(due, today()) > 0 ? \"danger\" : daysBetween(today(), due) <= 2 ? \"warning\" : daysBetween(today(), due) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "renew_words": {
+        "params": [
+          "renews"
+        ],
+        "formula": "=renews == \"\" ? \"\" : daysBetween(renews, today()) > 0 ? \"Renewed\" : daysBetween(today(), renews) == 0 ? \"Renews today\" : daysBetween(today(), renews) == 1 ? \"Renews tomorrow\" : \"Renews in \" + string(daysBetween(today(), renews)) + \" days\""
+      },
+      "renew_short": {
+        "params": [
+          "renews"
+        ],
+        "formula": "=renews == \"\" ? \"\" : daysBetween(renews, today()) > 0 ? \"Renewed\" : daysBetween(today(), renews) == 0 ? \"Today\" : daysBetween(today(), renews) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), renews)) + \" days\""
+      },
+      "renew_tone": {
+        "params": [
+          "renews"
+        ],
+        "formula": "=renews == \"\" || daysBetween(renews, today()) > 0 ? \"neutral\" : daysBetween(today(), renews) <= 3 ? \"warning\" : daysBetween(today(), renews) <= 14 ? \"primary\" : \"neutral\""
+      },
+      "category_colour": {
+        "params": [
+          "category"
+        ],
+        "formula": "=category == \"Streaming\" ? \"red\" : category == \"Music\" ? \"purple\" : category == \"Software\" ? \"indigo\" : category == \"News\" ? \"grey\" : category == \"Fitness\" ? \"green\" : category == \"Cloud storage\" ? \"blue\" : category == \"Phone and internet\" ? \"teal\" : \"brown\""
+      },
+      "every_colour": {
+        "params": [
+          "every"
+        ],
+        "formula": "=every == \"Week\" ? \"orange\" : every == \"Quarter\" ? \"teal\" : every == \"Year\" ? \"purple\" : every == \"Once\" ? \"grey\" : \"blue\""
+      }
+    },
+    "tests": [
+      {
+        "name": "A late bill says how late, and one tomorrow says so",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "bills",
+            "values": {
+              "name": "Rent",
+              "amount": 145000,
+              "every": "Month",
+              "next_due": "2026-06-06"
+            }
+          },
+          {
+            "table": "bills",
+            "values": {
+              "name": "Water",
+              "amount": 9600,
+              "every": "Quarter",
+              "next_due": "2026-06-09"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Overdue",
+                "2 days late",
+                "Rent",
+                "This week",
+                "Tomorrow",
+                "Water"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Ticking a bill paid moves it to its next due date",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "bills",
+            "values": {
+              "name": "Rent",
+              "amount": 145000,
+              "every": "Month",
+              "next_due": "2026-06-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/leading/checkbox/do",
+            "row": {
+              "name": "Rent"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "bills",
+                  "action": "update",
+                  "values": {
+                    "paid_last": "2026-06-08",
+                    "next_due": "2026-07-08"
+                  }
+                }
+              ],
+              "shows": [
+                "This month",
+                "In 30 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A subscription renewing in four days warns on its page",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "subscriptions",
+            "values": {
+              "name": "Gym",
+              "cost": 3500,
+              "every": "Month",
+              "renews": "2026-06-12",
+              "category": "Fitness",
+              "active": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "subscriptions",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Gym"
+            },
+            "expect": {
+              "screen": "subscription",
+              "shows": [
+                "Renews in 4 days",
+                "Cancel it before then if you don't need it.",
+                "Fitness"
+              ]
+            }
+          },
+          {
+            "press": "Cancelled it",
+            "expect": {
+              "saved": [
+                {
+                  "table": "subscriptions",
+                  "action": "update",
+                  "values": {
+                    "active": false
+                  }
+                }
+              ],
+              "shows": [
+                "Cancelled"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "subscriptions": [
@@ -438,6 +864,39 @@
         "category": "Fitness",
         "active": true
       }
+    ],
+    "bills": [
+      {
+        "name": "Rent",
+        "amount": 145000,
+        "every": "Month",
+        "next_due": "2026-12-01",
+        "direct_debit": false
+      },
+      {
+        "name": "Electricity and gas",
+        "amount": 12400,
+        "every": "Month",
+        "next_due": "2026-12-08",
+        "direct_debit": true
+      },
+      {
+        "name": "Home insurance",
+        "amount": 28800,
+        "every": "Year",
+        "next_due": "2027-03-15",
+        "direct_debit": true
+      },
+      {
+        "name": "Water",
+        "amount": 9600,
+        "every": "Quarter",
+        "next_due": "2027-01-05",
+        "direct_debit": true
+      }
     ]
-  }
+  },
+  "uses": [
+    "organisations"
+  ]
 }
