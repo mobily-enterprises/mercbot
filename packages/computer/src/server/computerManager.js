@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { wakeTabs } from "./browserTabs.js";
+import { readApps, reopenApps } from "./openApps.js";
 import { createComputerHolds } from "./computerHolds.js";
 import { BROWSER_ICON, startDesktop } from "./desktop.js";
 import { canConnect, openOnScreen, sleep, startProcess } from "./helperProcess.js";
@@ -112,12 +113,14 @@ function stopHelpers(computer) {
  *   computer's new state.
  * @param {(computerId: string, jpeg: Buffer) => Promise<string>} dependencies.store Keeps a screenshot.
  * @param {ReturnType<typeof import("./browserState.js").createBrowserState>} dependencies.state Keeps
- *   the browser's sign-ins, site data and open tabs off the machine (D-19).
+ *   the browser's sign-ins, site data and open tabs off the machine (D-19), and which office apps were open (D-177).
  * @param {object} dependencies.apps The office apps on the desktop (D-23).
  * @param {(computerId: string, display: number) => Promise<object[]>} dependencies.apps.launchers The dock's apps.
  * @param {(computerId: string) => Promise<void>} dependencies.apps.closed The computer went to sleep.
  * @param {(computerId: string, display: number, virtualPath: string) => Promise<string[]>} dependencies.apps.command
  *   The command that opens one of the bot's files.
+ * @param {(computerId: string) => Promise<object[]>} dependencies.apps.openNow The office apps open now (D-177).
+ * @param {(computerId: string, kept: object) => string[] | null} dependencies.apps.openAgain One opened again (D-177).
  * @param {ReturnType<typeof import("./codingRuns.js").createCodingRuns>} dependencies.coding Coding runs, one per computer.
  * @param {(computerId: string, options: object) =>
  *   Promise<{ program: string, debugPort: number, cdpSocket: string, chromeLog?: string } | null>}
@@ -230,6 +233,7 @@ export function createComputerManager({
     const left = (step) => Math.min(step, until - Date.now());
     const started = (startBrowser || startDesktopBrowser)(computer, until);
     const { cdpUrl, extensionCdpUrl, saved } = await within(started, until - Date.now(), "starting its desktop");
+    computer.apps = saved.apps || [];
     const { Stagehand, localBrowser, puppeteer } = await libraries();
     // Chrome answers before its connections are always ready: tried again within the step (Stagehand's own wait is longer).
     const connectUntil = Date.now() + left(STEP_MS.connect);
@@ -250,6 +254,7 @@ export function createComputerManager({
     }), left(STEP_MS.stagehand), "Stagehand");
     computer.pptr = await within(puppeteer.connect({ browserWSEndpoint: cdpUrl, defaultViewport: null }), left(STEP_MS.puppeteer), "Puppeteer");
     await within(wakeTabs(computer, saved, clock), left(STEP_MS.tabs), "its tabs");
+    reopenApps(computer, apps, (argv) => openOnScreen(computer, argv));
     computer.url = computer.page.url();
     computer.page.on("framenavigated", (frame) => {
       if (frame === computer.page.mainFrame()) {
@@ -354,6 +359,7 @@ export function createComputerManager({
     // A coding run stops first, its sandbox gone and its report passed on, so the tool's sign-in
     // (in the profile) is complete when it's saved; so does a tool's sign-in window.
     await coding.stop(computer, "asleep");
+    await readApps(computer, apps); // the office apps its desktop has open, while its sandbox still runs (D-177)
     // Chrome is closed first, so its profile is complete when it's saved: through Puppeteer, or Stagehand's connection
     // when a wake stopped before Puppeteer connected (with neither, it ends with its sandbox below). One that hasn't
     // closed isn't saved: its profile may be half written, and the last one saved is kept.
@@ -378,7 +384,7 @@ export function createComputerManager({
     if (computer.profile && computer.browser && !chromeClosed) {
       console.warn(`Bot ${computer.computerId}'s browser didn't close; its last saved browser state is kept.`);
     } else if (computer.profile && computer.browser) {
-      await state.save(computer.computerId, computer.profile, computer.url).catch((error) => {
+      await state.save(computer.computerId, computer.profile, computer.url, computer.apps || []).catch((error) => {
         console.error(`Bot ${computer.computerId}'s browser state couldn't be saved: ${error.message}`);
       });
     }
@@ -402,7 +408,8 @@ export function createComputerManager({
       display: null,
       vncSocket: null,
       cdpRoute: null,
-      screenStops: []
+      screenStops: [],
+      appsBack: false
     });
   }
 
@@ -457,17 +464,19 @@ export function createComputerManager({
     return computer.puttingAway;
   }
 
-  // Every 30 seconds an awake computer's cookies and open tabs are snapshotted, kept only when they changed, so a
-  // machine that dies without warning loses at most that much of its sign-ins and tabs (D-19).
+  // Every 30 seconds an awake computer's cookies, open tabs and office apps are snapshotted, kept only when they changed,
+  // so a machine that dies without warning loses at most that much of its sign-ins, tabs and apps (D-19, D-177).
   const cookieTimer = setInterval(async () => {
     for (const computer of computers.values()) {
       if (computer.state !== "awake" || !computer.cdp) continue;
       try {
         const { cookies } = await computer.cdp.send("Storage.getCookies");
+        await readApps(computer, apps);
         computer.snapshotHeld = await state.snapshot(computer.computerId, {
           cookies,
           profileDir: computer.profile,
           url: computer.url,
+          apps: computer.apps,
           last: computer.snapshotHeld
         });
       } catch {
@@ -681,10 +690,12 @@ export function createComputerManager({
   /** Held for a hand-over (D-14), for an hour at most (D-153); not held, it sleeps when idle again. */
   const hold = (computerId, held) => holds.hold(entry(computerId), held);
 
-  /** One of the bot's files in its app, on the desktop, for the person to work on (D-23). */
+  /** One of the bot's files in its app, on the desktop, for the person to work on (D-23), once: its wake may (D-177). */
   async function open(computerId, virtualPath) {
+    const waking = entry(computerId).state !== "awake";
     const computer = await wake(computerId);
     computer.lastUsed = Date.now();
+    if (waking && computer.apps.some((kept) => kept.file === virtualPath)) return status(computerId);
     openOnScreen(computer, await apps.command(computerId, computer.display, virtualPath));
     return status(computerId);
   }

@@ -158,7 +158,11 @@ never lose their website sign-ins when a machine goes.
   with its history, scroll position, site storage and form fields (not a rich editor's
   text); the wake keeps them all, Chrome's active tab as the bot's. The 30-second snapshot
   holds that folder with the cookies, so a machine that dies keeps them too. With nothing
-  to reopen it still opens the last page.*
+  to reopen it still opens the last page.* *Since D-177 (2026-11-30) the office apps the
+  desktop had open come back too, each on its file, and a wake puts the saved browser in
+  place before the desktop's sandbox starts: put there after, it was a deleted folder to
+  Chrome, which stopped at once, so every first wake on a new machine after a Deploy
+  started only on its second try.*
 - On SIGTERM a server drains: requests in progress finish, routine runs and
   background work get up to 20 seconds, every computer is saved, and live streams
   and screens close so pages reconnect to another server. *Since 2026-11-13 live
@@ -233,7 +237,8 @@ the viewer with "Edit on computer". Apps run in the same sandbox as the bots' ap
 person sees exactly that bot's files and the shared ones. Bots still make files without a
 window (D-20); the desktop is for the person. Not done: real transparency and window shadows
 (a compositor made the apps' windows invisible), and custom button shapes (this openbox
-ignores theme button pictures), so the buttons are coloured symbols.
+ignores theme button pictures), so the buttons are coloured symbols. *Since D-177 (2026-11-30)
+the office apps open on the desktop open again, each on its file, when the computer wakes.*
 
 ## D-24 — Details always opens when asked for (2026-10-25)
 
@@ -6421,3 +6426,31 @@ chance. Generic, right for any app, never tuned to one:
 
 Proved by `tests/server/appsRails.test.js` (the refusal and what it leaves alone, `scriptWrites`, each guidance rule) and
 `tests/server/appsTemplates.test.js` (the templates pass it), each seen to fail with its rule taken out.
+
+## D-177 — A bot's office apps open again with their files when its computer wakes (2026-11-30)
+
+Amends D-19 (what a wake brings back) and D-23 (the desktop). The person, 28 Nov: one computer per bot, never shared, and
+each bot's tabs, cookies and apps stay as it left them; a whole computer frozen in memory for each bot is too big (about
+1 GB a bot). Tabs and cookies came back after every sleep and Deploy (D-19); the office apps on the desktop didn't:
+sleeping, or the server stopping, closed them for good.
+
+- **What's kept** (`openApps.js`): as a computer is put away (it sleeps, or its server stops, as for a Deploy), which
+  office apps its desktop has open, each with the file it opened (one of the chat's, `/files/...`) or none (opened from
+  the dock), oldest first, each app and file once. It's read from the desktop sandbox's command lines, by one `python3`
+  the server runs there, within 10 seconds. It's kept in the saved profile (`.mercbot-open-apps.json`), and in the
+  30-second snapshot while the computer is awake, so a server that dies keeps it too.
+- **A wake opens each again** once its tabs are back, oldest first: only an office app with one of the chat's files or
+  none. A wake that fails before then is put away with the list it was given, and a list that can't be read keeps the last
+  one known. "Edit on computer" on a computer that wasn't awake opens no second window of a file its wake opened again.
+- **Not kept:** what an app held unsaved (the apps keep their own recovery copies in the chat's `.apps` folder), a file an
+  app moved to after it opened, where windows were and which was in front, and the Terminal (an xterm outside the
+  sandbox). Nothing is frozen in memory.
+- **Found with it (D-19):** a wake put the saved browser in place after the desktop's sandbox started, and the sandbox
+  shows Chrome the profile folder as it was then. On a server without the newest saved profile (a new computers machine
+  after a Deploy, or another server) Chrome found a deleted folder ("Failed to create /profile/SingletonLock: No such file
+  or directory"), stopped at once, and only the wake's second try started it. The saved browser is put in place first.
+
+Proved by `tests/server/restoredApps.test.js` (kept at sleep and at a server's shutdown, opened again in order, kept
+through a failed wake, no second window), `tests/server/browserState.test.js` (with the profile, and from a newer
+snapshot), `tests/server/restoredTabs.test.js` (in the 30-second snapshot), `tests/server/restoredBeforeSandbox.test.js`
+and, with real gVisor and the real apps, `tests/server/toolbox/desktopApps.test.js`.

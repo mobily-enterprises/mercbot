@@ -119,7 +119,7 @@ test("open tabs snapshotted after the profile was saved come back in place of th
   const restored = await state.restore("14", machineB);
 
   assert.deepEqual(await tabsIn(machineB), { Session_2: "six tabs in two windows", Tabs_2: "their tab strips" });
-  assert.deepEqual(restored, { cookies: [COOKIE], url: "https://ads.example/reports" });
+  assert.deepEqual(restored, { cookies: [COOKIE], url: "https://ads.example/reports", apps: [] });
 });
 
 test("open tabs snapshotted before the profile was saved leave the profile's own in place", async (context) => {
@@ -134,7 +134,7 @@ test("open tabs snapshotted before the profile was saved leave the profile's own
   const restored = await state.restore("14", machineB);
 
   assert.deepEqual(await tabsIn(machineB), { Session_2: "three tabs" });
-  assert.deepEqual(restored, { cookies: [], url: "https://ads.example/reports" });
+  assert.deepEqual(restored, { cookies: [], url: "https://ads.example/reports", apps: [] });
 });
 
 test("a snapshot taken before snapshots held tabs brings back its cookies, and the profile's tabs stay", async (context) => {
@@ -163,4 +163,34 @@ test("a snapshot holding what the last one held isn't written again", async (con
   await state.snapshot("14", { ...taken, last: held });
 
   assert.equal(saved.writes, 2, "the first snapshot, and the one after the tabs changed");
+});
+
+// D-177 (30 Nov): the office apps a computer's desktop had open, each with its file, are kept with its saved browser
+// when it's put away, and in its 30-second snapshot while it's awake, so a wake on any machine opens them again.
+
+const NOTES = Object.freeze({ app: "word", file: "/files/chat/notes.docx" });
+const BUDGET = Object.freeze({ app: "sheet", file: "/files/chat/budget.xlsx" });
+
+test("the office apps a computer had open come back with its profile on another machine", async (context) => {
+  const { state, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
+  await chromeProfile(machineA, { scripts: false });
+  await state.save("14", machineA, "https://ads.example/campaigns", [BUDGET, NOTES]);
+
+  const restored = await state.restore("14", machineB);
+
+  assert.deepEqual(restored.apps, [BUDGET, NOTES]);
+});
+
+test("office apps snapshotted after the profile was saved come back in place of the profile's", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-30T09:00:00.000Z") });
+  const { state, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
+  await chromeTabs(machineA, { Session_1: "two tabs" });
+  await state.save("14", machineA, "https://ads.example/campaigns", [NOTES]);
+  context.mock.timers.tick(30_000);
+  // The person opens the budget too, and the server dies after its next snapshot.
+  await state.snapshot("14", { cookies: [COOKIE], profileDir: machineA, url: "https://ads.example/campaigns", apps: [NOTES, BUDGET] });
+
+  const restored = await state.restore("14", machineB);
+
+  assert.deepEqual(restored.apps, [NOTES, BUDGET]);
 });

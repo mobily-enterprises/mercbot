@@ -119,7 +119,7 @@ Your copy is reached only on this computer, so it can't receive the provider's r
 - **In an S3 bucket:** with the bucket's settings and the files passphrase, files are kept in an S3 bucket (AWS's, or any store speaking the S3 API, at `MERCBOT_FILES_S3_ENDPOINT`), each sealed on your computer before it's sent, so the bucket's owner can't read them. Mercbot keeps a copy of the files it uses in its data folder and sends what changes to the bucket within seconds, and before it stops. While the bucket can't be reached or the passphrase doesn't open it, Mercbot says files are unavailable rather than writing them elsewhere.
 - **A home's own storage:** you can choose to keep a home's files in your own WebDAV storage, such as Nextcloud, or in a Google Drive account connected in Connect apps (which needs Google sign-in set up, or a linked hub). That storage needs the vault key; Mercbot reaches it through rclone, with no mount, and keeps a copy of what it uses. Google Drive asks Mercbot for each key, on Mercbot's own port, so the account's permission never leaves the app.
 
-While a bot's computer is awake, its browser profile lives in the data folder. When it sleeps or Mercbot stops, the profile is saved, sealed, with the bots' files; its cookies are also saved every 30 seconds while awake, so it wakes again with its sign-ins intact.
+While a bot's computer is awake, its browser profile lives in the data folder. When it sleeps or Mercbot stops, the profile is saved, sealed, with the bots' files, along with which office apps were open on its desktop; its cookies, open tabs and open apps are also saved every 30 seconds while awake, so it wakes again with its sign-ins, tabs and apps intact.
 
 Profile pictures are kept with the bots' files.
 

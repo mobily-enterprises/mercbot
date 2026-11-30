@@ -146,7 +146,9 @@ test.beforeAll(async () => {
         // jskit-test: fixed-wait - the time computers.js's close takes, which this stand-in simulates
         await sleep(1000);
       },
-      command: async () => []
+      command: async () => [],
+      openNow: async () => [],
+      openAgain: () => null
     },
     browser: async () => {
       const debugPort = await freePort();

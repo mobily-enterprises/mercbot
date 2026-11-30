@@ -17,6 +17,7 @@ import { APPS, appFor, appIcon } from "@local/files/office-apps";
 import { toolsDir } from "@local/files/gvisor";
 import { desktopSandboxAvailable, startDesktopSandbox } from "./desktopSandbox.js";
 import { TERMINAL_ICON, program } from "./desktop.js";
+import { craftCommand, openAppsIn, reopenCommand } from "./openApps.js";
 
 const NO_SAVED_BROWSERS = "MERCBOT_VAULT_KEY isn't set, or there's no files volume: bots' browser sign-ins won't survive this machine.";
 const HEARTBEAT_MS = 15000;
@@ -96,12 +97,6 @@ function terminalLauncher(env, attach) {
 /** The coding tools (scripts/install-tools.sh), shown to each coding sandbox as /opt/coding (codingSandbox.js). */
 const codingInstalled = (env) => existsSync(path.join(toolsDir(env), "coding", "node_modules", ".bin"));
 
-/** A Craft app on the desktop, run in the computer's desktop sandbox. */
-function craftCommand(box, app, file = "") {
-  const bin = APPS[app].bin;
-  return box.exec(["/usr/bin/env", "HOME=/files/chat/.apps", `/opt/apps/${bin}/bin/${bin}`, ...(file ? [file] : [])]);
-}
-
 /**
  * The office apps on bots' desktops (D-23) and the Terminal on the computer's command line (D-47),
  * each run in its computer's desktop sandbox (`boxes`).
@@ -143,6 +138,10 @@ function desktopApps(placeOf, env, files, boxes) {
       if (!app || !box) throw new Error("There's no app for that file here.");
       return craftCommand(box, app, virtualPath);
     },
+    /** The office apps open on the computer's desktop now, each with its file, oldest first (D-177, openApps.js). */
+    openNow: (computerId) => openAppsIn(boxes.get(String(computerId))),
+    /** The command that opens a kept app again on the computer's desktop, or null for one that can't (D-177). */
+    openAgain: (computerId, kept) => reopenCommand(boxes.get(String(computerId)), kept),
     /**
      * A coding tool in a gVisor sandbox of its own (D-77): a run on `folder`,
      * an existing folder of the computer's files it may change (/files/chat, or in a public chat

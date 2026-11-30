@@ -50,7 +50,7 @@ Bots keep the thread of a long chat, but a new chat starts fresh. Bots made from
 
 ### The computer shows "Starting the desktop…"
 
-Each bot has its own computer in each chat it's in. A computer goes to sleep when it hasn't been used for a few minutes, and wakes when it's needed. Waking takes a little while. Its website sign-ins and last open page are kept while it sleeps, and come back when it wakes.
+Each bot has its own computer in each chat it's in. A computer goes to sleep when it hasn't been used for a few minutes, and wakes when it's needed. Waking takes a little while. Its website sign-ins, its open tabs and windows, and its open office apps, each on its file, are kept while it sleeps, and come back when it wakes.
 
 ### "Couldn't reach the screen"
 
