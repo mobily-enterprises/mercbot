@@ -82,9 +82,12 @@ export function createBotRequests({
     await seats.tell(request.conversationId, { type: "messages" }, options);
   }
 
-  /** Changes a request and answers it as it is now (null when it is gone); with `card`, its card shows it. */
-  async function change(request, changes, card, options) {
-    const updated = await work.changeRequest(request.id, changes, options);
+  /**
+   * Changes a request and answers it as it is now (null when it is gone, or no longer matches `filters`, compared under
+   * its lock); with `card`, its card shows it.
+   */
+  async function change(request, changes, card, options, filters = {}) {
+    const updated = await work.changeRequest(request.id, changes, options, filters);
     if (updated && card) await updateCard(updated, card, options);
     if (changes.nextStep) wake();
     return updated;
@@ -360,6 +363,9 @@ export function createBotRequests({
     const control = new AbortController();
     const cancellable = isOpen(request);
     const cancelled = () => control.abort(new RequestCancelled(String(request.id)));
+    // A cancelled step only lets go of its lease: the asking bot hears of the Cancel next (cancel), and nothing of the
+    // step is counted or carried on.
+    const letGo = () => work.changeRequest(request.id, { leaseUntil: null }, options);
     const keep = setInterval(() => {
       work.extendLease(request.id, limits.leaseSeconds, options).catch(() => {});
       if (seat.chat_bot_id) runs.heartbeat(seat.chat_bot_id).catch((error) => console.warn("A run's heartbeat failed; the next one renews it.", error));
@@ -377,7 +383,19 @@ export function createBotRequests({
     try {
       await seats.working(seat, true, null, options);
       if (target) {
-        const working = await change(request, { status: "working", turns: request.turns + 1, reply: null }, { status: "working" }, options);
+        // Working only while it's still open: a Cancel since its step was picked up keeps it cancelled, and the step ends
+        // here as a cancelled one does.
+        const working = await change(
+          request,
+          { status: "working", turns: request.turns + 1, reply: null },
+          { status: "working" },
+          options,
+          { statuses: [...OPEN_REQUESTS] }
+        );
+        if (!working) {
+          await letGo();
+          return;
+        }
         const prompt = targetPrompt({ ...working, reply: request.reply }, { asker: fromBot.name, person });
         const payer = { userId: request.userId, botId: String(request.toBotId), workspaceId: request.workspaceId };
         const appended = await meter.track(payer, () =>
@@ -424,8 +442,7 @@ export function createBotRequests({
       }
     } catch (error) {
       if (control.signal.reason instanceof RequestCancelled) {
-        // Cancelled: the step stopped, and the asking bot hears so next (cancel); nothing of it is counted or carried on.
-        await work.changeRequest(request.id, { leaseUntil: null }, options);
+        await letGo();
         return;
       }
       if (control.signal.aborted) {
