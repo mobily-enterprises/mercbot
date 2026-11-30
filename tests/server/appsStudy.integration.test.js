@@ -165,7 +165,7 @@ test("Study: a book read in parts, a course planned from it, a quiz taken, the c
   const record = async (screen, name, params) => (await query(screen, name, params)).record;
 
   // ---- A book: added on the shelf, its text file attached, read in parts with a heading and summary each ----
-  await press("books", "content/2/buttons/0/do", { values: { title: "Plants for Beginners", author: "Mira Green" } });
+  await press("books", "content/1/buttons/0/do", { values: { title: "Plants for Beginners", author: "Mira Green" } });
   const [book] = await rows("books", "books");
   const source = path.join(dir, "plants.txt");
   await writeFile(source, BOOK);
@@ -282,7 +282,7 @@ test("Study: a book read in parts, a course planned from it, a quiz taken, the c
   assert.deepEqual(await press("course", "content/0/content/3/do", { params: { id: course.id } }), [{ notify: "Archived: it waits in Archived courses." }, { go: { screen: "learn", params: {} } }]);
   assert.deepEqual(await rows("learn", "courses"), []);
   assert.deepEqual((await rows("archived", "courses")).map((row) => row.id), [course.id]);
-  assert.deepEqual(await pressRow("archived", "content/3/rowActions/0/do", course.id), [{ notify: "Back in your courses." }]);
+  assert.deepEqual(await pressRow("archived", "content/3/trailing/button/do", course.id), [{ notify: "Back in your courses." }]);
   assert.deepEqual((await rows("learn", "courses")).map((row) => row.id), [course.id]);
   assert.deepEqual(await rows("archived", "courses"), []);
   assert.deepEqual(await press("course", "content/0/content/3/do", { params: { id: course.id } }), [{ notify: "Archived: it waits in Archived courses." }, { go: { screen: "learn", params: {} } }]);
@@ -320,14 +320,14 @@ test("Study: Learn shows the person's courses first, its form by itself only wit
   const tryIt = (screen, settings = {}) => home.apps.trial.tryScreen(ctx, { slug: app.slug, screen, ...settings });
   // The parts shown: a list with its rows, a form, the way to archived courses, and the empty list's words.
   const shows = ({ shown }) => shown.parts
-    .filter((part) => !part.hidden && (part.table || part.form || part.button === "Archived courses" || part.text === "No archived courses."))
-    .map((part) => (part.table ? `${part.rows.length} courses` : part.form || part.button || part.text));
+    .filter((part) => !part.hidden && (part.list || part.form || part.button === "Archived courses" || part.text === "No archived courses."))
+    .map((part) => (part.list ? `${part.items.length} courses` : part.form || part.button || part.text));
 
   assert.deepEqual(shows(await tryIt("learn")), ["new study_courses"], "no course yet: the form, open by itself");
   const made = await tryIt("learn", { press: "Make my course 🚀", values: { goal: "How plants grow" } });
   assert.deepEqual(made.pressed.effects, [{ set: { state: "adding", value: false } }, { celebrate: "Planning your course: it's ready in a minute or two! 🧠" }]);
   assert.deepEqual(shows(made), ["1 courses"], "their courses first, the form put away");
-  const course = made.shown.parts.find((part) => part.table).rows[0].id;
+  const course = made.shown.parts.find((part) => part.list).items[0].id;
   assert.deepEqual((await tryIt("learn", { press: "New course" })).pressed.effects, [{ set: { state: "adding", value: true } }]);
   assert.deepEqual(shows(await tryIt("learn", { state: { adding: true } })), ["new study_courses"], "New course opens the form");
 

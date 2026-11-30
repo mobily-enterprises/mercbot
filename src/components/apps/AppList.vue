@@ -7,13 +7,13 @@ import AppSwipeRow from "./AppSwipeRow.vue";
 import AppEmpty from "./AppEmpty.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { groupRows } from "./appLists.js";
-import { bleedsToKeyline, initialOf, itemTap, keepsLeadingSlot, lineCount, listEntries, opensScreen, rowMoves, tickPlace, undoWords } from "./appListItems.js";
+import { bleedsToKeyline, initialOf, itemTap, keepsLeadingSlot, lineCount, listEntries, opensScreen, rowMoves, tickPlace, tickSnackbar, undoWords } from "./appListItems.js";
 import { FIELD_REFERENCE, ICON_PATHS, showValue } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 import { APP_PANE_KEY, NO_APP_PANE } from "./appPanes.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
-import { EVERY_GROUPS } from "@local/apps/shared";
+import { EVERY_GROUPS, checkboxUndo } from "@local/apps/shared";
 
 // A Material 3 list (D-167): one, two or three lines an item, under headings, with a leading icon, avatar or checkbox and
 // trailing text, button or menu. A tap on the item has one meaning: it opens the item (a chevron when that goes to a
@@ -145,9 +145,16 @@ async function run(place, record, part = place, options = {}) {
     pending.delete(key);
   }
 }
-function tick(record) {
-  const place = tickPlace(props.node, checked(record));
-  if (place) run(place, record, "checkbox");
+// A tick that can be taken back (its undo, or setting back what it set, D-173) says what happened with Undo, as a swipe
+// does; an untick is itself the way back.
+const tickUndoes = computed(() => Boolean(checkboxUndo(props.node.leading?.checkbox)));
+async function tick(record) {
+  const ticking = !checked(record);
+  const place = tickPlace(props.node, !ticking);
+  if (!place) return;
+  const said = await run(place, record, "checkbox", ticking && tickUndoes.value ? { saysItself: true } : {});
+  const snackbar = ticking ? tickSnackbar(props.node, said, shown(props.node.title, record)) : null;
+  if (snackbar) Object.assign(undo, { open: true, row: sentRow(record), ...snackbar });
 }
 function tapItem(record) {
   if (tap.value === "open") run("onOpen", record);
@@ -220,7 +227,7 @@ const empty = computed(() => {
                   <v-checkbox-btn
                     :model-value="checked(entry.record)"
                     v-pending="isPending(entry.record, 'checkbox')"
-                    :disabled="checked(entry.record) && !node.leading.checkbox.undo"
+                    :disabled="checked(entry.record) && !tickUndoes"
                     :aria-label="`${checked(entry.record) ? 'Untick' : 'Tick'} ${shown(node.title, entry.record)}`"
                     color="primary"
                     @update:model-value="tick(entry.record)"
@@ -326,9 +333,9 @@ const empty = computed(() => {
     <p v-else-if="!loading && list.capped" class="mb-text-12 text-on-surface-variant mt-2 mb-0">There are more. Only the {{ EVERY_GROUPS }} soonest are shown.</p>
     <!-- Over the page as every app snackbar is, above a phone's navigation bar and a FAB by the frame's variable
          (--app-snackbar-bottom, useAppPanes.js), 8px clear; Vuetify keeps it clear of the home bar itself. -->
-    <v-snackbar v-if="node.swipe || trailing.button?.undo" v-model="undo.open" timeout="5000" class="app-snackbar" :style="{ marginBottom: 'calc(8px + var(--app-snackbar-bottom, 0px))' }">
+    <v-snackbar v-if="node.swipe || trailing.button?.undo || tickUndoes" v-model="undo.open" timeout="5000" class="app-snackbar" :style="{ marginBottom: 'calc(8px + var(--app-snackbar-bottom, 0px))' }">
       {{ undo.label }}
-      <template v-if="node.swipe?.undo || trailing.button?.undo" #actions>
+      <template v-if="node.swipe?.undo || trailing.button?.undo || tickUndoes" #actions>
         <v-btn variant="text" :disabled="!undo.place" @click="undoLast">Undo</v-btn>
       </template>
     </v-snackbar>

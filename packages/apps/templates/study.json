@@ -2357,30 +2357,15 @@
             ]
           },
           {
-            "type": "table",
+            "type": "list",
             "class": "course-cards",
             "rows": "=data.courses",
-            "columns": [
-              {
-                "label": "Course",
-                "value": "=row.title != \"\" ? row.title : row.goal"
-              },
-              {
-                "label": "Lessons done",
-                "value": "=of(group_count(data.done, row.id), row.lessons)",
-                "display": "chip"
-              },
-              {
-                "label": "Stars",
-                "value": "=\"\u2b50 \" + string(int(group_total(data.stars, row.id)))"
-              },
-              {
-                "label": "Status",
-                "value": "=course_state(row.status, row.to_write, row.lessons, row.written)",
-                "display": "chip"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.title != \"\" ? row.title : row.goal",
+            "supporting": "=of(group_count(data.done, row.id), row.lessons) + \" lessons \u00b7 \u2b50 \" + string(int(group_total(data.stars, row.id)))",
+            "trailing": {
+              "text": "=course_state(row.status, row.to_write, row.lessons, row.written)"
+            },
+            "onOpen": [
               {
                 "go": {
                   "screen": "course",
@@ -2390,7 +2375,8 @@
                 }
               }
             ],
-            "showIf": "=size(data.courses) > 0 && !state.adding"
+            "showIf": "=size(data.courses) > 0 && !state.adding",
+            "empty": "No courses yet: start one from a book you've added."
           },
           {
             "type": "text",
@@ -2528,22 +2514,13 @@
             "showIf": "=size(data.courses) == 0"
           },
           {
-            "type": "table",
+            "type": "list",
             "class": "course-cards",
             "rows": "=data.courses",
             "showIf": "=size(data.courses) > 0",
-            "columns": [
-              {
-                "label": "Course",
-                "value": "=row.title != \"\" ? row.title : row.goal"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.title != \"\" ? row.title : row.goal",
+            "supporting": "=row.status",
+            "onOpen": [
               {
                 "go": {
                   "screen": "course",
@@ -2553,11 +2530,10 @@
                 }
               }
             ],
-            "rowActions": [
-              {
-                "type": "button",
+            "trailing": {
+              "button": {
                 "label": "Unarchive",
-                "emphasis": "subtle",
+                "icon": "unlock",
                 "do": [
                   {
                     "update": {
@@ -2570,9 +2546,20 @@
                   {
                     "notify": "Back in your courses."
                   }
+                ],
+                "undo": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "archived": true
+                      }
+                    }
+                  }
                 ]
               }
-            ]
+            },
+            "empty": "No archived courses."
           }
         ],
         "title": "Archived courses",
@@ -2587,12 +2574,6 @@
           }
         },
         "content": [
-          {
-            "type": "text",
-            "value": "Your bookshelf \ud83d\udcda",
-            "size": "headline",
-            "class": "hero-title"
-          },
           {
             "type": "text",
             "value": "Add the books you learn from, as a text, Word or PDF file. I read each one and write its contents, with a short summary of every part.",
@@ -2660,7 +2641,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No books yet: add one you learn from."
           }
         ]
       },
@@ -2851,7 +2833,8 @@
                 "label": "Summary",
                 "value": "=row.summary"
               }
-            ]
+            ],
+            "empty": "Its parts show here once the book is read."
           },
           {
             "type": "dialog",
@@ -3142,25 +3125,12 @@
                 "title": "Units",
                 "content": [
                   {
-                    "type": "table",
+                    "type": "list",
                     "class": "unit-cards",
                     "rows": "=data.units",
-                    "columns": [
-                      {
-                        "label": "Unit",
-                        "value": "=row.title"
-                      },
-                      {
-                        "label": "About",
-                        "value": "=row.about"
-                      },
-                      {
-                        "label": "Done",
-                        "value": "=of(unit_done(data.lessons, data.mine, row.id), unit_size(data.lessons, row.id))",
-                        "display": "chip"
-                      }
-                    ],
-                    "onRowClick": [
+                    "title": "=row.title",
+                    "supporting": "=of(unit_done(data.lessons, data.mine, row.id), unit_size(data.lessons, row.id)) + \" done \u00b7 \" + row.about",
+                    "onOpen": [
                       {
                         "go": {
                           "screen": "unit",
@@ -3170,42 +3140,41 @@
                         }
                       }
                     ],
-                    "rowActions": [
-                      {
-                        "type": "button",
-                        "label": "\u2191",
-                        "emphasis": "subtle",
-                        "do": [
-                          {
-                            "runScript": {
-                              "script": "move",
-                              "input": {
-                                "table": "units",
-                                "id": "=row.id",
-                                "by": -1
+                    "trailing": {
+                      "menu": [
+                        {
+                          "label": "Move up",
+                          "do": [
+                            {
+                              "runScript": {
+                                "script": "move",
+                                "input": {
+                                  "table": "units",
+                                  "id": "=row.id",
+                                  "by": -1
+                                }
                               }
                             }
-                          }
-                        ]
-                      },
-                      {
-                        "type": "button",
-                        "label": "\u2193",
-                        "emphasis": "subtle",
-                        "do": [
-                          {
-                            "runScript": {
-                              "script": "move",
-                              "input": {
-                                "table": "units",
-                                "id": "=row.id",
-                                "by": 1
+                          ]
+                        },
+                        {
+                          "label": "Move down",
+                          "do": [
+                            {
+                              "runScript": {
+                                "script": "move",
+                                "input": {
+                                  "table": "units",
+                                  "id": "=row.id",
+                                  "by": 1
+                                }
                               }
                             }
-                          }
-                        ]
-                      }
-                    ]
+                          ]
+                        }
+                      ]
+                    },
+                    "empty": "The units are being planned: they show here as they're ready."
                   }
                 ]
               },
@@ -3408,29 +3377,12 @@
             "showIf": "=size(data.lessons) > 0"
           },
           {
-            "type": "table",
+            "type": "list",
             "class": "lesson-list",
             "rows": "=data.lessons",
-            "columns": [
-              {
-                "label": "Lesson",
-                "value": "=row.title"
-              },
-              {
-                "label": "You'll learn",
-                "value": "=row.goal"
-              },
-              {
-                "label": "Status",
-                "value": "=lesson_state(row.status, data.mine, row.id)",
-                "display": "chip"
-              },
-              {
-                "label": "Stars",
-                "value": "=\"\u2b50 \" + of(my_stars(data.mine, row.id), row.questions)"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.title",
+            "supporting": "=lesson_state(row.status, data.mine, row.id) + \" \u00b7 \u2b50 \" + of(my_stars(data.mine, row.id), row.questions)",
+            "onOpen": [
               {
                 "go": {
                   "screen": "lesson",
@@ -3440,42 +3392,41 @@
                 }
               }
             ],
-            "rowActions": [
-              {
-                "type": "button",
-                "label": "\u2191",
-                "emphasis": "subtle",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "move",
-                      "input": {
-                        "table": "lessons",
-                        "id": "=row.id",
-                        "by": -1
+            "trailing": {
+              "menu": [
+                {
+                  "label": "Move up",
+                  "do": [
+                    {
+                      "runScript": {
+                        "script": "move",
+                        "input": {
+                          "table": "lessons",
+                          "id": "=row.id",
+                          "by": -1
+                        }
                       }
                     }
-                  }
-                ]
-              },
-              {
-                "type": "button",
-                "label": "\u2193",
-                "emphasis": "subtle",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "move",
-                      "input": {
-                        "table": "lessons",
-                        "id": "=row.id",
-                        "by": 1
+                  ]
+                },
+                {
+                  "label": "Move down",
+                  "do": [
+                    {
+                      "runScript": {
+                        "script": "move",
+                        "input": {
+                          "table": "lessons",
+                          "id": "=row.id",
+                          "by": 1
+                        }
                       }
                     }
-                  }
-                ]
-              }
-            ]
+                  ]
+                }
+              ]
+            },
+            "empty": "This unit's lessons are being written: they show here as they're ready."
           },
           {
             "type": "row",
@@ -4177,12 +4128,6 @@
         },
         "content": [
           {
-            "type": "text",
-            "value": "Your progress \ud83c\udfc6",
-            "size": "headline",
-            "class": "hero-title"
-          },
-          {
             "type": "grid",
             "columns": 2,
             "content": [
@@ -4201,25 +4146,12 @@
             ]
           },
           {
-            "type": "table",
+            "type": "list",
             "class": "course-cards",
             "rows": "=data.courses",
-            "columns": [
-              {
-                "label": "Course",
-                "value": "=row.title != \"\" ? row.title : row.goal"
-              },
-              {
-                "label": "Lessons done",
-                "value": "=of(group_count(data.done, row.id), row.lessons)",
-                "display": "chip"
-              },
-              {
-                "label": "Stars",
-                "value": "=\"\u2b50 \" + string(int(group_total(data.stars, row.id)))"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.title != \"\" ? row.title : row.goal",
+            "supporting": "=of(group_count(data.done, row.id), row.lessons) + \" lessons \u00b7 \u2b50 \" + string(int(group_total(data.stars, row.id)))",
+            "onOpen": [
               {
                 "go": {
                   "screen": "course",
@@ -4228,7 +4160,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No courses yet: your progress shows here once you start one."
           }
         ]
       }

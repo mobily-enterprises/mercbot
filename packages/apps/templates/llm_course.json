@@ -823,12 +823,6 @@
         "content": [
           {
             "type": "text",
-            "value": "🤖 Make your own LLM",
-            "size": "headline",
-            "class": "hero-title"
-          },
-          {
-            "type": "text",
             "value": "Build a tiny language model of your own, from your very first line of code to a model that reads a book and talks back. Fourteen short lessons: code basics, counting and chance, the maths (vectors, matrices, softmax, a step downhill), then text, a bigram model, a tiny neural model and attention. Each lesson has checks your code must pass, run on a real computer.",
             "size": "body",
             "class": "hero-sub"
@@ -3880,7 +3874,8 @@
                 "label": "Said",
                 "value": "=row.text"
               }
-            ]
+            ],
+            "empty": "Nothing said yet: talk to your model above."
           }
         ],
         "title": "🤖 Your little LLM"

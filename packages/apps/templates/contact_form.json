@@ -121,7 +121,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No enquiries yet: they arrive here from your contact page."
           }
         ]
       },

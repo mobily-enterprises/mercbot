@@ -6268,3 +6268,43 @@ never saved; another person's Stop refused; a Stop during a tool call that never
 (the button, its name and place beside the live region, whom each bot works for, what pressing it says) and
 `tests/e2e/stop-work.spec.ts` (the button only for the person the bot works for, pressed from the keyboard, marking the
 run).
+
+## D-173 — Rails for what a cheap model builds: an amendment to D-170 and D-168 (2026-11-30)
+
+The Builder, on a cheap model (DeepSeek V4.1 Flash), built a shopping app from plain requests. It worked, and it fell short
+of the reference template (`shopping_list.json`): every screen a table with a "Got it" button, a headline repeating the
+screen's name, seven navigation items with labels such as "Where things are", `navigation.style` set to "rail", lists
+with no empty words, and a Builder that built while its own question was still unanswered. The owner's steer: the guidance and the refusals are generic, right for any app, never tuned to Shopping; a cheap model will
+not come out the same, and rules aimed at one app's details only help that app. The owner's aim: "our goal is
+not JUST to create the best possible shopping app using a frontier model. It's also to give users the opportunity to
+create equivalent apps, thanks to 1) Great Guidance 2) Good platform rails." The reference stays the standard; what a
+cheaper model needs is said in the guidance, and what it still gets wrong is refused with the thing to do instead.
+
+- **Platform bugs.** (1) The Builder's `data_create` and `data_query` said "reading 'post'" / "reading 'query'" on a
+  table it had just made, and `field_add` "reading 'addKnexFields'": a table is declared on the home's AnyAPI instance
+  taken before its transaction, a refusal drops that instance, and a read in between built the next one from the tables
+  committed so far, so the new table never reached it. `anyapi.instanceFor(home, tables)` now builds again an instance
+  lacking any of the registry's tables (`tests/server/appsJustMadeTables.integration.test.js` holds the race exactly).
+  (2) A pick on an `ask_with_options` card was saved and never reached the model: an open question now pauses the bot's
+  goal, the pick resumes it and starts the reply, and a pick made while the asking reply still ran is answered when it
+  ends (`botReplies.js`, `chatTurns.js`). (3) `script_save` was refused for a missing `key`: its schema asks for it second,
+  describes it, and refuses without it in words saying what to give.
+- **New save-check refusals**, each with the "do this instead": a table used as a list (row buttons, taps or swipe, without
+  the figure columns a table compares) is a list; more than 5 everyday navigation items, or a label over 12 characters;
+  `navigation.style`; a headline or title as a screen's first part (use the screen's `title`); `empty` words on every list
+  and table. Public screens, a table with its search box and lines parts' own tables are left as they were. The check
+  caught most templates and many test apps (the browser tests' fixtures included: Contacts gained visits and spent
+  figures, Reports' one-column table became a list), which gained `empty` words, a figure column or a list (D-168's "style is
+  accepted and ignored" no longer holds).
+- **Defaults.** A table row's buttons are named with their row ("Got it: Milk"), and a list's checkbox has Undo whenever its
+  tick can be taken back: its own `undo`, else setting back the one field it set to true (`checkboxUndo`).
+- **Guidance** (`building-apps.md`, `appGuide.js`): a script's rows feed a list; `route.order` under "Which part for which
+  job" (generic: visiting places in a walking order, and showing each thing once under its group); a secondary view of the
+  same things (what is running low, the `every` query) in the list's `supporting` pane; a trailing `showIf` and `undo` for
+  actions that hang on a row's state; a "Building a whole app" checklist; and the Builder waits for the answer to its own question.
+  The app guide says a checkbox's default unticking.
+Proved by `tests/server/appsMaterialRules.test.js` (each refusal and what it leaves alone), `tests/server/appsCheck.test.js`
+(`navigation.style`), `tests/server/appsListParts.test.js` and `tests/client/appRowDefaults.vitest.js` (the defaults),
+`tests/server/builderInstructions.test.js` (`script_save`, the guidance), `tests/server/appGuide.test.js`,
+`tests/server/appsJustMadeTables.integration.test.js` (the tables just made) and
+`tests/server/botGoals.integration.test.js` (a question waiting for its pick, and the pick reaching the Builder).

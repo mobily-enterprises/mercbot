@@ -177,7 +177,8 @@
                   }
                 ]
               }
-            ]
+            ],
+            "empty": "Nothing to do for school."
           }
         ]
       },
@@ -275,7 +276,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "Nothing yet: add letters, trips and things to pay."
           }
         ]
       },

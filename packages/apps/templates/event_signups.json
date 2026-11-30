@@ -183,7 +183,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No events yet: add the first one."
           }
         ]
       },
@@ -290,7 +291,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No one has signed up yet."
           },
           {
             "type": "totals",
@@ -425,7 +427,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No sign-ups yet."
           }
         ]
       },
@@ -518,7 +521,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No events coming up."
           }
         ]
       },

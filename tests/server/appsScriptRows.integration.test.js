@@ -34,7 +34,8 @@ const definition = {
       content: [{
         type: "table",
         rows: "=data.low",
-        columns: [{ label: "Item", value: "=row.item" }],
+        // A table with row buttons compares figures (D-173): a script's row's are figures as their formulas say.
+        columns: [{ label: "Item", value: "=row.item" }, { label: "How many", value: "=double(row.qty)" }, { label: "Twice", value: "=double(row.qty) * 2.0" }],
         onRowClick: [{ runScript: { script: "add", input: { item: "=row.item", qty: "=row.qty" } } }],
         rowActions: [
           { type: "button", label: "Keep it quiet", do: [{ runScript: { script: "add_secret", input: { item: "=row.item" } } }] },
@@ -44,14 +45,15 @@ const definition = {
           label: "Add",
           do: [{ runScript: { script: "add", input: { item: "=row.item", qty: "=row.qty" } } }],
           undo: [{ runScript: { script: "take_back", input: { item: "=row.item" } } }]
-        }
+        },
+        empty: "Nothing here yet."
       }]
     },
     // The records picked in a screen value, by their ids (D-166).
     picked: {
       state: { chosen: { type: "string", default: "" } },
       data: { picked: { from: "items", where: '=id in state.chosen.split(",")', sort: "name" } },
-      content: [{ type: "table", rows: "=data.picked", columns: [{ label: "Item", value: "=row.name" }] }]
+      content: [{ type: "table", rows: "=data.picked", columns: [{ label: "Item", value: "=row.name" }], empty: "Nothing here yet." }]
     }
   }
 };

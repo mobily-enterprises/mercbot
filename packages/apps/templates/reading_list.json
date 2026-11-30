@@ -215,7 +215,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No books yet: add one you're reading or want to read."
           }
         ]
       },

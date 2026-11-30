@@ -37,7 +37,9 @@ defineOptions({ name: "AppNode" });
 const props = defineProps({
   node: { type: Object, required: true },
   path: { type: String, required: true },
-  scope: { type: Object, default: () => ({}) }
+  scope: { type: Object, default: () => ({}) },
+  // A table row's button names its row's item ("Got it: Milk", D-173), as a list's trailing button does.
+  rowItem: { type: String, default: "" }
 });
 
 /** @type {import("../../types.js").ScreenRuntime} */
@@ -177,6 +179,14 @@ const groups = computed(() => {
 // A row's swipe (D-165), also its button for a mouse or keyboard: its steps on the row, then its label with Undo for
 // 5 seconds, which runs its undo steps on the same row.
 const rowButtons = computed(() => Boolean(props.node.rowActions?.length || props.node.swipe));
+// A row's buttons are named with its item, its first column's words ("Got it: Milk", D-173), so a screen reader hears
+// which row's, as a list's are.
+const rowName = (record) => {
+  const first = columns.value[0];
+  const name = first ? shown(first.value, rowScope(record), record, rowScope(record).table) : "";
+  return name === "—" ? "" : name;
+};
+const rowAction = (label, record) => (rowName(record) ? `${label}: ${rowName(record)}` : label);
 // Its button is an icon button named by its label, with it as its tooltip, at every width (Material 3's row actions are
 // trailing icon buttons); a swipe without an icon keeps its label as words.
 const swipeIcon = computed(() => ICON_PATHS[props.node.swipe?.icon] || null);
@@ -231,6 +241,7 @@ function undoSwipe() {
         :prepend-icon="ICON_PATHS[node.icon]"
         :disabled="value(node.disabled) === true"
         v-pending="pressing || form.waitingFor.value === `${path}/do`"
+        :aria-label="rowItem ? `${value(node.label)}: ${rowItem}` : undefined"
         @click.stop="pressButton()"
       >
         {{ form.waitingFor.value === `${path}/do` ? "Waiting for the file…" : value(node.label) }}
@@ -322,17 +333,17 @@ function undoSwipe() {
                       variant="text"
                       size="small"
                       :icon="swipeIcon"
-                      :aria-label="node.swipe.label"
+                      :aria-label="rowAction(node.swipe.label, record)"
                       v-pending="swipePending(record)"
                       class="app-swipe-button"
                       @click.stop="swipeRow(record)"
                     />
                   </template>
                 </MercbotTooltip>
-                <v-btn v-else-if="node.swipe" variant="text" v-pending="swipePending(record)" class="app-swipe-button" @click.stop="swipeRow(record)">
+                <v-btn v-else-if="node.swipe" variant="text" :aria-label="rowAction(node.swipe.label, record)" v-pending="swipePending(record)" class="app-swipe-button" @click.stop="swipeRow(record)">
                   {{ node.swipe.label }}
                 </v-btn>
-                <AppNode v-for="(action, index) in node.rowActions" :key="index" :node="action" :path="`${path}/rowActions/${index}`" :scope="rowScope(record)" />
+                <AppNode v-for="(action, index) in node.rowActions" :key="index" :node="action" :path="`${path}/rowActions/${index}`" :scope="rowScope(record)" :row-item="rowName(record)" />
               </td>
             </AppSwipeRow>
           </template>

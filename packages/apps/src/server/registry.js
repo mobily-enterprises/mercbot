@@ -470,7 +470,8 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
 
   async function addField(actor, tableIdOrKey, input, options) {
     const homeId = homeIdOf(options);
-    const api = await anyapi.instanceFor(homeId);
+    // An instance holding every table the home has, a table just made included (anyapi.js instanceFor).
+    const api = await anyapi.instanceFor(homeId, await tablesOf(options));
     // The table by its key, as a refusal names it.
     let tableKey = String(tableIdOrKey);
     const field = await appFields.withTransaction(options, async (txOptions) => {
@@ -578,7 +579,7 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
    * and `unique` while two live records already share a value, naming it. The rest hold from each record's next save.
    */
   async function changeChecks(actor, fieldId, input, options) {
-    const api = await anyapi.instanceFor(homeIdOf(options));
+    const api = await anyapi.instanceFor(homeIdOf(options), await tablesOf(options));
     const field = await appFields.withTransaction(options, async (txOptions) => {
       const record = await appFields.get(String(fieldId), {}, { ...txOptions, missing: "skip" });
       if (!record || record.obsoleteAt) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });

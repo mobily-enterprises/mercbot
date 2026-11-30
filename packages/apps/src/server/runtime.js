@@ -14,7 +14,7 @@ import {
 import { pageParamOf } from "../shared/check.js";
 import { expandLines } from "../shared/lines.js";
 import { isBoard, movedValues } from "../shared/boards.js";
-import { scriptRowMessage, scriptRowRefusal } from "../shared/listParts.js";
+import { checkboxUndo, scriptRowMessage, scriptRowRefusal } from "../shared/listParts.js";
 import { sendOnSubmit } from "./submitSends.js";
 import { calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, storedFieldIds, withNamedFormulas } from "../shared/index.js";
 import { NeedsAttention, calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
@@ -342,6 +342,8 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       node = Array.isArray(node) ? node[Number(part)] : Object.hasOwn(node, part) ? node[part] : undefined;
     }
     const last = parts.at(-1);
+    // A checkbox without undo steps is unticked by setting back what its tick set (D-173, listParts.js checkboxUndo).
+    if (node === undefined && tableNode?.type === "list" && last === "undo" && parts.at(-2) === "checkbox") node = checkboxUndo(parent);
     const entered = last === "onEnter" && parent?.type === "input";
     const listed = tableNode?.type === "table" || tableNode?.type === "list";
     const runnable = ["do", "onRowClick", "onClick"].includes(last) || entered ||

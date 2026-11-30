@@ -159,7 +159,8 @@
                   }
                 ]
               }
-            ]
+            ],
+            "empty": "No habits yet: add one to start ticking it off."
           }
         ]
       },
@@ -254,7 +255,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No habits yet: add the first one."
           }
         ]
       },

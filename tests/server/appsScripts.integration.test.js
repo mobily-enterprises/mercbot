@@ -106,7 +106,7 @@ test("scripts: saving, buttons, data, rules, functions, jobs and the web", async
         content: [
           { type: "button", label: "Close", do: [{ runScript: { script: "close_deal", input: { id: "=data.deal.id" } } }] },
           { type: "button", label: "VAT", do: [{ notify: '="VAT " + string(vat(data.deal.amount))' }] },
-          { type: "table", rows: "=data.ranking", columns: [{ label: "Deal", value: "=row.title" }, { label: "Place", value: "=string(row.place)" }] },
+          { type: "table", rows: "=data.ranking", columns: [{ label: "Deal", value: "=row.title" }, { label: "Place", value: "=string(row.place)" }], empty: "Nothing here yet." },
           { type: "chart", label: "By stage", kind: "bar", rows: "=data.stats", measure: "count" },
           { type: "text", value: '="Total " + string(data.stats.size())' }
         ]
@@ -114,7 +114,7 @@ test("scripts: saving, buttons, data, rules, functions, jobs and the web", async
       board: {
         public: true,
         data: { mine: { script: "ranking", input: { stage: "Open", who: "=visitor.email" } } },
-        content: [{ type: "table", rows: "=data.mine", columns: [{ label: "Deal", value: "=row.title" }] }]
+        content: [{ type: "table", rows: "=data.mine", columns: [{ label: "Deal", value: "=row.title" }], empty: "Nothing here yet." }]
       }
     },
     public: { home: "board", tables: { deals: { can: ["list"], rows: "all", read: ["title", "amount", "stage"] } } }

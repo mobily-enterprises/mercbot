@@ -104,24 +104,17 @@
             ]
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Role",
-                "value": "=row.role"
-              },
-              {
-                "label": "Stage",
-                "value": "=row.stage",
-                "display": "chip"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.name",
+            "supporting": "=row.role",
+            "leading": {
+              "avatar": "=row.name"
+            },
+            "trailing": {
+              "text": "=row.stage"
+            },
+            "onOpen": [
               {
                 "go": {
                   "screen": "candidate",
@@ -130,7 +123,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No candidates yet: add the people applying."
           }
         ]
       },

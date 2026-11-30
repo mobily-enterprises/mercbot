@@ -88,7 +88,8 @@ test("an item's page shows what of it is in the kitchen, with its ring and words
     title: "=row.state",
     supporting: "=row.detail",
     life: { used: "=row.used", days: "=row.left", label: "=row.life" },
-    showIf: "=size(data.kitchen) > 0"
+    showIf: "=size(data.kitchen) > 0",
+    empty: "None of it is in the kitchen."
   });
 });
 

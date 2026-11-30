@@ -105,7 +105,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No one in the pipeline yet: add a contact to follow up."
           }
         ]
       },
@@ -151,27 +152,14 @@
             ]
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.people",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Organisation",
-                "value": "=row.organisation"
-              },
-              {
-                "label": "Email",
-                "value": "=row.email"
-              },
-              {
-                "label": "Owner",
-                "value": "=row.owner"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.name",
+            "supporting": "=row.organisation",
+            "leading": {
+              "avatar": "=row.name"
+            },
+            "onOpen": [
               {
                 "go": {
                   "screen": "contact",
@@ -180,7 +168,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No contacts yet: add the people you sell to."
           }
         ]
       },
@@ -301,7 +290,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "This contact isn't in the pipeline yet."
           },
           {
             "type": "text",
@@ -339,7 +329,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No deals with this contact yet."
           }
         ],
         "title": "=data.person.name",
@@ -365,11 +356,6 @@
           }
         },
         "content": [
-          {
-            "type": "text",
-            "value": "The contact",
-            "size": "title"
-          },
           {
             "type": "row",
             "content": [
@@ -617,7 +603,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No deals yet: add the ones you're working on."
           }
         ]
       },

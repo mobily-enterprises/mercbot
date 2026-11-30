@@ -128,7 +128,7 @@
         },
         {
           "screen": "private",
-          "label": "Private details",
+          "label": "Private",
           "icon": "lock"
         },
         {
@@ -204,7 +204,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No one in the directory yet: add your staff."
           }
         ]
       },
@@ -329,7 +330,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No private details yet."
           },
           {
             "type": "row",
@@ -457,7 +459,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No private details yet."
           }
         ]
       },

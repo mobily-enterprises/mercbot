@@ -242,7 +242,7 @@ test("the compare says what happens to the records: new fields left empty, table
   await lab.add("lab_things", { name: "Rice" });
   // The live version showed the old items, which the new version no longer does.
   lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab" }] } } };
-  const old = { home: "main", screens: { main: { data: { items: { from: "lab_old_items" } }, content: [{ type: "table", rows: "=data.items", columns: [{ field: "title", label: "Title" }] }] } } };
+  const old = { home: "main", screens: { main: { data: { items: { from: "lab_old_items" } }, content: [{ type: "table", rows: "=data.items", columns: [{ field: "title", label: "Title" }], empty: "Nothing here yet." }] } } };
   assert.deepEqual((await lab.capability.apps.saveDraft(lab.ctx.actor, lab.app.slug, old, "Old", lab.options, { fromTemplate: true })).errors, []);
   await lab.add("lab_old_items", { title: "Jam" });
   lab.template.tables = lab.template.tables.filter((table) => !table.key.startsWith("lab_old")).map((table) => (table.key === "lab_things" ? { ...table, fields: [...table.fields, { key: "best_before", type: "date", label: "Best before" }] } : table));

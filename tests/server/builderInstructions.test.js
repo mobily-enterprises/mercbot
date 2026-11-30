@@ -121,3 +121,43 @@ test("the Builder knows how an app runs a program on its bot's computer", async 
   const { SCRIPT_GUIDE } = await import("../../packages/bots/src/server/scriptWriter.js");
   assert.ok(SCRIPT_GUIDE.includes("await computer.run({ command, files, recordFiles, seconds, bring, keep }) → { exitCode, output, seconds, timedOut, files, kept }"), "script guide: computer.run");
 });
+
+// script_save's key (a cheap model's run, 30 Nov): it left the key out of seven saves, each refused with zod's bare
+// "expected string, received undefined" at "key". The key is asked for right after the app, says what it is, and a
+// save without one is refused in words that say what to give.
+test("script_save asks for its key plainly, and a save without one says what to give", () => {
+  const tools = buildBuilderTools({ apps: {}, call: {}, actor: async () => null, ctx: async () => null, failed: (error) => ({ error }), after: [], scriptModel: null });
+  const schema = toolSchema(tools.scriptSave.inputSchema);
+  assert.deepEqual(Object.keys(schema.properties).slice(0, 2), ["app", "key"]);
+  assert.ok(schema.required.includes("key"));
+  assert.ok(schema.properties.key.description.startsWith('The script\'s key, always given: a–z, 0–9 and _, such as "used_up". The same key saves over that script; a new one makes a new script.'), schema.properties.key.description);
+  assert.match(tools.scriptSave.description, /Give app, key, kind, summary, code and tests/u);
+  const without = tools.scriptSave.inputSchema.safeParse({ app: "pantry-list", kind: "action", summary: "Used up", code: "async function main() { return {}; }", tests: [{ name: "a", input: {} }] });
+  assert.deepEqual(without.error.issues.map((issue) => [issue.path.join("."), issue.message]), [
+    ["key", 'key is missing: give the script\'s key, such as "used_up" (the one script_list shows, to save over it).']
+  ]);
+  const wrong = tools.scriptSave.inputSchema.safeParse({ app: "pantry-list", key: "Used up", kind: "action", summary: "Used up", code: "x", tests: [{}] });
+  assert.deepEqual(wrong.error.issues.map((issue) => issue.message), ['key is a–z, 0–9 and _, starting with a letter, such as "used_up".']);
+});
+
+// What a cheap model needs said (D-173, the Builder on DeepSeek V4.1 Flash building "Pantry List", 30 Nov): a script's
+// rows feed a list, the walk round a shop and a shop run, Running low as the list's supporting pane, a row's actions by
+// its state, a whole app's checklist before it says it's done, and waiting for the answer to its own question.
+test("the Builder's skill says how a whole app is built, and to wait for the answer to its own question", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
+  const scripts = skill.slice(skill.indexOf("Scripts (logic formulas can't express"));
+  assert.match(scripts, /A list of objects feeds a list \("rows": "=data\.best", "title": "=row\.<name>"\) \(or a table only to compare figures/u);
+  const parts = skill.slice(skill.indexOf("Which part for which job"), skill.indexOf("One primary action a screen"));
+  for (const phrase of ["route.order(stops)", "show each thing once, under the one it belongs to", '"groupBy" on that group']) assert.ok(parts.includes(phrase), `which part: ${phrase}`);
+  const every = skill.split("\n").find((line) => line.startsWith("- data:"));
+  assert.match(every, /such as what is running low \(this query\), goes in the list's "supporting" pane, never a screen of its own/u);
+  assert.match(parts, /a Start button shows only on what hasn't started \("showIf"\), and a Finish button has its Undo/u);
+  const checklist = skill.slice(skill.indexOf("Building a whole app"), skill.indexOf("The definition (names, not ids)"));
+  for (const phrase of [
+    "five main screens at most", '"settings": true', "lists, not tables", "one FAB or one quick add a screen", "opens its own page",
+    "bar's actions", '"empty" words', '"brief"', '"suggestions"', "app_try"
+  ]) assert.ok(checklist.includes(phrase), `checklist: ${phrase}`);
+  const work = skill.slice(skill.indexOf("How to work:"), skill.indexOf("Trying a draft (app_try):"));
+  assert.match(work, /When you ask the person something \(ask_with_options, or a question in words\), stop and wait for their answer: never build, guess or carry on while your own question is unanswered\./u);
+});

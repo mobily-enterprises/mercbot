@@ -164,7 +164,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No children yet: add each child."
           },
           {
             "type": "totals",
@@ -470,7 +471,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No money in or out yet."
           }
         ]
       }

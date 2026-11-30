@@ -86,7 +86,7 @@ test("an app shows a shared view and its own copy, and asks before the copy take
   await page.screenshot({ path: testInfo.outputPath("reports.png") });
 
   // A parameter comes from the screen around the view.
-  await page.getByRole("row", { name: /Ben Okafor/u }).click();
+  await page.locator(".app-list .v-list-item", { hasText: "Ben Okafor" }).first().click();
   await expect(page.getByText("Their stage")).toBeVisible();
   const ben = (await contacts(page)).find((person: { name: string }) => person.name === "Ben Okafor");
   // On an expanded window the Reports screen it was opened from stays beside it, its two views too (list-detail, D-170).

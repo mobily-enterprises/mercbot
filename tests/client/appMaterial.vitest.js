@@ -78,9 +78,8 @@ describe("a swipe's button on each row", () => {
       expect(buttons).toHaveLength(3);
       for (const button of buttons) expect(text(button)).toBe("");
     }
-    // A list's row button is named with its item, as its menu is; a table's by its label.
-    expect(buttonsOf(list).map((button) => /aria-label="([^"]*)"/u.exec(button)?.[1])).toEqual(ROWS.map((row) => `Remove: ${row.name}`));
-    for (const button of buttonsOf(table)) expect(button).toContain('aria-label="Remove"');
+    // A row's button is named with its item, in a list (its title) and in a table (its first column's words, D-173).
+    for (const html of [list, table]) expect(buttonsOf(html).map((button) => /aria-label="([^"]*)"/u.exec(button)?.[1])).toEqual(ROWS.map((row) => `Remove: ${row.name}`));
   });
 
   it("keeps its label as words when the swipe has no icon", async () => {
@@ -336,3 +335,4 @@ describe("an app's bar below its top level", () => {
     expect(text(top)).toBe("Shopping list");
   });
 });
+

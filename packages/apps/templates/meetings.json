@@ -175,7 +175,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No meetings yet: add the next one."
           }
         ]
       },
@@ -472,7 +473,8 @@
                   }
                 ]
               }
-            ]
+            ],
+            "empty": "No open actions."
           }
         ]
       },
@@ -491,23 +493,11 @@
             "size": "body"
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.mine",
-            "columns": [
-              {
-                "label": "Action",
-                "value": "=row.action"
-              },
-              {
-                "label": "Due",
-                "value": "=row.due"
-              },
-              {
-                "label": "From",
-                "value": "=row.meeting"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.action",
+            "supporting": "=row.due",
+            "onOpen": [
               {
                 "go": {
                   "screen": "meeting",
@@ -517,11 +507,9 @@
                 }
               }
             ],
-            "rowActions": [
-              {
-                "type": "button",
+            "trailing": {
+              "button": {
                 "label": "Done",
-                "emphasis": "subtle",
                 "icon": "done",
                 "do": [
                   {
@@ -533,11 +521,22 @@
                     }
                   },
                   {
-                    "notify": "=\"Done.\""
+                    "notify": "=row.action + \" done\""
+                  }
+                ],
+                "undo": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Open"
+                      }
+                    }
                   }
                 ]
               }
-            ]
+            },
+            "empty": "Nothing for you to do: actions given to you in meetings show here."
           }
         ]
       }

@@ -373,10 +373,14 @@ ${SCRIPT_GUIDE}`,
       Object.freeze({
         id: "script_save",
         description:
-          "Builder: save a script you wrote yourself (small changes to an existing one, after script_list). It's saved only when every test passes; otherwise the failures come back. Same kinds, settings and rules as script_write. Like every script, it goes into the app's draft: try it there, and it goes live when the person publishes.",
+          "Builder: save a script you wrote yourself (small changes to an existing one, after script_list). Give app, key, kind, summary, code and tests: the key names the script, the one script_list shows when you change it. It's saved only when every test passes; otherwise the failures come back. Same kinds, settings and rules as script_write. Like every script, it goes into the app's draft: try it there, and it goes live when the person publishes.",
         inputSchema: z.object({
           app: z.string().min(1).max(64),
-          key: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/u),
+          // A cheap model left the key out (30 Nov): asked for second, said what it is, and refused in words that say what to give.
+          key: z
+            .string({ error: 'key is missing: give the script\'s key, such as "used_up" (the one script_list shows, to save over it).' })
+            .regex(/^[a-z][a-z0-9_]{0,63}$/u, { error: 'key is a–z, 0–9 and _, starting with a letter, such as "used_up".' })
+            .describe('The script\'s key, always given: a–z, 0–9 and _, such as "used_up". The same key saves over that script; a new one makes a new script.'),
           kind: z.enum(["action", "source", "rule", "function", "job"]),
           summary: z.string().min(1).max(300).describe("What it does, in a sentence people read"),
           code: z.string().min(1).max(20000),

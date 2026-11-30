@@ -242,7 +242,8 @@
                   }
                 ]
               }
-            ]
+            ],
+            "empty": "No appointments coming up: book one from Services."
           }
         ]
       },
@@ -402,7 +403,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No services yet: add what you offer, with its length and price."
           }
         ]
       },
@@ -561,7 +563,8 @@
                 "label": "Price",
                 "value": "=row.price"
               }
-            ]
+            ],
+            "empty": "Nothing to book yet: check back soon."
           },
           {
             "type": "form",

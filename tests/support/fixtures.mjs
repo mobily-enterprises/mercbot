@@ -64,11 +64,14 @@ try {
       { key: "name", type: "text", required: true },
       { key: "email", type: "email" },
       { key: "stage", type: "choice", choices: ["New", "Active", "Won"] },
-      { key: "notes", type: "text" }
+      { key: "notes", type: "text" },
+      // The figures a table of people compares, with its row buttons (D-173): how often they came, and what they spent.
+      { key: "visits", type: "number" },
+      { key: "spent", type: "money" }
     ]
   }, options);
-  for (const [name, email, stage] of [["Ana Ruiz", "ana@example.test", "Active"], ["Ben Okafor", "ben@example.test", "New"], ["Carla Mendes", "carla@example.test", "Won"]]) {
-    await gate.create(ctx, "contacts", { name, email, stage });
+  for (const [name, email, stage, visits, spent] of [["Ana Ruiz", "ana@example.test", "Active", 4, 12000], ["Ben Okafor", "ben@example.test", "New", 1, 2500], ["Carla Mendes", "carla@example.test", "Won", 7, 48000]]) {
+    await gate.create(ctx, "contacts", { name, email, stage, visits, spent });
   }
 
   // Bots point at a template (D-98): these at Mercbot's general one, as a bot made with New bot does.
@@ -79,7 +82,7 @@ try {
   const definition = (columns) => ({
     home: "list",
     public: { home: "contact", tables: { contacts: { can: ["create"], write: ["name", "email"] } } },
-    navigation: { style: "tabs", items: [{ screen: "list", label: "People", icon: "person" }, { screen: "stages", label: "Stages", icon: "chart" }] },
+    navigation: { items: [{ screen: "list", label: "People", icon: "person" }, { screen: "stages", label: "Stages", icon: "chart" }] },
     screens: {
       list: {
         data: { people: { from: "contacts", sort: "name" } },
@@ -88,7 +91,8 @@ try {
           rows: "=data.people",
           columns,
           onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }],
-          rowActions: [{ type: "button", label: "Ask Otto", do: [{ askBot: { bot: "Otto", task: '="Find out more about " + row.name' } }] }]
+          rowActions: [{ type: "button", label: "Ask Otto", do: [{ askBot: { bot: "Otto", task: '="Find out more about " + row.name' } }] }],
+          empty: "Nothing here yet."
         }]
       },
       stages: {
@@ -115,7 +119,7 @@ try {
       }
     }
   });
-  const columns = [{ label: "Name", value: "=row.name" }, { label: "Email", value: "=row.email" }, { label: "Stage", value: "=row.stage", display: "chip" }];
+  const columns = [{ label: "Name", value: "=row.name" }, { label: "Email", value: "=row.email" }, { label: "Stage", value: "=row.stage", display: "chip" }, { label: "Visits", value: "=row.visits" }, { label: "Spent", value: "=row.spent" }];
   const app = await apps.createApp(person, { name: "Contacts", icon: "person" }, options);
   const check = (result) => {
     if (result.errors?.length) throw new Error(`The fixture app was refused: ${JSON.stringify(result.errors)}`);
@@ -138,7 +142,7 @@ try {
         data: { mine: { from: "bookings", sort: "what" } },
         content: [
           { type: "text", value: '="Bookings for " + visitor.email', size: "title" },
-          { type: "table", rows: "=data.mine", columns: [{ label: "Stay", value: "=row.what" }, { label: "Nights", value: "=row.nights" }], onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }] }
+          { type: "table", rows: "=data.mine", columns: [{ label: "Stay", value: "=row.what" }, { label: "Nights", value: "=row.nights" }], onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }], empty: "Nothing here yet." }
         ]
       },
       edit: {
@@ -174,9 +178,9 @@ try {
       list: {
         data: { all: { from: "leads", sort: "name" }, best: { script: "top" } },
         content: [
-          { type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }, { label: "Score", value: "=row.score" }, { label: "Grade", value: "=grade(row.score)", display: "chip" }, { label: "Stage", value: "=row.stage" }], rowActions: [{ type: "button", label: "Promote", do: [{ runScript: { script: "promote", input: { id: "=row.id" } } }] }] },
+          { type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }, { label: "Score", value: "=row.score" }, { label: "Grade", value: "=grade(row.score)", display: "chip" }, { label: "Stage", value: "=row.stage" }, { label: "Doubled", value: "=row.score * 2.0" }], rowActions: [{ type: "button", label: "Promote", do: [{ runScript: { script: "promote", input: { id: "=row.id" } } }] }], empty: "Nothing here yet." },
           { type: "text", value: "Top 3", size: "title", class: "banner" },
-          { type: "table", rows: "=data.best", columns: [{ label: "#", value: "=string(row.place)" }, { label: "Lead", value: "=row.name" }] }
+          { type: "table", rows: "=data.best", columns: [{ label: "#", value: "=string(row.place)" }, { label: "Lead", value: "=row.name" }], empty: "Nothing here yet." }
         ]
       }
     }
@@ -206,7 +210,8 @@ try {
             type: "table",
             rows: "=data.all",
             columns: [{ label: "Item", value: "=row.item" }, { label: "Price", value: "=row.price" }, { label: "Quantity", value: "=row.quantity" }, { label: "Total", value: "=row.total" }, { label: "With VAT", value: "=formatMoney(with_vat(row.total))" }],
-            onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }]
+            onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }],
+            empty: "Nothing here yet."
           },
           { type: "totals", label: "Totals by item", rows: "=data.byItem" }
         ]
@@ -215,7 +220,7 @@ try {
         params: { id: { type: "string" } },
         data: { order: { record: "orders", id: "=params.id" } },
         content: [
-          { type: "text", value: '=data.order.item + ": " + formatMoney(with_vat(data.order.total)) + " with VAT"', size: "title" },
+          { type: "text", value: '=data.order.item + ": " + formatMoney(with_vat(data.order.total)) + " with VAT"', size: "body" },
           {
             type: "form",
             record: "=data.order",
@@ -238,7 +243,7 @@ try {
     content: [
       { type: "totals", label: "Contacts by stage", rows: "=data.stages" },
       { type: "chart", label: "As a chart", kind, rows: "=data.stages", measure: "count" },
-      { type: "table", rows: "=data.newest", columns: [{ label: "Name", value: "=row.name" }] }
+      { type: "table", rows: "=data.newest", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }
     ]
   });
   const saveView = async (input, working) => {
@@ -265,17 +270,11 @@ try {
       home: {
         data: { people: { from: "contacts", sort: "name" } },
         content: [
-          { type: "text", value: "Shared", size: "title" },
+          { type: "text", value: "Shared", size: "body" },
           { type: "view", view: everyones.key },
           { type: "text", value: "Our copy", size: "title" },
           { type: "view", view: everyones.key, copy: true },
-          // Two columns: a table compares them (a one-column table of things to open is a list, screenShape.js).
-          {
-            type: "table",
-            rows: "=data.people",
-            columns: [{ label: "Person", value: "=row.name" }, { label: "Stage", value: "=row.stage" }],
-            onRowClick: [{ go: { screen: "person", params: { id: "=row.id" } } }]
-          }
+          { type: "list", rows: "=data.people", title: "=row.name", onOpen: [{ go: { screen: "person", params: { id: "=row.id" } } }], empty: "Nothing here yet." }
         ]
       },
       person: {

@@ -116,7 +116,7 @@
         },
         {
           "screen": "trend",
-          "label": "Month by month",
+          "label": "By month",
           "icon": "calendar"
         },
         {
@@ -256,7 +256,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No transactions yet: add what comes in and goes out."
           }
         ]
       },
@@ -480,7 +481,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No categories yet: add one for each kind of spending."
           }
         ]
       },
@@ -574,7 +576,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "Nothing in this category yet."
           },
           {
             "type": "row",

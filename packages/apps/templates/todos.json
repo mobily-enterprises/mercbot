@@ -120,7 +120,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "Nothing for you to do."
           }
         ]
       },
@@ -154,28 +155,14 @@
             ]
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.lists",
-            "columns": [
-              {
-                "label": "List",
-                "value": "=row.name"
-              },
-              {
-                "label": "Department",
-                "value": "=row.department"
-              },
-              {
-                "label": "Owner",
-                "value": "=row.owner"
-              },
-              {
-                "label": "Colour",
-                "value": "=row.colour",
-                "display": "chip"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.name",
+            "supporting": "=row.department",
+            "trailing": {
+              "text": "=row.owner"
+            },
+            "onOpen": [
               {
                 "go": {
                   "screen": "todo_list",
@@ -184,7 +171,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No lists yet: add one for each team or project."
           }
         ]
       },
@@ -298,7 +286,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No to-dos on this list yet: add one."
           }
         ],
         "title": "=data.todo_list.name"
@@ -348,7 +337,8 @@
                 "label": "Lead",
                 "value": "=row.lead"
               }
-            ]
+            ],
+            "empty": "No departments yet."
           },
           {
             "type": "text",
@@ -356,23 +346,12 @@
             "size": "title"
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.lists",
-            "columns": [
-              {
-                "label": "Department",
-                "value": "=row.department"
-              },
-              {
-                "label": "List",
-                "value": "=row.name"
-              },
-              {
-                "label": "Owner",
-                "value": "=row.owner"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.name",
+            "supporting": "=row.owner",
+            "groupBy": "=row.department",
+            "onOpen": [
               {
                 "go": {
                   "screen": "todo_list",
@@ -381,7 +360,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No lists yet: add one for each team or project."
           }
         ]
       },
@@ -433,7 +413,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "Nothing open for anyone."
           }
         ]
       },
@@ -490,7 +471,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "Nothing is overdue."
           }
         ]
       },
@@ -657,7 +639,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No subtasks yet."
           }
         ],
         "title": "=data.task.title"

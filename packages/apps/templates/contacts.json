@@ -32,7 +32,7 @@
         },
         {
           "screen": "organisations",
-          "label": "Organisations",
+          "label": "Orgs",
           "icon": "open"
         }
       ]
@@ -89,35 +89,14 @@
             ]
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.people",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Organisation",
-                "value": "=row.organisation"
-              },
-              {
-                "label": "Email",
-                "value": "=row.email"
-              },
-              {
-                "label": "Phone",
-                "value": "=row.phone"
-              },
-              {
-                "label": "Tags",
-                "value": "=row.tags"
-              },
-              {
-                "label": "Owner",
-                "value": "=row.owner"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.name",
+            "supporting": "=row.organisation",
+            "leading": {
+              "avatar": "=row.name"
+            },
+            "onOpen": [
               {
                 "go": {
                   "screen": "contact",
@@ -126,7 +105,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No one yet: add the people you work with."
           }
         ]
       },
@@ -173,7 +153,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No one is yours yet: people you own show here."
           }
         ]
       },
@@ -311,7 +292,8 @@
                 "label": "Assignee",
                 "value": "=row.assignee"
               }
-            ]
+            ],
+            "empty": "No to-dos about this person."
           }
         ],
         "title": "=data.person.name"
@@ -467,28 +449,14 @@
             ]
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.organisations",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind",
-                "display": "chip"
-              },
-              {
-                "label": "Website",
-                "value": "=row.website"
-              },
-              {
-                "label": "Phone",
-                "value": "=row.phone"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.name",
+            "supporting": "=row.kind",
+            "leading": {
+              "avatar": "=row.name"
+            },
+            "onOpen": [
               {
                 "go": {
                   "screen": "organisation",
@@ -497,7 +465,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No organisations yet: add the companies and groups you deal with."
           }
         ]
       },
@@ -558,27 +527,14 @@
             "size": "title"
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.people",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Role",
-                "value": "=row.role"
-              },
-              {
-                "label": "Email",
-                "value": "=row.email"
-              },
-              {
-                "label": "Phone",
-                "value": "=row.phone"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.name",
+            "supporting": "=row.role",
+            "leading": {
+              "avatar": "=row.name"
+            },
+            "onOpen": [
               {
                 "go": {
                   "screen": "contact",
@@ -587,7 +543,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No one here yet: add a person and pick this organisation."
           }
         ],
         "title": "=data.organisation.name",

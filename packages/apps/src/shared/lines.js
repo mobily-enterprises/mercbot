@@ -13,6 +13,13 @@ import { isFormula } from "./formulas.js";
 
 const DATA_REFERENCE = /^=data\.(\w+)$/u;
 
+/**
+ * The tables lines parts stand for, as expandLines made them: the platform's own, with their Edit and Remove on each
+ * row and no words of their own when empty, so the save check's rules for a table the Builder writes (a table compares
+ * figures, a table says something when empty) leave them be.
+ */
+export const LINES_TABLES = new WeakSet();
+
 /** The screen values, queries and dialog keys a lines part at `index` (in screen order) adds. */
 const namesOf = (index) => ({ list: `lines_${index}`, edited: `line_${index}`, dialog: `line_${index}`, adding: `line_add_${index}` });
 
@@ -62,12 +69,14 @@ export function expandLines(screen) {
       },
       { type: "button", label: "Remove", icon: "close", emphasis: "subtle", do: [{ markObsolete: { record: "=row" } }] }
     ];
+    const lines = { type: "table", rows: `=data.${names.list}`, columns: node.columns || [], rowActions };
+    LINES_TABLES.add(lines);
     return {
       type: "grid",
       columns: 1,
       content: [
         ...(node.label ? [{ type: "text", value: node.label, size: "title" }] : []),
-        { type: "table", rows: `=data.${names.list}`, columns: node.columns || [], rowActions },
+        lines,
         ...(node.add === false
           ? []
           : [

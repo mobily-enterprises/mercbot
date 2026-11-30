@@ -296,7 +296,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No projects yet: add the first one."
           }
         ]
       },

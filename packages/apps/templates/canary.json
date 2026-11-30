@@ -200,31 +200,12 @@
             ]
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.urgent",
-            "columns": [
-              {
-                "label": "From",
-                "value": "=row.sender"
-              },
-              {
-                "label": "Subject",
-                "value": "=row.subject"
-              },
-              {
-                "label": "Why",
-                "value": "=row.verdict"
-              },
-              {
-                "label": "Received",
-                "value": "=row.received"
-              },
-              {
-                "label": "Drawing",
-                "value": "=row.drawing"
-              }
-            ],
-            "onRowClick": [
+            "overline": "=row.sender",
+            "title": "=row.subject",
+            "supporting": "=row.verdict",
+            "onOpen": [
               {
                 "go": {
                   "screen": "email",
@@ -234,12 +215,10 @@
                 }
               }
             ],
-            "rowActions": [
-              {
-                "type": "button",
+            "trailing": {
+              "button": {
                 "label": "Draw it",
                 "icon": "star",
-                "emphasis": "subtle",
                 "do": [
                   {
                     "runScript": {
@@ -251,7 +230,8 @@
                   }
                 ]
               }
-            ]
+            },
+            "empty": "Nothing urgent: Canary shows here the emails that need you."
           }
         ]
       },
@@ -295,7 +275,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No mail yet: Canary lists the emails it reads here."
           }
         ]
       },

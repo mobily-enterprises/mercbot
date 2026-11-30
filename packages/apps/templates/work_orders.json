@@ -316,7 +316,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No jobs yet: add the first work order."
           }
         ]
       },

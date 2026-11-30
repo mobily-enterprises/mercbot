@@ -8,6 +8,7 @@ import { createBotHistory } from "./botHistory.js";
 import { createBotCards } from "./botCards.js";
 import { createBotTurns } from "./botTurns.js";
 import { createBotReplies } from "./botReplies.js";
+import { openQuestion } from "./botPicks.js";
 import { createBotChat } from "./botChat.js";
 import { createBackgroundRuns } from "./backgroundRuns.js";
 import { createConnectFollowUps } from "./connectFollowUps.js";
@@ -125,7 +126,12 @@ export function createChatTurns({
   const goals = records.agent.createGoals({
     runs: chatHistory.runs,
     notices,
-    find: goalSeat,
+    // A goal waits while its bot's own question to the person is open (ask_with_options): its round finds no seat, so
+    // the goal pauses, and the pick on the card resumes it (botReplies.js replyIn), as writing to the bot does.
+    find: async (goal) => {
+      const seat = await goalSeat(goal);
+      return seat && !(await openQuestion(records.turns, seat, seats.readerOf(seat))) ? seat : null;
+    },
     // Late-bound, a cycle: the replies below run goals, and a goal round replies through them.
     respond: (seat, options) => replies.respond(seat, { ...options, call: seats.readerOf(seat) }),
     // A goal round is its person's to stop (D-172).

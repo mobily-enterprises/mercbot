@@ -14,9 +14,11 @@ const tables = [
     key: "items",
     label: "Items",
     obsolete: false,
-    fields: [field("f_name", "name", "text", { required: true }), field("f_aisle", "aisle", "text"), field("f_done", "done", "yesno"), field("f_qty", "qty", "number")]
+    fields: [field("f_name", "name", "text", { required: true }), field("f_aisle", "aisle", "text"), field("f_done", "done", "yesno"), field("f_qty", "qty", "number"), field("f_price", "price", "money")]
   }
 ];
+// A table people act on compares figures (D-173): what each costs and how many.
+const figures = [{ label: "Item", value: "=row.name" }, { label: "How many", value: "=row.qty" }, { label: "Price", value: "=row.price" }];
 const remove = { label: "Remove", icon: "close", do: [{ markObsolete: { record: "=row" } }] };
 const list = (extra = {}) => ({
   type: "list",
@@ -32,7 +34,7 @@ const list = (extra = {}) => ({
 });
 const app = (content = [list()]) => ({
   home: "list",
-  navigation: { style: "tabs", items: [{ screen: "list", label: "List", icon: "check" }] },
+  navigation: { items: [{ screen: "list", label: "List", icon: "check" }] },
   screens: {
     list: { state: { picked: { type: "string", default: "" } }, data: { all: { from: "items" } }, content },
     item: {
@@ -144,7 +146,7 @@ test("one purpose a screen: two forms outside dialogs are refused", () => {
 });
 
 test("one purpose a screen: a form beside a list or table whose rows are changed in place is refused", () => {
-  const table = { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }], rowActions: [{ type: "button", label: "Remove", do: [{ markObsolete: { record: "=row" } }] }] };
+  const table = { type: "table", rows: "=data.all", columns: figures, rowActions: [{ type: "button", label: "Remove", do: [{ markObsolete: { record: "=row" } }] }], empty: "Nothing yet." };
   assert.deepEqual(messages(itemScreen([editForm, table])), [`screens.item.content[0]: ${ONE_PURPOSE}`]);
   assert.deepEqual(messages(itemScreen([editForm, list({ leading: undefined, onOpen: undefined, trailing: { button: remove } })])), [`screens.item.content[0]: ${ONE_PURPOSE}`]);
   // Rows that only open, or a form in a dialog, leave the screen one purpose.
@@ -153,7 +155,7 @@ test("one purpose a screen: a form beside a list or table whose rows are changed
 });
 
 test("one purpose a screen: each tab is a page of its own", () => {
-  const table = { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }], swipe: { label: "Remove", do: [{ markObsolete: { record: "=row" } }] } };
+  const table = { type: "table", rows: "=data.all", columns: figures, swipe: { label: "Remove", do: [{ markObsolete: { record: "=row" } }] }, empty: "Nothing yet." };
   assert.deepEqual(messages(itemScreen([{ type: "tabs", tabs: [{ title: "Items", content: [table] }, { title: "Change", content: [editForm] }] }])), []);
   assert.deepEqual(messages(itemScreen([editForm, { type: "tabs", tabs: [{ title: "Items", content: [table] }] }])), [`screens.item.content[0]: ${ONE_PURPOSE}`]);
 });
@@ -305,7 +307,8 @@ test("every part the Builder's skill shows for screens that make sense passes th
         items: {
           state: { chosen: { type: "string", default: "" }, picked: { type: "string", default: "" }, search: { type: "string", default: "" } },
           data: { items: { from: "items" }, known: { from: "items" }, low: { from: "items", where: "=qty < 1.0" }, chores: { from: "chores" }, shops: { from: "shops" }, picked_item: { record: "items", id: "=state.picked" } },
-          content: onRecord ? [{ type: "list", rows: "=data.items", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }] }] : [part, ...dialogs]
+          // A section title (size "title") names what follows the screen's first part (D-173).
+          content: onRecord ? [{ type: "list", rows: "=data.items", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }], empty: "No items yet." }] : [...(part.type === "text" ? [{ type: "field", label: "Aisle", value: "=data.picked_item.aisle" }] : []), part, ...dialogs]
         },
         item: { params: { id: { type: "string" } }, title: "=data.item.name", parent: "items", data: { item: { record: "items", id: "=params.id" } }, content: onRecord ? [part, ...dialogs] : [{ type: "text", value: "=data.item.aisle" }] }
       }

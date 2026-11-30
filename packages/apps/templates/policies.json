@@ -165,7 +165,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No policies yet: add the ones you keep."
           }
         ]
       },
@@ -366,7 +367,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No reviews due in the next two months."
           }
         ]
       }

@@ -181,7 +181,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No incidents reported."
           }
         ]
       },

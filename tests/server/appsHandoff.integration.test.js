@@ -22,7 +22,7 @@ test("a button hands a task to a bot once its steps succeed", async (context) =>
   const person = { type: "person", id: String(userId), name: "Pat" };
   const ctx = { options, userId, actor: person };
 
-  await registry.createTable(person, { key: "companies", fields: [{ key: "name", type: "text", required: true }, { key: "notes", type: "text" }] }, options);
+  await registry.createTable(person, { key: "companies", fields: [{ key: "name", type: "text", required: true }, { key: "notes", type: "text" }, { key: "founded", type: "date" }, { key: "revenue", type: "money" }] }, options);
   await registry.createTable(person, { key: "log", fields: [{ key: "text", type: "text", required: true }] }, options);
   const acme = await gate.create({ ...ctx, via: {} }, "companies", { name: "Acme" });
   const definition = (bot) => ({
@@ -33,11 +33,13 @@ test("a button hands a task to a bot once its steps succeed", async (context) =>
         content: [{
           type: "table",
           rows: "=data.all",
-          columns: [{ label: "Name", value: "=row.name" }],
+          // A table with row buttons compares figures (D-173).
+          columns: [{ label: "Name", value: "=row.name" }, { label: "Founded", value: "=row.founded" }, { label: "Revenue", value: "=row.revenue" }],
           rowActions: [
             { type: "button", label: "Research", do: [{ askBot: { bot, task: '="Research " + row.name' } }, { create: { table: "log", values: { text: '="Asked about " + row.name' } } }] },
             { type: "button", label: "Broken", do: [{ create: { table: "log", values: { text: '=""' } } }, { askBot: { bot, task: '="Never sent"' } }] }
-          ]
+          ],
+          empty: "Nothing here yet."
         }]
       }
     }

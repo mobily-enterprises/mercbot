@@ -34,12 +34,14 @@ test("a list's checkbox, open, trailing button and menu run their steps on the i
               { label: "Note", icon: "edit", do: [{ update: { record: "=row", set: { note: '="Seen " + row.name' } } }] },
               { label: "Remove", icon: "close", do: [{ markObsolete: { record: "=row" } }, { notify: '="Removed " + row.name' }] }
             ]
-          }
+          },
+          empty: "Nothing here yet."
         }, {
           type: "list",
           rows: "=data.all",
           title: "=row.name",
-          trailing: { button: { label: "Say", icon: "mail", do: [{ notify: '="It\'s " + row.name' }] } }
+          trailing: { button: { label: "Say", icon: "mail", do: [{ notify: '="It\'s " + row.name' }] } },
+          empty: "Nothing here yet."
         }, {
           type: "chips",
           rows: "=data.all",
@@ -127,7 +129,7 @@ test("a list's checkbox, open, trailing button and menu run their steps on the i
   // app_try says it, and which of the bar's actions is an icon and which is in its ⋮ menu.
   await context.test("trying the draft describes a screen's supporting pane and its bar's actions, each pressable", async () => {
     const panes = structuredClone(definition);
-    panes.screens.list.content.push({ type: "supporting", label: "Done lately", content: [{ type: "text", value: "Done lately" }, { type: "list", rows: "=data.all", title: "=row.name" }] });
+    panes.screens.list.content.push({ type: "supporting", label: "Done lately", content: [{ type: "text", value: "Done lately" }, { type: "list", rows: "=data.all", title: "=row.name", empty: "Nothing here yet." }] });
     panes.screens.chore.content.push(
       { type: "actions", content: [{ type: "button", label: "Remove", confirm: "Remove this chore?", do: [{ markObsolete: { record: "=data.chore" } }] }, { type: "button", label: "Edit", icon: "edit", do: [{ openDialog: "edit" }] }] },
       { type: "dialog", key: "edit", title: "Edit chore", content: [{ type: "text", value: "Edit" }] }
@@ -162,7 +164,7 @@ test("a long list's pages hold every record once, in its order, with the whole c
   await apps.createApp(person, { name: "Things" }, options);
   const definition = {
     home: "list",
-    screens: { list: { data: { all: { from: "things", sort: "aisle" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name", groupBy: "=row.aisle" }] } }
+    screens: { list: { data: { all: { from: "things", sort: "aisle" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name", groupBy: "=row.aisle", empty: "Nothing here yet." }] } }
   };
   assert.deepEqual((await apps.saveDraft(person, "things", definition, "v1", options)).errors, []);
   await apps.publish(person, "things", {}, options);
@@ -174,4 +176,43 @@ test("a long list's pages hold every record once, in its order, with the whole c
   // Grouped by aisle in the query's order, so each aisle's heading comes once however the pages fall.
   const aisles = shown.map((record) => record.aisle);
   assert.deepEqual(aisles.filter((aisle, index) => aisle !== aisles[index - 1]), AISLES);
+});
+
+// A tick that only sets the field its box reads is undone by setting it back (D-173), so every checklist's tick has Undo
+// by default; a tick that runs anything else has no Undo of its own and stays as it is.
+test("a checkbox without undo steps is unticked by setting back the field its tick set", async (context) => {
+  const home = await appsHome(context, { slug: "apps-list-untick" });
+  const { userId, options } = home;
+  const { registry, gate, apps, runtime } = home.apps;
+  const person = { type: "person", id: userId, name: "Pat" };
+  const ctx = home.ctx(person);
+  await registry.createTable(person, { key: "chores", fields: [{ key: "name", type: "text", required: true }, { key: "done", type: "yesno" }, { key: "done_on", type: "date" }] }, options);
+  const bins = await gate.create(ctx, "chores", { name: "Bins", done: false });
+  await apps.createApp(person, { name: "Chores" }, options);
+  const definition = {
+    home: "list",
+    screens: {
+      list: {
+        data: { all: { from: "chores", sort: "name" } },
+        content: [
+          {
+            type: "list", rows: "=data.all", title: "=row.name", empty: "No chores.",
+            leading: { checkbox: { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true, done_on: "=today()" } } }, { notify: '=row.name + " done"' }] } }
+          },
+          { type: "list", rows: "=data.all", title: "=row.name", empty: "No chores.", leading: { checkbox: { checked: "=row.done", do: [{ notify: "Seen" }] } } }
+        ]
+      }
+    }
+  };
+  assert.deepEqual((await apps.saveDraft(person, "chores", definition, "v1", options)).errors, []);
+  await apps.publish(person, "chores", {}, options);
+  const press = (path) => runtime.action(ctx, { slug: "chores", version: "live", screen: "list", path, row: bins.id, params: {}, values: {} });
+  const table = (await registry.loadTables(options)).find((entry) => entry.key === "chores");
+  const done = async () => (await gate.get(ctx, "chores", bins.id))[table.fields.find((field) => field.key === "done").id];
+
+  assert.deepEqual((await press("content/0/leading/checkbox/do")).effects, [{ notify: "Bins done" }]);
+  assert.equal(await done(), true);
+  await press("content/0/leading/checkbox/undo");
+  assert.equal(await done(), false);
+  await assert.rejects(press("content/1/leading/checkbox/undo"), { code: "apps_button_not_found" });
 });

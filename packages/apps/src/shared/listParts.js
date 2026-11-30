@@ -167,6 +167,23 @@ export function rowStepPlaces(node) {
   ].filter(([, steps]) => steps !== undefined);
 }
 
+/**
+ * What unticks a list's checkbox, so its tick can be undone (D-173): its own `undo`; else, when ticking only sets the
+ * field its `checked` reads to true on the row (and maybe says so), setting that field back to false; else null (a tick
+ * that can't be taken back, such as one that runs a script without an undo). Works on a definition by names or by ids.
+ * @param {any} checkbox a list's `leading.checkbox`
+ */
+export function checkboxUndo(checkbox) {
+  if (!isObject(checkbox)) return null;
+  if (Array.isArray(checkbox.undo) && checkbox.undo.length) return checkbox.undo;
+  const field = /^=row\.([A-Za-z_]\w*)(?:\s*==\s*true)?$/u.exec(String(checkbox.checked ?? "").trim())?.[1];
+  const changes = (Array.isArray(checkbox.do) ? checkbox.do : []).filter((step) => !(isObject(step) && Object.keys(step).length === 1 && "notify" in step));
+  const update = changes.length === 1 && isObject(changes[0]) && Object.keys(changes[0]).length === 1 ? changes[0].update : null;
+  if (!field || !isObject(update) || update.record !== "=row" || !isObject(update.set)) return null;
+  const value = update.set[field];
+  return value === true || value === "=true" ? [{ update: { record: "=row", set: { [field]: false } } }] : null;
+}
+
 /** A runtime place ("trailing/menu/0/do") as the save check names it ("trailing.menu[0].do"). */
 export const dottedPlace = (place) => place.replace(/\/(\d+)/gu, "[$1]").replace(/\//gu, ".");
 

@@ -130,7 +130,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No items yet: add what you keep in stock."
           }
         ]
       },

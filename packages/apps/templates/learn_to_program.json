@@ -1299,12 +1299,6 @@
         "content": [
           {
             "type": "text",
-            "value": "Let's learn to program! 💻",
-            "size": "headline",
-            "class": "hero-title"
-          },
-          {
-            "type": "text",
             "value": "Say what you'd like to learn, Python or JavaScript, how much you know and what you'd like to make, and Coach writes you a whole course: short lessons, a quiz for each, and an exercise your code must pass, checked on a real computer.",
             "size": "body",
             "class": "hero-sub"
@@ -1360,31 +1354,16 @@
             "showIf": "=size(data.courses) > 0"
           },
           {
-            "type": "table",
+            "type": "list",
             "class": "course-cards",
             "showIf": "=size(data.courses) > 0",
             "rows": "=data.courses",
-            "columns": [
-              {
-                "label": "Course",
-                "value": "=row.title != \"\" ? row.title : row.goal"
-              },
-              {
-                "label": "Language",
-                "value": "=row.language == \"Python\" ? \"🐍 Python\" : \"🟨 JavaScript\""
-              },
-              {
-                "label": "Done",
-                "value": "=of(group_count(data.done, row.id), row.lessons)",
-                "display": "chip"
-              },
-              {
-                "label": "Status",
-                "value": "=course_state(row.status, row.lessons, row.ready)",
-                "display": "chip"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.title != \"\" ? row.title : row.goal",
+            "supporting": "=(row.language == \"Python\" ? \"🐍 Python\" : \"🟨 JavaScript\") + \" · \" + of(group_count(data.done, row.id), row.lessons) + \" done\"",
+            "trailing": {
+              "text": "=course_state(row.status, row.lessons, row.ready)"
+            },
+            "onOpen": [
               {
                 "go": {
                   "screen": "course",
@@ -1393,7 +1372,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No courses yet: say what you'd like to learn above."
           }
         ]
       },
@@ -1516,24 +1496,12 @@
             ]
           },
           {
-            "type": "table",
+            "type": "list",
             "class": "lesson-list",
             "rows": "=data.lessons",
-            "columns": [
-              {
-                "label": "Lesson",
-                "value": "=row.title"
-              },
-              {
-                "label": "Learn",
-                "value": "=row.goal"
-              },
-              {
-                "label": "",
-                "value": "=lesson_state(row.status, data.mine, row.id)"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.title",
+            "supporting": "=lesson_state(row.status, data.mine, row.id) + \" · \" + row.goal",
+            "onOpen": [
               {
                 "runScript": {
                   "script": "open",
@@ -1543,9 +1511,8 @@
                 }
               }
             ],
-            "rowActions": [
-              {
-                "type": "button",
+            "trailing": {
+              "button": {
                 "label": "Write it again",
                 "icon": "edit",
                 "showIf": "=row.status == \"Problem\"",
@@ -1565,7 +1532,8 @@
                   }
                 ]
               }
-            ]
+            },
+            "empty": "Coach is writing this course's lessons: they show here as they're ready."
           },
           {
             "type": "text",

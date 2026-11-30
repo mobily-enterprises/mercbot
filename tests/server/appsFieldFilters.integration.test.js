@@ -39,9 +39,9 @@ test("stock below its reorder level, worth over $100, ordered by worth, through 
           byWorth: { from: "stock", sort: "-worth", limit: 2 }
         },
         content: [
-          { type: "table", rows: "=data.low", columns: [{ label: "Item", value: "=row.item" }] },
-          { type: "table", rows: "=data.valuable", columns: [{ label: "Item", value: "=row.item" }] },
-          { type: "table", rows: "=data.byWorth", columns: [{ label: "Item", value: "=row.item" }, { label: "Worth", value: "=row.worth" }] }
+          { type: "table", rows: "=data.low", columns: [{ label: "Item", value: "=row.item" }], empty: "Nothing here yet." },
+          { type: "table", rows: "=data.valuable", columns: [{ label: "Item", value: "=row.item" }], empty: "Nothing here yet." },
+          { type: "table", rows: "=data.byWorth", columns: [{ label: "Item", value: "=row.item" }, { label: "Worth", value: "=row.worth" }], empty: "Nothing here yet." }
         ]
       }
     }

@@ -239,7 +239,8 @@
                   }
                 ]
               }
-            ]
+            ],
+            "empty": "No shifts today."
           }
         ]
       },
@@ -308,7 +309,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No shifts yet: add the first one."
           }
         ]
       },

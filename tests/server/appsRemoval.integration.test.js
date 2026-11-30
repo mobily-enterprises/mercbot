@@ -20,7 +20,7 @@ test("removing a field asks, then removes it everywhere in one save", async (con
   await apps.createApp(person, { name: "Sales" }, options);
   const definition = {
     home: "list",
-    screens: { list: { data: { open: { from: "deals", where: '=status != "Lost" && amount > 0.0' } }, content: [{ type: "table", rows: "=data.open", columns: [{ label: "Title", value: "=row.title" }, { label: "Status", value: "=row.status" }] }] } }
+    screens: { list: { data: { open: { from: "deals", where: '=status != "Lost" && amount > 0.0' } }, content: [{ type: "table", rows: "=data.open", columns: [{ label: "Title", value: "=row.title" }, { label: "Status", value: "=row.status" }], empty: "Nothing here yet." }] } }
   };
   await apps.saveDraft(person, "sales", definition, "v1", options);
   await apps.publish(person, "sales", {}, options);

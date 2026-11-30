@@ -14,6 +14,7 @@ import { briefAnswerer, mentionedNext, pastTalkLimit } from "./botTalk.js";
 import { replyPrompt } from "./replyPrompts.js";
 import { createStepLine, showOnRun } from "./stepLine.js";
 import { CHECKS, CLAIM_CHECKS, CUT_CHECK, claimsFiles, FILES_CHECK, ONLY_WHAT_WAS_ASKED, turnAbout, withoutRepeat } from "./replyChecks.js";
+import { createPickAnswers, meteredAs, newerThan, presentIn } from "./botPicks.js";
 
 // A reply, a goal round, a follow-up or a held computer's warning turn claims its seat as its person's to stop (D-172).
 const STOPPABLE = Object.freeze({ stoppable: true });
@@ -483,6 +484,8 @@ export function createBotReplies({
     if (!present.bots.some((bot) => !bot.archived_at)) return since();
     const { bots, asked, askerId, cardId } = await whoSpeaks(records.turns, chat.id, { afterCard }, present, options);
     if (!bots.length || !askerId) return since();
+    // The pick on a card is the person's reply: a goal its bot paused while the card was open carries on after it.
+    if (cardId) for (const bot of bots) await goals.resume(bot.chat_bot_id);
     const busy = new Set();
     const job = (async () => {
       const since = cardId ? Math.max(cardId, after) : asked - 1;
@@ -535,6 +538,7 @@ export function createBotReplies({
 
   // A person's replies, kept while they run so a stop hands them over, and carried on after a server stops (D-48, D-19).
   const handover = createReplyHandover({ records, systemContext, seats, chatHistory, background, meter, notices, meteredAs, replyOnRun });
+  const answerPicked = createPickAnswers({ records, seats, chatHistory, goals, meter, handover });
 
   /**
    * One bot's reply in its chat, its run already claimed (claimReply). Tells the chat it's working, posts what it said
@@ -634,6 +638,8 @@ export function createBotReplies({
         // A message for this bot that arrived while this reply ran gets its own reply now, whether or not a page is still
         // waiting for it.
         background.add(answerWaiting(seat, input, answered, call));
+        // A pick on the question card this reply asked, made while it was still finishing, found it busy: answered now.
+        background.add(answerPicked(seat, input, call));
         // Once the bot is free in this chat, an open goal carries on in another round (D-48), and a connect follow-up
         // that waited for this reply starts.
         background.add(goals.afterTurn(seat.chat_bot_id));
@@ -686,13 +692,6 @@ const REPLY_WAIT_MS = 20000;
 // How many of Mercbot's lines after the chat's latest words a paused home's check reads: a run posts one or two.
 const PAUSED_LINES_READ = 10;
 
-/** Who is in a chat for R3 (addressedBots): its people, its bots, and whether its bots join in (D-115, D-129). */
-const presentIn = async ({ chats }, chatId, joinIn, call) =>
-  ({ people: await chats.people(chatId, call), bots: await chats.bots(chatId, call), joinIn });
-
-/** The messages after a message id; every one when there is none yet (0: nothing read or answered). */
-const newerThan = (id) => (Number(id) > 0 ? { afterId: String(id) } : {});
-
 /** A waiting message's words, as the prompt that names it quotes them, the people it mentions by name (D-114). */
 const waitingWords = (message) => peopleNamed(message.body.text, message.body.mentionedPeople).slice(0, 1500);
 
@@ -742,9 +741,6 @@ async function arrivedWhileBusy(turns, seat, asked, call) {
   const [message] = await turns.messages(seat.chat_id, { role: "user", kind: "text", ...newerThan(asked - 1) }, { limit: 1 }, call);
   return message ? waitingWords(message) : "";
 }
-
-/** Who pays for a seat's turn (R8): the person it works for, in its home. */
-const meteredAs = (seat) => ({ userId: seat.user_id, botId: seat.id, workspaceId: seat.workspace_id });
 
 /** A reply that isn't checkpointed keeps none of its steps along the way. */
 async function keepNoSteps() {}

@@ -252,7 +252,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No objectives yet: add this quarter's."
           },
           {
             "type": "chart",
@@ -542,7 +543,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No key results yet: add them to an objective."
           }
         ]
       }

@@ -192,7 +192,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No orders yet."
           }
         ]
       },
@@ -534,7 +535,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No suppliers yet: tag a contact as a supplier."
           }
         ]
       },
@@ -629,7 +631,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No orders from this supplier yet."
           }
         ],
         "title": "=data.item.name",

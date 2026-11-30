@@ -66,7 +66,7 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
 
   // The Builder's app: refused drafts come back as errors; a good one posts a card.
   assert.equal((await run(builder.appCreate, { name: "Suppliers", icon: "star" })).slug, "suppliers");
-  const definition = { home: "list", screens: { list: { data: { all: { from: "suppliers" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.nmae" }] }] } } };
+  const definition = { home: "list", screens: { list: { data: { all: { from: "suppliers" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.nmae" }], empty: "Nothing here yet." }] } } };
   const refused = await run(builder.appSaveDraft, { slug: "suppliers", definition, summary: "First list" });
   assert.equal(refused.status, "not saved");
   assert.match(refused.errors[0].message, /Did you mean "name"/u);
@@ -85,7 +85,7 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
   // A draft that passes the save check but whose screen fails when it loads comes back to be fixed.
   const source = await run(builder.scriptSave, { app: "suppliers", key: "top", kind: "source", summary: "Top suppliers", code: "async function main(input) { if (!input || !input.limit) throw new Error('limit is needed'); return [] }", tests: [{ name: "with a limit", input: { limit: 1 }, records: {}, expect: [] }] });
   assert.equal(source.status, "saved", JSON.stringify(source));
-  const broken = { home: "list", screens: { ...definition.screens, top: { data: { best: { script: "top", input: {} } }, content: [{ type: "table", rows: "=data.best", columns: [{ label: "Name", value: "=row.name" }] }] } } };
+  const broken = { home: "list", screens: { ...definition.screens, top: { data: { best: { script: "top", input: {} } }, content: [{ type: "table", rows: "=data.best", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }] } } };
   const loaded = await run(builder.appSaveDraft, { slug: "suppliers", definition: broken, summary: "Top suppliers" });
   assert.equal(loaded.status, "draft saved, but some screens don't load", JSON.stringify(loaded));
   assert.match(loaded.problems[0], /Screen top, query best: .*limit is needed/u);

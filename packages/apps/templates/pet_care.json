@@ -219,7 +219,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No pets yet: add yours."
           }
         ]
       },
@@ -509,7 +510,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "Nothing due for the pets soon."
           },
           {
             "type": "calendar",

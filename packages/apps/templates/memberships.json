@@ -163,7 +163,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No members yet: add the first one."
           }
         ]
       },
@@ -337,27 +338,12 @@
             "size": "body"
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.soon",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Plan",
-                "value": "=row.plan"
-              },
-              {
-                "label": "Renews",
-                "value": "=row.renews"
-              },
-              {
-                "label": "Email",
-                "value": "=row.email"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.name",
+            "overline": "=row.plan",
+            "supporting": "=row.renews",
+            "onOpen": [
               {
                 "go": {
                   "screen": "member",
@@ -367,13 +353,10 @@
                 }
               }
             ],
-            "rowActions": [
-              {
-                "type": "button",
+            "trailing": {
+              "button": {
                 "label": "Renewed",
-                "emphasis": "subtle",
                 "icon": "check",
-                "confirm": "Renew this membership?",
                 "do": [
                   {
                     "update": {
@@ -385,11 +368,22 @@
                     }
                   },
                   {
-                    "notify": "=\"Done.\""
+                    "notify": "=row.name + \" renewed\""
+                  }
+                ],
+                "undo": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "renews": "=addMonths(row.renews, row.plan == \"Monthly\" ? -1 : -12)"
+                      }
+                    }
                   }
                 ]
               }
-            ]
+            },
+            "empty": "No one renews in the next month."
           }
         ]
       },

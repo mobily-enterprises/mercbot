@@ -66,7 +66,9 @@ test("a draft preview works on practice data, and nothing reaches the live app",
       { key: "name", type: "text", required: true },
       { key: "email", type: "email" },
       { key: "company", type: "link", target: "companies" },
-      { key: "stage", type: "choice", choices: ["New", "Won"] }
+      { key: "stage", type: "choice", choices: ["New", "Won"] },
+      { key: "value", type: "money" },
+      { key: "since", type: "date" }
     ]
   }, options);
   await registry.createTable(person, { key: "numbers", fields: [{ key: "n", type: "number" }] }, options);
@@ -106,8 +108,10 @@ test("a draft preview works on practice data, and nothing reaches the live app",
           {
             type: "table",
             rows: "=data.all",
-            columns: [{ label: "Name", value: "=row.name" }, { label: "Company", value: "=row.company" }, { label: "Stage", value: "=row.stage" }, ...extraColumns],
-            rowActions: [{ type: "button", label: "Win", do: [{ runScript: { script: "win", input: { id: "=row.id" } } }] }]
+            // A table with a row button compares figures (D-173): each deal's value and since when.
+            columns: [{ label: "Name", value: "=row.name" }, { label: "Company", value: "=row.company" }, { label: "Stage", value: "=row.stage" }, { label: "Value", value: "=row.value" }, { label: "Since", value: "=row.since" }, ...extraColumns],
+            rowActions: [{ type: "button", label: "Win", do: [{ runScript: { script: "win", input: { id: "=row.id" } } }] }],
+            empty: "Nothing here yet."
           },
           { type: "totals", label: "By stage", rows: "=data.byStage" },
           {
@@ -123,8 +127,8 @@ test("a draft preview works on practice data, and nothing reaches the live app",
           }
         ]
       },
-      numbers: { data: { all: { from: "numbers", sort: "n", limit: 5 } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "N", value: "=string(row.n)" }] }] },
-      names: { public: true, data: { all: { from: "contacts", sort: "name" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }] }] }
+      numbers: { data: { all: { from: "numbers", sort: "n", limit: 5 } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "N", value: "=string(row.n)" }], empty: "Nothing here yet." }] },
+      names: { public: true, data: { all: { from: "contacts", sort: "name" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }] }
     }
   });
   assert.deepEqual((await apps.saveDraft(person, "crm", definition(), "v1", options)).errors, []);
@@ -184,7 +188,7 @@ test("a draft preview works on practice data, and nothing reaches the live app",
   await registry.createTable(person, { key: "deals", fields: [{ key: "title", type: "text", required: true }] }, options);
   await gate.create(data, "deals", { title: "Website" });
   const withDeals = definition([{ label: "Phone", value: "=row.phone" }]);
-  withDeals.screens.deals = { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Title", value: "=row.title" }] }] };
+  withDeals.screens.deals = { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Title", value: "=row.title" }], empty: "Nothing here yet." }] };
   withDeals.screens.people.content[3].content[0].fields.push("phone");
   assert.deepEqual((await apps.saveDraft(person, "crm", withDeals, "v3", options)).errors, []);
   await runtime.action(ctx, { ...draft, screen: "people", path: "content/3/content/0/buttons/0/do", values: { name: "Dev Shah", phone: "+44 20 7946 0000" } });
@@ -212,8 +216,8 @@ test("a draft preview works on practice data, and nothing reaches the live app",
   const shown = await trial.tryScreen(ctx, { slug: "crm" });
   assert.equal(shown.shown.screen, "people");
   assert.deepEqual(shown.shown.parts[0], { text: "People: 2" });
-  assert.deepEqual(shown.shown.parts[1].columns, ["Name", "Company", "Stage", "Phone"]);
-  assert.deepEqual(shown.shown.parts[1].rows[0].cells, ["Ana Ruiz", "Acme", "New", "—"]);
+  assert.deepEqual(shown.shown.parts[1].columns, ["Name", "Company", "Stage", "Value", "Since", "Phone"]);
+  assert.deepEqual(shown.shown.parts[1].rows[0].cells, ["Ana Ruiz", "Acme", "New", "—", "—", "—"]);
   assert.deepEqual(shown.shown.parts[1].rows[0].buttons, [{ button: "Win", press: "content/1/rowActions/0/do" }]);
   assert.deepEqual(shown.shown.parts[3].parts[0].buttons, [{ button: "Add", press: "content/3/content/0/buttons/0/do" }]);
   const tried = await trial.tryScreen(ctx, { slug: "crm", press: "Add", values: { name: "Eve Moss", stage: "Won" } });
@@ -293,7 +297,7 @@ test("reads of a copy Reset has just made, more at once than the pool has connec
   await registry.createTable(person, { key: "contacts", fields: [{ key: "name", type: "text", required: true }] }, options);
   for (const name of ["Ana Ruiz", "Ben Okafor", "Carla Mendes"]) await gate.create(home.ctx(person), "contacts", { name });
   await apps.createApp(person, { name: "CRM" }, options);
-  const screen = { data: { all: { from: "contacts", sort: "name" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }] }] };
+  const screen = { data: { all: { from: "contacts", sort: "name" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }] };
   assert.deepEqual((await apps.saveDraft(person, "crm", { home: "people", screens: { people: screen } }, "v1", options)).errors, []);
   const app = await apps.find("crm", options);
   // The live app read once, as the preview had: the registry's tables and the home's own instance are ready.

@@ -100,7 +100,7 @@
         },
         {
           "screen": "costs",
-          "label": "What it costs",
+          "label": "Costs",
           "icon": "chart"
         }
       ]
@@ -170,7 +170,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No bills yet: add the ones you pay."
           }
         ]
       },

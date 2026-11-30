@@ -204,7 +204,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "Nothing on the list yet: add something to watch."
           }
         ]
       },

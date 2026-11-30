@@ -245,7 +245,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No chores yet: add the jobs around the house."
           }
         ]
       },

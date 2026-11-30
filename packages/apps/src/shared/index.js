@@ -6,7 +6,7 @@ export { withNamedFormulas } from "./namedFormulas.js";
 export { changesOn, jobSchedule } from "./schedules.js";
 export { expandLines } from "./lines.js";
 export { topLevelScreens } from "./screenShape.js";
-export { CHECKBOX_LEADS, rowStepPlaces } from "./listParts.js";
+export { CHECKBOX_LEADS, checkboxUndo, rowStepPlaces } from "./listParts.js";
 export { BRIEF_LIMIT, SUGGESTION_LIMITS, briefOf, suggestionsFor } from "./botBrief.js";
 export { GUIDE_LIMIT, appGuide } from "./appGuide.js";
 export { BOARD_FIELDS, isBoard, shiftDays } from "./boards.js";

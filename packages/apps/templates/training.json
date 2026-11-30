@@ -184,7 +184,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No training recorded yet."
           }
         ]
       },
@@ -357,7 +358,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No training expires in the next two months."
           }
         ]
       },
@@ -421,7 +423,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No courses yet: add the training you offer."
           }
         ]
       },

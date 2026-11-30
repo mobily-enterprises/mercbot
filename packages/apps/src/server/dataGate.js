@@ -139,7 +139,7 @@ export function createDataGate({
     const linked = table.fields.filter((field) => field.type === "link").map((field) => tables.find((entry) => entry.id === field.options?.target));
     const readied = ctx.practice ? new Set([table, ...linked.filter(Boolean), ...rollupTables(tables, table)]) : [];
     for (const each of readied) await practices.ensure(ctx.practice, tables, each, ctx.options);
-    const api = ctx.practice ? await anyapi.practiceFor(homeOf(ctx), ctx.practice.id, tables) : await anyapi.instanceFor(homeOf(ctx));
+    const api = await (ctx.practice ? anyapi.practiceFor(homeOf(ctx), ctx.practice.id, tables) : anyapi.instanceFor(homeOf(ctx), tables));
     return ctx.txOptions ? boundTo(api, ctx.txOptions.trx) : api;
   }
 
@@ -540,7 +540,7 @@ export function createDataGate({
   async function count(ctx, tableIdOrKey) {
     refuse(ctx);
     const { table } = await guard.tableAs(ctx, tableIdOrKey);
-    const api = await anyapi.instanceFor(homeOf(ctx));
+    const api = await anyapi.instanceFor(homeOf(ctx), [table]);
     const result = await api.resources[table.id].aggregate({ measures: { count: { count: "*" } } }, { where: await guard.mineWhere(ctx, table) });
     return Number(result.data?.[0]?.count ?? 0);
   }
@@ -615,7 +615,7 @@ export function createDataGate({
     if (rows.length > IMPORT_MAX) {
       throw new GateError(400, `At most ${IMPORT_MAX} rows at a time.`, { code: "apps_import_too_many", params: { max: IMPORT_MAX } });
     }
-    const api = await anyapi.instanceFor(homeOf(ctx));
+    const api = await anyapi.instanceFor(homeOf(ctx), tables);
     const { titles, known } = await linkTitles(ctx, api, tables, table, rows);
     // A person column names members as exported (two reads, whatever the rows).
     const members = table.fields.some((field) => field.type === "person") ? await membersByName(ctx) : new Map();

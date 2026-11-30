@@ -162,8 +162,22 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     return (await entry.ready).api;
   }
 
-  /** A home's own instance: its live records. */
-  const instanceFor = (workspaceId) => instance(workspaceId);
+  /**
+   * A home's own instance: its live records. Given the home's `tables` (the registry's), one that lacks any of them is
+   * built again, from the tables committed by then. A table is declared on the instance its making took before its
+   * transaction; when that instance was dropped meanwhile (another call's refusal drops it) and a read built the next
+   * one before the table was committed, the next one never had it, and every call on the table found no resource.
+   * @param {string} workspaceId
+   * @param {ReadonlyArray<{ id: string }> | null} [tables]
+   */
+  async function instanceFor(workspaceId, tables = null) {
+    const api = await instance(workspaceId);
+    if (!tables || tables.every((table) => api.resources[table.id])) return api;
+    // Only the instance found lacking goes: another caller may have built the next one already.
+    const current = instances.get(keyOf(workspaceId));
+    if (current && (await current.ready.catch(() => null))?.api === api) drop(keyOf(workspaceId));
+    return instance(workspaceId);
+  }
 
   /**
    * A draft's practice copy's instance (D-71), declaring the home's `tables` (all of them, obsolete

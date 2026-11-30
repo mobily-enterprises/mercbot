@@ -145,7 +145,8 @@
                 "emphasis": "subtle",
                 "icon": "close"
               }
-            ]
+            ],
+            "empty": "No wishes yet: add something you'd love."
           },
           {
             "type": "text",
@@ -153,22 +154,14 @@
             "size": "title"
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.done",
-            "columns": [
-              {
-                "label": "Wish",
-                "value": "=row.title"
-              },
-              {
-                "label": "Whose",
-                "value": "=row.person"
-              }
-            ],
-            "rowActions": [
-              {
-                "type": "button",
+            "title": "=row.title",
+            "supporting": "=row.person",
+            "trailing": {
+              "button": {
                 "label": "Not given",
+                "icon": "back",
                 "do": [
                   {
                     "update": {
@@ -177,12 +170,24 @@
                         "done": "=false"
                       }
                     }
+                  },
+                  {
+                    "notify": "=row.title + \" is a wish again\""
                   }
                 ],
-                "emphasis": "subtle",
-                "icon": "back"
+                "undo": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "done": "=true"
+                      }
+                    }
+                  }
+                ]
               }
-            ]
+            },
+            "empty": "Nothing given yet: tick a wish off once it's given."
           },
           {
             "type": "fab",

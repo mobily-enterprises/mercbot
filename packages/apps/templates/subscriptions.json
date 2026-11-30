@@ -81,17 +81,17 @@
       "items": [
         {
           "screen": "subscriptions",
-          "label": "Subscriptions",
+          "label": "All",
           "icon": "search"
         },
         {
           "screen": "soon",
-          "label": "Renewing soon",
+          "label": "Renewing",
           "icon": "calendar"
         },
         {
           "screen": "cost",
-          "label": "What they cost",
+          "label": "Costs",
           "icon": "chart"
         }
       ]
@@ -167,7 +167,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No subscriptions yet: add the ones you pay for."
           }
         ]
       },
@@ -373,7 +374,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "Nothing renews in the next two weeks."
           }
         ]
       },

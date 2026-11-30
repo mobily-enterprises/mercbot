@@ -136,7 +136,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No bookings yet."
           }
         ]
       },
@@ -235,7 +236,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "You have no bookings yet."
           },
           {
             "type": "button",

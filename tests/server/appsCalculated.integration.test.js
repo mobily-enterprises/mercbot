@@ -26,7 +26,7 @@ const definition = {
         byItem: { from: "orders", groupBy: "item", sum: "total", grandTotal: true }
       },
       content: [
-        { type: "table", rows: "=data.orders", columns: [{ label: "Item", value: "=row.item" }, { label: "Total", value: "=row.total" }, { label: "Caption", value: "=caption(row.item, row.total)" }] },
+        { type: "table", rows: "=data.orders", columns: [{ label: "Item", value: "=row.item" }, { label: "Total", value: "=row.total" }, { label: "Caption", value: "=caption(row.item, row.total)" }], empty: "Nothing here yet." },
         { type: "totals", label: "By item", rows: "=data.byItem" },
         { type: "form", table: "orders", fields: ["item", "price", "quantity", "total"], buttons: [{ type: "button", label: "Add", do: [{ create: { table: "orders", values: "=form.values" } }] }] }
       ]

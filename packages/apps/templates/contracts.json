@@ -202,7 +202,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No contracts yet: add the ones you have."
           },
           {
             "type": "totals",
@@ -400,7 +401,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No contract ends in the next four months."
           }
         ]
       },

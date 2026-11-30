@@ -73,12 +73,12 @@ test("apps on the earlier visitor rules are listed, then narrowed, restored and 
     home: "inside",
     public: { home: "mine", signIn: "required", tables: { people: { read: "own", owner: "email", create: true, update: "own" } } },
     screens: {
-      inside: { data: { all: { from: "people" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Salary", value: "=row.salary" }] }] },
+      inside: { data: { all: { from: "people" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Salary", value: "=row.salary" }], empty: "Nothing here yet." }] },
       mine: {
         public: true,
         data: { mine: { from: "people", sort: "name" } },
         content: [
-          { type: "table", rows: "=data.mine", columns: [{ label: "Name", value: "=row.name" }, { label: "Team", value: "=row.team" }, ...extra], onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }] },
+          { type: "table", rows: "=data.mine", columns: [{ label: "Name", value: "=row.name" }, { label: "Team", value: "=row.team" }, ...extra], onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }], empty: "Nothing here yet." },
           { type: "form", table: "people", fields: ["name"], buttons: [{ type: "button", label: "Join", do: [{ create: { table: "people", values: "=form.values", preset: { note: "Joined online" } } }] }] }
         ]
       },
@@ -99,17 +99,17 @@ test("apps on the earlier visitor rules are listed, then narrowed, restored and 
       board: {
         public: true,
         data: { list: { from: "people" }, names: { script: "names" } },
-        content: [{ type: "table", rows: "=data.list", columns: [{ label: "Name", value: "=row.name" }] }, { type: "table", rows: "=data.names", columns: [{ label: "Name", value: "=row.name" }] }]
+        content: [{ type: "table", rows: "=data.list", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }, { type: "table", rows: "=data.names", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }]
       }
     }
   });
   const listedApp = {
     home: "all",
     public: { home: "all", tables: { people: { can: ["list"], rows: "all", read: ["name"] } } },
-    screens: { all: { public: true, data: { all: { from: "people" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }] }] } }
+    screens: { all: { public: true, data: { all: { from: "people" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }] } }
   };
   const directory = await install("Directory", listedApp);
-  const internal = await install("Internal", { home: "list", screens: { list: { data: { all: { from: "people" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }] }] } } });
+  const internal = await install("Internal", { home: "list", screens: { list: { data: { all: { from: "people" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }] } } });
 
   const before = await live("stays");
   const visitor = { signedIn: true, email: "ann@example.test" };

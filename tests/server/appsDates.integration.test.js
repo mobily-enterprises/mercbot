@@ -32,7 +32,7 @@ test("the home's time zone: who sets it, today in a filter, and totals by month"
           monthly: { from: "tasks", groupBy: "due", by: "month", sum: "amount" }
         },
         content: [
-          { type: "table", rows: "=data.due", columns: [{ label: "Title", value: "=row.title" }] },
+          { type: "table", rows: "=data.due", columns: [{ label: "Title", value: "=row.title" }], empty: "Nothing here yet." },
           { type: "totals", label: "By month", rows: "=data.monthly" }
         ]
       }

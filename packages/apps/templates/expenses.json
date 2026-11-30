@@ -190,7 +190,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No claims yet: add your first expense."
           }
         ]
       },

@@ -1,4 +1,5 @@
 import { isObject } from "./definitions.js";
+import { isFormula } from "./formulas.js";
 
 // Screens that make sense (D-167, Material 3). The platform gives every screen below the top level its back arrow and
 // its title, so an app never draws its own; and a screen has one purpose: it shows the record, and its edit and its
@@ -13,6 +14,62 @@ export const BACK_BUTTON = "the platform's back arrow does this: remove the butt
 export const SETTINGS_SCREEN = 'is the platform\'s own Settings page (/apps/<app>/settings), which lists the screens your navigation marks "settings": true: give this screen another name, and mark it "settings": true in the navigation.';
 /** Why a screen holding a form beside another form, or beside a list people change, is refused (D-167). */
 export const ONE_PURPOSE = "one purpose a screen (Material 3): show the record, and edit it or add to its lists in dialogs.";
+
+/** A text part's sizes that head a screen. */
+const HEADINGS = new Set(["headline", "title"]);
+/** Why a screen never starts with a heading (D-173): the top app bar names it. */
+export const SCREEN_HEADING =
+  'the top app bar names the screen, so a heading never starts it (Material 3): give the screen a "title" (words, or a formula such as "=data.item.name"), which the bar shows, and remove this text. A main screen is named by its navigation item, and a list\'s headings are its groupBy.';
+
+/** The most everyday destinations an app's navigation holds (D-173): a phone's navigation bar has room for five. */
+export const MOST_DESTINATIONS = 5;
+/** The longest label of an everyday destination (D-173), under its icon in the bar and the rail. */
+export const DESTINATION_LABEL_MAX = 12;
+
+/**
+ * The save check of an app's navigation's size and style (D-173, Material 3's navigation bar and rail): at most five
+ * everyday destinations, each named in one or two short words; what's set up once is on the app's Settings page; and the
+ * platform picks a bar or a rail by the window (D-168), so a definition never says which.
+ */
+export function checkNavigationShape(definition, { report, screens = {}, icons = [] }) {
+  const navigation = isObject(definition?.navigation) ? definition.navigation : null;
+  if (!navigation) return;
+  if (navigation.style !== undefined) {
+    report(
+      "navigation.style",
+      'the platform picks the navigation by the window (a bar at the bottom of a phone, a rail on the left wider): leave "style" out.'
+    );
+  }
+  const items = Array.isArray(navigation.items) ? navigation.items : [];
+  const everyday = items.map((item, index) => ({ item, index })).filter(({ item }) => isObject(item) && item.settings !== true);
+  if (everyday.length > MOST_DESTINATIONS) {
+    report(
+      "navigation.items",
+      `an app's navigation holds at most ${MOST_DESTINATIONS} everyday destinations (a phone's bar has room for five), and this has ` +
+        `${everyday.length}: mark the screens set up once, such as shops, units or categories, "settings": true, and the platform ` +
+        "lists them on the app's Settings page."
+    );
+  }
+  for (const { item, index } of everyday) {
+    if (typeof item.label === "string" && item.label.trim().length > DESTINATION_LABEL_MAX) {
+      report(
+        `navigation.items[${index}].label`,
+        "is the destination's name under its icon in the navigation bar and rail: one or two short words, at most " +
+          `${DESTINATION_LABEL_MAX} characters, such as "Shop run" (the screen's "title" can say more).`
+      );
+    }
+  }
+  items.forEach((item, index) => {
+    if (!screens[item.screen]) report(`navigation.items[${index}].screen`, `screen "${item.screen}" doesn't exist.`);
+    if (screens[item.screen]?.copiedFrom) report(`navigation.items[${index}].screen`, "a copy of a view shows inside a screen, not on its own.");
+    if (typeof item.label !== "string" || !item.label.trim()) report(`navigation.items[${index}].label`, "needs a label.");
+    if (item.icon !== undefined && !icons.includes(item.icon)) report(`navigation.items[${index}].icon`, `must be one of: ${icons.join(", ")}`);
+    // The app's own Settings (D-165, D-168): listed on the platform's Settings page, apart from its everyday screens.
+    if (item.settings !== undefined && typeof item.settings !== "boolean") {
+      report(`navigation.items[${index}].settings`, "is true to list this screen on the app's Settings page, apart from its everyday screens.");
+    }
+  });
+}
 
 /** The top-level screens: the app's first screen and those in its navigation, its Settings ones included. */
 export function topLevelScreens(definition) {
@@ -30,6 +87,9 @@ function goSteps(value, path, found = []) {
   }
   return found;
 }
+
+/** Whether steps open a screen (a `go`, an `if`'s branches included). */
+export const goesToAScreen = (steps) => goSteps(steps, "steps").length > 0;
 
 /**
  * How far each screen is from the top level, following the `go`s that open screens: 0 for the top level, 1 for what
@@ -102,7 +162,7 @@ function buttonsIn(nodes, path, found = []) {
  * one step goes to its parent, or to a screen nearer the top level that opens it, is what the back arrow does (an edit
  * screen's Save going back to its record opens the record too, yet the record's Edit is no way back).
  */
-export function checkScreenPlaces(definition, { report, icons = [] }) {
+export function checkScreenPlaces(definition, { report, icons = [], readOnly = false }) {
   // An action's icon never means a destination too (Material 3).
   checkActionIcons(definition, { report });
   const screens = isObject(definition?.screens) ? definition.screens : {};
@@ -114,6 +174,12 @@ export function checkScreenPlaces(definition, { report, icons = [] }) {
     const base = `screens.${key}`;
     // Its supporting pane and bar actions (D-170), in its own content; a view's copy has neither.
     if (!screen.copiedFrom) checkPanes(base, screen, { report, icons });
+    // The bar names the screen (D-173): a heading as its first part repeats or replaces its title. A public screen is
+    // shown without the app's bar, and a view inside a screen, so their own headings stay.
+    const [first] = Array.isArray(screen.content) ? screen.content : [];
+    if (!readOnly && !screen.copiedFrom && screen.public !== true && isObject(first) && first.type === "text" && HEADINGS.has(first.size)) {
+      report(`${base}.content[0]`, SCREEN_HEADING);
+    }
     if (screen.title !== undefined && (typeof screen.title !== "string" || !/^\S.{0,79}$/su.test(screen.title))) {
       report(`${base}.title`, 'is the screen\'s title in its top bar: words (at most 80 characters), or a formula such as "=data.item.name".');
     }
@@ -287,7 +353,7 @@ export function checkMaterialParts(base, screen, { report }) {
   const hasFab = parts.some(({ node }) => node.type === "fab");
   for (const { node, path, inForm } of parts) {
     const columns = Array.isArray(node.columns) ? node.columns : [];
-    if (node.type === "table" && screen.public !== true && columns.length === 1 && !node.search && goSteps(node.onRowClick, "onRowClick").length) {
+    if (node.type === "table" && screen.public !== true && columns.length === 1 && !node.search && goesToAScreen(node.onRowClick)) {
       const list = `{ "type": "list", "rows": ${JSON.stringify(String(node.rows ?? "=data.<list>"))}, "title": ${JSON.stringify(String(columns[0]?.value ?? "=row.name"))}, "onOpen": [its onRowClick steps] }`;
       report(path, `a table compares columns side by side (figures, dates, money); one column of things to open is a list (Material 3): ${list}.`);
     }
@@ -298,6 +364,70 @@ export function checkMaterialParts(base, screen, { report }) {
       report(`${path}.icon`, 'an input that adds on Enter is a text field with the "add" icon; the search bar (icon "search") is only for finding things.');
     }
   }
+}
+
+// What a table compares (D-173): figures, amounts and dates, by a column's field's type or what its formula gives.
+const COMPARABLE_FIELDS = new Set(["number", "money", "date", "datetime"]);
+const COMPARABLE_CALL = /\b(?:formatMoney|formatDate|daysSince|daysBetween|yearsSince|addDays|addMonths|startOfWeek|startOfMonth)\s*\(/u;
+
+/** Why a list or table needs its empty words (D-173): every empty state has an icon and words (Material 3). */
+export const emptyNeeded = (type) =>
+  `is what the ${type} says when it has nothing, under the platform's icon: give it "empty", a sentence saying what ` +
+  'would be here and how to add it, such as "No shops yet: add the shops you go to."';
+
+/** Whether a table's column is a figure, an amount or a date: its field's type, or what its formula gives (`typeOf`). */
+function comparableColumn(column, table, typeOf) {
+  if (!isObject(column) || column.display === "chip" || typeof column.value !== "string" || !isFormula(column.value)) return false;
+  const name = /^=row\.([A-Za-z_]\w*)$/u.exec(column.value)?.[1];
+  const field = name && table ? table.fields.find((entry) => !entry.obsolete && entry.key === name) : null;
+  if (field) return COMPARABLE_FIELDS.has(field.type);
+  if (COMPARABLE_CALL.test(column.value)) return true;
+  return ["int", "double"].includes(typeOf(column.value));
+}
+
+/** Whether a table's rows are tapped, have buttons or are swiped: rows people act on. */
+const actedOn = (node) =>
+  (Array.isArray(node.onRowClick) && node.onRowClick.length > 0) ||
+  (Array.isArray(node.rowActions) && node.rowActions.length > 0) ||
+  node.swipe !== undefined;
+
+/**
+ * A table the Builder writes (D-173): it says something when empty, and what it is refused for when people act on it,
+ * with the list it should be. A table compares figures (amounts, dates, counts) side by side, so it has three columns at
+ * least, a figure among them (as its fields' types and formulas say, `typeOf` giving a formula's), and two when its rows
+ * have their own buttons or a swipe (things to tick off); things to tick or open are a list. A public screen keeps its
+ * tables (it can't have a list yet), and so does a table with its search box, which pages, sorts by a column and
+ * searches its records, as a data table does; the one-column table whose rows open a screen has its own refusal
+ * (checkMaterialParts).
+ */
+export function checkOwnTable(path, node, screen, { report, table, typeOf }) {
+  if (node.empty === undefined) report(`${path}.empty`, emptyNeeded("table"));
+  const columns = Array.isArray(node.columns) ? node.columns : [];
+  const comparable = columns.filter((column) => comparableColumn(column, table, typeOf)).length;
+  if (screen?.public === true || node.search || !actedOn(node)) return;
+  if (columns.length === 1 && goesToAScreen(node.onRowClick)) return;
+  // Rows with their own buttons or a swipe are things to tick off, so it takes two figures to be a table of them.
+  const ticked = (Array.isArray(node.rowActions) && node.rowActions.length > 0) || node.swipe !== undefined;
+  if (columns.length >= 3 && comparable >= (ticked ? 2 : 1)) return;
+  const said = (value, fallback) => JSON.stringify(typeof value === "string" ? value : fallback);
+  const button = Array.isArray(node.rowActions) ? node.rowActions.find(isObject) : null;
+  const parts = [
+    `"type": "list"`,
+    `"rows": ${said(node.rows, "=data.<list>")}`,
+    `"title": ${said(columns[0]?.value, "=row.name")}`,
+    ...(columns[1] ? [`"supporting": ${said(columns[1].value, "=row.<field>")}`] : []),
+    ...(Array.isArray(node.onRowClick) && node.onRowClick.length ? ['"onOpen": [its onRowClick steps]'] : []),
+    ...(button ? [`"trailing": { "button": { "label": ${said(button.label, "Done")}, "icon": ${said(button.icon, "done")}, "do": [its steps] } }`] : []),
+    ...(node.swipe !== undefined ? ['"swipe": its swipe'] : []),
+    `"empty": ${said(node.empty, "Nothing here yet: add the first one.")}`
+  ];
+  report(
+    path,
+    "a table compares figures side by side (amounts, dates, counts): three columns at least, a figure among them, and two " +
+      "when its rows have buttons or a swipe. Things to tick or open are a list (Material 3): the item's \"title\" and its " +
+      "\"supporting\" line, a \"leading\" checkbox to tick it, \"onOpen\" to open it, a row's button as its \"trailing\" " +
+      `button: { ${parts.join(", ")} }.`
+  );
 }
 
 /** The suggestion for an action whose icon is taken: one that means an action only. */

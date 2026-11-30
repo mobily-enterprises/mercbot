@@ -190,7 +190,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No starters yet: add the next person joining."
           }
         ]
       },
@@ -456,31 +457,12 @@
             "size": "body"
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.open",
-            "columns": [
-              {
-                "label": "Starter",
-                "value": "=row.starter"
-              },
-              {
-                "label": "Step",
-                "value": "=row.step"
-              },
-              {
-                "label": "When",
-                "value": "=row.stage"
-              },
-              {
-                "label": "Due",
-                "value": "=row.due"
-              },
-              {
-                "label": "Who",
-                "value": "=row.owner"
-              }
-            ],
-            "onRowClick": [
+            "overline": "=row.starter",
+            "title": "=row.step",
+            "supporting": "=row.due",
+            "onOpen": [
               {
                 "go": {
                   "screen": "starter",
@@ -490,11 +472,9 @@
                 }
               }
             ],
-            "rowActions": [
-              {
-                "type": "button",
+            "trailing": {
+              "button": {
                 "label": "Done",
-                "emphasis": "subtle",
                 "icon": "done",
                 "do": [
                   {
@@ -506,11 +486,22 @@
                     }
                   },
                   {
-                    "notify": "=\"Done.\""
+                    "notify": "=row.step + \" done\""
+                  }
+                ],
+                "undo": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "done": "=false"
+                      }
+                    }
                   }
                 ]
               }
-            ]
+            },
+            "empty": "Every step is done: a new starter's steps show here."
           }
         ]
       },

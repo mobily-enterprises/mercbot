@@ -9,12 +9,12 @@ const field = (id, key, type, options = {}) => ({ id, key, label: key, type, opt
 const tables = [{ id: "t_items", key: "items", label: "Items", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_unit", "unit", "text")] }];
 const edit = { type: "button", label: "Edit", icon: "edit", do: [{ openDialog: "edit" }] };
 const remove = { type: "button", label: "Remove this item", confirm: "Remove it?", do: [{ markObsolete: { record: "=data.item" } }] };
-const supporting = { type: "supporting", label: "Also", content: [{ type: "text", value: "Running low" }, { type: "list", rows: "=data.all", title: "=row.name" }] };
+const supporting = { type: "supporting", label: "Also", content: [{ type: "text", value: "Running low" }, { type: "list", rows: "=data.all", title: "=row.name", empty: "Nothing running low." }] };
 const app = ({ list = [], item = [], publicItem = false } = {}) => ({
   home: "list",
   navigation: { items: [{ screen: "list", label: "List", icon: "check" }] },
   screens: {
-    list: { data: { all: { from: "items" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }] }, ...list] },
+    list: { data: { all: { from: "items" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }], empty: "No items yet." }, ...list] },
     item: {
       params: { id: { type: "string" } },
       title: "=data.item.name",

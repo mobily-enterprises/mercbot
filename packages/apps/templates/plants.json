@@ -149,7 +149,8 @@
                   }
                 ]
               }
-            ]
+            ],
+            "empty": "No plant needs water today."
           }
         ]
       },
@@ -217,7 +218,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No plants yet: add the ones you look after."
           }
         ]
       },

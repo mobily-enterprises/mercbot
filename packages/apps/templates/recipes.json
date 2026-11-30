@@ -184,7 +184,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No recipes yet: add the ones you cook."
           }
         ]
       },
@@ -365,7 +366,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No favourites yet: mark the recipes you love."
           }
         ]
       },

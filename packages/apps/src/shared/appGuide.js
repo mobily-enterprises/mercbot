@@ -1,4 +1,5 @@
 import { expandLines } from "./lines.js";
+import { checkboxUndo } from "./listParts.js";
 import { barPlaces } from "./screenShape.js";
 
 // The app guide (D-147): everything about an app, in plain labelled text, written by Mercbot the same way for every app,
@@ -182,6 +183,8 @@ const ACTS = {
   // Material 3's list, filter chips and FAB (D-167): what a tap on each does.
   list: (node, scriptOf, data = {}) => {
     const checkbox = node.leading?.checkbox;
+    // Unticking is its own undo, else setting back what its tick set (D-173), which the platform does by itself.
+    const untick = checkbox ? checkboxUndo(checkbox) : null;
     const trailing = node.trailing || {};
     // A list query's records come a page at a time (its limit, else 100), with Show more at the list's end.
     const query = data[/^=data\.(\w+)$/u.exec(String(node.rows ?? ""))?.[1]];
@@ -189,7 +192,7 @@ const ACTS = {
     return [
       `list of ${said(node.rows)}, each item ${said(node.title ?? "")}${node.supporting ? ` over ${said(node.supporting)}` : ""}${node.groupBy ? `, under headings by ${said(node.groupBy)}` : ""}${paged}${shownWhen(node)}`,
       ...(node.onOpen ? [`tapping an item ${stepsWords(node.onOpen, scriptOf)}`] : []),
-      ...(checkbox ? [`its checkbox, ticked when ${said(checkbox.checked)}: ticking it ${stepsWords(checkbox.do, scriptOf)}${checkbox.undo ? `; unticking it ${stepsWords(checkbox.undo, scriptOf)}` : ""}`] : []),
+      ...(checkbox ? [`its checkbox, ticked when ${said(checkbox.checked)}: ticking it ${stepsWords(checkbox.do, scriptOf)}${untick ? `; unticking it ${stepsWords(untick, scriptOf)}` : ""}`] : []),
       // An item's life indicator (D-171), and a trailing button the snackbar's Undo undoes.
       ...(node.life ? [`its life indicator: ${said(node.life.used ?? "")} of its life used (its arc), coloured by its days left${node.life.days !== undefined ? ` ${said(node.life.days)}` : ""} (green, amber from 3 days, red on the last 2, a red disc past it), with its words ${said(node.life.label ?? "")}`] : []),
       ...(trailing.button ? [`on each item, ${buttonLine(trailing.button, scriptOf)}${trailing.button.undo ? `; its Undo ${stepsWords(trailing.button.undo, scriptOf)}` : ""}`] : []),

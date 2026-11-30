@@ -15,7 +15,7 @@ const app = (list, data = { food: { from: "food" } }) => ({
   screens: { kitchen: { data, content: [list] } }
 });
 const messages = (definition) => checkApp(definition, tables).map((error) => `${error.path}: ${error.message}`);
-const list = (extra) => ({ type: "list", rows: "=data.food", title: "=row.name", ...extra });
+const list = (extra) => ({ type: "list", rows: "=data.food", title: "=row.name", empty: "Nothing in the kitchen.", ...extra });
 const life = { used: "=row.used", label: '=row.used >= 1.0 ? "Use today" : "Fine"' };
 
 test("a list's item takes a life indicator: how much of its life is used, its days left, and its words", () => {

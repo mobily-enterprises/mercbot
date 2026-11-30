@@ -142,7 +142,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No entries yet: write today's."
           }
         ]
       },

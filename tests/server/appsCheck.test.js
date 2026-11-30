@@ -27,7 +27,7 @@ const tables = [
 
 const app = () => ({
   home: "list",
-  navigation: { style: "rail", items: [{ screen: "list", label: "People", icon: "person" }, { screen: "sales", label: "Sales", icon: "chart" }] },
+  navigation: { items: [{ screen: "list", label: "People", icon: "person" }, { screen: "sales", label: "Sales", icon: "chart" }] },
   screens: {
     list: {
       state: { search: { type: "string", default: "" } },
@@ -37,8 +37,9 @@ const app = () => ({
         {
           type: "table",
           rows: "=data.people",
-          columns: [{ label: "Name", value: "=row.name" }, { label: "Status", value: "=row.status", display: "chip" }],
-          onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }]
+          columns: [{ label: "Name", value: "=row.name" }, { label: "Status", value: "=row.status", display: "chip" }, { label: "Started", value: "=row.started" }],
+          onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }],
+          empty: "No one yet: add the people you work with."
         }
       ]
     },
@@ -46,7 +47,7 @@ const app = () => ({
       params: { id: { type: "string" } },
       data: { person: { record: "users", id: "=params.id" } },
       content: [
-        { type: "text", value: '=data.person.name + " · " + data.person.email', size: "headline" },
+        { type: "text", value: '=data.person.name + " · " + data.person.email', size: "body" },
         {
           type: "form",
           record: "=data.person",
@@ -73,11 +74,16 @@ test("a definition's own screen named settings is refused, saying the platform's
   assert.deepEqual(checkApp(definition, tables), [{ path: "screens.settings", message: SETTINGS_SCREEN }]);
 });
 
-test("navigation.style is accepted and ignored: left out, rail, tabs or any other word", () => {
-  for (const style of [undefined, "rail", "tabs", "bottom"]) {
+// D-173 (amends D-168, which still accepted and ignored it): the platform picks the navigation, so a definition never
+// says which; the templates lost it, and a cheap model wrote "rail" all the same.
+test("navigation.style is refused, saying the platform picks the navigation by the window", () => {
+  for (const style of ["rail", "tabs", "bottom"]) {
     const definition = app();
-    definition.navigation = { ...(style ? { style } : {}), items: definition.navigation.items };
-    assert.deepEqual(checkApp(definition, tables), [], String(style));
+    definition.navigation = { style, items: definition.navigation.items };
+    assert.deepEqual(checkApp(definition, tables), [{
+      path: "navigation.style",
+      message: 'the platform picks the navigation by the window (a bar at the bottom of a phone, a rail on the left wider): leave "style" out.'
+    }], style);
   }
 });
 
@@ -182,7 +188,7 @@ test("public screens stay public, never wake a bot, and save exactly what their 
         public: true,
         data: { me: { from: "users" }, won: { from: "deals", groupBy: "stage" } },
         content: [
-          { type: "table", rows: "=data.me", columns: [{ label: "Name", value: "=row.name" }], onRowClick: [{ go: { screen: "edit_me", params: { id: "=row.id" } } }] },
+          { type: "table", rows: "=data.me", columns: [{ label: "Name", value: "=row.name" }], onRowClick: [{ go: { screen: "edit_me", params: { id: "=row.id" } } }], empty: "You haven't joined yet." },
           { type: "chart", rows: "=data.won" }
         ]
       },
@@ -243,12 +249,12 @@ test("visitor access lists what visitors may reach, and every public screen must
       }
     },
     screens: {
-      inside: { data: { all: { from: "users" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Left", value: "=row.left_on" }] }] },
+      inside: { data: { all: { from: "users" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Left", value: "=row.left_on" }], empty: "No one has left." }] },
       mine: {
         public: true,
         data: { me: { from: "users", sort: "name" }, won: { from: "deals", groupBy: "salesperson", sum: "amount" } },
         content: [
-          { type: "table", rows: "=data.me", columns: [{ label: "Name", value: "=row.name" }], onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }] },
+          { type: "table", rows: "=data.me", columns: [{ label: "Name", value: "=row.name" }], onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }], empty: "You haven't joined yet." },
           { type: "chart", rows: "=data.won", measure: "total" },
           { type: "form", table: "users", fields: ["name", "email"], buttons: [{ type: "button", label: "Join", do: [{ create: { table: "users", values: "=form.values", preset: { status: "Active" } } }] }] }
         ]

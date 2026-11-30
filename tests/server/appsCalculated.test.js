@@ -143,7 +143,7 @@ const app = (extra = {}) => ({
     list: {
       data: { orders: { from: "orders", sort: "item" }, byItem: { from: "orders", groupBy: "item", sum: "total", grandTotal: true } },
       content: [
-        { type: "table", rows: "=data.orders", columns: [{ label: "Item", value: "=row.label" }, { label: "Total", value: "=price_text(row.total)" }, { label: "Big", value: "=row.big" }] },
+        { type: "table", rows: "=data.orders", columns: [{ label: "Item", value: "=row.label" }, { label: "Total", value: "=price_text(row.total)" }, { label: "Big", value: "=row.big" }], empty: "No orders yet." },
         { type: "totals", label: "By item", rows: "=data.byItem" },
         { type: "form", table: "orders", fields: ["item", "price", "quantity", "total"], buttons: [{ type: "button", label: "Add", do: [{ create: { table: "orders", values: "=form.values" } }] }] }
       ]

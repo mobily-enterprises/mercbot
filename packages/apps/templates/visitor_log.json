@@ -93,7 +93,7 @@
       "items": [
         {
           "screen": "here",
-          "label": "In the building",
+          "label": "Here now",
           "icon": "person"
         },
         {
@@ -124,35 +124,12 @@
             "size": "body"
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.here",
-            "columns": [
-              {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Company",
-                "value": "=row.company"
-              },
-              {
-                "label": "Visiting",
-                "value": "=row.visiting"
-              },
-              {
-                "label": "Purpose",
-                "value": "=row.purpose"
-              },
-              {
-                "label": "Arrived",
-                "value": "=row.arrived"
-              },
-              {
-                "label": "Badge",
-                "value": "=row.badge_number"
-              }
-            ],
-            "onRowClick": [
+            "overline": "=row.arrived",
+            "title": "=row.name",
+            "supporting": "=row.company + \" · \" + row.purpose",
+            "onOpen": [
               {
                 "go": {
                   "screen": "visit",
@@ -162,11 +139,9 @@
                 }
               }
             ],
-            "rowActions": [
-              {
-                "type": "button",
+            "trailing": {
+              "button": {
                 "label": "Signed out",
-                "emphasis": "subtle",
                 "icon": "close",
                 "do": [
                   {
@@ -179,11 +154,23 @@
                     }
                   },
                   {
-                    "notify": "=\"Done.\""
+                    "notify": "=row.name + \" signed out\""
+                  }
+                ],
+                "undo": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Here",
+                        "left_at": null
+                      }
+                    }
                   }
                 ]
               }
-            ]
+            },
+            "empty": "No one is in the building."
           }
         ]
       },
@@ -235,7 +222,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No visits yet."
           }
         ]
       },

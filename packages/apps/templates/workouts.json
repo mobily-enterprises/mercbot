@@ -178,7 +178,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No workouts yet: log your first one."
           }
         ]
       },

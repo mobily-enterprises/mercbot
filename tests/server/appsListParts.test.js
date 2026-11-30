@@ -4,6 +4,7 @@ import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds } from "../../packages/apps/src/shared/definitions.js";
 import { removeFieldFromApp } from "../../packages/apps/src/shared/removal.js";
 import { appGuide } from "../../packages/apps/src/shared/appGuide.js";
+import { checkboxUndo } from "../../packages/apps/src/shared/listParts.js";
 
 // Lists with headings, swipe and Undo, quick add, and an app's Settings (D-165): what the save check accepts and refuses,
 // and how the new settings keep their fields by id.
@@ -14,13 +15,13 @@ const tables = [
     key: "items",
     label: "Items",
     obsolete: false,
-    fields: [field("f_name", "name", "text", { required: true }), field("f_aisle", "aisle", "text"), field("f_done", "done", "yesno")]
+    fields: [field("f_name", "name", "text", { required: true }), field("f_aisle", "aisle", "text"), field("f_done", "done", "yesno"), field("f_qty", "qty", "number"), field("f_price", "price", "money")]
   }
 ];
 
 const app = () => ({
   home: "list",
-  navigation: { style: "rail", items: [{ screen: "list", label: "List", icon: "check" }, { screen: "shops", label: "Shops", icon: "star", settings: true }] },
+  navigation: { items: [{ screen: "list", label: "List", icon: "check" }, { screen: "shops", label: "Shops", icon: "star", settings: true }] },
   screens: {
     list: {
       data: { wants: { from: "items", where: "=done == false", sort: "aisle" }, known: { from: "items" }, byAisle: { from: "items", groupBy: "aisle" } },
@@ -29,8 +30,10 @@ const app = () => ({
         {
           type: "table",
           rows: "=data.wants",
-          columns: [{ label: "Item", value: "=row.name" }],
+          // A table compares figures (D-173): what each costs and how many.
+          columns: [{ label: "Item", value: "=row.name" }, { label: "How many", value: "=row.qty" }, { label: "Price", value: "=row.price" }],
           groupBy: "=row.aisle",
+          empty: "Nothing to buy.",
           swipe: { label: "Remove", icon: "close", do: [{ update: { record: "=row", set: { done: true } } }], undo: [{ update: { record: "=row", set: { done: false } } }] }
         }
       ]
@@ -144,7 +147,7 @@ test("removing the field a list's headings use drops the headings and keeps the 
   const { definition: after, changes } = removeFieldFromApp(definition, "f_aisle");
   const list = after.screens.list.content[1];
   assert.equal(list.groupBy, undefined);
-  assert.deepEqual(list.columns, [{ label: "Item", value: "=row.f_name" }]);
+  assert.deepEqual(list.columns, [{ label: "Item", value: "=row.f_name" }, { label: "How many", value: "=row.f_qty" }, { label: "Price", value: "=row.f_price" }]);
   assert.deepEqual(changes.filter((change) => change.kind === "headings"), [{ screen: "list", kind: "headings", label: "table at content/1" }]);
 });
 
@@ -164,7 +167,7 @@ test("the app's guide tells its bot about the headings, the swipe with its Undo,
     "- quick-add box Add an item",
     "  - pressing Enter in it adds a record to items (name), with what was typed as input.value",
     "  - suggests the titles of =data.known as you type",
-    "- list of =data.wants, columns Item, under headings by =row.aisle",
+    "- list of =data.wants, columns Item, How many, Price, under headings by =row.aisle",
     "  - swiping a row left (or its Remove button) changes =row (done); its Undo changes =row (done)"
   ]) assert.ok(guide.split("\n").includes(line), `${line}\n---\n${guide}`);
 });
@@ -177,7 +180,8 @@ const scriptRows = (rowSteps) => ({
   screens: {
     list: {
       data: { low: { script: "to_buy" } },
-      content: [{ type: "table", rows: "=data.low", columns: [{ label: "Item", value: "=row.item" }], ...rowSteps }]
+      // A table compares figures (D-173): a script's row's are numbers only as its formulas say.
+      content: [{ type: "table", rows: "=data.low", columns: [{ label: "Item", value: "=row.item" }, { label: "Price", value: "=formatMoney(row.price)" }, { label: "Due", value: "=formatDate(row.due, \"d MMM\")" }], empty: "Nothing running low.", ...rowSteps }]
     }
   }
 });
@@ -203,4 +207,20 @@ test("a step that would change a script's row itself is refused, saying to run a
     `screens.list.content[0].rowActions[0].do: ${refusal("markObsolete")}`,
     `screens.list.content[0].swipe.undo: ${refusal("create")}`
   ]);
+});
+
+// A checkbox's Undo by default (D-173): its own undo steps, else setting back the one field its tick sets to true, which
+// its box reads, by names or by ids; any other tick has none.
+test("a checkbox is unticked by its undo, else by setting back the field its tick set", () => {
+  const undo = [{ update: { record: "=row", set: { done: false } } }];
+  assert.equal(checkboxUndo({ checked: "=row.done", do: [{ notify: "x" }], undo }), undo);
+  assert.deepEqual(checkboxUndo({ checked: "=row.done", do: [{ update: { record: "=row", set: { done: true, done_on: "=today()" } } }, { notify: "=row.name + \" done\"" }] }), undo);
+  assert.deepEqual(checkboxUndo({ checked: "=row.f_done == true", do: [{ update: { record: "=row", set: { f_done: "=true" } } }] }), [{ update: { record: "=row", set: { f_done: false } } }]);
+  for (const checkbox of [
+    { checked: "=row.done", do: [{ runScript: { script: "bought", input: { id: "=row.id" } } }] },
+    { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true } } }, { create: { table: "log", values: { text: "Done" } } }] },
+    { checked: "=row.done", do: [{ update: { record: "=data.item", set: { done: true } } }] },
+    { checked: "=row.done", do: [{ update: { record: "=row", set: { note: "Seen" } } }] },
+    { checked: "=row.left > 0.0", do: [{ update: { record: "=row", set: { left: 1.0 } } }] }
+  ]) assert.equal(checkboxUndo(checkbox), null, JSON.stringify(checkbox));
 });

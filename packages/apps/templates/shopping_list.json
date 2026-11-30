@@ -8037,7 +8037,8 @@
                       }
                     ]
                   }
-                }
+                },
+                "empty": "Nothing ticked off today."
               }
             ]
           }
@@ -8584,7 +8585,8 @@
               "days": "=row.left",
               "label": "=row.life"
             },
-            "showIf": "=size(data.kitchen) > 0"
+            "showIf": "=size(data.kitchen) > 0",
+            "empty": "None of it is in the kitchen."
           },
           {
             "type": "grid",

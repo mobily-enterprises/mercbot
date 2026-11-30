@@ -144,7 +144,8 @@
                 "emphasis": "subtle",
                 "icon": "close"
               }
-            ]
+            ],
+            "empty": "Nothing left to pack: add what you need to take."
           },
           {
             "type": "text",
@@ -152,22 +153,14 @@
             "size": "title"
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.done",
-            "columns": [
-              {
-                "label": "Trip",
-                "value": "=row.list_name"
-              },
-              {
-                "label": "Item",
-                "value": "=row.title"
-              }
-            ],
-            "rowActions": [
-              {
-                "type": "button",
+            "title": "=row.title",
+            "supporting": "=row.list_name",
+            "trailing": {
+              "button": {
                 "label": "Unpack",
+                "icon": "back",
                 "do": [
                   {
                     "update": {
@@ -176,12 +169,24 @@
                         "done": "=false"
                       }
                     }
+                  },
+                  {
+                    "notify": "=row.title + \" unpacked\""
                   }
                 ],
-                "emphasis": "subtle",
-                "icon": "back"
+                "undo": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "done": "=true"
+                      }
+                    }
+                  }
+                ]
               }
-            ]
+            },
+            "empty": "Nothing packed yet: tick things off as they go in the bag."
           },
           {
             "type": "fab",

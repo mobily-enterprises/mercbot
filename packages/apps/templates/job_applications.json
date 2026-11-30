@@ -187,7 +187,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No next steps coming up."
           }
         ]
       },
@@ -260,7 +261,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No applications yet: add the jobs you apply for."
           },
           {
             "type": "chart",

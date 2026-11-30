@@ -211,7 +211,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No vehicles yet: add the cars you look after."
           }
         ]
       },

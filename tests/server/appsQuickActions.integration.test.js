@@ -18,15 +18,16 @@ const definition = {
       content: [
         { type: "input", label: "Add an item", onEnter: [{ create: { table: "items", values: { name: "=input.value" } } }, { notify: '="Added " + input.value' }], suggest: "=data.known" },
         {
-          type: "table",
+          type: "list",
           rows: "=data.wants",
-          columns: [{ label: "Item", value: "=row.name" }],
+          title: "=row.name",
           groupBy: "=row.aisle",
           swipe: {
             label: "Remove",
             do: [{ update: { record: "=row", set: { done: true } } }, { notify: '="Removed " + row.name' }],
             undo: [{ update: { record: "=row", set: { done: false } } }]
-          }
+          },
+          empty: "Nothing here yet."
         }
       ]
     }

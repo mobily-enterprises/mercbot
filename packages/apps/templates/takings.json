@@ -162,7 +162,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No days counted yet: add today's takings."
           }
         ]
       },

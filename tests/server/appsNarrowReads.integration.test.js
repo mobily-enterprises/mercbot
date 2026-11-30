@@ -71,7 +71,7 @@ async function home(context, slug) {
 const DEALS = { key: "deals", fields: [{ key: "name", type: "text" }, { key: "stage", type: "text" }] };
 const viewDefinition = (stage = "Open") => ({
   data: { all: { from: "deals", where: `=stage == "${stage}"` } },
-  content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }] }]
+  content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }]
 });
 const saveView = async (h, title, stage) =>
   (await h.parts.views.save(h.ctx, { title, definition: viewDefinition(stage) }, { userId: h.userId, botId: null })).view;
@@ -81,7 +81,7 @@ test("an app's details count only the tables it uses; pickers and filters get th
   const { registry, apps } = h.apps;
   for (const key of ["deals", "people", "notes"]) await registry.createTable(h.person, { key, fields: [{ key: "name", type: "text" }] }, h.options);
   const crm = await apps.createApp(h.person, { name: "CRM" }, h.options);
-  const screen = { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }] }] };
+  const screen = { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }] };
   assert.deepEqual((await apps.saveDraft(h.person, crm.slug, { home: "main", screens: { main: screen } }, "", h.options)).errors, []);
   const call = h.browser({ member: { userId: h.userId, workspace: h.workspace } });
   const tables = async (query) => {
@@ -227,12 +227,12 @@ test("a button finds its one bot without listing the home's bots", async (contex
   const otto = String(made[7].id ?? made[7]);
   h.cleanup.after(() => knex("bots").whereIn("id", made.map((row) => row.id ?? row)).del());
   const { registry, gate, apps, runtime } = h.apps;
-  await registry.createTable(h.person, { key: "companies", fields: [{ key: "name", type: "text", required: true }] }, options);
+  await registry.createTable(h.person, { key: "companies", fields: [{ key: "name", type: "text", required: true }, { key: "founded", type: "date" }, { key: "revenue", type: "money" }] }, options);
   const acme = await gate.create({ options, actor: h.person, via: {} }, "companies", { name: "Acme" });
   await apps.createApp(h.person, { name: "Companies" }, options);
   const definition = {
     home: "list",
-    screens: { list: { data: { all: { from: "companies" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }], rowActions: [{ type: "button", label: "Research", do: [{ askBot: { bot: "Bot 7", task: '="Research " + row.name' } }] }] }] } }
+    screens: { list: { data: { all: { from: "companies" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }, { label: "Founded", value: "=row.founded" }, { label: "Revenue", value: "=row.revenue" }], rowActions: [{ type: "button", label: "Research", do: [{ askBot: { bot: "Bot 7", task: '="Research " + row.name' } }] }], empty: "Nothing here yet." }] } }
   };
   assert.deepEqual((await apps.saveDraft(h.person, "companies", definition, "v1", options)).errors, []);
   await apps.publish(h.person, "companies", {}, options);

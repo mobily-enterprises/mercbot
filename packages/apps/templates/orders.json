@@ -278,7 +278,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No orders yet."
           }
         ]
       },
@@ -580,7 +581,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No products yet: add what you sell."
           }
         ]
       },

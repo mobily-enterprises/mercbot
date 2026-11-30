@@ -212,7 +212,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No invoices yet: write your first one."
           }
         ]
       },
@@ -592,7 +593,8 @@
                   }
                 ]
               }
-            ]
+            ],
+            "empty": "Every invoice is paid."
           }
         ]
       },

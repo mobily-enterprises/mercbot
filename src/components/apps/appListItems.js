@@ -2,6 +2,8 @@
 // opens (`onOpen`), or, in a checklist without one, it ticks; its leading checkbox and its trailing button or menu run
 // their own steps and never open it.
 
+import { checkboxUndo } from "@local/apps/shared";
+
 /** How many lines an item has, by what the list gives: a title, then an overline and supporting text. */
 export function lineCount(node) {
   // A life indicator's words start the second line (D-171), with the supporting text or without.
@@ -25,14 +27,26 @@ export function itemTap(node) {
 }
 
 /**
- * The steps a tick runs, as the runtime names them: "do" ticks an unticked box, "undo" unticks a ticked one, and a ticked
- * box without undo steps stays ticked (null).
+ * The steps a tick runs, as the runtime names them: "do" ticks an unticked box, "undo" unticks a ticked one (its own undo
+ * steps, else setting back what its tick set, D-173), and a ticked box that can't be unticked stays ticked (null).
  * @param {any} node
  * @param {boolean} checked
  */
 export function tickPlace(node, checked) {
   if (!checked) return "leading/checkbox/do";
-  return node.leading?.checkbox?.undo ? "leading/checkbox/undo" : null;
+  return checkboxUndo(node.leading?.checkbox) ? "leading/checkbox/undo" : null;
+}
+
+/**
+ * The snackbar after a tick that can be taken back (D-173), as after a swipe: what happened, in the steps' own notify
+ * ("Milk bought"), else "Ticked" and the item, with Undo unticking it on the same row; null for a tick that can't be.
+ * @param {any} node
+ * @param {{ effects?: object[] } | false | null | undefined} result what the tick's steps answered (false: they didn't run)
+ * @param {string} title the item's title
+ */
+export function tickSnackbar(node, result, title) {
+  if (!result || !checkboxUndo(node.leading?.checkbox)) return null;
+  return { label: undoWords(result, "Ticked", title), place: "leading/checkbox/undo" };
 }
 
 /** The letter an avatar without a picture shows: the first of its words, in capitals. */

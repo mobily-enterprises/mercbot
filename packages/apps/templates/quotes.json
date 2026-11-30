@@ -255,7 +255,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No quotes yet: write your first one."
           }
         ]
       },

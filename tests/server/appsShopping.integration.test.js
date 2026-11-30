@@ -196,8 +196,15 @@ test("Shopping, from one typed line to a shop's way round, and Pantry saying the
       await query("run", "run", { state: { chosen: `${aldi.id},${coles.id}` } });
       await query("shop", "route", { params: { id: coles.id } });
     };
+    // The home's tables are kept for 5 seconds (registry.js TRUST_MS): read them afresh just before each count, so their
+    // refresh never lands inside one count and not the other.
+    const counted = async () => {
+      await registry.changed(options, { inPlace: true });
+      await registry.loadTables(options);
+      return queriesDuring(knex, read);
+    };
     await read();
-    const few = await queriesDuring(knex, read);
+    const few = await counted();
     await gate.importRecords(ctx, "shopping_items", Array.from({ length: 300 }, (_, index) => ({ [ids["shopping_items.name"]]: `Thing ${index}` })));
     const thingIds = [];
     for (let number = 1; number <= 4; number += 1) {
@@ -211,7 +218,7 @@ test("Shopping, from one typed line to a shop's way round, and Pantry saying the
         [ids["shopping_purchases.item"]]: String(id), [ids["shopping_purchases.amount"]]: "12", [ids["shopping_purchases.bought_on"]]: day
       })));
     }
-    assert.equal(await queriesDuring(knex, read), few);
+    assert.equal(await counted(), few);
   });
 
   await context.test("a tick on a shop's way round ticks a thing off as bought at that shop, on the list or not", async () => {

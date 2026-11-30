@@ -108,7 +108,7 @@
         },
         {
           "screen": "new_ticket",
-          "label": "Report a problem",
+          "label": "Report",
           "icon": "add"
         },
         {
@@ -162,29 +162,11 @@
             "size": "body"
           },
           {
-            "type": "table",
+            "type": "list",
             "rows": "=data.mine",
-            "columns": [
-              {
-                "label": "Ticket",
-                "value": "=row.title"
-              },
-              {
-                "label": "Priority",
-                "value": "=row.priority",
-                "display": "chip"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              },
-              {
-                "label": "Opened",
-                "value": "=row.opened"
-              }
-            ],
-            "onRowClick": [
+            "title": "=row.title",
+            "supporting": "=row.priority + \" priority · \" + row.status",
+            "onOpen": [
               {
                 "go": {
                   "screen": "ticket",
@@ -194,13 +176,10 @@
                 }
               }
             ],
-            "rowActions": [
-              {
-                "type": "button",
+            "trailing": {
+              "button": {
                 "label": "Resolve",
-                "emphasis": "subtle",
                 "icon": "check",
-                "confirm": "Mark this ticket resolved?",
                 "do": [
                   {
                     "update": {
@@ -212,11 +191,23 @@
                     }
                   },
                   {
-                    "notify": "=\"Done.\""
+                    "notify": "=row.title + \" resolved\""
+                  }
+                ],
+                "undo": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "In progress",
+                        "resolved_on": null
+                      }
+                    }
                   }
                 ]
               }
-            ]
+            },
+            "empty": "Nothing on your desk: tickets given to you show here."
           }
         ]
       },
@@ -294,7 +285,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No tickets yet."
           }
         ]
       },

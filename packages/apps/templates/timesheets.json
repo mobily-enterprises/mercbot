@@ -167,7 +167,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No time logged yet: add what you worked on."
           }
         ]
       },
@@ -275,7 +276,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No time logged yet."
           }
         ]
       },

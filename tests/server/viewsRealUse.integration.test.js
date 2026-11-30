@@ -27,7 +27,7 @@ const dealsFields = [
   { key: "hot", type: "yesno" }
 ];
 const makeDeals = (f) => f.registry.createTable(f.bot, { key: "deals", fields: dealsFields }, f.options);
-const list = (extra = {}) => ({ data: { all: { from: "deals", sort: "-amount", ...extra } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Deal", value: "=row.title" }] }] });
+const list = (extra = {}) => ({ data: { all: { from: "deals", sort: "-amount", ...extra } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Deal", value: "=row.title" }], empty: "Nothing here yet." }] });
 const totals = (extra = {}) => ({ data: { by: { from: "deals", groupBy: "stage", sum: "amount", grandTotal: true, ...extra } }, content: [{ type: "totals", rows: "=data.by" }] });
 const save = async (f, definition, working = {}, title = "Deals") => {
   const saved = await f.views.save(f.ctx, { title, definition, ...working.input }, { userId: f.maker, isBuilder: true, ...working });
@@ -135,7 +135,7 @@ test("what a person types and what an app passes in are values, never instructio
     params: { stage: {} },
     state: { search: { type: "string" } },
     data: { found: { from: "deals", where: '=stage == params.stage && title.contains(state.search)' } },
-    content: [{ type: "input", bind: "state.search", label: "Search" }, { type: "table", rows: "=data.found", columns: [{ label: "Deal", value: "=row.title" }] }]
+    content: [{ type: "input", bind: "state.search", label: "Search" }, { type: "table", rows: "=data.found", columns: [{ label: "Deal", value: "=row.title" }], empty: "Nothing here yet." }]
   });
   const search = (params, state) => ask(f, view.key, "found", { params, state });
   assert.deepEqual((await search({ stage: "Open" }, { search: "" })).records.map((record) => record.title), ["Acme"]);
@@ -165,7 +165,7 @@ test("whatever a model writes, a bad definition comes back as errors, never a cr
     { data: { a: { from: "deals", sum: "title", groupBy: "stage" } }, content: [{ type: "spacer" }] }, { data: { a: { from: 5 } }, content: [{ type: "spacer" }] },
     { params: "x", content: [{ type: "text", value: "=params.x" }] }, { params: 5, content: [{ type: "text", value: "=params.x" }] },
     { state: "x", content: [{ type: "input", bind: "state.q" }] }, { state: { q: null }, content: [{ type: "spacer" }] }, { state: { q: {} }, content: [{ type: "spacer" }] },
-    part({ type: "table", rows: "=data.nope", columns: [] }), part({ type: "table", rows: "=data.all", columns: "x" }), part({ type: "table", rows: "=data.all", columns: [null] }),
+    part({ type: "table", rows: "=data.nope", columns: [], empty: "Nothing here yet." }), part({ type: "table", rows: "=data.all", columns: "x", empty: "Nothing here yet." }), part({ type: "table", rows: "=data.all", columns: [null], empty: "Nothing here yet." }),
     part({ type: "chart", kind: "donut", rows: "=data.all" }), part({ type: "chart" }), part({ type: "totals", rows: "=data.all" }), part({ type: "tabs" }), part({ type: "tabs", tabs: "x" }), part({ type: "tabs", tabs: [null] }),
     part({ type: "grid", columns: 9, content: [] }), part({ type: "row", content: "x" }), part({ type: "input", bind: "nothing" }), part({ type: "field", value: 5, label: {} }), part({ type: "text", class: "bad class!" }),
     part(deep(14)), { content: Array.from({ length: 450 }, () => ({ type: "spacer" })) }, { data: Object.fromEntries(Array.from({ length: 20 }, (_, n) => [`q${n}`, { from: "deals" }])), content: [{ type: "spacer" }] },
@@ -206,7 +206,7 @@ test("columns and tables going away never break a view or widen it silently", as
     data: { open: { from: "deals", where: '=stage == "Open"', sort: "-amount" }, by: { from: "deals", groupBy: "stage", sum: "amount" } },
     content: [
       { type: "text", value: "Heading", size: "title" },
-      { type: "table", rows: "=data.open", columns: [{ label: "Deal", value: "=row.title" }, { label: "Amount", value: "=row.amount" }] },
+      { type: "table", rows: "=data.open", columns: [{ label: "Deal", value: "=row.title" }, { label: "Amount", value: "=row.amount" }], empty: "Nothing here yet." },
       { type: "chart", kind: "bar", rows: "=data.by", measure: "total" }
     ]
   });
@@ -335,7 +335,7 @@ test("a copy's update keeps the rest of the draft, and refuses what the app can'
 test("a field removal reaches a copy like any screen, and a shared view by itself", async (context) => {
   const f = await viewsFixture(context);
   await makeDeals(f);
-  const view = await save(f, { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Deal", value: "=row.title" }, { label: "Hot", value: "=row.hot" }] }] });
+  const view = await save(f, { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Deal", value: "=row.title" }, { label: "Hot", value: "=row.hot" }], empty: "Nothing here yet." }] });
   const app = await f.apps.createApp(f.ctx.actor, { name: "Host" }, f.options);
   await f.apps.saveDraft(f.ctx.actor, app.slug, { home: "home", screens: { home: { content: [{ type: "view", view: view.key }, { type: "view", view: view.key, copy: true }] } } }, "", f.options);
   await f.apps.publish(f.ctx.actor, app.slug, {}, f.options);

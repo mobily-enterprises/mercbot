@@ -93,8 +93,15 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
       await query("kitchen", "first");
       await query("kitchen", "more");
     };
+    // The home's tables are kept for 5 seconds (registry.js TRUST_MS): read them afresh just before each count, so their
+    // refresh never lands inside one count and not the other.
+    const counted = async () => {
+      await registry.changed(options, { inPlace: true });
+      await registry.loadTables(options);
+      return queriesDuring(knex, read);
+    };
     await read();
-    const few = await queriesDuring(knex, read);
+    const few = await counted();
     // Each in cartons as Milk is, so the things read have what the few had: their units to name.
     await gate.importRecords(ctx, "shopping_items", Array.from({ length: 300 }, (_, index) => ({ [ids["shopping_items.name"]]: `Thing ${index}`, [ids["shopping_items.unit"]]: "carton", [ids["shopping_items.open_days"]]: "3" })));
     const thingIds = [];
@@ -106,7 +113,7 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
     await gate.importRecords(ctx, "shopping_purchases", thingIds.map((id) => ({
       [ids["shopping_purchases.item"]]: String(id), [ids["shopping_purchases.amount"]]: "1", [ids["shopping_purchases.bought_on"]]: daysFrom(-1)
     })));
-    assert.equal(await queriesDuring(knex, read), few);
+    assert.equal(await counted(), few);
     assert.equal((await things()).length, 100, "the 100 longest in the kitchen");
     assert.deepEqual((await query("kitchen", "more")).records, [{ text: "More is in the kitchen than this: only the 100 longest there are shown. Mark what's used up and the rest show." }]);
   });

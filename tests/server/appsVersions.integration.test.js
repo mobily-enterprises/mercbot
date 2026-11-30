@@ -20,7 +20,7 @@ test("drafts, publishing, versions, restore and pins", async (context) => {
 
   const definition = (column) => ({
     home: "list",
-    screens: { list: { data: { all: { from: "contacts", sort: "name" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }, { label: "Phone", value: `=row.${column}` }] }] } }
+    screens: { list: { data: { all: { from: "contacts", sort: "name" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }, { label: "Phone", value: `=row.${column}` }], empty: "Nothing here yet." }] } }
   });
 
   // A broken draft is refused and nothing is stored.

@@ -50,7 +50,7 @@ async function setup(context) {
   await registry.createTable(actor, { key: "notes", fields: [{ key: "text", type: "text" }] }, options);
   const app = await apps.createApp(actor, { name: "Notes" }, options);
   for (const script of [NIGHTLY, NO_GOLD]) assert.deepEqual((await scripts.save(actor, "notes", script, options)).errors, []);
-  const screens = { home: "main", screens: { main: { title: "Notes", data: { notes: { from: "notes" } }, content: [{ type: "table", rows: "=data.notes", columns: [{ label: "Text", value: "=row.text" }] }] } } };
+  const screens = { home: "main", screens: { main: { title: "Notes", data: { notes: { from: "notes" } }, content: [{ type: "table", rows: "=data.notes", columns: [{ label: "Text", value: "=row.text" }], empty: "Nothing here yet." }] } } };
   assert.deepEqual((await apps.saveDraft(actor, "notes", screens, "First", options)).errors, []);
   await apps.publish(actor, "notes", { canManage: true }, options);
   await apps.setPins([app.id], options);

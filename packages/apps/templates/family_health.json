@@ -177,7 +177,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No one yet: add the family."
           }
         ]
       },
@@ -450,7 +451,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "Nothing due in the next four months."
           }
         ]
       },

@@ -105,7 +105,7 @@
         },
         {
           "screen": "warranty",
-          "label": "Warranty ending",
+          "label": "Warranties",
           "icon": "calendar"
         },
         {
@@ -185,7 +185,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No assets yet: add the equipment you look after."
           }
         ]
       },
@@ -374,7 +375,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No warranty ends in the next 90 days."
           }
         ]
       },

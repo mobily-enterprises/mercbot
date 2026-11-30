@@ -21,9 +21,11 @@ const definition = {
         {
           type: "table",
           rows: "=data.people",
-          columns: [{ label: "Name", value: "=row.name" }, { label: "Status", value: "=row.status" }],
+          // A table with a row button compares figures (D-173): since when, and what each is worth.
+          columns: [{ label: "Name", value: "=row.name" }, { label: "Status", value: "=row.status" }, { label: "Since", value: "=row.since" }, { label: "Worth", value: "=row.worth" }],
           onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }],
-          rowActions: [{ type: "button", label: "Archive", do: [{ create: { table: "notes", values: { text: '="Archived " + row.name' } } }, { notify: '="Archived " + row.name' }] }]
+          rowActions: [{ type: "button", label: "Archive", do: [{ create: { table: "notes", values: { text: '="Archived " + row.name' } } }, { notify: '="Archived " + row.name' }] }],
+          empty: "Nothing here yet."
         },
         { type: "totals", label: "By status", rows: "=data.byStatus" }
       ]
@@ -60,7 +62,7 @@ test("screens run only what the app stores", async (context) => {
   const person = { type: "person", id: home.userId, name: "Pat" };
   const ctx = { options, actor: person };
 
-  await registry.createTable(person, { key: "contacts", fields: [{ key: "name", type: "text", required: true }, { key: "status", type: "choice", choices: ["Active", "Left"] }, { key: "secret", type: "text" }] }, options);
+  await registry.createTable(person, { key: "contacts", fields: [{ key: "name", type: "text", required: true }, { key: "status", type: "choice", choices: ["Active", "Left"] }, { key: "secret", type: "text" }, { key: "since", type: "date" }, { key: "worth", type: "money" }] }, options);
   await registry.createTable(person, { key: "notes", fields: [{ key: "text", type: "text", required: true }] }, options);
   await apps.createApp(person, { name: "CRM" }, options);
   assert.deepEqual((await apps.saveDraft(person, "crm", definition, "v1", options)).errors, []);

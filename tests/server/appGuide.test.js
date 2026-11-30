@@ -82,3 +82,21 @@ test("a guide longer than its limit lists only what acts on each screen first, t
   assert.equal(cut.length, GUIDE_LIMIT);
   assert.ok(cut.endsWith("\n(The rest of this guide is left out: it's longer than Mercbot keeps.)"));
 });
+
+// A checkbox's tick that only sets its done field is unticked by the platform (D-173): the guide says so, so the app's bot
+// knows unticking works without the definition saying it.
+test("a checkbox whose tick only sets its done field says unticking puts that field back", () => {
+  const withTick = (definition) => {
+    const [screenKey] = Object.keys(definition.screens);
+    const screen = definition.screens[screenKey];
+    return {
+      ...definition,
+      screens: {
+        ...definition.screens,
+        [screenKey]: { ...screen, content: [{ type: "list", rows: "=data.all", title: "=row.title", empty: "None.", leading: { checkbox: { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true } } }] } } }, ...screen.content] }
+      }
+    };
+  };
+  const guide = guideOf("todos", withTick);
+  assert.ok(guide.includes("its checkbox, ticked when =row.done: ticking it changes =row (done); unticking it changes =row (done)"), guide);
+});

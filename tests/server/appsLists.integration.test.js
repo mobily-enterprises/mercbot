@@ -28,7 +28,7 @@ test("app lists: pages, the person's sort, search within the screen's filter, th
     screens: {
       list: {
         data: { open: { from: "deals", where: '=stage == "Open"', sort: "name" } },
-        content: [{ type: "table", rows: "=data.open", search: "Find a deal", columns: [{ label: "Name", value: "=row.name" }, { label: "Amount", value: "=row.amount" }] }]
+        content: [{ type: "table", rows: "=data.open", search: "Find a deal", columns: [{ label: "Name", value: "=row.name" }, { label: "Amount", value: "=row.amount" }], empty: "Nothing here yet." }]
       }
     }
   };

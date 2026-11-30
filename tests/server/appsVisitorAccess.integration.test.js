@@ -90,9 +90,10 @@ test("a visitor's context reaches only what a public app lists, on every method 
         type: "table",
         rows: "=data.list",
         columns: [{ label: "Name", value: "=row.name" }, { label: "Team", value: "=row.team" }],
-        onRowClick: [{ notify: '="Hi " + row.name' }]
+        onRowClick: [{ notify: '="Hi " + row.name' }],
+        empty: "Nothing here yet."
       },
-      { type: "table", rows: "=data.everyone", columns: [{ label: "Name", value: "=row.name" }] },
+      { type: "table", rows: "=data.everyone", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." },
       {
         type: "form",
         table: "people",
@@ -101,7 +102,7 @@ test("a visitor's context reaches only what a public app lists, on every method 
       }
     ]
   });
-  const inside = { data: { all: { from: "people" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Salary", value: "=row.salary" }] }] };
+  const inside = { data: { all: { from: "people" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Salary", value: "=row.salary" }], empty: "Nothing here yet." }] };
   const base = () => ({
     home: "inside",
     public: { home: "people", tables: { people: { can: ["list", "get", "create"], rows: '=name != "Bob"', read: ["name", "team"], write: ["name", "email"] } } },

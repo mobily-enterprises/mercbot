@@ -65,7 +65,7 @@
         },
         {
           "screen": "ask",
-          "label": "Ask for leave",
+          "label": "Book leave",
           "icon": "add"
         },
         {
@@ -119,7 +119,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No leave requests yet."
           }
         ]
       },

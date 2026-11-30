@@ -4,6 +4,7 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { startChatTurns } from "../support/botDoubles.mjs";
 import { testBot } from "./testHome.js";
 import { memberOptions } from "../support/botRecords.mjs";
+import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
 
 // Goal rounds (D-48, after DeepSeek Harness P3–P5), against the disposable test database, with
 // scripted replies in place of the model: a bot that stops short is sent another round until it
@@ -11,7 +12,7 @@ import { memberOptions } from "../support/botRecords.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-async function setup(context, reply, goalLimits = { retryMs: 200 }) {
+async function setup(context, reply, goalLimits = { retryMs: 200 }, { onEvent = async () => {} } = {}) {
   const knex = await connectTestDatabase();
   const userId = (await knex("users").first())?.id;
   const bot = await testBot(knex, userId, { name: `Goal ${Date.now().toString(36)}` });
@@ -25,6 +26,7 @@ async function setup(context, reply, goalLimits = { retryMs: 200 }) {
   const notices = {
     publishEach: async (_channel, _people, event) => {
       events.push(event);
+      await onEvent(event);
     }
   };
   const { turns: service, drain } = await startChatTurns(context, { reply, goalLimits, notices });
@@ -32,9 +34,12 @@ async function setup(context, reply, goalLimits = { retryMs: 200 }) {
   async function ask(text) {
     const sent = await service.chat.sendMessage(bot.conversation_id, { text, clientId: `g-${Date.now()}-${Math.random()}` }, as(userId));
     await service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
-    // Rounds run until none is due and no reply runs. A round due later (a retry while a reply
-    // runs) is waited for until it can be claimed, by the database's clock (agent-runtime goals:
-    // round_at and lease_until past); 15 s of waiting in all.
+    await settle();
+  }
+  // Rounds run until none is due and no reply runs. A round due later (a retry while a reply
+  // runs) is waited for until it can be claimed, by the database's clock (agent-runtime goals:
+  // round_at and lease_until past); 15 s of waiting in all.
+  async function settle() {
     let waited = 0;
     for (let round = 0; round < 60; round += 1) {
       await drain(10000);
@@ -52,7 +57,7 @@ async function setup(context, reply, goalLimits = { retryMs: 200 }) {
       await new Promise((resolve) => setTimeout(resolve, (ms || 0) + 1));
     }
   }
-  return { knex, userId, bot, service, ask, events };
+  return { knex, userId, bot, service, ask, settle, as, events };
 }
 
 const goalOf = (knex, bot) => knex("agent_goals").where({ bot_id: bot.id }).orderBy("id", "desc").first();
@@ -167,4 +172,68 @@ test("a job stops at its cost limit and says so", async (context) => {
   const line = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "event" }).orderBy("id", "desc").first();
   assert.match(line.body.detail, /cost limit \(\$0.5\)/u);
   await knex("usage_events").where({ bot_id: bot.id }).del();
+});
+
+// A question card (ask_with_options) is the bot's question, and the pick on it the person's reply (a cheap model's run,
+// 30 Nov): its goal's rounds went on while the card was open, guessing and building, and the pick, made while a round
+// ran, never reached the bot, which asked again. Now a goal waits while its bot's own question is open, and the pick
+// starts the bot's reply, which reads it as the person's answer; the goal carries on after it.
+test("a goal waits while its bot's question card is open, and the pick on the card is the person's reply", async (context) => {
+  const calls = [];
+  const { knex, bot, userId, service, ask, settle, as } = await setup(context, async (seat, history, tools, _state, prompt) => {
+    calls.push({ prompt, history: toModelHistory(history, { botId: String(seat.id) }) });
+    if (calls.length === 1) {
+      await tools.createGoal.execute({ objective: "Build the Pantry List app." });
+      await tools.askWithOptions.execute({ question: "Which would you like?", options: ["Share the Shopping list", "Its own separate list"] });
+      return { text: "Before I build it: which would you like?", transcript: [] };
+    }
+    if (!prompt) return { text: "Its own list it is: I'm building it now.", transcript: [] };
+    await tools.updateGoal.execute({ action: "complete" });
+    return { text: "Pantry List is built, with its own list.", transcript: [] };
+  });
+  await ask("I want an app for our groceries, called Pantry List");
+  assert.equal(calls.length, 1, "no round ran while the question was open");
+  assert.equal((await goalOf(knex, bot)).rounds, 0);
+
+  const card = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "choice" }).first();
+  await service.chat.answerChoice(bot.conversation_id, card.id, { selected: ["Its own separate list"] }, as(userId));
+  await service.chat.reply(bot.conversation_id, { afterCard: true }, undefined, as(userId));
+  await settle();
+  assert.equal(calls[1].prompt, "", "the pick starts the bot's own reply");
+  assert.deepEqual(calls[1].history.slice(-2), [
+    { role: "assistant", content: "Which would you like?" },
+    { role: "user", content: "Its own separate list" }
+  ]);
+  const goal = await goalOf(knex, bot);
+  assert.deepEqual([goal.status, goal.rounds], ["complete", 1], "the goal carried on after the answer");
+  const texts = (await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" }).orderBy("id")).map((message) => message.body.text);
+  assert.deepEqual(texts, ["Before I build it: which would you like?", "Its own list it is: I'm building it now.", "Pantry List is built, with its own list."]);
+});
+
+test("a pick made while the reply that asked is still finishing is answered once it ends", async (context) => {
+  const calls = [];
+  let picked = false;
+  const kit = {};
+  const { knex, bot, userId, service, ask, as } = await setup(context, async (seat, history, tools) => {
+    calls.push(toModelHistory(history, { botId: String(seat.id) }));
+    if (calls.length > 1) return { text: "Its own list it is.", transcript: [] };
+    await tools.askWithOptions.execute({ question: "Which would you like?", options: ["Share the Shopping list", "Its own separate list"] });
+    return { text: "Which would you like?", transcript: [] };
+  }, { retryMs: 200 }, {
+    // The chat hears of the card while the reply still holds the bot's run: the person picks then, and the page asks for
+    // the bot's reply, which finds the bot busy.
+    onEvent: async (event) => {
+      if (picked || event.type !== "messages" || !kit.knex) return;
+      const card = await kit.knex("messages").where({ conversation_id: kit.bot.conversation_id, kind: "choice" }).first();
+      if (!card) return;
+      picked = true;
+      await kit.service.chat.answerChoice(kit.bot.conversation_id, card.id, { selected: ["Its own separate list"] }, kit.as(kit.userId));
+      assert.deepEqual(await kit.service.chat.reply(kit.bot.conversation_id, { afterCard: true }, undefined, kit.as(kit.userId)), { pending: true });
+    }
+  });
+  Object.assign(kit, { knex, bot, userId, service, as });
+  await ask("I want an app for our groceries, called Pantry List");
+  assert.ok(picked, "the person picked while the reply still ran");
+  assert.equal(calls.length, 2, "the pick got the bot's reply");
+  assert.deepEqual(calls[1].slice(-2), [{ role: "assistant", content: "Which would you like?" }, { role: "user", content: "Its own separate list" }]);
 });

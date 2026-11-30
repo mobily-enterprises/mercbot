@@ -3,7 +3,7 @@ import { calculatedFormulas, calculatedFrom, isCalculated, storedFieldIds } from
 import { closest, fieldsIn, isObject, toIds } from "./definitions.js";
 import { callProblem, checkNamedFormulas, filterCallProblem, functionsForCheck, knownCalls } from "./namedFormulas.js";
 import { checkVisitorAccess } from "./visitorAccess.js";
-import { checkLines, expandLines } from "./lines.js";
+import { LINES_TABLES, checkLines, expandLines } from "./lines.js";
 import { checkOnSubmit } from "./onSubmit.js";
 import { checkComputer } from "./computerCheck.js";
 import { checkBrief } from "./botBrief.js";
@@ -11,7 +11,7 @@ import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isB
 import { calculatedOrder, compileWhere, idsOnlyMatched } from "./where.js";
 import { everyProblem } from "./rhythm.js";
 import { checkEmpty, checkFab, checkFormFieldWords, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe } from "./listParts.js";
-import { PANE_CATALOG, SETTINGS_SCREEN, checkMaterialParts, checkOnePurpose, checkScreenPlaces } from "./screenShape.js";
+import { PANE_CATALOG, SETTINGS_SCREEN, checkMaterialParts, checkNavigationShape, checkOnePurpose, checkOwnTable, checkScreenPlaces, emptyNeeded } from "./screenShape.js";
 
 export { withCopies } from "./viewCopies.js";
 
@@ -103,22 +103,8 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
   if (screens[definition.home]?.copiedFrom) report("home", "a copy of a view can't be the app's first screen.");
   // The platform's Settings page has the address /apps/<app>/settings (D-168): no screen of the app's own takes it.
   if (Object.hasOwn(screens, "settings")) report("screens.settings", SETTINGS_SCREEN);
-  if (definition.navigation) {
-    // The platform picks the navigation by the window (D-168): an older definition's `style` is accepted, and ignored.
-    const { items } = definition.navigation;
-    (items || []).forEach((item, index) => {
-      if (!screens[item.screen]) report(`navigation.items[${index}].screen`, `screen "${item.screen}" doesn't exist.`);
-      if (screens[item.screen]?.copiedFrom) report(`navigation.items[${index}].screen`, "a copy of a view shows inside a screen, not on its own.");
-      if (typeof item.label !== "string" || !item.label.trim()) report(`navigation.items[${index}].label`, "needs a label.");
-      if (item.icon !== undefined && !ICONS.includes(item.icon)) {
-        report(`navigation.items[${index}].icon`, `must be one of: ${ICONS.join(", ")}`);
-      }
-      // The app's own Settings (D-165, D-168): listed on the platform's Settings page, apart from its everyday screens.
-      if (item.settings !== undefined && typeof item.settings !== "boolean") {
-        report(`navigation.items[${index}].settings`, "is true to list this screen on the app's Settings page, apart from its everyday screens.");
-      }
-    });
-  }
+  // The navigation's size, labels and style (D-168, D-173), and each item's screen, icon and Settings flag.
+  checkNavigationShape(definition, { report, screens, icons: ICONS });
 
   // Unknown tables and fields, with suggestions. Formulas at these paths aren't type-checked again.
   const { errors: nameErrors } = toIds(definition, tables);
@@ -159,7 +145,7 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
     if (isObject(running)) [checkOnePurpose, ...(running.copiedFrom ? [] : [checkMaterialParts])].forEach((check) => check(`screens.${screenKey}`, running, { report }));
   }
   // Titles, parents and the back arrow the platform gives every screen below the top level (D-167).
-  checkScreenPlaces(definition, { report, icons: ICONS });
+  checkScreenPlaces(definition, { report, icons: ICONS, readOnly });
   return errors;
 }
 
@@ -650,9 +636,14 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
         else formula(`${path}.groupBy`, node.groupBy, rowVariables);
       }
       if (node.swipe !== undefined) checkSwipe(`${path}.swipe`, node.swipe, { report, checkSteps, rowVariables, icons: ICONS });
-      // What it says when it has no rows (D-167).
+      // What it says when it has no rows (D-167), always given (D-173); a lines part's table is the platform's own.
       if (node.empty !== undefined) checkEmpty(`${path}.empty`, node.empty, report);
+      // A table has its empty words, and compares figures: things to tick or open are a list (D-173, screenShape.js).
+      if (!onlyShows && !LINES_TABLES.has(node)) {
+        checkOwnTable(path, node, screen, { report, table, typeOf: (value) => checkFormula(rowVariables, value, functions).type });
+      }
     }
+    if (node.type === "list" && node.empty === undefined && !onlyShows) report(`${path}.empty`, emptyNeeded("list"));
     if (node.type === "list" || node.type === "chips") checkRowPart(path, node, { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons: ICONS });
     if (node.type === "fab") {
       checkFab(path, node, { report, checkSteps, variables });

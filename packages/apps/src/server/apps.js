@@ -624,7 +624,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       return { field: { id: field.id, label: field.label }, table: { id: table.id, label: table.label }, affected };
     });
     try {
-      const api = await anyapi.instanceFor(homeIdOf(options));
+      const api = await anyapi.instanceFor(homeIdOf(options), [result.table]);
       await api.resources[result.table.id].retireKnexFields([fieldId]);
     } catch (error) {
       console.error("Apps: retiring a removed field in AnyAPI failed; the registry still refuses writes to it.", error);

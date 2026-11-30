@@ -212,7 +212,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No bookings coming up."
           }
         ]
       },
@@ -402,7 +403,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No rooms yet: add the rooms people book."
           }
         ]
       },
@@ -496,7 +498,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "This room has no bookings coming up."
           },
           {
             "type": "row",

@@ -98,7 +98,7 @@ test("a private table's records reach only whom its owners chose, every way in, 
     key: "count_pay", kind: "action", summary: "Counts the pay records", code: "async function main() { return { notify: String((await records.list('salaries')).length) } }",
     tests: [{ name: "t", input: {}, records: { salaries: [{ label: "a" }] }, expect: { notify: "1" } }]
   }, options)).errors, []);
-  const definition = { home: "pay", screens: { pay: { data: { all: { from: "salaries" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Label", value: "=row.label" }] }] } } };
+  const definition = { home: "pay", screens: { pay: { data: { all: { from: "salaries" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Label", value: "=row.label" }], empty: "Nothing here yet." }] } } };
   assert.deepEqual((await apps.saveDraft(owner, "payroll", definition, "", options)).errors, []);
   await apps.publish(owner, "payroll", {}, options);
   const appId = (await apps.find("payroll", options)).id;

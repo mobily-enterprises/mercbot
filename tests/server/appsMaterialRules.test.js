@@ -7,7 +7,7 @@ import { checkStyle } from "../../packages/apps/src/server/appStyle.js";
 // for, one main action a screen, the search bar for search only, and the platform's own layout left to the platform.
 // Each refusal says what to do instead.
 const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
-const tables = [{ id: "t_items", key: "items", label: "Items", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_qty", "qty", "number")] }];
+const tables = [{ id: "t_items", key: "items", label: "Items", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_qty", "qty", "number"), field("f_aisle", "aisle", "text"), field("f_price", "price", "money"), field("f_bought", "bought_on", "date"), field("f_done", "done", "yesno")] }];
 const open = [{ go: { screen: "item", params: { id: "=row.id" } } }];
 const app = (content, { publicList = false, state = null } = {}) => ({
   home: "list",
@@ -19,7 +19,7 @@ const app = (content, { publicList = false, state = null } = {}) => ({
   ...(publicList ? { public: { home: "list", tables: { items: { can: ["list", "get"], rows: "all", read: ["name", "qty"] } } } } : {})
 });
 const messages = (definition) => checkApp(definition, tables).map((error) => `${error.path}: ${error.message}`);
-const table = (columns, extra = {}) => ({ type: "table", rows: "=data.all", columns, onRowClick: open, ...extra });
+const table = (columns, extra = {}) => ({ type: "table", rows: "=data.all", columns, onRowClick: open, empty: "No items yet.", ...extra });
 
 test("a one-column table whose rows open a record is refused, steering to a list", () => {
   assert.deepEqual(messages(app([table([{ label: "Name", value: "=row.name" }])])), [
@@ -27,8 +27,8 @@ test("a one-column table whose rows open a record is refused, steering to a list
   ]);
 });
 
-test("a table of several columns, one with its search, or one on a public screen still opens its rows", () => {
-  assert.deepEqual(messages(app([table([{ label: "Name", value: "=row.name" }, { label: "Quantity", value: "=row.qty" }])])), []);
+test("a table of several columns with a figure, one with its search, or one on a public screen still opens its rows", () => {
+  assert.deepEqual(messages(app([table([{ label: "Name", value: "=row.name" }, { label: "Aisle", value: "=row.aisle" }, { label: "Quantity", value: "=row.qty" }])])), []);
   assert.deepEqual(messages(app([table([{ label: "Name", value: "=row.name" }], { search: "Find an item" })])), []);
   assert.deepEqual(messages(app([table([{ label: "Name", value: "=row.name" }])], { publicList: true })), []);
 });
@@ -135,4 +135,86 @@ test("the hint and suffix fields the Builder's skill shows pass the save check a
   const definition = { home: "list", navigation: { items: [{ screen: "list", label: "List", icon: "check" }] }, screens: { list: { content: [{ type: "fab", label: "Add a place", icon: "add", do: [{ openDialog: "add" }] }, { type: "dialog", key: "add", title: "Add a place", content: [form] }] } } };
   assert.deepEqual(checkApp(definition, own).map((error) => `${error.path}: ${error.message}`), []);
   assert.ok(skill.includes('"hint": "Like \\"2 milk\\""') && skill.includes("Show more"), "the quick add's hint and a long list's Show more");
+});
+
+// Save-check rails a cheap model needs (D-173, the Builder on DeepSeek V4.1 Flash building "Pantry List", 30 Nov): it made
+// every screen a table with a "Got it" button, a headline repeating the screen's name, seven navigation items with
+// labels such as "Where things are" and "Going shopping", navigation "style": "rail", and lists with no empty words.
+// Each refusal says what to do instead.
+const TABLE_AS_LIST = 'a table compares figures side by side (amounts, dates, counts): three columns at least, a figure among them, and two when its rows have buttons or a swipe. Things to tick or open are a list (Material 3): the item\'s "title" and its "supporting" line, a "leading" checkbox to tick it, "onOpen" to open it, a row\'s button as its "trailing" button: ';
+const gotIt = { type: "button", label: "Got it", icon: "done", do: [{ update: { record: "=row", set: { done: true } } }] };
+
+test("a table of things to tick off or open, without the figures a table compares, is refused, steering to a list", () => {
+  const ticked = table([{ label: "Item", value: "=row.name" }, { label: "How many", value: "=row.qty" }, { label: "Aisle", value: "=row.aisle" }], { onRowClick: undefined, rowActions: [gotIt] });
+  assert.deepEqual(messages(app([ticked])), [
+    `screens.list.content[0]: ${TABLE_AS_LIST}{ "type": "list", "rows": "=data.all", "title": "=row.name", "supporting": "=row.qty", "trailing": { "button": { "label": "Got it", "icon": "done", "do": [its steps] } }, "empty": "No items yet." }.`
+  ]);
+  const opened = table([{ label: "Item", value: "=row.name" }, { label: "Aisle", value: "=row.aisle" }]);
+  assert.deepEqual(messages(app([opened])), [
+    `screens.list.content[0]: ${TABLE_AS_LIST}{ "type": "list", "rows": "=data.all", "title": "=row.name", "supporting": "=row.aisle", "onOpen": [its onRowClick steps], "empty": "No items yet." }.`
+  ]);
+  const swiped = table([{ label: "Item", value: "=row.name" }, { label: "Aisle", value: "=row.aisle" }, { label: "Done", value: "=row.done", display: "chip" }], {
+    onRowClick: undefined,
+    swipe: { label: "Remove", icon: "close", do: [{ update: { record: "=row", set: { done: true } } }] }
+  });
+  assert.deepEqual(messages(app([swiped])), [
+    `screens.list.content[0]: ${TABLE_AS_LIST}{ "type": "list", "rows": "=data.all", "title": "=row.name", "supporting": "=row.aisle", "swipe": its swipe, "empty": "No items yet." }.`
+  ]);
+});
+
+test("a table of figures keeps its taps, its row buttons and its swipe, and a table nobody acts on is a table", () => {
+  const figures = [{ label: "Item", value: "=row.name" }, { label: "Price", value: "=row.price" }, { label: "Bought", value: "=row.bought_on" }];
+  assert.deepEqual(messages(app([table(figures, { rowActions: [gotIt] })])), []);
+  assert.deepEqual(messages(app([table([{ label: "Item", value: "=row.name" }, { label: "Total", value: "=row.qty * row.price" }, { label: "Spent", value: "=formatMoney(row.price)" }], { swipe: { label: "Remove", do: [{ update: { record: "=row", set: { done: true } } }] } })])), []);
+  assert.deepEqual(messages(app([table([{ label: "Item", value: "=row.name" }], { onRowClick: undefined })])), []);
+});
+
+const destination = (screen, label, icon, settings = false) => ({ screen, label, icon, ...(settings ? { settings: true } : {}) });
+const withNavigation = (items) => {
+  const definition = app([{ type: "text", value: "List" }]);
+  for (const item of items) definition.screens[item.screen] ??= { content: [{ type: "text", value: item.label }] };
+  definition.navigation = { items };
+  return definition;
+};
+
+test("more than five everyday destinations are refused, pointing to the app's Settings page", () => {
+  const icons = ["check", "kitchen", "hourglass", "cart", "box", "shop", "tag"];
+  const seven = ["list", "kitchen", "running", "going", "items", "shops", "aisles"].map((screen, index) => destination(screen, screen, icons[index]));
+  assert.deepEqual(messages(withNavigation(seven)), [
+    'navigation.items: an app\'s navigation holds at most 5 everyday destinations (a phone\'s bar has room for five), and this has 7: mark the screens set up once, such as shops, units or categories, "settings": true, and the platform lists them on the app\'s Settings page.'
+  ]);
+  const settled = seven.map((item, index) => (index >= 4 ? { ...item, settings: true } : item));
+  assert.deepEqual(messages(withNavigation(settled)), []);
+});
+
+test("an everyday destination's label is one or two short words, at most 12 characters", () => {
+  const items = [destination("list", "List", "check"), destination("going", "Going shopping", "cart"), destination("aisles", "Where things are kept", "tag", true)];
+  assert.deepEqual(messages(withNavigation(items)), [
+    'navigation.items[1].label: is the destination\'s name under its icon in the navigation bar and rail: one or two short words, at most 12 characters, such as "Shop run" (the screen\'s "title" can say more).'
+  ]);
+});
+
+const SCREEN_HEADING = 'the top app bar names the screen, so a heading never starts it (Material 3): give the screen a "title" (words, or a formula such as "=data.item.name"), which the bar shows, and remove this text. A main screen is named by its navigation item, and a list\'s headings are its groupBy.';
+
+test("a headline or title starting a screen is refused: the screen's title is the bar's", () => {
+  const listed = { type: "list", rows: "=data.all", title: "=row.name", empty: "No items yet." };
+  for (const size of ["headline", "title"]) {
+    assert.deepEqual(messages(app([{ type: "text", value: "Your items", size }, listed])), [`screens.list.content[0]: ${SCREEN_HEADING}`], size);
+  }
+  const record = app([listed]);
+  record.screens.item.content.unshift({ type: "text", value: "=data.item.name", size: "headline" });
+  assert.deepEqual(messages(record), [`screens.item.content[0]: ${SCREEN_HEADING}`]);
+  // Words that explain the screen, a section title after its first part, and a visitor's page (shown without the bar).
+  assert.deepEqual(messages(app([{ type: "text", value: "Tick what you've bought.", size: "body" }, listed])), []);
+  assert.deepEqual(messages(app([listed, { type: "text", value: "Running low", size: "title" }])), []);
+  assert.deepEqual(messages(app([{ type: "text", value: "Our menu", size: "headline" }, { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }], empty: "Nothing yet." }], { publicList: true })), []);
+});
+
+test("a list and a table say something when empty: their empty words are needed", () => {
+  assert.deepEqual(messages(app([{ type: "list", rows: "=data.all", title: "=row.name" }])), [
+    'screens.list.content[0].empty: is what the list says when it has nothing, under the platform\'s icon: give it "empty", a sentence saying what would be here and how to add it, such as "No shops yet: add the shops you go to."'
+  ]);
+  assert.deepEqual(messages(app([{ type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }] }])), [
+    'screens.list.content[0].empty: is what the table says when it has nothing, under the platform\'s icon: give it "empty", a sentence saying what would be here and how to add it, such as "No shops yet: add the shops you go to."'
+  ]);
 });

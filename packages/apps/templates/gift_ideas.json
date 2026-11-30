@@ -212,7 +212,8 @@
                   }
                 }
               }
-            ]
+            ],
+            "empty": "No gift ideas yet: jot one down."
           }
         ]
       },

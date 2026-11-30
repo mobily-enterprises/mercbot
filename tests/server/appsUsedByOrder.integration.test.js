@@ -14,7 +14,7 @@ test("the apps that use a table or a field come in name order, whatever their id
   const person = { type: "person", id: String(userId), name: "Pat" };
   const deals = await registry.createTable(person, { key: "deals", fields: [{ key: "title", type: "text" }] }, options);
   const title = deals.fields.find((field) => field.key === "title");
-  const screen = { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Title", value: "=row.title" }] }] };
+  const screen = { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Title", value: "=row.title" }], empty: "Nothing here yet." }] };
   const ids = [];
   for (const name of ["One", "Two", "Three"]) {
     const app = await apps.createApp(person, { name }, options);
