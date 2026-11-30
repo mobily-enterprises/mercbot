@@ -53,7 +53,6 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `packages/apps/templates/policies.json`
 - `packages/apps/templates/projects.json`
 - `packages/apps/templates/purchase_requests.json`
-- `packages/apps/templates/quotes.json`
 - `packages/apps/templates/reading_list.json`
 - `packages/apps/templates/recipes.json`
 - `packages/apps/templates/room_bookings.json`

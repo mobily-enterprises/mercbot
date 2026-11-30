@@ -58,11 +58,10 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Car log** | Each vehicle's fuel, services, repairs and costs, with its insurance, tax and service due dates. | Family, Personal |
 | **Customer orders** | Orders from your customers, line by line from your product list, moved from New to Delivered. | — |
 | **Daily takings** | Cash up at the end of each day: card and cash takings, the float, and the trend week by week. | — |
-| **Invoices** | Invoices with their lines and totals, from draft to sent to paid, with the overdue ones flagged. | — |
+| **Quotes and invoices** | Quotes and invoices with their lines and totals: a quote from draft to accepted, then its invoice in one press, from sent to paid, with what's overdue flagged. | — |
 | **Learn to program** | Say what you want to learn, Python or JavaScript, and how much you know: its coach writes you a course of lessons, quizzes and exercises, your code checked by tests on a real computer. Needs AI. | Family, Personal |
 | **Jobs and work orders** | Jobs for your crews on a timeline and a board, each with its address, parts and before and after photos. | — |
 | **Members and renewals** | Your members, their plans and renewal dates; see who renews this month and renew them in one press. | — |
-| **Quotes** | Quotes with their lines and totals; move them from Draft to Sent to Accepted and see what's still open. | — |
 | **Stock** | Items, how many you have and where; each shows when it's time to reorder. | — |
 | **Bills and subscriptions** | Rent, energy, phone and insurance, and every subscription: what each costs a month, what's due or renewing next, and a tick when a bill is paid that moves it on. | Business, Family, Personal |
 | **Suppliers and orders** | What you've ordered from each supplier, line by line, when it's due and what has arrived. | — |
@@ -141,8 +140,7 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 | Study | Learner |
 | Learn to program | Coach |
 | Job applications | Waypoint |
-| Quotes | Tender |
-| Invoices | Docket |
+| Quotes and invoices | Docket |
 | Contracts and renewals | Tickler |
 | CRM | Rapport |
 | Stock | Restock |

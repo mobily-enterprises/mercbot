@@ -104,7 +104,6 @@ test("each template that has a natural bot in the library comes with it", () => 
     meetings: "meeting-recap-writer",
     onboarding: "new-starter-onboarding",
     plants: "plant-care",
-    quotes: "quote-writer",
     recipes: "weekly-meal-planner",
     school: "school-admin-helper",
     shopping_list: "weekly-meal-planner",

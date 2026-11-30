@@ -6640,3 +6640,13 @@ Bookings' own template file is gone (no production use; apps made from it keep w
 Slotwise names Appointments as its app. The save check no longer asks a public create form for the owner field of a
 visitor's own rows when sign-in is required, since the server sets it from their sign-in (`appsCheck.test.js`, red
 without it): Appointments' update had been refused for its required email.
+
+### D-162, amended: Quotes and invoices, with Quotes merged into Invoices (2026-11-30)
+
+Invoices keeps its key and tables and gains Quotes' (`quotes`, `quote_lines` and their line rule), as Quotes and
+invoices; Quotes' own template file is gone (no production use; apps made from it keep working, with no update
+offered), and Tender names Quotes and invoices as its app, which resets its Tested badge until its checks run again.
+What the merge is for: an accepted quote's Make the invoice makes its invoice, a draft with the next number, due in 30
+days, with the quote's lines (`invoice_from_quote`; `appsInvoicesTemplate.integration.test.js`). The every-template
+install test moved to its own file (`appsTemplatesInstallAll.integration.test.js`): a minute of real work on its own,
+it had taken its file to the 120 s bound under load.

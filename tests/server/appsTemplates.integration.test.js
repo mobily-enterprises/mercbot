@@ -51,7 +51,7 @@ test("templates install as drafts on reused or new tables", async (context) => {
   // One that starts fresh has its own tables, named after it, and keeps them when brought up to its template.
   await install("invoices");
   const fresh = await install("invoices", { again: true, fresh: true });
-  assert.deepEqual([fresh.app.name, fresh.errors], ["Invoices copy 2", []]);
+  assert.deepEqual([fresh.app.name, fresh.errors], ["Quotes and invoices copy 2", []]);
   assert.ok((await tables()).invoice_lines_copy_2, "its own lines table");
   const updated = await capability.updateFromTemplate(ctx, fresh.app.slug);
   assert.deepEqual(updated.errors, []);
@@ -65,7 +65,7 @@ test("templates install as drafts on reused or new tables", async (context) => {
   const pipeline = used.tables.find((table) => table.key === "crm_contacts");
   assert.deepEqual(pipeline.usedBy.map((entry) => entry.name).sort(), ["CRM", "CRM copy 2", "CRM copy 3"], "the copies share the first one's tables");
   const tab = await home.browser({ member: { userId, workspace: home.workspace } })("GET", `/api/w/${home.workspace.slug}/apps-templates`);
-  assert.deepEqual(tab.body.templates.filter((entry) => entry.inHome).map((entry) => [entry.key, entry.inHome]), [["canary", "canary"], ["crm", "crm"], ["invoices", "invoices"]]);
+  assert.deepEqual(tab.body.templates.filter((entry) => entry.inHome).map((entry) => [entry.key, entry.inHome]), [["canary", "canary"], ["crm", "crm"], ["invoices", "quotes-and-invoices"]]);
 
   // Sample records that don't fit an existing table are skipped, not fatal.
   await registry.createTable(ctx.actor, { key: "candidates", fields: [{ key: "name", type: "text", required: true }, { key: "stage", type: "choice", choices: ["Open", "Closed"] }] }, options);
@@ -240,49 +240,6 @@ test("an app from a template knows when the template has improved, and is brough
   await assert.rejects(capability.updateFromTemplate(ctx, "garden-log"), { code: "apps_template_unknown" });
 });
 
-// Every ready-made app installs with its sample data, one after another in the same home, as a person trying the
-// catalogue would: each draft passes its save check on the tables it made or reused, and no sample record is refused.
-test("every template installs with its sample data, all of them in one home", async (context) => {
-  const { apps: capability, userId, ctx: ctxOf } = await appsHome(context, { slug: "apps-tpl-all" });
-  const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
-  const { __testables } = await import("../../packages/apps/src/server/templates.js");
-  const problems = [];
-  const installed = [];
-  for (const template of __testables.TEMPLATES) {
-    const done = await capability.installTemplate(ctx, template.key, { sample: true }).catch((error) => ({ errors: [error.message], skipped: 0 }));
-    if (done.errors.length || done.skipped) problems.push(`${template.key}: ${done.skipped} skipped, ${JSON.stringify(done.errors.slice(0, 2))}`);
-    if (done.app) installed.push(done.app.slug);
-  }
-  assert.deepEqual(problems, []);
-  // Each, as its template made it, differs from it in nothing (D-162): the Builder's comparison never invents a change.
-  for (const slug of installed) {
-    const compared = await capability.compareWithTemplate(ctx.options, slug);
-    const differences = [
-      ...["added", "removed"].flatMap((kind) => [...compared.screens[kind].map((key) => `screen ${key} ${kind}`), ...compared.scripts[kind].map((key) => `script ${key} ${kind}`)]),
-      ...compared.screens.changed.map((part) => `screen ${part.key} changed`),
-      ...compared.scripts.changed.map((part) => `script ${part.key} changed`),
-      ...compared.newTables.map((key) => `table ${key} new`),
-      ...compared.newFields.map((entry) => `fields new in ${entry.table}`),
-      ...(compared.otherSettingsChange ? ["its other settings changed"] : [])
-    ];
-    if (differences.length) problems.push(`${slug}: ${differences.slice(0, 4).join(", ")}`);
-  }
-  assert.deepEqual(problems, []);
-  // And each again as a copy that starts fresh (D-141): on tables of its own, the sample in them, none of the first's.
-  const { canStartFresh } = await import("../../packages/apps/src/server/templateCopies.js");
-  const { CATALOG } = await import("../../packages/apps/src/server/tableCatalog.js");
-  for (const template of __testables.TEMPLATES.filter(canStartFresh)) {
-    const copy = await capability.installTemplate(ctx, template.key, { sample: true, again: true, fresh: true }).catch((error) => ({ errors: [error.message], skipped: 0 }));
-    if (copy.errors.length || copy.skipped) problems.push(`${template.key} copy: ${copy.skipped} skipped, ${JSON.stringify(copy.errors.slice(0, 2))}`);
-    if (!copy.app) continue;
-    // Its definition, by names, names none of the first app's own tables.
-    const named = JSON.stringify((await capability.apps.get(copy.app.slug, { version: "draft" }, ctx.options)).definition);
-    const firsts = template.tables.filter((table) => !CATALOG.has(table.key)).filter((table) => new RegExp(`"(from|table|record)":"${table.key}"`, "u").test(named)).map((table) => table.key);
-    if (firsts.length) problems.push(`${template.key} copy uses the first app's ${firsts.join(", ")}`);
-  }
-  assert.deepEqual(problems, []);
-});
-
 // Installing a template costs what its own tables, app and sample cost, never what the home already has: the same
 // statements in a home with 2 other apps and tables as in one with 30.
 test("installing a template costs the same in a full home as in a nearly empty one", async (context) => {
@@ -422,20 +379,20 @@ test("the repair unforks a template app with no change of its own, and keeps a c
   assert.deepEqual((await apps.saveDraft(builder, "budget", changed, "My own change", options)).errors, []);
   // Never published: a script the Builder changed, and one it took away, each in the draft its template made.
   await capability.installTemplate(ctx, "invoices");
-  assert.deepEqual((await scripts.save(builder, "invoices", { ...scriptOf("invoices"), summary: "Mine now" }, options)).errors, []);
-  await capability.installTemplate(ctx, "quotes");
-  await scripts.remove(builder, "quotes", scriptOf("quotes").key, options);
-  const summaries = await knex("app_versions").whereIn("app_id", knex("apps").where({ workspace_id: workspaceId, slug: "invoices" }).select("id")).pluck("summary");
-  assert.deepEqual(summaries, ["From the Invoices template"], "a script's change made no version of its own");
+  assert.deepEqual((await scripts.save(builder, "quotes-and-invoices", { ...scriptOf("invoices"), summary: "Mine now" }, options)).errors, []);
+  await capability.installTemplate(ctx, "orders");
+  await scripts.remove(builder, "customer-orders", scriptOf("orders").key, options);
+  const summaries = await knex("app_versions").whereIn("app_id", knex("apps").where({ workspace_id: workspaceId, slug: "quotes-and-invoices" }).select("id")).pluck("summary");
+  assert.deepEqual(summaries, ["From the Quotes and invoices template"], "a script's change made no version of its own");
   // The Builder's script row is enough by itself: an older home's audit may not reach back to the change.
-  const invoices = await knex("apps").where({ workspace_id: workspaceId, slug: "invoices" }).first("id");
+  const invoices = await knex("apps").where({ workspace_id: workspaceId, slug: "quotes-and-invoices" }).first("id");
   await knex("audit_events").where({ workspace_id: workspaceId, action: "script" }).whereRaw("via->>'appId' = ?", [invoices.id]).delete();
   await knex("apps").where({ workspace_id: workspaceId, slug: "habit-tracker" }).update({ forked_at: knex.fn.now() });
   const forked = () => knex("apps").where({ workspace_id: workspaceId }).whereNotNull("forked_at").orderBy("slug").pluck("slug");
-  assert.deepEqual(await forked(), ["budget", "habit-tracker", "invoices", "quotes"]);
+  assert.deepEqual(await forked(), ["budget", "customer-orders", "habit-tracker", "quotes-and-invoices"]);
 
   await unforkUnchanged(knex);
-  assert.deepEqual(await forked(), ["budget", "invoices", "quotes"]);
+  assert.deepEqual(await forked(), ["budget", "customer-orders", "quotes-and-invoices"]);
 });
 
 // Shared lists (D-141, D-166): Shopping and Meal planner keep the home's one shopping list in Shopping's tables, so
