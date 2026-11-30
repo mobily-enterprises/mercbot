@@ -422,6 +422,8 @@ function answerFor(request, misbehave) {
 }
 
 let calls = 0;
+/** What every step of the stand-in thinks before it answers. */
+export const THINKING = "Reading what was asked, then answering it.";
 
 /** The provider's answer for one step, in the OpenAI chat format, streamed when the request asks. */
 function respond(request, step) {
@@ -432,12 +434,14 @@ function respond(request, step) {
     : [];
   const finish = toolCalls.length ? "tool_calls" : "stop";
   const usage = { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 };
+  // Each step thinks first, as a reasoning model does (DeepSeek's reasoning_content): what a bot keeps of it (D-178).
   if (!request.stream) {
-    const message = { role: "assistant", content: step.text ?? "", ...(toolCalls.length ? { tool_calls: toolCalls } : {}) };
+    const message = { role: "assistant", reasoning_content: THINKING, content: step.text ?? "", ...(toolCalls.length ? { tool_calls: toolCalls } : {}) };
     return Response.json({ id, object: "chat.completion", created, model: "stand-in", choices: [{ index: 0, message, finish_reason: finish }], usage });
   }
   const chunk = (delta, finishReason = null, extra = {}) => ({ id, object: "chat.completion.chunk", created, model: "stand-in", choices: [{ index: 0, delta, finish_reason: finishReason }], ...extra });
   const chunks = [
+    chunk({ role: "assistant", reasoning_content: THINKING }),
     ...(step.text ? [chunk({ role: "assistant", content: step.text })] : []),
     ...toolCalls.map((toolCall, index) => chunk({ role: "assistant", tool_calls: [{ index, ...toolCall }] })),
     chunk({}, finish, { usage })

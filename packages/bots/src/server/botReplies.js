@@ -15,6 +15,7 @@ import { replyPrompt } from "./replyPrompts.js";
 import { createStepLine, showOnRun } from "./stepLine.js";
 import { CHECKS, CLAIM_CHECKS, CUT_CHECK, claimsFiles, FILES_CHECK, ONLY_WHAT_WAS_ASKED, turnAbout, withoutRepeat } from "./replyChecks.js";
 import { createPickAnswers, meteredAs, newerThan, presentIn } from "./botPicks.js";
+import { thinker } from "./records/thoughtRepository.js";
 
 // A reply, a goal round, a follow-up or a held computer's warning turn claims its seat as its person's to stop (D-172).
 const STOPPABLE = Object.freeze({ stoppable: true });
@@ -84,8 +85,8 @@ function pausedHome({ records, say, tell }) {
  *   doesn't call replies to it (D-115, D-129)
  * @param {import("@local/notices/server/types").Notices} dependencies.notices how a stopping server's handed-over
  *   replies are told to the other servers, and heard
- * @param {ReturnType<typeof import("./workStops.js").createWorkStops>} dependencies.workStops the person's Stop on the
- *   turns they may stop (D-172)
+ * @param {ReturnType<typeof import("./workStops.js").createWorkStops>} dependencies.workStops the person's Stop (D-172)
+ * @param {{ keep: (seat: any, step: number, text: string) => Promise<void> }} dependencies.thoughts each step's reasoning (D-178)
  */
 export function createBotReplies({
   records,
@@ -103,7 +104,8 @@ export function createBotReplies({
   followUps,
   joiningIn,
   notices,
-  workStops
+  workStops,
+  thoughts
 }) {
   const { say, tell, working } = seats;
 
@@ -295,6 +297,7 @@ export function createBotReplies({
       const state = await turns.currentState(seat, history, { timeZone, language, turnedOff, known, present, remembers, builder }, call);
       const seen = await turns.withPictures(seat, history);
       const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: "", transcript: resumed, ...(prompt ? { trigger: prompt } : {}) } };
+      const onReasoning = thinker(thoughts, seat, bot.name); // what it thinks at each step, across its passes (D-178)
       let unfinished = "";
       // The engine's own account of a pass that stopped early (out of steps or time, or failed after
       // some work) already says where it got to; each check's pass below brings its own.
@@ -321,7 +324,8 @@ export function createBotReplies({
           carriesOn: checkpointed,
           throwIf,
           signal: stops.signal ?? discussion?.signal,
-          ...discussion?.model
+          ...discussion?.model,
+          onReasoning
         }
       ));
       // A follow-up with nothing to add stays quiet (R3): nothing is posted, and nothing it made is shown.
@@ -343,7 +347,7 @@ export function createBotReplies({
       const again = async (check) => {
         const steps = withoutClosingWords(transcript);
         const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: replyText, transcript: steps, ...(prompt ? { trigger: prompt } : {}) } };
-        const next = await reply(bot, [...seen, sofar], stops.tools, state, `${check}\n\n${ONLY_WHAT_WAS_ASKED}`, { summary, signal: stops.signal });
+        const next = await reply(bot, [...seen, sofar], stops.tools, state, `${check}\n\n${ONLY_WHAT_WAS_ASKED}`, { summary, signal: stops.signal, onReasoning });
         await line.writing();
         return { ...next, transcript: [...steps, ...next.transcript] };
       };

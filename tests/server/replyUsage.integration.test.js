@@ -6,7 +6,7 @@ import path from "node:path";
 import test, { after, before } from "node:test";
 import { createServer } from "../../server.js";
 import { providerCostNano } from "../../packages/account/src/server/cost.js";
-import { startStandInModel } from "../../tools/standInModel.mjs";
+import { THINKING, startStandInModel } from "../../tools/standInModel.mjs";
 import { checkCopyEnv, signUpPerson } from "../support/templateCheck.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
@@ -104,4 +104,17 @@ test("a bot's reply records what each AI call cost at its provider, and however 
   assert.equal(usage.status, 200);
   assert.deepEqual([usage.body.note, usage.body.attention, usage.body.action], [null, false, null]);
   assert.ok(usage.body.monthNano >= 1e15);
+});
+
+test("a bot's reply keeps what it thought at each step, in its chat, outside production (D-178)", async () => {
+  const base = `/api/w/${person.home}`;
+  const added = await person.request("POST", `${base}/bots/from-template`, { json: { slug: "brand-voice-editor" } });
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  const direct = await person.request("POST", `${base}/bots/${added.body.bot.id}/direct`);
+  assert.equal(direct.status, 200, JSON.stringify(direct.body));
+  const replied = await talk(`${base}/chats/${direct.body.chat.id}`, "Hello! Our brand is warm and short.");
+  assert.ok(replied.some((message) => message.role === "bot" && message.kind === "text"), "the bot replied");
+  const kept = await knex("bot_thoughts").where({ bot_id: added.body.bot.id }).orderBy("step");
+  assert.ok(kept.length > 0, "its steps' thoughts were kept");
+  assert.deepEqual(kept.map((row) => [Number(row.step), String(row.chat_id), row.text]), kept.map((_, index) => [index + 1, String(direct.body.chat.id), THINKING]));
 });

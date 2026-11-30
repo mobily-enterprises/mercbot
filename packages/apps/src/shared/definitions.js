@@ -267,8 +267,15 @@ function convertDefinition(definition, map) {
         // lines, picture, headings, columns and form fields over the record.
         const [converted, target] = tableRef(item.from, `${path}.from`);
         item.from = converted;
-        inner = { ...scope, row: target, form: target };
+        // A script's rows (`rows`) are the script's, by names, as a free list's are; its forms are the table's.
+        inner = { ...scope, row: isObject(item.rows) ? undefined : target, form: target };
         if (item.where !== undefined) item.where = formula(item.where, { ...scope, bareTable: target }, `${path}.where`);
+        if (isObject(item.tick)) {
+          item.tick = { ...item.tick, checked: formula(item.tick.checked, inner, `${path}.tick.checked`) };
+          for (const key of ["do", "undo"]) steps(item.tick[key], inner, `${path}.tick.${key}`);
+        }
+        if (isObject(item.life)) item.life = Object.fromEntries(Object.entries(item.life).map(([key, value]) => [key, formula(value, inner, `${path}.life.${key}`)]));
+        if (isObject(item.rows?.input)) for (const key of Object.keys(item.rows.input)) item.rows.input[key] = formula(item.rows.input[key], scope, `${path}.rows.input.${key}`);
         for (const key of PIECE_FIELDS) {
           if (typeof item[key] !== "string") continue;
           const sign = key === "sort" && item[key].startsWith("-") ? "-" : "";
@@ -299,7 +306,7 @@ function convertDefinition(definition, map) {
         }
         if (item.type === "lines" && key === "preset") continue;
         if ((item.type === "list" || item.type === "chips" || ["cards", "gallery", "feed"].includes(item.type)) && key !== "rows") continue;
-        if (item.type === "records" && ["from", "where", ...PIECE_FIELDS, ...PIECE_ROW_FORMULAS].includes(key)) continue;
+        if (item.type === "records" && ["from", "where", "rows", "life", ...PIECE_FIELDS, ...PIECE_ROW_FORMULAS].includes(key)) continue;
         if (BOARD_FIELDS[item.type] && ["title", "subtitle", ...BOARD_FIELDS[item.type]].includes(key)) continue;
         item[key] = formula(value, scope, `${path}.${key}`);
       }

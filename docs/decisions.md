@@ -6463,3 +6463,28 @@ Proved by `tests/server/appsLibrary.test.js` (each kind that fits saved, each mi
 kinds, the expansion, names to ids and back through a rename, the Builder's refusal and what it leaves alone, search),
 `tests/client/appCards.vitest.js` (cards, gallery and feed) and the Builder's own tests moved onto pieces
 (`appsBotTools`, `appsCalculated`, `appsTestTools`).
+
+## D-178 — A bot's thoughts at each step are kept outside production, to read how it worked (2026-11-30)
+
+**Context.** Every bot reasons before each step of a reply (the agent loop's `REASONING.on`; DeepSeek thinks unless told
+not to), and the loop passes that reasoning back to the model within the reply, then leaves it out of the stored
+transcript, as every provider expects: a model never gets an earlier turn's thinking back. So a reply's record shows
+what a bot did, never why. Reading why is how a cheap model's mistakes are told apart: guidance it missed, guidance it
+misread, a rail it slipped past (round 4 of D-177's cheap-model runs built three overlapping lists, and only its
+reasoning says why). The owner chose to keep it in development and staging, for analysis.
+
+**Decision.**
+- A reply hands each step's reasoning on as the step finishes (`generateReply`'s `onReasoning`, from the AI SDK step's
+  `reasoningText`); the agent loop is unchanged.
+- `bot_thoughts` keeps it beside the chat, never in its messages, so a chat reads as fast as before: one row a step,
+  with its home, bot, chat, step number within the reply (across its passes: a check that sends it back counts on) and
+  text. A chat's or a bot's removal takes its thoughts with it.
+- Kept in development, test and staging (`keepsThoughts(env)`, from `APP_ENV`); production's replies hand theirs to
+  `NO_THOUGHTS`, which keeps nothing. A thought that can't be kept is logged, never the reply's failure.
+- Not kept: the quick calls that don't reason (whether a bot joins in, a Discuss turn) and the one-off calls that do
+  (the script writer's), whose reasoning the agent package's `generateOnce` doesn't return.
+- The stand-in model thinks on every step (`THINKING`), as DeepSeek does, so the tests reach this path.
+
+Proved by `tests/server/botThoughts.test.js` (a step's reasoning handed on, none when there is none; kept everywhere but
+production) and `tests/server/replyUsage.integration.test.js` (a real reply's thoughts kept in its chat, step by step),
+each seen to fail with its wiring taken out.

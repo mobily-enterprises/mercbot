@@ -19,6 +19,12 @@ import { memberOptions, startBotParts } from "./botRecords.mjs";
 import { cleanupStack } from "./cleanupStack.mjs";
 import { connectTestDatabase } from "./testDatabase.mjs";
 
+/**
+ * The turns' environment: the test process's own, read as it is when they read it (a test may change a setting for a
+ * while), as a test copy (APP_ENV=test) whatever the shell running the tests says.
+ */
+const TEST_ENV = new Proxy(process.env, { get: (env, key) => (key === "APP_ENV" ? "test" : env[key]) });
+
 /** A recorder that records nothing and refuses nothing. */
 export const FREE_RECORDER = Object.freeze({
   open: async () => ({ id: "0" }),
@@ -212,7 +218,7 @@ function complete(name, given) {
  */
 export function serviceDoubles(options) {
   // The process's own env, the live object (tests change it), and the chat model made from it, as the feature passes them.
-  const filled = { env: process.env, model: createChatModel(process.env), templateLinks: NO_TEMPLATE_LINKS, ...options };
+  const filled = { env: TEST_ENV, model: createChatModel(process.env), templateLinks: NO_TEMPLATE_LINKS, ...options };
   for (const name of SERVICE) filled[name] = complete(name, options[name]);
   // Without startBotParts (tests/support/botRecords.mjs): nobody's name, no home's name, and no background work.
   for (const [name, make] of Object.entries(serviceNeutral)) if (options[name] === undefined || options[name] === null) filled[name] = make();
@@ -240,7 +246,7 @@ export function startBotsService(cleanup, options) {
  * @param {object} options
  */
 export function turnDoubles(options) {
-  const filled = { env: process.env, model: createChatModel(process.env), ...options };
+  const filled = { env: TEST_ENV, model: createChatModel(process.env), ...options };
   for (const name of ["computer", "integrations", "files", "apps"]) filled[name] = complete(name, options[name]);
   for (const [name, make] of Object.entries({ ...turnNeutral, ...TURN })) if (options[name] === undefined || options[name] === null) filled[name] = make();
   return filled;
@@ -295,7 +301,7 @@ export async function startChatTurns(context, options = {}) {
   const knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
   const parts = await startBotParts(knex, cleanup);
-  const filled = { env: process.env, model: createChatModel(process.env), ...parts, ...options };
+  const filled = { env: TEST_ENV, model: createChatModel(process.env), ...parts, ...options };
   filled.records = options.records ? options.records(parts.records) : parts.records;
   for (const name of ["notices", "computer", "integrations", "files", "apps"]) filled[name] = complete(name, options[name]);
   for (const [name, make] of Object.entries(turnsNeutral)) filled[name] = options[name] ? { ...make(), ...options[name] } : make();

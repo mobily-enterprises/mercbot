@@ -2,6 +2,7 @@ import { unsupportedClaims } from "@jskit-ai/agent/server";
 import { GOAL_LIMITS } from "@jskit-ai/agent-runtime/server";
 import { currentWork } from "@local/account/meter";
 import { generateReply } from "./botAgent.js";
+import { NO_THOUGHTS, keepsThoughts } from "./records/thoughtRepository.js";
 import { describeActivity } from "./botWriting.js";
 import { REQUEST_LIMITS, createBotRequests } from "./botRequests.js";
 import { createBotHistory } from "./botHistory.js";
@@ -209,7 +210,9 @@ export function createChatTurns({
     notices,
     // Each bot's decision whether to reply to a message that doesn't call it, in a chat whose bots join in (D-115, D-129).
     joiningIn: createJoiningIn({ records, meter, model }),
-    workStops
+    workStops,
+    // Each step's reasoning, kept outside production only (D-178).
+    thoughts: keepsThoughts(env) ? records.thoughts : NO_THOUGHTS
   });
   // Discuss (D-115): the bots of a chat talk a question over in rounds, each round from a person's press.
   const discussions = createDiscussions({

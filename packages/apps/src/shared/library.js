@@ -15,7 +15,7 @@ import { expandLines } from "./lines.js";
 
 /** The kinds, each with the settings it takes besides the shared ones, and what it fits. */
 export const KINDS = Object.freeze({
-  list: ["overline", "image", "tick"],
+  list: ["overline", "image", "tick", "life"],
   cards: ["overline", "image"],
   gallery: ["image"],
   table: ["columns"],
@@ -25,7 +25,7 @@ export const KINDS = Object.freeze({
   map: ["place"],
   feed: ["time", "by", "text", "image"]
 });
-const SHARED = ["kind", "from", "where", "sort", "search", "name", "label", "title", "supporting", "groupBy", "open", "add", "fields", "remove", "empty"];
+const SHARED = ["kind", "from", "rows", "where", "sort", "search", "name", "label", "title", "supporting", "groupBy", "open", "add", "fields", "remove", "empty"];
 /** The settings that name a field of the piece's table, and those that are formulas of its row. */
 export const PIECE_FIELDS = ["tick", "column", "date", "end", "start", "lane", "place", "time", "sort"];
 export const PIECE_ROW_FORMULAS = ["title", "supporting", "overline", "image", "groupBy", "by", "text"];
@@ -43,7 +43,7 @@ export const SHOWN_PARTS = Object.freeze({
 
 /** Where a piece's expanded parts came from (the piece's path) and its settings under their part names. */
 export const PIECE_ORIGINS = new WeakMap();
-const RENAMED = { subtitle: "supporting", groupBy: "column", onClick: "open", onRowClick: "open", onOpen: "open", rows: "from" };
+const RENAMED = { subtitle: "supporting", groupBy: "column", onClick: "open", onRowClick: "open", onOpen: "open", rows: "from", "leading.checkbox": "tick", life: "life" };
 
 const article = (name) => (/^[aeiou]/iu.test(name) ? "an" : "a");
 const fieldsOf = (table) => (table?.fields || []).filter((field) => !field.obsolete);
@@ -129,7 +129,22 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
       break;
     default:
   }
-  if (node.tick !== undefined) field("tick", (entry) => entry.type === "yesno", `is the yes/no field a tick sets${fits(["yesno"])}.`);
+  // Rows a script works out (D-177, amended): still the table's records, each with its id, plus what the script adds.
+  if (node.rows !== undefined) {
+    if (!isObject(node.rows) || typeof node.rows.script !== "string" || (node.rows.input !== undefined && !isObject(node.rows.input))) {
+      refuse(`${at}.rows`, 'is { "script": "<a source script>", "input": { … } }: a script whose rows are records of the piece\'s table, each with its "id", and the values it works out.');
+    }
+    for (const key of ["where", "sort", "search"]) if (node[key] !== undefined) refuse(`${at}.${key}`, `a script's rows come as the script filters and sorts them: leave ${key} out, or give the script an input for it.`);
+    if (LAID_OUT.has(node.kind)) refuse(`${at}.rows`, `a ${node.kind} moves a field of its table's own records: give it no rows from a script.`);
+  }
+  const steps = (list) => Array.isArray(list) && list.length > 0;
+  const tickSteps = isObject(node.tick) && isFormula(node.tick.checked) && steps(node.tick.do) && steps(node.tick.undo);
+  if (typeof node.tick === "string") {
+    field("tick", (entry) => entry.type === "yesno", `is the yes/no field a tick sets${fits(["yesno"])}.`);
+  } else if (node.tick !== undefined && !tickSteps) {
+    refuse(`${at}.tick`, 'is a yes/no field a tick sets, or { "checked": "=row.done_today", "do": [steps], "undo": [steps] }: what says it\'s ticked, what ticking does, and how Undo takes it back (always given).');
+  }
+  if (node.tick !== undefined && node.life !== undefined) refuse(`${at}.life`, "a life ring is the item's leading part, as a tick's checkbox is: keep the tick, and put the ring's words in its supporting line.");
   if (node.title === undefined && !firstText(table)) refuse(`${at}.title`, 'is each record\'s first line, such as "=row.name".');
   if (!LAID_OUT.has(node.kind) && (typeof node.empty !== "string" || !/^[^=\s].{0,119}$/su.test(node.empty))) {
     refuse(`${at}.empty`, 'is what it says when there are no records, in plain words (at most 120 characters), such as "No plants yet."');
@@ -212,7 +227,9 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
     where = node.where ? `=(${node.where.slice(1)}) && (${finds})` : `=${finds}`;
     searchBox = { type: "input", bind: `state.${typed}`, label: node.search, icon: "search" };
   }
-  data[rows] = { from: node.from, ...(where ? { where } : {}), ...(sort ? { sort } : {}) };
+  data[rows] = node.rows
+    ? { script: node.rows.script, input: node.rows.input || {} }
+    : { from: node.from, ...(where ? { where } : {}), ...(sort ? { sort } : {}) };
   const fields = Array.isArray(node.fields) ? node.fields : typing(table);
   const show = (key) => (node[key] === undefined ? {} : { [key]: node[key] });
   const parts = [];
@@ -289,10 +306,12 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
       part = { type: "feed", ...shared, time: node.time, ...show("by"), title, text: node.text, ...show("image"), ...open, empty: node.empty };
       break;
     default: {
-      const leading = node.tick
-        ? { leading: { checkbox: { checked: `=row.${node.tick}`, do: [{ update: { record: "=row", set: { [node.tick]: true } } }] } } }
-        : node.image === undefined ? {} : { leading: { avatar: node.image } };
-      part = { type: "list", ...shared, title, ...show("supporting"), ...show("overline"), ...leading, ...show("groupBy"), ...open, empty: node.empty };
+      const ticks = typeof node.tick === "string"
+        ? { checked: `=row.${node.tick}`, do: [{ update: { record: "=row", set: { [node.tick]: true } } }] }
+        : node.tick;
+      const avatar = node.image === undefined || node.life !== undefined ? {} : { leading: { avatar: node.image } };
+      const leading = ticks ? { leading: { checkbox: ticks } } : avatar;
+      part = { type: "list", ...shared, title, ...show("supporting"), ...show("overline"), ...leading, ...show("life"), ...show("groupBy"), ...open, empty: node.empty };
     }
   }
   parts.push(remember(part, at, RENAMED));
@@ -360,8 +379,9 @@ export function pieceAt(node, path, pieceNames) {
 export function pieceNamed(path, pieceNames) {
   for (const { path: at, renames } of pieceNames) {
     const rest = path.startsWith(`${at}.`) ? path.slice(at.length + 1) : null;
-    const key = rest && /^\w+/u.exec(rest)?.[0];
-    if (key && renames[key]) return `${at}.${renames[key]}${rest.slice(key.length)}`;
+    // The longest of the part's names first ("leading.checkbox" before "leading").
+    const key = rest && Object.keys(renames).sort((a, b) => b.length - a.length).find((name) => rest === name || /^[.[]/u.test(rest.slice(name.length)) && rest.startsWith(name));
+    if (key) return `${at}.${renames[key]}${rest.slice(key.length)}`;
   }
   return path;
 }

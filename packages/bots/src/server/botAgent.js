@@ -541,6 +541,7 @@ const escaped = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
  * signal: aborting it stops the reply at once with its reason (a background run whose lease is gone).
  * languageModel: the chat model the reply runs on (the bots service passes its own).
  * transformInstructions, reasoning and modelSettings: for the D-48 evaluations' variants only.
+ * onReasoning(text): told each step's reasoning as the step finishes, when the model gave some (D-178).
  */
 export async function generateReply(
   bot,
@@ -558,7 +559,8 @@ export async function generateReply(
     transformInstructions = unchangedInstructions,
     languageModel,
     reasoning = REASONING.on,
-    modelSettings = {}
+    modelSettings = {},
+    onReasoning = null
   } = {}
 ) {
   const instructions = transformInstructions(instructionsFor(bot));
@@ -588,8 +590,9 @@ export async function generateReply(
     // A step whose work is refused (meter.js refuseWork) ends the reply, which then says so (D-73).
     throwIf: (error, steps) => throwIf(error, steps) || Boolean(refusalOf(error)),
     signal,
-    onStep: (step) => {
+    onStep: async (step) => {
       finished = String(step?.finishReason || "");
+      if (onReasoning && step?.reasoningText) await onReasoning(step.reasoningText);
     },
     clean: stripNotes,
     reasoning,

@@ -135,3 +135,29 @@ test("the Builder's second main screen over the records another shows is refused
   assert.deepEqual(overlap({}), []);
   assert.deepEqual(overlap({ before: structuredClone(definition) }), []);
 });
+
+test("a piece shows the rows a script works out, still its table's records, ticked by steps that Undo takes back", () => {
+  const scripts = [{ key: "due", kind: "source", params: [], writes: false }, { key: "done", kind: "action", params: [], writes: true }, { key: "undone", kind: "action", params: [], writes: true }];
+  const run = (script) => [{ runScript: { script, input: { id: "=row.id" } } }];
+  const due = (extra = {}) => piece({ rows: { script: "due", input: { only: "due" } }, supporting: "=row.words", tick: { checked: "=row.today == true", do: run("done"), undo: run("undone") }, ...extra });
+  const saved = (definition) => checkApp(definition, tables, { scripts }).map((error) => `${error.path}: ${error.message}`);
+  assert.deepEqual(saved(app([due()])), []);
+  const screen = expandApp(app([due()]), tables).screens.list;
+  assert.deepEqual(screen.data.items_shown, { script: "due", input: { only: "due" } });
+  assert.deepEqual(screen.content[0].leading.checkbox, { checked: "=row.today == true", do: run("done"), undo: run("undone") });
+  // Its open, add and remove stay on the table's own records.
+  assert.deepEqual(screen.data.items_open, { record: "items", id: "=state.items_open" });
+  // A life ring instead of a tick; the script decides what's shown, so no filter, sort or search of the piece's own.
+  assert.deepEqual(saved(app([due({ tick: undefined, life: { used: "=row.used", days: "=row.left", label: "=row.words" } })])), []);
+  assert.deepEqual(saved(app([due({ life: { used: "=row.used", label: "=row.words" } })])), [
+    `${at}.life: a life ring is the item's leading part, as a tick's checkbox is: keep the tick, and put the ring's words in its supporting line.`
+  ]);
+  assert.deepEqual(saved(app([due({ tick: { checked: "=row.today == true", do: run("done") } })])), [
+    `${at}.tick: is a yes/no field a tick sets, or { "checked": "=row.done_today", "do": [steps], "undo": [steps] }: what says it's ticked, what ticking does, and how Undo takes it back (always given).`
+  ]);
+  assert.deepEqual(saved(app([due({ where: "=qty > 0" })])), [`${at}.where: a script's rows come as the script filters and sorts them: leave where out, or give the script an input for it.`]);
+  const { tick: _tick, ...untick } = due();
+  assert.deepEqual(saved(app([{ ...untick, kind: "board", column: "status" }])), [`${at}.rows: a board moves a field of its table's own records: give it no rows from a script.`]);
+  // A tick's step that can't run on a script's row is named at the tick.
+  assert.deepEqual(saved(app([due({ tick: { checked: "=row.today == true", do: [{ update: { record: "=row", set: { done: true } } }], undo: run("undone") } })])).map((line) => line.split(":")[0]), [`${at}.tick.do`]);
+});

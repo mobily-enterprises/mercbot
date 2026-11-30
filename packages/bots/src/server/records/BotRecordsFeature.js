@@ -49,6 +49,7 @@ import {
   roomsMemoryQueueResource,
   roomsMemoryResource
 } from "./tableResources.js";
+import { createThoughtRepository } from "./thoughtRepository.js";
 import { TURN_MESSAGE_SEARCH, createTurnRepository } from "./turnRepository.js";
 import { REQUEST_SEARCH, ROUTINE_SEARCH, createWorkRepository } from "./workRepository.js";
 
@@ -181,6 +182,8 @@ const BotRecordsFeature = defineFeature({
       commonKnowledge: createCommonKnowledgeRepository(resources),
       // The GitHub repositories each person let each bot use in its commands (D-128), the person's own.
       githubRepos: createGithubRepoRepository(resources),
+      // What a bot thought at each step of a reply, kept outside production only (D-178).
+      thoughts: createThoughtRepository({ resources, systemContext }),
       // The model's reader (R1, D-112): the one context a turn's model-facing reads pass, which reads what its chat may.
       readers: Object.freeze({
         forBot: (reader) => readerFor(systemContext, reader),

@@ -288,7 +288,7 @@ test("every part the Builder's skill shows for screens that make sense passes th
   const section = skill.slice(skill.indexOf("Screens that make sense"), skill.indexOf("- Parts ("));
   // A screen value's declaration ({ "type": "string", "default": "" }) is no part.
   const parts = examplesIn(section, '{ "type"').filter((found) => !("default" in found));
-  assert.deepEqual(parts.map((part) => part.type), ["records", "list", "list", "chips", "fab", "input", "input", "actions", "supporting", "field", "text", "dialog"]);
+  assert.deepEqual(parts.map((part) => part.type), ["records", "records", "list", "list", "chips", "fab", "input", "input", "actions", "supporting", "field", "text", "dialog"]);
   const own = [
     { id: "t_items", key: "items", label: "Items", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_aisle", "aisle", "text"), field("f_qty", "qty", "number"), field("f_used", "used", "number"), field("f_left", "left", "text"), field("f_days", "days_left", "number")] },
     { id: "t_chores", key: "chores", label: "Chores", obsolete: false, fields: [field("c_name", "name", "text", { required: true }), field("c_done", "done", "yesno")] },

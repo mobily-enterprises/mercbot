@@ -453,6 +453,23 @@ export const roomsMemoryQueueResource = defineTableResource({
   }
 });
 
+/** bot_thoughts
+ * what a bot thought at each step of its reply (D-178), kept outside production only: the bot, its chat, the step's
+ * number within the reply and its reasoning
+ */
+export const botThoughtResource = defineTableResource({
+  name: "botThoughts",
+  tableName: "bot_thoughts",
+  ownership: "workspace",
+  schema: {
+    botId: { type: "id", required: true, search: true },
+    chatId: { type: "id", required: true, search: true },
+    step: { type: "integer", required: true },
+    text: { type: "string", noTrim: true, required: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 /** Every table resource this feature owns, in table order. */
 export const TABLE_RESOURCES = Object.freeze([
   botResource,
@@ -474,5 +491,6 @@ export const TABLE_RESOURCES = Object.freeze([
   botGithubRepoResource,
   roomsMemoryResource,
   roomsMemoryQueueResource,
-  pushQueueResource
+  pushQueueResource,
+  botThoughtResource
 ]);

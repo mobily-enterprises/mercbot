@@ -82,6 +82,9 @@ Ready-made pieces: use these first. A piece does a whole job from a few settings
 - "open" is what a tap does: "dialog" (the default: its form, with Save, and Remove when "remove": true), the key of a screen showing one record by "params.id" (its own page, for records with much to show), or false.
 - "add" is how people add one: "button" (the default: the screen's floating button opening a form), "quick" (a box that adds on Enter by its title), or false. "name" is one record in lowercase words ("plant") for its buttons and forms; "fields" lists what its forms ask, in order (by default every field people type).
 - A records piece works out its own query: never add a "data" query or a FAB or dialog for it.
+- What the app works out (what's due from a learned pace, what's running low) is still a records piece: "rows" names a source script whose rows are the table's records, each with its "id", plus the values it works out; the piece still opens, adds and removes the table's records. Its tick then runs steps, and Undo always takes them back; a list may show a life ring ("life") instead of a tick:
+  { "type": "records", "kind": "list", "from": "chores", "rows": { "script": "chores_due" }, "name": "chore", "title": "=row.name", "supporting": "=row.due_words",
+    "tick": { "checked": "=row.done_today", "do": [{ "runScript": { "script": "done", "input": { "id": "=row.id" } } }], "undo": [{ "runScript": { "script": "not_done", "input": { "id": "=row.id" } } }] }, "empty": "Nothing due today." }
 
 Free parts, only for what no piece does (rows a script works out, totals and charts, a record's own page, forms that aren't a record's add or edit, and the platform parts below):
 
