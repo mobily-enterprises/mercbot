@@ -58,7 +58,7 @@ export const ROUTINE_SEARCH = Object.freeze({
       query.where(column("enabled"), true).whereIn(column("chatBotId"), ids.map(String));
     }
   },
-  // The routines of the bots in chats given with a run in progress: what a person's Stop there reaches (D-171).
+  // The routines of the bots in chats given with a run in progress: what a person's Stop there reaches (D-172).
   runningIn: {
     type: "array",
     items: { type: "id" },
@@ -312,7 +312,7 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
   }
 
   /**
-   * The person's Stop (D-171) on the runs in progress of the routines they made in these seats: each run is marked, for
+   * The person's Stop (D-172) on the runs in progress of the routines they made in these seats: each run is marked, for
    * the server holding it to read at its next heartbeat (routineStopAsked). Answers how many it marked.
    * @param {string[]} chatBotIds
    * @param {string} userId

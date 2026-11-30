@@ -146,7 +146,7 @@ const appJobSearch = Object.freeze({
       query.where(column("kind"), "ai_batch").whereIn(column("status"), ["queued", "running"]);
     }
   },
-  // The running jobs of the bots in chats given: what a person's Stop there reaches (D-171).
+  // The running jobs of the bots in chats given: what a person's Stop there reaches (D-172).
   runningIn: {
     type: "array",
     items: { type: "id" },

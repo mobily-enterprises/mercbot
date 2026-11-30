@@ -62,7 +62,7 @@ export function createChatSeats({ records, systemContext, notices }) {
 
   /**
    * The chat's people hear of it on bot-events (R9), every page of each: "messages" { chatId } and "working" { chatId,
-   * botId, forUserId, working, status, at }, `forUserId` the person the work is for (whose Stop ends it, D-171), `at`
+   * botId, forUserId, working, status, at }, `forUserId` the person the work is for (whose Stop ends it, D-172), `at`
    * when the bot's status line started saying `status` (stepLine.js).
    */
   async function tell(chatId, event, options) {

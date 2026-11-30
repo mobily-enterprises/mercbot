@@ -2,7 +2,7 @@ import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributo
 import { BotsError } from "./botsError.js";
 import { RunTakenOver } from "./runLease.js";
 
-/** What a turn stopped by its person's Stop ends with (D-171), told apart from a hand-over (RunTakenOver) and a failure. */
+/** What a turn stopped by its person's Stop ends with (D-172), told apart from a hand-over (RunTakenOver) and a failure. */
 export class WorkStopped extends Error {
   /** @param {string} what the work, e.g. Bot 12's work in chat 34 */
   constructor(what) {
@@ -12,7 +12,7 @@ export class WorkStopped extends Error {
 }
 
 /**
- * The person's Stop on a bot's work in a chat (D-171): its replies, goal rounds, routines and watch runs there, as
+ * The person's Stop on a bot's work in a chat (D-172): its replies, goal rounds, routines and watch runs there, as
  * botReplies' replyTurn runs each of them. The Stop marks the run it reaches on that run's own row (agent_runs for a
  * reply, a goal round, a connect follow-up or a held computer's warning turn; bot_routines for a routine's run; app_jobs
  * for an Apps task's), only where it runs for the person asking. The server running a turn reads its mark at the turn's
@@ -169,7 +169,7 @@ export function createWorkStops({ records, runs, jobs, say, goals }) {
 }
 
 /**
- * A turn's tools, each of whose calls ends as soon as the turn is stopped (`signal`, D-171), instead of when the call
+ * A turn's tools, each of whose calls ends as soon as the turn is stopped (`signal`, D-172), instead of when the call
  * would have: the turn doesn't wait for the computer's step, the command or the app it asked, whose answer comes to
  * nothing. Each call also gets the signal as the model engine's own `abortSignal`, which a fetch can end with.
  * @param {Record<string, { execute: Function }>} tools

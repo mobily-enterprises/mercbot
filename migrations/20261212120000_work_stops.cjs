@@ -1,5 +1,5 @@
 /**
- * The person's Stop on a bot's work in a chat (D-171): it marks the work's own run, and the server running it reads the
+ * The person's Stop on a bot's work in a chat (D-172): it marks the work's own run, and the server running it reads the
  * mark at the run's next heartbeat (workStops.js). Only adds (expand): columns the release before never reads, on rows
  * that last only while their run does.
  * - `agent_runs.stoppable`: the run is a reply, a goal round, a connect follow-up or a held computer's warning turn,

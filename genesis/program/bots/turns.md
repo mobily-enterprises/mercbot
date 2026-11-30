@@ -262,7 +262,7 @@ task:
   carries it on straight away, instead of after the staleness and its next scan (`replyHandover.js`, which also keeps
   the reply's hold on its run). A connect follow-up's reply is handed over with its follow-up (below). A runner told
   while it scans looks again before the scan ends, so no notice is lost to a scan in progress.
-- **Stopped by its person** (D-171, `workStops.js`): Stop on the working line (`POST
+- **Stopped by its person** (D-172, `workStops.js`): Stop on the working line (`POST
   /api/w/:workspaceSlug/chats/:chatId/stop`, `chat.stopWork`) stops every turn of the chat's bots running for the
   person who presses it: a reply, a goal round, a connect follow-up's reply, a held computer's warning turn (their
   runs claimed `stoppable` on `agent_runs`), a routine's run and an Apps task's run (a watch's, a button's hand-off, a

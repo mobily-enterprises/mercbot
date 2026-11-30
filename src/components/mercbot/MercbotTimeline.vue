@@ -46,7 +46,7 @@ const props = defineProps({
   unreadAfter: { type: String, default: null },
   // The faces of the bots working now, from the shell.
   statusBots: { type: Array, default: () => [] },
-  // Whether a bot working now works for the person, whose Stop on the status line ends it (D-171).
+  // Whether a bot working now works for the person, whose Stop on the status line ends it (D-172).
   stoppable: { type: Boolean, default: false },
   // The signed-in person's id: their own messages are on the right.
   me: { type: String, default: "" },

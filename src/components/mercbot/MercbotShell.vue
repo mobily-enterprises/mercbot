@@ -222,7 +222,7 @@ const statusBots = computed(() => (speakersByChat.value[currentChatId()] || [])
   .map((botId) => currentChat.value?.bots.find((bot) => String(bot.botId) === String(botId)))
   .filter(Boolean)
   .map(botFace));
-// Stop on the status line (D-171): shown while a bot works here for this person, whose Stop ends it.
+// Stop on the status line (D-172): shown while a bot works here for this person, whose Stop ends it.
 const stoppable = computed(() => Boolean(currentChat.value) && work.worksFor(currentChatId(), me.value));
 const statusMood = computed(() => {
   const mood = moodByChat.value[currentChatId()];

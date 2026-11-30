@@ -241,7 +241,7 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   // Stop stays open in an archived chat, so a round running when it was archived can still be ended.
   router.register("POST", `${discussion}/stop`, auth, handle(async (request, _user, options) =>
     bots.chat.stopDiscussion(request.params.chatId, request.params.messageId, options), { archived: true }));
-  // Stop on the working line (D-171): the person's bots' work in the chat ends, for them only. Open in an archived chat
+  // Stop on the working line (D-172): the person's bots' work in the chat ends, for them only. Open in an archived chat
   // too, so a reply running when it was archived can still be stopped.
   router.register("POST", `${chat}/stop`, auth, handle(async (request, _user, options) =>
     bots.chat.stopWork(request.params.chatId, options), { archived: true }));

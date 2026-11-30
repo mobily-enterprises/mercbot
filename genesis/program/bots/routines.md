@@ -55,7 +55,7 @@ run at once. A server that stops hands its runs over at once (they stop at their
 publishes `routines`, on which every other server's loop claims them straight away. Where its runs read an app's events feed up to (`feeds`, D-94: Sedna's, by account) is written only when a
 run ends well. The fifth failed run in a row pauses the routine with a "Paused routine" line saying how to resume it;
 a run that works, a resume, or a run whose work was refused (D-73) sets the count back to 0. Its maker's Stop on the
-working line (D-171, `genesis/program/bots/turns.md`'s agent loop) marks the run (`run_stop_asked_at`), which the server
+working line (D-172, `genesis/program/bots/turns.md`'s agent loop) marks the run (`run_stop_asked_at`), which the server
 holding it reads at its next heartbeat, at once on the server the Stop reaches: the run ends there, unfailed, with a
 "Stopped" line and nothing it would have posted, and the routine runs again at its next time. A one-off is deleted after
 its run with a "Routine finished and removed" line. In a paused home the bot starts nothing new and says why once.

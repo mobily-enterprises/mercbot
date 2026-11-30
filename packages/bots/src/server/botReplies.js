@@ -15,7 +15,7 @@ import { replyPrompt } from "./replyPrompts.js";
 import { createStepLine, showOnRun } from "./stepLine.js";
 import { CHECKS, CLAIM_CHECKS, CUT_CHECK, claimsFiles, FILES_CHECK, ONLY_WHAT_WAS_ASKED, turnAbout, withoutRepeat } from "./replyChecks.js";
 
-// A reply, a goal round, a follow-up or a held computer's warning turn claims its seat as its person's to stop (D-171).
+// A reply, a goal round, a follow-up or a held computer's warning turn claims its seat as its person's to stop (D-172).
 const STOPPABLE = Object.freeze({ stoppable: true });
 
 // Cards a person answers: only the one the bot worked for may (R4), and right after one is answered its bot speaks.
@@ -84,7 +84,7 @@ function pausedHome({ records, say, tell }) {
  * @param {import("@local/notices/server/types").Notices} dependencies.notices how a stopping server's handed-over
  *   replies are told to the other servers, and heard
  * @param {ReturnType<typeof import("./workStops.js").createWorkStops>} dependencies.workStops the person's Stop on the
- *   turns they may stop (D-171)
+ *   turns they may stop (D-172)
  */
 export function createBotReplies({
   records,
@@ -261,7 +261,7 @@ export function createBotReplies({
           ? (steps) => keepOnRun([...resumed, ...steps])
           : keepNoSteps;
     // What stops the reply at its next step: its own run taken over (runReply), a follow-up's or a routine's lease, its
-    // request's server stopping (`signal`, botRequests.js), a discussion's stop, and its person's Stop (D-171), on the
+    // request's server stopping (`signal`, botRequests.js), a discussion's stop, and its person's Stop (D-172), on the
     // seat's run or a routine's or an Apps task's own row; a request's step and a discussion's turn have none.
     const stops = workStops.forTurn(seat, {
       stopAsked: checkpoint?.stopAsked ?? (checkpointed ? () => chatHistory.runs.stopAsked(seat.chat_bot_id) : null),
@@ -522,7 +522,7 @@ export function createBotReplies({
       const out = await meter.track(meteredAs(seat), () =>
         handover.runReply(seat, { ...input, ...asked, ...(waiting ? { waiting } : {}) }, call, null, present));
       posted.push(...out.messages);
-      // A paused home starts nothing more, and nor does the person's Stop (D-171): the bots after it don't start.
+      // A paused home starts nothing more, and nor does the person's Stop (D-172): the bots after it don't start.
       if (out.paused || out.stopped) return posted;
     }
     // The bots just mentioned by another bot answer it here, each once a round (PASS stays quiet).
@@ -539,7 +539,7 @@ export function createBotReplies({
   /**
    * One bot's reply in its chat, its run already claimed (claimReply). Tells the chat it's working, posts what it said
    * or a sorry, frees the run, then takes up a message for it that arrived meanwhile and lets a goal or a follow-up
-   * carry on. Answers what it posted, whether the home was paused and whether its person stopped it (D-171).
+   * carry on. Answers what it posted, whether the home was paused and whether its person stopped it (D-172).
    * @param {import("./types.js").RunCheckpoint | null} [held] a connect follow-up's run (connectFollowUps.js), which
    *   ends with the reply's result, so only the server holding it posts it
    * @param {object | null} [present]

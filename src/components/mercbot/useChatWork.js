@@ -11,7 +11,7 @@ const REPLY_GIVE_UP_MS = 20 * 60 * 1000;
 export function useChatWork({ store }) {
   const workByChat = ref({});
   const speakersByChat = ref({});
-  // Whom each working bot works for, by chat and bot: its person's Stop ends it (D-171), so only they see Stop.
+  // Whom each working bot works for, by chat and bot: its person's Stop ends it (D-172), so only they see Stop.
   const workingForByChat = ref({});
   const moodByChat = ref({});
   const moodTimers = new Map();
@@ -61,7 +61,7 @@ export function useChatWork({ store }) {
     workingForByChat.value = { ...workingForByChat.value, [chatId]: workingFor };
   }
 
-  /** Whether a bot works for `userId` in the chat now: their Stop there has something to end (D-171). */
+  /** Whether a bot works for `userId` in the chat now: their Stop there has something to end (D-172). */
   const worksFor = (chatId, userId) => Boolean(userId) && Object.values(workingForByChat.value[chatId] || {}).includes(String(userId));
 
   // A long reply finishes on the server in the background. Its page waits for the events to say it's done, and asks

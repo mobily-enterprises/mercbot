@@ -7,7 +7,7 @@ import { theme } from "../../src/theme/index.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
 
-// Stop on the bot's working line (D-171): the person a bot works for sees Stop beside its status, a button named for
+// Stop on the bot's working line (D-172): the person a bot works for sees Stop beside its status, a button named for
 // the bots it stops, outside the line a screen reader reads out as it changes; nobody else sees it. Pressing it asks the
 // server, which may find nothing left to stop or refuse a Stop that isn't theirs: either is said. Rendered as the server
 // renders a page; the chat routes are stand-ins.

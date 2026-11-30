@@ -9,7 +9,7 @@ import { createAppJobs } from "../../packages/apps/src/server/appJobs.js";
 import { withPlatformSearch } from "../../packages/apps/src/server/platformTables.js";
 import { appJobResource } from "../../packages/apps/src/server/tableResources.js";
 
-// The person's Stop on their bot's work in a chat (D-171): a reply, a goal round, a routine's run and a watch's run each
+// The person's Stop on their bot's work in a chat (D-172): a reply, a goal round, a routine's run and a watch's run each
 // stop on the server, mid model call, on the server the Stop reaches at once and on another at the run's next heartbeat.
 // The tool the turn would call next never runs, nothing it would say is posted, one "Stopped" line is, and nobody
 // carries the run on. Only the person a bot works for stops it. Against the disposable test database; the model is a

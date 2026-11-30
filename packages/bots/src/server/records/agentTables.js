@@ -13,7 +13,7 @@ const AGENT_TABLES = agentResources({
       user_id: { type: "id", required: true, search: true },
       doing: { type: "string", noTrim: true, nullable: true },
       doing_at: { type: "dateTime", nullable: true },
-      // Whether its person may stop it (D-171): a reply, a goal round, a connect follow-up, a held computer's warning
+      // Whether its person may stop it (D-172): a reply, a goal round, a connect follow-up, a held computer's warning
       // turn; not a request's step nor a discussion's turn, which their cards stop. And when they asked it to.
       stoppable: { type: "boolean", search: true },
       stop_asked_at: { type: "dateTime", nullable: true }
@@ -53,7 +53,7 @@ export function lookingRuns(runs, agentRuns, options) {
   }
   /**
    * Which of the seats `conversationIds` (chat_bots ids, from chats the caller may open) have a turn under way that's
-   * still beating, each with the step it's on and the person it works for (whose Stop ends it, D-171):
+   * still beating, each with the step it's on and the person it works for (whose Stop ends it, D-172):
    * `{ status, at, forUserId }`. A run shows from its turn's first words (stepLine.js)
    * until its reply is posted (settle): not while a bot decides whether to join in (D-129), which shows nothing. One
    * read, and a second only when one is found, for any number of seats.
@@ -135,7 +135,7 @@ export function lookingRuns(runs, agentRuns, options) {
   /**
    * Claims the seat's one turn at a time for `owner` (its bot, its person, whether they may stop it). A run whose server
    * stopped (its heartbeat stale) is taken over by agent-runtime with that stale row's own columns, so they are this
-   * claim's again here, before its turn shows anywhere: its person's Stop (D-171) and none asked of the turn before.
+   * claim's again here, before its turn shows anywhere: its person's Stop (D-172) and none asked of the turn before.
    * @param {string} conversationId
    * @param {{ bot_id: string, user_id: string, stoppable?: boolean }} owner
    */
@@ -145,7 +145,7 @@ export function lookingRuns(runs, agentRuns, options) {
     return true;
   }
   /**
-   * The person's Stop (D-171) on the turns they may stop in these seats: each is marked, for the server running it to
+   * The person's Stop (D-172) on the turns they may stop in these seats: each is marked, for the server running it to
    * read at its next heartbeat (stopAsked). Only the person a turn works for reaches it. Answers how many it marked.
    * @param {string[]} conversationIds
    * @param {string} userId

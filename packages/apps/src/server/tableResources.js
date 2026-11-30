@@ -293,7 +293,7 @@ export const appJobResource = defineTableResource({
     runId: { type: "string", maxLength: 36, noTrim: true, nullable: true, search: true },
     status: { type: "string", maxLength: 16, noTrim: true, search: true },
     steps: { type: "array", nullable: true },
-    // When the person it runs for asked its run to stop (D-171): its bot's Stop in the chat.
+    // When the person it runs for asked its run to stop (D-172): its bot's Stop in the chat.
     stopAskedAt: { type: "dateTime", nullable: true },
     title: { type: "string", maxLength: 200, noTrim: true, required: true },
     userId: { type: "id", nullable: true, search: true },

@@ -2,7 +2,7 @@ import path from "node:path";
 import type { TestInfo } from "@playwright/test";
 import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, test, type Page } from "./harness";
 
-// Stop on the working line (D-171), on the page: in a room where Chef works, the owner sees Stop only while Chef works
+// Stop on the working line (D-172), on the page: in a room where Chef works, the owner sees Stop only while Chef works
 // for them, not while it works for Ben; it is a button reached from the keyboard and named for Chef, and pressing it
 // asks Chef's run to stop (its stop mark, which the server running the reply reads at its next heartbeat). The run is
 // its server's record as a running reply keeps it (agent_runs, its heartbeat fresh), and each "working" event goes out

@@ -132,7 +132,7 @@ export function createAppJobs({ appJobs }) {
     }, options).catch(() => false);
 
   /**
-   * The person's Stop (D-171) on the running tasks of the bots in chats given that run for them: each is marked, for
+   * The person's Stop (D-172) on the running tasks of the bots in chats given that run for them: each is marked, for
    * the server running it to read at its next heartbeat (stopAsked). Answers how many it marked.
    * @param {string[]} chatBotIds
    * @param {string} userId

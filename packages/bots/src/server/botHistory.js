@@ -68,7 +68,7 @@ export function createBotHistory({ records, systemContext, model, meter, notices
 
   // One reply per bot in a chat at a time, its steps saved as it goes (D-48, @jskit-ai/agent-runtime runs): the
   // runtime's conversation is the bot's seat in the chat (chat_bots.id), and the run knows its bot and its person, and
-  // whether that person may stop it (`stoppable`, D-171: a reply's turn, not a request's step nor a discussion's turn).
+  // whether that person may stop it (`stoppable`, D-172: a reply's turn, not a request's step nor a discussion's turn).
   const runs = records.agent.createRuns(runLimits ? { limits: runLimits } : {});
   const claimReply = (seat, { stoppable = false } = {}) =>
     runs.claim(seat.chat_bot_id, { bot_id: seat.id, user_id: seat.user_id, stoppable });

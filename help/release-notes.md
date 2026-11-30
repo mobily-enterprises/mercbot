@@ -6,6 +6,7 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 
 - **Shopping's Kitchen:** what you buy goes into the **Kitchen**, open or unopened, each thing with a ring coloured by the days it has left (green, then amber at 3 days, red on its last 2, a red circle with "!" once past it), and its words beside it ("2 days left", "Use today"). Mark things **Open** and **Used up**, each with **Undo** saying what happened, see what to **Use first**, tap a thing to open its item, and set how long each item keeps on its page. Pantry suggests using what's going off first. Things you bought before this update count as used up, so the Kitchen starts empty.
 - **Clearer app screens on a phone:** a record's page keeps its title in the bar, with its other actions in one ⋮ menu; short forms open as a small dialog instead of filling the screen; long lists end with **Show more** instead of stopping at 100; and fields can show a hint under them and a unit after the value.
+- **Stop a bot while it works:** while a bot is working for you in a chat, **Stop** at the end of its working line ends that work at once, whether it's a reply, a goal it's carrying on, a routine or a watch. A "Stopped" line says you stopped it: what it already did stays, and nothing it was about to do happens. Only the person a bot is working for can stop it. **Cancel** on a request between bots now stops the asked bot at once too, instead of letting its turn run on.
 
 ## 29 November 2026
 

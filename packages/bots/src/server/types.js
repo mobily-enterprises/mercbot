@@ -168,7 +168,7 @@
  * server saved, `save` to keep more, `givenUp` once its servers stopped too often, `signal`, which aborts when the run must
  * stop (its lease is lost or handed over), `end` to end it (null when it isn't this server's any more) and `settle`, the
  * same inside the transaction that posts the result, answering what ending it adds to the chat and throwing RunTakenOver
- * when another server holds it. `stopAsked`, where its own row keeps its person's Stop (D-171), answers whether they
+ * when another server holds it. `stopAsked`, where its own row keeps its person's Stop (D-172), answers whether they
  * asked it to stop; a follow-up's is its chat's run's instead.
  * @typedef {{
  *   what: string,

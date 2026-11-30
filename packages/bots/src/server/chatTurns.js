@@ -128,7 +128,7 @@ export function createChatTurns({
     find: goalSeat,
     // Late-bound, a cycle: the replies below run goals, and a goal round replies through them.
     respond: (seat, options) => replies.respond(seat, { ...options, call: seats.readerOf(seat) }),
-    // A goal round is its person's to stop (D-171).
+    // A goal round is its person's to stop (D-172).
     claim: (seat) => chatHistory.claimReply(seat, { stoppable: true }),
     record: (seat, { text, detail }) => seats.say(seat, [{ kind: "event", role: "system", body: { text, icon: "goal", detail } }], seats.readerOf(seat)),
     // Its "working" events name the seat's bot, as every working event does (seats.working).
@@ -180,7 +180,7 @@ export function createChatTurns({
     requests,
     cards
   });
-  // The person's Stop on their bot's work in a chat (D-171): its replies, goal rounds, routines and Apps tasks there.
+  // The person's Stop on their bot's work in a chat (D-172): its replies, goal rounds, routines and Apps tasks there.
   const workStops = createWorkStops({ records, runs: chatHistory.runs, jobs: apps?.jobs ?? null, say: seats.say, goals });
   const replies = createBotReplies({
     records,
@@ -263,7 +263,7 @@ export function createChatTurns({
       wrapUpDiscussion: discussions.wrapUp,
       cancelDiscussion: discussions.cancel,
       stopDiscussion: discussions.stop,
-      // The person's Stop on their bots' work in the chat (D-171).
+      // The person's Stop on their bots' work in the chat (D-172).
       stopWork: workStops.stop
     }),
     skillsFor: chat.skillsFor,

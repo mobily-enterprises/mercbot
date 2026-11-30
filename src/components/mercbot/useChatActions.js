@@ -15,7 +15,7 @@ const answering = (chat) => {
 
 /**
  * What the person does in the open chat: send and retry, react, answer cards, settle drafts and secure forms, start a
- * discussion, cancel a request between bots, stop their bots' work (D-171), and copy a message or a picture. Each step that reaches the server then asks the chat's bots
+ * discussion, cancel a request between bots, stop their bots' work (D-172), and copy a message or a picture. Each step that reaches the server then asks the chat's bots
  * for their reply where the chat goes on.
  * @param {{
  *   currentChat: import("vue").ComputedRef<import("../../types.js").Chat | null>,
@@ -165,7 +165,7 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
   }
 
   /**
-   * Stop on the working line (D-171): the bots working for the person in the chat stop. Their line goes once the
+   * Stop on the working line (D-172): the bots working for the person in the chat stop. Their line goes once the
    * server's events say they stopped, and the chat's "Stopped" line arrives as its messages do. A Stop with nothing to
    * end (the work finished meanwhile, or it's a request's or a discussion's, which stop from their cards) says so, and
    * one the server refuses (only the person a bot works for stops it) says why.

@@ -4,7 +4,7 @@ import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPill from "./MercbotPill.vue";
 
 // A chat's working line: the faces of the bots working (or the chat's one bot, in its mood) and what they're doing, read
-// out as it changes, and, for the person they work for, Stop beside it, outside what is read out (D-171).
+// out as it changes, and, for the person they work for, Stop beside it, outside what is read out (D-172).
 const props = defineProps({
   status: { type: String, required: true },
   faces: { type: Array, required: true },
@@ -51,7 +51,7 @@ const stopLabel = computed(() => {
   min-width: 0;
 }
 
-/* Stop (D-171) sits at the line's end, never squeezed by a long step. */
+/* Stop (D-172) sits at the line's end, never squeezed by a long step. */
 .mb-status__stop {
   flex: none;
 }

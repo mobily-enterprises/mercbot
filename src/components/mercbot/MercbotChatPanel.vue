@@ -54,7 +54,7 @@ const props = defineProps({
   columnWidth: { type: Number, required: true },
   findOpen: { type: Boolean, default: false },
   statusBots: { type: Array, default: () => [] },
-  // Whether a bot working now works for the person: Stop on the status line ends it (D-171).
+  // Whether a bot working now works for the person: Stop on the status line ends it (D-172).
   stoppable: { type: Boolean, default: false },
   unreadAfter: { type: String, default: null },
   // The signed-in person: their own messages are on the right.
