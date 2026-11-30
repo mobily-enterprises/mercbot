@@ -31,3 +31,15 @@ test("an app wears its own colour until the home chooses a look, then the home's
   assert.equal(appLook(home, { color: "#0B7A5B", theme: { color: "#123456" } }).color, "#123456");
   assert.equal(appLook(null, { color: "#0B7A5B", theme: { density: "compact" } }).density, "compact");
 });
+
+test("the Builder's style may not restyle the platform's parts, use colours of its own or force a rule (D-179)", async () => {
+  const { checkStyle } = await import("../../packages/apps/src/server/appStyle.js");
+  const refused = (css) => checkStyle(css, { rails: true }).errors.map((error) => error.message.split(":")[0]);
+  assert.deepEqual(refused(".v-btn { border-radius: 999px }"), ["\".v-btn\" restyles one of the platform's parts"]);
+  assert.deepEqual(refused(".x-hero { color: #6D28D9 }"), ['"color']);
+  assert.deepEqual(refused(".x-hero { background: linear-gradient(90deg, rgba(109, 40, 217, 0.2), transparent) }"), ['"background']);
+  assert.deepEqual(refused(".x-note { color: rgb(var(--v-theme-primary)) !important }"), ['"color']);
+  // The theme's own colours, inside the app's own parts, are welcome; templates and people's apps keep theirs.
+  assert.deepEqual(refused(".x-lesson-text { color: rgb(var(--v-theme-on-surface)); background: rgba(var(--v-theme-primary-container), 0.6) }"), []);
+  assert.deepEqual(checkStyle(".v-btn { color: #fff !important }").errors, []);
+});

@@ -36,7 +36,18 @@ function urlsIn(value) {
  * Checks an app's CSS. Returns { errors } (each { path, message }) and, when it's fine, the CSS
  * as written (stored with the app; scoped when served).
  */
-export function checkStyle(css) {
+/**
+ * The rail on what a style may restyle (D-179): the platform's own parts (its buttons, cards, chips and every other
+ * component, `.v-…`) and its colours are the platform's, so the app keeps every improvement they get, and dark mode. A
+ * style colours what's inside its own parts from the theme's roles, `rgb(var(--v-theme-primary))`, never a colour of its
+ * own, and never forces a rule with !important.
+ */
+const PLATFORM_PART = /\.v-[a-z]/u;
+const OWN_COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(\s*(?!var\()/iu;
+const PLATFORM_PARTS = "the platform draws its own parts (buttons, cards, chips, fields, lists, tables, progress bars), the Material 3 way in every app and in dark mode: leave them be, and style only what's inside your own parts, by their classes (.x-…).";
+const THEME_COLOURS = "is a colour of the app's own: use the theme's colours, which follow its colour, the home's look and dark mode: rgb(var(--v-theme-primary)), rgba(var(--v-theme-on-surface), 0.6), --v-theme-primary-container, --v-theme-error and the rest.";
+
+export function checkStyle(css, { rails = false } = {}) {
   if (css === undefined || css === null || css === "") return { errors: [], css: "" };
   if (typeof css !== "string") return { errors: [{ path: "style", message: "is the app's CSS, as text." }] };
   if (css.length > MAX_CHARS) return { errors: [{ path: "style", message: `at most ${MAX_CHARS} characters.` }] };
@@ -59,6 +70,9 @@ export function checkStyle(css) {
   });
   root.walkDecls((decl) => {
     if (FORBIDDEN.test(decl.value) || FORBIDDEN.test(decl.prop)) fail(decl, `"${decl.prop}: ${decl.value.slice(0, 60)}" isn't allowed.`);
+    const inKeyframes = decl.parent?.parent?.type === "atrule" && /keyframes$/iu.test(decl.parent.parent.name);
+    if (rails && OWN_COLOUR.test(decl.value) && !inKeyframes) fail(decl, `"${decl.prop}: ${decl.value.slice(0, 60)}" ${THEME_COLOURS}`);
+    if (rails && decl.important) fail(decl, `"${decl.prop}: … !important" fights the platform's own styles: leave !important out, and style your own parts.`);
     const layout = decl.parent?.type === "rule" && LAYOUT_PROPERTY.test(decl.prop) ? decl.parent.selectors.find(picksLayout) : null;
     if (layout) fail(decl, `"${layout.trim()} { ${decl.prop} }": ${LAYOUT}`);
     const inFontFace = decl.parent?.type === "atrule" && decl.parent.name.toLowerCase() === "font-face";
@@ -76,6 +90,7 @@ export function checkStyle(css) {
     if (rule.parent?.type === "atrule" && /keyframes$/iu.test(rule.parent.name)) return;
     for (const selector of rule.selectors) {
       if (/^\s*[>+~]/u.test(selector)) fail(rule, `"${selector}" starts with a combinator; start from a part of the app.`);
+      if (rails && PLATFORM_PART.test(selector)) fail(rule, `"${selector.trim()}" restyles one of the platform's parts: ${PLATFORM_PARTS}`);
     }
   });
   return errors.length ? { errors } : { errors: [], css };

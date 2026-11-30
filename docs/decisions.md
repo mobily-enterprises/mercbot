@@ -6525,3 +6525,21 @@ room names, background job and five other scripts are left out. An app on the ol
 keeps its plants (`tests/server/appsPlants.integration.test.js`); its five saved tests run on fixed days. Tryouts and saved
 tests now read a life ring's words and a record page's head, focal value and notices, as a person sees them, and a
 records piece's filter that can't run in the database is refused at the piece's own `where`.
+
+## D-179 — An app's style colours its own parts from the theme, and leaves the platform's parts alone (2026-11-30)
+
+**Context.** Study, the most heavily styled template, carried 17 hard-coded colours and 20 more in rgba, 6 gradients, 28
+`!important` and 45 overrides of the platform's own components (buttons, cards, chips, tables, progress bars), with no
+dark-mode rules: in dark mode its headline was hard to read and its disabled button a smear, and every improvement the
+platform's parts got (D-177) bounced off it. The owner: it's "too skinned", and the platform should stop it happening
+again.
+
+**Decision.** On the Builder's saves (`checkStyle(css, { rails: true })`, as its other rails), an app's style is refused
+when it restyles a platform part (a selector naming a `.v-…` class), uses a colour of its own (a hex colour, or rgb(), hsl()
+and the like over numbers rather than `var(--v-theme-…)`), or forces a rule with `!important`; each refusal says what to
+do instead. Keyframes may use any colour. Templates and people's apps keep their styles until reshaped; once Study, Learn to
+program and LLM course are, the rail applies to every app. Guidance: colours as the theme's roles, the platform's parts
+never restyled.
+
+Proved by `tests/server/appsTheme.test.js` (each refusal, the theme's colours accepted, a template's style untouched),
+red without the rail.
