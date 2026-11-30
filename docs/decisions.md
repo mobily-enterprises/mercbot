@@ -6512,3 +6512,16 @@ Proved by `tests/server/appsTests.integration.test.js` (a test's day in a list f
 A file may run to 1200 lines (`eslint.config.mjs`; the owner, 30 Nov, agreed with JSKIT's maintainers): splitting one
 coherent module to fit 750 makes it harder to read. Functions stay under 600 lines and lines under 140, as JSKIT's; the
 Builder's test tools moved to `builderTestTools.js`, their own module, as its template tools are.
+
+### D-174 amended: Plant care remade from the cheap model's Green Thumb (2026-11-30)
+
+The owner asked for the cheap-model Builder's plant app to replace the old Plant care. Its design is kept (one list to tick
+off what needs water, with Undo; what's coming up, each with its ring; a plant's page with its next watering as the
+focal value, red when overdue, and its watering history; the pace each plant really gets watered at, learned), built on
+the fewest parts: the same `plants` table as before with three calculated fields (needs_water, overdue, water_words)
+and a learned `pace_days`; a `plant_waterings` history, each keeping what it replaced so Undo puts the plant back
+exactly; two action scripts (watered, not_watered); records pieces and a record piece. Green Thumb's room table, copied
+room names, background job and five other scripts are left out. An app on the old template takes it with Has updates and
+keeps its plants (`tests/server/appsPlants.integration.test.js`); its five saved tests run on fixed days. Tryouts and saved
+tests now read a life ring's words and a record page's head, focal value and notices, as a person sees them, and a
+records piece's filter that can't run in the database is refused at the piece's own `where`.

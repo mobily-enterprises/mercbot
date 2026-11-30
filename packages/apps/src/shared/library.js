@@ -249,9 +249,9 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
     where = node.where ? `=(${node.where.slice(1)}) && (${finds})` : `=${finds}`;
     searchBox = { type: "input", bind: `state.${typed}`, label: node.search, icon: "search" };
   }
-  data[rows] = node.rows
+  data[rows] = remember(node.rows
     ? { script: node.rows.script, input: node.rows.input || {} }
-    : { from: node.from, ...(where ? { where } : {}), ...(sort ? { sort } : {}) };
+    : { from: node.from, ...(where ? { where } : {}), ...(sort ? { sort } : {}) }, at);
   const fields = Array.isArray(node.fields) ? node.fields : typing(table);
   const show = (key) => (node[key] === undefined ? {} : { [key]: node[key] });
   const parts = [];

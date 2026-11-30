@@ -165,6 +165,13 @@ export function createTrial({ apps, runtime, scripts }) {
         }
         case "chip":
           return { chip: shown(node.value, `${path}/value`, scope) };
+        // A record page's head, its one focal value and a notice (D-177), as a person reads them.
+        case "header":
+          return { header: shown(node.title, `${path}/title`, scope), ...(node.subtitle === undefined ? {} : { subtitle: shown(node.subtitle, `${path}/subtitle`, scope) }) };
+        case "focus":
+          return { focus: shown(node.value, `${path}/value`, scope), label: shown(node.label, `${path}/label`, scope) };
+        case "notice":
+          return { notice: shown(node.text, `${path}/text`, scope), ...(node.title === undefined ? {} : { title: shown(node.title, `${path}/title`, scope) }) };
         case "field":
           return { field: shown(node.label, `${path}/label`, scope), value: shown(node.value, `${path}/value`, scope) };
         case "button":
@@ -214,6 +221,8 @@ export function createTrial({ apps, runtime, scripts }) {
             if (node.type === "chips") item.selected = evaluate(node.selected, `${path}/selected`, scope) === true;
             if (node.leading?.checkbox) item.checked = evaluate(node.leading.checkbox.checked, `${path}/leading/checkbox/checked`, scope) === true;
             if (node.trailing?.text !== undefined) item.trailing = shown(node.trailing.text, `${path}/trailing/text`, scope, record, table);
+            // A life ring's words, beside it as a person reads them (D-171).
+            if (node.life?.label !== undefined) item.life = shown(node.life.label, `${path}/life/label`, scope, record, table);
             return item;
           });
           return {

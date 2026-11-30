@@ -4,7 +4,7 @@ import { closest, fieldsIn, isObject, toIds } from "./definitions.js";
 import { callProblem, checkNamedFormulas, filterCallProblem, functionsForCheck, knownCalls } from "./namedFormulas.js";
 import { checkVisitorAccess } from "./visitorAccess.js";
 import { LINES_TABLES, checkLines, expandLines } from "./lines.js";
-import { LIBRARY_PARTS, LOOK_PARTS, checkLookPart, expandApp, pieceAt, pieceNamed, piecedScreen, refuseOverlappingScreens } from "./library.js";
+import { LIBRARY_PARTS, LOOK_PARTS, PIECE_ORIGINS, checkLookPart, expandApp, pieceAt, pieceNamed, piecedScreen, refuseOverlappingScreens } from "./library.js";
 import { checkOnSubmit } from "./onSubmit.js";
 import { checkComputer } from "./computerCheck.js";
 import { checkBrief } from "./botBrief.js";
@@ -334,7 +334,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
   };
 
   for (const [name, query] of queries) {
-    const path = `${base}.data.${name}`;
+    const path = PIECE_ORIGINS.get(query)?.path ?? `${base}.data.${name}`; // a records piece's query is the piece's (library.js)
     if (onlyShows) {
       if (query.script !== undefined) {
         report(`${path}.script`, "a view can't run scripts; it reads the home's tables.");

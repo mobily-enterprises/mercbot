@@ -8,7 +8,7 @@
     "family",
     "personal"
   ],
-  "description": "Your plants and how often each needs water; today's list shows who's thirsty, and Watered plans the next.",
+  "description": "Your plants and when each needs water: tick off the thirsty ones with Undo, see what's coming up, and it learns how often each one really gets watered.",
   "bot": "plant-care",
   "tables": [
     {
@@ -62,164 +62,302 @@
         {
           "key": "notes",
           "type": "text"
+        },
+        {
+          "key": "pace_days",
+          "type": "number",
+          "label": "Watered every (learned)"
+        },
+        {
+          "key": "needs_water",
+          "type": "yesno",
+          "label": "Needs water",
+          "formula": "=next_water == \"\" || next_water <= today()"
+        },
+        {
+          "key": "overdue",
+          "type": "yesno",
+          "label": "Overdue",
+          "formula": "=next_water != \"\" && next_water < today()"
+        },
+        {
+          "key": "water_words",
+          "type": "text",
+          "label": "When to water",
+          "formula": "=next_water == \"\" || next_water == today() ? \"Water today\" : (next_water < today() ? \"Overdue by \" + string(daysBetween(next_water, today())) + (daysBetween(next_water, today()) == 1 ? \" day\" : \" days\") : (next_water == addDays(today(), 1) ? \"Water tomorrow\" : \"Water in \" + string(daysBetween(today(), next_water)) + \" days\"))"
+        }
+      ]
+    },
+    {
+      "key": "plant_waterings",
+      "fields": [
+        {
+          "key": "plant",
+          "type": "link",
+          "target": "plants",
+          "required": true
+        },
+        {
+          "key": "watered_on",
+          "type": "date",
+          "required": true,
+          "label": "Watered on"
+        },
+        {
+          "key": "before_last",
+          "type": "date"
+        },
+        {
+          "key": "before_next",
+          "type": "date"
+        },
+        {
+          "key": "before_pace",
+          "type": "number"
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "key": "watered",
+      "kind": "action",
+      "summary": "Waters a plant today: keeps the watering in its history, learns the pace it really gets watered at, and sets its next watering.",
+      "settings": {},
+      "code": "// Watered today: a watering kept in the plant's history with what it replaces, so Undo puts the plant back exactly; the\n// plant's last watering, the pace it really gets watered at (the average of its last gaps, from three waterings on) and\n// its next watering, at that pace, else every so many days as set.\nconst DAY_MS = 86400000;\nconst addDays = (day, days) => new Date(Date.parse(day + \"T00:00:00Z\") + days * DAY_MS).toISOString().slice(0, 10);\nconst apart = (from, to) => Math.round((Date.parse(to + \"T00:00:00Z\") - Date.parse(from + \"T00:00:00Z\")) / DAY_MS);\n\nasync function main(input) {\n  const id = String((input || {}).id || \"\");\n  const plant = id ? await records.get(\"plants\", id) : null;\n  if (!plant) return { notify: \"That plant isn't there any more.\" };\n  const day = today();\n  if (plant.last_watered === day) return {};\n  const earlier = await records.list(\"plant_waterings\", { where: \"=plant == params.plant\", params: { plant: id }, sort: \"-watered_on\", limit: 5 });\n  const days = [day, ...earlier.map((watering) => watering.watered_on)];\n  if (!earlier.length && plant.last_watered) days.push(plant.last_watered);\n  const gaps = days.slice(1).map((before, index) => apart(before, days[index])).filter((gap) => gap > 0);\n  const pace = gaps.length >= 2 ? Math.max(1, Math.round(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length)) : null;\n  await records.create(\"plant_waterings\", {\n    plant: id,\n    watered_on: day,\n    before_last: plant.last_watered || null,\n    before_next: plant.next_water || null,\n    before_pace: plant.pace_days ?? null\n  });\n  const every = pace || plant.pace_days || plant.water_every_days || 7;\n  await records.update(\"plants\", id, { last_watered: day, next_water: addDays(day, every), ...(pace ? { pace_days: pace } : {}) });\n  return { notify: \"Watered \" + plant.name + \".\" };\n}\n",
+      "tests": [
+        {
+          "name": "watered today, next in a week as set",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-06-08",
+          "records": {
+            "plants": [
+              {
+                "name": "Fern",
+                "water_every_days": 7,
+                "last_watered": "2026-06-01",
+                "next_water": "2026-06-08"
+              }
+            ],
+            "plant_waterings": []
+          },
+          "expect": {
+            "notify": "Watered Fern."
+          }
+        },
+        {
+          "name": "already watered today: nothing",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-06-01",
+          "records": {
+            "plants": [
+              {
+                "name": "Fern",
+                "water_every_days": 7,
+                "last_watered": "2026-06-01",
+                "next_water": "2026-06-08"
+              }
+            ],
+            "plant_waterings": []
+          },
+          "expect": {}
+        },
+        {
+          "name": "a plant that's gone",
+          "input": {
+            "id": "9"
+          },
+          "today": "2026-06-08",
+          "records": {
+            "plants": [
+              {
+                "name": "Fern",
+                "water_every_days": 7,
+                "last_watered": "2026-06-01",
+                "next_water": "2026-06-08"
+              }
+            ],
+            "plant_waterings": []
+          },
+          "expect": {
+            "notify": "That plant isn't there any more."
+          }
+        }
+      ]
+    },
+    {
+      "key": "not_watered",
+      "kind": "action",
+      "summary": "Takes back a plant's newest watering, putting the plant back as it was before it.",
+      "settings": {},
+      "code": "// Watered by mistake: the plant's newest watering put away, and the plant as it was before it (its last and next\n// watering and its pace), which the watering kept.\nasync function main(input) {\n  const id = String((input || {}).id || \"\");\n  const plant = id ? await records.get(\"plants\", id) : null;\n  if (!plant) return {};\n  const [newest] = await records.list(\"plant_waterings\", { where: \"=plant == params.plant\", params: { plant: id }, sort: \"-watered_on\", limit: 1 });\n  if (!newest) return {};\n  await records.markObsolete(\"plant_waterings\", newest.id);\n  await records.update(\"plants\", id, { last_watered: newest.before_last || null, next_water: newest.before_next || null, pace_days: newest.before_pace ?? null });\n  return { notify: \"Not watered: \" + plant.name + \".\" };\n}\n",
+      "tests": [
+        {
+          "name": "takes back the newest watering",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-06-08",
+          "records": {
+            "plants": [
+              {
+                "name": "Fern",
+                "water_every_days": 7,
+                "last_watered": "2026-06-08",
+                "next_water": "2026-06-15"
+              }
+            ],
+            "plant_waterings": [
+              {
+                "plant": "1",
+                "watered_on": "2026-06-08",
+                "before_last": "2026-06-01",
+                "before_next": "2026-06-08"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Not watered: Fern."
+          }
+        },
+        {
+          "name": "no watering to take back",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-06-08",
+          "records": {
+            "plants": [
+              {
+                "name": "Fern",
+                "water_every_days": 7,
+                "last_watered": "2026-06-01",
+                "next_water": "2026-06-08"
+              }
+            ],
+            "plant_waterings": []
+          },
+          "expect": {}
         }
       ]
     }
   ],
   "definition": {
-    "home": "today",
+    "home": "plants",
+    "brief": "You're Fernhill in Plant care. Answer which plants need water today, which are overdue and when the others need it next from the app's own plants (needs_water, water_words, next_water, pace_days), never from memory, and say where each one lives. Watering is ticking a plant off; a plant just added and never watered needs water now.",
+    "suggestions": {
+      "plants": [
+        "What needs water today?",
+        "Which plants are overdue?",
+        "When does the fern need water next?"
+      ]
+    },
     "navigation": {
       "items": [
         {
-          "screen": "today",
-          "label": "Thirsty",
-          "icon": "check"
-        },
-        {
           "screen": "plants",
-          "label": "All plants",
-          "icon": "search"
+          "label": "Plants",
+          "icon": "check"
         }
       ]
     },
     "screens": {
-      "today": {
-        "data": {
-          "thirsty": {
-            "from": "plants",
-            "where": "=next_water <= today()",
-            "sort": "next_water"
-          }
-        },
+      "plants": {
         "content": [
           {
-            "type": "text",
-            "value": "Plants due for water today, or overdue.",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.thirsty",
-            "columns": [
-              {
-                "label": "Plant",
-                "value": "=row.name"
-              },
-              {
-                "label": "Where",
-                "value": "=row.spot"
-              },
-              {
-                "label": "Last watered",
-                "value": "=row.last_watered"
-              },
-              {
-                "label": "Due",
-                "value": "=row.next_water"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "plant",
-                  "params": {
-                    "id": "=row.id"
+            "type": "records",
+            "kind": "list",
+            "from": "plants",
+            "where": "=next_water == \"\" || next_water <= today()",
+            "sort": "next_water",
+            "name": "plant",
+            "title": "=row.name",
+            "supporting": "=row.spot != \"\" ? row.water_words + \" · \" + row.spot : row.water_words",
+            "tick": {
+              "checked": "=row.last_watered == today()",
+              "do": [
+                {
+                  "runScript": {
+                    "script": "watered",
+                    "input": {
+                      "id": "=row.id"
+                    }
                   }
                 }
-              }
-            ],
-            "rowActions": [
-              {
-                "type": "button",
-                "label": "Watered",
-                "emphasis": "primary",
-                "icon": "done",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "last_watered": "=today()",
-                        "next_water": "=addDays(today(), row.water_every_days)"
-                      }
+              ],
+              "undo": [
+                {
+                  "runScript": {
+                    "script": "not_watered",
+                    "input": {
+                      "id": "=row.id"
                     }
-                  },
-                  {
-                    "notify": "=\"Done.\""
                   }
-                ]
-              }
+                }
+              ]
+            },
+            "open": "plant",
+            "fields": [
+              "name",
+              {
+                "field": "kind",
+                "label": "What it is",
+                "hint": "Like Boston fern or basil"
+              },
+              {
+                "field": "spot",
+                "label": "Where it lives",
+                "hint": "Like the kitchen window"
+              },
+              "light",
+              {
+                "field": "water_every_days",
+                "label": "Water every",
+                "suffix": "days"
+              },
+              {
+                "field": "last_watered",
+                "label": "Last watered",
+                "hint": "Leave it empty if you're not sure: it will show as needing water"
+              },
+              "photo",
+              "notes"
             ],
-            "empty": "No plant needs water today."
-          }
-        ]
-      },
-      "plants": {
-        "data": {
-          "all": {
-            "from": "plants",
-            "sort": "name"
-          }
-        },
-        "content": [
+            "empty": "Nothing needs water today."
+          },
           {
-            "type": "row",
+            "type": "supporting",
+            "label": "Coming up",
+            "narrow": "below",
             "content": [
               {
-                "type": "spacer"
+                "type": "text",
+                "value": "Coming up",
+                "size": "title"
               },
               {
-                "type": "button",
-                "label": "New plant",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_plant"
-                    }
-                  }
-                ]
+                "type": "records",
+                "kind": "list",
+                "from": "plants",
+                "where": "=next_water != \"\" && next_water > today()",
+                "sort": "next_water",
+                "name": "plant",
+                "title": "=row.name",
+                "supporting": "=row.spot",
+                "life": {
+                  "used": "=1.0 - double(daysBetween(today(), row.next_water)) / (row.pace_days > 0.0 ? row.pace_days : row.water_every_days)",
+                  "days": "=double(daysBetween(today(), row.next_water))",
+                  "label": "=row.water_words"
+                },
+                "open": "plant",
+                "add": false,
+                "empty": "Plants you've watered show here, with how soon each needs water again."
               }
             ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Plant",
-                "value": "=row.name"
-              },
-              {
-                "label": "What",
-                "value": "=row.kind"
-              },
-              {
-                "label": "Where",
-                "value": "=row.spot"
-              },
-              {
-                "label": "Every (days)",
-                "value": "=row.water_every_days"
-              },
-              {
-                "label": "Water next",
-                "value": "=row.next_water"
-              }
-            ],
-            "search": "Find a plant",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "plant",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No plants yet: add the ones you look after."
           }
         ]
       },
@@ -229,135 +367,344 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "plants",
-            "id": "=params.id"
-          }
-        },
+        "parent": "plants",
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
+            "type": "record",
+            "from": "plants",
+            "name": "plant",
+            "title": "=row.name",
+            "subtitle": "=row.kind",
+            "image": "=row.photo",
+            "focus": {
+              "value": "=row.water_words",
+              "label": "Next water",
+              "tone": "=row.overdue ? \"danger\" : \"primary\""
+            },
             "fields": [
-              "name",
-              "kind",
-              "spot",
-              "light",
-              "water_every_days",
-              "last_watered",
-              "next_water",
-              "photo",
-              "notes"
-            ],
-            "buttons": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "plants"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
+                "field": "spot",
+                "label": "Where it lives",
+                "icon": "place"
               },
               {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this plant? It can be brought back from the Data tab.",
+                "field": "light",
+                "icon": "idea"
+              },
+              {
+                "field": "water_every_days",
+                "label": "Water every (days)",
+                "icon": "clock"
+              },
+              {
+                "value": "=row.pace_days > 0.0 ? string(int(row.pace_days)) + \" days, learned\" : \"Not learned yet\"",
+                "label": "Really watered every",
+                "icon": "clock"
+              },
+              {
+                "field": "last_watered",
+                "label": "Last watered"
+              },
+              {
+                "field": "notes",
+                "icon": "notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Watered",
+                "icon": "done",
                 "do": [
                   {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "plants"
+                    "runScript": {
+                      "script": "watered",
+                      "input": {
+                        "id": "=row.id"
+                      }
                     }
                   }
-                ]
+                ],
+                "showIf": "=row.last_watered != today()"
+              },
+              {
+                "label": "Undo watering",
+                "icon": "back",
+                "do": [
+                  {
+                    "runScript": {
+                      "script": "not_watered",
+                      "input": {
+                        "id": "=row.id"
+                      }
+                    }
+                  }
+                ],
+                "showIf": "=row.last_watered == today()"
               }
-            ]
-          }
-        ],
-        "title": "=data.item.name"
-      },
-      "new_plant": {
-        "content": [
-          {
-            "type": "form",
-            "table": "plants",
-            "fields": [
+            ],
+            "edit": [
               "name",
-              "kind",
-              "spot",
+              {
+                "field": "kind",
+                "label": "What it is",
+                "hint": "Like Boston fern or basil"
+              },
+              {
+                "field": "spot",
+                "label": "Where it lives",
+                "hint": "Like the kitchen window"
+              },
               "light",
-              "water_every_days",
+              {
+                "field": "water_every_days",
+                "label": "Water every",
+                "suffix": "days"
+              },
+              {
+                "field": "last_watered",
+                "label": "Last watered",
+                "hint": "Leave it empty if you're not sure: it will show as needing water"
+              },
               "photo",
               "notes"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "plants",
-                      "values": "=form.values",
-                      "preset": {
-                        "next_water": "=today()"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "plants"
-                    }
+            "remove": true
+          },
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "plant_waterings",
+            "where": "=plant == params.id",
+            "sort": "-watered_on",
+            "label": "Watering history",
+            "name": "watering",
+            "title": "=row.watered_on",
+            "open": false,
+            "add": false,
+            "empty": "Not watered yet."
+          }
+        ]
+      }
+    },
+    "tests": [
+      {
+        "name": "A plant just added needs water",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "press": "Add a plant"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "name": "Fern",
+              "water_every_days": 7
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "plants",
+                  "action": "create",
+                  "values": {
+                    "name": "Fern"
                   }
-                ]
-              }
-            ]
+                }
+              ]
+            }
           }
         ],
-        "title": "New plant",
-        "parent": "plants"
+        "expect": {
+          "shows": [
+            "Fern",
+            "Water today"
+          ]
+        }
+      },
+      {
+        "name": "Ticking a thirsty plant waters it, and its page takes it back",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "plants",
+            "values": {
+              "name": "Fern",
+              "water_every_days": 7,
+              "last_watered": "2026-06-01",
+              "next_water": "2026-06-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/leading/checkbox/do",
+            "row": {
+              "name": "Fern"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "plant_waterings",
+                  "action": "create"
+                },
+                {
+                  "table": "plants",
+                  "action": "update",
+                  "values": {
+                    "last_watered": "2026-06-08",
+                    "next_water": "2026-06-15"
+                  }
+                }
+              ],
+              "notify": "Watered Fern.",
+              "shows": [
+                "Water in 7 days"
+              ]
+            }
+          },
+          {
+            "press": "content/1/content/1/onOpen",
+            "row": {
+              "name": "Fern"
+            },
+            "expect": {
+              "screen": "plant"
+            }
+          },
+          {
+            "press": "Undo watering",
+            "expect": {
+              "saved": [
+                {
+                  "table": "plant_waterings",
+                  "action": "markObsolete"
+                },
+                {
+                  "table": "plants",
+                  "action": "update",
+                  "values": {
+                    "last_watered": "2026-06-01",
+                    "next_water": "2026-06-08"
+                  }
+                }
+              ],
+              "shows": [
+                "Water today"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "The day before, it says Water tomorrow",
+        "today": "2026-06-07",
+        "given": [
+          {
+            "table": "plants",
+            "values": {
+              "name": "Fern",
+              "water_every_days": 7,
+              "last_watered": "2026-06-01",
+              "next_water": "2026-06-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Water tomorrow"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Past its day, a plant is overdue",
+        "today": "2026-06-10",
+        "given": [
+          {
+            "table": "plants",
+            "values": {
+              "name": "Fern",
+              "water_every_days": 7,
+              "last_watered": "2026-06-01",
+              "next_water": "2026-06-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Overdue by 2 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Watering learns the pace it really gets watered at",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "plants",
+            "values": {
+              "name": "Fern",
+              "water_every_days": 3,
+              "last_watered": "2026-06-01",
+              "next_water": "2026-06-04"
+            }
+          },
+          {
+            "table": "plant_waterings",
+            "values": {
+              "plant": "Fern",
+              "watered_on": "2026-05-18"
+            }
+          },
+          {
+            "table": "plant_waterings",
+            "values": {
+              "plant": "Fern",
+              "watered_on": "2026-05-25"
+            }
+          },
+          {
+            "table": "plant_waterings",
+            "values": {
+              "plant": "Fern",
+              "watered_on": "2026-06-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/leading/checkbox/do",
+            "row": {
+              "name": "Fern"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "plant_waterings",
+                  "action": "create"
+                },
+                {
+                  "table": "plants",
+                  "action": "update",
+                  "values": {
+                    "pace_days": 7,
+                    "next_water": "2026-06-15"
+                  }
+                }
+              ]
+            }
+          }
+        ]
       }
-    }
+    ]
   },
+  "upgrades": [],
   "sample": {
     "plants": [
       {

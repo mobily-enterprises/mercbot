@@ -211,3 +211,9 @@ test("a record page's own actions go in its top bar before Edit and Remove, thei
   assert.deepEqual(toIds(definition({ actions }), tables).errors, []);
   assert.match(messages(definition({ actions: [{ label: "Watered" }] })).join("\n"), /actions: is the record's own actions in the top bar/u);
 });
+
+test("a piece's filter that can't run in the database is named at the piece's own where", () => {
+  const worked = { ...tables[0], fields: [...tables[0].fields, field("f_low", "low", "yesno", { formula: "=qty < 1.0" })] };
+  const refused = checkApp(app([piece({ where: "=low" })]), [worked]).map((error) => error.path);
+  assert.ok(refused.length && refused.every((path) => path === `${at}.where`), JSON.stringify(refused));
+});
