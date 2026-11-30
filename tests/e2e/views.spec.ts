@@ -89,7 +89,8 @@ test("an app shows a shared view and its own copy, and asks before the copy take
   await page.getByRole("row", { name: /Ben Okafor/u }).click();
   await expect(page.getByText("Their stage")).toBeVisible();
   const ben = (await contacts(page)).find((person: { name: string }) => person.name === "Ben Okafor");
-  await expect(page.locator(".app-node--view")).toContainText(ben.stage);
+  // On an expanded window the Reports screen it was opened from stays beside it, its two views too (list-detail, D-170).
+  await expect(page.locator(".app-frame__main .app-node--view")).toContainText(ben.stage);
 
   // An app's shared view stays live on its screen too, while it's open. Moving in an app replaces its history entry
   // (D-123), so Back would leave the app: the screen is opened again.
