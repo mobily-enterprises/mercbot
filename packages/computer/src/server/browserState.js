@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync, zstdCompress, zstdDecompress } from "node:zlib";
 import { sealBytes, unsealBytes, vaultKey } from "@local/account/vault-crypto";
 
 // What a profile never holds when it's saved or brought back: lock files, caches, and Chrome's service workers whole.
@@ -23,6 +24,10 @@ const COOKIES = "cookies.sealed";
 // Chrome's record of the windows and tabs open, which it reopens as it starts (`--restore-last-session`, browserTabs.js).
 const SESSIONS = path.join("Default", "Sessions");
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+// A profile is a tar archive compressed with zstd, by Node itself rather than the zstd program, which a machine may
+// lack; it's the same format `tar --zstd` writes, so profiles saved that way still open.
+const compress = promisify(zstdCompress);
+const decompress = promisify(zstdDecompress);
 
 function run(command, args, input) {
   return new Promise((resolve, reject) => {
@@ -69,7 +74,7 @@ export function createBrowserState({ records, env, folderOf, settle }) {
 
   async function save(computerId, profileDir, url = "") {
     if (!available) return;
-    const archive = await run("tar", ["--zstd", "-cf", "-", "-C", profileDir, ...EXCLUDE, "."]);
+    const archive = await compress(await run("tar", ["-cf", "-", "-C", profileDir, ...EXCLUDE, "."]));
     const sealed = sealBytes(archive, key);
     const folder = await folderOf(computerId);
     const file = `profile-${Date.now()}-${randomBytes(4).toString("hex")}.sealed`;
@@ -163,7 +168,7 @@ export function createBrowserState({ records, env, folderOf, settle }) {
       if (sealed) {
         await rm(profileDir, { recursive: true, force: true });
         await mkdir(profileDir, { recursive: true });
-        await run("tar", ["--zstd", "-xf", "-", "-C", profileDir, ...EXCLUDE], unsealBytes(sealed, key));
+        await run("tar", ["-xf", "-", "-C", profileDir, ...EXCLUDE], await decompress(unsealBytes(sealed, key)));
         await writeFile(path.join(profileDir, MARKER), saved);
       }
     }

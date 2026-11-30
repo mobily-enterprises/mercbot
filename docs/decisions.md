@@ -6704,3 +6704,15 @@ read the unit's id as its own and showed an empty course ("Getting ready", "0 of
 screen with no params of its own, and such a page fills the window, as on a phone. Proved by
 `tests/client/appLayouts.vitest.js` (red without it).
 
+### D-170, amended: a narrower list beside a record on a mid-width window (2026-12-01)
+
+The owner: the list column takes too much of a narrowish window. Between 840 and 1199 wide the list pane of
+list-detail is 320 px (Material's is 360), leaving the record the room; from 1200 it stays 400. Proved by
+`tests/client/appLayouts.vitest.js` (red without it).
+
+### D-19, amended: a saved browser compressed by Node (2026-12-01)
+
+A saved profile is still a tar archive in zstd, the format `tar --zstd` wrote, but Node compresses and opens it
+(`node:zlib`'s zstd), so a machine needs no zstd program; profiles saved before open as they were
+(`tests/support/profileTarZstd.tar.zst`, made by `tar --zstd`, in `tests/server/browserState.test.js`).
+

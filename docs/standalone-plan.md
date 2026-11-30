@@ -129,7 +129,7 @@ container stays inside Docker's VM.
    memory and 15 GB of free disk (to be measured). It names whatever is missing. Debian 12 is unproven:
    its PostgreSQL is 15, and the toolbox would be built through Debian's apt.
 2. **One root step,** shown first and run with sudo once the person agrees: `apt-get install postgresql
-   xvfb x11vnc openbox zstd`, the database and its user, lingering (so Mercbot runs while nobody is
+   xvfb x11vnc openbox`, the database and its user, lingering (so Mercbot runs while nobody is
    signed in) and, on Ubuntu, question 2.
 3. **Installs as the person:** Node 26 and the release go into `~/.local/share/mercbot`, then it runs
    `npm run deploy:prepare` (tools kept in `~/.cache/mercbot-tools`, D-70), `npm run build` and

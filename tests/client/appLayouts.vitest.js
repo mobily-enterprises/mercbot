@@ -157,6 +157,11 @@ describe("list-detail", () => {
     expect(html).toMatch(/<section class="app-pane app-pane--list"[^>]*style="flex-basis:400px;width:400px;"[^>]*aria-label="Items"/u);
   });
 
+  it("keeps the list narrower on a window between 840 and 1199 wide, so the detail has the room", async () => {
+    const html = await frame(["item", "7"], 1000);
+    expect(html).toMatch(/<section class="app-pane app-pane--list"[^>]*style="flex-basis:320px;width:320px;"/u);
+  });
+
   it("closes the detail on Up with no trail, to the list beside it", async () => {
     await frame(["item", "7"], 1400);
     const up = { params: { slug: "shop" }, query: {}, path: "/apps/shop", hash: "" };

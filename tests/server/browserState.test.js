@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -66,10 +65,10 @@ test("a browser profile comes back on another machine without Chrome's service w
 });
 
 test("a profile saved with Chrome's service-worker registrations comes back without them", async (context) => {
-  const { state, saved, volume, key, machines: [old, machine] } = await savedBrowser(context, ["old", "b"]);
-  // Archived as profiles were until 28 Nov: the registrations kept, their scripts left out.
-  await chromeProfile(old, { scripts: false });
-  const sealed = sealBytes(execFileSync("tar", ["--zstd", "-cf", "-", "-C", old, "."]), key);
+  const { state, saved, volume, key, machines: [machine] } = await savedBrowser(context, ["b"]);
+  // Archived as profiles were until 28 Nov, by `tar --zstd` with the zstd program (tests/support/profileTarZstd.tar.zst):
+  // the registrations kept, their scripts left out. It opens with Node's own zstd.
+  const sealed = sealBytes(await readFile(new URL("../support/profileTarZstd.tar.zst", import.meta.url)), key);
   await writeFile(path.join(volume, "profile-1-old.sealed"), sealed);
   saved.row = {
     profileFile: "profile-1-old.sealed",

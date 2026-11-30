@@ -10,10 +10,10 @@ export const SUPPORTING = "supporting";
 export const BAR_ACTIONS = "actions";
 
 /**
- * Material 3's pane widths in px: the list pane of list-detail 360 on an expanded window (840 to 1199) and 400 on a
- * large one, the supporting pane 360; a text-only screen reads at most 720 wide.
+ * Material 3's pane widths in px: the list pane of list-detail 320 on an expanded window (840 to 1199), narrower than
+ * Material's 360 so the detail keeps the room (the owner, 1 Dec), and 400 on a large one, the supporting pane 360; a text-only screen reads at most 720 wide.
  */
-export const PANES = Object.freeze({ list: 360, listLarge: 400, supporting: 360, reading: 720 });
+export const PANES = Object.freeze({ list: 320, listLarge: 400, supporting: 360, reading: 720 });
 /** Windows at least this wide (the app's area beside the open chat) are expanded, and at least `large` large. */
 export const WIDTHS = Object.freeze({ expanded: 840, large: 1200 });
 /**

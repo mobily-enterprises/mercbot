@@ -103,7 +103,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   beside the open chat. Expanded (840 and over): a screen below the top level whose `parent`, else the screen Up returns
   to, has a list or table opening it shows beside that list (list-detail), when that screen is a list screen with no
   params of its own (another record's page, a course beside its unit, isn't: the page fills the window): the list pane
-  360 px (400 from 1200), the list
+  320 px (400 from 1200), the list
   screen's own runtime (`AppScreenPane.vue`), its opened item marked (`APP_PANE_KEY` `selected`, for `AppList`), its FAB
   at the pane's foot; the address stays the detail's. A tap in the pane replaces the entry (`MOVES.navigation`), so Up,
   along the trail or with none (the frame's route guard, `toList`), closes the detail; from detail to list the pane's

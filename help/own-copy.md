@@ -22,7 +22,7 @@ Mercbot runs on your own Linux computer (Ubuntu 24.04 or Debian 12 on x86_64), f
 ### What your computer needs
 
 - Ubuntu 24.04 or Debian 12 on x86_64, and Node 26.
-- For bots' computers: Xvfb, openbox, x11vnc and `tar` with zstd. Two small programs draw the desktop's bars and wallpaper; Mercbot's install script unpacks them when the system lacks them.
+- For bots' computers: Xvfb, openbox, x11vnc and `tar`. Two small programs draw the desktop's bars and wallpaper; Mercbot's install script unpacks them when the system lacks them.
 - A working sandbox. The office apps and the bots' browser only ever run sandboxed, which needs user namespaces. Ubuntu lets only programs it trusts make them, so the installer's one root step puts root's own copies of the two programs Mercbot needs in `/usr/local/lib/mercbot`, allowed just those. Mercbot never switches the restriction off for the whole computer. Without a working sandbox, the apps are unavailable and bots' computers don't start.
 
 Before starting, Mercbot checks the computer and says which command fixes anything missing, such as `sudo apt-get install xvfb x11vnc openbox`.
@@ -127,7 +127,7 @@ Profile pictures are kept with the bots' files.
 
 ## Checklist
 
-1. Your computer runs Ubuntu 24.04 or Debian 12 on x86_64, with Node 26, Xvfb, openbox, x11vnc and `tar` with zstd, and the sandbox works (on Ubuntu, after the installer's root step).
+1. Your computer runs Ubuntu 24.04 or Debian 12 on x86_64, with Node 26, Xvfb, openbox, x11vnc and `tar`, and the sandbox works (on Ubuntu, after the installer's root step).
 2. PostgreSQL is reachable, with a user that can run migrations.
 3. `HOST` is `127.0.0.1` or `::1`, and `APP_PUBLIC_URL` is your copy's address on this computer. Without it, links point at `http://localhost`.
 4. A strong session secret and the vault key are set, and `mercbot backup` files are kept where only you can read them.

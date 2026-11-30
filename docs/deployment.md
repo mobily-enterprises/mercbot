@@ -19,7 +19,7 @@ starts Mercbot's server without the single-user gate (`gate: false`), gives each
 ## The computer
 
 - Ubuntu 24.04 or Debian 12 on x86_64 (`scripts/hosting/local.sh`), Node 26, plus the system programs for bots'
-  computers: `Xvfb`, `openbox`, `x11vnc` and `tar` with zstd. `tint2` and `hsetroot` draw the desktop's bars
+  computers: `Xvfb`, `openbox`, `x11vnc` and `tar` (Node compresses a saved browser itself). `tint2` and `hsetroot` draw the desktop's bars
   and wallpaper (D-23); `npm run tools:install` unpacks them when the system lacks them, the host's way (the
   hosting script, D-68). Bots' Chrome is the toolbox's own, in gVisor (D-47).
 - `npm run deploy:prepare` (`npm ci --include=dev`, then `npm run tools:install` with its store in
