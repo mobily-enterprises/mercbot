@@ -6509,5 +6509,6 @@ is what I built into My Plants… it worked". So, generic rails:
 Proved by `tests/server/appsTests.integration.test.js` (a test's day in a list filter and a script, red without
 `onDay`) and `tests/server/appsLibrary.test.js` (the tick refusal, the script screen's overlap, record actions).
 
-Mercbot's own lint limits are larger than JSKIT's (the owner, 30 Nov): 1200 lines a file, 900 a function, 180 a line of
-server and shared code (`eslint.config.mjs`), so code is never squeezed or split to fit a count.
+A file may run to 1200 lines (`eslint.config.mjs`; the owner, 30 Nov, agreed with JSKIT's maintainers): splitting one
+coherent module to fit 750 makes it harder to read. Functions stay under 600 lines and lines under 140, as JSKIT's; the
+Builder's test tools moved to `builderTestTools.js`, their own module, as its template tools are.
