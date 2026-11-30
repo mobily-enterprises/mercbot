@@ -101,3 +101,18 @@ describe("a row's line with nothing in it", () => {
     expect(words(items[2])).not.toContain("—");
   });
 });
+
+describe("a row's picture field with no picture", () => {
+  it("shows the first letter of the row's title, never an empty circle", async () => {
+    const node = { type: "list", rows: "=data.todos", title: "=row.name", leading: { avatar: "=row.photo" }, empty: "None." };
+    const table = { fields: [{ key: "name", type: "text" }, { key: "photo", type: "image" }] };
+    const app = createSSRApp({ render: () => h(AppTheme, { theme: { ...DEFAULT_THEME, color: "#0B7A5B" } }, { default: () => h(AppList, { node, path: "content/0" }) }) });
+    app.provide(APP_SCREEN_KEY, Object.assign(runtime(), {
+      data: { todos: [{ id: "1", name: "Biscuit", photo: null }] },
+      rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table })
+    }));
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1400, clientHeight: 800 } }));
+    const avatar = (await renderToString(app)).split('class="v-avatar')[1];
+    expect(avatar.slice(0, avatar.indexOf("</div>"))).toMatch(/>\s*B\s*</u);
+  });
+});

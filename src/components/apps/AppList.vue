@@ -106,13 +106,14 @@ function avatarStyle(record) {
   return colour ? { background: colour.container, color: colour.on } : undefined;
 }
 
-// A leading picture: a plain reference to a picture field shows it; anything else, its first letter.
+// A leading picture: a plain reference to a picture field shows it, and the title's first letter while it has none;
+// anything else, its own first letter.
 function avatarOf(record) {
   const key = FIELD_REFERENCE.exec(String(props.node.leading?.avatar ?? ""))?.[1];
   const field = key && rowScope(record).table?.fields.find((entry) => entry.key === key);
   const picture = field?.type === "image" && runtime.showsPictures ? record[key] : null;
   if (picture?.path) return { src: fileUrl(null, picture.path, { download: false, chat: null }), name: picture.name };
-  return { letter: initialOf(shown(props.node.leading.avatar, record)) };
+  return { letter: initialOf(shown(field?.type === "image" ? props.node.title : props.node.leading.avatar, record)) };
 }
 
 // A compact window (Material 3's, under 600px) has no pointer to hover a tooltip: a row's trailing button says its name.

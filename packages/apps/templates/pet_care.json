@@ -132,6 +132,17 @@
   ],
   "definition": {
     "home": "pets",
+    "brief": "You help with Pet care. Answer what's due, what's overdue, each pet's last vet visit, weight and costs from the app's own pets and care records (pet, on, kind, next_due, weight_kg, cost, notes), never from memory. A reminder is a care record's next due date; ticking it off clears it. Costs are in cents.",
+    "suggestions": {
+      "pets": [
+        "What's due this month?",
+        "When was Biscuit last at the vet?"
+      ],
+      "care": [
+        "What's overdue?",
+        "What did we spend on the vet this year?"
+      ]
+    },
     "navigation": {
       "items": [
         {
@@ -140,87 +151,121 @@
           "icon": "star"
         },
         {
-          "screen": "due",
-          "label": "Due soon",
+          "screen": "care",
+          "label": "Care",
+          "icon": "clock"
+        },
+        {
+          "screen": "calendar",
+          "label": "Calendar",
           "icon": "calendar"
         },
         {
           "screen": "costs",
           "label": "Costs",
-          "icon": "chart"
+          "icon": "money"
         }
       ]
     },
     "screens": {
       "pets": {
-        "data": {
-          "all": {
-            "from": "pets",
-            "sort": "name"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "pets",
+            "sort": "name",
+            "name": "pet",
+            "title": "=row.name",
+            "supporting": "=pet_line(row.species, row.breed, row.birthday)",
+            "image": "=row.photo",
+            "colour": "=species_colour(row.species)",
+            "open": "pet",
+            "fields": [
+              "name",
+              "species",
+              "breed",
+              "birthday",
+              "photo",
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "New pet",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_pet"
-                    }
-                  }
-                ]
+                "field": "vet",
+                "hint": "Their vet, from Contacts"
               }
-            ]
+            ],
+            "search": "Find a pet",
+            "empty": "No pets yet: add each one with the button."
           },
           {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
+            "type": "supporting",
+            "label": "Due soon",
+            "narrow": "below",
+            "content": [
               {
-                "label": "Name",
-                "value": "=row.name"
-              },
-              {
-                "label": "Species",
-                "value": "=row.species"
-              },
-              {
-                "label": "Breed",
-                "value": "=row.breed"
-              },
-              {
-                "label": "Birthday",
-                "value": "=row.birthday"
-              },
-              {
-                "label": "Vet",
-                "value": "=row.vet"
-              },
-              {
-                "label": "Costs",
-                "value": "=row.costs"
+                "type": "records",
+                "kind": "list",
+                "from": "pet_care_events",
+                "where": "=next_due != \"\" && next_due <= addDays(today(), 45) && next_due >= addDays(today(), -30)",
+                "sort": "next_due",
+                "label": "Due soon",
+                "icon": "calendar",
+                "name": "reminder",
+                "title": "=row.kind",
+                "supporting": "=row.pet",
+                "colour": "=kind_colour(row.kind)",
+                "chip": {
+                  "value": "=due_words(row.next_due)",
+                  "tone": "=due_tone(row.next_due)"
+                },
+                "tick": {
+                  "checked": "=row.next_due == \"\"",
+                  "do": [
+                    {
+                      "update": {
+                        "record": "=row",
+                        "set": {
+                          "next_due": null
+                        }
+                      }
+                    },
+                    {
+                      "notify": "=\"Done: \" + row.kind"
+                    }
+                  ],
+                  "undo": [
+                    {
+                      "update": {
+                        "record": "=row",
+                        "set": {
+                          "next_due": "=row.next_due"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "fields": [
+                  {
+                    "field": "on",
+                    "label": "When"
+                  },
+                  "kind",
+                  {
+                    "field": "next_due",
+                    "label": "Next due",
+                    "hint": "When it's due again, for a reminder"
+                  },
+                  {
+                    "field": "weight_kg",
+                    "label": "Weight",
+                    "suffix": "kg"
+                  },
+                  "cost",
+                  "notes"
+                ],
+                "add": false,
+                "groupBy": "=due_group(row.next_due)",
+                "empty": "Nothing due in the next six weeks."
               }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "pet",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No pets yet: add yours."
+            ]
           }
         ]
       },
@@ -230,206 +275,70 @@
             "type": "string"
           }
         },
+        "parent": "pets",
         "data": {
-          "item": {
-            "record": "pets",
-            "id": "=params.id"
+          "weights": {
+            "from": "pet_care_events",
+            "where": "=pet == params.id && weight_kg > 0",
+            "groupBy": "on",
+            "by": "day",
+            "avg": "weight_kg"
           }
         },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "record",
+            "from": "pets",
+            "name": "pet",
+            "title": "=row.name",
+            "subtitle": "=row.breed == \"\" ? row.species : row.species + \" · \" + row.breed",
+            "image": "=row.photo",
+            "focus": {
+              "value": "=row.birthday == \"\" ? \"Not set\" : age_words(row.birthday)",
+              "label": "Age",
+              "tone": "primary"
+            },
+            "chips": [
               {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Edit",
-                "icon": "edit",
-                "emphasis": "primary",
-                "do": [
-                  {
-                    "openDialog": "edit_item"
-                  }
-                ]
+                "value": "=row.species",
+                "tone": "=species_colour(row.species)",
+                "showIf": "=row.species != \"\""
               }
-            ]
-          },
-          {
-            "type": "grid",
-            "columns": 2,
-            "content": [
+            ],
+            "notices": [
               {
-                "type": "field",
-                "label": "Name",
-                "value": "=data.item.name"
-              },
-              {
-                "type": "field",
-                "label": "Species",
-                "value": "=data.item.species"
-              },
-              {
-                "type": "field",
-                "label": "Breed",
-                "value": "=data.item.breed"
-              },
-              {
-                "type": "field",
-                "label": "Birthday",
-                "value": "=data.item.birthday"
-              },
-              {
-                "type": "field",
-                "label": "Microchip number",
-                "value": "=data.item.microchip"
-              },
-              {
-                "type": "field",
-                "label": "Vet",
-                "value": "=data.item.vet"
-              },
-              {
-                "type": "field",
-                "label": "Insurance",
-                "value": "=data.item.insurance"
-              },
-              {
-                "type": "field",
-                "label": "Photo",
-                "value": "=data.item.photo"
-              },
-              {
-                "type": "field",
-                "label": "Notes",
-                "value": "=data.item.notes"
-              }
-            ]
-          },
-          {
-            "type": "dialog",
-            "key": "edit_item",
-            "title": "Edit item",
-            "content": [
-              {
-                "type": "form",
-                "record": "=data.item",
-                "fields": [
-                  "name",
-                  "species",
-                  "breed",
-                  "birthday",
-                  "microchip",
-                  "vet",
-                  "insurance",
-                  "photo",
-                  "notes"
-                ],
-                "buttons": [
-                  {
-                    "type": "button",
-                    "label": "Save",
-                    "emphasis": "primary",
-                    "icon": "save",
-                    "disabled": "=!form.valid || !form.changed",
-                    "do": [
-                      {
-                        "update": {
-                          "record": "=data.item",
-                          "set": "=form.values"
-                        }
-                      },
-                      {
-                        "notify": "=\"Saved.\""
-                      },
-                      {
-                        "go": {
-                          "screen": "pets"
-                        }
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "lines",
-            "label": "Care",
-            "record": "=data.item",
-            "table": "pet_care_events",
-            "link": "pet",
-            "columns": [
-              {
-                "label": "Date",
-                "value": "=row.on"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind"
-              },
-              {
-                "label": "Next due",
-                "value": "=row.next_due"
-              },
-              {
-                "label": "Weight (kg)",
-                "value": "=row.weight_kg"
-              },
-              {
-                "label": "Cost",
-                "value": "=row.cost"
+                "tone": "warning",
+                "text": "No vet yet: edit this pet to choose one from Contacts.",
+                "showIf": "=row.vet == \"\""
               }
             ],
             "fields": [
-              "on",
-              "kind",
-              "next_due",
-              "weight_kg",
-              "cost",
-              "notes"
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
               {
-                "type": "spacer"
+                "field": "birthday",
+                "label": "Birthday",
+                "icon": "calendar"
               },
               {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this pet? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "pets"
-                    }
-                  }
-                ]
+                "field": "vet",
+                "label": "Vet",
+                "icon": "person"
+              },
+              {
+                "field": "microchip",
+                "label": "Microchip",
+                "icon": "tag"
+              },
+              {
+                "field": "insurance",
+                "label": "Insurance",
+                "icon": "document"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
               }
-            ]
-          }
-        ],
-        "title": "=data.item.name"
-      },
-      "new_pet": {
-        "content": [
-          {
-            "type": "form",
-            "table": "pets",
-            "fields": [
+            ],
+            "edit": [
               "name",
               "species",
               "breed",
@@ -440,96 +349,267 @@
               "photo",
               "notes"
             ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "pets",
-                      "values": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Added.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "pets"
+            "remove": true
+          },
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "pet_care_events",
+            "where": "=pet == params.id && next_due != \"\" && next_due >= addDays(today(), -30)",
+            "sort": "next_due",
+            "label": "Coming up",
+            "icon": "calendar",
+            "name": "reminder",
+            "title": "=row.kind",
+            "supporting": "=formatDate(row.next_due, \"d MMM yyyy\")",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=due_words(row.next_due)",
+              "tone": "=due_tone(row.next_due)"
+            },
+            "tick": {
+              "checked": "=row.next_due == \"\"",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "next_due": null
                     }
                   }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "New pet",
-        "parent": "pets"
-      },
-      "due": {
-        "data": {
-          "soon": {
+                },
+                {
+                  "notify": "=\"Done: \" + row.kind"
+                }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "next_due": "=row.next_due"
+                    }
+                  }
+                }
+              ]
+            },
+            "fields": [
+              {
+                "field": "on",
+                "label": "When"
+              },
+              "kind",
+              {
+                "field": "next_due",
+                "label": "Next due",
+                "hint": "When it's due again, for a reminder"
+              },
+              {
+                "field": "weight_kg",
+                "label": "Weight",
+                "suffix": "kg"
+              },
+              "cost",
+              "notes"
+            ],
+            "add": false,
+            "empty": "No reminders: give care a next due date to get one."
+          },
+          {
+            "type": "records",
+            "kind": "list",
             "from": "pet_care_events",
-            "where": "=next_due >= addDays(today(), -7) && next_due <= addDays(today(), 45)",
-            "sort": "next_due"
+            "where": "=pet == params.id",
+            "sort": "-on",
+            "label": "Care log",
+            "icon": "notes",
+            "name": "care record",
+            "title": "=row.kind",
+            "supporting": "=row.notes == \"\" ? formatDate(row.on, \"d MMM yyyy\") : formatDate(row.on, \"d MMM yyyy\") + \" · \" + row.notes",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=row.cost > 0 ? formatMoney(double(row.cost)) : \"\"",
+              "tone": "neutral"
+            },
+            "preset": {
+              "pet": "=params.id"
+            },
+            "fields": [
+              {
+                "field": "on",
+                "label": "When"
+              },
+              "kind",
+              {
+                "field": "next_due",
+                "label": "Next due",
+                "hint": "When it's due again, for a reminder"
+              },
+              {
+                "field": "weight_kg",
+                "label": "Weight",
+                "suffix": "kg"
+              },
+              "cost",
+              "notes"
+            ],
+            "empty": "Nothing logged yet: add a vet visit, a treatment or a weigh-in."
+          },
+          {
+            "type": "chart",
+            "kind": "line",
+            "label": "Weight (kg)",
+            "rows": "=data.weights",
+            "measure": "total",
+            "showIf": "=size(data.weights) > 1"
           }
-        },
+        ]
+      },
+      "care": {
         "content": [
           {
-            "type": "text",
-            "value": "Treatments and check-ups due from last week to six weeks ahead.",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.soon",
-            "columns": [
-              {
-                "label": "Due",
-                "value": "=row.next_due"
-              },
-              {
-                "label": "Pet",
-                "value": "=row.pet"
-              },
-              {
-                "label": "Kind",
-                "value": "=row.kind"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "pet",
-                  "params": {
-                    "id": "=row.pet"
-                  }
-                }
-              }
-            ],
-            "empty": "Nothing due for the pets soon."
-          },
-          {
-            "type": "calendar",
-            "rows": "=data.soon",
-            "date": "next_due",
+            "type": "records",
+            "kind": "list",
+            "from": "pet_care_events",
+            "where": "=next_due != \"\" && next_due <= addDays(today(), 45) && next_due >= addDays(today(), -30)",
+            "sort": "next_due",
             "title": "=row.kind",
-            "span": "month",
-            "move": false,
-            "onClick": [
-              {
-                "go": {
-                  "screen": "pet",
-                  "params": {
-                    "id": "=row.pet"
+            "supporting": "=row.pet",
+            "colour": "=kind_colour(row.kind)",
+            "chip": {
+              "value": "=due_words(row.next_due)",
+              "tone": "=due_tone(row.next_due)"
+            },
+            "tick": {
+              "checked": "=row.next_due == \"\"",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "next_due": null
+                    }
+                  }
+                },
+                {
+                  "notify": "=\"Done: \" + row.kind"
+                }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "next_due": "=row.next_due"
+                    }
                   }
                 }
+              ]
+            },
+            "fields": [
+              {
+                "field": "on",
+                "label": "When"
+              },
+              "kind",
+              {
+                "field": "next_due",
+                "label": "Next due",
+                "hint": "When it's due again, for a reminder"
+              },
+              {
+                "field": "weight_kg",
+                "label": "Weight",
+                "suffix": "kg"
+              },
+              "cost",
+              "notes"
+            ],
+            "add": false,
+            "groupBy": "=due_group(row.next_due)",
+            "empty": "Nothing due from last month to six weeks ahead.",
+            "name": "reminder"
+          },
+          {
+            "type": "supporting",
+            "label": "Recent care",
+            "narrow": "below",
+            "content": [
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "pet_care_events",
+                "where": "=on >= addDays(today(), -60)",
+                "sort": "-on",
+                "label": "Recent care",
+                "icon": "notes",
+                "name": "care record",
+                "title": "=row.kind",
+                "supporting": "=row.pet",
+                "overline": "=formatDate(row.on, \"d MMM yyyy\")",
+                "colour": "=kind_colour(row.kind)",
+                "preset": {
+                  "on": "=today()"
+                },
+                "fields": [
+                  {
+                    "field": "pet",
+                    "label": "Pet"
+                  },
+                  {
+                    "field": "on",
+                    "label": "When"
+                  },
+                  "kind",
+                  {
+                    "field": "next_due",
+                    "label": "Next due",
+                    "hint": "When it's due again, for a reminder"
+                  },
+                  {
+                    "field": "weight_kg",
+                    "label": "Weight",
+                    "suffix": "kg"
+                  },
+                  "cost",
+                  "notes"
+                ],
+                "empty": "Nothing in the last two months."
               }
             ]
+          }
+        ]
+      },
+      "calendar": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "calendar",
+            "from": "pet_care_events",
+            "where": "=next_due != \"\"",
+            "date": "next_due",
+            "name": "reminder",
+            "title": "=row.kind",
+            "fields": [
+              {
+                "field": "on",
+                "label": "When"
+              },
+              "kind",
+              {
+                "field": "next_due",
+                "label": "Next due",
+                "hint": "When it's due again, for a reminder"
+              },
+              {
+                "field": "weight_kg",
+                "label": "Weight",
+                "suffix": "kg"
+              },
+              "cost",
+              "notes"
+            ],
+            "add": false
           }
         ]
       },
@@ -544,6 +624,7 @@
           },
           "byKind": {
             "from": "pet_care_events",
+            "where": "=on >= addDays(today(), -365)",
             "groupBy": "kind",
             "sum": "cost"
           }
@@ -557,13 +638,238 @@
           {
             "type": "chart",
             "kind": "pie",
-            "label": "By kind",
+            "label": "The last year, by kind of care",
             "rows": "=data.byKind",
             "measure": "total"
           }
         ]
       }
-    }
+    },
+    "formulas": {
+      "species_colour": {
+        "params": [
+          "species"
+        ],
+        "formula": "=species == \"Dog\" ? \"orange\" : (species == \"Cat\" ? \"purple\" : (species == \"Rabbit\" ? \"grey\" : (species == \"Guinea pig\" ? \"brown\" : (species == \"Bird\" ? \"teal\" : (species == \"Fish\" ? \"blue\" : (species == \"Reptile\" ? \"green\" : (species == \"Horse\" ? \"indigo\" : \"pink\")))))))"
+      },
+      "kind_colour": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind == \"Vet visit\" ? \"blue\" : (kind == \"Vaccination\" ? \"purple\" : (kind == \"Flea and worm\" ? \"green\" : (kind == \"Grooming\" ? \"pink\" : (kind == \"Weigh-in\" ? \"teal\" : (kind == \"Medicine\" ? \"red\" : \"grey\")))))"
+      },
+      "age_words": {
+        "params": [
+          "birthday"
+        ],
+        "formula": "=birthday == \"\" ? \"\" : (yearsSince(birthday) >= 1 ? string(yearsSince(birthday)) + (yearsSince(birthday) == 1 ? \" year old\" : \" years old\") : string(daysBetween(birthday, today()) / 30) + (daysBetween(birthday, today()) / 30 == 1 ? \" month old\" : \" months old\"))"
+      },
+      "pet_line": {
+        "params": [
+          "species",
+          "breed",
+          "birthday"
+        ],
+        "formula": "=species + (breed == \"\" ? \"\" : \" · \" + breed) + (birthday == \"\" ? \"\" : \" · \" + age_words(birthday))"
+      },
+      "due_group": {
+        "params": [
+          "due"
+        ],
+        "formula": "=daysBetween(due, today()) > 0 ? \"Overdue\" : (daysBetween(today(), due) <= 7 ? \"This week\" : \"Coming up\")"
+      },
+      "due_words": {
+        "params": [
+          "due"
+        ],
+        "formula": "=daysBetween(due, today()) > 0 ? string(daysBetween(due, today())) + (daysBetween(due, today()) == 1 ? \" day late\" : \" days late\") : (daysBetween(today(), due) == 0 ? \"Today\" : (daysBetween(today(), due) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), due)) + \" days\"))"
+      },
+      "due_tone": {
+        "params": [
+          "due"
+        ],
+        "formula": "=daysBetween(due, today()) > 0 ? \"danger\" : (daysBetween(today(), due) <= 2 ? \"warning\" : (daysBetween(today(), due) <= 7 ? \"primary\" : \"neutral\"))"
+      }
+    },
+    "tests": [
+      {
+        "name": "A pet's line says what it is and how old",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "pets",
+            "values": {
+              "name": "Biscuit",
+              "species": "Dog",
+              "breed": "Beagle",
+              "birthday": "2021-06-10"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Biscuit",
+                "Dog · Beagle · 4 years old"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Reminders say when care is due, late ones first",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "pets",
+            "values": {
+              "name": "Biscuit",
+              "species": "Dog",
+              "breed": "Beagle",
+              "birthday": "2021-06-10"
+            }
+          },
+          {
+            "table": "pet_care_events",
+            "values": {
+              "pet": "Biscuit",
+              "on": "2026-05-06",
+              "kind": "Flea and worm",
+              "next_due": "2026-06-06"
+            }
+          },
+          {
+            "table": "pet_care_events",
+            "values": {
+              "pet": "Biscuit",
+              "on": "2025-06-09",
+              "kind": "Vaccination",
+              "next_due": "2026-06-09"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "care",
+            "expect": {
+              "shows": [
+                "Overdue",
+                "2 days late",
+                "Flea and worm",
+                "This week",
+                "Tomorrow",
+                "Vaccination"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Ticking a reminder clears it",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "pets",
+            "values": {
+              "name": "Biscuit",
+              "species": "Dog",
+              "breed": "Beagle",
+              "birthday": "2021-06-10"
+            }
+          },
+          {
+            "table": "pet_care_events",
+            "values": {
+              "pet": "Biscuit",
+              "on": "2025-06-09",
+              "kind": "Vaccination",
+              "next_due": "2026-06-09"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "care",
+            "press": "content/0/leading/checkbox/do",
+            "row": {
+              "kind": "Vaccination"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "pet_care_events",
+                  "action": "update",
+                  "values": {
+                    "next_due": null
+                  }
+                }
+              ],
+              "hides": [
+                "Tomorrow"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A pet's page leads with its age and logs care on it",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "pets",
+            "values": {
+              "name": "Biscuit",
+              "species": "Dog",
+              "breed": "Beagle",
+              "birthday": "2021-06-10"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Biscuit"
+            },
+            "expect": {
+              "screen": "pet",
+              "shows": [
+                "4 years old",
+                "Dog",
+                "No vet yet"
+              ]
+            }
+          },
+          {
+            "press": "Add a care record"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "kind": "Weigh-in",
+              "on": "2026-06-08",
+              "weight_kg": 12.4
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "pet_care_events",
+                  "action": "create",
+                  "values": {
+                    "kind": "Weigh-in",
+                    "weight_kg": 12.4
+                  }
+                }
+              ],
+              "shows": [
+                "Weigh-in"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
   "sample": {
     "pets": [
@@ -577,7 +883,10 @@
     ],
     "pet_care_events": [
       {
-        "pet": { "sample": "pets", "name": "Biscuit" },
+        "pet": {
+          "sample": "pets",
+          "name": "Biscuit"
+        },
         "on": "2026-10-02",
         "kind": "Vaccination",
         "next_due": "2027-10-02",
@@ -585,14 +894,20 @@
         "notes": "Annual booster."
       },
       {
-        "pet": { "sample": "pets", "name": "Biscuit" },
+        "pet": {
+          "sample": "pets",
+          "name": "Biscuit"
+        },
         "on": "2026-11-01",
         "kind": "Flea and worm",
         "next_due": "2026-12-01",
         "cost": 1800
       },
       {
-        "pet": { "sample": "pets", "name": "Biscuit" },
+        "pet": {
+          "sample": "pets",
+          "name": "Biscuit"
+        },
         "on": "2026-11-01",
         "kind": "Weigh-in",
         "weight_kg": 12.4

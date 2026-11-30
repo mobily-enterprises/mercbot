@@ -294,8 +294,10 @@
 .mb-text-strong { font-weight: 600; }
 
 /* Links are the link role (docs/ui-style.md, section 1), never the browser's own blue or purple; a component that styles
-   its links (rich text, a pill) says so with a class, which wins. */
-a {
+   its links (rich text, a pill) says so with a class, which wins. A Vuetify part drawn as a link (a button, list item,
+   chip or tab with `to` or `href`) keeps its own colours: this rule sits outside Vuetify's layer, so it would win over
+   them and put link blue on a filled button. */
+a:not([class*="v-"]) {
   color: rgb(var(--v-theme-link));
 }
 
