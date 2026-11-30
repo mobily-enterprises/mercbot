@@ -40,6 +40,23 @@ test("today is in the home's time zone, and in UTC when the home's zone doesn't 
   assert.equal(isTimeZone("Mars/Base"), false);
 });
 
+// A moment (a date and time field) falls on a day in the home's time zone, which is the day every date function uses: 5pm
+// in UTC on 1 December is already the 2nd in Sydney, so it's tomorrow there, and it shows as 2 Dec.
+test("a moment is the day it falls on in the home's time zone, in every date function", (context) => {
+  context.after(() => useTimeZoneSource(() => "UTC"));
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-30T21:00:00Z") });
+  useTimeZoneSource(() => "Australia/Sydney");
+  const swimming = "2026-12-01T17:00:00.000Z";
+  assert.equal(run("=today()"), "2026-12-01");
+  assert.equal(plain(run(`=daysBetween(today(), "${swimming}")`)), 1, "tomorrow in Sydney");
+  assert.equal(run(`=formatDate("${swimming}", "d MMM")`), "2 Dec");
+  assert.equal(run(`=addDays("${swimming}", 1)`), "2026-12-03");
+  assert.equal(run(`=startOfMonth("${swimming}")`), "2026-12-01");
+  useTimeZoneSource(() => "UTC");
+  assert.equal(plain(run(`=daysBetween("2026-11-30", "${swimming}")`)), 1, "in UTC, the 1st");
+  assert.equal(run('=formatDate("not a date", "d MMM")'), "", "nothing that isn't a date");
+});
+
 test("a period's group as people read it, and the check of a grouping by period", () => {
   assert.equal(periodLabel("month", "2026-11-01"), "Nov 2026");
   assert.equal(periodLabel("week", "2026-11-23"), "Week of 23 Nov 2026");

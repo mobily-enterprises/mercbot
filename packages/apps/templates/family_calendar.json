@@ -7,7 +7,7 @@
   "audiences": [
     "family"
   ],
-  "description": "Everyone's plans on one month and week calendar, on the home's shared events, so other apps see them too.",
+  "description": "Everyone's plans on one calendar and a coming-up list, on the home's shared events, so other apps see them too.",
   "bot": "kids-activities-planner",
   "uses": [
     "events"
@@ -23,162 +23,80 @@
           "icon": "calendar"
         },
         {
-          "screen": "week",
-          "label": "Week",
-          "icon": "star"
-        },
-        {
           "screen": "upcoming",
           "label": "Coming up",
-          "icon": "search"
+          "icon": "clock"
         }
       ]
     },
     "screens": {
       "month": {
-        "data": {
-          "soon": {
-            "from": "events",
-            "where": "=starts >= addDays(today(), -45) && status != \"Cancelled\"",
-            "sort": "starts"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "calendar",
+            "from": "events",
+            "where": "=status != \"Cancelled\"",
+            "date": "starts",
+            "end": "ends",
+            "name": "plan",
+            "title": "=row.title",
+            "open": "event",
+            "preset": {
+              "status": "Planned"
+            },
+            "fields": [
+              "title",
+              "starts",
+              "ends",
+              "place",
               {
-                "type": "spacer"
+                "field": "organiser",
+                "label": "Who's organising"
               },
-              {
-                "type": "button",
-                "label": "Add something",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_event"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "calendar",
-            "rows": "=data.soon",
-            "date": "starts",
-            "end": "ends",
-            "title": "=row.title",
-            "span": "month",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "event",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "week": {
-        "data": {
-          "soon": {
-            "from": "events",
-            "where": "=starts >= addDays(today(), -14) && status != \"Cancelled\"",
-            "sort": "starts"
-          }
-        },
-        "content": [
-          {
-            "type": "calendar",
-            "rows": "=data.soon",
-            "date": "starts",
-            "end": "ends",
-            "title": "=row.title",
-            "subtitle": "=formatDate(row.starts, \"HH:mm\")",
-            "span": "week",
-            "onClick": [
-              {
-                "go": {
-                  "screen": "event",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
+              "notes",
+              "poster"
             ]
           }
         ]
       },
       "upcoming": {
-        "data": {
-          "all": {
-            "from": "events",
-            "where": "=starts >= today()",
-            "sort": "starts"
-          }
-        },
         "content": [
           {
-            "type": "row",
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "events",
+            "where": "=starts >= today()",
+            "sort": "starts",
+            "name": "plan",
+            "title": "=row.title",
+            "supporting": "=formatDate(row.starts, \"d MMM\")",
+            "overline": "=row.place",
+            "groupBy": "=day_group(row.starts)",
+            "image": "=row.title",
+            "colour": "=soon_colour(row.starts)",
+            "chip": {
+              "value": "=row.status",
+              "tone": "=status_tone(row.status)"
+            },
+            "open": "event",
+            "preset": {
+              "status": "Planned"
+            },
+            "fields": [
+              "title",
+              "starts",
+              "ends",
+              "place",
               {
-                "type": "spacer"
+                "field": "organiser",
+                "label": "Who's organising"
               },
-              {
-                "type": "button",
-                "label": "New plan",
-                "emphasis": "primary",
-                "icon": "add",
-                "do": [
-                  {
-                    "go": {
-                      "screen": "new_event"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "When",
-                "value": "=row.starts"
-              },
-              {
-                "label": "What",
-                "value": "=row.title"
-              },
-              {
-                "label": "Where",
-                "value": "=row.place"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
+              "notes",
+              "poster"
             ],
             "search": "Find a plan",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "event",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "Nothing coming up: add what's on."
+            "empty": "Nothing coming up: add a plan with the button."
           }
         ]
       },
@@ -188,131 +106,289 @@
             "type": "string"
           }
         },
-        "data": {
-          "item": {
-            "record": "events",
-            "id": "=params.id"
-          }
-        },
+        "parent": "month",
         "content": [
           {
-            "type": "form",
-            "record": "=data.item",
-            "fields": [
-              "title",
-              "starts",
-              "ends",
-              "place",
-              "organiser",
-              "status",
-              "notes",
-              "poster"
-            ],
-            "buttons": [
+            "type": "record",
+            "from": "events",
+            "name": "plan",
+            "title": "=row.title",
+            "subtitle": "=row.place",
+            "image": "=row.poster",
+            "focus": {
+              "value": "=day_words(row.starts)",
+              "label": "When",
+              "tone": "=row.status == \"Cancelled\" ? \"neutral\" : \"primary\""
+            },
+            "chips": [
               {
-                "type": "button",
-                "label": "Save",
-                "emphasis": "primary",
-                "icon": "save",
-                "disabled": "=!form.valid || !form.changed",
+                "value": "=row.status",
+                "tone": "=status_tone(row.status)",
+                "showIf": "=row.status != \"\""
+              }
+            ],
+            "notices": [
+              {
+                "tone": "warning",
+                "text": "This plan is cancelled: it's left off the calendar.",
+                "showIf": "=row.status == \"Cancelled\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "starts",
+                "label": "Starts",
+                "icon": "calendar"
+              },
+              {
+                "field": "ends",
+                "label": "Ends",
+                "icon": "clock"
+              },
+              {
+                "field": "place",
+                "label": "Where",
+                "icon": "place"
+              },
+              {
+                "field": "organiser",
+                "label": "Who's organising",
+                "icon": "person"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Confirm",
+                "icon": "done",
+                "showIf": "=row.status == \"\" || row.status == \"Planned\"",
                 "do": [
                   {
                     "update": {
-                      "record": "=data.item",
-                      "set": "=form.values"
-                    }
-                  },
-                  {
-                    "notify": "=\"Saved.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "upcoming"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "content": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "label": "Remove",
-                "icon": "close",
-                "emphasis": "subtle",
-                "confirm": "Remove this plan? It can be brought back from the Data tab.",
-                "do": [
-                  {
-                    "markObsolete": {
-                      "record": "=data.item"
-                    }
-                  },
-                  {
-                    "notify": "=\"Removed.\""
-                  },
-                  {
-                    "go": {
-                      "screen": "upcoming"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "title": "=data.item.title"
-      },
-      "new_event": {
-        "content": [
-          {
-            "type": "form",
-            "table": "events",
-            "fields": [
-              "title",
-              "starts",
-              "ends",
-              "place",
-              "organiser",
-              "notes"
-            ],
-            "buttons": [
-              {
-                "type": "button",
-                "label": "Add",
-                "emphasis": "primary",
-                "icon": "add",
-                "disabled": "=!form.valid",
-                "do": [
-                  {
-                    "create": {
-                      "table": "events",
-                      "values": "=form.values",
-                      "preset": {
+                      "record": "=row",
+                      "set": {
                         "status": "Confirmed"
                       }
                     }
                   },
                   {
-                    "notify": "=\"Added.\""
+                    "notify": "Confirmed."
+                  }
+                ]
+              },
+              {
+                "label": "Cancel the plan",
+                "icon": "close",
+                "showIf": "=row.status != \"Cancelled\" && row.status != \"Done\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Cancelled"
+                      }
+                    }
                   },
                   {
-                    "go": {
-                      "screen": "month"
+                    "notify": "Cancelled."
+                  }
+                ]
+              },
+              {
+                "label": "It's back on",
+                "icon": "back",
+                "showIf": "=row.status == \"Cancelled\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Planned"
+                      }
                     }
+                  },
+                  {
+                    "notify": "Back on the calendar."
                   }
                 ]
               }
-            ]
+            ],
+            "edit": [
+              "title",
+              "starts",
+              "ends",
+              "place",
+              {
+                "field": "organiser",
+                "label": "Who's organising"
+              },
+              "notes",
+              "poster"
+            ],
+            "remove": true
+          }
+        ]
+      }
+    },
+    "brief": "You help with Family calendar. Answer what's on, when and where from the home's events (title, starts, ends, place, organiser, status, notes), never from memory. A cancelled plan stays on the list as cancelled; other apps on the home's events see the same plans.",
+    "suggestions": {
+      "month": [
+        "What's on this weekend?",
+        "Is anything on next Saturday?"
+      ],
+      "upcoming": [
+        "What's on tomorrow?",
+        "Who's organising Grandma's lunch?"
+      ]
+    },
+    "formulas": {
+      "day_group": {
+        "params": [
+          "starts"
+        ],
+        "formula": "=daysBetween(today(), starts) <= 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) <= 7 ? \"This week\" : \"Later\""
+      },
+      "day_words": {
+        "params": [
+          "starts"
+        ],
+        "formula": "=starts == \"\" ? \"No date\" : daysBetween(today(), starts) == 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) < 0 ? formatDate(starts, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), starts)) + \" days\""
+      },
+      "soon_colour": {
+        "params": [
+          "starts"
+        ],
+        "formula": "=daysBetween(today(), starts) <= 0 ? \"orange\" : daysBetween(today(), starts) == 1 ? \"amber\" : daysBetween(today(), starts) <= 7 ? \"blue\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Confirmed\" ? \"success\" : status == \"Cancelled\" ? \"danger\" : status == \"Done\" ? \"neutral\" : \"primary\""
+      }
+    },
+    "tests": [
+      {
+        "name": "Coming up groups today's and tomorrow's plans, each with its status",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Football match",
+              "starts": "2026-06-08T16:00:00.000Z",
+              "status": "Confirmed"
+            }
+          },
+          {
+            "table": "events",
+            "values": {
+              "title": "Dentist",
+              "starts": "2026-06-09T09:00:00.000Z",
+              "status": "Planned"
+            }
           }
         ],
-        "title": "New event"
+        "steps": [
+          {
+            "screen": "upcoming",
+            "expect": {
+              "shows": [
+                "Today",
+                "Football match",
+                "Confirmed",
+                "Tomorrow",
+                "Dentist",
+                "Planned"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Adding a plan from Coming up makes it planned",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "screen": "upcoming",
+            "press": "Add a plan"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "title": "Grandma's lunch",
+              "starts": "2026-06-13T12:30:00.000Z"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "events",
+                  "action": "create",
+                  "values": {
+                    "title": "Grandma's lunch",
+                    "status": "Planned"
+                  }
+                }
+              ],
+              "shows": [
+                "This week",
+                "Grandma's lunch"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Cancelling a plan says so on its page",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Swimming",
+              "starts": "2026-06-10T17:00:00.000Z",
+              "status": "Planned"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "upcoming",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Swimming"
+            },
+            "expect": {
+              "screen": "event",
+              "shows": [
+                "In 2 days",
+                "Planned"
+              ]
+            }
+          },
+          {
+            "press": "Cancel the plan",
+            "expect": {
+              "saved": [
+                {
+                  "table": "events",
+                  "action": "update",
+                  "values": {
+                    "status": "Cancelled"
+                  }
+                }
+              ],
+              "shows": [
+                "This plan is cancelled: it's left off the calendar."
+              ]
+            }
+          }
+        ]
       }
-    }
+    ]
   },
   "sample": {
     "events": [

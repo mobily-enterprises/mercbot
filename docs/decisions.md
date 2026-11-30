@@ -6613,3 +6613,11 @@ own definition and goes on working, with no update offered. Bills are grouped by
 how late or how soon, and ticking one paid moves it to its next due date by how often it's paid (Undo puts it back);
 subscriptions are coloured by kind, with a chip saying when each renews and a notice on its page in the week before.
 The test that two templates asking for one library bot leave the home one now uses Recipes and Meal planner (Pantry).
+
+### D-140, amended: a moment is the day it falls on in the home's time zone (2026-11-30)
+
+today() was already the home's day, but the other date functions read a date and time field (an event's start, a
+to-do's due time) by its UTC date, so in Sydney 5pm UTC on 1 December, already the 2nd there, was called today and shown
+as 1 Dec while the calendar showed it on the 2nd. Every date function now reads a moment as the day it falls on in the
+home's time zone (`formulas.js` parseDate, through homeDay); plain dates are unchanged. Proved by
+`tests/server/appsDates.test.js` (red without it).

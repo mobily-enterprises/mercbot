@@ -2,8 +2,11 @@ import { Environment } from "@marcbachmann/cel-js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+// A date, or the day a moment (a date and time) falls on in the home's time zone, as every date function reads it.
 function parseDate(text) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/u.exec(String(text || ""));
+  const raw = String(text || "");
+  const day = /^\d{4}-\d{2}-\d{2}T/u.test(raw) && !Number.isNaN(Date.parse(raw)) ? homeDay(raw) : raw;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/u.exec(day);
   return match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null;
 }
 
