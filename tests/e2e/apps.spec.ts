@@ -381,11 +381,14 @@ test("Ask Builder opens the app's own chat with the home's Builder, the same one
 test("an app's own CSS restyles its area, and only its area", async ({ page }, testInfo) => {
   await page.goto(`${HOME}/apps/leads`);
   const area = page.locator("[data-app-style]");
-  await expect(area).toHaveCSS("background-color", "rgb(10, 10, 40)");
+  // The theme's roles it uses, as the area has them.
+  const role = (name: string) => area.evaluate((element, variable) => `rgb(${getComputedStyle(element).getPropertyValue(variable).trim().split(/\s*,\s*/u).join(", ")})`, name);
+  const tint = await role("--v-theme-primary-container");
+  await expect(area).toHaveCSS("background-color", tint);
   // A title text part carries its size's name, app-text--title, which the app's CSS targets.
-  await expect(page.locator(".x-banner .app-text--title")).toHaveCSS("color", "rgb(255, 51, 102)");
+  await expect(page.locator(".x-banner .app-text--title")).toHaveCSS("color", await role("--v-theme-error"));
   await expect(page.locator(".x-banner .app-text--title")).toHaveCSS("text-transform", "uppercase");
-  await expect(page.locator(".app-frame__bar")).not.toHaveCSS("background-color", "rgb(10, 10, 40)");
+  await expect(page.locator(".app-frame__bar")).not.toHaveCSS("background-color", tint);
   await expect(area).toHaveCSS("contain", "paint");
   await page.screenshot({ path: testInfo.outputPath("styled-app.png") });
 });

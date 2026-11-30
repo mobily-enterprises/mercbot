@@ -116,6 +116,8 @@ render across compact, medium, and expanded layouts.
 - One font, the system UI stack, in light and dark (`src/theme/index.js` `typography`, `docs/ui-style.md` section 2):
   the page's text and every Material 3 type class read it, inside the app and in its dialogs and menus, never JSKIT's
   Roboto Flex.
+- A link is the theme's link role (`src/styles/mercbot.css`, `docs/ui-style.md` section 1), never the browser's blue or
+  purple, except one of Vuetify's parts drawn as a link (a class starting `v-`), which keeps its own colours.
 - JSKIT's own screens (sign-in and registration, password reset, email change, sign-out, two-step sign-in and its
   setup, and the "Confirm it's you" dialog) are drawn in Mercbot's parts, through JSKIT shell-web's UI kit
   (`provideShellUi` in `src/main.js`, with `src/shellUi.js`; `docs/ui-style.md` section 6): their buttons are Mercbot's
@@ -278,6 +280,7 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 
 ## Proved by
 
+- `tests/server/linkColour.test.js`
 - `tests/client/appExit.vitest.js`
 - `tests/e2e/app-exit.spec.ts`
 - `tests/e2e/startup.spec.ts`

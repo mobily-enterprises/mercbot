@@ -172,8 +172,9 @@ try {
   await saveScript({ key: "lead_rules", kind: "rule", summary: "Scores are at most 100, and every lead gets a reference", settings: { table: "leads" }, code: "async function main({ record }) { if (record.score > 100) return { refuse: 'A score is at most 100.' }; if (!record.ref) return { set: { ref: 'L-' + record.name.slice(0, 3).toUpperCase() } }; return {} }", tests: [{ name: "too high", input: { record: { name: "X", score: 101 } }, expect: { refuse: "A score is at most 100." } }, { name: "reference", input: { record: { name: "Dora", score: 5, ref: null } }, expect: { set: { ref: "L-DOR" } } }] });
   check(await apps.saveDraft(person, leads.slug, {
     home: "list",
-    // Its own look (the app's CSS): a dark page, a pink banner, see-through tables.
-    style: ":root { background: rgb(10, 10, 40); color: rgb(240, 240, 255); } .x-banner .app-text--title { color: rgb(255, 51, 102); letter-spacing: 4px; text-transform: uppercase; } .app-node--table .v-table { background: transparent; color: inherit; }",
+    // Its own look (the app's CSS, on the theme's colours as every save's rail asks, D-179): a tinted page, a banner in
+    // the error role's colour.
+    style: ":root { background: rgb(var(--v-theme-primary-container)); color: rgb(var(--v-theme-on-primary-container)); } .x-banner .app-text--title { color: rgb(var(--v-theme-error)); letter-spacing: 4px; text-transform: uppercase; }",
     screens: {
       list: {
         data: { all: { from: "leads", sort: "name" }, best: { script: "top" } },

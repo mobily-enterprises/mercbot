@@ -42,4 +42,9 @@ test("an app's style may not restyle the platform's parts, use colours of its ow
   // The theme's own colours, inside the app's own parts, are welcome; a public view's style isn't on the rail.
   assert.deepEqual(refused(".x-lesson-text { color: rgb(var(--v-theme-on-surface)); background: rgba(var(--v-theme-primary-container), 0.6) }"), []);
   assert.deepEqual(checkStyle(".v-btn { color: #fff !important }").errors, []);
+  // The Builder's guide shows a style the rail takes, as a bot copies it.
+  const { readFile } = await import("node:fs/promises");
+  const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
+  const example = JSON.parse(/^- Example: "style": (".*")$/mu.exec(skill)[1]);
+  assert.deepEqual(refused(example), []);
 });

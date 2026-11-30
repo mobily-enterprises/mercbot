@@ -33,10 +33,6 @@ function urlsIn(value) {
 }
 
 /**
- * Checks an app's CSS. Returns { errors } (each { path, message }) and, when it's fine, the CSS
- * as written (stored with the app; scoped when served).
- */
-/**
  * The rail on what a style may restyle (D-179): the platform's own parts (its buttons, cards, chips and every other
  * component, `.v-…`) and its colours are the platform's, so the app keeps every improvement they get, and dark mode. A
  * style colours what's inside its own parts from the theme's roles, `rgb(var(--v-theme-primary))`, never a colour of its
@@ -47,6 +43,11 @@ const OWN_COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|co
 const PLATFORM_PARTS = "the platform draws its own parts (buttons, cards, chips, fields, lists, tables, progress bars), the Material 3 way in every app and in dark mode: leave them be, and style only what's inside your own parts, by their classes (.x-…).";
 const THEME_COLOURS = "is a colour of the app's own: use the theme's colours, which follow its colour, the home's look and dark mode: rgb(var(--v-theme-primary)), rgba(var(--v-theme-on-surface), 0.6), --v-theme-primary-container, --v-theme-error and the rest.";
 
+/**
+ * Checks an app's CSS. Returns { errors } (each { path, message }) and, when it's fine, the CSS
+ * as written (stored with the app; scoped when served).
+ * With `rails`, as on every save of an app, it also refuses the platform's parts, colours of the app's own and !important.
+ */
 export function checkStyle(css, { rails = false } = {}) {
   if (css === undefined || css === null || css === "") return { errors: [], css: "" };
   if (typeof css !== "string") return { errors: [{ path: "style", message: "is the app's CSS, as text." }] };

@@ -13,7 +13,7 @@ import { FIELD_REFERENCE, ICON_PATHS, dayText, groupLabel, isDay, refersToRemove
 import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
-import { namedColour } from "./appColours.js";
+import { TONE_COLOURS, TONE_ICONS, namedColourStyle } from "./appColours.js";
 import { useTheme } from "vuetify";
 
 // Chart.js loads only on screens that show a chart.
@@ -58,12 +58,9 @@ const classes = computed(() => [`app-node--${props.node.type}`, ...String(props.
 const form = inject(APP_FORM_KEY, NO_APP_FORM);
 /** @type {import("vue").Ref<HTMLElement | null>} Where a FAB floats: the frame's layer over the window, outside the app's area (D-168). */
 const layer = inject(APP_LAYER_KEY, ref(null));
-const tones = { success: "success", warning: "warning", danger: "error", primary: "primary", neutral: undefined };
-// A chip's icon by its tone, so its meaning is not carried by colour alone; primary and neutral have none.
-const toneIcons = { success: ICON_PATHS.check, warning: ICON_PATHS.clock, danger: ICON_PATHS.alert };
 // A chip whose tone names a colour ("Orange", appColours.js) is filled with that colour's tonal pair.
 const vuetifyTheme = useTheme();
-const namedChip = (node) => namedColour(value(node.tone), vuetifyTheme.current.value.dark);
+const namedChip = (node) => namedColourStyle(value(node.tone), vuetifyTheme.current.value.dark);
 // A text part's size on Mercbot's type scale (docs/ui-style.md, section 2): a page's title, a section's (Material 3's
 // title-medium, its own style below), and reading text. Its `app-text--<size>` class is the size's name for the app's
 // own CSS, whatever the scale's class.
@@ -258,11 +255,13 @@ function undoSwipe() {
     <v-chip
       v-else-if="node.type === 'chip'"
       size="small"
-      :color="namedChip(node) ? undefined : tones[value(node.tone)]"
-      :style="namedChip(node) ? { background: namedChip(node).container, color: namedChip(node).on } : undefined"
-      :prepend-icon="toneIcons[value(node.tone)]"
+      :color="namedChip(node) ? undefined : TONE_COLOURS[value(node.tone)]"
+      :style="namedChip(node)"
+      :prepend-icon="TONE_ICONS[value(node.tone)]"
       :variant="namedChip(node) ? 'flat' : 'tonal'"
-    >{{ value(node.value) }}</v-chip>
+    >
+      {{ value(node.value) }}
+    </v-chip>
 
     <v-spacer v-else-if="node.type === 'spacer'" />
 

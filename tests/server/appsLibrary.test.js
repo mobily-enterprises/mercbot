@@ -265,3 +265,18 @@ test("a list piece's avatar and chip may take a named colour from the row", () =
   assert.equal(expandApp(app([piece({ colour: "=row.aisle" })]), tables).screens.list.content[0].colour, "=row.aisle");
   assert.deepEqual(messages(app([piece({ colour: "chartreuse" })])).map((line) => line.split(":")[0]), [`${at}.colour`]);
 });
+
+// A calendar, board or timeline adds as a list does (the Builder's guide: "button", the default), so an app shown as a
+// calendar can be given its first record; "add": false keeps one that only shows (the quality pass).
+test("a calendar, board or timeline piece adds with its floating button and form, unless add is false", () => {
+  const partsIn = (nodes) => (nodes || []).flatMap((node) => [node, ...partsIn(node.content)]);
+  for (const extra of [{ kind: "calendar", date: "bought_on" }, { kind: "board", column: "status" }, { kind: "timeline", start: "bought_on", end: "bought_on" }]) {
+    const shown = (more) => partsIn(expandApp(app([piece({ ...extra, preset: { aisle: "Fruit" }, fields: ["name", "bought_on"], ...more })]), tables).screens.list.content);
+    const fab = shown({}).find((part) => part.type === "fab");
+    assert.equal(fab?.label, "Add an item", extra.kind);
+    const form = shown({}).find((part) => part.type === "form" && part.table === "items");
+    assert.deepEqual([form?.fields, JSON.stringify(form?.buttons?.[0]?.do?.[0])], [["name", "bought_on"], '{"create":{"table":"items","values":"=form.values","preset":{"aisle":"Fruit"}}}'], extra.kind);
+    assert.equal(shown({ add: false }).some((part) => part.type === "fab"), false, `${extra.kind}, add false`);
+    assert.deepEqual(messages(app([piece({ ...extra, preset: { aisle: "Fruit" }, fields: ["name", "bought_on"] })])), [], extra.kind);
+  }
+});

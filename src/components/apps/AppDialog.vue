@@ -55,6 +55,17 @@ watch([open, keyboardSafe], ([shown, safe]) => {
 onBeforeUnmount(() => {
   if (typeof window !== "undefined") window.visualViewport?.removeEventListener("resize", measure);
 });
+// Closed, it gives focus back to what opened it (a FAB, a row's button), so the keyboard keeps its place: its steps open
+// it, with no activator for Vuetify to return focus to.
+let opener = null;
+watch(open, (shown) => {
+  if (shown && typeof document !== "undefined") opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+});
+function returnFocus() {
+  const back = opener;
+  opener = null;
+  if (back?.isConnected) back.focus();
+}
 const title = computed(() => String(runtime.evaluate(props.node.title, props.scope) ?? ""));
 // The form's main action, in the top bar while the dialog fills the screen and at its foot otherwise: its words from the
 // form's button as it's written, until the form offers it with its own state ({ label, disabled, press }).
@@ -76,7 +87,7 @@ provide(APP_DIALOG_KEY, {
 </script>
 
 <template>
-  <v-dialog v-model="open" :fullscreen="fullscreen" :max-width="fullscreen ? undefined : 560" :scrollable="keyboardSafe" :content-class="keyboardSafe ? 'app-dialog__content--keyboard' : undefined" class="app-dialog">
+  <v-dialog v-model="open" :fullscreen="fullscreen" :max-width="fullscreen ? undefined : 560" :scrollable="keyboardSafe" :content-class="keyboardSafe ? 'app-dialog__content--keyboard' : undefined" class="app-dialog" @after-leave="returnFocus">
     <v-card v-if="fullscreen" :rounded="0" class="app-dialog__full">
       <header class="app-dialog__bar">
         <v-btn icon="$close" variant="text" aria-label="Close" @click="open = false" />

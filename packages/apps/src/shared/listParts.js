@@ -194,7 +194,8 @@ export const dottedPlace = (place) => place.replace(/\/(\d+)/gu, "[$1]").replace
 const PLAIN_WORDS = /^[^=\s].{0,39}$/su;
 const LEADING = 'is one of { "icon": "check" }, { "avatar": "=row.photo" } or { "checkbox": { "checked": "=row.done", "do": [steps], "undo": [steps] } }.';
 const TRAILING = 'is one of { "text": "=row.amount" }, { "chip": { "value": "=row.state", "tone": "=row.late ? \\"danger\\" : \\"neutral\\"" } }, { "button": { "label": "Remove", "icon": "close", "do": [steps] } } or { "menu": [{ "label": "Edit", "do": [steps] }] }.';
-const CHIP_TONES = ["success", "neutral", "warning", "danger", "primary", ...COLOUR_NAMES];
+/** A chip's tones: the five that say a status, and the named colours (D-177, amended). */
+export const CHIP_TONES = Object.freeze(["success", "neutral", "warning", "danger", "primary", ...COLOUR_NAMES]);
 /** Why a checkbox may only lead (D-167): the two targets of an item, apart to the eye and the finger. */
 export const CHECKBOX_LEADS =
   "a checkbox is the item's leading control, and the rest of the item opens it, so the two never overlap (Material 3): put it in leading.";

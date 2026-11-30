@@ -81,6 +81,9 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   `:slug`, `:slug/publish`, `:slug/versions`, `:slug/restore`) and
   `app-data/fields/:id/impact|remove`. Versions come 50 at a time, newest first, without their
   definitions: `{ versions, more }`, and `before=<version id>` asks for the next page ("Older versions").
+- Publishing and taking a template's update run the app's saved tests first, up to a minute of the server's work
+  (D-175), so one client does each at most 10 times a minute (`rateLimit`; the next is JSKIT's 429
+  `kernel.http.rateLimited`, `tests/server/appsPublishLimits.integration.test.js`).
 - `kind` is `app`, or `view` for the read-only ones any bot saves at once (views.md); `saveDraft`, `publish`
   and `setPublic` refuse a view. `saveDraft` turns a view part's `copy` into the app's own screen.
 
@@ -121,6 +124,7 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 
 ## Proved by
 
+- `tests/server/appsPublishLimits.integration.test.js`
 - `tests/server/appsRules.test.js`
 - `tests/server/appsCheck.test.js`
 - `tests/server/appsVersions.integration.test.js`

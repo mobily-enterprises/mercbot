@@ -6558,6 +6558,10 @@ A saved test has 5 seconds (was 2) and an app's tests 60 (was 15). Installing th
 machine ran other tests, one of its saved tests took just over 2 seconds and Publish refused it: a budget a busy server
 can break blocks people for nothing. The budget still stops a runaway test and says so.
 
+With up to a minute of the server's work behind each Publish and each Has updates' Update, one client does each at most
+10 times a minute; the next is refused with JSKIT's 429 before the tests run (`registerRoutes.js`, proved by
+`tests/server/appsPublishLimits.integration.test.js`, red without the limit).
+
 ### D-177, amended: a row's status chip, and named colours (2026-11-30)
 
 Reshaped templates came out colour-flat: a list row had no way to say its status in colour, and a record's own colour
@@ -6683,3 +6687,20 @@ calendar's subtitles did. Proved by `tests/server/appsDates.test.js` (red withou
 A record piece's title or subtitle that is one field of its record (a CRM lead's contact) shows as the field shows it,
 a link by the linked record's name, in the page's head and its top bar (`appRuntime.js` shownField); it had shown the
 linked record's id. Proved by `tests/client/appScreenParts.vitest.js` (red without it).
+
+### D-177, amended: a calendar, board or timeline adds as a list does (2026-12-01)
+
+The Builder's guide gives every records piece its floating button and form by default, but a calendar, board or
+timeline drew none: Family calendar's Month, its home, and ten other reshaped screens declared the form they add with
+and offered no way to add. They add as a list does now, unless `"add": false` (seven that only show say so). Closed,
+an app's dialog gives focus back to what opened it (`AppDialog.vue`), so the keyboard keeps its place. Proved by
+`tests/server/appsLibrary.test.js` (red without it) and `tests/e2e/app-dialog-focus.spec.ts`.
+
+### D-170, amended: the list pane is a list screen, never another record's page (2026-12-01)
+
+A record's page opened from another record's page (Study's unit from its course, a lesson from its unit, Staff's
+private details from a person) showed that page beside it, given the opened record's params by name: the course page
+read the unit's id as its own and showed an empty course ("Getting ready", "0 of 0"). The list pane is now only a
+screen with no params of its own, and such a page fills the window, as on a phone. Proved by
+`tests/client/appLayouts.vitest.js` (red without it).
+

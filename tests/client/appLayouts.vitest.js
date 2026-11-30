@@ -172,6 +172,27 @@ describe("list-detail", () => {
   });
 });
 
+describe("list-detail's list pane", () => {
+  // A record's page opened from another record's page (a course's unit, a person's private details) has no list of its
+  // own kind to show beside it: the page it came from wants params of its own meaning ("id" is the course's, not the
+  // unit's), so the unit's page fills the window, as a phone shows it, and Up goes back to the course.
+  const nested = {
+    home: "courses",
+    navigation: { items: [{ screen: "courses", label: "Courses" }] },
+    screens: {
+      courses: { data: { all: { from: "items" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name", onOpen: [{ go: { screen: "course", params: { id: "=row.id" } } }] }] },
+      course: { params: { id: { type: "string" } }, parent: "courses", data: { units: { from: "items" } }, content: [{ type: "list", rows: "=data.units", title: "=row.name", onOpen: [{ go: { screen: "unit", params: { id: "=row.id" } } }] }] },
+      unit: { params: { id: { type: "string" } }, parent: "course", content: [{ type: "text", value: "A unit" }] }
+    }
+  };
+  it("is a list screen of its own, never another record's page", async () => {
+    const { listPaneOf } = await import("../../src/components/apps/appPanes.js");
+    expect(listPaneOf(nested, "course", { expanded: true })).toBe("courses");
+    expect(listPaneOf(nested, "unit", { expanded: true })).toBeNull();
+    expect(listPaneOf(nested, "unit", { expanded: true, from: "course" })).toBeNull();
+  });
+});
+
 describe("the supporting pane", () => {
   it("sits on the screen's right on an expanded window", async () => {
     const html = await frame(["list"], 1400);

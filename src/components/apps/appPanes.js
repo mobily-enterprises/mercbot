@@ -63,8 +63,10 @@ export function listsTo(screen, key) {
 
 /**
  * The list screen a screen shows beside on an expanded window (list-detail): below the top level, its `parent`, else
- * the screen the shell's Up goes back to (`from`, the last of JSKIT's trail), when that screen lists it and opens with
- * nothing but this screen's own params. Null on a compact or medium window, where each screen is a page of its own.
+ * the screen the shell's Up goes back to (`from`, the last of JSKIT's trail), when that screen lists it and is a list
+ * screen, with no params of its own. Another record's page (a course beside its unit) isn't: its params mean its own
+ * record, not this one's, so the page fills the window. Null on a compact or medium window, where each screen is a
+ * page of its own.
  * @param {any} definition
  * @param {string} key The screen on show.
  * @param {{ expanded: boolean, from?: string | null }} options
@@ -74,11 +76,9 @@ export function listPaneOf(definition, key, { expanded, from = null }) {
   const screens = definition?.screens || {};
   const screen = screens[key];
   if (!expanded || !screen || !belowTop(definition, key)) return null;
-  const own = screen.params || {};
   for (const candidate of [screen.parent, from]) {
     const list = typeof candidate === "string" && candidate !== key ? screens[candidate] : null;
-    if (!list || list.copiedFrom || !listsTo(list, key)) continue;
-    if (Object.keys(list.params || {}).every((name) => Object.hasOwn(own, name))) return candidate;
+    if (list && !list.copiedFrom && !Object.keys(list.params || {}).length && listsTo(list, key)) return candidate;
   }
   return null;
 }

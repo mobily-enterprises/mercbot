@@ -99,7 +99,7 @@
             "open": "enquiry",
             "add": false,
             "search": "Find an enquiry",
-            "empty": "Nothing new: every enquiry is answered."
+            "empty": "No new enquiries: what people send from the Public form shows here."
           },
           {
             "type": "supporting",

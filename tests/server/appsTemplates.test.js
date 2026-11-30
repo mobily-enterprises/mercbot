@@ -402,3 +402,25 @@ test("Meal planner adds to Shopping's list, finding or making the item by name",
   }
   assert.equal(JSON.stringify(meals).includes("list_items"), false, "nothing of the old shared list");
 });
+
+// A first use's empty home screen offers its next step (the quality pass): Habit tracker's Today adds a habit, active and
+// started today, and Budget's month a category, as their Settings screens do; Contact form's inbox, empty, says what
+// fills it rather than that every enquiry is answered.
+const homeOf = (key) => {
+  const template = TEMPLATES.find((entry) => entry.key === key);
+  const tables = template.tables.map((table) => ({ id: table.key, key: table.key, label: table.key, obsolete: false, fields: table.fields.map((field) => ({ id: field.key, key: field.key, label: field.label || field.key, type: field.type, options: field, obsolete: false })) }));
+  return expandApp(template.definition, tables).screens[template.definition.home];
+};
+
+test("Habit tracker's and Budget's home screens add their records, so a first use's empty list has its next step", () => {
+  for (const [key, label, adds] of [["habits", "Add a habit", /"create":\{"table":"habits","values":"=form.values","preset":\{"active":true,"started":"=today\(\)"\}\}/u], ["budget", "Add a category", /"create":\{"table":"budget_categories","values":"=form.values"\}/u]]) {
+    const home = homeOf(key);
+    const fab = partOf(home, (part) => part.type === "fab");
+    assert.equal(fab?.label, label, key);
+    assert.match(steps(partOf(home, (part) => part.type === "dialog" && part.key === fab.do[0].openDialog)?.content), adds, key);
+  }
+});
+
+test("Contact form's inbox, before anyone has written, says what fills it", () => {
+  assert.equal(partOf(homeOf("contact_form"), (part) => part.type === "list").empty, "No new enquiries: what people send from the Public form shows here.");
+});

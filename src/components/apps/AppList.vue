@@ -3,7 +3,7 @@ import { computed, inject, reactive, ref, watch } from "vue";
 import { useDisplay, useTheme } from "vuetify";
 import AppLife from "./AppLife.vue";
 import { lifeScale } from "./appLife.js";
-import { namedColour } from "./appColours.js";
+import { TONE_COLOURS, TONE_ICONS, namedColourStyle } from "./appColours.js";
 import AppSwipeRow from "./AppSwipeRow.vue";
 import AppEmpty from "./AppEmpty.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
@@ -65,18 +65,13 @@ const checkbox = computed(() => props.node.leading?.checkbox || null);
 const checked = (record) => runtime.evaluate(checkbox.value.checked, rowScope(record)) === true;
 const trailing = computed(() => props.node.trailing || {});
 // A trailing chip's tone, from its words or a formula of the row; its colour and icon are the chip part's (AppNode.vue).
-const CHIP_COLOURS = { success: "success", warning: "warning", danger: "error", primary: "primary", neutral: undefined };
-const CHIP_ICONS = { success: ICON_PATHS.check, warning: ICON_PATHS.clock, danger: ICON_PATHS.alert };
 const chipToneOf = (record) => {
   const tone = trailing.value.chip?.tone;
   return typeof tone === "string" && tone.startsWith("=") ? runtime.evaluate(tone, rowScope(record)) : tone;
 };
-const chipTone = (record) => (Object.hasOwn(CHIP_COLOURS, chipToneOf(record)) ? chipToneOf(record) : "neutral");
+const chipTone = (record) => (Object.hasOwn(TONE_COLOURS, chipToneOf(record)) ? chipToneOf(record) : "neutral");
 // A chip in a named colour ("Orange", appColours.js) is filled with its tonal pair.
-const chipStyle = (record) => {
-  const colour = namedColour(chipToneOf(record), theme.current.value.dark);
-  return colour ? { background: colour.container, color: colour.on } : undefined;
-};
+const chipStyle = (record) => namedColourStyle(chipToneOf(record), theme.current.value.dark);
 // A trailing button may show on some rows only (its `showIf`, D-171).
 const showsButton = (record) => !trailing.value.button?.showIf || runtime.evaluate(trailing.value.button.showIf, rowScope(record)) === true;
 
@@ -100,11 +95,7 @@ const keepsSlot = computed(() => keepsLeadingSlot(props.node, props.path, runtim
 
 // An avatar in the record's own colour (`colour`, a named colour such as the list's "Orange"), else the secondary
 // container (appColours.js).
-const avatarColour = (record) => (props.node.colour === undefined ? null : namedColour(shown(props.node.colour, record), theme.current.value.dark));
-function avatarStyle(record) {
-  const colour = avatarColour(record);
-  return colour ? { background: colour.container, color: colour.on } : undefined;
-}
+const avatarStyle = (record) => (props.node.colour === undefined ? undefined : namedColourStyle(shown(props.node.colour, record), theme.current.value.dark));
 
 // A leading picture: a plain reference to a picture field shows it, and the title's first letter while it has none;
 // anything else, its own first letter.
@@ -260,7 +251,7 @@ const empty = computed(() => {
                   />
                 </span>
                 <v-icon v-else-if="node.leading.icon" :icon="ICON_PATHS[node.leading.icon]" color="on-surface-variant" />
-                <v-avatar v-else :color="avatarColour(entry.record) ? undefined : 'secondary-container'" :style="avatarStyle(entry.record)" size="40">
+                <v-avatar v-else :color="avatarStyle(entry.record) ? undefined : 'secondary-container'" :style="avatarStyle(entry.record)" size="40">
                   <v-img v-if="avatarOf(entry.record).src" :src="avatarOf(entry.record).src" :alt="avatarOf(entry.record).name" cover />
                   <span v-else class="mb-text-15">{{ avatarOf(entry.record).letter }}</span>
                 </v-avatar>
@@ -282,8 +273,8 @@ const empty = computed(() => {
                     size="small"
                     :variant="chipStyle(entry.record) ? 'flat' : 'tonal'"
                     :style="chipStyle(entry.record)"
-                    :color="chipStyle(entry.record) ? undefined : CHIP_COLOURS[chipTone(entry.record)]"
-                    :prepend-icon="CHIP_ICONS[chipTone(entry.record)]"
+                    :color="chipStyle(entry.record) ? undefined : TONE_COLOURS[chipTone(entry.record)]"
+                    :prepend-icon="TONE_ICONS[chipTone(entry.record)]"
                     class="app-list__chip"
                   >{{ shown(trailing.chip.value, entry.record) }}</v-chip>
                   <!-- On a compact window, where nothing hovers, a trailing button says its name: Material 3's tonal button. -->

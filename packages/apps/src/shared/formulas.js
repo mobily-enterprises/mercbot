@@ -2,10 +2,13 @@ import { Environment } from "@marcbachmann/cel-js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/** Whether a value is a moment (a date and time, "2026-12-01T18:30:00Z") rather than a plain date. */
+const isMoment = (raw) => /^\d{4}-\d{2}-\d{2}T/u.test(raw) && !Number.isNaN(Date.parse(raw));
+
 // A date, or the day a moment (a date and time) falls on in the home's time zone, as every date function reads it.
 function parseDate(text) {
   const raw = String(text || "");
-  const day = /^\d{4}-\d{2}-\d{2}T/u.test(raw) && !Number.isNaN(Date.parse(raw)) ? homeDay(raw) : raw;
+  const day = isMoment(raw) ? homeDay(raw) : raw;
   const match = /^(\d{4})-(\d{2})-(\d{2})/u.exec(day);
   return match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null;
 }
@@ -16,7 +19,7 @@ function formatDate(text, pattern) {
   const date = parseDate(text);
   if (!date) return "";
   const raw = String(text);
-  const moment = /^\d{4}-\d{2}-\d{2}T/u.test(raw) && !Number.isNaN(Date.parse(raw));
+  const moment = isMoment(raw);
   const zone = zoneOf() || "UTC";
   const clock = moment
     ? new Intl.DateTimeFormat("en-GB", { timeZone: isTimeZone(zone) ? zone : "UTC", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(raw))

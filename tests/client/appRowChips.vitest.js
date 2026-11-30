@@ -73,6 +73,8 @@ describe("a named colour", () => {
       expect(Math.abs(tone(orange.container) - tone(orange.on))).toBeGreaterThan(55);
     }
     expect(namedColour("chartreuse", false)).toBe(null);
+    // A record's words name no colour by an object's own names, which a person can type: the row still draws.
+    for (const word of ["constructor", "__proto__", "toString", "hasOwnProperty"]) expect(namedColour(word, false)).toBe(null);
     expect(COLOUR_NAMES).toContain("orange");
   });
 

@@ -7,7 +7,12 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 - Main: `packages/apps/src/server/runtime.js`
 - `packages/apps/src/shared/library.js`
-- `src/components/apps/AppCards.vue`, `AppGallery.vue`, `AppFeed.vue`, `AppHeader.vue`, `AppFocus.vue`, `AppNotice.vue`
+- `src/components/apps/AppCards.vue`
+- `src/components/apps/AppGallery.vue`
+- `src/components/apps/AppFeed.vue`
+- `src/components/apps/AppHeader.vue`
+- `src/components/apps/AppFocus.vue`
+- `src/components/apps/AppNotice.vue`
 - `src/components/apps/AppFrame.vue`
 - `src/components/apps/appExit.js`
 - `src/components/apps/useAppExit.js`
@@ -96,7 +101,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   `lines` part's add form sits in its own dialog behind Add line.
 - **Canonical layouts and bar actions (D-170, `appPanes.js`, `useAppPanes.js`):** by the width the app's area has
   beside the open chat. Expanded (840 and over): a screen below the top level whose `parent`, else the screen Up returns
-  to, has a list or table opening it shows beside that list (list-detail): the list pane 360 px (400 from 1200), the list
+  to, has a list or table opening it shows beside that list (list-detail), when that screen is a list screen with no
+  params of its own (another record's page, a course beside its unit, isn't: the page fills the window): the list pane
+  360 px (400 from 1200), the list
   screen's own runtime (`AppScreenPane.vue`), its opened item marked (`APP_PANE_KEY` `selected`, for `AppList`), its FAB
   at the pane's foot; the address stays the detail's. A tap in the pane replaces the entry (`MOVES.navigation`), so Up,
   along the trail or with none (the frame's route guard, `toList`), closes the detail; from detail to list the pane's
@@ -112,7 +119,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   app snackbar sits `--app-snackbar-bottom` above Vuetify's own place (80 px over a phone's navigation bar, 72 more over
   a FAB), set on the page's root while the app is open. A wider dialog holding a form is Material 3's basic dialog in
   Mercbot's frame: 16 px corners, 24 px in, a 22 px title, and Cancel then the form's main action as text buttons at its
-  foot (`AppDialog.vue`, offered by `AppForm.vue`). `AppField.vue` is the field part's value-first read view.
+  foot (`AppDialog.vue`, offered by `AppForm.vue`); closed, a dialog gives focus back to what opened it. `AppField.vue` is the field part's value-first read view.
 - Parts include `chart` (bar, line or pie of a totals query, Chart.js loaded only with a chart)
   and create forms (`form.table`). Steps include `askBot` (see automation.md). Totals grouped by a
   link are named by the linked record's title, the groups' records read in one query.
@@ -192,7 +199,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   browser run the screen expanded, so paths agree; `checkLines` validates it (never on a public screen).
 - **Ready-made pieces (D-177, `shared/library.js`):** a `records` piece shows a table's records in one of nine kinds
   (list, cards, gallery, table, board, calendar, timeline, feed; map refused) from a few settings: its query (or a source
-  script's `rows`), what a tap opens (its form's dialog, or a screen), adding (a FAB and form, or quick add), a tick (a
+  script's `rows`), what a tap opens (its form's dialog, or a screen), adding (a FAB and form, or quick add; a calendar, board or timeline adds by its FAB too, unless `add` is false), a tick (a
   yes/no field, or steps with Undo), a life ring, search by title, and empty words. A `record` piece is a record's page:
   its head, one focal value, notices, chips, fields as icon rows, its own `actions` and Edit and Remove in the bar. Both
   are checked by names (each kind's settings and fit rules, refusals at the piece's own settings, a filter that can't run
@@ -200,7 +207,14 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   the app frame), as line items do. The Builder's draft is refused a free part a piece would do, a row button that ticks,
   and a second main screen over the same records; templates and people's apps keep their free parts. New parts they stand
   for: `cards`, `gallery`, `feed`, `header`, `focus`, `notice`; a field row's icon comes from its field's type, a chip's from
-  its tone, and an app wears its own colour until the home chooses a look (`appLook`).
+  its tone, and an app wears its own colour until the home chooses a look (`appLook`). A records piece's `preset` is what
+  every record added there is given (`{ "<link field>": "=params.id" }` on a record's page) and its `label` takes an
+  `icon`, drawn as a title text's is, on a tonal tile before the words. A list row (and a list piece) takes a trailing
+  `chip` `{ value, tone }`, a tone being one of the five or a named colour (red to grey, `COLOUR_NAMES`) drawn as its
+  Material 3 tonal pair in light and dark (`appColours.js`), and a list's `colour` puts each avatar in its record's named
+  colour; a pictureless avatar shows its title's initials. A record piece may show no rows of fields, its chips take
+  `showIf`, and its rows that say nothing leave the page (`hideEmpty`, unless a field says `"always": true`); a list
+  row's empty line is left out, as tryouts read it.
 - **Boards, calendars and timelines (D-140, `shared/boards.js`):** over a list query of a table's records; moving a
   card (`runtime.move`, `POST …/apps/:slug/move`) changes its record through the gate as an edit, a board's to a
   column's choice, a calendar's or a timeline's by whole days; `move: false` keeps cards still; a view only shows them.
@@ -260,7 +274,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 ## Proved by
 
 - `tests/server/appsLibrary.test.js` (pieces, their checks and expansion, the Builder's refusals)
-- `tests/client/appCards.vitest.js`, `tests/client/appScreenParts.vitest.js`
+- `tests/client/appCards.vitest.js`, `tests/client/appScreenParts.vitest.js`, `tests/client/appRowChips.vitest.js`
 - `tests/server/appsMaterialScreens.test.js`
 - `tests/server/appsListRows.integration.test.js`
 - `tests/client/appMaterial.vitest.js`

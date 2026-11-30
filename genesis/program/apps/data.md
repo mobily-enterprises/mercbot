@@ -230,7 +230,8 @@ home, with every change audited and nothing ever deleted (D-35).
   related records leave it out, and table lists leave it out (`gate.canReach`). A visitor keeps to visitor access.
 - **The home's time zone (D-140):** `app_settings.time_zone` (null is UTC), chosen by owners and admins
   (`PUT /api/w/:home/apps-time-zone`, audited); `homeZone.js` holds it (kept a minute a home) around every gate call
-  and screen query, so `today()` in a filter follows it. Totals group a date field by day, week, month or year
+  and screen query, so `today()` in a filter follows it, and every date function reads a date and time field as the day
+  it falls on there, `formatDate`'s `HH:mm` its time of day there (`formulas.js`, `tests/server/appsDates.test.js`). Totals group a date field by day, week, month or year
   (`periodTotals.js`: groups read by day, 200 days a read, at most 4,000, folded into the newest 100 periods).
 - **Filters (D-140):** a comparison of two of a record's fields, or of arithmetic over number fields and calculated
   number or money fields made of it, compiles to a `compareExpr` plan built from fixed SQL pieces (`sqlPlan.js`); such a

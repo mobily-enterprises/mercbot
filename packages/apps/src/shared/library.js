@@ -29,7 +29,7 @@ const SHARED = ["kind", "from", "rows", "where", "sort", "search", "icon", "pres
 /** The settings that name a field of the piece's table, and those that are formulas of its row. */
 export const PIECE_FIELDS = ["tick", "column", "date", "end", "start", "lane", "place", "time", "sort"];
 export const PIECE_ROW_FORMULAS = ["title", "supporting", "overline", "image", "colour", "groupBy", "by", "text"];
-/** Kinds that show every record at once, laid out by a field, with no words when empty. */
+/** Kinds that show every record at once, laid out by a field, with no words when empty; they add as a list does. */
 const LAID_OUT = new Set(["board", "calendar", "timeline"]);
 const DATED = new Set(["date", "datetime"]);
 const ROW_FIELD = /^=row\.([A-Za-z_]\w*)$/u;
@@ -180,7 +180,7 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
   }
   if (node.remove !== undefined && typeof node.remove !== "boolean") refuse(`${at}.remove`, "is true to offer Remove in a record's form (with a confirm).");
   if (node.where !== undefined && !isFormula(node.where)) refuse(`${at}.where`, 'is a formula of the record\'s fields keeping some records, such as "=done != true".');
-  const adds = node.add !== false && !LAID_OUT.has(node.kind);
+  const adds = node.add !== false;
   const opensDialog = node.open === undefined || node.open === "dialog";
   if ((adds || opensDialog) && (typeof node.name !== "string" || !/^[a-z][^=]{0,29}$/u.test(node.name))) {
     refuse(`${at}.name`, 'is one record in lowercase words, such as "plant", for its buttons and forms ("Add a plant", "Remove this plant?").');
@@ -294,7 +294,7 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
   // Adding: a box that adds on Enter, above the records; or the screen's floating button opening a form.
   if (node.add === "quick" && titleField) {
     parts.push(remember({ type: "input", label: `Add ${article(name)} ${name}`, icon: "add", onEnter: [{ create: { table: node.from, values: { [titleField]: "=input.value" }, ...presets } }] }, `${at}.add`));
-  } else if (node.add !== false && !LAID_OUT.has(node.kind)) {
+  } else if (node.add !== false) {
     const adding = free(`add_${node.from}`);
     tail.push(remember({ type: "fab", label: `Add ${article(name)} ${name}`, icon: "add", do: [{ openDialog: adding }] }, `${at}.add`));
     tail.push(remember({

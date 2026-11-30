@@ -30,6 +30,10 @@ Mercbot's own look), and each app's own CSS on top, with complete freedom (owner
   whole page; it carries `data-screen`. Parts are `.app-node--<type>`, plus `.x-<name>` for each
   name in a part's `class`, and a text part's size is `.app-text--<size>` (headline, title, body: 22, 18 and 14px on
   Mercbot's type scale, `src/components/apps/AppNode.vue`); dialogs open inside the area.
+- The style rail (D-179): every save of an app (`checkStyle(css, { rails: true })`) also refuses a selector naming one of
+  the platform's parts (a `.v-…` class), a colour of the app's own (hex, or rgb(), hsl() and the like over numbers rather
+  than `var(--v-theme-…)`, outside @keyframes) and `!important`, each refusal saying what to do instead: an app colours
+  its own parts from the theme's roles and leaves the platform's parts alone. A public view's style isn't on the rail.
 
 ## Proved by
 

@@ -162,8 +162,15 @@
               "tone": "=left_tone(double(row.limit), double(row.spent))"
             },
             "open": "category",
-            "add": false,
-            "empty": "No categories yet: add them under Settings, with a monthly limit for each."
+            "fields": [
+              "name",
+              "kind",
+              {
+                "field": "monthly_limit",
+                "label": "A month, at most"
+              }
+            ],
+            "empty": "No categories yet: add the first one, with what it may spend a month."
           },
           {
             "type": "supporting",
@@ -593,7 +600,7 @@
       "kind": "source",
       "summary": "Each spending category with what's been spent in it this month, against its monthly limit.",
       "settings": {},
-      "code": "// Each spending category with what's been spent in it this month (money out), against its monthly limit.\nasync function main() {\n  const categories = await records.list(\"budget_categories\", { sort: \"name\", limit: 200 });\n  if (!categories.length) return [];\n  const first = today().slice(0, 8) + \"01\";\n  const out = await records.list(\"transactions\", { where: \"=direction == \\\"Out\\\" && on >= params.first\", params: { first }, limit: 5000 });\n  return categories.filter((category) => category.kind !== \"Income\").map((category) => {\n    const spent = out.filter((row) => row.category === category.id).reduce((sum, row) => sum + Number(row.amount || 0), 0);\n    return { id: category.id, name: category.name, kind: category.kind || \"\", limit: Number(category.monthly_limit || 0), spent };\n  });\n}\n",
+      "code": "// Each spending category with what's been spent in it this month (money out), against its monthly limit.\nasync function main() {\n  const categories = await records.list(\"budget_categories\", { sort: \"name\", limit: 200 });\n  if (!categories.length) return [];\n  const first = today().slice(0, 8) + \"01\";\n  // Added up in the store, every transaction out this month: a list gives one page of them.\n  const out = await records.totals(\"transactions\", { groupBy: \"category\", sum: \"amount\", where: \"=direction == \\\"Out\\\" && on >= params.first\", params: { first } });\n  return categories.filter((category) => category.kind !== \"Income\").map((category) => {\n    const spent = Number((out.find((group) => String(group.key) === category.id) || {}).total || 0);\n    return { id: category.id, name: category.name, kind: category.kind || \"\", limit: Number(category.monthly_limit || 0), spent };\n  });\n}\n",
       "tests": [
         {
           "name": "each spending category, income and last year left out",

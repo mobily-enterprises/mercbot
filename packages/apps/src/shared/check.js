@@ -1,4 +1,3 @@
-import { COLOUR_NAMES } from "./theme/index.js";
 import { ME, VISITOR, celSchema, checkFormula, isFixedFormula, isFormula } from "./formulas.js";
 import { calculatedFormulas, calculatedFrom, isCalculated, storedFieldIds } from "./calculated.js";
 import { closest, fieldsIn, isObject, toIds } from "./definitions.js";
@@ -13,7 +12,7 @@ import { checkAppTests } from "./appTests.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
 import { calculatedOrder, compileWhere, idsOnlyMatched } from "./where.js";
 import { everyProblem } from "./rhythm.js";
-import { SHOWN_RECORDS, checkEmpty, checkFab, checkFormFieldWords, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe } from "./listParts.js";
+import { CHIP_TONES, SHOWN_RECORDS, checkEmpty, checkFab, checkFormFieldWords, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe } from "./listParts.js";
 import { PANE_CATALOG, SETTINGS_SCREEN, checkMaterialParts, checkNavigationShape, checkOnePurpose, checkOwnTable, checkScreenPlaces, emptyNeeded } from "./screenShape.js";
 
 export { withCopies } from "./viewCopies.js";
@@ -69,7 +68,7 @@ const STEPS = ["go", "create", "update", "markObsolete", "notify", "celebrate", 
 export const ICONS = ["search", "edit", "back", "save", "add", "open", "check", "close", "person", "mail", "phone", "calendar", "chart", "star", "cart", "box", "shop", "tag", "kitchen", "hourglass", "done", "unlock", "lock", "money", "clock", "place", "notes", "document", "picture", "alert", "idea"];
 const CHOICES = {
   size: ["headline", "title", "body"],
-  tone: ["success", "neutral", "warning", "danger", "primary", ...COLOUR_NAMES],
+  tone: CHIP_TONES,
   emphasis: ["primary", "subtle"],
   icon: ICONS,
   inputType: ["text", "number"],

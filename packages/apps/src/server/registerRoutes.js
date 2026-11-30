@@ -79,6 +79,9 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
   const { starterApps, takeTemplateUpdate, appBots, appRemoval } = appsRuntime;
   const router = http.router;
   const home = Object.freeze({ auth: "required", contextPolicy: "required", visibility: checkRouteVisibility("workspace_user") });
+  // Publishing and taking a template's update first run the app's saved tests, up to a minute of the server's work
+  // (D-175): one client does each at most 10 times a minute.
+  const testsFirst = Object.freeze({ ...home, rateLimit: { max: 10, timeWindow: "1 minute" } });
   /** Routes for one app answer "not found" when the home has no such app. */
   const appRoute = (work) => handle(async (request, ctx) => {
     await apps.find(request.params.slug, ctx.options);
@@ -116,7 +119,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
   router.register(
     "POST",
     `${base}/:slug/template-update`,
-    home,
+    testsFirst,
     handle(async (request, ctx) => {
       if (!ctx.canManage) throw forbidden("Only the home's owners and admins can update an app.", "apps_template_update_forbidden");
       return takeTemplateUpdate(request.params.slug, ctx.actor, ctx.options);
@@ -222,7 +225,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
   router.register(
     "POST",
     `${base}/:slug/publish`,
-    home,
+    testsFirst,
     appRoute((request, ctx) => appsRuntime.publishDraft(ctx, request.params.slug, { canManage: ctx.canManage }))
   );
   // A page of an app's versions, newest first; `before` (the last one shown) asks for the next.

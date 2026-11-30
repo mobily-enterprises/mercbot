@@ -223,6 +223,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 
 ## Proved by
 
+- `tests/server/appsTemplateTotals.test.js`
+- `tests/server/appsTemplateTotals.integration.test.js`
 - `tests/server/appsTemplates.test.js`
 - `tests/server/appsTemplates.integration.test.js`
 - `tests/server/appsStarter.integration.test.js`
