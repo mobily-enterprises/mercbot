@@ -311,6 +311,15 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   did until 30 Nov) was a deleted folder to Chrome, which stopped at once ("Failed to create /profile/SingletonLock: No
   such file or directory", found with real gVisor), and only the wake's second try started it: every first wake on a
   server without the newest profile, such as a new computers machine after a Deploy.
+- **The bot's tabs (D-186, `browserTabs.js` `openInNewTab`, `actOnTabs`, `listTabs`):** `browse(computerId, url, { newTab })`
+  opens the address in a new tab, which becomes the bot's tab (`watchBotTab`: the computer's address follows it), every
+  other tab left as it is; a tab already on that address is switched to instead (`alreadyOpen`). `tabs(computerId,
+  { action, tab })` lists the tabs (numbered from 1 in Chrome's order, with title, address and `current` for the
+  bot's), switches the bot to one and reads it, or closes one (never the last; the bot moves to the first left when its
+  own closes). Every read answers the tabs open afterwards, which the bot's tools pass on (`open_web_page` with
+  `newTab`, `browser_tabs`). Tabs the bot opens are Chrome's own, so they're in the profile's session like any other
+  and come back on wake with the bot on the tab it was on (proved with a real Chromium in
+  `tests/server/restoredTabsChrome.test.js`).
 - **What a wake brings back (28 Nov):** Chrome starts with `--restore-last-session`, so it reopens every window and tab
   the bot left open, each with its history, scroll position, site storage and form fields (not what a rich editor
   held). The wake keeps them all and opens nothing (`browserTabs.js`), and every tab is followed by the recorder and the

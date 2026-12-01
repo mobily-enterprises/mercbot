@@ -116,6 +116,8 @@ const neutral = {
       check: missing("command line"),
       wholeOutputOf: missing("command line"),
       startSweeping: () => {},
+      // A bot's /work, emptied as its reply ends (D-184): there's none here, so it's empty already.
+      clearWork: async () => true,
       onEnd: () => () => {}
     },
     // Pages (D-74): which paths are pages, as the files feature says; no page is saved or changed here.

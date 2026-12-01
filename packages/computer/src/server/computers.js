@@ -26,7 +26,7 @@ const SWEEP_MS = 60 * 60 * 1000;
 const NEW_DAY_MS = 60 * 1000;
 const FORWARD_MS = 180000;
 const OPERATIONS = new Set([
-  "wake", "sleep", "reset", "browse", "act", "screenshot", "startRecording", "stopRecording", "hold", "open", "fill", "code",
+  "wake", "sleep", "reset", "browse", "tabs", "act", "screenshot", "startRecording", "stopRecording", "hold", "open", "fill", "code",
   "startSignIn", "signInPage", "endSignIn"
 ]);
 // A coding tool's requests that act on the computer, which wait while a person has control (D16); status and stop don't.
@@ -632,6 +632,9 @@ export function createComputers({
 
   const browse = bots("browse");
 
+  /** The bot's tabs: listed, switched to or closed (D-186). */
+  const tabs = bots("tabs");
+
   /** The first page of a sign-in the person asked for, where its chain starts (D-77). */
   const startSignIn = bots("startSignIn");
 
@@ -728,6 +731,7 @@ export function createComputers({
     sleepHome,
     reset,
     browse,
+    tabs,
     startSignIn,
     act,
     fill,

@@ -4,7 +4,7 @@ import { mkdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
-import { readBotTab, wakeTabs } from "./browserTabs.js";
+import { actOnTabs, listTabs, liveBotTab, openInNewTab, readBotTab, toBotTab, wakeTabs, watchBotTab } from "./browserTabs.js";
 import { readApps, reopenApps } from "./openApps.js";
 import { createComputerHolds } from "./computerHolds.js";
 import { BROWSER_ICON, startDesktop } from "./desktop.js";
@@ -255,23 +255,11 @@ export function createComputerManager({
     computer.pptr = await within(puppeteer.connect({ browserWSEndpoint: cdpUrl, defaultViewport: null }), left(STEP_MS.puppeteer), "Puppeteer");
     await within(wakeTabs(computer, saved, clock), left(STEP_MS.tabs), "its tabs");
     reopenApps(computer, apps, (argv) => openOnScreen(computer, argv));
-    computer.url = computer.page.url();
-    computer.page.on("framenavigated", (frame) => {
-      if (frame === computer.page.mainFrame()) {
-        computer.url = frame.url();
-        changed(computer.computerId, { state: computer.state, url: computer.url, error: computer.error });
-      }
-    });
+    watchBotTab(computer, computer.page, changed);
   }
 
   /** The page in front: the bot's tab, or a popup open over it. */
   const frontPage = (computer) => (computer.front && !computer.front.isClosed() ? computer.front : computer.page);
-
-  /** The bot's own tab, brought to the front for its next step. */
-  async function toBotTab(computer) {
-    await computer.page.bringToFront();
-    computer.front = computer.page;
-  }
 
   /**
    * The computer's desktop and Chrome in its gVisor sandbox (D-49), up to where Chrome answers on its remote control,
@@ -538,7 +526,17 @@ export function createComputerManager({
    * The bot's own browsing goes through Stagehand and the page. A later
    * screenshot-and-click mode would add another set of actions here, over the same display.
    */
-  const browse = (computerId, url) => queued(computerId, () => openPage(computerId, url));
+  const browse = (computerId, url, { newTab = false } = {}) => queued(computerId, () => openPage(computerId, url, { newTab }));
+  /** The bot's tabs, listed, switched to or closed (browserTabs.js actOnTabs, D-186). */
+  const tabs = (computerId, request = {}) =>
+    queued(computerId, () => wake(computerId).then((computer) => actOnTabs(computer, request, tabSteps(computer))));
+  /** What browserTabs.js has a computer do with a tab (D-186): take it as the bot's, read it, open an address in it. */
+  const tabSteps = (computer) => ({
+    useTab: (page) => (watchBotTab(computer, page, changed), bounded(toBotTab(computer), OPEN_LIMITS.read, "The bot's tab didn't come to the front.")),
+    read: (page) => readable(page).catch(() => {}).then(() => readWithScreenshot(computer, page)),
+    open: openOn,
+    changed
+  });
   const startSignIn = (computerId, url) => queued(computerId, () => openPage(computerId, url, { signIn: true }));
   const act = (computerId, instruction) => queued(computerId, () => actOnPage(computerId, instruction));
   const fill = (computerId, values) => queued(computerId, () => fillOnPage(computerId, values));
@@ -550,7 +548,7 @@ export function createComputerManager({
   async function readWithScreenshot(computer, page) {
     const read = await bounded(readPage(page), OPEN_LIMITS.read, "The page stopped answering before it could be read.");
     const screenshot = await bounded(saveScreenshot(computer, page), OPEN_LIMITS.screenshot, "").catch(() => null);
-    return { ...read, screenshot };
+    return { ...read, screenshot, tabs: await listTabs(computer) };
   }
 
   /**
@@ -558,10 +556,15 @@ export function createComputerManager({
    * sign-in the person asked for: its chain starts there, on the page the address led to. The page is read once it's
    * usable (webPage.js openOn), not when a heavy site finally loads.
    */
-  async function openPage(computerId, url, { signIn = false } = {}) {
+  async function openPage(computerId, url, { signIn = false, newTab = false } = {}) {
     const computer = await wake(computerId);
     computer.lastUsed = Date.now();
     const target = /^https?:\/\//iu.test(url) ? url : `https://${url}`;
+    await liveBotTab(computer, changed);
+    if (newTab && !signIn) {
+      computer.chain.end();
+      return openInNewTab(computer, target, tabSteps(computer));
+    }
     // Re-reading the page that's already open mustn't reload it (it may hold the person's work).
     const front = frontPage(computer);
     if (!signIn && front.url() === target) {
@@ -729,6 +732,7 @@ export function createComputerManager({
     reset,
     screen,
     browse,
+    tabs,
     startSignIn,
     act,
     fill,

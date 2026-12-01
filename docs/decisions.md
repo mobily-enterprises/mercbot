@@ -6884,3 +6884,28 @@ one open at a time that can be minimised.
 - **One computer at a time, minimisable** (`useLiveView.js`, `MercbotLiveView.vue`): the same view, still connected,
   shrinks to a card at the chat's top right; opening another computer puts the open one away as closing does, handing
   it back when the person had control, so its bot isn't left waiting.
+
+## D-186 — A bot's browser has tabs it opens, lists, switches and closes, and it says only what its browser shows (2026-12-01)
+
+*The owner, on a bot that said "all four tabs back" when one tab was open: "this is THE main feature … Make this powerful
+and functional. Make sure instructions make it impossible for the bot to LIE about shit. Also make dead sure that the
+'reopen the tabs' feature … doesn't fight this, but in fact really work with this."*
+
+A bot browsed in one tab: `open_web_page` replaced that tab's page, and nothing opened another. Asked to reinstate the
+person's tabs, a bot opened four pages one after another in its one tab and said four tabs were back.
+
+- **New tabs** (`packages/computer/src/server/browserTabs.js` `openInNewTab`, `computerManager.js` `browse`):
+  `open_web_page` with `newTab` opens the page in a new tab, which becomes the bot's; the tabs open stay. A tab already
+  on that address is switched to rather than opened twice.
+- **Listing, switching, closing** (`actOnTabs`, the `tabs` operation, the bot's `browser_tabs` tool): the tabs
+  numbered in Chrome's order with title, address and which is the bot's; switching makes a tab the bot's and reads it;
+  closing never closes the last. Every answer, `open_web_page`'s too, lists the tabs open afterwards.
+- **Saying only what's there**: every bot is told to report only what its tools' results show, and to name its tabs as
+  the browser last listed them. A reply that names its browser's tabs as open with no list in that reply, or a number of
+  tabs the list doesn't have, is sent back once with what's open (`replyChecks.js` `tabsCheck`).
+- **With the wake, not against it**: the bot's tabs are Chrome's own, so the profile's session keeps them and a wake
+  reopens them all with the bot on its tab (D-19, D-182), as tabs the person opened always did.
+
+Proved by `tests/server/restoredTabsChrome.test.js` (a real Chromium: three tabs opened, one already open switched to,
+switching and closing, and both tabs left back on another server after sleeping, the bot on its own) and
+`tests/server/browserTabsTool.test.js` (the tools' answers, errors, the reply check and the working line).

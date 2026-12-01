@@ -31,7 +31,7 @@ function createStandInDesktops({ changed, store }) {
 
   async function wake(computerId) {
     if (computers.get(computerId)?.state !== "awake") {
-      computers.set(computerId, { state: "awake", url: "about:blank", recording: null });
+      computers.set(computerId, { state: "awake", url: "about:blank", recording: null, tabs: ["about:blank"], current: 0 });
       await changed(computerId, status(computerId));
     }
     return { computerId, profile: null };
@@ -42,10 +42,34 @@ function createStandInDesktops({ changed, store }) {
     await changed(computerId, status(computerId));
   }
 
-  async function browse(computerId, url) {
+  // Its tabs are addresses, the bot's one of them (`current`), as the real computer's are (D-186).
+  const tabList = (computer) => computer.tabs.map((url, index) => ({ tab: index + 1, title: "A page", url, current: index === computer.current }));
+
+  async function browse(computerId, url, { newTab = false } = {}) {
     await wake(computerId);
-    computers.get(computerId).url = String(url);
-    return page(computerId, String(url), "A page");
+    const computer = computers.get(computerId);
+    if (newTab) {
+      computer.tabs.push(String(url));
+      computer.current = computer.tabs.length - 1;
+    } else {
+      computer.tabs[computer.current] = String(url);
+    }
+    computer.url = String(url);
+    return { ...(await page(computerId, String(url), "A page")), tabs: tabList(computer) };
+  }
+
+  async function tabs(computerId, { action = "list", tab } = {}) {
+    await wake(computerId);
+    const computer = computers.get(computerId);
+    const index = Number(tab) - 1;
+    if (action !== "list" && !computer.tabs[index]) throw new Error(`There's no tab ${tab}: the browser has ${computer.tabs.length} open.`);
+    if (action === "switch") computer.current = index;
+    if (action === "close" && computer.tabs.length > 1) {
+      computer.tabs.splice(index, 1);
+      computer.current = Math.min(computer.current, computer.tabs.length - 1);
+    }
+    computer.url = computer.tabs[computer.current];
+    return { tabs: tabList(computer) };
   }
 
   async function startSignIn(computerId, url) {
@@ -92,6 +116,7 @@ function createStandInDesktops({ changed, store }) {
     reset: sleep,
     screen: noScreen,
     browse,
+    tabs,
     startSignIn,
     act: acted,
     fill,

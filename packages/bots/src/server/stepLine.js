@@ -37,9 +37,18 @@ export function stepWords(tool, input, seen = { site: "" }) {
   const words = (doing, { waiting = `Still ${inLine(doing)}`, after = LINE_WORDS.next } = {}) => ({ doing, waiting, after });
   switch (tool) {
     case "openWebPage":
+      if (input?.newTab) {
+        return words(site ? `Opening ${site} in a new tab…` : "Opening a page in a new tab…", { after: "Reading the page…" });
+      }
       return site
         ? words(`Opening ${site}…`, { waiting: `Still waiting for ${site} to open`, after: "Reading the page…" })
         : words("Opening a page…", { waiting: "Still waiting for the page to open", after: "Reading the page…" });
+    case "browserTabs":
+      return input?.action === "switch"
+        ? words(`Switching to tab ${Number(input?.tab) || ""}…`.replace(" …", "…"), { after: "Reading the page…" })
+        : input?.action === "close"
+          ? words("Closing a tab…")
+          : words("Looking at its tabs…");
     case "startSignIn":
       return words(`Opening the sign-in${hostOf(input?.address) ? ` on ${hostOf(input.address)}` : ""}…`, { after: "Reading the page…" });
     case "useWebPage":

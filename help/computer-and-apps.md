@@ -112,6 +112,8 @@ Bots stop before paying, ordering, booking, sending, cancelling, posting or invi
 
 A computer wakes when a bot needs it, or when you watch it or take it over. It goes to sleep after five minutes with nothing happening, unless someone is watching it or a hand-over is waiting. If it falls asleep while you have the live view open, it wakes again.
 
+**Tabs.** A bot can open several pages at once, each in a tab of its own, and leave them open for you: ask it to "open these for me" or "put the tabs back", then take over and they're all there. It can also switch between its tabs and close ones it no longer needs. When a bot tells you which tabs are open, it reads them from its browser first, so what it says matches what you'll see.
+
 Sleeping doesn't lose anything. When a computer sleeps, its browser is saved, sign-ins included, and so is which office apps were open on it. When it wakes, the browser comes back as it was, with every tab and window it had open, the bot carrying on in the tab it was using, and each office app opens again on the file it had open. This works even if it wakes up on a different server, or after Mercbot has been updated. Save your work in an app before you leave it: changes you hadn't saved aren't kept.
 
 Computers share the servers they run on. If every computer on a server is busy, waking one can take a little longer, and occasionally you'll see a message that all computers are in use and to try again in a moment.

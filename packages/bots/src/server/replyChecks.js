@@ -138,6 +138,37 @@ const LEAVES_WORK = new RegExp(
 const LEFT_WORK_CHECK =
   "(Check from Mercbot: you said you've left work on your screen for the person, but you didn't call ask_for_help, so there's no card: they can't reach your screen, and it goes to sleep after 5 idle minutes, losing what's open there. Call ask_for_help now with what they should do there, or tell them plainly what you will do instead.)";
 
+// A bot only says what tabs are open on its computer as its browser listed them in this reply (D-186): a reply that names
+// tabs as open with no list, or a number of them the list doesn't have, is sent back with what's open.
+const NUMBER_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const COUNTED_TABS = new RegExp(String.raw`\b(\d+|both|${NUMBER_WORDS.join("|")})\s+(?:[\w-]+\s+){0,2}tabs\b`, "iu");
+const CLAIMS_TABS = new RegExp(
+  String.raw`${COUNTED_TABS.source}|\btabs?\b[^.\n]{0,40}\b(?:open|opened|back|restored|reopened|reinstated|up|ready|loaded)\b|` +
+    String.raw`\b(?:opened|reopened|restored|reinstated|brought back|put back|left)\b[^.\n]{0,40}\btabs?\b`,
+  "iu"
+);
+const TABS_UNSEEN_CHECK =
+  "(Check from Mercbot: your reply says what tabs are open on your computer, but your browser hasn't listed its tabs in this reply, so that isn't known. " +
+  "Call browser_tabs with action list and tell the person exactly what it shows: how many tabs, and their titles. If a tab they wanted isn't there, open it with open_web_page and newTab true first. " +
+  "If you meant a site's own tabs inside a page, not your browser's, answer again as before.)";
+/** The number of tabs a reply names ("four tabs", "3 tabs"), or null. */
+export function tabsCounted(text) {
+  const said = COUNTED_TABS.exec(String(text))?.[1]?.toLowerCase();
+  if (!said) return null;
+  if (said === "both") return 2;
+  return /^\d+$/u.test(said) ? Number(said) : NUMBER_WORDS.indexOf(said) + 1;
+}
+/** The check for what a reply says of its browser's tabs, against the tabs listed last in the reply (`seen`), or "". */
+export function tabsCheck(text, seen) {
+  if (!CLAIMS_TABS.test(String(text))) return "";
+  if (!seen) return TABS_UNSEEN_CHECK;
+  const said = tabsCounted(text);
+  if (said === null || said === seen.length) return "";
+  const open = seen.map((tab) => `${tab.tab}. ${tab.title || tab.url}`).join("; ");
+  return `(Check from Mercbot: your reply says ${said} tabs, but your browser has ${seen.length} open: ${open}. ` +
+    "Tell the person exactly what's open. If a tab they wanted is missing, open it with open_web_page and newTab true, then list the tabs again before you answer.)";
+}
+
 /**
  * Passwords a bot read somewhere (a page's printed demo login) are blanked too: in a
  * sentence about signing in, "password: X" and "name / X" keep the name and lose the password.
@@ -208,6 +239,8 @@ export const CLAIM_CHECKS = [
     if (!run.tools.askForHelp || run.showsCard()) return "";
     return CLAIMS_HANDOVER.test(text) ? HANDOVER_CHECK : LEAVES_WORK.test(text) ? LEFT_WORK_CHECK : "";
   },
+  // Tabs are only open as the browser listed them in this reply (D-186).
+  (run, text) => (run.tools.browserTabs ? tabsCheck(text, run.tabsSeen()) : ""),
   // A picture only exists once make_picture made it. A copy that can't make pictures (D-72) has nothing to send back.
   (run, text, about) => {
     if (!run.picturesOn || run.madePicture()) return "";

@@ -138,6 +138,7 @@ const ComputerFeature = defineFeature({
       sleepHome: computers.sleepHome,
       reset: computers.reset,
       browse: computers.browse,
+      tabs: computers.tabs,
       startSignIn: computers.startSignIn,
       signInPage: computers.signInPage,
       endSignIn: computers.endSignIn,

@@ -1,3 +1,4 @@
+import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { createRecorder } from "./recorder.js";
 import { createSignInChain } from "./signInChain.js";
 import { within } from "./wakeLimits.js";
@@ -70,6 +71,100 @@ async function recordedTab(pages, botTab) {
 async function frontTab(pages) {
   const front = await Promise.all(pages.map(inFront));
   return pages[front.indexOf(Math.max(...front))];
+}
+
+/** The bot's own tab, brought to the front for its next step. */
+export async function toBotTab(computer) {
+  await computer.page.bringToFront();
+  computer.front = computer.page;
+}
+
+/** The browser's tabs, the bot's among them, in Chrome's order: its extension's own pages aren't tabs. */
+export const tabPages = async (computer) => (await computer.pptr.pages()).filter((page) => !page.url().startsWith("chrome-extension:"));
+
+/**
+ * A tab becomes the bot's (its first at a wake, one it opened or switched to, D-186): its address is the computer's, kept
+ * as it moves on, as the computer's status and its saved browser have it (`changed` tells it). Each tab is watched
+ * once; one that isn't the bot's any more says nothing.
+ */
+export function watchBotTab(computer, page, changed) {
+  const told = () => changed(computer.computerId, { state: computer.state, url: computer.url, error: computer.error });
+  computer.page = page;
+  computer.front = page;
+  computer.url = page.url();
+  if (computer.state === "awake") told();
+  if (computer.watched?.has(page)) return;
+  (computer.watched ??= new WeakSet()).add(page);
+  page.on("framenavigated", (frame) => {
+    if (computer.page !== page || frame !== page.mainFrame()) return;
+    computer.url = frame.url();
+    told();
+  });
+}
+
+/**
+ * The bot's tab, still open: one the person closed is replaced by the first tab open, or a new one when none is (D-186),
+ * so the bot's next step never works on a tab that's gone.
+ */
+export async function liveBotTab(computer, changed) {
+  if (computer.page && !computer.page.isClosed()) return;
+  watchBotTab(computer, (await tabPages(computer))[0] || (await computer.pptr.newPage()), changed);
+}
+
+/**
+ * The bot's tabs (D-186): `list` them; `switch` to one by its number in the list, which becomes the bot's tab
+ * (`useTab`) and is read (`read`); `close` one, never the last, the bot's moving to the first left when it's the one
+ * closed. Each answers the list as it is afterwards, so what the bot says of its tabs is what's open.
+ * @param {object} computer the computer, awake
+ * @param {{ action?: "list" | "switch" | "close", tab?: number }} request
+ * @param {{ useTab: (page: object) => Promise<void>, read: (page: object) => Promise<object>, changed: Function }} steps
+ */
+export async function actOnTabs(computer, { action = "list", tab } = {}, { useTab, read, changed }) {
+  await liveBotTab(computer, changed);
+  if (action === "list") return { tabs: await listTabs(computer) };
+  if (action !== "switch" && action !== "close") {
+    throw new AppError(400, "A tab is listed, switched to or closed.", { code: "computer_tab_action_unknown" });
+  }
+  const pages = await tabPages(computer);
+  const page = Number.isInteger(Number(tab)) ? pages[Number(tab) - 1] : null;
+  if (!page) throw new AppError(400, `There's no tab ${tab}: the browser has ${pages.length} open.`, { code: "computer_tab_unknown" });
+  if (action === "switch") {
+    await useTab(page);
+    return read(page);
+  }
+  if (pages.length === 1) throw new AppError(409, "That's the only tab open: it stays.", { code: "computer_tab_last" });
+  await page.close();
+  if (computer.page === page) await useTab(pages.find((other) => other !== page));
+  return { tabs: await listTabs(computer) };
+}
+
+/**
+ * An address opened in a tab of its own, which becomes the bot's: the tabs open stay as they are (D-186). A tab on that
+ * very address already is switched to rather than opened twice (`alreadyOpen`).
+ * @param {{ useTab: Function, read: Function, open: (page: object, url: string) => Promise<void> }} steps
+ */
+export async function openInNewTab(computer, target, { useTab, read, open }) {
+  const already = (await tabPages(computer)).find((page) => page.url() === target);
+  const page = already || (await computer.pptr.newPage());
+  await useTab(page);
+  if (!already) await open(page, target);
+  return { ...(await read(page)), ...(already ? { alreadyOpen: true } : {}) };
+}
+
+/** A tab's title, or "" when it can't say in time (one still loading). */
+function titleOf(page) {
+  return within(page.title(), FRONT_MS, "a tab's title").catch(() => "");
+}
+
+/**
+ * The browser's tabs as the bot is told them (D-186), numbered from 1 in Chrome's order, each with its title and address
+ * and whether it's the bot's own tab (`current`), the one its steps work on. Its extension's own pages aren't tabs.
+ * @returns {Promise<Array<{ tab: number, title: string, url: string, current: boolean }>>}
+ */
+export async function listTabs(computer) {
+  const pages = await tabPages(computer);
+  const titles = await Promise.all(pages.map(titleOf));
+  return pages.map((page, index) => ({ tab: index + 1, title: titles[index], url: page.url(), current: page === computer.page }));
 }
 
 /**
