@@ -119,7 +119,7 @@ export async function liveBotTab(computer, changed) {
  * @param {{ action?: "list" | "switch" | "close", tab?: number }} request
  * @param {{ useTab: (page: object) => Promise<void>, read: (page: object) => Promise<object>, changed: Function }} steps
  */
-export async function actOnTabs(computer, { action = "list", tab } = {}, { useTab, read, changed }) {
+export async function actOnTabs(computer, { action = "list", tab, from = 0 } = {}, { useTab, read, changed }) {
   await liveBotTab(computer, changed);
   if (action === "list") return { tabs: await listTabs(computer) };
   if (action !== "switch" && action !== "close") {
@@ -130,7 +130,7 @@ export async function actOnTabs(computer, { action = "list", tab } = {}, { useTa
   if (!page) throw new AppError(400, `There's no tab ${tab}: the browser has ${pages.length} open.`, { code: "computer_tab_unknown" });
   if (action === "switch") {
     await useTab(page);
-    return read(page);
+    return read(page, from);
   }
   if (pages.length === 1) throw new AppError(409, "That's the only tab open: it stays.", { code: "computer_tab_last" });
   await page.close();

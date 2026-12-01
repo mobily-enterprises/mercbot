@@ -9,6 +9,9 @@ import * as google from "./googleApps.js";
 // The person's times are in the one zone the calendar tools give, named once.
 const ONE_ZONE =
   "Times are in the person's own zone, named in sayTimesAs; never ask which time zone they mean, even when their browser or an account says UTC.";
+// A calendar with more events in the window than one read takes (calendarEvents' `incomplete`).
+const INCOMPLETE =
+  "Some calendar had more events in that stretch than could be read, so the list ends early: say so plainly, never call a time free or say an event isn't there because of it, and offer to look at a shorter stretch.";
 const SEVERAL_CALENDARS =
   "Start with one line naming each calendar account you checked, by label and address. Then answer in one section per account, headed with its address, with times as given, naming the zone once in the words of sayTimesAs (e.g. all times Perth time). Say you changed nothing in any of them. Two accounts showing the same shared events is normal; don't question their labels because of it.";
 const NOT_OWN =
@@ -84,9 +87,10 @@ export function buildCalendarTools({
         ),
         "Reading the calendar"
       );
+      const cut = read.some((entry) => entry.incomplete) ? ` ${INCOMPLETE}` : "";
       return read.length > 1
-        ? { calendars: read, howToAnswer: `${SEVERAL_CALENDARS} ${ONE_ZONE}` }
-        : { calendars: read, howToAnswer: ONE_ZONE };
+        ? { calendars: read, howToAnswer: `${SEVERAL_CALENDARS} ${ONE_ZONE}${cut}` }
+        : { calendars: read, howToAnswer: `${ONE_ZONE}${cut}` };
     } catch (error) {
       return failed(error);
     }
@@ -165,7 +169,8 @@ export function buildCalendarTools({
               account: name,
               sayTimesAs: zoneName(timeZone),
               events: events.filter(matches)
-            }))
+            })),
+            ...(read.some((entry) => entry.incomplete) ? { howToAnswer: INCOMPLETE } : {})
           };
         }
         // Busy is every timed event that takes up time, in any calendar; free is what's left.
@@ -196,7 +201,7 @@ export function buildCalendarTools({
           sayTimesAs: zoneName(zoneUsed),
           busy: busy.map(shown),
           free: free.filter(([start, end]) => end > start).map(shown),
-          howToAnswer: ONE_ZONE
+          howToAnswer: read.some((entry) => entry.incomplete) ? `${ONE_ZONE} ${INCOMPLETE}` : ONE_ZONE
         };
       } catch (error) {
         return failed(error);

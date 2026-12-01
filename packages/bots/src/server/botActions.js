@@ -229,6 +229,15 @@ export const ACTIONS = {
     question: ({ instruction }) => `Shall I go ahead and ${instruction}?`,
     // The computer is the chat's (D-112): the bot's seat there.
     async run({ computer, computerId }, { instruction, text = "", replace = false }) {
+      // The card held the computer awake on the page the step was asked for (D-187). One that slept since (the hold ends
+      // after an hour) reopened its pages from their addresses, without what was typed: the step isn't run on that.
+      if ((await computer.status(String(computerId)))?.state !== "awake") {
+        return {
+          kind: "event",
+          role: "system",
+          body: { text: `Didn't do it on the web page: the computer slept since, so the page isn't as it was. Ask for it again: ${instruction}` }
+        };
+      }
       // Text it types goes in exactly, as the step would have typed it (D-187).
       const result = await computer.act(String(computerId), instruction, text ? { text, replace } : null);
       return {

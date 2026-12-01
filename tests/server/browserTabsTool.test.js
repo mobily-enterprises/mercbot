@@ -108,3 +108,19 @@ test("the stand-in computer refuses to close its last tab, as a real one does", 
   await computer.browse("5", "https://b.example/", { newTab: true });
   assert.deepEqual((await computer.tabs("5", { action: "close", tab: 1 })).tabs.map((tab) => [tab.url, tab.current]), [["https://b.example/", true]]);
 });
+
+test("a long page's part says where it ends and how to read on, and switch reads on from there", async () => {
+  const calls = [];
+  const part = (from) => ({ url: "https://a.example/", title: "A", text: "x".repeat(from ? 4000 : 8000), from, length: 12000, screenshot: "9-1.jpg", tabs: [] });
+  const computer = {
+    browse: async () => part(0),
+    tabs: async (computerId, request) => (calls.push(request), part(request.from)),
+    status: async () => null
+  };
+  const run = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer, seat: SEAT }));
+  const opened = await run.tools.openWebPage.execute({ url: "https://a.example/" });
+  assert.equal(opened.more, "This is the page's text from character 0 to 8000 of 12000. To read on, use browser_tabs switch to this tab with from 8000.");
+  const rest = await run.tools.browserTabs.execute({ action: "switch", tab: 1, from: 8000 });
+  assert.deepEqual(calls, [{ action: "switch", tab: 1, from: 8000 }]);
+  assert.equal("more" in rest, false, "the last part says nothing more");
+});

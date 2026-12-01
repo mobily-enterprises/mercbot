@@ -80,3 +80,21 @@ test("when the person closes the tab the bot was on, the bot carries on in a tab
   const next = await first.browse(BOT, `${site}/inbox`);
   assert.equal(next.url, `${site}/inbox`, "and its next page opens there");
 });
+
+// A long page is read a part at a time: each answer says where its part starts and how long the whole text is, and
+// switching to the tab with `from` reads on from there, without opening the page again.
+test("a long page is read a part at a time, and the bot reads on from where a part ended", { skip: missing || false }, async (context) => {
+  const site = await standInSite(context);
+  const { server } = await servers(context);
+  const computer = server("first");
+  const first = await computer.browse(BOT, `${site}/long`);
+  assert.equal(first.from, 0);
+  assert.equal(first.text.length, 8000);
+  assert.ok(first.length > 16000, `the whole text is ${first.length} characters`);
+  const next = await computer.tabs(BOT, { action: "switch", tab: 1, from: 8000 });
+  assert.equal(next.from, 8000);
+  const again = await computer.tabs(BOT, { action: "switch", tab: 1 });
+  assert.equal(again.text, first.text, "without from, the page's first part");
+  assert.match(next.text, /Line 0[3-9]\d\d of the long page/u, "a later part of the page");
+  assert.doesNotMatch(next.text, /Line 0001 /u);
+});

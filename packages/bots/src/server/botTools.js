@@ -22,8 +22,9 @@ import { buildRoutineTools } from "./routineTools.js";
 import { SIGN_IN_LINE, buildSignInCodeTools } from "./signInCodes.js";
 import { buildWebTools } from "./webTools.js";
 
-// A web step that hangs mustn't hang the reply: it fails after two minutes and the
-// bot carries on or reports.
+// A step that hangs mustn't hang the reply: after two minutes the bot stops waiting for it and carries on or reports.
+// The step itself may still finish (a page's click, a document made), so the bot is told to look before doing it again,
+// never that it failed: a retry would do it twice.
 const STEP_MS = 2 * 60 * 1000;
 // Cards other than a file's, which a reply may call "the card below".
 const REPLY_CARDS = new Set(["handover", "choice", "secure_form", "connect", "draft", "app_draft", "view"]);
@@ -58,12 +59,16 @@ function seatedComputer(computer, seated, join) {
   return { computer: viaSeat, computerId: "joining", chatBotId: () => joined };
 }
 
-export function inTime(work, what) {
+export function inTime(work, what, ms = STEP_MS) {
   let timer;
+  const stillGoing = () => Object.assign(
+    new Error(`${what} is still going after two minutes and may yet finish. Look at what it was changing before you try it again.`),
+    { stillGoing: true }
+  );
   return Promise.race([
     Promise.resolve(work).finally(() => clearTimeout(timer)),
     new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error(`${what} took longer than two minutes`)), STEP_MS);
+      timer = setTimeout(() => reject(stillGoing()), ms);
     })
   ]);
 }

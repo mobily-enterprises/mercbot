@@ -533,7 +533,7 @@ export function createComputerManager({
   /** What browserTabs.js has a computer do with a tab (D-186): take it as the bot's, read it, open an address in it. */
   const tabSteps = (computer) => ({
     useTab: (page) => (watchBotTab(computer, page, changed), bounded(toBotTab(computer), OPEN_LIMITS.read, "The bot's tab didn't come to the front.")),
-    read: (page) => readable(page).catch(() => {}).then(() => readWithScreenshot(computer, page)),
+    read: (page, from = 0) => readable(page).catch(() => {}).then(() => readWithScreenshot(computer, page, from)),
     open: openOn,
     changed
   });
@@ -545,8 +545,8 @@ export function createComputerManager({
    * What the bot reads of a page, with a screenshot, each within its limit (OPEN_LIMITS): a page that stops answering is
    * an error that says so, and one whose screenshot doesn't come is read without one.
    */
-  async function readWithScreenshot(computer, page) {
-    const read = await bounded(readPage(page), OPEN_LIMITS.read, "The page stopped answering before it could be read.");
+  async function readWithScreenshot(computer, page, from = 0) {
+    const read = await bounded(readPage(page, from), OPEN_LIMITS.read, "The page stopped answering before it could be read.");
     const screenshot = await bounded(saveScreenshot(computer, page), OPEN_LIMITS.screenshot, "").catch(() => null);
     return { ...read, screenshot, tabs: await listTabs(computer) };
   }

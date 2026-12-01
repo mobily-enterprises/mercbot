@@ -191,6 +191,14 @@ export function createBotCards({
       if (done) answered = await messages.setBody(choice.id, { ...updated.body, done }, options);
       results.push(...await seats.say(seat, [message], options));
     }
+    // A web step's approval held the computer awake on its page (D-187): answered, it sleeps when idle again, unless a
+    // hand-over still waits on it.
+    if (choice.body.purpose === "approval" && choice.body.action?.id === "use_web_page") {
+      const seat = await seatFor(chat.id, choice, answerer(choice, options), options);
+      if (seat.chat_bot_id && !seat.waiting_task) {
+        computer.hold(String(seat.chat_bot_id), false).catch((error) => console.warn("Letting the bot's computer sleep again failed.", error));
+      }
+    }
     // An approval asked during a request (D-46): the bot carries on with it either way.
     if (choice.body.purpose === "approval" && choice.body.requestId) await requests.approvalAnswered(choice.body.requestId, options);
     await seats.tell(chat.id, { type: "messages" }, options);

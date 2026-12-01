@@ -57,23 +57,34 @@ const IN_UTC = { prefer: 'outlook.timezone="UTC"' };
 /** A message's body as plain text, not HTML. */
 const AS_TEXT = { prefer: 'outlook.body-content-type="text"' };
 
-/** Events on every calendar the person has, between two local times. */
+/** How many pages of a calendar's events one read follows (100 each): 1,000 events, beyond which it says so. */
+const EVENT_PAGES = 10;
+
+/**
+ * Events on every calendar the person has, between two local times, every page of each (Graph's `@odata.nextLink`);
+ * `incomplete` when a calendar had more than one read takes (EVENT_PAGES), so nobody calls its later days free.
+ */
 export async function calendarEvents(key, { from, to, timeZone }) {
   const { value: calendars = [] } = await call(key, "/calendars?$select=id,name");
   const query = new URLSearchParams({
     startDateTime: `${utc(from, timeZone)}Z`,
     endDateTime: `${utc(to, timeZone)}Z`,
-    $top: "50",
+    $top: "100",
     $orderby: "start/dateTime",
     $select: FIELDS
   });
   const lists = await Promise.all(calendars.map(async (calendar) => {
-    const { value = [] } = await call(key, `/calendars/${encodeURIComponent(calendar.id)}/calendarView?${query}`, {
-      headers: IN_UTC
-    }).catch(unlessBusy({}));
-    return value.map((event) => toEvent(calendar, event, timeZone));
+    const events = [];
+    let next = `/calendars/${encodeURIComponent(calendar.id)}/calendarView?${query}`;
+    for (let page = 0; next && page < EVENT_PAGES; page += 1) {
+      const answer = await call(key, next, { headers: IN_UTC }).catch(unlessBusy({}));
+      events.push(...(answer.value || []).map((event) => toEvent(calendar, event, timeZone)));
+      next = answer["@odata.nextLink"] || "";
+    }
+    return { events, more: Boolean(next) };
   }));
-  return { timeZone, events: lists.flat().sort((a, b) => a.start.localeCompare(b.start)) };
+  const events = lists.flatMap((list) => list.events).sort((a, b) => a.start.localeCompare(b.start));
+  return { timeZone, events, ...(lists.some((list) => list.more) ? { incomplete: true } : {}) };
 }
 
 /** The calendars the person has, with whose they are and whether they may change them (D-42). */

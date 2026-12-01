@@ -44,6 +44,39 @@ test("calendar events come from every visible calendar, in time order, in the ca
   assert.match(calls[1].url, /timeMin=2026-10-28T00%3A00%3A00%2B11%3A00/u);
 });
 
+// A busy calendar's events come in pages: every page is read, and one with more than a read takes says so, so a bot never
+// calls a day free or an event missing because it stopped reading.
+test("a calendar's events are read page after page, and a read that stops early says so", async (context) => {
+  const event = (id, day) => ({ id, summary: `Event ${id}`, start: { dateTime: `2026-11-${day}T09:00:00+11:00` }, end: { dateTime: `2026-11-${day}T10:00:00+11:00` } });
+  fakeGoogle(context, {
+    "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Australia/Sydney", summary: "Pat" }] }],
+    "pageToken=p2": [200, { items: [event("e2", "20")] }],
+    "/calendars/primary/events": [200, { items: [event("e1", "03")], nextPageToken: "p2" }]
+  });
+  const read = await calendarEvents(appKey("key"), { from: "2026-11-01T00:00", to: "2026-12-01T00:00", timeZone: "UTC" });
+  assert.deepEqual([read.events.map((found) => found.id), read.incomplete], [["e1", "e2"], undefined]);
+});
+
+test("a calendar with more pages than one read takes is read as incomplete", async (context) => {
+  fakeGoogle(context, {
+    "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Australia/Sydney", summary: "Pat" }] }],
+    "/calendars/primary/events": [200, { items: [{ id: "e", summary: "Standup", start: { dateTime: "2026-11-03T09:00:00+11:00" }, end: { dateTime: "2026-11-03T09:15:00+11:00" } }], nextPageToken: "more" }]
+  });
+  const read = await calendarEvents(appKey("key"), { from: "2026-11-01T00:00", to: "2027-11-01T00:00", timeZone: "UTC" });
+  assert.deepEqual([read.events.length, read.incomplete], [10, true]);
+});
+
+test("Outlook: a calendar's events are read page after page", async (context) => {
+  const lunch = (id) => ({ id, subject: "Lunch", start: { dateTime: "2026-11-03T02:00:00.0000000" }, end: { dateTime: "2026-11-03T03:00:00.0000000" } });
+  fakeGoogle(context, {
+    "/calendars?": [200, { value: [{ id: "c1", name: "Calendar" }] }],
+    "/next-page": [200, { value: [lunch("o2")] }],
+    "/calendarView": [200, { value: [lunch("o1")], "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/next-page" }]
+  });
+  const read = await microsoft.calendarEvents(appKey("key"), { from: "2026-11-03", to: "2026-11-04", timeZone: "Australia/Sydney" });
+  assert.deepEqual([read.events.map((found) => found.id), read.incomplete], [["o1", "o2"], undefined]);
+});
+
 test("an event is added to the main calendar, and only invitations send updates", async (context) => {
   const calls = fakeGoogle(context, { "/calendars/primary/events": [200, { summary: "Lunch with Ana", start: { dateTime: "2026-11-03T13:00:00+11:00" }, htmlLink: "https://calendar.google.com/e" }] });
   await addCalendarEvent(appKey("key"), { title: "Lunch with Ana", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "Australia/Sydney" });

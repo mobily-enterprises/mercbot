@@ -48,7 +48,29 @@ const booked = (event) => ({
   guests: (event.attendees || []).filter((person) => !person.self).map((person) => ({ email: person.email, answer: person.responseStatus }))
 });
 
-/** Events on every calendar the person sees, between two local times in the account's time zone. */
+/** How many pages of a calendar's events one read follows (250 each): 2,500 events, beyond which it says so. */
+const EVENT_PAGES = 10;
+
+/**
+ * Every page of a list at `url` (Google's `pageToken`), up to EVENT_PAGES: its items, and `more` when pages were left.
+ * @param {(url: string) => Promise<{ items?: object[], nextPageToken?: string }>} read
+ */
+async function allPages(read, url) {
+  const items = [];
+  let token = "";
+  for (let page = 0; page < EVENT_PAGES; page += 1) {
+    const answer = await read(token ? `${url}&pageToken=${encodeURIComponent(token)}` : url);
+    items.push(...(answer.items || []));
+    token = answer.nextPageToken || "";
+    if (!token) return { items, more: false };
+  }
+  return { items, more: true };
+}
+
+/**
+ * Events on every calendar the person sees, between two local times in the account's time zone, every page of each;
+ * `incomplete` when a calendar had more than one read takes (EVENT_PAGES), so nobody calls its later days free.
+ */
 export async function calendarEvents(key, { from, to, timeZone }) {
   const { items: calendars = [] } = await call(key, `${CALENDAR}/users/me/calendarList?minAccessRole=reader`);
   const zone = calendarZone(calendars, timeZone);
@@ -57,14 +79,16 @@ export async function calendarEvents(key, { from, to, timeZone }) {
     timeMax: zoned(to, zone),
     singleEvents: "true",
     orderBy: "startTime",
-    maxResults: "50",
+    maxResults: "250",
     timeZone: zone
   });
   const lists = await Promise.all(calendars.filter((calendar) => calendar.selected !== false).map(async (calendar) => {
-    const { items = [] } = await call(key, `${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events?${query}`).catch(unlessBusy({}));
-    return items.map((event) => toEvent(calendar, event));
+    const url = `${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events?${query}`;
+    const { items, more } = await allPages((page) => call(key, page), url).catch(unlessBusy({ items: [], more: false }));
+    return { events: items.map((event) => toEvent(calendar, event)), more };
   }));
-  return { timeZone: zone, events: lists.flat().sort((a, b) => String(a.start).localeCompare(String(b.start))) };
+  const events = lists.flatMap((list) => list.events).sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  return { timeZone: zone, events, ...(lists.some((list) => list.more) ? { incomplete: true } : {}) };
 }
 
 const eventUrl = (calendarId, eventId) =>

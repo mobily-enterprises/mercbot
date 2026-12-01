@@ -7,6 +7,22 @@ import { savedLogin } from "./vaultLogins.js";
 const TYPED_MAX = 5000;
 
 /**
+ * A page's text as the bot reads it, the page's own words; a long page's part says where it ends and how to read on
+ * (browser_tabs switch with `from`), so the bot never takes the part for the whole.
+ */
+const pageText = (page, untrusted) => {
+  const text = String(page.text || "");
+  const end = (Number(page.from) || 0) + text.length;
+  const more = Number(page.length) > end
+    ? { more: `This is the page's text from character ${Number(page.from) || 0} to ${end} of ${page.length}. To read on, use browser_tabs switch to this tab with from ${end}.` }
+    : {};
+  return { text: untrusted(text), ...more };
+};
+
+/** A step's failure in words for the bot: one still going (inTime) didn't fail, so it isn't said to have. */
+const failed = (prefix, error) => (error?.stillGoing ? error.message : `${prefix}: ${error.message}`);
+
+/**
  * Web work on the chat's computer (D14): one screenshot per page it worked on (none of a page that answered an error),
  * signing in without secrets passing through the bot, and handing the screen to the person. A saved login is the home's
  * vault's (D8), in any chat; what the computer signs in to is the chat's, said in one line (`signedIn`).
@@ -97,7 +113,7 @@ export function buildWebTools({
         return {
           error: `The site answered ${page.status} for that page, so it isn't shown. If it asks you to sign in or to prove you're a person, deal with that as with any wall; otherwise use the links on the site's own pages, or try again later.`,
           title: page.title,
-          text: untrusted(page.text)
+          ...pageText(page, untrusted)
         };
       }
       // A heavy page may be read without its screenshot, which didn't come in time.
@@ -105,13 +121,13 @@ export function buildWebTools({
       return {
         url: page.url,
         title: page.title,
-        text: untrusted(page.text),
+        ...pageText(page, untrusted),
         ...(page.alreadyOpen ? { note: "That page was already open in a tab: you're on that tab now, and nothing new was opened." } : {}),
         ...coveredBy(page),
         ...tabsTold(page.tabs)
       };
     } catch (error) {
-      return { error: `Couldn't open that page: ${error.message}` };
+      return { error: failed("Couldn't open that page", error) };
     }
   }
   tools.openWebPage = createTool(
@@ -128,14 +144,14 @@ export function buildWebTools({
       execute: (input, options) => openWebPage(input, options)
     })
   );
-  async function browserTabs({ action, tab }) {
+  async function browserTabs({ action, tab, from = 0 }) {
     try {
-      const answered = await inTime(computer.tabs(String(computerId), { action, tab }), "The tabs");
+      const answered = await inTime(computer.tabs(String(computerId), { action, tab, from }), "The tabs");
       if (action === "switch" && answered.screenshot) screenshots.push({ name: answered.screenshot, caption: answered.title || answered.url });
-      const page = action === "switch" ? { url: answered.url, title: answered.title, text: untrusted(answered.text || ""), ...coveredBy(answered) } : {};
+      const page = action === "switch" ? { url: answered.url, title: answered.title, ...pageText(answered, untrusted), ...coveredBy(answered) } : {};
       return { ...page, ...tabsTold(answered.tabs) };
     } catch (error) {
-      return { error: `Couldn't ${action} the tabs: ${error.message}` };
+      return { error: failed(`Couldn't ${action} the tabs`, error) };
     }
   }
   tools.browserTabs = createTool(
@@ -143,11 +159,12 @@ export function buildWebTools({
       id: "browser_tabs",
       description:
         "Your browser's tabs, which the person sees when they watch or take over your computer. list: every tab open now, with its number, title, address and which is your current one. " +
-        "switch: make tab number `tab` your current tab (your next steps work on it) and read it. close: close tab number `tab` (never the last one). " +
+        "switch: make tab number `tab` your current tab (your next steps work on it) and read it; a long page is read a part at a time, and with from you read on from that character. close: close tab number `tab` (never the last one). " +
         "Each answers the tabs open afterwards. Before you tell the person which tabs are open, list them, and say only what the list shows.",
       inputSchema: z.object({
         action: z.enum(["list", "switch", "close"]).describe("What to do"),
-        tab: z.number().int().min(1).optional().describe("The tab's number in the list, for switch and close")
+        tab: z.number().int().min(1).optional().describe("The tab's number in the list, for switch and close"),
+        from: z.number().int().min(0).optional().describe("With switch: read the page's text from this character on, to read on down a long page")
       }),
       execute: (input, options) => browserTabs(input, options)
     })
@@ -205,7 +222,7 @@ export function buildWebTools({
       const box = typeof result.field === "string" ? { boxNowHolds: untrusted(result.field) } : {};
       return { success: result.success, detail: result.message, url: result.url, title: result.title, ...box, ...coveredBy(result) };
     } catch (error) {
-      return { error: `That didn't work: ${error.message}` };
+      return { error: failed("That didn't work", error) };
     }
   }
   tools.useWebPage = createTool(

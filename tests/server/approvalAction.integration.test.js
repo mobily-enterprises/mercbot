@@ -20,7 +20,10 @@ test("an approved computer step can write screenshots while it runs", async (con
     await knex.destroy();
   });
   let actedOn = null;
+  const holds = [];
   const computer = {
+    status: async () => ({ state: "awake" }),
+    hold: async (computerId, held) => holds.push([String(computerId), held]),
     async act(computerId) {
       actedOn = computerId;
       return { success: true };
@@ -45,4 +48,5 @@ test("an approved computer step can write screenshots while it runs", async (con
   assert.equal(result.messages[0].body.chosen, "Go ahead");
   assert.match(result.messages[1].body.text, /Done on the web page/u);
   assert.equal(String(actedOn), String(bot.chat_bot_id), "the computer is the bot's in this chat (D14)");
+  assert.deepEqual(holds, [[String(bot.chat_bot_id), false]], "answered, the card no longer holds the computer awake (D-187)");
 });

@@ -170,14 +170,21 @@ export async function covering(page) {
  * with (Navigation Timing's, after any redirects: a missing page's 404, a redirected page's own 200), null when the
  * browser doesn't say.
  */
-export async function readPage(page) {
+export async function readPage(page, from = 0) {
   const title = await page.title();
   const { text, status } = await page.evaluate(() => ({
     text: document.body?.innerText || "",
     status: performance.getEntriesByType("navigation")[0]?.responseStatus || null
   }));
-  return { url: page.url(), title, text: text.slice(0, 8000), status, covering: await covering(page) };
+  // A long page is read a part at a time: `from` is where this part starts, and `length` the whole text's, so the bot
+  // knows there's more and where to read on.
+  const start = Math.max(0, Math.min(Number(from) || 0, text.length));
+  const part = text.slice(start, start + PAGE_TEXT);
+  return { url: page.url(), title, text: part, from: start, length: text.length, status, covering: await covering(page) };
 }
+
+/** How much of a page's text one read answers. */
+const PAGE_TEXT = 8000;
 
 /** A page address's host without "www.", or "" for one that isn't an address. */
 export function hostOf(url) {

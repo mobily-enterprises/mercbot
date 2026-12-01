@@ -22,6 +22,12 @@ const STOPPABLE = Object.freeze({ stoppable: true });
 
 // Cards a person answers: only the one the bot worked for may (R4), and right after one is answered its bot speaks.
 const CARD_KINDS = new Set(["choice", "handover", "draft", "secure_form", "connect"]);
+/**
+ * Whether a reply's cards wait on its computer's page as it is: a hand-over, or a web step's approval, whose step runs on
+ * that page once the person says yes (D-187). Either keeps the computer awake (its hold), so the page isn't reloaded.
+ */
+const waitsOnPage = (after) => after.some((message) => message.kind === "handover" ||
+  (message.kind === "choice" && message.body.purpose === "approval" && message.body.action?.id === "use_web_page"));
 // A card's status once its person answered it.
 const SETTLED = new Set(["done", "skipped", "submitted", "closed", "connected", "sent", "send", "discarded"]);
 
@@ -470,10 +476,10 @@ export function createBotReplies({
         ...ending
       ], txOptions);
     });
-    if (handover && seat.chat_bot_id) {
+    if (waitsOnPage(run.after) && seat.chat_bot_id) {
       computer
         .hold(String(seat.chat_bot_id), true)
-        .catch((error) => console.warn("Holding the bot's computer awake for a hand-over failed.", error));
+        .catch((error) => console.warn("Holding the bot's computer awake for its card failed.", error));
     }
     chatHistory.compactLater(seat.chat_id);
     await jobEnded({ goals, work }, seat);

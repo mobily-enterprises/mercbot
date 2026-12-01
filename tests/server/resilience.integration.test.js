@@ -470,6 +470,28 @@ test("a bot only types a password the person gave it, and sign-in clicks never w
   assert.equal(asked, 0, "signing in didn't ask for approval");
 });
 
+// D-187: a web step waiting for the person's yes keeps the computer awake on its page, as a hand-over does, so the step
+// runs on the page it was asked for.
+test("a reply that asks to approve a web step holds its computer awake", async (context) => {
+  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const holds = [];
+  const computer = { status: async () => ({ state: "awake" }), screenshot: async () => null, hold: async (computerId, held) => holds.push([String(computerId), held]) };
+  const bots = startBotsService(cleanup, {
+    knex,
+    ...parts,
+    computer,
+    approvals: { decide: async () => "ask" },
+    reply: async (_bot, _history, tools) => {
+      await tools.useWebPage.execute({ instruction: "Click Post", final: true });
+      return { text: "It's ready: say yes on the card and I'll post it.", transcript: [] };
+    }
+  });
+  const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Post it", clientId: "pending-ap" }, as(userId));
+  const result = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
+  assert.ok(result.messages.some((message) => message.kind === "choice" && message.body.action?.id === "use_web_page"));
+  assert.deepEqual(holds, [[String(bot.chat_bot_id), true]]);
+});
+
 test("a draft card sends only what the person approved, and Discard sends nothing", async (context) => {
   const { knex, parts, as, userId, bot, cleanup } = await setup(context);
   const bots = startBotsService(cleanup, { knex, ...parts, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });

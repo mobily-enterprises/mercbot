@@ -41,7 +41,10 @@ export async function standInSite(context) {
     // A composer: a plain box, a rich one (contenteditable, as social sites' are) and a one-line field.
     const compose = '<textarea aria-label="Plain box" rows="12" cols="60"></textarea><div contenteditable="true" aria-label="Rich box" ' +
       'style="min-height:200px;border:1px solid"></div><input aria-label="Title field"><p aria-label="Some words">Not a box</p>';
-    response.writeHead(200, headers).end(`<!doctype html><title>${request.url}</title><h1>${request.url}</h1>${request.url === "/compose" ? compose : ""}`);
+    // A long page: 1,000 numbered lines, about 20,000 characters.
+    const long = Array.from({ length: 1000 }, (_, line) => `<p>Line ${String(line + 1).padStart(4, "0")} of the long page.</p>`).join("");
+    const extra = { "/compose": compose, "/long": long }[request.url] || "";
+    response.writeHead(200, headers).end(`<!doctype html><title>${request.url}</title><h1>${request.url}</h1>${extra}`);
   });
   await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
   context.after(() => new Promise((resolve) => site.close(resolve)));

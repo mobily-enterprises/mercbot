@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ACTIONS } from "../../packages/bots/src/server/botActions.js";
-import { buildTools } from "../../packages/bots/src/server/botTools.js";
+import { buildTools, inTime } from "../../packages/bots/src/server/botTools.js";
 import { stepWords } from "../../packages/bots/src/server/stepLine.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 
@@ -61,10 +61,30 @@ test("a final step with text waits for the person's OK, and the approved step ty
   assert.deepEqual(calls, []);
   const card = run.after.find((message) => message.kind === "choice");
   assert.deepEqual(card.body.action.args, { instruction: "the message box", text: "Line one\nLine two", replace: false });
-  const computer = { act: async (...args) => (calls.push(args), { success: true }) };
+  const computer = { status: async () => ({ state: "awake" }), act: async (...args) => (calls.push(args), { success: true }) };
   const done = await ACTIONS.use_web_page.run({ computer, computerId: "9" }, card.body.action.args);
   assert.deepEqual(calls, [["9", "the message box", { text: "Line one\nLine two", replace: false }]]);
   assert.equal(done.body.text, "Done on the web page: the message box");
+});
+
+test("an approved web step isn't run on a computer that slept since: its page was reloaded without what was typed", async () => {
+  const calls = [];
+  const computer = { status: async () => ({ state: "asleep" }), act: async (...args) => (calls.push(args), { success: true }) };
+  const done = await ACTIONS.use_web_page.run({ computer, computerId: "9" }, { instruction: "Click Post" });
+  assert.deepEqual(calls, [], "nothing pressed");
+  assert.equal(done.body.text, "Didn't do it on the web page: the computer slept since, so the page isn't as it was. Ask for it again: Click Post");
+});
+
+// A step past the reply's two minutes may still finish on the computer: the bot is told so, never that it failed,
+// which its rules would have it try again, doing it twice.
+test("a step still going after the time limit is said to be still going, not to have failed", async () => {
+  await assert.rejects(inTime(new Promise(() => {}), "That step", 10), (error) => error.stillGoing === true &&
+    error.message === "That step is still going after two minutes and may yet finish. Look at what it was changing before you try it again.");
+  const still = Object.assign(new Error("That step is still going after two minutes and may yet finish. Look at what it was changing before you try it again."), { stillGoing: true });
+  const slow = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: { act: async () => { throw still; }, status: async () => null }, seat: SEAT }));
+  assert.deepEqual(await slow.tools.useWebPage.execute({ instruction: "Click Post", final: false }), { error: still.message });
+  const broken = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: { act: async () => { throw new Error("No such button."); }, status: async () => null }, seat: SEAT }));
+  assert.deepEqual(await broken.tools.useWebPage.execute({ instruction: "Click Post", final: false }), { error: "That didn't work: No such button." });
 });
 
 test("the status line says the bot is typing", () => {

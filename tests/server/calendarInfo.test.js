@@ -74,6 +74,26 @@ test("availability merges busy times across calendars and gives the free gaps be
   assert.deepEqual(found.calendars[0].events.map((event) => event.title), ["Lunch"]);
 });
 
+// A calendar with more events than one read takes: availability and search say the list ends early, so the bot never
+// calls a time free, or an event missing, because of where the read stopped.
+test("availability and search over a calendar read incomplete say so", async (context) => {
+  fakeApi(context, {
+    "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Australia/Perth" }] }],
+    "/calendars/primary/events": [200, { items: [{ id: "a", summary: "Standup", start: { dateTime: "2026-11-04T09:00:00+08:00" }, end: { dateTime: "2026-11-04T09:15:00+08:00" } }], nextPageToken: "more" }]
+  });
+  const integrations = {
+    reachableAccounts: async () => [{ id: "1", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" }],
+    connections: { accessToken: async () => accessOf("k") }
+  };
+  const { tools } = buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT }));
+  const free = await tools.calendarInfo.execute({ action: "availability", from: "2026-11-01T00:00", to: "2027-11-01T00:00", timezone: "Australia/Perth" });
+  assert.match(free.howToAnswer, /more events in that stretch than could be read.*never call a time free/u);
+  const found = await tools.calendarInfo.execute({ action: "search", words: "dentist", from: "2026-11-01T00:00", to: "2027-11-01T00:00", timezone: "Australia/Perth" });
+  assert.match(found.howToAnswer, /the list ends early/u);
+  const listed = await tools.calendarEvents.execute({ acknowledgement: "", from: "2026-11-01T00:00", to: "2027-11-01T00:00", timezone: "Australia/Perth" });
+  assert.match(listed.howToAnswer, /the list ends early/u);
+});
+
 test("a busy calendar is the tool's answer: when to try again, and not to keep trying (D-96)", async (context) => {
   // Google answers 429 with no wait named: Mercbot waits 5 s once, in turn, then the tool says so, from the first read
   // (the calendars' own zone), without reading the events too.
