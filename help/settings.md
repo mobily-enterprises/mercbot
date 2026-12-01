@@ -33,7 +33,7 @@ Your name and email address, with a button to copy the email. **Account details*
 
 Notifications on this device when a bot has news, while Mercbot is closed (see [Install Mercbot as an app](/help/install)). Each change applies at once.
 
-- **Notifications on this device:** allows them here; the browser asks first. Each phone, tablet or browser is turned on separately. On an iPhone or iPad, notifications work once Mercbot is on your Home Screen, and **Show me how** shows the steps. If the browser blocks them, it says so: allow them for Mercbot in the browser's site settings, then come back.
+- **Notifications on this device:** allows them here; the browser asks first. Each phone, tablet or browser is turned on separately. On an iPhone or iPad, notifications work once Mercbot is on your Home Screen, and **Show me how** shows the steps. If the browser blocks them, it says so, and **Show me how** gives the steps to allow them again in the browser's own settings, since a website can't ask again. Inside another page's frame, such as a preview, Mercbot doesn't remind you: browsers never allow notifications there.
 - **Do not remind me about notifications being off:** shown while this device's notifications are off. Mercbot then stops asking when it opens and stops showing the reminder bar at the top, on this device.
 - **Send a test notification:** shows one here now, once this device is on.
 - **Routine and watch results:** when a routine or a watch your bot runs for you has something.

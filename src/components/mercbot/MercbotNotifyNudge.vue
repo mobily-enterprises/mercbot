@@ -42,7 +42,8 @@ const nudge = computed(() => nudgeFor({
   noReminders: notifyNudge.noReminders,
   asked: asked.value,
   dismissedAt: putAwayAt.value,
-  now: now.value
+  now: now.value,
+  framed: app.state.framed
 }));
 
 const asking = computed({
@@ -90,7 +91,7 @@ function showHow() {
 const words = computed(() => ({
   turnOn: "Notifications are off on this device: you won't know when someone messages you or a bot needs you.",
   install: "To get notifications on this iPhone or iPad, add Mercbot to your Home Screen and open it from there.",
-  blocked: "Notifications are blocked for Mercbot in this browser: allow them in its site settings, or you won't know when someone messages you."
+  blocked: "Notifications are blocked for Mercbot in this browser, so you won't know when someone messages you. Only the browser can allow them again."
 }[nudge.value.what] || ""));
 
 // Looked at again as it opens, when this device's notifications change, when Mercbot comes back to the front, and every
@@ -118,6 +119,7 @@ onBeforeUnmount(() => {
     <div class="mb-notify-bar__actions">
       <v-btn v-if="nudge.what === 'turnOn'" variant="flat" color="error" size="small" :loading="busy" @click="turnOn">Turn on</v-btn>
       <v-btn v-else-if="nudge.what === 'install'" variant="flat" color="error" size="small" @click="showHow">Show me how</v-btn>
+      <v-btn v-else-if="nudge.what === 'blocked'" variant="flat" color="error" size="small" data-testid="notify-unblock" @click="app.openUnblockGuide()">Show me how</v-btn>
       <v-btn icon="$close" variant="text" size="small" aria-label="Remind me in an hour" @click="putAway" />
     </div>
   </div>

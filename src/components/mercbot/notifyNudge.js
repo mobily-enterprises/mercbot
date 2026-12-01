@@ -34,13 +34,14 @@ const write = (storage, key, value) => {
  * What Mercbot says about this device's notifications now: the question (`ask`), the bar at the top (`bar`, never with
  * the question) and which (`what`): "turnOn" (Turn on asks the browser), "install" (an iPhone or iPad, once on the Home
  * Screen) or "blocked" (the browser was told no: its site settings allow them again). Nothing when the server sends
- * none, this browser can't show any, they're on here, or the person said not to remind them.
+ * none, this browser can't show any, they're on here, the person said not to remind them, or Mercbot is inside another
+ * page's frame (a preview), where browsers report them blocked and never let it turn them on.
  * @param {{ enabled: boolean, supported: boolean, needsInstall: boolean, permission: string, registered: boolean,
- *   noReminders: boolean, asked: boolean, dismissedAt: number | null, now: number }} device
+ *   noReminders: boolean, asked: boolean, dismissedAt: number | null, now: number, framed?: boolean }} device
  */
-export function nudgeFor({ enabled, supported, needsInstall, permission, registered, noReminders, asked, dismissedAt, now }) {
+export function nudgeFor({ enabled, supported, needsInstall, permission, registered, noReminders, asked, dismissedAt, now, framed = false }) {
   const none = { ask: false, bar: false, what: "" };
-  if (!enabled || noReminders || registered) return none;
+  if (!enabled || noReminders || registered || framed) return none;
   if (!supported && !needsInstall) return none;
   const what = needsInstall ? "install" : permission === "denied" ? "blocked" : "turnOn";
   const ask = !asked && what !== "blocked";

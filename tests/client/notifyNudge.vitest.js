@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { browserOf } from "../../src/components/mercbot/appInstall.js";
 import { BAR_AGAIN_MS, nudgeFor } from "../../src/components/mercbot/notifyNudge.js";
 
 // While notifications are off on a device, Mercbot asks as it opens, then shows a bar at the top, back an hour after
@@ -31,5 +32,20 @@ describe("notifications off on a device", () => {
     expect(nudgeFor({ ...off, noReminders: true })).toEqual(none);
     expect(nudgeFor({ ...off, enabled: false })).toEqual(none);
     expect(nudgeFor({ ...off, supported: false })).toEqual(none);
+  });
+
+  it("say nothing inside another page's frame, where browsers report them blocked and never let Mercbot turn them on", () => {
+    expect(nudgeFor({ ...off, permission: "denied", framed: true })).toEqual(none);
+    expect(nudgeFor({ ...off, framed: true })).toEqual(none);
+  });
+});
+
+// The steps for allowing blocked notifications again are the browser's own (MercbotInstallGuide.vue).
+describe("the browser a blocked device is told about", () => {
+  it("is named as the person knows it", () => {
+    expect(browserOf("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/131.0 Safari/537.36 Edg/131.0")).toBe("Edge");
+    expect(browserOf("Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0")).toBe("Firefox");
+    expect(browserOf("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")).toBe("Chrome");
+    expect(browserOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15")).toBe("Safari");
   });
 });

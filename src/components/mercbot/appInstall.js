@@ -13,16 +13,31 @@ const SUBSCRIBE_MS = 20000;
 
 const appleDevice = () => /iPad|iPhone|iPod/u.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const runsInstalled = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+// Inside another page's frame (a preview), where browsers never let Mercbot turn notifications on.
+const framed = () => {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+};
+
+/** The browser, as the person knows it: Edge, Firefox, Chrome (and the browsers built on it) or Safari. */
+export const browserOf = (agent) =>
+  /Edg\//u.test(agent) ? "Edge" : /Firefox\//u.test(agent) ? "Firefox" : /Chrome\//u.test(agent) ? "Chrome" : "Safari";
 
 // readable-check: allow module-state - shared resource: the page's one service worker and install offer, which the account menu, the install section and Settings read
 const state = reactive({
   installed: false,
   apple: false,
+  framed: false,
+  browser: "",
   // A phone (PHONE), as the screen is now: it follows a turn or a resize.
   phone: false,
   // The browser's install offer, kept from the moment it comes: it comes once, often before the shell is up.
   offer: null,
-  // The install guide that is open: "apple" (Share → Add to Home Screen), "browser" (the browser's own menu), or none.
+  // The guide that is open: "apple" (Share → Add to Home Screen), "browser" (the browser's own menu), "blocked" (allowing
+  // notifications again in the browser's site settings), or none.
   guide: ""
 });
 // readable-check: allow module-state - shared resource: the page's one service worker registration, null without one
@@ -32,6 +47,8 @@ let worker = Promise.resolve(null);
 export function startAppInstall() {
   state.installed = runsInstalled();
   state.apple = appleDevice();
+  state.framed = framed();
+  state.browser = browserOf(navigator.userAgent);
   const phone = window.matchMedia(PHONE);
   state.phone = phone.matches;
   // readable-check: allow released-listeners - shared resource: the screen's size, for the page's whole life
@@ -59,7 +76,7 @@ export function startAppInstall() {
 function asDevice(subscription) {
   const { endpoint, keys } = subscription.toJSON();
   const agent = navigator.userAgent;
-  const browser = /Edg\//u.test(agent) ? "Edge" : /Firefox\//u.test(agent) ? "Firefox" : /Chrome\//u.test(agent) ? "Chrome" : "Safari";
+  const browser = browserOf(agent);
   const system = /Android/u.test(agent) ? "Android" : appleDevice() && navigator.maxTouchPoints > 1 ? "iPhone or iPad"
     : /Mac/u.test(agent) ? "Mac" : /Windows/u.test(agent) ? "Windows" : /Linux/u.test(agent) ? "Linux" : "this device";
   return { endpoint, keys, label: `${runsInstalled() ? "Mercbot app" : browser} on ${system}` };
@@ -183,6 +200,10 @@ export function useAppInstall() {
     needsInstallForPush,
     install,
     openGuide,
+    // How to allow notifications again once the browser was told no: a page can't ask again, only its site settings can.
+    openUnblockGuide: () => {
+      state.guide = "blocked";
+    },
     closeGuide: () => {
       state.guide = "";
     },

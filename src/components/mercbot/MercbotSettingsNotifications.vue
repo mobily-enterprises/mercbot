@@ -42,7 +42,7 @@ const blocker = computed(() => {
   if (!push.value.enabled) return "Notifications aren't set up on this copy of Mercbot.";
   if (app.needsInstallForPush.value) return "On an iPhone or iPad, notifications work once Mercbot is on your Home Screen.";
   if (!app.pushSupported.value) return "This browser doesn't show notifications.";
-  if (permission.value === "denied") return "Notifications are blocked for Mercbot in this browser. Allow them in its site settings, then come back.";
+  if (permission.value === "denied") return "Notifications are blocked for Mercbot in this browser. Only the browser can allow them again.";
   return "";
 });
 
@@ -163,6 +163,7 @@ const added = (device) => new Date(device.createdAt).toLocaleDateString(undefine
           <span class="mb-set-row__description">{{ blocker || "Results, questions and messages while Mercbot is closed." }}</span>
         </span>
         <button v-if="app.needsInstallForPush.value && push.enabled" type="button" class="mb-set-pill" @click="app.openGuide()">Show me how</button>
+        <button v-else-if="permission === 'denied' && push.enabled && app.pushSupported.value" type="button" class="mb-set-pill" @click="app.openUnblockGuide()">Show me how</button>
         <MercbotSwitch v-else-if="!blocker" v-model="allowed" label="Notifications on this device" :disabled="busy" />
       </div>
       <div v-if="push.enabled && !thisDevice" class="mb-set-row">

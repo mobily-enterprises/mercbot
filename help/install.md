@@ -66,7 +66,7 @@ As you'd remove any app: press and hold its icon and choose to remove it, or on 
 
 ### I installed Mercbot. Why don't I get notifications?
 
-Notifications are turned on per device: open **Settings → General → Notifications** on that device. If it says they're blocked, allow them for Mercbot in the browser's or the phone's settings. A muted chat never notifies, and nothing comes during your quiet hours.
+Notifications are turned on per device: open **Settings → General → Notifications** on that device. If it says they're blocked, **Show me how** gives the steps for your browser or phone: once blocked, a website can't ask again, so only those settings can allow them. A muted chat never notifies, and nothing comes during your quiet hours.
 
 ### Does the installed app update itself?
 
