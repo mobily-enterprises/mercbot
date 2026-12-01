@@ -7020,6 +7020,10 @@ whole in the history beside a cut file).
   of the choice field's values (`{ key, count }` rows), one picked at a time in a screen value, tapped again to show
   all, the list's `where` keeping the picked one; finding by words is the list's own `search`. The whole-app checklist
   asks for it.
+- **Lists people change are records** (`skills/building-apps.md`): the owner, on the social sites baked into every
+  queue app's choices: "add something about needing the ability to edit lists". A choice field is only for a few
+  fixed states; a list people will add to or change (the sites they post to, venues, categories) is a linked table
+  edited on a Settings screen, and the whole-app checklist asks for it.
 - **The Builder's thinking** (`botAgent.js` `BUILDER_REASONING`): DeepSeek's `reasoningEffort` "max" for the home's
   Builder; every other bot keeps JSKIT's "high".
 

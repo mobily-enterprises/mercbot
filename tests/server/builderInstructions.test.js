@@ -156,8 +156,11 @@ test("the Builder's skill says how a whole app is built, and to wait for the ans
   const checklist = skill.slice(skill.indexOf("Building a whole app"), skill.indexOf("The definition (names, not ids)"));
   for (const phrase of [
     "five main screens at most", '"settings": true', "records piece of the kind that fits them", "one FAB or one quick add a screen", "opens its own page",
-    "bar's actions", '"empty" words', '"brief"', '"suggestions"', "app_try", "filter chips (see Narrowing a list)"
+    "bar's actions", '"empty" words', '"brief"', '"suggestions"', "app_try", "filter chips (see Narrowing a list)", "a linked table edited under Settings"
   ]) assert.ok(checklist.includes(phrase), `checklist: ${phrase}`);
+  // D-191: a list people will change (the sites they post to) is a linked table edited under Settings, not fixed choices.
+  const records = skill.split("\n").find((line) => line.startsWith("- Lists people will want to change"));
+  assert.match(records, /a table of its own, linked from the records that use it .* edited on a Settings screen \("settings": true/u);
   // D-191: a list narrowed by a choice field has filter chips over a totals query of its values, never buttons or a text box.
   const narrowing = skill.split("\n").find((line) => line.startsWith("- Narrowing a list"));
   for (const phrase of ['"groupBy": "status"', '"rows": "=data.statuses"', '"selected": "=state.status == row.key"', "never a row of buttons or a text box"]) {
