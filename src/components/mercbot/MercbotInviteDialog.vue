@@ -30,6 +30,11 @@ const picked = ref([]);
 watch(open, (value) => {
   if (value) picked.value = [];
 });
+// A pick clears what was typed and closes the suggestions; typing again opens them for the next.
+const menu = ref(false);
+watch(picked, () => {
+  menu.value = false;
+});
 
 const privateRoom = computed(() => props.chat?.kind === "private");
 // People are offered to the room's own people (chatRights addPeople): a public room's reader who isn't in it adds bots.
@@ -69,7 +74,9 @@ function add() {
           </p>
           <SelectField
             v-model="picked"
+            v-model:menu="menu"
             searchable
+            clear-on-select
             :items="choices"
             :loading="loading"
             item-title="title"
