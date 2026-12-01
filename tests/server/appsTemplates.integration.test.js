@@ -395,6 +395,46 @@ test("the repair unforks a template app with no change of its own, and keeps a c
   assert.deepEqual(await forked(), ["budget", "customer-orders", "quotes-and-invoices"]);
 });
 
+// Apps made from a template before apps remembered which (`template_key`, 26 Nov) never offered its updates (the owner,
+// 1 Dec). Migration 20261214120000_apps_template_linked.cjs links each to the template its first version names ("From the
+// To-dos template", a renamed template's old name too), at a version none of the template's, so it shows Has updates and
+// takes it with every record; one changed since is linked as a fork; an app the Builder made is left alone.
+test("the repair links apps made from a template before links, so they offer its update", async (context) => {
+  const home = await appsHome(context, { slug: "apps-tpl-link" });
+  const { knex, apps: capability, userId, workspaceId, options, ctx: ctxOf } = home;
+  const { apps } = capability;
+  const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
+  const builder = { type: "bot", id: "1", name: "Mercbot" };
+  const { linkTemplateApps } = await import("../../migrations/20261214120000_apps_template_linked.cjs");
+  const { withTemplateState } = await import("../../packages/apps/src/server/templateFollow.js");
+  for (const key of ["todos", "crm", "invoices"]) await capability.installTemplate(ctx, key);
+  const own = await apps.createApp(builder, { name: "Contacts" }, options);
+  // Made before the link: no template recorded; Invoices installed under its old name.
+  await knex("apps").where({ workspace_id: workspaceId }).update({ template_key: null, template_version: null });
+  const invoices = await knex("apps").where({ workspace_id: workspaceId, slug: "quotes-and-invoices" }).first("id");
+  await knex("app_versions").where({ app_id: invoices.id }).update({ summary: "From the Invoices template" });
+  // CRM published, then changed by the Builder: a version of its own.
+  await apps.publish(ctx.actor, "crm", { canManage: true }, options);
+  const draft = await apps.get("crm", { version: "draft" }, options);
+  const changed = structuredClone(draft.definition);
+  changed.screens[Object.keys(changed.screens)[0]].content.unshift({ type: "text", value: "My own note" });
+  assert.deepEqual((await apps.saveDraft(builder, "crm", changed, "My own change", options)).errors, []);
+
+  await linkTemplateApps(knex);
+  const rows = await knex("apps").where({ workspace_id: workspaceId }).orderBy("slug").select("slug", "template_key", "template_version", "forked_at");
+  assert.deepEqual(rows.map((row) => [row.slug, row.template_key, row.template_version, Boolean(row.forked_at)]), [
+    ["contacts", null, null, false],
+    ["crm", "crm", "linked", true],
+    ["quotes-and-invoices", "invoices", "linked", false],
+    ["to-dos", "todos", "linked", false]
+  ]);
+  assert.equal(withTemplateState(await apps.find("to-dos", options)).templateUpdate, true, "it offers its template's update");
+  assert.equal(own.slug, "contacts", "the Builder's own app is left alone");
+  const result = await capability.takeTemplateUpdate("to-dos", ctx.actor, options);
+  assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
+  assert.equal(withTemplateState(await apps.find("to-dos", options)).templateUpdate, false, "and is on it once updated");
+});
+
 // Shared lists (D-141, D-166): Shopping and Meal planner keep the home's one shopping list in Shopping's tables, so
 // each sees the other's things; Gift ideas keeps its wishes as its own kind of list in the shared list_items.
 test("list apps share their tables, each seeing its own list", async (context) => {

@@ -168,6 +168,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   `things`, its own tables in words);
   the Templates route gives each template `inHome`, its first app's slug, which the tab shows as **In your home** with
   Open and Install another copy (after a warning that the copy shares its tables).
+- An app made from a template before apps remembered which (`template_key`, 26 Nov) is linked to it by migration
+  `20261214120000_apps_template_linked.cjs`: by the template its earliest "From the … template" version names (its name
+  then or now), at version `linked`, so it shows Has updates; one changed since is linked as a fork; an app the Builder
+  made stays unlinked.
 - An app takes its template's update only when asked (D-141, D-162, `templateFollow.js`): nothing updates as the
   apps are read. Has updates (`POST /api/w/:slug/apps/:slug/template-update`, owners and admins, else 403
   `apps_template_update_forbidden`) runs `takeUpdate(slug, actor)` for an app not forked: it claims the update under

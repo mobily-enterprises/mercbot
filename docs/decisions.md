@@ -6727,3 +6727,12 @@ working. A view isn't renamed. The details show the app's address (Address, such
 Rename dialog says it stays. Tiles show names only. Proved by `tests/server/appsRename.integration.test.js` (red without
 the route) and `tests/client/appRenameDialog.vitest.js` (red with an untrimmed or unchecked name).
 
+### D-162, amended: apps made before template links are linked (2026-12-01)
+
+Apps installed before apps recorded their template (`template_key`, 26 Nov) never offered its updates: four in production
+(two CRMs, a Contacts and a To-dos) and the development home's first To-dos, CRM and Contacts. Migration
+`20261214120000_apps_template_linked.cjs` links each to the template its "From the … template" version names, renamed
+templates' old names included, at a version none of the template's, so it shows Has updates and takes it with every
+record; one changed since is linked as a fork; apps the Builder made stay as they are. Proved by
+`tests/server/appsTemplates.integration.test.js` (red without the migration).
+
