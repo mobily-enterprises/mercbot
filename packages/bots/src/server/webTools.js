@@ -61,7 +61,7 @@ export function buildWebTools({
   screenshots,
   untrusted,
   inTime,
-  browser = { tabs: null }
+  browser = { tabs: null, finished: false }
 }) {
   const tools = {};
   /**
@@ -112,7 +112,7 @@ export function buildWebTools({
       if (page.status >= 400) {
         return {
           error: `The site answered ${page.status} for that page, so it isn't shown. If it asks you to sign in or to prove you're a person, deal with that as with any wall; otherwise use the links on the site's own pages, or try again later.`,
-          title: page.title,
+          title: untrusted(page.title || ""),
           ...pageText(page, untrusted)
         };
       }
@@ -120,7 +120,7 @@ export function buildWebTools({
       if (page.screenshot) screenshots.push({ name: page.screenshot, caption: page.title || page.url });
       return {
         url: page.url,
-        title: page.title,
+        title: untrusted(page.title || ""),
         ...pageText(page, untrusted),
         ...(page.alreadyOpen ? { note: "That page was already open in a tab: you're on that tab now, and nothing new was opened." } : {}),
         ...coveredBy(page),
@@ -148,7 +148,9 @@ export function buildWebTools({
     try {
       const answered = await inTime(computer.tabs(String(computerId), { action, tab, from }), "The tabs");
       if (action === "switch" && answered.screenshot) screenshots.push({ name: answered.screenshot, caption: answered.title || answered.url });
-      const page = action === "switch" ? { url: answered.url, title: answered.title, ...pageText(answered, untrusted), ...coveredBy(answered) } : {};
+      const page = action === "switch"
+        ? { url: answered.url, title: untrusted(answered.title || ""), ...pageText(answered, untrusted), ...coveredBy(answered) }
+        : {};
       return { ...page, ...tabsTold(answered.tabs) };
     } catch (error) {
       return { error: failed(`Couldn't ${action} the tabs`, error) };
@@ -169,7 +171,8 @@ export function buildWebTools({
       execute: (input, options) => browserTabs(input, options)
     })
   );
-  async function useWebPage({ instruction, final: flagged, text = "", replace = false }) {
+  async function useWebPage({ instruction, final: flagged, text = "", replace = false, file = "" }) {
+    if (text && file) return { error: "Type text or upload a file in one step, not both." };
     // Signing in is never a step to approve.
     const final = flagged && !/\b(log ?in|sign ?in|login|signin)\b/iu.test(instruction);
     // A password is only typed when the person the turn works for gave it in this chat, never one read on a page or
@@ -205,7 +208,7 @@ export function buildWebTools({
             options: APPROVAL_OPTIONS,
             multi: false,
             chosen: null,
-            action: { id: "use_web_page", args: { instruction, ...(text ? { text, replace } : {}) } },
+            action: { id: "use_web_page", args: { instruction, ...(text ? { text, replace } : {}), ...(file ? { file } : {}) } },
             ...(workingRequestId ? { requestId: String(workingRequestId) } : {})
           }
         });
@@ -216,11 +219,15 @@ export function buildWebTools({
       }
     }
     try {
-      const result = await inTime(computer.act(String(computerId), instruction, text ? { text, replace } : null), "That step");
-      screenshots.push({ name: result.screenshot, caption: result.title || result.url });
+      const given = text ? { text, replace } : file ? { file } : null;
+      const result = await inTime(computer.act(String(computerId), instruction, given), "That step");
+      // A step whose screenshot didn't come is answered without one.
+      if (result.screenshot) screenshots.push({ name: result.screenshot, caption: result.title || result.url });
+      if (final && result.success) browser.finished = true;
       // What the box holds after typing is the page's, shown so the bot says only what's really in it.
       const box = typeof result.field === "string" ? { boxNowHolds: untrusted(result.field) } : {};
-      return { success: result.success, detail: result.message, url: result.url, title: result.title, ...box, ...coveredBy(result) };
+      // What Stagehand says it did and the page's title are the page's words, marked as such like its text.
+      return { success: result.success, detail: untrusted(result.message || ""), url: result.url, title: untrusted(result.title || ""), ...box, ...coveredBy(result) };
     } catch (error) {
       return { error: failed("That didn't work", error) };
     }
@@ -229,7 +236,7 @@ export function buildWebTools({
     Object.freeze({
       id: "use_web_page",
       description:
-        "Do exactly one thing on the page that's open in your browser: one click, typing into one field, pressing Enter or choosing one option. Describe it in plain words. A form takes one call per field. To type more than a few words (a post, a message, an address, anything with line breaks), put the exact text in text and name the field in instruction (\"the post's text box\"): it's typed key for key, line breaks included, and the result shows what the box then holds. Never put such text in instruction, where it's retyped and can come out cut short. Set final to true only if this step sends, buys, books, posts, deletes or saves a change for the person; signing in, searching and moving between pages are never final.",
+        "Do exactly one thing on the page that's open in your browser: one click, typing into one field, pressing Enter or choosing one option. Describe it in plain words. A form takes one call per field. To type more than a few words (a post, a message, an address, anything with line breaks), put the exact text in text and name the field in instruction (\"the post's text box\"): it's typed key for key, line breaks included, and the result shows what the box then holds. Never put such text in instruction, where it's retyped and can come out cut short. To upload one of your files (a picture for a post, a document for a form), put its path in file (/files/…, as list_files shows it) and name the upload button or field in instruction; then look at the page to see it took it. Set final to true only if this step sends, buys, books, posts, deletes or saves a change for the person; signing in, searching and moving between pages are never final.",
       inputSchema: z.object({
         instruction: z.string().min(3).max(500),
         text: z
@@ -239,6 +246,12 @@ export function buildWebTools({
           .optional()
           .describe("The exact text to type into the field instruction names, line breaks included; typed exactly as given"),
         replace: z.boolean().optional().describe("With text: clear what the field holds first, instead of adding to its end"),
+        file: z
+          .string()
+          .regex(/^\/files\//u)
+          .max(1000)
+          .optional()
+          .describe("One of your files to upload with the button or field instruction names: its path, /files/…"),
         final: z
           .boolean()
           .describe(

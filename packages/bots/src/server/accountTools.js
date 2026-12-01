@@ -177,12 +177,20 @@ export function buildAccountTools({
             emails: (await MAIL[entry.pluginId].searchEmail(entry.key, query)).map((found) => {
               // Sign-in codes and links only from mailboxes the person whose turn it is connected (D-111).
               const shown = entry.mine ? found : hiddenInEmail(found);
-              return { ...shown, snippet: untrustedMail(shown.snippet) };
+              // Who it's from and its subject are the sender's words, as its snippet is.
+              const { from, subject, snippet } = shown;
+              return { ...shown, from: untrustedMail(from), subject: untrustedMail(subject), snippet: untrustedMail(snippet) };
             })
           }))
         ),
         "Searching email"
       );
+      // A search answers a mailbox's newest 10: a full 10 may have more behind it, which the bot says rather than calling
+      // the list complete.
+      for (const mailbox of mailboxes) {
+        if (mailbox.emails.length < 10) continue;
+        mailbox.more = "These are its newest 10 matches and there may be more: narrow the search (newer_than:, before:, from:) to reach older ones.";
+      }
       return mailboxes.length > 1 ? { mailboxes, howToAnswer: SEVERAL_ACCOUNTS } : { mailboxes };
     } catch (error) {
       return failed(error);

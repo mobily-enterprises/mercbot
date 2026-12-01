@@ -116,6 +116,10 @@ A computer wakes when a bot needs it, or when you watch it or take it over. It g
 
 **Typing.** A bot types a post, a message or any long text exactly as given, line breaks included, and checks what the box holds afterwards, so ask it to "paste this into the post" and it goes in whole.
 
+**Uploading.** A bot can upload one of the chat's files to a website, such as a picture for a post or a document for a form, the way you'd choose it in the file picker. It can only upload the files you can see in Mercbot, never anything else on its computer.
+
+**Waiting for your OK.** When a bot asks "Shall I go ahead?" before posting, sending or buying, its computer stays awake with the page as it is, so when you say yes the step happens on that same page. If the computer has slept since, the bot doesn't press anything on a page that's been reloaded: it says so, and you can ask again.
+
 **Tabs.** A bot can open several pages at once, each in a tab of its own, and leave them open for you: ask it to "open these for me" or "put the tabs back", then take over and they're all there. It can also switch between its tabs and close ones it no longer needs. Before a bot tells you which tabs are open, it reads them from its browser, and a reply that names tabs its browser didn't list goes back to the bot to correct before you see it.
 
 Sleeping doesn't lose anything. When a computer sleeps, its browser is saved, sign-ins included, and so is which office apps were open on it. When it wakes, the browser comes back as it was, with every tab and window it had open, the bot carrying on in the tab it was using, and each office app opens again on the file it had open. This works even if it wakes up on a different server, or after Mercbot has been updated. Save your work in an app before you leave it: changes you hadn't saved aren't kept.

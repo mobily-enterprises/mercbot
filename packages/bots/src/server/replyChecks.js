@@ -125,6 +125,14 @@ export const FILES_CHECK =
   "(Check from Mercbot: your reply says files are attached, but no file card will show under it, because you haven't attached anything in this reply. Attach the existing files now with send_files (find their paths with list_files if needed), then reply naming them without their paths. If a file can't be found, say so plainly and offer the closest matches.)";
 const CALENDAR_CHECK =
   "(Check from Mercbot: your reply says you changed the calendar, but you didn't call add_calendar_event, change_calendar_event, delete_calendar_event or answer_invitation in this reply, so nothing changed. Do it now with the right tool, or answer again without saying it's done.)";
+// A reply saying it finished something on the web that only a final web step does (D-187).
+const CLAIMS_WEB_DONE = new RegExp(
+  String.raw`\b(?:I've|I have|I|it's|it is|it's been|has been|is now|now)\s+(?:just\s+|now\s+)?(?:posted|published|submitted|ordered|` +
+    String.raw`purchased|bought|paid|checked out|placed (?:the|your|an?) order)\b|\b(?:it's|it is|the post is|they're|is) (?:now )?live\b`,
+  "iu"
+);
+const WEB_DONE_CHECK =
+  "(Check from Mercbot: your reply says something was posted, submitted, ordered or paid for, but no step in this reply did it: no use_web_page step with final true went through. Do it now, with the person's OK, or say exactly where it stands: what's filled in, and what's still to be pressed.)";
 const CLAIMS_HANDOVER = /\bscreen is (?:now )?yours|\bcard below|\bhand(?:ing|ed|s)?\b[^.\n]{0,40}\bscreen/iu;
 const HANDOVER_CHECK =
   "(Check from Mercbot: you told the person you're handing the screen over, but you didn't call ask_for_help, so there's no card and they can't reach your screen. Call ask_for_help now, opening the right page first if needed, or tell them plainly what you will do instead.)";
@@ -241,6 +249,11 @@ export const CLAIM_CHECKS = [
   },
   // Tabs are only open as the browser listed them in this reply (D-186).
   (run, text) => (run.tools.browserTabs ? tabsCheck(text, run.tabsSeen()) : ""),
+  // Something is only posted, submitted or paid for on the web once a final step did it in this reply (D-187); a reply
+  // waiting on a card, or whose other tools did the work, hasn't claimed it.
+  (run, text) => (run.tools.useWebPage && !run.webFinished() && !run.showsCard() && !run.attempted.length && CLAIMS_WEB_DONE.test(text)
+    ? WEB_DONE_CHECK
+    : ""),
   // A picture only exists once make_picture made it. A copy that can't make pictures (D-72) has nothing to send back.
   (run, text, about) => {
     if (!run.picturesOn || run.madePicture()) return "";

@@ -143,3 +143,8 @@ test("a saying that fails is logged, and the turn and the next sayings go on", a
   assert.deepEqual(said, [LINE_WORDS.thinking, LINE_WORDS.writing]);
   assert.deepEqual(warn.mock.calls.map((call) => call.arguments[0]), ["A bot's status line wasn't told: The database is away"]);
 });
+
+test("answering a calendar invitation says so, not that the bot talks with another bot", () => {
+  assert.equal(stepWords("answerInvitation", {}).doing, "Answering the invitation…");
+  assert.equal(stepWords("answerRequest", {}).doing, "Talking with another bot…");
+});

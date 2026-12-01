@@ -6942,3 +6942,36 @@ and an emoji typed exactly into a plain box and a contenteditable one, added at 
 field and a paragraph refused), `tests/server/typedTextTool.test.js` (the tool's input and answer, the 5000 limit, the
 password rule, the approved step, the working line), `resilience.integration.test.js` (a second hand-over replaces the
 first), `tests/client/liveScreens.vitest.js` and `tests/client/computerStream.vitest.js`.
+
+## D-188 — The bots' tools say what happened, and nothing more: an audit's fixes (2026-12-01)
+
+*The owner: "Please do a careful CAREFUL auditing of the bots' tools, they really need to be good." An audit read every
+tool a bot can call against what it really does; each defect below was proved with a test that fails without its fix.*
+
+- **A step past the reply's two minutes is still going, not failed** (`botTools.js` `inTime`): the reply stops waiting
+  but the step goes on (a click, a document made), so the bot is told it may yet finish and to look before trying it
+  again, never "That didn't work", which its rules would have it retry and do twice.
+- **An approved web step runs on the page it was asked for** (`botReplies.js` `waitsOnPage`, `botCards.js`,
+  `botActions.js`): a web step waiting for the person's yes holds the computer awake as a hand-over does, released once
+  answered; one approved after the computer slept anyway (the hold ends after an hour) isn't run on the reloaded page,
+  and the chat says so. An approved step types its text, or uploads its file, as the step would have.
+- **A long page is read a part at a time** (`webPage.js` `readPage`): 8,000 characters a read, the answer saying where
+  the part ends and how long the page is, and `browser_tabs` switch with `from` reading on without reloading it.
+- **A busy calendar is read whole, or said not to be** (`googleApps.js`, `microsoftApps.js` `calendarEvents`): every
+  page of each calendar's events, up to 2,500 (Google) or 1,000 (Outlook); beyond that the read is `incomplete`, and the
+  bot is told never to call a time free or an event missing because of it.
+- **Uploads** (`use_web_page`'s `file`; `webPage.js` `attachFile`): one of the computer's files (its /files path, never
+  its browser profile or anything else) given to a file field, or through the picker a button opens, as a person
+  choosing it would.
+- **"I've posted it" with nothing behind it goes back once** (`replyChecks.js` `CLAIMS_WEB_DONE`): a reply saying it
+  posted, submitted, ordered or paid, with no final web step through in it, no card waiting and no other tool's change.
+- **A click that worked is never clicked again** (`webPage.js` `fingerprint`): whether the first click changed the page
+  is told from a hash of all its HTML, not its length, which a cart going from 1 to 2 keeps.
+- **Smaller ones**: page titles and what Stagehand says it did are marked as the page's words, and an email's sender and
+  subject as the sender's; an email search answering a full 10 says there may be more; answering a calendar invitation
+  says so on the working line; a step whose screenshot didn't come adds none.
+
+Proved by `typedTextTool.test.js`, `typedTextChrome.test.js` and `restoredTabsChrome.test.js` (a real Chromium:
+uploads, refused paths, a long page read in parts, a changed count), `browserTabsTool.test.js`, `googleApps.test.js`,
+`calendarInfo.test.js`, `signInSecrets.test.js`, `stepLine.test.js`, `approvalAction.integration.test.js` and
+`resilience.integration.test.js`.

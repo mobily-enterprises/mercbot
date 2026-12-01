@@ -228,7 +228,7 @@ export const ACTIONS = {
     describe: ({ instruction }) => `on a web page: ${instruction}`,
     question: ({ instruction }) => `Shall I go ahead and ${instruction}?`,
     // The computer is the chat's (D-112): the bot's seat there.
-    async run({ computer, computerId }, { instruction, text = "", replace = false }) {
+    async run({ computer, computerId }, { instruction, text = "", replace = false, file = "" }) {
       // The card held the computer awake on the page the step was asked for (D-187). One that slept since (the hold ends
       // after an hour) reopened its pages from their addresses, without what was typed: the step isn't run on that.
       if ((await computer.status(String(computerId)))?.state !== "awake") {
@@ -239,7 +239,7 @@ export const ACTIONS = {
         };
       }
       // Text it types goes in exactly, as the step would have typed it (D-187).
-      const result = await computer.act(String(computerId), instruction, text ? { text, replace } : null);
+      const result = await computer.act(String(computerId), instruction, text ? { text, replace } : file ? { file } : null);
       return {
         kind: "event",
         role: "system",

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ACTIONS } from "../../packages/bots/src/server/botActions.js";
+import { CLAIM_CHECKS } from "../../packages/bots/src/server/replyChecks.js";
 import { buildTools, inTime } from "../../packages/bots/src/server/botTools.js";
 import { stepWords } from "../../packages/bots/src/server/stepLine.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
@@ -89,4 +90,38 @@ test("a step still going after the time limit is said to be still going, not to 
 
 test("the status line says the bot is typing", () => {
   assert.equal(stepWords("useWebPage", { instruction: "the post's text box", text: "Hello" }, { site: "facebook.com" }).doing, "Typing on facebook.com…");
+});
+
+test("use_web_page uploads one of the bot's files with the button its instruction names", async () => {
+  const { run, calls } = turn();
+  await run.tools.useWebPage.execute({ instruction: "the Add photo button", file: "/files/chat/Uploads/poster.png", final: false });
+  assert.deepEqual(calls, [["9", "the Add photo button", { file: "/files/chat/Uploads/poster.png" }]]);
+  assert.equal(run.tools.useWebPage.inputSchema.safeParse({ instruction: "the photo field", file: "/profile/Cookies", final: false }).success, false,
+    "only its /files");
+  assert.deepEqual(await run.tools.useWebPage.execute({ instruction: "the box", text: "Hi", file: "/files/chat/a.png", final: false }),
+    { error: "Type text or upload a file in one step, not both." });
+  assert.equal(stepWords("useWebPage", { instruction: "Add photo", file: "/files/chat/Uploads/poster.png" }, { site: "facebook.com" }).doing,
+    "Uploading poster.png to facebook.com…");
+});
+
+// A reply that says it posted, submitted, ordered or paid goes back once when no final web step went through in it.
+test("a reply claiming it posted with no final web step behind it is sent back; one that did, or waits on a card, isn't", async () => {
+  const run = ({ finished = false, card = false, attempted = [] } = {}) => ({
+    tools: { useWebPage: {} }, webFinished: () => finished, showsCard: () => card, attempted, tabsSeen: () => null,
+    picturesOn: false, after: [], savedFiles: () => []
+  });
+  const checks = (r, text) => CLAIM_CHECKS.map((check) => check(r, text, "")).filter(Boolean);
+  assert.deepEqual(checks(run(), "Done — I've posted it on the Page, it's live."), [
+    "(Check from Mercbot: your reply says something was posted, submitted, ordered or paid for, but no step in this reply did it: " +
+      "no use_web_page step with final true went through. Do it now, with the person's OK, or say exactly where it stands: what's filled in, " +
+      "and what's still to be pressed.)"
+  ]);
+  assert.deepEqual(checks(run({ finished: true }), "I've posted it on the Page."), []);
+  assert.deepEqual(checks(run({ card: true }), "I've submitted the form once you say yes on the card."), [], "waiting on its card");
+  assert.deepEqual(checks(run(), "The post is ready in the composer: say yes and I'll post it."), [], "not a claim");
+  assert.deepEqual(checks(run({ attempted: ["send_email"] }), "I've submitted it by email."), [], "another tool did the work");
+
+  const { run: live } = turn();
+  await live.tools.useWebPage.execute({ instruction: "Click Post", final: true });
+  assert.equal(live.webFinished(), true, "a final step that went through counts");
 });

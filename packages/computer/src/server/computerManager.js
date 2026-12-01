@@ -13,7 +13,7 @@ import { createStagehandModel } from "./stagehandModel.js";
 import { BROWSER_START_MS, STEP_MS, WAKE_MS, launchWithRetry, retryable, within } from "./wakeLimits.js";
 import {
   OPEN_LIMITS, bounded, clickDirectly, covering, fingerprint, isOnSite, loginFields, openOn, readPage, readable, settled, siteName,
-  typeInto, typeValues
+  typeInto, typeValues, attachFile
 } from "./webPage.js";
 
 // Stagehand and Puppeteer, with the AI SDK Stagehand brings, are a large share of the code a server
@@ -106,6 +106,12 @@ function stopHelpers(computer) {
   }
 }
 
+/** A step's result with `shown`, the page in front after it: its address, title, what covers it and its screenshot. */
+async function stepResult(shown, result, screenshot) {
+  const about = { url: shown.url(), title: await shown.title(), covering: await covering(shown) };
+  return { ...result, ...about, screenshot: await screenshot(shown) };
+}
+
 /**
  * The bot computers this server runs.
  * @param {object} dependencies
@@ -163,6 +169,8 @@ export function createComputerManager({
   holdLimits = { ms: 60 * 60 * 1000, warningMs: 5 * 60 * 1000 },
   holdEnding = async () => true,
   startBrowser = null,
+  // Where a /files path is for the computer's browser: the same in its sandbox; a test without the sandbox gives its own.
+  fileForBrowser = (_computerId, file) => file,
   libraries = loadBrowserLibraries,
   clock = Date.now,
   noted
@@ -587,8 +595,10 @@ export function createComputerManager({
     computer.lastUsed = Date.now();
     const page = frontPage(computer);
     await settled(page);
-    // Text to type goes in exactly, into the field the instruction names (D-187).
-    if (typing?.text) return pageAfter(computer, await typeInto(computer.stagehand, page, instruction, typing.text, typing));
+    // Text to type goes in exactly, and a file to upload is given, to the field the instruction names (D-187, D-188).
+    const exact = typing?.text ? typeInto(computer.stagehand, page, instruction, typing.text, typing)
+      : typing?.file ? attachFile(computer.stagehand, page, instruction, typing.file, fileForBrowser(computerId, typing.file)) : null;
+    if (exact) return pageAfter(computer, await exact);
     const before = await fingerprint(page);
     // Stagehand's own limit ends a stuck step, so the steps queued behind it aren't stuck too.
     let result = await computer.stagehand.act(instruction, { timeout: 90000 });
@@ -609,12 +619,8 @@ export function createComputerManager({
     return pageAfter(computer, { success: Boolean(result?.data?.success ?? result?.success), message });
   }
 
-  /** A step's result with the page in front after it: its address, title, what covers it and its screenshot. */
-  async function pageAfter(computer, result) {
-    const shown = frontPage(computer);
-    const about = { url: shown.url(), title: await shown.title(), covering: await covering(shown) };
-    return { ...result, ...about, screenshot: await saveScreenshot(computer, shown) };
-  }
+  /** A step's result with the page in front after it (stepResult). */
+  const pageAfter = (computer, result) => stepResult(frontPage(computer), result, (shown) => saveScreenshot(computer, shown));
 
   /**
    * A login or code typed straight into the page in front: from the vault

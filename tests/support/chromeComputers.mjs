@@ -40,7 +40,10 @@ export async function standInSite(context) {
     if (request.url === "/shop/") headers["set-cookie"] = "cart=3; Path=/; Max-Age=86400";
     // A composer: a plain box, a rich one (contenteditable, as social sites' are) and a one-line field.
     const compose = '<textarea aria-label="Plain box" rows="12" cols="60"></textarea><div contenteditable="true" aria-label="Rich box" ' +
-      'style="min-height:200px;border:1px solid"></div><input aria-label="Title field"><p aria-label="Some words">Not a box</p>';
+      'style="min-height:200px;border:1px solid"></div><input aria-label="Title field"><p aria-label="Some words">Not a box</p>' +
+      // A file field, and a button that opens a hidden one's picker, as social sites' "Add photo" does.
+      '<input type="file" id="photo" aria-label="Photo field"><input type="file" id="hidden" style="display:none">' +
+      '<button aria-label="Add photo" onclick="document.getElementById(\'hidden\').click()">Add photo</button>';
     // A long page: 1,000 numbered lines, about 20,000 characters.
     const long = Array.from({ length: 1000 }, (_, line) => `<p>Line ${String(line + 1).padStart(4, "0")} of the long page.</p>`).join("");
     const extra = { "/compose": compose, "/long": long }[request.url] || "";
@@ -118,6 +121,8 @@ export async function servers(context) {
         coding: { running: () => false, stop: async () => {} },
         withDay: (_computerId, start) => start(),
         noted: () => {},
+        // The computer's files, which its sandbox shows its browser at /files, are in the test's folder.
+        fileForBrowser: (_computerId, file) => path.join(dir, "files", file.slice("/files/".length)),
         libraries: async () => ({
           // Stagehand's AI finds the element whose label is the instruction.
           Stagehand: {

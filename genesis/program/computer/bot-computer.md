@@ -325,6 +325,11 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   text (`keyboard.sendCharacter`) joined by Shift+Enter, after Ctrl+A and Backspace with `replace`, else at the end
   (Ctrl+End). It answers whether the box holds the text and the end of what it holds (`field`); a box in a frame of
   another site can't be read back and says so. Proved with a real Chromium in `tests/server/typedTextChrome.test.js`.
+- **Uploads and long pages (D-188, `webPage.js` `attachFile`, `readPage`):** `act(computerId, field, { file })` gives
+  the page one of the computer's files, only a /files path (`uploadable`), at that path in the sandbox
+  (`fileForBrowser`): set on a file field directly, or answering the picker a click on the field opens. A read answers
+  8,000 characters of the page's text from `from` with the whole text's `length`; `tabs({ action: "switch", tab, from })`
+  reads on. Whether a click changed the page is a hash of all its HTML (`fingerprint`).
 - **What a wake brings back (28 Nov):** Chrome starts with `--restore-last-session`, so it reopens every window and tab
   the bot left open, each with its history, scroll position, site storage and form fields (not what a rich editor
   held). The wake keeps them all and opens nothing (`browserTabs.js`), and every tab is followed by the recorder and the

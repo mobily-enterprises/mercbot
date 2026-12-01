@@ -52,6 +52,7 @@ export function stepWords(tool, input, seen = { site: "" }) {
     case "startSignIn":
       return words(`Opening the sign-in${hostOf(input?.address) ? ` on ${hostOf(input.address)}` : ""}…`, { after: "Reading the page…" });
     case "useWebPage":
+      if (input?.file) return words(`Uploading ${fileName(input.file) || "a file"} to ${on}…`, { after: "Looking at the page…" });
       return words(input?.text ? `Typing on ${on}…` : `Working on ${on}…`, { after: "Looking at the page…" });
     case "signInWithSavedLogin":
       return words(`Signing in${hostOf(input?.site) ? ` to ${hostOf(input.site)}` : ""}…`, { after: "Looking at the page…" });
@@ -92,7 +93,8 @@ function familyWords(tool) {
     [/^github/u, "Looking at GitHub…"],
     [/Email$|^mail|Draft$/u, "Working on the email…"],
     [/File|Files$|^savePage$|^keepPageCopy$/u, "Working on its files…"],
-    [/Bot$|^answer(Request|Invitation)$/u, "Talking with another bot…"],
+    [/^answerInvitation$/u, "Answering the invitation…"],
+    [/Bot$|^answerRequest$/u, "Talking with another bot…"],
     [/Skill$/u, "Looking at its skills…"],
     [/^use(App)$|^app/u, "Working in an app…"],
     [/^ask/u, "Asking you something…"]

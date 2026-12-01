@@ -2,10 +2,17 @@
 // it to settle, see what covers it, tell whether a click did anything, click an element directly, and find a login's
 // fields and type into them.
 
-/** Enough of the page to tell whether a click did anything. */
+/**
+ * Enough of the page to tell whether a click did anything: its address, a hash of all its HTML (a cart's count going
+ * from 1 to 2 changes it though not its length, so a click that worked is never clicked again) and what has focus.
+ */
 export function fingerprint(page) {
-  return page.evaluate(() => `${location.href}|${document.body?.innerHTML.length || 0}|${document.activeElement?.tagName || ""}`)
-    .catch(() => "");
+  return page.evaluate(() => {
+    const html = document.body?.innerHTML || "";
+    let hash = 2166136261;
+    for (let at = 0; at < html.length; at += 1) hash = Math.imul(hash ^ html.charCodeAt(at), 16777619);
+    return `${location.href}|${html.length}:${(hash >>> 0).toString(36)}|${document.activeElement?.tagName || ""}`;
+  }).catch(() => "");
 }
 
 /**
@@ -280,15 +287,14 @@ const SHOWN_MAX = 2000;
  * @param {{ replace?: boolean }} [options]
  */
 export async function typeInto(stagehand, page, field, text, { replace = false } = {}) {
-  const observed = await stagehand.observe(field);
-  const found = observed?.data?.find((entry) => entry.selector) || null;
+  const found = await observedPath(stagehand, field);
   const point = found && await page.evaluate((path) => {
     const element = document.evaluate(path, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
     if (!element) return null;
     element.scrollIntoView({ block: "center" });
     const box = element.getBoundingClientRect();
     return { x: box.left + box.width / 2, y: box.top + Math.min(box.height / 2, 12) };
-  }, found.selector.replace(/^xpath=/u, ""));
+  }, found);
   if (!point) return { success: false, message: `There's no ${field} on the page to type into. Nothing was typed.` };
   await page.mouse.click(point.x, point.y);
   if ((await page.evaluate(editedText)) === undefined) {
@@ -316,6 +322,51 @@ export async function typeInto(stagehand, page, field, text, { replace = false }
     message: success ? "Typed exactly as given." : "The box doesn't hold the text as given: see what it holds.",
     field: holds.length > SHOWN_MAX ? `…${holds.slice(-SHOWN_MAX)}` : holds
   };
+}
+
+/** The XPath of the element Stagehand finds for `field`, in plain words, or null. */
+async function observedPath(stagehand, field) {
+  const observed = await stagehand.observe(field);
+  const found = observed?.data?.find((entry) => entry.selector) || null;
+  return found ? found.selector.replace(/^xpath=/u, "") : null;
+}
+
+// The computer's files the browser may upload, as its sandbox shows them (desktopSandbox.js): never its profile.
+const UPLOADABLE = /^\/files\/(chat|bot|shared|db)\/(?!.*(^|\/)\.\.(\/|$))[^\0]+$/u;
+
+/** Whether `file` is one of the computer's files a page may be given (its /files path), never anything else of it. */
+const uploadable = (file) => UPLOADABLE.test(String(file));
+
+/**
+ * A file of the computer's given to the page (D-187), as a person choosing it in the file picker would: the element
+ * Stagehand finds for `field` is a file field, given the file at once, or a button or area that opens the picker when
+ * clicked, which is answered with the file. `local` is where the file is for the browser (the sandbox's own /files path).
+ * Answers whether the page was given it; whether the page took it (a preview, a name) is on its screenshot.
+ * @param {{ observe: (instruction: string) => Promise<{ data?: Array<{ selector?: string }> }> }} stagehand
+ * @param {import("puppeteer-core").Page} page
+ * @param {string} field
+ * @param {string} file its /files path
+ * @param {string} local
+ */
+export async function attachFile(stagehand, page, field, file, local) {
+  if (!uploadable(file)) return { success: false, message: "Only one of your files (/files/…) can be uploaded. Nothing was uploaded." };
+  const name = file.split("/").pop();
+  const found = await observedPath(stagehand, field);
+  const handle = found && (await page.evaluateHandle((path) =>
+    document.evaluate(path, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue, found)).asElement();
+  if (!handle) return { success: false, message: `There's no ${field} on the page to upload with. Nothing was uploaded.` };
+  try {
+    if (await handle.evaluate((element) => element.tagName === "INPUT" && element.type === "file")) {
+      await handle.uploadFile(local);
+    } else {
+      const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 5000 }), handle.click()]).catch(() => [null]);
+      if (!chooser) return { success: false, message: `Clicking ${field} didn't open a file picker. Nothing was uploaded.` };
+      await chooser.accept([local]);
+    }
+  } finally {
+    await handle.dispose();
+  }
+  return { success: true, message: `Gave the page ${name}. Look at the page to see that it took it before going on.` };
 }
 
 /** In the page: the text of the box with the cursor; null for one in a frame; undefined when no box has it. */

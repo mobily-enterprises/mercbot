@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 import { BOT, missing, servers, standInSite } from "../support/chromeComputers.mjs";
+import { fingerprint } from "../../packages/computer/src/server/webPage.js";
 
 // D-187 with a real Chromium: text the bot types goes into the field exactly, every line of it, in a plain box and in a
 // rich one (contenteditable, as a social site's composer is); `replace` clears the box first, else it's added at the
@@ -49,4 +52,46 @@ test("a field that isn't there, or isn't a box, gets nothing typed and says so",
   const words = await computer.act(BOT, "Some words", { text: "Hello" });
   assert.deepEqual([words.success, words.message], [false, "Clicking Some words didn't put the cursor in a box you can type in. Nothing was typed."]);
   assert.equal(typeof words.screenshot, "string", "each answer has the page's screenshot");
+});
+
+// D-187: one of the computer's files given to a page, to a file field or through the picker a button opens, as a person
+// choosing it would; anything but the computer's /files (its browser profile, say) is refused.
+test("a file of the computer's is uploaded to a file field and through a button's picker", { skip: missing || false }, async (context) => {
+  const site = await standInSite(context);
+  const { server, person, folderOf } = await servers(context);
+  const computer = server("first");
+  await mkdir(folderOf("files/chat/Uploads"), { recursive: true });
+  await writeFile(path.join(folderOf("files/chat/Uploads"), "poster.png"), "not really a png");
+  await computer.browse(BOT, `${site}/compose`);
+  const page = (await (await person()).pages()).find((tab) => tab.url() === `${site}/compose`);
+  const chosen = (id) => page.$eval(`#${id}`, (field) => [field.files[0]?.name, field.files[0]?.size]);
+
+  const field = await computer.act(BOT, "Photo field", { file: "/files/chat/Uploads/poster.png" });
+  assert.deepEqual([field.success, field.message], [true, "Gave the page poster.png. Look at the page to see that it took it before going on."]);
+  assert.deepEqual(await chosen("photo"), ["poster.png", 16]);
+  const button = await computer.act(BOT, "Add photo", { file: "/files/chat/Uploads/poster.png" });
+  assert.equal(button.success, true, button.message);
+  assert.deepEqual(await chosen("hidden"), ["poster.png", 16], "through the picker the button opened");
+  const words = await computer.act(BOT, "Some words", { file: "/files/chat/Uploads/poster.png" });
+  assert.deepEqual([words.success, words.message], [false, "Clicking Some words didn't open a file picker. Nothing was uploaded."]);
+  for (const file of ["/profile/Default/Cookies", "/files/chat/../../profile/Default/Cookies", "/etc/passwd"]) {
+    const refused = await computer.act(BOT, "Photo field", { file });
+    assert.deepEqual([refused.success, refused.message], [false, "Only one of your files (/files/…) can be uploaded. Nothing was uploaded."], file);
+  }
+  assert.deepEqual(await chosen("photo"), ["poster.png", 16], "the field still holds only the file it was given");
+});
+
+// A click that changed nothing is clicked once more (computerManager.js actOnPage), so whether it changed anything must
+// see a change that keeps the page's length, as a cart's count going from 1 to 2 does: else a click that worked is
+// done twice.
+test("a page whose count goes from 1 to 2 is a changed page", { skip: missing || false }, async (context) => {
+  const site = await standInSite(context);
+  const { server, person } = await servers(context);
+  await server("first").browse(BOT, `${site}/compose`);
+  const page = (await (await person()).pages()).find((tab) => tab.url() === `${site}/compose`);
+  await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<span id="cart">1</span>'));
+  const before = await fingerprint(page);
+  assert.equal(await fingerprint(page), before, "an unchanged page is the same");
+  await page.evaluate(() => { document.getElementById("cart").textContent = "2"; });
+  assert.notEqual(await fingerprint(page), before);
 });
