@@ -4,7 +4,7 @@ Everything you do in Mercbot happens in chats. A home's people and its bots are 
 
 ## The sidebar
 
-At the top of the sidebar are your home and **Search**, then two rows: **App Center**, where your home's apps are, and **Home files**. Below them are the chats you pinned, then the sections:
+At the top of the sidebar are your home and **Search**, then two rows: **App Center**, where your home's apps are, and **Home files**. Below them are the chats you pinned, each a row like the others with a pin beside its name, in the order you pinned them (drag one to reorder), then the sections:
 
 - **Rooms**: your home's everyone chat first, then the rooms you're in, then the home's Public rooms you aren't in, faded. **+** beside **Rooms** makes a new room.
 - **Apps**: the apps you pinned, and the apps whose bot you've talked to, newest first, each with its picture and its chat's latest words. Select one to open the app, with its chat when there's something new. It's only there once you have one.

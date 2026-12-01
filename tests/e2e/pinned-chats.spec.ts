@@ -2,13 +2,13 @@ import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
 import { connectTestDb, expect, focusRing, homeApi, homeWithBen, openShell, seedChat, seedMessage, shell, test, textContrast, type Page } from "./harness";
 
-// Pinned chats in the sidebar (D-112, D-135), on the Test Preview target, in a home of each test's own. The person's own
-// pins are a block above Rooms, "Pinned chats": each a chip of one line, no taller than a Rooms row, with its face, its
-// name and its marks; one across the sidebar, two or more in two columns. A chip opens its chat, shows it selected,
-// previews its latest message on hover, has a pinned chat's menu, drags to reorder the pins (the new order shown as it
-// goes, the block marked as where it drops), takes the keyboard's focus with a ring, and works in the phone's drawer.
-// The home's everyone chat is no chip: it's the first row under Rooms, with a pin mark, never dragged, and while it's
-// the only pinned chat there is no Pinned chats block. A room's Move to, in its menu, shows the person's sections beside
+// Pinned chats in the sidebar (D-112, D-135, D-189), on the Test Preview target, in a home of each test's own. The
+// person's own pins stay at the top of the list, "Pinned chats": each a row like any other, a Rooms row's height and
+// width, with its face, its whole name, its pin mark and its marks, in pin order. A pinned row opens its chat, shows it
+// selected, has a pinned chat's menu, drags to reorder the pins (the new order shown as it goes, the block marked as
+// where it drops), takes the keyboard's focus with a ring, and works in the phone's drawer. The home's everyone chat is
+// the first row under Rooms, with a pin mark, never dragged, and while it's the only pinned chat there is no Pinned
+// chats block. A room's Move to, in its menu, shows the person's sections beside
 // the menu, which stays open, and a section picked there closes both and files the room in it. Screenshots of 1, 2 and 4 pins, light and dark, desktop and
 // phone (390 by 844), are the output. Each test deletes the home and the person it makes.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/pinned-chats.spec.ts
@@ -19,9 +19,9 @@ type Home = Awaited<ReturnType<typeof homeWithBen>>;
 type Room = { id: string; title: string };
 
 const pinnedBlock = (page: Page) => shell.sidebar(page).getByRole("region", { name: "Pinned chats" });
-// Each chip's name, in order (its text would add its face's initials).
-const chipNames = (page: Page) => pinnedBlock(page).locator(".mb-tile__name");
-const chipNamed = (page: Page, title: string) => pinnedBlock(page).getByRole("button", { name: title, exact: true });
+// Each pinned row's name, in order (its text would add its face's initials).
+const pinnedNames = (page: Page) => pinnedBlock(page).locator(".mb-row__name");
+const pinnedRow = (page: Page, title: string) => pinnedBlock(page).getByRole("button", { name: title, exact: true });
 const roomsRows = (page: Page) => shell.section(page, "Rooms").locator("button.mb-row");
 const roomRow = (page: Page, title: string) => shell.section(page, "Rooms").getByRole("button", { name: title, exact: true });
 const chatNamed = (chatId: string) => new RegExp(`[?&]chat=${chatId}(&|$)`, "u");
@@ -64,31 +64,24 @@ async function withPins(page: Page, pins: string[], body: (home: Home, rooms: Re
   }
 }
 
-test("one pinned chat is a chip across the sidebar, no taller than a Rooms row in the same list", async ({ page }) => {
-  await withPins(page, ["Kitchen"], async (home) => {
+test("pinned chats stay at the top of the list as rows, in pin order, each a Rooms row's size with its whole name and pin mark", async ({ page }) => {
+  await withPins(page, ["Kitchen", "Quotes from the builders", "Boiler"], async (home) => {
     await openShell(page, "", home.path);
-    await expect(chipNames(page)).toHaveText(["Kitchen"]);
-    const block = await box(pinnedBlock(page));
-    const chip = await box(chipNamed(page, "Kitchen"));
+    await expect(pinnedNames(page)).toHaveText(["Kitchen", "Quotes from the builders", "Boiler"]);
     const row = await box(roomRow(page, "Garden"));
-    expect(block.height, "the Pinned chats block, against Garden's row").toBeLessThanOrEqual(row.height);
-    expect(chip.height).toBeLessThanOrEqual(row.height);
-    expect(Math.abs(chip.width - row.width), "as wide as a row").toBeLessThanOrEqual(1);
-  });
-});
-
-test("two or more pinned chats are chips in two columns, in pin order, each no taller than a Rooms row", async ({ page }) => {
-  await withPins(page, ["Kitchen", "Party", "Quotes", "Boiler"], async (home) => {
-    await openShell(page, "", home.path);
-    await expect(chipNames(page)).toHaveText(["Kitchen", "Party", "Quotes", "Boiler"]);
-    const row = await box(roomRow(page, "Garden"));
-    const [kitchen, party, quotes, boiler] = await Promise.all(["Kitchen", "Party", "Quotes", "Boiler"].map((title) => box(chipNamed(page, title))));
-    for (const chip of [kitchen, party, quotes, boiler]) expect(chip.height).toBeLessThanOrEqual(row.height);
-    expect([party.y, boiler.y], "two to a line").toEqual([kitchen.y, quotes.y]);
-    expect([quotes.x, boiler.x], "two columns").toEqual([kitchen.x, party.x]);
-    expect(quotes.y).toBeGreaterThan(kitchen.y);
-    expect(party.x + party.width - kitchen.x, "together as wide as a row").toBeLessThanOrEqual(row.width + 1);
-    expect((await box(pinnedBlock(page))).height, "two lines").toBeLessThanOrEqual(2 * row.height + 8);
+    const pins = await Promise.all(["Kitchen", "Quotes from the builders", "Boiler"].map((title) => box(pinnedRow(page, title))));
+    for (const pin of pins) {
+      expect(pin.height, "a row's height").toBe(row.height);
+      expect(Math.abs(pin.width - row.width), "a row's width").toBeLessThanOrEqual(1);
+      expect(pin.x).toBe(row.x);
+    }
+    expect([pins[1].y, pins[2].y], "one under another").toEqual([pins[0].y + pins[0].height + 2, pins[1].y + pins[1].height + 2]);
+    expect(pins[2].y, "above Rooms").toBeLessThan(row.y);
+    for (const title of ["Kitchen", "Quotes from the builders", "Boiler"]) {
+      const name = pinnedRow(page, title).locator(".mb-row__name");
+      expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth), `${title} isn't cut short`).toBe(true);
+      await expect(pinnedRow(page, title).locator(".mb-row__pin")).toBeVisible();
+    }
   });
 });
 
@@ -109,55 +102,43 @@ test("the everyone chat is the first row under Rooms with a pin mark, and alone 
     await expect(shell.menuItems(page)).toHaveText(["Mark as unread", "Rename chat", "Copy chat ID", "Hide from sidebar"]);
     await page.keyboard.press("Escape");
 
-    // Another room pinned is the only chip; the everyone chat stays Rooms' first row.
+    // Another room pinned is the only pinned row; the everyone chat stays Rooms' first row.
     await roomRow(page, "Garden").click({ button: "right" });
     await shell.menuItems(page).filter({ hasText: /^Pin$/u }).click();
-    await expect(chipNames(page)).toHaveText(["Garden"]);
+    await expect(pinnedNames(page)).toHaveText(["Garden"]);
     await expect(roomsRows(page).first()).toHaveAccessibleName(home.name);
     await expect(roomRow(page, "Garden")).toHaveCount(0);
   }, { everyone: true });
 });
 
-test("a chip opens its chat, shows it selected, and previews its latest message on hover", async ({ page }) => {
+test("a pinned row opens its chat and shows it selected", async ({ page }) => {
   await withPins(page, ["Kitchen", "Party"], async (home, rooms) => {
     await openShell(page, `?chat=${rooms.Garden.id}`, home.path);
-    const kitchen = chipNamed(page, "Kitchen");
+    const kitchen = pinnedRow(page, "Kitchen");
     await expect(kitchen).not.toHaveAttribute("aria-current", "page");
-
-    await kitchen.hover();
-    const preview = page.locator(".mb-tile-preview");
-    await expect(preview).toBeVisible();
-    await expect(preview).toContainText("Kitchen");
-    await expect(preview).toContainText("Kitchen: tiles arrive Monday");
-
+    await expect(kitchen, "its latest message in its description, as a row's").toHaveAttribute("title", /Kitchen: tiles arrive Monday/u);
     await kitchen.click();
     await expect(page).toHaveURL(chatNamed(rooms.Kitchen.id));
     await expect(kitchen).toHaveAttribute("aria-current", "page");
-    await expect(chipNamed(page, "Party")).not.toHaveAttribute("aria-current", "page");
-    // Selected, it keeps the tile's background with the pointer away; the other chip has none.
-    await shell.composer(page).hover();
-    await expect(preview).toBeHidden();
-    const themed = await page.locator(".v-application").evaluate((element) => getComputedStyle(element).getPropertyValue("--v-theme-secondary-container").trim());
-    const background = (target: ReturnType<Page["locator"]>) => target.evaluate((element) => getComputedStyle(element).backgroundColor.replace(/\s/gu, ""));
-    expect(await background(kitchen)).toBe(`rgb(${themed.replace(/\s/gu, "")})`);
-    expect(await background(chipNamed(page, "Party"))).toBe("rgba(0,0,0,0)");
+    await expect(kitchen).toHaveClass(/\bmb-row--selected\b/u);
+    await expect(pinnedRow(page, "Party")).not.toHaveAttribute("aria-current", "page");
   });
 });
 
-test("a chip has a pinned chat's menu, and dragging it reorders the pins, showing the new order as it goes", async ({ page }) => {
+test("a pinned row has a pinned chat's menu, and dragging it reorders the pins, showing the new order as it goes", async ({ page }) => {
   await withPins(page, ["Kitchen", "Party"], async (home, rooms) => {
     await openShell(page, `?chat=${rooms.Garden.id}`, home.path);
-    await chipNamed(page, "Kitchen").click({ button: "right" });
+    await pinnedRow(page, "Kitchen").click({ button: "right" });
     await expect(shell.menuItems(page)).toHaveText(["Unpin", "Mark as unread", "Rename chat", "Copy chat ID", "Hide from sidebar", "Leave chat", "Archive", "Delete"]);
     await page.keyboard.press("Escape");
     await expect(shell.menuItems(page)).toHaveCount(0);
 
     // Dragged over Party, Kitchen takes its place at once, and the block shows it's where the drop goes.
-    await chipNamed(page, "Kitchen").hover();
+    await pinnedRow(page, "Kitchen").hover();
     await page.mouse.down();
-    const party = await box(chipNamed(page, "Party"));
+    const party = await box(pinnedRow(page, "Party"));
     await page.mouse.move(party.x + party.width / 2, party.y + party.height / 2, { steps: 8 });
-    await expect(chipNames(page)).toHaveText(["Party", "Kitchen"]);
+    await expect(pinnedNames(page)).toHaveText(["Party", "Kitchen"]);
     await expect(pinnedBlock(page)).toHaveClass(/\bmb-drop-zone\b/u);
     const saved = page.waitForResponse((response) => response.request().method() === "PUT" && new URL(response.url()).pathname === `/api${home.path}/chat-pins`);
     await page.mouse.up();
@@ -165,10 +146,10 @@ test("a chip has a pinned chat's menu, and dragging it reorders the pins, showin
     expect(answer.ok()).toBe(true);
     expect(answer.request().postDataJSON()).toEqual({ chatIds: [rooms.Party.id, rooms.Kitchen.id] });
     await expect(pinnedBlock(page)).not.toHaveClass(/\bmb-drop-zone\b/u);
-    await expect(chipNames(page)).toHaveText(["Party", "Kitchen"]);
+    await expect(pinnedNames(page)).toHaveText(["Party", "Kitchen"]);
 
     await openShell(page, "", home.path);
-    await expect(chipNames(page), "kept").toHaveText(["Party", "Kitchen"]);
+    await expect(pinnedNames(page), "kept").toHaveText(["Party", "Kitchen"]);
   });
 });
 
@@ -205,14 +186,14 @@ test("a room's Move to shows the sections beside its menu, which stays open, and
   });
 });
 
-test("a chip takes the keyboard's focus with a ring, and Enter opens its chat", async ({ page }) => {
+test("a pinned row takes the keyboard's focus with a ring, and Enter opens its chat", async ({ page }) => {
   await withPins(page, ["Kitchen", "Party"], async (home, rooms) => {
     await openShell(page, `?chat=${rooms.Garden.id}`, home.path);
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme });
       await shell.section(page, "Rooms").getByRole("button", { name: "Rooms", exact: true }).focus();
       await page.keyboard.press("Shift+Tab");
-      const party = chipNamed(page, "Party");
+      const party = pinnedRow(page, "Party");
       await expect(party).toBeFocused();
       const ring = await focusRing(party);
       expect(ring.style, colorScheme).toBe("solid");
@@ -221,29 +202,29 @@ test("a chip takes the keyboard's focus with a ring, and Enter opens its chat", 
     }
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(chatNamed(rooms.Party.id));
-    await expect(chipNamed(page, "Party")).toHaveAttribute("aria-current", "page");
+    await expect(pinnedRow(page, "Party")).toHaveAttribute("aria-current", "page");
   });
 });
 
-test("Rename chat on a chip names it in place, a row's height: Enter keeps the new name, Escape the old one", async ({ page }) => {
+test("Rename chat on a pinned row names it in place, a row's height: Enter keeps the new name, Escape the old one", async ({ page }) => {
   await withPins(page, ["Kitchen", "Party"], async (home, rooms) => {
     await openShell(page, `?chat=${rooms.Garden.id}`, home.path);
     const row = await box(roomRow(page, "Bathroom"));
     const rename = async (title: string) => {
-      await chipNamed(page, title).click({ button: "right" });
+      await pinnedRow(page, title).click({ button: "right" });
       await shell.menuItems(page).filter({ hasText: /^Rename chat$/u }).click();
       const field = pinnedBlock(page).getByRole("textbox", { name: "Chat name" });
       await expect(field).toBeFocused();
       await expect(field).toHaveValue(title);
       expect(await field.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd]), "its name selected").toEqual([0, title.length]);
-      const chip = await box(field.locator("xpath=ancestor::button[1]"));
-      expect(chip.height, "the chip stays a row's height").toBeLessThanOrEqual(row.height);
+      const pinned = await box(field.locator("xpath=ancestor::button[1]"));
+      expect(pinned.height, "the row stays a row's height").toBeLessThanOrEqual(row.height);
       const input = await box(field);
-      expect(input.x + input.width, "the field within its chip").toBeLessThanOrEqual(chip.x + chip.width);
+      expect(input.x + input.width, "the field within its row").toBeLessThanOrEqual(pinned.x + pinned.width);
       return field;
     };
 
-    // Enter keeps the new name, on the chip and for the chat.
+    // Enter keeps the new name, on the row and for the chat.
     const kitchen = await rename("Kitchen");
     const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api${home.path}/chats/${rooms.Kitchen.id}`);
     await kitchen.fill("Kitchen and dining");
@@ -251,7 +232,7 @@ test("Rename chat on a chip names it in place, a row's height: Enter keeps the n
     const answer = await saved;
     expect([answer.ok(), answer.request().postDataJSON()]).toEqual([true, { title: "Kitchen and dining" }]);
     await expect(kitchen).toHaveCount(0);
-    await expect(chipNames(page)).toHaveText(["Kitchen and dining", "Party"]);
+    await expect(pinnedNames(page)).toHaveText(["Kitchen and dining", "Party"]);
 
     // Escape leaves it as it was, asking nothing of the server.
     const asked: string[] = [];
@@ -262,25 +243,25 @@ test("Rename chat on a chip names it in place, a row's height: Enter keeps the n
     await party.fill("Nothing");
     await party.press("Escape");
     await expect(party).toHaveCount(0);
-    await expect(chipNames(page)).toHaveText(["Kitchen and dining", "Party"]);
+    await expect(pinnedNames(page)).toHaveText(["Kitchen and dining", "Party"]);
     expect(asked).toEqual([]);
   });
 });
 
-test("on a phone the pinned chats are in the drawer, within its width, and a chip opens its chat and closes the drawer", async ({ page }) => {
+test("on a phone the pinned chats are in the drawer, within its width, and a pinned row opens its chat and closes the drawer", async ({ page }) => {
   await withPins(page, ["Kitchen", "Party"], async (home, rooms) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await openShell(page, `?chat=${rooms.Garden.id}`, home.path);
     await shell.chat(page).getByRole("button", { name: "Your chats" }).click();
-    await expect(chipNames(page)).toHaveText(["Kitchen", "Party"]);
+    await expect(pinnedNames(page)).toHaveText(["Kitchen", "Party"]);
     const sidebar = await box(shell.sidebar(page));
     for (const title of ["Kitchen", "Party"]) {
-      const chip = await box(chipNamed(page, title));
-      expect(chip.x + chip.width, `${title} within the drawer`).toBeLessThanOrEqual(sidebar.x + sidebar.width);
-      expect(chip.height).toBeLessThanOrEqual((await box(roomRow(page, "Garden"))).height);
+      const pinned = await box(pinnedRow(page, title));
+      expect(pinned.x + pinned.width, `${title} within the drawer`).toBeLessThanOrEqual(sidebar.x + sidebar.width);
+      expect(pinned.height).toBe((await box(roomRow(page, "Garden"))).height);
     }
-    await chipNamed(page, "Party").click();
+    await pinnedRow(page, "Party").click();
     await expect(page).toHaveURL(chatNamed(rooms.Party.id));
     await expect(shell.sidebar(page)).toBeHidden();
   });
@@ -313,13 +294,13 @@ for (const count of [1, 2, 4]) {
     const pins = ["Kitchen", "Saturday party", "Quotes from the builders", "Boiler"].slice(0, count);
     await withPins(page, pins, async (home, rooms) => {
       await openShell(page, `?chat=${rooms.Kitchen.id}`, home.path);
-      await expect(chipNamed(page, pins.at(-1)!)).toBeVisible();
+      await expect(pinnedRow(page, pins.at(-1)!)).toBeVisible();
       await shots(page, testInfo, `pinned-${count}`);
-      await expect(chipNames(page)).toHaveText(pins);
+      await expect(pinnedNames(page)).toHaveText(pins);
       await expect(roomsRows(page).first()).toHaveAccessibleName(home.name);
       for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
-        for (const title of pins) expect(await textContrast(chipNamed(page, title)), `${colorScheme}: ${title}'s name`).toBeGreaterThanOrEqual(4.5);
+        for (const title of pins) expect(await textContrast(pinnedRow(page, title)), `${colorScheme}: ${title}'s name`).toBeGreaterThanOrEqual(4.5);
       }
     }, { everyone: true });
   });

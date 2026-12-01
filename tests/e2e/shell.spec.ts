@@ -187,7 +187,7 @@ test("a sent message and its answer can be acted on as soon as they show", async
 });
 
 // A direct chat, a bot's row in Bots, takes no title (its bot's name is its name), no section and no archive, and can't
-// be left; its maker, as the home's owner too, deletes it (chatMenus.js). Pinned, it's a tile too.
+// be left; its maker, as the home's owner too, deletes it (chatMenus.js). Pinned, it's a pinned row too.
 test("a chat's menu offers its actions, and Pin pins it until Unpin", async ({ page }) => {
   const calls = homeCalls(page);
   await ottoChat(page);
@@ -195,13 +195,13 @@ test("a chat's menu offers its actions, and Pin pins it until Unpin", async ({ p
   await (await sidebarEntry(page, "Bots", "Otto")).click({ button: "right" });
   await expect(shell.menuItems(page)).toHaveText(["Pin", "Mark as unread", "Copy chat ID", "Delete"]);
   await shell.menuItems(page).filter({ hasText: /^Pin$/u }).click();
-  const tile = shell.sidebar(page).getByRole("region", { name: "Pinned chats" }).getByRole("button", { name: "Otto", exact: true });
-  await expect(tile).toBeVisible();
-  await tile.click({ button: "right" });
+  const pinned = shell.sidebar(page).getByRole("region", { name: "Pinned chats" }).getByRole("button", { name: "Otto", exact: true });
+  await expect(pinned).toBeVisible();
+  await pinned.click({ button: "right" });
   // A direct chat offers no Hide from sidebar, pinned or not (fc5b8b2).
   await expect(shell.menuItems(page)).toHaveText(["Unpin", "Mark as unread", "Copy chat ID", "Delete"]);
   await shell.menuItems(page).filter({ hasText: "Unpin" }).click();
-  await expect(tile).toHaveCount(0);
+  await expect(pinned).toHaveCount(0);
   await expect(shell.chatRow(page, "Otto")).toBeVisible();
   expect(calls.filter((call) => call.includes("pinned"))).toEqual(["PATCH /chats/:id/place pinned", "PATCH /chats/:id/place pinned"]);
 });

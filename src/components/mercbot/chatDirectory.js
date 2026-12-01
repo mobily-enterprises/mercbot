@@ -211,8 +211,3 @@ export function buildRailModel(model) {
 export function railOrder(model) {
   return [...new Set(buildRailModel(model).flat().map((item) => item.id))];
 }
-
-// The pinned chips' layout (D-135): one across the block, two or more in two columns.
-export function tileLayout(count) {
-  return count === 1 ? "single" : "columns";
-}

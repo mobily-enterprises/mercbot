@@ -6975,3 +6975,15 @@ Proved by `typedTextTool.test.js`, `typedTextChrome.test.js` and `restoredTabsCh
 uploads, refused paths, a long page read in parts, a changed count), `browserTabsTool.test.js`, `googleApps.test.js`,
 `calendarInfo.test.js`, `signInSecrets.test.js`, `stepLine.test.js`, `approvalAction.integration.test.js` and
 `resilience.integration.test.js`.
+
+## D-189 — Pinned chats are rows at the top of the list (2026-12-01)
+
+*Amends D-135's pinned chips. The owner, on the chips: "Pinning just makes sure that the app stays at the top of the
+list. This is worse than useless."*
+
+Pinned chats were chips, two to a line, their names cut to a few letters ("WOD…"), so pins of similar names couldn't
+be told apart. A pinned chat is now a row like any other at the top of the list (`MercbotChatList.vue`, the
+`MercbotSidebarRow` every room uses, with its pin mark): its face, its whole name as far as the sidebar's width goes,
+its globe or lock, its marks and its latest message in its description, in pin order, dragged to reorder them as
+before. The chips' hover card went with them. Proved by `tests/client/chatList.vitest.js` and, in the browser,
+`tests/e2e/pinned-chats.spec.ts`.

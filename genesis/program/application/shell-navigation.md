@@ -135,10 +135,9 @@ render across compact, medium, and expanded layouts.
   the Search icon button; under it, always in view, two full-width rows like a chat's, App Center and Home files
   (`MercbotAppsEntry.vue` and `MercbotFilesEntry.vue` `row`, `MercbotSidebarRow`, each selected while its page is open,
   D-158). Below them (`MercbotChatList.vue`, `chatDirectory.js` `buildSidebarModel`): the chats the
-  person pinned ("Pinned chats", any chat but the everyone chat, D-135), each a chip of one line as tall as a row (its
-  24 px face with its unread, "@" or waiting mark, its globe or lock and name, cut short), one across the list or two to
-  a line (`tileLayout`), hovering or selected in `secondary-container`, its latest message in a card on hover; then the
-  sections, each with a small header whose title
+  person pinned ("Pinned chats", any chat but the everyone chat, D-135), at the top of the list as rows like any other
+  (`MercbotSidebarRow` with its pin mark, D-189: its face, whole name, globe or lock and marks, its latest message in its
+  description), in pin order, dragged to reorder them; then the sections, each with a small header whose title
   folds and unfolds it (`foldSection`, saved on the device for each home, `shellPreferences.folded`) and a + icon button:
   - **Rooms** (+ "New room"; "+ New room" at its foot while there are none but the everyone chat): the home's everyone
     chat first, in no section, with a pin mark (`MercbotSidebarRow` `pinned`), a pinned chat's menu and no drag; then

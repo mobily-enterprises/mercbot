@@ -1,5 +1,4 @@
 import { computed, ref } from "vue";
-import { tileLayout } from "./chatDirectory.js";
 
 /** The picture under the pointer while a row is dragged: the chat's initial and name. */
 function dragGhost(title) {
@@ -30,7 +29,6 @@ export function useChatDrag({ model, command, titleOf }) {
     if (!tileOrder.value) return model().tiles;
     return tileOrder.value.map((id) => model().tiles.find((chat) => chat.id === id)).filter(Boolean);
   });
-  const layout = computed(() => tileLayout(tiles.value.length));
 
   function startRowDrag(event, chat) {
     draggingChatId.value = chat.id;
@@ -77,5 +75,5 @@ export function useChatDrag({ model, command, titleOf }) {
     endDrag();
   }
 
-  return { draggingChatId, dropGroupKey, tileOrder, tiles, layout, startRowDrag, startTileDrag, overTile, dropTiles, overGroup, dropOnGroup, endDrag };
+  return { draggingChatId, dropGroupKey, tileOrder, tiles, startRowDrag, startTileDrag, overTile, dropTiles, overGroup, dropOnGroup, endDrag };
 }

@@ -13,14 +13,13 @@ import { initialsOf } from "./messageAuthors.js";
 import { useChatDrag } from "./useChatDrag.js";
 import { typingLine, typingNames } from "./useChatTyping.js";
 
-// The expanded sidebar's list (D-112, plan 4.1): the chats the person pinned, as tiles, then Rooms (the home's everyone
-// chat its first row, D-135), People and Bots, each folding by its title and with its + (New room; a copy's Invite
-// people, extensions.js peopleActions; Add bots), then hidden and archived rooms. A tile is a chip of one line, a row's
-// height, one across the list or two to a line (D-135). Rows are one line (MercbotSidebarRow): a room shows its members'
-// faces, its name, and a globe or a lock; a
+// The expanded sidebar's list (D-112, plan 4.1): the chats the person pinned, at the top as rows with a pin mark
+// (D-189), then Rooms (the home's everyone chat its first row, D-135), People and Bots, each folding by its title and with
+// its + (New room; a copy's Invite people, extensions.js peopleActions; Add bots), then hidden and archived rooms. Rows
+// are one line (MercbotSidebarRow): a room shows its members' faces, its name, and a globe or a lock; a
 // person their initials and name; a bot its live face, name and template's name. Rooms the person isn't in are faded,
 // under "N more public rooms" when there are more than three; past seven, people and bots neither added nor talked with
-// lately go under "N more". Menus, drag and drop for rooms and tiles. Every change is emitted as a command for the
+// lately go under "N more". Menus, drag and drop for rooms and pinned chats. Every change is emitted as a command for the
 // shell to carry out.
 const props = defineProps({
   model: { type: Object, required: true },
@@ -51,7 +50,6 @@ const titleOf = (chat) => chatTitle(chat, props.me);
 
 // Context menu at the pointer.
 const menu = ref({ open: false, target: [0, 0], items: [] });
-const previewChatId = ref("");
 const hoveredChatId = ref("");
 
 // A chat's face shows its bot's mood; an idle bot glances at the pointer.
@@ -70,7 +68,6 @@ function confirmAsked() {
 }
 
 function openMenu(event, items) {
-  previewChatId.value = "";
   menu.value = { open: true, target: [event.clientX, event.clientY], items };
 }
 
@@ -145,7 +142,7 @@ function onRenameKeydown(event) {
   }
 }
 
-const { draggingChatId, dropGroupKey, tileOrder, tiles, layout, startRowDrag, startTileDrag, overTile, dropTiles, overGroup, dropOnGroup, endDrag } =
+const { draggingChatId, dropGroupKey, tileOrder, tiles, startRowDrag, startTileDrag, overTile, dropTiles, overGroup, dropOnGroup, endDrag } =
   useChatDrag({ model: () => props.model, command, titleOf });
 
 // Someone else typing in a chat, as its row says it (useChatTyping.js): "Ana is typing", or "".
@@ -188,41 +185,35 @@ const SECTIONS = computed(() => [
 
 <template>
   <div class="mb-list">
+    <!-- The person's pinned chats (D-135, D-189): at the top of the list, each a row like any other, with its pin mark,
+         dragged to reorder them. -->
     <section
       v-if="tiles.length"
-      class="mb-tiles"
-      :class="[`mb-tiles--${layout}`, { 'mb-drop-zone': tileOrder }]"
+      class="mb-pinned"
+      :class="{ 'mb-drop-zone': tileOrder }"
       aria-label="Pinned chats"
       @dragover.prevent
       @drop.prevent="dropTiles"
     >
-      <v-menu
-        v-for="chat in tiles"
-        :key="chat.id"
-        :model-value="previewChatId === chat.id"
-        open-on-hover
-        :open-delay="300"
-        :close-delay="0"
-        location="end"
-        :offset="4"
-        :disabled="Boolean(draggingChatId) || menu.open || renamingChatId === chat.id"
-        content-class="mb-popover mb-tile-preview"
-        transition="mb-preview"
-        @update:model-value="previewChatId = $event ? chat.id : ''"
-      >
-        <template #activator="{ props: previewProps }">
-          <button
-            v-bind="previewProps"
-            type="button"
-            class="mb-tile"
-            :class="{
-              'mb-tile--selected': chat.id === currentChatId,
-              'mb-switching': chat.id === switchHighlightId,
-              'mb-dragging': chat.id === draggingChatId
-            }"
-            :aria-current="chat.id === currentChatId ? 'page' : undefined"
-            :aria-label="rowLabel(chat)"
-            :draggable="renamingChatId !== chat.id"
+      <ul class="mb-rows">
+        <li v-for="chat in tiles" :key="chat.id">
+          <MercbotSidebarRow
+            :label="rowLabel(chat)"
+            :name="titleOf(chat)"
+            :tip="rowTip(chat)"
+            :kind-icon="kindIcon(chat)"
+            :kind-label="kindLabel(chat)"
+            pinned
+            :selected="chat.id === currentChatId"
+            :switching="chat.id === switchHighlightId"
+            :dragging="chat.id === draggingChatId"
+            :hint="hints[chat.id]"
+            :draft="hasDraft(chat)"
+            :typing="typingOf(chat)"
+            :waiting="waitingTaskOf(chat)"
+            :mentioned="chat.mentioned"
+            :unread="chat.unread"
+            :draggable="renamingChatId === chat.id ? 'false' : 'true'"
             @click="emit('select', chat.id)"
             @contextmenu.prevent="chatMenu($event, chat, 'tile')"
             @mouseenter="hoveredChatId = chat.id"
@@ -231,38 +222,21 @@ const SECTIONS = computed(() => [
             @dragenter.prevent="overTile(chat)"
             @dragend="endDrag"
           >
-            <span class="mb-tile__avatar">
-              <MercbotChatAvatar :chat="chat" :me="me" :size="24" :state="moodOf(chat)" />
-              <span v-if="waitingTaskOf(chat)" class="mb-badge mb-badge--unread mb-badge--waiting" aria-label="Waiting for you" />
-              <span v-else-if="chat.mentioned" class="mb-badge mb-badge--mention" aria-label="Mentioned you">@</span>
-              <span v-else-if="chat.unread" class="mb-badge mb-badge--unread" aria-label="Unread" />
-            </span>
-            <!-- Rename chat, from its menu: the name becomes a field in place, as on a row. -->
-            <input
-              v-if="renamingChatId === chat.id"
-              v-model="renameValue"
-              class="mb-inline-name mb-inline-name--tile"
-              aria-label="Chat name"
-              placeholder="Its members' names"
-              @click.stop
-              @keydown="onRenameKeydown"
-              @blur="commitRename"
-            >
-            <span v-else class="mb-tile__name">
-              <v-icon v-if="!isDirect(chat) && !chat.directPerson" :icon="kindIcon(chat)" size="11" class="mb-kind" :aria-label="kindLabel(chat)" />
-              {{ titleOf(chat) }}
-            </span>
-            <kbd v-if="hints[chat.id]" class="mb-hint mb-hint--tile">{{ hints[chat.id] }}</kbd>
-          </button>
-        </template>
-        <div class="mb-tile-preview__card">
-          <div class="mb-tile-preview__head">
-            <MercbotChatAvatar :chat="chat" :me="me" :size="14" />
-            <span>{{ titleOf(chat) }}</span>
-          </div>
-          <p v-if="previewLine(chat, me)" class="mb-tile-preview__text">{{ previewLine(chat, me) }}</p>
-        </div>
-      </v-menu>
+            <MercbotChatAvatar :chat="chat" :me="me" :size="24" :state="moodOf(chat)" />
+            <template v-if="renamingChatId === chat.id" #name>
+              <input
+                v-model="renameValue"
+                class="mb-inline-name"
+                aria-label="Chat name"
+                placeholder="Its members' names"
+                @click.stop
+                @keydown="onRenameKeydown"
+                @blur="commitRename"
+              >
+            </template>
+          </MercbotSidebarRow>
+        </li>
+      </ul>
     </section>
 
     <!-- Rooms: the person's own by section, then the public ones they aren't in, faded. -->
@@ -598,74 +572,3 @@ const SECTIONS = computed(() => [
 </template>
 
 <style scoped src="./MercbotChatList.css"></style>
-
-<style>
-.mb-tile-preview__card {
-  max-width: 240px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgb(var(--v-theme-surface));
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.mb-tile-preview__head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-}
-
-.mb-tile-preview__text {
-  display: -webkit-box;
-  overflow: hidden;
-  margin: 4px 0 0;
-  font-size: 13px;
-  line-height: 18px;
-  color: rgb(var(--v-theme-on-surface-variant));
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-/* The preview follows the tile only; leaving the tile closes it. */
-.mb-tile-preview {
-  border-radius: 10px !important;
-  pointer-events: none;
-}
-
-.mb-preview-enter-active {
-  transition: opacity 60ms ease;
-}
-
-.mb-preview-enter-from {
-  opacity: 0;
-}
-
-.mb-drag-ghost {
-  position: fixed;
-  top: -200px;
-  left: -200px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 80px;
-  height: 80px;
-  padding-top: 8px;
-  border-radius: 10px;
-  background: rgb(var(--v-theme-surface-container-lowest));
-  box-shadow: 0 4px 12px rgba(var(--v-theme-shadow), 0.12);
-  font: 12px var(--v-font-body);
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.mb-drag-ghost span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: rgb(var(--v-theme-surface-container-highest));
-  font-weight: 600;
-}
-</style>

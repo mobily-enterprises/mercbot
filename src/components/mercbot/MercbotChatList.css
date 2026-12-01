@@ -2,80 +2,10 @@
   padding: 0 13px 0 12px;
 }
 
-/* The person's pinned chats (D-135): a block of their own above Rooms, each a chip of one line as tall as a row, one
-   across the list or two to a line. */
-.mb-tiles {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 4px;
+/* The person's pinned chats (D-189): rows at the top of the list, a little apart from Rooms. */
+.mb-pinned {
   margin-bottom: 8px;
   border-radius: 8px;
-}
-
-.mb-tiles--single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.mb-tile {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 32px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.mb-tile:hover,
-.mb-tile--selected {
-  background: rgb(var(--v-theme-secondary-container));
-}
-
-.mb-tile__avatar {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-}
-
-/* Public or Private: a globe or a lock beside a chat's name (D15). */
-.mb-kind {
-  flex: none;
-  margin-left: 2px;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-tile__name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 14px;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mb-badge {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid rgb(var(--v-theme-surface-container-low));
-  border-radius: 50%;
-}
-
-.mb-badge--unread {
-  width: 10px;
-  height: 10px;
-  background: rgb(var(--v-theme-link));
 }
 
 .mb-header-wrap {
@@ -141,26 +71,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.mb-badge.mb-badge--waiting {
-  background: rgb(var(--v-theme-warning));
-}
-
-/* Someone mentioned the person here, unread since (D-114): an "@" on the tile's face. */
-.mb-badge--mention {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: rgb(var(--v-theme-link));
-  color: rgb(var(--v-theme-surface));
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
 }
 
 /* Rooms, People and Bots: a small label row with the title, which folds the section, and its +. */
@@ -270,40 +180,13 @@
   outline: none;
 }
 
-/* A chip's name being renamed: the field takes the rest of its line. */
-.mb-inline-name--tile {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 .mb-inline-name--header {
   height: 24px;
   font-size: 12px;
 }
 
-.mb-hint {
-  flex: none;
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: rgb(var(--v-theme-surface-container-high));
-  box-shadow: 0 0 0 1px rgb(var(--v-theme-outline-variant));
-  font: 600 10px/16px var(--v-font-body);
-  color: rgb(var(--v-theme-on-surface-variant));
-  text-align: center;
-}
-
-.mb-hint--tile {
-  margin-left: auto;
-}
-
 .mb-switching {
   outline: 2px solid rgb(var(--v-theme-on-surface));
-  outline-offset: -2px;
-}
-
-.mb-tile:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: -2px;
 }
 

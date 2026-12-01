@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRailModel, buildSidebarModel, railOrder, shownEntries, tileLayout, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
+import { buildRailModel, buildSidebarModel, railOrder, shownEntries, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
 
 // The sidebar's arrangement (D-112, plan 4.1, D-135): the person's pinned chats, then Rooms (the home's everyone chat
 // its first row, then rows by section, then the public rooms the person isn't in, faded), People and Bots (each from the
@@ -138,10 +138,6 @@ describe("sidebar model", () => {
     });
     expect(buildRailModel(model).map(ids), "pinned, then every room, the everyone chat first and a collapsed section's too").toEqual([["1"], ["6", "2", "3"]]);
     expect(railOrder(model)).toEqual(["1", "6", "2", "3"]);
-  });
-
-  it("lays out one pinned chat across the block and more in two columns", () => {
-    expect([tileLayout(1), tileLayout(2), tileLayout(3), tileLayout(7)]).toEqual(["single", "columns", "columns", "columns"]);
   });
 });
 

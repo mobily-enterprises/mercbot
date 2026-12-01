@@ -45,14 +45,13 @@ const buttons = (html) => [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>
   label: /aria-label="([^"]*)"/u.exec(attributes)?.[1] ?? null,
   classes: (/class="([^"]*)"/u.exec(attributes)?.[1] ?? "").split(" ")
 }));
-/** The list from the top, in order: each tile, section, heading and row, as "tile <name>", "section <name>", "heading
- * <name>", "row <name>", and the "N more" and "+ …" buttons as "more <words>". */
+/** The list from the top, in order: each section, heading and row, as "section <name>", "heading <name>", "row <name>",
+ * and the "N more" and "+ …" buttons as "more <words>". */
 const outline = (html) => [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>|<span class="mb-header__label">([^<]*)</gu)].flatMap(([, attributes, inside, heading]) => {
   if (heading !== undefined) return [`heading ${heading}`];
   const [entry] = buttons(`<button${attributes}>${inside}</button>`);
   if (entry.classes.includes("mb-section__title")) return [`section ${/mb-section__label">([^<]*)</u.exec(inside)?.[1]}`];
   if (entry.classes.includes("mb-header")) return [`heading ${/mb-header__label">([^<]*)</u.exec(inside)?.[1]}`];
-  if (entry.classes.includes("mb-tile")) return [`tile ${entry.label}`];
   if (entry.classes.includes("mb-row")) return [`row ${entry.label}${entry.classes.includes("mb-row--faded") ? " (faded)" : ""}`];
   if (entry.classes.includes("mb-more") || entry.classes.includes("mb-foot")) return [`more ${entry.text}`];
   return [];
@@ -95,11 +94,11 @@ function list(chats, { sections = [], hiddenExpanded = false, archivedExpanded =
 }
 
 describe("the chat list", () => {
-  it("shows the pinned chats as tiles, then Rooms with the everyone chat its first row, which can't be dragged, then People and Bots", async () => {
+  it("shows the pinned chats at the top as rows, then Rooms with the everyone chat its first row, which can't be dragged, then People and Bots", async () => {
     const html = await list([DIRECT, BATHROOM, PARTY, KITCHEN, EVERYONE], { sections: SECTIONS });
     expect(outline(html)).toEqual([
-      "tile Kitchen reno",
-      "tile Saturday party, private",
+      "row Kitchen reno",
+      "row Saturday party, private",
       "section Rooms",
       "row Rossi family",
       "heading Renovations",
@@ -110,9 +109,12 @@ describe("the chat list", () => {
       "section Bots",
       "row Chef"
     ]);
-    const draggable = Object.fromEntries(buttons(html).filter((entry) => entry.classes.includes("mb-tile") || entry.label === "Rossi family")
-      .map((entry) => [entry.label, /draggable="([^"]*)"/u.exec(entry.attributes)?.[1]]));
+    const pinned = ["Rossi family", "Kitchen reno", "Saturday party, private"];
+    const rows = buttons(html).filter((entry) => pinned.includes(entry.label));
+    const draggable = Object.fromEntries(rows.map((entry) => [entry.label, /draggable="([^"]*)"/u.exec(entry.attributes)?.[1]]));
     expect(draggable).toEqual({ "Rossi family": "false", "Kitchen reno": "true", "Saturday party, private": "true" });
+    expect(rows.filter((entry) => entry.inside.includes("mb-row__pin")).map((entry) => entry.label).toSorted(), "each with its pin mark")
+      .toEqual(pinned.toSorted());
   });
 
   it("has no Pinned chats while the everyone chat is the only pinned chat, which is Rooms' first row with a pin mark", async () => {
@@ -206,24 +208,24 @@ describe("the chat list", () => {
     expect(tips(opened).at(-1)).toEqual(["Pulse, archived", "Pulse\nBot · left 20 Nov"]);
   });
 
-  // A home of just Anna and no bots: the tiles and what's after the three sections.
+  // A home of just Anna and no bots: the pinned rows and what's after the three sections.
   const apart = (html) => outline(html).filter((entry) => !/^(section|more) /u.test(entry));
 
   it("lists archived chats under Archived chats once it's opened, each read-only", async () => {
     const closed = await list([KITCHEN, OLD_FLAT], { people: [PEOPLE[0]], bots: [] });
-    expect(apart(closed)).toEqual(["tile Kitchen reno", "heading Archived chats"]);
+    expect(apart(closed)).toEqual(["row Kitchen reno", "heading Archived chats"]);
     expect(text(closed)).toContain("Archived chats 1");
     const opened = await list([KITCHEN, OLD_FLAT], { people: [PEOPLE[0]], bots: [], archivedExpanded: true });
-    expect(apart(opened)).toEqual(["tile Kitchen reno", "heading Archived chats", "row Old flat, archived (faded)"]);
-    expect(tips(opened)).toEqual([["Old flat, archived", "Old flat\nArchived · read-only"]]);
+    expect(apart(opened)).toEqual(["row Kitchen reno", "heading Archived chats", "row Old flat, archived (faded)"]);
+    expect(tips(opened).at(-1), "after the pinned row").toEqual(["Old flat, archived", "Old flat\nArchived · read-only"]);
   });
 
   it("lists hidden chats under Hidden chats once it's opened", async () => {
     const closed = await list([KITCHEN, BOILER], { people: [PEOPLE[0]], bots: [] });
-    expect(apart(closed)).toEqual(["tile Kitchen reno", "heading Hidden chats"]);
+    expect(apart(closed)).toEqual(["row Kitchen reno", "heading Hidden chats"]);
     expect(text(closed)).toContain("Hidden chats 1");
     expect(apart(await list([KITCHEN, BOILER], { people: [PEOPLE[0]], bots: [], hiddenExpanded: true })))
-      .toEqual(["tile Kitchen reno", "heading Hidden chats", "row Boiler"]);
+      .toEqual(["row Kitchen reno", "heading Hidden chats", "row Boiler"]);
   });
 });
 
