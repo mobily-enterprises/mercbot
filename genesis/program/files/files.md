@@ -379,7 +379,10 @@ is `POST …/files/transfer`, and its 409 `files_wider_needs_confirm` asks "Ever
 file. Continue?", sending it again with `confirmed: true` on Continue. Refusals go to the shared snackbar, in the
 server's words. The message box's + has Add from files…: the same picker over every other place, choosing files, each
 copied into the chat's `Uploads` by the same transfer and attached to the message being written as an attached upload
-is (`useComposerFiles` `addCopies`: its name, size and path in the chat's folder); a file not copied is left out.
+is (`useComposerFiles` `addCopies`: its name, size and path in the chat's folder); a file not copied is left out. A file
+chosen with Attach files shows above the message box at once and goes up through `sendToFolder` (XMLHttpRequest, so its
+card says how much has gone, "Uploading 37%", with a bar at its foot); the same file chosen again while attached goes up
+once, its cross stops the upload, and Send waits until every file is up (`useComposerFiles` `addFileList`, `remove`).
 
 The bots package gives each reply the tools `list_files`, `app_help`, `use_app`,
 `move_file` (inside one folder) and `transfer_file` (to another place, on a card; `genesis/program/bots/bot-tools.md`). Every file under `/files/` that an app call names and that was
@@ -407,6 +410,7 @@ other text as it is; and documents, other spreadsheets, slides and PDFs as page 
 - `tests/server/fileTransfer.integration.test.js`
 - `tests/client/storageNotices.vitest.js`
 - `tests/client/uploadRefusal.vitest.js`
+- `tests/client/composerUploads.vitest.js`
 - `tests/client/fileBrowser.vitest.js`
 - `tests/e2e/files.spec.ts`
 - `tests/e2e/drive-storage.spec.ts`

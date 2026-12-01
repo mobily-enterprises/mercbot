@@ -5,7 +5,7 @@ Bots don't just talk: they read the files you send and make real ones for you, s
 ## Attach files to a message
 
 1. Select **+** beside the message box, then **Attach files**.
-2. Choose one or more files. Each appears above the message box with its name and size; select its cross to remove it.
+2. Choose one or more files. Each appears above the message box straight away, with its name, its size and how much has uploaded ("Uploading 37%"); select its cross to remove it, which also stops its upload. Choosing the same file again doesn't upload it twice, and **Send** waits until every file is up.
 3. Add a note if you like ("Summarise the second section"), or just send.
 
 To attach a file that's already in Mercbot, in another room, a bot's files or Home files, select **+** then **Add from files…**, choose a place, then the file or files, and select **Add**. Each is copied into this chat's **Uploads** folder (the original stays where it was) and attached to your message.

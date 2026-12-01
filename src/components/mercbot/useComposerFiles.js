@@ -1,5 +1,5 @@
 import { nameOf } from "../files/filePlaces.js";
-import { uploadFile } from "./filesApi.js";
+import { sendToFolder } from "./filesApi.js";
 
 // Text files up to 200 KB are read so the bot can see them.
 const TEXT_TYPES = /^(text\/|application\/(json|xml|csv|x-yaml|javascript))/u;
@@ -8,14 +8,16 @@ const TEXT_TYPES = /^(text\/|application\/(json|xml|csv|x-yaml|javascript))/u;
 const CHAT_UPLOADS = "/files/chat/Uploads";
 
 /** One file into a chat's folder, through the chat's first bot when it has one: its path there. */
-async function uploadTo(chat, file) {
+async function uploadTo(chat, file, progress) {
   const botId = chat.bots?.[0]?.botId ?? null;
-  return (await uploadFile(botId == null ? null : String(botId), file, CHAT_UPLOADS, String(chat.id))).path;
+  return (await sendToFolder(botId == null ? null : String(botId), file, CHAT_UPLOADS, String(chat.id), progress)).path;
 }
 
 /**
  * Attach files. Each file is kept in the open chat's folder, so its bots can read any kind and come back to it later; a
- * file the server refuses is left out, and the refusal reported in its own words. Add from files attaches files from
+ * file the server refuses is left out, and the refusal reported in its own words. A file's card shows the moment it's
+ * chosen, with how much has gone up (`uploading`, `progress` in percent), and has its `path` once it's up; the same file
+ * chosen again while it's attached goes up once, and `remove` takes a card away, stopping its upload. Add from files attaches files from
  * any place the person can open the same way: each is copied into the chat's Uploads first (the original stays where it
  * was), through `transfer` (useFileTransfer's, which asks before a private chat's file goes where more people see it,
  * and reports a refusal), and a file not copied is left out.
@@ -28,22 +30,46 @@ async function uploadTo(chat, file) {
  * }} options `chat` is the open chat (the composer shows only in one)
  */
 export function useComposerFiles({ attachments, chat, focusComposer, onFailure, transfer }) {
-  /** Attaches these files (File objects): chosen here, or shared in from another app (D-133). */
-  async function addFileList(files) {
-    for (const file of files) {
-      const entry = { id: `${file.name}-${file.size}-${Date.now()}`, name: file.name, size: file.size, type: file.type };
-      if ((TEXT_TYPES.test(file.type) || /\.(md|txt|csv|json|ya?ml)$/iu.test(file.name)) && file.size <= 200000) {
-        entry.text = await file.text();
-      }
-      try {
-        entry.path = await uploadTo(chat(), file);
-      } catch (error) {
-        onFailure(error);
-        continue;
-      }
-      attachments.value = [...attachments.value, entry];
+  const uploads = new Map();
+  const change = (id, fields) => {
+    attachments.value = attachments.value.map((entry) => (entry.id === id ? { ...entry, ...fields } : entry));
+  };
+
+  /** A card taken away; one still going up stops. */
+  function remove(id) {
+    uploads.get(id)?.abort();
+    attachments.value = attachments.value.filter((entry) => entry.id !== id);
+  }
+
+  /** Every upload still going stops: the composer is emptied (another chat opened). */
+  function stopAll() {
+    for (const stop of uploads.values()) stop.abort();
+  }
+
+  async function addOne(file) {
+    if (attachments.value.some((entry) => entry.name === file.name && entry.size === file.size)) return;
+    const id = `${file.name}-${file.size}-${Date.now()}`;
+    const stop = new AbortController();
+    uploads.set(id, stop);
+    attachments.value = [...attachments.value, { id, name: file.name, size: file.size, type: file.type, uploading: true, progress: 0 }];
+    try {
+      const readable = (TEXT_TYPES.test(file.type) || /\.(md|txt|csv|json|ya?ml)$/iu.test(file.name)) && file.size <= 200000;
+      const text = readable ? await file.text() : null;
+      const path = await uploadTo(chat(), file, { onProgress: (progress) => change(id, { progress }), signal: stop.signal });
+      change(id, { path, uploading: false, progress: 100, ...(text ? { text } : {}) });
+    } catch (error) {
+      attachments.value = attachments.value.filter((entry) => entry.id !== id);
+      if (!error?.cancelled) onFailure(error);
+    } finally {
+      uploads.delete(id);
     }
+  }
+
+  /** Attaches these files (File objects): chosen here, or shared in from another app (D-133), all going up at once. */
+  async function addFileList(files) {
+    const chosen = [...files];
     focusComposer();
+    await Promise.all(chosen.map(addOne));
   }
 
   async function addFiles(event) {
@@ -65,5 +91,5 @@ export function useComposerFiles({ attachments, chat, focusComposer, onFailure, 
     focusComposer();
   }
 
-  return { addFiles, addFileList, addCopies };
+  return { addFiles, addFileList, addCopies, remove, stopAll };
 }

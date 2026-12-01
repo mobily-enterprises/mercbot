@@ -197,6 +197,7 @@ function onScroll() {
 }
 
 watch(chatId, () => {
+  stopUploads();
   attachments.value = [];
   quotes.value = [];
   replyTarget.value = null;
@@ -223,8 +224,11 @@ function syncMirror() {
   if (mirror.value && input.value) mirror.value.scrollTop = input.value.scrollTop;
 }
 
+// A message waits for its files to finish going up: Send shows, but does nothing until they have.
+const uploading = computed(() => attachments.value.some((file) => file.uploading));
+
 function send() {
-  if (!hasContent.value) return;
+  if (!hasContent.value || uploading.value) return;
   // Sending always goes to the bottom, wherever the reader was.
   scrollToBottom();
   emit("send", {
@@ -253,7 +257,7 @@ function focusComposer() {
 const { question: widerQuestion, asking: widerAsking, confirm: confirmWider, transfer } = useFileTransfer({ report: (error) => emit("failure", error) });
 const { places: filePlaces, problem: placesProblem, load: loadPlaces } = useFilePlaces({ chat: () => props.chat, chatBotId: () => null });
 const addingFromFiles = ref(false);
-const { addFiles, addFileList, addCopies } = useComposerFiles({
+const { addFiles, addFileList, addCopies, remove: removeFile, stopAll: stopUploads } = useComposerFiles({
   attachments,
   chat: () => props.chat,
   focusComposer,
@@ -550,20 +554,29 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
           </button>
         </div>
         <div v-if="attachments.length" class="mb-composer__files">
-          <div v-for="file in attachments" :key="file.id" class="mb-file-card">
+          <div v-for="file in attachments" :key="file.id" class="mb-file-card" :class="{ 'mb-file-card--uploading': file.uploading }">
             <span class="mb-file-card__icon"><v-icon icon="$description" size="18" /></span>
             <span class="mb-file-card__text">
               <span class="mb-file-card__name">{{ file.name }}</span>
-              <span class="mb-file-card__size">{{ formatSize(file.size) }}</span>
+              <span class="mb-file-card__size">{{ file.uploading ? `Uploading ${file.progress}% · ${formatSize(file.size)}` : formatSize(file.size) }}</span>
             </span>
             <button
               type="button"
               class="mb-file-card__remove"
-              :aria-label="`Remove ${file.name}`"
-              @click="attachments = attachments.filter((entry) => entry.id !== file.id)"
+              :aria-label="file.uploading ? `Stop uploading ${file.name}` : `Remove ${file.name}`"
+              @click="removeFile(file.id)"
             >
               <v-icon icon="$close" size="14" />
             </button>
+            <v-progress-linear
+              v-if="file.uploading"
+              absolute
+              location="bottom"
+              :model-value="file.progress"
+              color="primary"
+              height="3"
+              :aria-label="`Uploading ${file.name}`"
+            />
           </div>
         </div>
         <div v-if="quotes.length" class="mb-composer__quotes">
@@ -717,10 +730,11 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
           <MercbotIconButton
             v-if="hasContent"
             icon="$arrowup"
-            label="Send message"
+            :label="uploading ? 'Send once the files are up' : 'Send message'"
             tone="primary"
             size="small"
             tooltip-location="top"
+            :disabled="uploading"
             @click="send"
           />
           <MercbotIconButton

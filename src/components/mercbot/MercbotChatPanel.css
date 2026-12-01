@@ -921,9 +921,16 @@
 }
 
 .mb-file-card:hover .mb-file-card__remove,
-.mb-file-card__remove:focus-visible {
+.mb-file-card__remove:focus-visible,
+.mb-file-card--uploading .mb-file-card__remove {
   opacity: 1;
 }
+
+/* A file going up: how much has gone, along the card's foot. */
+.mb-file-card--uploading {
+  overflow: hidden;
+}
+
 
 .mb-composer__quotes {
   display: flex;

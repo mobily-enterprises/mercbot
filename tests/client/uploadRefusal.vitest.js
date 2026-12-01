@@ -11,7 +11,10 @@ import { useComposerFiles } from "../../src/components/mercbot/useComposerFiles.
 
 const REFUSED = Object.freeze({ error: "This file can't be used.", code: "media_blocked" });
 
-/** The session route and the upload route, the upload answering `status` with `body`. */
+/**
+ * The session route and the upload route, the upload answering `status` with `body`: through fetch, and through
+ * XMLHttpRequest, which a chat's attachments go up with to tell how much has gone (uploadFile.js).
+ */
 function answering(status, body) {
   const calls = [];
   vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
@@ -19,6 +22,18 @@ function answering(status, body) {
     if (String(url).split("?")[0].endsWith("/upload")) return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     return new Response(JSON.stringify({ csrfToken: "token" }), { status: 200, headers: { "content-type": "application/json" } });
   }));
+  vi.stubGlobal("XMLHttpRequest", class {
+    upload = {};
+    open(method, url) {
+      Object.assign(this, { method, url });
+    }
+    setRequestHeader() {}
+    send() {
+      calls.push({ url: this.url, method: this.method });
+      Object.assign(this, { status, responseText: JSON.stringify(body) });
+      this.onload();
+    }
+  });
   return calls;
 }
 
