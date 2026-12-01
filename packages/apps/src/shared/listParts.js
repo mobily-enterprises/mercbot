@@ -368,10 +368,13 @@ export function checkRowPart(path, node, parts) {
   if (SHOWN_RECORDS.has(node.type)) return checkShownRecords(path, node, parts);
   const { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons, scripts = null } = parts;
   const table = records(node.rows, "list", `${path}.rows`);
-  const fromScript = Boolean(screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]]?.script);
+  const query = screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]];
+  const fromScript = Boolean(query?.script);
   if (fromScript && !onlyShows) checkScriptRowSteps(path, node, report);
-  const rowVariables = table ? { ...variables, row: celSchema(table) } : fromScript ? { ...variables, row: "map" } : variables;
-  if (table) rowTables.set(rowVariables.row, table);
+  // A totals query's rows are its groups ({ key, count, total }, D-191's chips), not its table's records.
+  const grouped = Boolean(query?.groupBy);
+  const rowVariables = grouped || fromScript ? { ...variables, row: "map" } : table ? { ...variables, row: celSchema(table) } : variables;
+  if (table && !grouped) rowTables.set(rowVariables.row, table);
   if (node.type === "list") checkList(path, node, { report, checkSteps, formula, rowVariables, icons, scripts });
   else checkChips(path, node, { report, checkSteps, formula, rowVariables });
 }

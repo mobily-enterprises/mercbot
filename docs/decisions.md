@@ -7056,3 +7056,20 @@ calls a bot (by @-mention, a typed "@Name" or its name as a word, or a reply to 
 calls; the others stay out, listening or not (`addressedBots.js`). A message calling no bot goes as before: the bot
 being talked with answers, and the others listening decide. Proved by `tests/server/awakeBots.test.js` and
 `tests/server/joinInChats.integration.test.js`.
+
+## D-194 — A page doesn't open with an explanation, and chips can filter by a total's groups (2026-12-01)
+
+*The owner, on the Builder opening every screen with a line of definitions ("Ready = …, Drafted = …"): make the save
+check refuse it, since the guide alone didn't stop it.*
+
+- **No explanation first** (`apps/src/shared/check.js` `checkPageLayout`): a screen whose first part is a body text
+  of more than 25 words is refused at save, saying the app's purpose is its brief. A short guiding line, as the
+  library's templates open with (up to 25 words), is fine. The guide's whole-app checklist says so too.
+- **A form beside a list** was already refused at save (two forms outside dialogs, or a form beside a list whose rows
+  change in place); nothing new was needed.
+- **Chips over a total's groups** (`listParts.js` `checkRowPart`, `definitions.js` `queryTable`): the rows of a
+  totals query (`groupBy`) are its groups, `{ key, count, total }`, not its table's records. The save check typed them
+  as records, so D-191's filter-chips example (`"label": "=row.key"`) was refused; it now passes, as the guide's
+  examples test proves.
+
+Proved by `tests/server/pageLayoutCheck.test.js` and `tests/server/appsMaterialScreens.test.js`.

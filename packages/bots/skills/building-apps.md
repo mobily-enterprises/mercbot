@@ -45,6 +45,7 @@ Building a whole app: before you say it's done, check each of these and fix what
 - five main screens at most in the navigation, each with a short label; what's set up once (shops, units, categories) is "settings": true, under Settings;
 - every table's records are shown with a records piece of the kind that fits them (a list for most things; a table only to compare figures);
 - one FAB or one quick add a screen for its main add;
+- no screen opens with a paragraph explaining the app or its statuses: that is the app's "brief" (and a status's chip); a short guiding line is fine (the save check refuses one of more than 25 words);
 - each record opens its own page ("parent" the list, "title" its name), with Edit and Remove in the bar's actions;
 - every list and table has its "empty" words;
 - a list narrowed by a choice field has filter chips (see Narrowing a list), never a row of buttons or a text box of its own;

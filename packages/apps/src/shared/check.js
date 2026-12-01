@@ -723,8 +723,25 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
   const fabs = [];
   checkNodes(`${base}.content`, screen.content, pageVariables, 1);
   if (fabs.length > 1) report(fabs[1], "a screen has at most one FAB: its one main action.");
+  checkPageLayout(base, screen.content, report);
   // The screen's title in its top bar (D-167): words, or a formula of the screen's values and records.
   if (typeof screen.title === "string") formula(`${base}.title`, screen.title, pageVariables);
+}
+
+// How many words make a page's first line an explanation rather than a short guiding line (D-194): more than the
+// longest a library template opens with (25), as the Builder's 30-word "Ready = …, Drafted = …" key was.
+const EXPLANATION_WORDS = 26;
+
+/**
+ * A page doesn't open with a paragraph of explanation (D-194, the Builder's guide): what the app is for is its brief,
+ * and what a status means is its chip. A short guiding line ("Your shops, in the order you usually go.") is fine.
+ */
+function checkPageLayout(base, content, report) {
+  const [first] = Array.isArray(content) ? content : [];
+  const words = typeof first?.value === "string" && !first.value.startsWith("=") ? first.value.trim().split(/\s+/u).length : 0;
+  if (first?.type === "text" && (!first.size || first.size === "body") && words >= EXPLANATION_WORDS) {
+    report(`${base}.content[0]`, "a page doesn't open with an explanation: say what the app is for in its brief, and let the page start with its content.");
+  }
 }
 
 /** A view as a bot writes it (params, state, data, content, style), in the one-screen form it's stored in. */

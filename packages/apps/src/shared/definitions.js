@@ -169,6 +169,7 @@ function convertDefinition(definition, map) {
     const base = `screens.${screenKey}`;
     const records = {};
     const lists = {};
+    const grouped = new Set();
     for (const [queryName, query] of entriesOf(screen.data)) {
       const path = `${base}.data.${queryName}`;
       if (!query || typeof query !== "object") continue;
@@ -183,6 +184,8 @@ function convertDefinition(definition, map) {
       if (query.where) query.where = formula(query.where, { ...scope, bareTable: own }, `${path}.where`);
       if (typeof query.sort === "string") query.sort = (query.sort.startsWith("-") ? "-" : "") + field(own, query.sort.replace(/^-/u, ""), `${path}.sort`);
       for (const key of ["groupBy", "sum", "avg"]) if (query[key]) query[key] = field(own, query[key], `${path}.${key}`);
+      // A totals query's rows are its groups ({ key, count, total }), not its table's records (D-191's chips).
+      if (query.groupBy) grouped.add(queryName);
       // How often (D-164): its date and amount fields.
       if (query.every && typeof query.every === "object") {
         // A new object: one `every` may be shared by several queries of a definition made in code.
@@ -192,7 +195,8 @@ function convertDefinition(definition, map) {
     }
     const queryTable = (reference, kind) => {
       const name = /^=data\.(\w+)$/u.exec(String(reference || ""))?.[1];
-      return name ? (kind === "record" ? records : lists)[name] : undefined;
+      if (!name || (kind === "list" && grouped.has(name))) return undefined;
+      return (kind === "record" ? records : lists)[name];
     };
     // The screen's title in its top bar (D-167), a formula of its records like any part's.
     if (screen.title !== undefined) screen.title = formula(screen.title, { records }, `${base}.title`);
