@@ -103,6 +103,20 @@ const SCREENS: Screen[] = [
     }
   },
   {
+    // The app's chat open (D-147), Ask in the bar drawn as open. Its bot is the home's main bot, which the shell makes
+    // as it first opens. On a computer the chat is beside the app and the whole screen is read; on a phone it lies over
+    // the app, a temporary drawer, and only it is read, as a dialog is (a locator found again at each read).
+    name: "The Contacts app with its chat open",
+    open: async (page) => {
+      await openShell(page);
+      await page.goto(`${HOME}/apps/contacts`);
+      await expect(page.locator("thead th").first()).toBeVisible();
+      await page.locator(".app-ask-bot").click();
+      await expect(page.getByRole("region", { name: "Chat with Mercbot" })).toBeVisible();
+    },
+    scope: (page) => page.locator("body:not(:has(.app-frame__chat.v-navigation-drawer--temporary)), .app-frame__chat.v-navigation-drawer--temporary")
+  },
+  {
     name: "The Contacts table's data",
     open: async (page) => {
       await page.goto(`${HOME}/apps/data/contacts`);
