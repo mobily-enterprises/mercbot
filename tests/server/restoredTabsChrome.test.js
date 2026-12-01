@@ -21,6 +21,7 @@ test("a bot's tabs in two windows come back on another server after its computer
   const left = [["/ads/billing", "/ads/campaigns", "/ads/reports"], ["/shop/", "/shop/orders"]];
   assert.deepEqual(await windowsOf(own, site), left);
 
+  // jskit-test: fixed-wait - not a wait: puts the bot's computer to sleep, so its next wake reopens its tabs
   await first.sleep(BOT);
   const other = server("other");
   await other.wake(BOT);

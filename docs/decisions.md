@@ -6824,12 +6824,16 @@ actions on tables, and their commands must be able to as well ("one set of opera
   the bots alike.
 - **In chat:** `data_export` writes the CSV in the bot's files (a file card under the reply); `data_import` and
   `data_change_many` read one, with `check_only`.
-- **From a command:** `mercbot-data tables | export | import | change` asks `http://data.mercbot` through the command's
-  own gateway (D-126), which answers it itself, never connecting anywhere, from the handler that command was given,
-  for as long as it runs. No key is put in the computer: the gateway already belongs to the command, and the command
-  alone has a random token (`MERCBOT_DATA_TOKEN`, masked in its output as a GitHub key is) that the gateway checks, so
-  the person's own shell in the computer's session, a coding run or the next command has no way in. The script is
-  Python, written in each sandbox's gateway folder and put on its PATH in its HOME's bin as the forwarder starts (one
-  place for both toolbox builds). A command another bot asked for gets none, as its files are only read (D-46). One
-  command sends at most 60 requests a minute and writes at most 20,000 rows, so a script in a loop can't flood a table.
+- **From a command:** a command run with `tables: true` uses `mercbot-data tables | export | import | change`, which asks
+  `http://data.mercbot` through the command's own gateway (D-126). The gateway answers it itself, never connecting
+  anywhere, from the handler that command was given, for as long as it runs. No lasting key is put in the computer: the
+  gateway already belongs to the command, and the command alone has a random token (`MERCBOT_DATA_TOKEN`, masked in its
+  output as a GitHub key is) that the gateway checks. Such a command always runs in a sandbox of its own, as one signed
+  in to GitHub does (D-128), never in the computer's session: there, anyone in the chat who takes over the Terminal has
+  a shell beside the command and could read the token from its processes, using the tables with the access of the
+  person the bot works for. So `tables` is asked for, and a command without it still runs in the session, shown live.
+  The script is Python, written in each sandbox's gateway folder and put on its PATH in its HOME's bin as the forwarder
+  starts (one place for both toolbox builds). A command another bot asked for is refused it, as its files are only read
+  (D-46). One command sends at most 60 requests a minute and writes at most 20,000 rows, so a script in a loop can't
+  flood a table.
 

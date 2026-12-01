@@ -234,6 +234,7 @@ test("anyone who can open a chat takes over a bot's computer there and hands it 
   await computers.fill(tripbot, { site: "Shop" });
   assert.deepEqual((await computers.status(tripbot)).signIns.map(({ label, kind }) => ({ label, kind })), [{ label: "Shop", kind: "site" }]);
   await ask(routes, "POST", "/computer/take-over", as(carla));
+  // jskit-test: fixed-wait - not a wait: puts the trip bot's computer to sleep, the behaviour this test checks
   await computers.sleep(tripbot);
   assert.equal((await computers.status(tripbot)).control, null, "sleep ends a take-over");
 });

@@ -352,9 +352,9 @@ except Exception as error:
 });
 
 // A bot's command reaches the home's tables with mercbot-data (D-183): its gateway answers http://data.mercbot from the
-// handler its command was given, with the command's own token, which never shows in the output; in the computer's
-// session as in its own sandbox. A command given no handler (another bot asked for it) is told mercbot-data isn't there.
-test("a command reaches the bot's tables with mercbot-data, in its own sandbox and in the session", { skip }, async () => {
+// handler its command was given, with the command's own token, which never shows in the output, always in a sandbox of
+// its own, even while the computer's session is up. A command given no handler is told mercbot-data isn't there.
+test("a command reaches the bot's tables with mercbot-data, always in a sandbox of its own", { skip }, async () => {
   const asked = [];
   const handle = async (request) => {
     asked.push([request.method, request.path, request.body]);
@@ -374,16 +374,20 @@ echo "token: $MERCBOT_DATA_TOKEN"`;
   assert.match(own.output, /^token: \*\*\*$/mu, "the token never shows");
   assert.deepEqual(asked, [["GET", "/tables/people/export", ""], ["POST", "/tables/people/import", "name\nBo\n"]]);
 
+  // While the computer is awake, a command with its tables still runs in a sandbox of its own, never in the session,
+  // where the person's shell could read its token from its processes.
   const session = await world.shell.attach({ key: "4", place: world.place, label: "Test's commands" });
   assert.ok(session);
   try {
-    const inSession = await withData(script);
+    const inSession = await withData(`${script}\necho own-sandbox-marker`);
     assert.equal(inSession.status, "done", inSession.output);
     assert.match(inSession.output, /^1,Ann\r?$/mu);
     assert.match(inSession.output, /^token: \*\*\*$/mu);
     assert.equal(asked.length, 4);
+    const log = await world.go("cat /tmp/bot.log; ps -eo args | grep -c '[M]ERCBOT_DATA' || true");
+    assert.doesNotMatch(log.output, /own-sandbox-marker/u, "it never ran in the session, whose Terminal shows the bot's commands");
     const after = await world.go("mercbot-data tables; echo \"exit $?\"");
-    assert.match(after.output, /works only in a bot's own command[^]*exit 2/u, "the next command, given none, has no way in");
+    assert.match(after.output, /works only in a bot's own command[^]*exit 2/u, "a command in the session has no way in");
   } finally {
     await world.shell.detach("4");
   }

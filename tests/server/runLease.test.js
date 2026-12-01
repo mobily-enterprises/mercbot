@@ -39,11 +39,13 @@ test("a lease no renewal goes through for (a paused server, a lost database) is 
 test("a lease whose renewals go through holds, and stop() ends its renewals", async () => {
   let renewals = 0;
   const lease = keepLease(async () => ((renewals += 1), true), "Task 1", SHORT);
+  // jskit-test: fixed-wait - two whole leases, the window in which a lease whose renewals go through must not be given up
   await sleep(SHORT.seconds * 1000 * 2);
   assert.equal(lease.signal.aborted, false);
   lease.stop();
   const seen = renewals;
   assert.ok(seen >= 5);
+  // jskit-test: fixed-wait - three heartbeats, the window in which a stopped lease must renew no more
   await sleep(SHORT.heartbeatMs * 3);
   assert.equal(renewals, seen, "no renewal after stop()");
 });

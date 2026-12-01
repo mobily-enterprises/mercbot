@@ -228,6 +228,7 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
       if (form.get("grant_type") !== "refresh_token" || !refreshKeys.has(form.get("refresh_token")) || state.refused) {
         return { status: 400, body: { error: "invalid_grant", error_description: "Token has been expired or revoked." } };
       }
+      // jskit-test: fixed-wait - the latency of a renewal, which this stand-in for Google Drive simulates when a test asks
       if (state.renewalDelay) await new Promise((resolve) => setTimeout(resolve, state.renewalDelay));
       state.refreshes += 1;
       const access = `drive-access-${randomBytes(9).toString("hex")}`;
@@ -287,6 +288,7 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
 
     const upload = /^\/upload\/drive\/v3\/files(?:\/([^/]+))?$/u.exec(route);
     if (upload) {
+      // jskit-test: fixed-wait - the latency of an upload, which this stand-in for Google Drive simulates when a test asks
       if (state.uploadDelay) await new Promise((resolve) => setTimeout(resolve, state.uploadDelay));
       const existing = upload[1] ? files.get(decodeURIComponent(upload[1])) : null;
       if (upload[1] && !existing) return failure(404, "notFound", `File not found: ${upload[1]}.`);

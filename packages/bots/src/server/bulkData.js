@@ -141,8 +141,9 @@ async function checkedThenWritten(pages, dryRun, run) {
  * body (?check=1 checks without writing, ?file= names it for the audit). Answers `{ status, json }`, or an export's CSV
  * as `{ status, text }`.
  * @param {ReturnType<typeof createBulkData>} bulk
+ * @param {{ rows?: number }} [limits] the most rows the command writes (`BULK_LIMITS.commandRows`)
  */
-export function commandDataHandler(bulk) {
+export function commandDataHandler(bulk, { rows = BULK_LIMITS.commandRows } = {}) {
   let written = 0;
   return async function handle({ method, path: wanted, query = {}, body = "" }) {
     const [, root, encoded = "", action = "", extra] = String(wanted).split("/");
@@ -154,7 +155,7 @@ export function commandDataHandler(bulk) {
       if (method === "POST" && (action === "import" || action === "change")) {
         const operation = action === "import" ? bulk.importCsv : bulk.changeCsv;
         const dryRun = query.check === "1";
-        const result = await operation({ table, csv: body, file: query.file || "mercbot-data", dryRun, maxRows: BULK_LIMITS.commandRows - written });
+        const result = await operation({ table, csv: body, file: query.file || "mercbot-data", dryRun, maxRows: rows - written });
         written += (result.imported || 0) + (result.changed || 0) + (result.obsolete || 0);
         return { status: 200, json: result };
       }

@@ -441,6 +441,7 @@ test("a person who takes over a chat's computer holds its bot off until it's han
 
   // A computer that goes to sleep is the bot's again, without a line.
   await computers.takeOver(computerId, as(sam));
+  // jskit-test: fixed-wait - not a wait: puts the computer to sleep, the behaviour this test checks
   await computers.sleep(computerId);
   assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [] });
   assert.deepEqual(await controlled(), { controlled_by: null, controlled_at: null });

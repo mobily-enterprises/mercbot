@@ -41,9 +41,10 @@ test("bots export, import and change many records through CSV files", async (con
   cleanup.after(() => rm(dir, { recursive: true, force: true }));
   const real = (wanted) => path.join(dir, wanted.replace(/^\/files\//u, ""));
   const saved = new Set();
+  const attempted = [];
   const turn = (person) => buildAppTools({
     apps, directory: records.directory, call: person, botId, chatBotId: chat.chatBotIds.get(botId), userId, isBuilder: false,
-    after: [], attempted: [], via: null, postLead: async () => {}, attempt: async () => ({}),
+    after: [], attempted, via: null, postLead: async () => {}, attempt: async () => ({}),
     fileAt: async (wanted) => ({ real: real(wanted), folder: "chat" }),
     writeFile: async (wanted, text) => {
       await mkdir(path.dirname(real(wanted)), { recursive: true });
@@ -76,6 +77,7 @@ test("bots export, import and change many records through CSV files", async (con
     assert.equal((await live()).length, 0);
     const done = await run(tools.dataImport, { table: "suppliers", path: "/files/chat/good.csv" });
     assert.equal(done.imported, 3, JSON.stringify(done));
+    assert.ok(attempted.includes("data_import"), "an import counts as a change for the reply's check");
     const acme = (await live()).find((record) => Object.values(record).includes("Acme"));
     assert.ok(acme);
     const audit = await knex("audit_events").where({ workspace_id: homeId, action: "create" }).first();
@@ -99,6 +101,7 @@ test("bots export, import and change many records through CSV files", async (con
     const checked = await run(tools.dataChangeMany, { table: "suppliers", path: "/files/chat/change.csv", check_only: true });
     assert.deepEqual([checked.checked, checked.errors], [2, []], JSON.stringify(checked));
     const changed = await run(tools.dataChangeMany, { table: "suppliers", path: "/files/chat/change.csv" });
+    assert.ok(attempted.includes("data_change_many"), "so does a change");
     assert.deepEqual([changed.changed, changed.obsolete, changed.errors], [1, 1, []], JSON.stringify(changed));
     const after = (await sheet((await run(tools.dataExport, { table: "suppliers", path: "/files/chat/after.csv" })).path)).slice(1);
     assert.deepEqual(after.map((row) => row.slice(1)).sort(), [["Acme", "Active", "1250.5"], ["Bolt", "Active", "10"]]);
@@ -147,7 +150,13 @@ test("bots export, import and change many records through CSV files", async (con
     assert.deepEqual([audit.actor.name, audit.via.file], ["Tess", "dent.csv"]);
     assert.equal((await handle({ method: "DELETE", path: "/tables/suppliers" })).status, 404);
     assert.equal((await handle({ method: "GET", path: "/tables/nope/export" })).status, 404);
-    await assert.rejects(bulk.importCsv({ table: "suppliers", csv: "name\nA\nB\n", maxRows: 1 }), (error) => error.status === 429 && /may write 1 more rows/u.test(error.message));
+    // The rows a command writes add up across its requests, and past its most nothing more is written.
+    const capped = commandDataHandler(bulk, { rows: 3 });
+    const importing = (csv) => capped({ method: "POST", path: "/tables/suppliers/import", body: csv });
+    assert.equal((await importing("name\nE1\nE2\n")).json.imported, 2);
+    const over = await importing("name\nE3\nE4\n");
+    assert.deepEqual([over.status, over.json.error], [429, "This command may write 1 more rows, and the file has 2: run another command for the rest."]);
+    assert.equal((await importing("name\nE3\n")).json.imported, 1);
   });
 
   await test("many rows go in pages, and an export's statements follow its pages, not its rows", async () => {
@@ -163,5 +172,19 @@ test("bots export, import and change many records through CSV files", async (con
     const many = await queriesDuring(knex, async () => (big = await run(tools.dataExport, { table: "contacts", path: "/files/chat/many-out.csv" })));
     assert.equal(big.rows, 1200);
     assert.ok(many <= small * 6, `${many} statements for 1,200 records, ${small} for 100`);
+
+    // A change writes each record it names, so its statements follow those rows: the same few for each, whatever the
+    // table holds (1,200 here), with the pages' checks and the table's links read once a page, never per row.
+    const rows = (await sheet("/files/chat/many-out.csv")).slice(1);
+    const changeOf = async (count, name) => {
+      await put(name, [["id", "name"], ...rows.slice(0, count).map(([id], index) => [id, `Changed ${name} ${index}`])]);
+      let result = null;
+      const statements = await queriesDuring(knex, async () => (result = await run(tools.dataChangeMany, { table: "contacts", path: `/files/chat/${name}` })));
+      assert.equal(result.changed, count, JSON.stringify(result));
+      return statements;
+    };
+    const ten = await changeOf(10, "ten.csv");
+    const hundred = await changeOf(100, "hundred.csv");
+    assert.ok(hundred <= ten * 10 + 20, `${hundred} statements for 100 changed rows, ${ten} for 10: no more for each row as more go`);
   });
 });

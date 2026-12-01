@@ -126,7 +126,7 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
   it is refused) while a command it serves runs (`serve({ token, handle })`, cleared by `begin()` and `close()`): 503
   with none, 403 without the command's token (`X-Mercbot-Data-Token`, compared in constant time), 429 past 60 requests a
   minute, 411 for a chunked body, 413 past 10 MB; else the handler's answer. `shell.start({ data: { handle } })` makes a
-  random token for the run, gives it as `MERCBOT_DATA_TOKEN` and masks it in the output. `mercbot-data`
+  random token for the run, gives it as `MERCBOT_DATA_TOKEN`, masks it in the output and runs it in a sandbox of its own. `mercbot-data`
   (`mercbotData.js`, Python) is written in each gateway's folder and put on PATH (`/tmp/home/.local/bin`) as the
   forwarder starts (`START_FORWARDER`).
   `sandboxSpec({runtimeEnv, args, cwd, env, limits, mounts, rootReadOnly, hostname, terminal})` is a
@@ -235,9 +235,9 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
   once the log's copy of its output is (`tests/server/sessionLog.test.js`), keeps
   its own time limit, and shares the session's `/tmp`. The session's gateway counts each run's internet from its start
   (`gateway.begin()`) and again from its end, and the run's output ends with that run's notes (D-127); the person's
-  shell counts toward the bot's minute and the home's day. A run given `data` (D-183) has the session's gateway serve it
-  from its start to its end (`gateway.serve`, cleared by `begin()`), and its token passed as an argument the run
-  exports, so the person's shell never has it in its environment. The log starts again once past 1 MB and
+  shell counts toward the bot's minute and the home's day. A run given `data` (D-183) never runs in the session, as one
+  signed in to GitHub doesn't: the person's shell there could read its token from its processes. The log starts again
+  once past 1 MB and
   takes at most 1 MB of one command; the run's own output is unaffected.
   - **The Terminal:** `shell.terminalCommand(key)` is the command the desktop's xterm runs
     (`tmux attach`).

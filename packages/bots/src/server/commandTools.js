@@ -95,8 +95,9 @@ export function buildCommandTools({
         "there and that it's waiting for their OK. Their answer comes back to you, and then you run the command again."
     };
   }
-  async function runCommand({ why, script, seconds, github }) {
+  async function runCommand({ why, script, seconds, github, tables = false }) {
     attempted.push("run_command");
+    if (tables && (viaBot || !bulkData)) return { error: "mercbot-data isn't available in work another bot asked for: use your data tools." };
     let secret = null;
     if (github) {
       if (!githubReady) return { error: "Commands can't sign in to GitHub here." };
@@ -119,8 +120,9 @@ export function buildCommandTools({
         readOnly: viaBot ? ["chat", "shared"] : [],
         ...(seconds ? { maxSeconds: seconds } : {}),
         ...(secret ? { secret } : {}),
-        // mercbot-data (D-183): the bot's tables as its tools reach them, for this command alone.
-        ...(bulkData && !viaBot ? { data: { handle: commandDataHandler(bulkData) } } : {})
+        // mercbot-data (D-183): the bot's tables as its tools reach them, for this command alone, which then runs in a
+        // sandbox of its own.
+        ...(tables ? { data: { handle: commandDataHandler(bulkData) } } : {})
       });
       if (run.status === "unavailable" || run.status === "busy") return { error: run.error };
       recordCommand(run, script, why);
@@ -141,10 +143,10 @@ export function buildCommandTools({
           ? ". To work on one of the person's GitHub repositories (clone a private one, push a branch, gh pr create, gh issue), name it in github (owner/name): that command runs with gh and git signed in to GitHub for that repository alone, as Mercbot's GitHub App, and the key ends with it. The first time, the person gets a card to let you use it; stop and wait for their answer. Work on a branch of your own and open a pull request; push to the default branch only when they ask you to, and suggest protecting it with a branch rule on GitHub. Never write the key into a file, a remote's address or the output."
           : " and no GitHub sign-in, so it can't push.") +
         (bulkData && !viaBot
-          ? " To read or change many of this home's records, use mercbot-data in the script, with the access your data tools have: " +
-            "mercbot-data tables; mercbot-data export TABLE [--where FORMULA] -o file.csv; mercbot-data import TABLE file.csv " +
-            "[--check]; mercbot-data change TABLE file.csv [--check] (an id column names each record). Every row is checked " +
-            "before any is written, so a script can clean a file and load it in one go."
+          ? " To read or change many of this home's records from a script, set tables: true and use mercbot-data in it, with the " +
+            "access your data tools have: mercbot-data tables; mercbot-data export TABLE [--where FORMULA] -o file.csv; " +
+            "mercbot-data import TABLE file.csv [--check]; mercbot-data change TABLE file.csv [--check] (an id column names each " +
+            "record). Every row is checked before any is written, so a script can clean a file and load it in one go."
           : "") +
         " Private and local network addresses and mail ports are refused. Check what you made (ls, ffprobe, head) and fix errors by running again. A command still running after 2 minutes carries on in the background and you're woken here when it ends.",
       inputSchema: z.object({
@@ -155,6 +157,9 @@ export function buildCommandTools({
           .describe("What it does, in a few plain words for the person, e.g. Making a GIF of the first 5 seconds"),
         script: z.string().min(1).max(20000).describe("The bash script"),
         seconds: z.number().int().min(5).max(1800).optional().describe("Most it may take in total; default 30 minutes"),
+        ...(bulkData && !viaBot
+          ? { tables: z.boolean().optional().describe("true when the script uses mercbot-data: it runs in a sandbox of its own, with this home's tables") }
+          : {}),
         ...(githubReady
           ? { github: z.string().min(3).max(140).optional().describe("The person's GitHub repository this command works on, as owner/name, to run signed in to it") }
           : {})

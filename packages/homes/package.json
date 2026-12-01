@@ -10,7 +10,7 @@
     "./server/personName": "./src/server/personName.js"
   },
   "dependencies": {
-    "@jskit-ai/kernel": "0.2.38"
+    "@jskit-ai/kernel": "0.2.39"
   },
   "jskit": {
     "kind": "runtime",

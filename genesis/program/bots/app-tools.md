@@ -39,8 +39,8 @@ chat (D-35).
     `changeRecords`). Each is 500 rows a call, every page checked before any is written, refused before the file is
     read when the person may only read the table, with `check_only`; audited `via { kind: "import", file }`. The same
     operations answer a command's `mercbot-data` (`commandDataHandler`, given to `files.shell.start` as `data` by
-    `commandTools.js` for the bot's own commands, never one another bot asked for), which counts the rows a command
-    writes (at most 20,000). `botGateCtx` is the gate ctx every bot tool works in; `data_tables`' listing is
+    `commandTools.js` for a `run_command` with `tables: true`, which then runs in a sandbox of its own; refused in work
+    another bot asked for), which counts the rows a command writes (at most 20,000). `botGateCtx` is the gate ctx every bot tool works in; `data_tables`' listing is
     `bulkData.tables()`.
   - The apps rules in every bot's instructions (`botAgent.js` `APPS_RULES`) and `shared-tables.md`: records go in
     tables, never a spreadsheet unless asked, and never a second table for what a shared one is for.

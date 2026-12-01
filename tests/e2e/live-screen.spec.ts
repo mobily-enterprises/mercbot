@@ -24,6 +24,7 @@ const XVFB = process.env.MERCBOT_XVFB || onPath("Xvfb");
 const X11VNC = process.env.MERCBOT_X11VNC || onPath("x11vnc");
 const COMPUTER = "31";
 const NOVNC = path.resolve("node_modules/@novnc/novnc");
+// jskit-test: fixed-wait - the helper for the two waits below, each of which says the window it proves
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A bot's page in two colours: orange on the left half and blue on the right, or the other way round. */

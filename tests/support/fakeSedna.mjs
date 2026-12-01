@@ -365,6 +365,7 @@ export async function startFakeSedna() {
       return [401, { error: "invalid_client", error_description: "Bad client credentials" }];
     }
     state.tokens += 1;
+    // jskit-test: fixed-wait - the latency of a token request, which this stand-in for Sedna simulates when a test asks
     if (state.tokenDelay) await new Promise((resolve) => setTimeout(resolve, state.tokenDelay));
     const access = `sedna-${randomBytes(9).toString("hex")}`;
     keys.set(access, Date.now() + state.expiresIn * 1000);

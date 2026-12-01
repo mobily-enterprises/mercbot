@@ -302,7 +302,6 @@ const LOGGED_RUN = '{ setsid bash -c "$s" < /dev/null 2>&1 & p=$!; ( exec > /dev
 // limit with everything it started, and its exit code returned. The log stays small: it starts
 // again once past 1 MB, and takes at most 1 MB of one command (the bot still gets all of it).
 const IN_SESSION = `w="$1"; t="$2"; s="$3"
-[ -z "$4" ] || export MERCBOT_DATA_TOKEN="$4"
 [ "$(stat -c %s /tmp/bot.log 2>/dev/null || echo 0)" -lt 1048576 ] || : > /tmp/bot.log
 printf '\\n\\033[1;36m$ %s\\033[0m\\n' "$w" >> /tmp/bot.log
 ${LOGGED_RUN}
@@ -314,12 +313,10 @@ exit "$c"`;
  * One command in a computer's session, whose gateway it shares with the person's shell there: the gateway's count and
  * notes start again for it, and again once it ends (D-127), and its output ends with the notes.
  */
-function executeIn(session, { env, script, why, maxSeconds, limits, data = null }) {
+function executeIn(session, { env, script, why, maxSeconds, limits }) {
   const output = outputBuffer(limits);
-  const mask = secretMask(data ? [data.token] : []);
   const started = Date.now();
   session.gateway.begin();
-  if (data) session.gateway.serve(data);
   let killed = null;
   let child = null;
   const kill = async (reason) => {
@@ -330,15 +327,14 @@ function executeIn(session, { env, script, why, maxSeconds, limits, data = null 
   const done = new Promise((resolve) => {
     child = spawn(...runsc(env, [
       "--root", session.state, "exec", "--cwd", session.cwd, session.id,
-      "/bin/bash", "-c", IN_SESSION, "command", why || "command", String(maxSeconds), script, data?.token || ""
+      "/bin/bash", "-c", IN_SESSION, "command", why || "command", String(maxSeconds), script
     ]), { stdio: ["ignore", "pipe", "pipe"] });
-    child.stdout.setEncoding("utf8").on("data", (text) => output.add(mask.add(text)));
-    child.stderr.setEncoding("utf8").on("data", (text) => output.add(mask.add(text)));
+    child.stdout.setEncoding("utf8").on("data", (text) => output.add(text));
+    child.stderr.setEncoding("utf8").on("data", (text) => output.add(text));
     // The script's own limit is inside; this is the backstop if the sandbox stops answering.
     const timer = setTimeout(() => kill("time"), (maxSeconds + 15) * 1000);
     const finish = (exitCode) => {
       clearTimeout(timer);
-      output.add(mask.flush());
       const seconds = (Date.now() - started) / 1000;
       if (!killed && exitCode === 137 && seconds >= maxSeconds - 1) killed = "time";
       const notes = session.gateway.notes();
@@ -447,7 +443,8 @@ export function createShell({
    * and `ended`, which withdraws it once the command ends, however it ends. Such a command always runs in a fresh
    * sandbox, never in the computer's session, where the Terminal shows what runs and the key would outlive it.
    * `data` (`{ handle }`) is its way to the bot's tables (D-183): `mercbot-data` reaches `handle` through its gateway,
-   * with a token of its own, until it ends.
+   * with a token of its own, until it ends. It too always runs in a fresh sandbox: in the session, the person's shell
+   * could read the token from the command's processes and use the tables with the access of the person the bot works for.
    */
   async function start({
     place, workspaceId, botId, chatBotId, userId = null, why = "", script, readOnly = [],
@@ -503,12 +500,13 @@ export function createShell({
     const startedAt = Date.now();
     await slot();
     // While the bot's computer in the chat is awake its commands run in its session, where the
-    // Terminal shows them; one with more read-only folders, or signed in to GitHub (D-128), keeps to a fresh sandbox.
-    const session = !readOnly.length && !secret ? sessions.get(key) : null;
+    // Terminal shows them; one with more read-only folders, signed in to GitHub (D-128) or with the bot's tables (D-183)
+    // keeps to a fresh sandbox.
+    const session = !readOnly.length && !secret && !data ? sessions.get(key) : null;
     // Its way to the bot's tables (D-183), with a token of its own, for as long as it runs.
     const dataLine = data ? { token: randomBytes(24).toString("hex"), handle: data.handle } : null;
     const job = session
-      ? executeIn(session, { env, script, why, maxSeconds, limits, data: dataLine })
+      ? executeIn(session, { env, script, why, maxSeconds, limits })
       : execute({
         env, dirs, script, maxSeconds, limits, readOnly, gateway, meter: internet.forGateway({ workspaceId, botId }), secret, data: dataLine
       });
