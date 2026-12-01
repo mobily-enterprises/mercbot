@@ -196,7 +196,8 @@ one, what it's for, the settings that give it and what's off without it, from th
 the Vault key, email, the apps to connect, the GitHub App bots' commands push through (D-128), visitors' sign-ins, the
 human check, the files bucket and another Mercbot to link to. Mercbot starts without any of them. `startServer` logs one line for each setting a feature that's off still
 needs (`missingKeyLines`: "<SETTING> isn't set, so this is off: <name>. <what's off>"); a kind on the stand-in model is
-on without its key. It names only the keys the server's role uses (D-131, `serverRole.js`): every one on a web server,
+on without its key, and a copy with one of its own apps to connect accounts with (Google, Microsoft or GitHub) is a hub
+itself (D-31), so it names no other Mercbot to link to. It names only the keys the server's role uses (D-131, `serverRole.js`): every one on a web server,
 and on a computers server the premium AI, the Vault key, the Google app (the Drive key of a home whose files are in
 Google Drive is renewed where its computer runs) and the files bucket, each with its `computers` text, which
 says what's off there. Every key decides: the others' `computers` is null, since only web servers use them

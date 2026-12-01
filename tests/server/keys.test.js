@@ -9,6 +9,7 @@ import { withoutCredentials } from "../../tools/previewAi.mjs";
 // Every key a copy of Mercbot can be given is optional: without one, its feature is off and the server says so at
 // start, one line a missing key, naming the setting and what's off (keys.js, startServer).
 const needed = (entry) => entry.settings.filter((setting) => !setting.optional).map((setting) => setting.name);
+const HUB = "Another Mercbot to link to";
 const everything = Object.fromEntries(KEYS.flatMap((entry) => entry.settings).map((setting) => [setting.name, "set"]));
 // A value each AI kind accepts, so the kinds are set up when every setting is.
 Object.assign(everything, { AI_PREMIUM_PROVIDER: "together", AI_ECONOMY_PROVIDER: "deepinfra", AI_IMAGES_PROVIDER: "gemini" });
@@ -42,7 +43,8 @@ test("every key decides whether a computers server uses it: what's off there wit
 
 test("each key, missing alone, turns off its own feature and nothing else", () => {
   assert.deepEqual(missingKeyLines(everything), []);
-  for (const entry of KEYS) {
+  // Another Mercbot to link to is off only on a copy without its own apps (below): `everything` has them.
+  for (const entry of KEYS.filter((found) => found.name !== HUB)) {
     for (const name of needed(entry)) {
       const lines = missingKeyLines({ ...everything, [name]: "" });
       assert.deepEqual(lines, [`${name} isn't set, so this is off: ${entry.name}. ${entry.missing}`], name);
@@ -51,6 +53,28 @@ test("each key, missing alone, turns off its own feature and nothing else", () =
     // An optional setting, such as MERCBOT_FILES_S3_ENDPOINT, never turns its feature off.
     for (const setting of entry.settings.filter((found) => found.optional)) assert.deepEqual(missingKeyLines({ ...everything, [setting.name]: "" }), [], setting.name);
   }
+});
+
+// A copy with its own app to connect accounts with is a hub itself (D-31): it lends its apps to the copies linked to it
+// and links to no other Mercbot, so its start never says linking is off. One without any of them says so.
+test("a copy with one of its own apps to connect accounts with names no other Mercbot to link to", () => {
+  const apps = { Google: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"], Microsoft: ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"],
+    GitHub: ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"] };
+  const without = (names) => ({ ...everything, ...Object.fromEntries(names.map((name) => [name, ""])) });
+  const appless = without(["MERCBOT_HUB_URL", ...Object.values(apps).flat()]);
+  const hubLine = "MERCBOT_HUB_URL isn't set, so this is off: Another Mercbot to link to. Linking to another Mercbot is off.";
+  assert.deepEqual(missingKeyLines(appless).filter((line) => line.startsWith("MERCBOT_HUB_URL")), [hubLine]);
+  assert.deepEqual(missingKeyLines(without(["MERCBOT_HUB_URL"])), [], "with every app of its own");
+  for (const [provider, settings] of Object.entries(apps)) {
+    const one = { ...appless, ...Object.fromEntries(settings.map((name) => [name, "set"])) };
+    assert.equal(missingKeyLines(one).some((line) => line.startsWith("MERCBOT_HUB_URL")), false, `with its own ${provider} app alone`);
+  }
+  // Half an app connects no one, so linking is still the way.
+  assert.deepEqual(missingKeyLines({ ...appless, GOOGLE_CLIENT_ID: "set" }).filter((line) => line.startsWith("MERCBOT_HUB_URL")), [hubLine]);
+  // The GitHub App lets bots push; it connects no one's account.
+  const githubApp = { ...appless, GITHUB_APP_ID: "set", GITHUB_APP_SLUG: "set", GITHUB_APP_PRIVATE_KEY: "set" };
+  assert.deepEqual(missingKeyLines(githubApp).filter((line) => line.startsWith("MERCBOT_HUB_URL")), [hubLine]);
+  assert.deepEqual(missingKeyLines({ ...appless, MERCBOT_HUB_URL: "https://hub.example" }).filter((line) => line.startsWith("MERCBOT_HUB_URL")), []);
 });
 
 test("a test copy on the stand-in model has its AI, with no key", () => {

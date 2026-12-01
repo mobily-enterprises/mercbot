@@ -103,9 +103,24 @@ const OTHER_ENTRIES = [
     purpose: "Lets a copy without its own apps link to another Mercbot and use its connections.",
     settings: [{ name: "MERCBOT_HUB_URL" }],
     missing: "Linking to another Mercbot is off.",
-    computers: null
+    computers: null,
+    // A copy with its own app to connect accounts with is a hub itself (D-31): it connects people's accounts through its
+    // own apps and lends them to the copies linked to it, so it names no other Mercbot.
+    ready: (env) => Boolean(settingOf(env, "MERCBOT_HUB_URL")) || ownConnectionApp(env)
   }
 ];
+
+/** The apps a copy registers to connect people's accounts (D-31), which a hub lends to the copies linked to it. */
+const CONNECTION_APPS = Object.freeze(["Google app", "Microsoft app", "GitHub app"]);
+
+/**
+ * Whether this copy has one of its own apps to connect accounts with, every setting of it set.
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
+ */
+function ownConnectionApp(env) {
+  return OTHER_ENTRIES.some((entry) => CONNECTION_APPS.includes(entry.name)
+    && entry.settings.every((setting) => settingOf(env, setting.name)));
+}
 
 /** Every key and account a copy of Mercbot can be given, in the order they're listed. */
 export const KEYS = Object.freeze([...AI_ENTRIES, ...OTHER_ENTRIES]);
