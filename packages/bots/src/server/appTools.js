@@ -1,23 +1,16 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import {
-  NeedsAttention,
   celSchema,
-  checkCalculated,
-  compileWhere,
   calculatedFormulas,
   calculatedOrder,
   dataOnly,
-  fieldByNames,
   isCalculated,
-  isPersonal,
-  isRollup,
-  planToIds,
-  refersToRemovedField,
-  rollupByNames,
   storedFieldIds
 } from "@local/apps/shared";
+import { readFile } from "node:fs/promises";
 import { buildBuilderTools } from "./builderTools.js";
+import { botGateCtx, calculatedNamed, createBulkData, wherePlan } from "./bulkData.js";
 import { buildViewTools } from "./viewTools.js";
 import { buildTableTools } from "./tableTools.js";
 
@@ -35,6 +28,9 @@ export const APP_ACTIONS = [
   "table_extend",
   "table_field_add",
   "data_mark_obsolete",
+  // A bot's bulk actions (D-183): a check-only one changes nothing, but is noted as a try at a change.
+  "data_import",
+  "data_change_many",
   "watch_create",
   "watch_pause",
   "watch_resume",
@@ -90,6 +86,8 @@ const TOOL_ANSWER_MAX = 20000;
  * @param {(path: string) => Promise<{ real: string, folder: string }>} turn.fileAt one of the bot's files by its path
  *   (/files/...), as its file tools read it, with the folder it really is in ("chat", "bot", "shared" or "db"): refused
  *   when the bot can't read it
+ * @param {(path: string, text: string) => Promise<void>} turn.writeFile writes one of the bot's files by its path, as its
+ *   file tools do (a card shows it under the reply): refused where the bot can't write
  * @param {(prompt: string) => Promise<object>} turn.scriptModel asks for a script and its tests: writeScriptRound with the chat
  *   model (tests pass a model stand-in)
  */
@@ -106,19 +104,15 @@ export function buildAppTools({
   attempted,
   via,
   fileAt,
+  writeFile,
   privateChat,
   postLead,
   attempt,
   scriptModel
 }) {
-  const { registry, gate, watches } = apps;
-  let actorCache = null;
-  async function actor() {
-    actorCache ??= await directory.findBot(String(botId), call)
-      .then((bot) => ({ type: "bot", id: String(botId), name: bot?.name || "A bot" }));
-    return actorCache;
-  }
-  const ctx = async () => ({ options: call, actor: await actor(), via: via || { kind: "chat", botId: String(botId) } });
+  const { gate, watches } = apps;
+  const { actor, ctx } = botGateCtx({ directory, call, botId, via });
+  const bulk = createBulkData({ apps, ctx, call });
   const failed = (error) => ({ error: error?.message || String(error) });
   const NO_SEAT = { error: "Watches belong to a bot in a chat, and you're working on a request from a chat you aren't in: say so in your answer." };
 
@@ -156,65 +150,7 @@ export function buildAppTools({
     return switchWatch(name, true);
   }
 
-  /**
-   * The home's tables and how they're linked (D-130): what each links to, what links to it, and the one-to-one
-   * extensions that hold more about its records; and the shared tables the home doesn't have yet, for table_ensure.
-   */
-  async function dataTables() {
-    // Only the tables the person the bot works for may read (D-138).
-    const gateCtx = await ctx();
-    const live = (await registry.loadTables(call)).filter((table) => !table.obsolete);
-    const readable = await Promise.all(live.map((table) => gate.canReach(gateCtx, table, "read")));
-    const tables = live.filter((_table, index) => readable[index]);
-    const links = tables.flatMap((table) => table.fields
-      .filter((field) => !field.obsolete && field.type === "link")
-      .map((field) => ({
-        from: table.key,
-        to: tables.find((entry) => entry.id === field.options.target)?.key,
-        unique: field.options.unique === true
-      })));
-    const keys = (list) => [...new Set(list)].filter(Boolean);
-    const have = new Set(tables.map((table) => table.key));
-    return {
-      tables: tables.map((table) => ({
-        table: table.key,
-        label: table.label,
-        // Each person's own (D-145): what a bot reaches there is the person it works for's records alone.
-        ...(isPersonal(table) ? { personal: "each person's own: you see and change only the records of the person you work for, and what you add is theirs" } : {}),
-        linksTo: keys(links.filter((link) => link.from === table.key && link.to !== table.key).map((link) => link.to)),
-        linkedFrom: keys(links.filter((link) => link.to === table.key && link.from !== table.key && !link.unique).map((link) => link.from)),
-        extendedBy: keys(links.filter((link) => link.to === table.key && link.unique).map((link) => link.from)),
-        fields: table.fields
-          .filter((field) => !field.obsolete)
-          .map((field) => ({
-            name: field.key,
-            label: field.label,
-            type: field.type,
-            ...(field.options?.required ? { required: true } : {}),
-            ...(field.options?.choices ? { choices: field.options.choices } : {}),
-            ...(field.options?.target ? { linksTo: tables.find((entry) => entry.id === field.options.target)?.key } : {}),
-            ...(isCalculated(field) ? calculatedInfo(table, field) : {}),
-            ...(isRollup(field) ? { rollup: rollupByNames(tables, field) } : {})
-          }))
-      })),
-      sharedTablesToAdd: apps.catalog.entries()
-        .filter((entry) => !have.has(entry.key))
-        .map((entry) => ({ table: entry.key, label: entry.label, about: entry.description, alsoCalled: entry.aliases }))
-    };
-  }
-  /** A calculated field as data_tables lists it (D-78): its formula by names, and what is wrong with it, if anything. */
-  function calculatedInfo(table, field) {
-    const named = fieldByNames(table, field);
-    // A field it used that was removed stays in it by id, and it shows "—" until its formula changes.
-    const error = refersToRemovedField(named.options.formula)
-      ? "it uses a field that was removed, so it shows \"—\": change its formula with field_formula."
-      : checkCalculated(table, named).error;
-    return { calculated: named.options.formula, ...(error ? { needsAttention: error } : {}) };
-  }
-
-  /** A calculated field (D-78) among the given names, which a filter or sort can't use: the database doesn't hold it. */
-  const calculatedNamed = (table, names) =>
-    names.find((name) => isCalculated(table.fields.find((field) => !field.obsolete && field.key === name)));
+  const dataTables = () => bulk.tables();
 
   async function dataQuery({ table: name, where, sort, limit }) {
     try {
@@ -228,24 +164,9 @@ export function buildAppTools({
         ? calculatedOrder(sortField, celSchema(table), calculatedFormulas(table), keyToId)
         : null;
       if (calculatedNamed(table, [sortKey]) && !sortExpr) return { error: `"${sortKey}" is calculated, so records can't be sorted by it.` };
-      let plan = null;
-      if (where) {
-        try {
-          plan = {
-            plan: planToIds(compileWhere({ ...celSchema(table), state: {}, params: {} }, `=${where}`, { calculated: calculatedFormulas(table) }), keyToId),
-            variables: { state: {}, params: {} },
-            values: { state: {}, params: {} }
-          };
-        } catch (error) {
-          if (!(error instanceof NeedsAttention)) return { error: error.message };
-          const calculated = calculatedNamed(table, [...where.matchAll(/[a-z][a-z0-9_]*/gu)].map(([word]) => word));
-          return {
-            error: calculated
-              ? `"${calculated}" is calculated, so it can't be filtered on: filter on the fields it's worked out from.`
-              : "The formula uses a field that doesn't exist."
-          };
-        }
-      }
+      const compiled = where ? wherePlan(table, where) : { plan: null };
+      if (compiled.error) return { error: compiled.error };
+      const plan = compiled.plan;
       const result = await gate.read(context, table.id, {
         where: plan,
         sort: sortExpr
@@ -295,6 +216,38 @@ export function buildAppTools({
     try {
       await gate.markObsolete(await ctx(), table, id);
       return { status: "marked obsolete" };
+    } catch (error) {
+      return failed(error);
+    }
+  }
+  /** A table's records, or those `where` picks, written as a CSV in the bot's files (D-183). */
+  async function dataExport({ table, where, path: wanted }) {
+    try {
+      const exported = await bulk.exportCsv({ table, where });
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[T:]/gu, "-");
+      const target = wanted || `/files/chat/exports/${exported.table}-${stamp}.csv`;
+      if (!/\.csv$/iu.test(target)) return { error: "An export is a .csv file: give a path ending in .csv." };
+      await writeFile(target, exported.csv);
+      return { status: "exported", path: target, rows: exported.rows };
+    } catch (error) {
+      return failed(error);
+    }
+  }
+  /** One of the bot's CSV files, by its path, for an import or a change. */
+  async function csvAt(wanted) {
+    if (!/\.csv$/iu.test(String(wanted))) throw new Error("Give a .csv file: save a spreadsheet as CSV first.");
+    return readFile((await fileAt(wanted)).real, "utf8");
+  }
+  async function dataImport({ table, path: wanted, check_only: dryRun = false }) {
+    try {
+      return await bulk.importCsv({ table, csv: await csvAt(wanted), file: wanted.split("/").pop(), dryRun });
+    } catch (error) {
+      return failed(error);
+    }
+  }
+  async function dataChangeMany({ table, path: wanted, check_only: dryRun = false }) {
+    try {
+      return await bulk.changeCsv({ table, csv: await csvAt(wanted), file: wanted.split("/").pop(), dryRun });
     } catch (error) {
       return failed(error);
     }
@@ -413,6 +366,51 @@ export function buildAppTools({
         description: "Mark a record obsolete: it's hidden but kept, and can be restored. Records are never deleted.",
         inputSchema: z.object({ table: z.string().min(1).max(64), id: z.string().min(1).max(64) }),
         execute: (input, options) => dataMarkObsolete(input, options)
+      })
+    ),
+    // Bulk actions (D-183): whole tables as CSV files in the bot's files, through the gate as the bot.
+    dataExport: createTool(
+      Object.freeze({
+        id: "data_export",
+        description:
+          "Write a table's records, or those where picks, as a CSV file in your files: an id column, then each field by its name. " +
+          "Use it to work on many records with a command, then data_change_many or data_import with the result.",
+        inputSchema: z.object({
+          table: z.string().min(1).max(64),
+          where: z.string().max(1000).optional().describe("A formula over field names, as data_query takes"),
+          path: z.string().max(1000).optional().describe("Where to write it, a .csv path; /files/chat/exports/ when left out")
+        }),
+        execute: (input, options) => dataExport(input, options)
+      })
+    ),
+    dataImport: createTool(
+      Object.freeze({
+        id: "data_import",
+        description:
+          "Add every row of one of your CSV files to a table as a new record. Columns match field names or labels; a link column " +
+          "takes the linked record's title or id; money is in units (12.50); empty lines are skipped. Every row is checked first, " +
+          "and if any fails nothing is added: the errors name their rows. check_only checks without adding.",
+        inputSchema: z.object({
+          table: z.string().min(1).max(64),
+          path: z.string().min(1).max(1000),
+          check_only: z.boolean().optional()
+        }),
+        execute: (input, options) => dataImport(input, options)
+      })
+    ),
+    dataChangeMany: createTool(
+      Object.freeze({
+        id: "data_change_many",
+        description:
+          "Change many records of a table from one of your CSV files: its id column names each record, its other columns hold the " +
+          "new values (an empty cell leaves that field as it is), and an obsolete column of yes marks a record obsolete instead. " +
+          "data_export gives such a file. Every row is checked first, and if any fails nothing changes. Use check_only first for a big change.",
+        inputSchema: z.object({
+          table: z.string().min(1).max(64),
+          path: z.string().min(1).max(1000),
+          check_only: z.boolean().optional()
+        }),
+        execute: (input, options) => dataChangeMany(input, options)
       })
     ),
     // Watches: this bot acts by itself when records change, and writes in this chat.

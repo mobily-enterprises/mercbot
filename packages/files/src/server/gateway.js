@@ -1,9 +1,12 @@
+import { timingSafeEqual } from "node:crypto";
 import dns from "node:dns/promises";
+import { STATUS_CODES } from "node:http";
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { MERCBOT_DATA } from "./mercbotData.js";
 
 // The only way from bots' sandboxes to the internet (D-49, D-126): a computer's browser and apps, every bot command
 // (its own sandbox, or the computer's session) and coding runs. Each sandbox runs in gVisor with no network of its own;
@@ -27,6 +30,15 @@ for (const entry of Object.values(os.networkInterfaces()).flat()) {
   if (entry?.address) BLOCKED.addAddress(entry.address, entry.family === "IPv6" ? "ipv6" : "ipv4");
 }
 const BLOCKED_PORTS = new Set([25, 465, 587, 2525]);
+// Mercbot's own tables, for the bot's command that runs (`mercbot-data`, D-183): a name no resolver answers, which the
+// gateway serves itself, never connecting anywhere, while a command it serves runs, and only for that command's token.
+export const DATA_HOST = "data.mercbot";
+export const DATA_LIMITS = Object.freeze({
+  // The most a request sends: a CSV of 10 MB, and its request's head.
+  body: 10 * 1024 * 1024 + 64 * 1024,
+  // A command's requests a minute, past which a script in a loop is told to slow down.
+  perMinute: 60
+});
 const HEAD_LIMIT = 64 * 1024;
 // A command's notes: its first few refusals, and how many more there were.
 const NOTES_KEPT = 10;
@@ -70,6 +82,43 @@ async function publicAddress(host) {
 function answer(client, status, message) {
   client.end(`HTTP/1.1 ${status}\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n` +
     `Content-Length: ${Buffer.byteLength(message)}\r\n\r\n${message}`);
+}
+
+/** An answer of the data host: JSON, or text such as an export's CSV. */
+function dataAnswer(client, status, { json, text, type = "text/csv; charset=utf-8" }) {
+  const body = Buffer.from(json === undefined ? String(text ?? "") : JSON.stringify(json));
+  const reason = STATUS_CODES[status] || "Error";
+  client.end(Buffer.concat([
+    Buffer.from(`HTTP/1.1 ${status} ${reason}\r\nContent-Type: ${json === undefined ? type : "application/json"}\r\n` +
+      `Content-Length: ${body.length}\r\nConnection: close\r\n\r\n`, "latin1"),
+    body
+  ]));
+}
+
+/** Whether `given` is the command's token, compared in constant time. */
+function sameToken(given, token) {
+  const a = Buffer.from(String(given || ""));
+  const b = Buffer.from(String(token || ""));
+  return a.length === b.length && a.length > 0 && timingSafeEqual(a, b);
+}
+
+/** A request's body of `length` bytes: what came with its head (`rest`), then the rest as it comes. */
+function bodyOf(client, rest, length) {
+  if (rest.length >= length) return Promise.resolve(rest.subarray(0, length));
+  return new Promise((resolve, reject) => {
+    const chunks = [rest];
+    let size = rest.length;
+    const onChunk = (chunk) => {
+      chunks.push(chunk);
+      size += chunk.length;
+      if (size < length) return;
+      client.off("data", onChunk);
+      resolve(Buffer.concat(chunks).subarray(0, length));
+    };
+    client.on("data", onChunk);
+    client.once("close", () => reject(new Error("closed")));
+    client.resume();
+  });
 }
 
 /**
@@ -118,6 +167,36 @@ export async function startGateway({ socketPath, standIns = new Map(), limits = 
   // message }), if they did.
   const fresh = () => ({ received: 0, sent: 0, notes: new Map(), more: 0, ended: null });
   let command = fresh();
+  // The command the data host serves (D-183): its token, its handler and the times of its last minute's requests.
+  let data = null;
+
+  /**
+   * A request to the data host: answered by the command's handler, with its token, within its requests a minute.
+   * `handle({ method, path, query, body })` answers `{ status, json }` or `{ status, text, type }`.
+   */
+  async function serveData(client, method, url, lines, rest) {
+    if (!data) return dataAnswer(client, 503, { json: { error: "Mercbot's tables are reachable only while the bot's command runs." } });
+    const header = (name) => lines.find((line) => line.toLowerCase().startsWith(`${name}:`))?.slice(name.length + 1).trim() ?? "";
+    if (!sameToken(header("x-mercbot-data-token"), data.token)) return dataAnswer(client, 403, { json: { error: "That isn't this command's token." } });
+    const now = Date.now();
+    data.minute = data.minute.filter((at) => now - at < 60000);
+    if (data.minute.length >= DATA_LIMITS.perMinute) {
+      return dataAnswer(client, 429, { json: { error: `More than ${DATA_LIMITS.perMinute} requests a minute: send fewer, bigger files.` } });
+    }
+    data.minute.push(now);
+    if (/chunked/iu.test(header("transfer-encoding"))) return dataAnswer(client, 411, { json: { error: "Send the file with its length." } });
+    const length = Number(header("content-length") || 0);
+    if (!Number.isSafeInteger(length) || length < 0) return dataAnswer(client, 400, { json: { error: "Bad Content-Length." } });
+    if (length > DATA_LIMITS.body) return dataAnswer(client, 413, { json: { error: "The file is bigger than 10 MB: split it." } });
+    const serving = data;
+    try {
+      const body = (await bodyOf(client, rest, length)).toString("utf8");
+      const answer = await serving.handle({ method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
+      dataAnswer(client, answer.status || 200, answer);
+    } catch (error) {
+      if (!client.destroyed) dataAnswer(client, 500, { json: { error: error?.message || "Something went wrong." } });
+    }
+  }
   const remember = (key, message) => {
     if (command.notes.has(key)) return;
     if (command.notes.size < NOTES_KEPT) command.notes.set(key, message);
@@ -175,6 +254,7 @@ export async function startGateway({ socketPath, standIns = new Map(), limits = 
         if (!match) return refuse(client, "400 Bad Request", "Bad CONNECT target.");
         host = match[1];
         port = Number(match[2]);
+        if (host.toLowerCase() === DATA_HOST) return answer(client, "403 Forbidden", `${DATA_HOST} is reached with http://, never through CONNECT.`);
       } else {
         let url = null;
         try {
@@ -185,6 +265,7 @@ export async function startGateway({ socketPath, standIns = new Map(), limits = 
         if (url.protocol !== "http:") {
           return refuse(client, "400 Bad Request", "Only http:// is proxied directly; https:// goes through CONNECT.");
         }
+        if (url.hostname.toLowerCase() === DATA_HOST) return serveData(client, method, url, lines.slice(1), rest);
         host = url.hostname;
         port = Number(url.port) || 80;
         // Only this request goes to this host: the connection closes after its answer, so a client that keeps its
@@ -252,6 +333,11 @@ export async function startGateway({ socketPath, standIns = new Map(), limits = 
     stats,
     begin() {
       command = fresh();
+      data = null;
+    },
+    /** The data host serves this command (D-183) until the next begin() or close(): `{ token, handle }`. */
+    serve({ token, handle }) {
+      data = { token, handle, minute: [] };
     },
     notes() {
       const notes = [...command.notes.values()];
@@ -259,6 +345,7 @@ export async function startGateway({ socketPath, standIns = new Map(), limits = 
     },
     // Whatever is still connected ends with the gateway, so its last counts reach the home's day.
     async close() {
+      data = null;
       const closed = new Promise((resolve) => server.close(() => resolve()));
       for (const client of clients) client.destroy();
       await closed;
@@ -337,9 +424,12 @@ export const GATEWAY_INSIDE = "/gateway";
 
 /**
  * Inside such a sandbox, the lines that start its forwarder and wait, at most 5 s, until it listens; what runs next
- * reaches the gateway at 127.0.0.1:3128.
+ * reaches the gateway at 127.0.0.1:3128. They also put `mercbot-data` (D-183) on its PATH, in its HOME's bin, which goes
+ * with it: the gateway's folder holds no programs that start by themselves.
  */
 export const START_FORWARDER = `python3 ${GATEWAY_INSIDE}/forward.py ${GATEWAY_INSIDE}/gateway.sock > /dev/null 2>&1 &
+mkdir -p /tmp/home/.local/bin && printf '#!/bin/sh\\nexec python3 ${GATEWAY_INSIDE}/mercbot-data.py "$@"\\n' > /tmp/home/.local/bin/mercbot-data \\
+  && chmod +x /tmp/home/.local/bin/mercbot-data
 for _ in $(seq 100); do [ -e /tmp/.gateway-ready ] && break; sleep 0.05; done`;
 
 /**
@@ -355,6 +445,7 @@ for _ in $(seq 100); do [ -e /tmp/.gateway-ready ] && break; sleep 0.05; done`;
 export async function sandboxGateway(dir, start = startGateway, options = {}) {
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, "forward.py"), FORWARDER);
+  await fs.writeFile(path.join(dir, "mercbot-data.py"), MERCBOT_DATA);
   // A socket's path has at most 107 bytes, and a sandbox's folder under a long TMPDIR passes that (a TMPDIR
   // such as /var/lib/mercbot-server-work/tmp gives about 120), so the socket is made through the folder's open handle. The
   // handle stays open until the gateway has closed, which removes the socket by that same path.

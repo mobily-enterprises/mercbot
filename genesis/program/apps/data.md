@@ -6,6 +6,8 @@ home, with every change audited and nothing ever deleted (D-35).
 ## Sources
 
 - Main: `packages/apps/src/server/dataGate.js`
+- `packages/apps/src/server/changeRecords.js`
+- `packages/apps/src/shared/sheetColumns.js`
 - `packages/apps/src/server/registry.js`
 - `packages/apps/src/server/tables.js`
 - `packages/apps/src/server/anyapi.js`
@@ -136,7 +138,14 @@ home, with every change audited and nothing ever deleted (D-35).
   in units ("$1,250.50" → 125050 cents), yes/no words, dates with a time cut to the day, a link by
   the linked record's title (or id). Each record is audited `via { kind: "import", file }`. The
   Data tab checks every page with a dry run before writing any; export writes live records with
-  labels as headings, money in units and links as titles, so a file exported can be imported back.
+  labels as headings, money in units and links as titles, so a file exported can be imported back. The cells and
+  columns (`toCell`, `matchColumns`, `rowsFromSheet`) are `@local/apps/shared`'s `sheetColumns.js`, which the bots'
+  bulk actions share (D-183).
+- Bulk change (`changeRecords`, `changeRecords.js`, D-183) changes a spreadsheet's records, up to 500 per call, in one
+  transaction: each row `{ id, values, obsolete }`, its cells converted as an import's (link titles and members read
+  once for all rows), update() or markObsolete() each with its own checks and audit entry, and the whole transaction
+  rolled back when any row fails or for a dry run, so a check runs every real check and writes nothing. An empty cell
+  changes nothing.
 - Upgrades (D-169, `gate.upgrade(ctx, steps, { dryRun, writable })`, `dataUpgrades.js`): a template's (or the Builder's)
   fills and copies on the home's live records, as the ctx's person, never a visitor's or a practice copy's. The steps
   are checked against the home's tables first (`stepProblems`: tables and fields that exist, values that fit, never a
@@ -247,6 +256,7 @@ home, with every change audited and nothing ever deleted (D-35).
 ## Proved by
 
 - `tests/server/appsPersonalTables.integration.test.js`
+- `tests/server/appsBulkData.integration.test.js`
 - `tests/server/appsUpgrades.integration.test.js`
 
 - `tests/server/appsRegistry.integration.test.js`

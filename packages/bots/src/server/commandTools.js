@@ -1,5 +1,6 @@
 import { createTool, textPart } from "@jskit-ai/agent/server";
 import { z } from "zod";
+import { commandDataHandler } from "./bulkData.js";
 import { GITHUB_CARD, githubCommandKey } from "./githubCommands.js";
 
 /** A command result that was cut says how to read the rest (D-48). */
@@ -36,6 +37,8 @@ function withWholeOutput(result, run) {
  * @param {import("./types.js").GithubRepoRepository} shared.githubRepos the repositories they let bots use
  * @param {string} shared.botName
  * @param {object[]} shared.after the cards under the reply, where a bot asks to use a repository
+ * @param {ReturnType<typeof import("./bulkData.js").createBulkData> | null} [shared.bulkData] the bot's bulk actions, which its
+ *   commands reach with `mercbot-data` (D-183); none for a command another bot asked for, whose files are only read
  */
 export function buildCommandTools({
   files,
@@ -53,7 +56,8 @@ export function buildCommandTools({
   integrations,
   githubRepos,
   botName,
-  after
+  after,
+  bulkData = null
 }) {
   const tools = {};
   // GitHub in commands (D-128): where this copy has its GitHub App, for work the person asked for themselves.
@@ -114,7 +118,9 @@ export function buildCommandTools({
         script,
         readOnly: viaBot ? ["chat", "shared"] : [],
         ...(seconds ? { maxSeconds: seconds } : {}),
-        ...(secret ? { secret } : {})
+        ...(secret ? { secret } : {}),
+        // mercbot-data (D-183): the bot's tables as its tools reach them, for this command alone.
+        ...(bulkData && !viaBot ? { data: { handle: commandDataHandler(bulkData) } } : {})
       });
       if (run.status === "unavailable" || run.status === "busy") return { error: run.error };
       recordCommand(run, script, why);
@@ -134,6 +140,12 @@ export function buildCommandTools({
         (githubReady
           ? ". To work on one of the person's GitHub repositories (clone a private one, push a branch, gh pr create, gh issue), name it in github (owner/name): that command runs with gh and git signed in to GitHub for that repository alone, as Mercbot's GitHub App, and the key ends with it. The first time, the person gets a card to let you use it; stop and wait for their answer. Work on a branch of your own and open a pull request; push to the default branch only when they ask you to, and suggest protecting it with a branch rule on GitHub. Never write the key into a file, a remote's address or the output."
           : " and no GitHub sign-in, so it can't push.") +
+        (bulkData && !viaBot
+          ? " To read or change many of this home's records, use mercbot-data in the script, with the access your data tools have: " +
+            "mercbot-data tables; mercbot-data export TABLE [--where FORMULA] -o file.csv; mercbot-data import TABLE file.csv " +
+            "[--check]; mercbot-data change TABLE file.csv [--check] (an id column names each record). Every row is checked " +
+            "before any is written, so a script can clean a file and load it in one go."
+          : "") +
         " Private and local network addresses and mail ports are refused. Check what you made (ls, ffprobe, head) and fix errors by running again. A command still running after 2 minutes carries on in the background and you're woken here when it ends.",
       inputSchema: z.object({
         why: z

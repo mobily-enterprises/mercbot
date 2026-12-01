@@ -350,3 +350,43 @@ except Exception as error:
     await tight.drain();
   }
 });
+
+// A bot's command reaches the home's tables with mercbot-data (D-183): its gateway answers http://data.mercbot from the
+// handler its command was given, with the command's own token, which never shows in the output; in the computer's
+// session as in its own sandbox. A command given no handler (another bot asked for it) is told mercbot-data isn't there.
+test("a command reaches the bot's tables with mercbot-data, in its own sandbox and in the session", { skip }, async () => {
+  const asked = [];
+  const handle = async (request) => {
+    asked.push([request.method, request.path, request.body]);
+    return request.path.endsWith("/export") ? { status: 200, text: "id,name\r\n1,Ann\r\n" } : { status: 200, json: { imported: 1, errors: [] } };
+  };
+  const withData = (script) => world.shell.start({
+    place: world.place, workspaceId: "1", botId: "3", chatBotId: "4", userId: "5", why: "test", script, maxSeconds: 60, data: { handle }
+  });
+  const script = `cd /files/chat
+mercbot-data export people -o people.csv && cat people.csv
+printf 'name\\nBo\\n' > more.csv && mercbot-data import people more.csv
+echo "token: $MERCBOT_DATA_TOKEN"`;
+  const own = await withData(script);
+  assert.equal(own.status, "done", own.output);
+  assert.match(own.output, /^1,Ann\r?$/mu);
+  assert.match(own.output, /"imported": 1/u);
+  assert.match(own.output, /^token: \*\*\*$/mu, "the token never shows");
+  assert.deepEqual(asked, [["GET", "/tables/people/export", ""], ["POST", "/tables/people/import", "name\nBo\n"]]);
+
+  const session = await world.shell.attach({ key: "4", place: world.place, label: "Test's commands" });
+  assert.ok(session);
+  try {
+    const inSession = await withData(script);
+    assert.equal(inSession.status, "done", inSession.output);
+    assert.match(inSession.output, /^1,Ann\r?$/mu);
+    assert.match(inSession.output, /^token: \*\*\*$/mu);
+    assert.equal(asked.length, 4);
+    const after = await world.go("mercbot-data tables; echo \"exit $?\"");
+    assert.match(after.output, /works only in a bot's own command[^]*exit 2/u, "the next command, given none, has no way in");
+  } finally {
+    await world.shell.detach("4");
+  }
+  const none = await world.go("mercbot-data tables; echo \"exit $?\"");
+  assert.match(none.output, /works only in a bot's own command[^]*exit 2/u);
+});

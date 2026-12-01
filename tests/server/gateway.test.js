@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { constants } from "node:fs";
-import { mkdtemp, open, readdir, rm } from "node:fs/promises";
+import { mkdtemp, open, readFile as readFileText, readdir, rm } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { execFile } from "node:child_process";
+import { writeFile as writeText } from "node:fs/promises";
+import { promisify } from "node:util";
 import { __testables, sandboxGateway, sizeText, startGateway } from "../../packages/files/src/server/gateway.js";
+import { MERCBOT_DATA } from "../../packages/files/src/server/mercbotData.js";
 
 const { blocked } = __testables;
 
@@ -106,9 +110,9 @@ test("a sandbox's gateway starts in a folder whose path is longer than a socket'
   const folder = await open(dir, constants.O_RDONLY | constants.O_DIRECTORY);
   try {
     assert.match(await askAt(`/proc/self/fd/${folder.fd}/gateway.sock`, "CONNECT 10.0.0.1:80 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403[^]*not a public address/u);
-    assert.deepEqual((await readdir(dir)).sort(), ["forward.py", "gateway.sock"]);
+    assert.deepEqual((await readdir(dir)).sort(), ["forward.py", "gateway.sock", "mercbot-data.py"]);
     await gateway.close();
-    assert.deepEqual(await readdir(dir), ["forward.py"], "the socket goes with the gateway");
+    assert.deepEqual((await readdir(dir)).sort(), ["forward.py", "mercbot-data.py"], "the socket goes with the gateway");
   } finally {
     await folder.close();
   }
@@ -261,4 +265,95 @@ test("amounts of data read as people read them", () => {
   assert.equal(sizeText(200 * MB), "200 MB");
   assert.equal(sizeText(12 * 1024), "12 KB");
   assert.equal(sizeText(5), "5 bytes");
+});
+
+// Mercbot's own tables for the bot's command that runs (D-183): the gateway answers data.mercbot itself, never
+// connecting anywhere, while a command it serves runs, only for that command's token, and within its requests a minute.
+test("the data host answers the running command's requests with its token, and nobody else's", async (context) => {
+  const { gateway, socketPath } = await gatewayWith(context, []);
+  const asked = [];
+  const request = (head, body = "") => askAt(socketPath, `${head}\r\nHost: data.mercbot\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+  const token = "a".repeat(48);
+  assert.match(await request(`GET http://data.mercbot/tables HTTP/1.1\r\nX-Mercbot-Data-Token: ${token}`), /^HTTP\/1\.1 503[^]*only while the bot's command runs/u);
+
+  gateway.serve({
+    token,
+    handle: async (given) => {
+      asked.push(given);
+      return given.method === "GET" ? { status: 200, text: "id,name\r\n1,Ann\r\n" } : { status: 200, json: { imported: 2 } };
+    }
+  });
+  assert.match(await request(`GET http://data.mercbot/tables/people/export?where=x HTTP/1.1\r\nX-Mercbot-Data-Token: ${token}`), /^HTTP\/1\.1 200 OK[^]*text\/csv[^]*1,Ann/u);
+  const csv = `name\n${"Ann\n".repeat(30000)}`;
+  assert.match(await request(`POST http://data.mercbot/tables/people/import?check=1 HTTP/1.1\r\nX-Mercbot-Data-Token: ${token}`, csv), /^HTTP\/1\.1 200 OK[^]*\{"imported":2\}/u);
+  assert.deepEqual(asked.map(({ method, path: where, query }) => [method, where, query]), [["GET", "/tables/people/export", { where: "x" }], ["POST", "/tables/people/import", { check: "1" }]]);
+  assert.equal(asked[1].body, csv, "the whole body, however it arrives");
+
+  assert.match(await request("GET http://data.mercbot/tables HTTP/1.1\r\nX-Mercbot-Data-Token: wrong"), /^HTTP\/1\.1 403/u);
+  assert.match(await request("GET http://data.mercbot/tables HTTP/1.1"), /^HTTP\/1\.1 403/u);
+  assert.match(await askAt(socketPath, "CONNECT data.mercbot:80 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403[^]*never through CONNECT/u);
+  assert.match(await request(`POST http://data.mercbot/x HTTP/1.1\r\nX-Mercbot-Data-Token: ${token}\r\nTransfer-Encoding: chunked`), /^HTTP\/1\.1 411/u);
+  assert.equal(asked.length, 2, "refused requests never reach the handler");
+
+  gateway.begin();
+  assert.match(await request(`GET http://data.mercbot/tables HTTP/1.1\r\nX-Mercbot-Data-Token: ${token}`), /^HTTP\/1\.1 503/u, "the next command isn't served with this one's token");
+});
+
+test("the data host tells a command sending too many requests a minute to slow down", async (context) => {
+  const { gateway, socketPath } = await gatewayWith(context, []);
+  gateway.serve({ token: "t0ken", handle: async () => ({ status: 200, json: {} }) });
+  const answers = [];
+  for (let index = 0; index < 61; index += 1) {
+    answers.push(await askAt(socketPath, "GET http://data.mercbot/tables HTTP/1.1\r\nHost: data.mercbot\r\nX-Mercbot-Data-Token: t0ken\r\n\r\n"));
+  }
+  assert.equal(answers.filter((answer) => answer.startsWith("HTTP/1.1 200")).length, 60);
+  assert.match(answers[60], /^HTTP\/1\.1 429[^]*fewer, bigger files/u);
+});
+
+test("mercbot-data, as a command runs it, asks the data host through the proxy and says what it answered", async (context) => {
+  const { gateway, socketPath } = await gatewayWith(context, []);
+  // The sandbox's forwarder, here: 127.0.0.1's port leads to the gateway's socket.
+  const forwarder = net.createServer((client) => {
+    const upstream = net.connect(socketPath);
+    client.pipe(upstream).pipe(client);
+    client.on("error", () => {});
+    upstream.on("error", () => {});
+  });
+  await new Promise((resolve) => forwarder.listen(0, "127.0.0.1", resolve));
+  context.after(() => new Promise((resolve) => forwarder.close(resolve)));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-data-"));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  const script = path.join(dir, "mercbot-data.py");
+  await writeText(script, MERCBOT_DATA);
+  await writeText(path.join(dir, "people.csv"), "name\nAnn\nBo\n");
+  const asked = [];
+  gateway.serve({
+    token: "the-token",
+    handle: async (request) => {
+      asked.push([request.method, request.path, request.query, request.body]);
+      if (request.path.endsWith("/export")) return { status: 200, text: "id,name\r\n1,Ann\r\n" };
+      if (request.query.check) return { status: 200, json: { checked: 2, errors: [] } };
+      return { status: 403, json: { error: "The person you work for may read people but not change it, so nothing was added or changed." } };
+    }
+  });
+  const proxy = `http://127.0.0.1:${forwarder.address().port}`;
+  const env = { PATH: process.env.PATH, http_proxy: proxy, HTTP_PROXY: proxy, MERCBOT_DATA_TOKEN: "the-token" };
+  const mercbotData = (...args) => promisify(execFile)("python3", ["-I", script, ...args], { cwd: dir, env })
+    .then(({ stdout }) => ({ code: 0, stdout, stderr: "" }), (error) => ({ code: error.code, stdout: error.stdout, stderr: error.stderr }));
+
+  const exported = await mercbotData("export", "people", "--where", "name == \"Ann\"", "-o", "out.csv");
+  assert.equal(exported.code, 0, exported.stderr);
+  assert.equal(await readFileText(path.join(dir, "out.csv"), "utf8"), "id,name\r\n1,Ann\r\n");
+  const checked = await mercbotData("import", "people", "people.csv", "--check");
+  assert.deepEqual([checked.code, JSON.parse(checked.stdout).checked], [0, 2]);
+  const refused = await mercbotData("import", "people", "people.csv");
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /^mercbot-data: The person you work for may read people but not change it/u);
+  assert.deepEqual(asked, [
+    ["GET", "/tables/people/export", { where: 'name == "Ann"' }, ""],
+    ["POST", "/tables/people/import", { file: "people.csv", check: "1" }, "name\nAnn\nBo\n"],
+    ["POST", "/tables/people/import", { file: "people.csv" }, "name\nAnn\nBo\n"]
+  ]);
+  const elsewhere = await promisify(execFile)("python3", ["-I", script, "tables"], { cwd: dir, env: { ...env, MERCBOT_DATA_TOKEN: "" } }).catch((error) => error);
+  assert.equal(elsewhere.code, 2, "without a command's token, it says where it works");
 });

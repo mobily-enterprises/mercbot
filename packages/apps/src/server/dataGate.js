@@ -5,6 +5,7 @@ import { OBSOLETE } from "./anyapi.js";
 import { homeIdOf } from "./callOptions.js";
 import { periodTotals } from "./periodTotals.js";
 import { createEveryRead } from "./everyRead.js";
+import { createChangeRecords } from "./changeRecords.js";
 import { followRollups, rollupTables } from "./rollups.js";
 import { exprFields } from "../shared/where.js";
 import { bothWhere } from "./sqlPlan.js";
@@ -57,6 +58,9 @@ const CALCULATED_TOTALS_MAX = 5000;
 const measuresOf = (measure, field) =>
   ({ count: { count: "*" }, ...(measure === "sum" || measure === "avg" ? { total: { [measure]: field } } : {}) });
 
+/** The home a ctx acts in: its call options'. */
+const homeOf = (ctx) => homeIdOf(ctx.options);
+
 /**
  * Every read and write of a home's records.
  *
@@ -108,8 +112,6 @@ export function createDataGate({
   recordFiles
 }) {
   const { auditEvents } = resources;
-  // The home a ctx acts in: its call options'.
-  const homeOf = (ctx) => homeIdOf(ctx.options);
   const { membersByName, checkPeople, checkUnique, uniqueTakenIn, labelPeople } = createRecordChecks({ people, homeOf });
   const guard = createTableGuard({ tableFor, roleOf: people.roleOf, loadTables: (options) => registry.loadTables(options) });
   const { newestAudits, activity, actors } = createAuditReads({ auditEvents, repository, masked: guard.maskActivity });
@@ -680,6 +682,7 @@ export function createDataGate({
     activity,
     actors,
     importRecords,
+    changeRecords: createChangeRecords({ guard, anyapi, homeOf, linkTitles, membersByName, withTransaction, update, markObsolete }),
     attachFile: files.attach,
     makeDocument: files.document,
     recordFile: files.fileOf,

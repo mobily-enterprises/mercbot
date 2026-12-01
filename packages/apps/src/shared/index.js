@@ -14,6 +14,7 @@ export { SAVED_ACTIONS, TEST_LIMITS, checkAppTests, sameValue, setsOf, stepWords
 export { buttonsOf, pressNames } from "./presses.js";
 export { BOARD_FIELDS, isBoard, shiftDays } from "./boards.js";
 export { limitProblem } from "./fieldChecks.js";
+export { matchColumns, rowsFromSheet, toCell } from "./sheetColumns.js";
 export { EVERY_GROUPS } from "./rhythm.js";
 export { APP_ICONS, APP_ICON_GROUPS, APP_ICON_NAMES, isAppIcon } from "./appIcons.js";
 

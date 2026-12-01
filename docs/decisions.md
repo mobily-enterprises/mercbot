@@ -6804,3 +6804,32 @@ page, recorded as six pages at sleep, in the 30-second snapshot, and the rule wi
 `tests/server/browserState.test.js` (with the profile, and from a newer snapshot) and, with a real Chromium,
 `tests/server/restoredTabsChrome.test.js` (after a sleep) and `tests/server/restoredTabsChromeDied.test.js` (from the
 snapshot of a server that died), with the person's window in front in each.
+
+## D-183 — Bots export, import and change many records at once, from chat and from their commands (2026-12-01)
+
+Amends D-35 (bots' Apps tools) and D-47 (the command line). A bot loading about 2,200 contacts could add them only one
+`data_create` at a time, about 50 a reply, and ran out of turns: the person, 1 Dec: bots must be able to run bulk
+actions on tables, and their commands must be able to as well ("one set of operations, two ways in").
+
+- **One set of operations (`packages/bots/src/server/bulkData.js`), on CSV text:** export a table (or the records a
+  filter picks) with an `id` column and each live field by its name; import a CSV's rows as new records; change the
+  records a CSV's `id` column names (an empty cell leaves its field, an `obsolete` column of yes marks a record
+  obsolete). They go through the data gate as the bot, with the person's access: an import or change of a table the
+  person may only read is refused before the file is read (D-138). Import is the Data tab's own `importRecords`; a
+  change is the gate's new `changeRecords` (`packages/apps/src/server/changeRecords.js`), update() or markObsolete()
+  for each row in one transaction, rolled back when any row fails or for a check. Both go 500 rows a call, every page
+  checked before any is written, audited `via { kind: "import", file }`. An export reads at most 50,000 records and
+  otherwise asks for a filter, never answering a part as if it were all. The sheet's cells and columns
+  (`toCell`, `matchColumns`, `rowsFromSheet`) moved to `@local/apps/shared` (`sheetColumns.js`) for the Data tab and
+  the bots alike.
+- **In chat:** `data_export` writes the CSV in the bot's files (a file card under the reply); `data_import` and
+  `data_change_many` read one, with `check_only`.
+- **From a command:** `mercbot-data tables | export | import | change` asks `http://data.mercbot` through the command's
+  own gateway (D-126), which answers it itself, never connecting anywhere, from the handler that command was given,
+  for as long as it runs. No key is put in the computer: the gateway already belongs to the command, and the command
+  alone has a random token (`MERCBOT_DATA_TOKEN`, masked in its output as a GitHub key is) that the gateway checks, so
+  the person's own shell in the computer's session, a coding run or the next command has no way in. The script is
+  Python, written in each sandbox's gateway folder and put on its PATH in its HOME's bin as the forwarder starts (one
+  place for both toolbox builds). A command another bot asked for gets none, as its files are only read (D-46). One
+  command sends at most 60 requests a minute and writes at most 20,000 rows, so a script in a loop can't flood a table.
+

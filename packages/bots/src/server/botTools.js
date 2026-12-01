@@ -1,9 +1,12 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { createTool, hearWhileWorking, remindOnRepeat } from "@jskit-ai/agent/server";
 import { planningTools } from "@jskit-ai/agent-runtime/server";
 import { z } from "zod";
 import { ACTIONS, APPROVAL_OPTIONS } from "./botActions.js";
 import { buildAccountTools } from "./accountTools.js";
 import { buildAppTools } from "./appTools.js";
+import { botGateCtx, createBulkData } from "./bulkData.js";
 import { writeScriptRound } from "./scriptWriter.js";
 import { buildBotRequestTools } from "./botRequestTools.js";
 import { buildCardTools } from "./cardTools.js";
@@ -468,7 +471,8 @@ export function buildTools({
         integrations,
         githubRepos: records.githubRepos,
         botName: seat.name,
-        after
+        after,
+        bulkData: createBulkData({ apps, ctx: botGateCtx({ directory: records.directory, call, botId, via: appsVia }).ctx, call })
       })
     );
   }
@@ -581,6 +585,14 @@ export function buildTools({
     attempted,
     via: appsVia,
     fileAt: (wanted) => files.store.existingFile(place, wanted),
+    // An export is kept among the bot's files as a download is (accountTools.js keep), and shows as a file card.
+    writeFile: async (wanted, text) => {
+      const real = await files.store.resolve(place, wanted);
+      if (!real) throw new Error("Files are written in /files/chat, /files/bot or /files/shared.");
+      await mkdir(dirname(real), { recursive: true });
+      await writeFile(real, text);
+      saved.add(wanted);
+    },
     privateChat: place?.chatId != null && place.chatKind !== "public",
     postLead,
     attempt,

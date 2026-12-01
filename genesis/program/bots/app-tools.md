@@ -9,6 +9,7 @@ chat (D-35).
 - `packages/bots/src/server/builderTools.js`
 - `packages/bots/src/server/viewTools.js`
 - `packages/bots/src/server/tableTools.js`
+- `packages/bots/src/server/bulkData.js`
 - `packages/bots/skills/shared-tables.md`
 - `packages/bots/skills/views.md`
 - `packages/bots/skills/building-apps.md`
@@ -31,6 +32,16 @@ chat (D-35).
     `botActions.js`, run on the person's yes as the bot that asked; approval cards get `apps`).
   - `data_attach_file` copies one of the bot's files onto a record's file or picture field; in a private chat, never
     one that is really in the chat's own folder (`existingFile`'s `folder`), whatever its path says.
+  - Bulk actions (D-183, `bulkData.js`): `data_export` writes a table's records, or those a filter picks, as a CSV in
+    the bot's files (`id`, then each live field by its name; at most 50,000, else a filter is asked for); `data_import`
+    adds a CSV's rows as new records (the gate's `importRecords`); `data_change_many` changes the records its `id`
+    column names (an empty cell leaves the field, an `obsolete` column of yes marks one obsolete; the gate's
+    `changeRecords`). Each is 500 rows a call, every page checked before any is written, refused before the file is
+    read when the person may only read the table, with `check_only`; audited `via { kind: "import", file }`. The same
+    operations answer a command's `mercbot-data` (`commandDataHandler`, given to `files.shell.start` as `data` by
+    `commandTools.js` for the bot's own commands, never one another bot asked for), which counts the rows a command
+    writes (at most 20,000). `botGateCtx` is the gate ctx every bot tool works in; `data_tables`' listing is
+    `bulkData.tables()`.
   - The apps rules in every bot's instructions (`botAgent.js` `APPS_RULES`) and `shared-tables.md`: records go in
     tables, never a spreadsheet unless asked, and never a second table for what a shared one is for.
   - A reply whose turn saved a spreadsheet nobody asked for is sent back once (`SPREADSHEET_CHECK`, replyChecks.js:
@@ -77,6 +88,7 @@ chat (D-35).
 - `tests/server/appsScriptWriter.integration.test.js`
 - `tests/server/builderInstructions.test.js`
 - `tests/server/appsBotTools.integration.test.js`
+- `tests/server/appsBulkData.integration.test.js`
 - `tests/server/appsTableTools.integration.test.js`
 - `tests/server/spreadsheetCheck.test.js`
 - `tests/server/appsRules.test.js`

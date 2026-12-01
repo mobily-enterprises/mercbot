@@ -177,6 +177,16 @@ What to know:
 
 Press **Export** and choose **CSV (.csv)** or **Excel (.xlsx)**. The file has one row per live record (not obsolete ones), field names as headings, amounts as ordinary numbers, links as the linked record's title and calculated fields as they're worked out now. An exported file can be imported back into the same table.
 
+## Bots changing many records at once
+
+Ask a bot to load, tidy or update a lot of records, such as "add the contacts in this spreadsheet" or "fix the phone numbers in Contacts", and it works on the whole table at once instead of record by record:
+
+- **Export:** it saves the table, or the records a filter picks, as a CSV file in its files, with an `id` column and each field by its name.
+- **Import:** it adds every row of a CSV file as a new record. Columns match fields by name or label, as in [Import a spreadsheet](#import-a-spreadsheet).
+- **Change many:** it changes the records a CSV file's `id` column names. An empty cell leaves that field as it is, and an `obsolete` column of "yes" marks a record obsolete.
+
+Every row is checked before anything is saved: if one row is wrong, nothing is saved, and the bot is told which rows to fix. A bot can check a file without saving anything first. It can do all of this from its command line too, with `mercbot-data`, so a script can clean the data and load it in one go (see [The command line](/help/computer-and-apps#the-command-line)). A bot only changes tables the person it works for may change, and each record's history shows the bot and the file.
+
 ## Renaming and removing fields
 
 Apps refer to each field by a permanent identity, not by its name, so fields can change safely.
