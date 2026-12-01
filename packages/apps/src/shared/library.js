@@ -25,9 +25,11 @@ export const KINDS = Object.freeze({
   map: ["place"],
   feed: ["time", "by", "text", "image"]
 });
-const SHARED = ["kind", "from", "rows", "where", "sort", "search", "icon", "preset", "name", "label", "title", "supporting", "groupBy", "open", "add", "fields", "remove", "empty"];
+const SHARED = ["kind", "from", "rows", "where", "sort", "search", "filter", "icon", "preset", "name", "label", "title", "supporting", "groupBy", "open", "add", "fields", "remove", "empty"];
 /** The settings that name a field of the piece's table, and those that are formulas of its row. */
-export const PIECE_FIELDS = ["tick", "column", "date", "end", "start", "lane", "place", "time", "sort"];
+export const PIECE_FIELDS = ["tick", "column", "date", "end", "start", "lane", "place", "time", "sort", "filter"];
+/** The fields a piece's filter chips narrow it by (D-196): one of a few values each, grouped by the database. */
+const FILTERABLE = new Set(["choice", "text", "link"]);
 export const PIECE_ROW_FORMULAS = ["title", "supporting", "overline", "image", "colour", "groupBy", "by", "text"];
 /** Kinds that show every record at once, laid out by a field, with no words when empty; they add as a list does. */
 const LAID_OUT = new Set(["board", "calendar", "timeline"]);
@@ -174,6 +176,9 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
   } else if (node.search !== undefined && !ROW_FIELD.test(String(node.title ?? `=row.${firstText(table)}`))) {
     refuse(`${at}.search`, 'a search finds records by their title: its title is "=row.<a text field>".');
   }
+  if (node.filter !== undefined && (node.rows !== undefined || !FILTERABLE.has(typed(table, node.filter)?.type) || typed(table, node.filter)?.options?.formula)) {
+    refuse(`${at}.filter`, 'is the field its filter chips narrow the records by, one chip a value: a choice, text or link field of its table, such as "status".');
+  }
   const presetFields = isObject(node.preset) ? Object.keys(node.preset) : [];
   if (node.preset !== undefined && !(presetFields.length && presetFields.every((key) => typed(table, key)))) {
     refuse(`${at}.preset`, 'is what every record added here is given, by field: { "<link field>": "=params.id" } on a record\'s page, so a new one belongs to it.');
@@ -253,6 +258,26 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
     where = node.where ? `=(${node.where.slice(1)}) && (${finds})` : `=${finds}`;
     searchBox = { type: "input", bind: `state.${typed}`, label: node.search, icon: "search" };
   }
+  // Filter chips (D-196): one chip for each value of a field in use, with how many; one picked at a time narrows the
+  // records, tapped again shows them all. The values are a totals query's groups ({ key, count }, a link's with its
+  // record's title as `label`).
+  let filterChips = null;
+  const filterField = node.filter === undefined || node.rows ? null : typed(table, node.filter);
+  if (filterField) {
+    const picked = free(`${node.from}_${node.filter}`);
+    const values = free(`${node.from}_${node.filter}_values`);
+    state[picked] = { type: "string", default: "" };
+    data[values] = { from: node.from, ...(node.where ? { where: node.where } : {}), groupBy: node.filter };
+    const keeps = `state.${picked} == "" || ${node.filter} == state.${picked}`;
+    where = where ? `=(${where.slice(1)}) && (${keeps})` : `=${keeps}`;
+    filterChips = {
+      type: "chips",
+      rows: `=data.${values}`,
+      label: filterField.type === "link" ? "=row.label" : "=row.key",
+      selected: `=state.${picked} == row.key`,
+      do: [{ set: { state: picked, value: `=state.${picked} == row.key ? "" : row.key` } }]
+    };
+  }
   data[rows] = remember(node.rows
     ? { script: node.rows.script, input: node.rows.input || {} }
     : { from: node.from, ...(where ? { where } : {}), ...(sort ? { sort } : {}) }, at);
@@ -263,6 +288,7 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
   const parts = [];
   if (node.label) parts.push(remember({ type: "text", value: node.label, size: "title", ...(node.icon ? { icon: node.icon } : {}) }, `${at}.label`));
   if (searchBox) parts.push(remember(searchBox, `${at}.search`));
+  if (filterChips) parts.push(remember(filterChips, `${at}.filter`));
 
   // Opening a record: its edit form in a dialog, with Remove when the piece offers it; or its own screen.
   let onOpen;

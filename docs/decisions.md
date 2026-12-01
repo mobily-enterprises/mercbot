@@ -7082,3 +7082,14 @@ On a wide window the screen took all the width between its panes while its lists
 body column), so the supporting pane (D-170) sat at the window's far side across an empty band. With the pane beside
 it, the screen is now as wide as that column and its margins (`AppFrame.vue` `app-frame__main--beside`), so the pane
 sits by the content. Checked in Preview on a 2400px window: the Shopping list's list ends 40px before "Running low".
+
+## D-196 — A records piece filters by a field with chips of its own (2026-12-01)
+
+*The owner: "Filter chips built into the list piece, so filtering doesn't depend on the Builder following the guide."*
+
+A records piece takes `"filter": "<field>"` (a choice, text or link field of its table, not a calculated one): it shows
+one chip for each value in use (a totals query's groups, `{ key, count }`, a link's named by its record's title), one
+picked at a time narrows the records, and tapping it again shows them all (`library.js` `pieceParts`). The chips come
+after the piece's search box, and narrow within its own `where` and search; a board, calendar or timeline narrows too.
+The guide's "Narrowing a list" now points to it, and keeps the hand-written chips for lists that aren't a piece.
+Proved by `tests/server/appsLibrary.test.js`; not yet seen on a screen in a browser.

@@ -114,6 +114,31 @@ test("a piece's search box finds records by their title, within its own filter",
   assert.deepEqual(messages(app([piece({ kind: "board", column: "status", search: "Find" })])), [`${at}.search: a board shows every record: leave search out.`]);
 });
 
+// D-196: filter chips are part of the piece, so a list is narrowed by a field without the Builder wiring chips, a screen
+// value and a filter by hand (it improvised a row of plain buttons and a text box instead).
+test("a piece's filter chips narrow its records by a field's values, one at a time, within its own filter and search", () => {
+  const screen = expandApp(app([piece({ filter: "status", search: "Find an item", where: "=qty > 0" })]), tables).screens.list;
+  assert.deepEqual(screen.content.slice(0, 2).map((part) => part.type), ["input", "chips"], "the search box, then the chips");
+  assert.deepEqual(screen.content[1], {
+    type: "chips",
+    rows: "=data.items_status_values",
+    label: "=row.key",
+    selected: "=state.items_status == row.key",
+    do: [{ set: { state: "items_status", value: '=state.items_status == row.key ? "" : row.key' } }]
+  });
+  assert.deepEqual(screen.data.items_status_values, { from: "items", where: "=qty > 0", groupBy: "status" }, "the values in use, with how many");
+  assert.equal(screen.data.items_shown.where,
+    '=((qty > 0) && (state.items_search == "" || name.lowerAscii().contains(state.items_search.lowerAscii()))) && (state.items_status == "" || status == state.items_status)');
+  assert.deepEqual(screen.state.items_status, { type: "string", default: "" }, "nothing picked: every record");
+  assert.deepEqual(messages(app([piece({ filter: "status" })])), [], "it passes the save check");
+  assert.deepEqual(messages(app([piece({ kind: "board", column: "status", filter: "aisle" })])), [], "a board narrows too");
+  assert.ok(messages(app([piece({ filter: "nothing" })])).includes(`${at}.filter: items has no field "nothing".`), "a field it hasn't");
+  for (const filter of ["qty", "done", "twice"]) {
+    assert.deepEqual(messages(app([piece({ filter })])),
+      [`${at}.filter: is the field its filter chips narrow the records by, one chip a value: a choice, text or link field of its table, such as "status".`], filter);
+  }
+});
+
 test("the Builder is refused a free list whose tap opens its record's edit dialog: a piece's dialog does that", () => {
   const free = app([{ type: "list", rows: "=data.all", title: "=row.name", onOpen: [{ set: { state: "picked", value: "=row.id" } }, { openDialog: "edit" }], empty: "None." }], { all: { from: "items" } });
   free.screens.list.state = { picked: { type: "string", default: "" } };
