@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
+import { REASONING } from "@jskit-ai/agent/server";
+import { BUILDER_REASONING, toModelHistory } from "../../packages/bots/src/server/botAgent.js";
 import { buildBuilderTools } from "../../packages/bots/src/server/builderTools.js";
 import { buildSkillTools } from "../../packages/bots/src/server/skillTools.js";
 
@@ -63,4 +64,11 @@ test("a skill read in an earlier reply stays whole in the history; other long re
   assert.equal(skill.output.value.instructions, long, "the guide, all of it");
   assert.match(file.output.value, /… \[the rest of this result is no longer shown\]$/u);
   assert.ok(file.output.value.length < 7000);
+});
+
+// D-191: the Builder thinks with DeepSeek's most effort; every other bot keeps JSKIT's.
+test("the Builder thinks at DeepSeek's max, and other bots at JSKIT's high", () => {
+  assert.equal(BUILDER_REASONING.deepseek.reasoningEffort, "max");
+  assert.equal(REASONING.on.deepseek.reasoningEffort, "high");
+  assert.deepEqual(BUILDER_REASONING.anthropic, REASONING.on.anthropic);
 });

@@ -7009,3 +7009,18 @@ list, an explanatory paragraph on the screen, no record page.
 
 Proved by `tests/server/builderGuide.test.js` (refused until the guide is read, another skill not counting; a skill
 whole in the history beside a cut file).
+
+## D-191 — The Builder filters lists with chips, and thinks at DeepSeek's max (2026-12-01)
+
+*The owner, on a queue app rebuilt with the whole guide but still filtered by a row of plain buttons and a text box:
+"1) Improve guidance 2) max for builder alone".*
+
+- **Narrowing a list** (`skills/building-apps.md`): the guide had filter chips only for picking several things, so the
+  Builder improvised buttons and a free-text box to filter a list. It now says how: filter chips over a totals query
+  of the choice field's values (`{ key, count }` rows), one picked at a time in a screen value, tapped again to show
+  all, the list's `where` keeping the picked one; finding by words is the list's own `search`. The whole-app checklist
+  asks for it.
+- **The Builder's thinking** (`botAgent.js` `BUILDER_REASONING`): DeepSeek's `reasoningEffort` "max" for the home's
+  Builder; every other bot keeps JSKIT's "high".
+
+Proved by `tests/server/builderInstructions.test.js` and `tests/server/builderGuide.test.js`.

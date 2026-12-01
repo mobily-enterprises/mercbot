@@ -156,8 +156,13 @@ test("the Builder's skill says how a whole app is built, and to wait for the ans
   const checklist = skill.slice(skill.indexOf("Building a whole app"), skill.indexOf("The definition (names, not ids)"));
   for (const phrase of [
     "five main screens at most", '"settings": true', "records piece of the kind that fits them", "one FAB or one quick add a screen", "opens its own page",
-    "bar's actions", '"empty" words', '"brief"', '"suggestions"', "app_try"
+    "bar's actions", '"empty" words', '"brief"', '"suggestions"', "app_try", "filter chips (see Narrowing a list)"
   ]) assert.ok(checklist.includes(phrase), `checklist: ${phrase}`);
+  // D-191: a list narrowed by a choice field has filter chips over a totals query of its values, never buttons or a text box.
+  const narrowing = skill.split("\n").find((line) => line.startsWith("- Narrowing a list"));
+  for (const phrase of ['"groupBy": "status"', '"rows": "=data.statuses"', '"selected": "=state.status == row.key"', "never a row of buttons or a text box"]) {
+    assert.ok(narrowing.includes(phrase), `narrowing: ${phrase}`);
+  }
   const work = skill.slice(skill.indexOf("How to work:"), skill.indexOf("Trying a draft (app_try):"));
   assert.match(work, /When you ask the person something \(ask_with_options, or a question in words\), stop and wait for their answer: never build, guess or carry on while your own question is unanswered\./u);
 });

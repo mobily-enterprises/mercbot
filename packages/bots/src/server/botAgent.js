@@ -153,6 +153,9 @@ const ROOMS_MEMORY_RULES = [
   "When someone shares something everyone in the home should know from now on (a date, a decision, an allergy), offer to tell every bot; when they ask you to tell everyone or every bot, do it with share_common_knowledge, which adds it to the home's common knowledge and asks them on a card first. Never put email addresses, phone or card numbers, or passwords in it."
 ];
 
+/** The Builder's thinking (D-191): DeepSeek's most, "max", where every other bot's is JSKIT's "high". */
+export const BUILDER_REASONING = Object.freeze({ ...REASONING.on, deepseek: { reasoningEffort: "max" } });
+
 export function instructionsFor(bot) {
   return [
     `You are ${bot.name}, a personal assistant bot in Mercbot.`,
@@ -612,7 +615,8 @@ export async function generateReply(
       if (onReasoning && step?.reasoningText) await onReasoning(step.reasoningText);
     },
     clean: stripNotes,
-    reasoning,
+    // The home's Builder thinks hardest (D-191): its apps are built once and used every day.
+    reasoning: bot.isBuilder && reasoning === REASONING.on ? BUILDER_REASONING : reasoning,
     ...modelSettings
   });
   // A bot that copies the chat's "Name (bot):" lines starts with its own name; a follow-up with nothing to add says PASS.
