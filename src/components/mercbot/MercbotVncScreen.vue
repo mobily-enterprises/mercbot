@@ -1,6 +1,6 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { computerApi } from "./computerApi.js";
+import { computerApi, computerKey } from "./computerApi.js";
 
 // A bot's whole desktop over VNC (D-13), scaled to fit. View-only unless `control` is on;
 // in control, the person's mouse and keys go through the same connection.
@@ -145,7 +145,8 @@ watch(() => props.control, (control) => {
   if (control) rfb.focus();
 });
 
-watch(() => [props.botId, props.awake], ([, awake]) => {
+// The same bot and chat in a fresh object is the same screen: starting over would black it out for a second or two.
+watch([() => computerKey(props.botId), () => props.awake], ([, awake]) => {
   disconnect();
   failed.value = false;
   attempts = 0;

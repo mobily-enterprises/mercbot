@@ -14,6 +14,15 @@ const at = (target, path) => {
   const where = placeQuery({ chat });
   return homePath(`/bots/${id}${path}${where ? `?${where}` : ""}`);
 };
+/**
+ * Which computer a target names, as a string: two targets name the same one when their keys are equal, whatever objects
+ * they are. A screen follows the key, so a fresh copy of the same bot and chat doesn't start it over.
+ * @param {string | number | { id: string | number, chat?: string | number | null } | null | undefined} target
+ */
+export const computerKey = (target) => {
+  if (target == null || target === "") return "";
+  return typeof target === "object" ? `${target.id}:${target.chat ?? ""}` : String(target);
+};
 const post = (target, path) => client.request(at(target, path), { method: "POST", body: {} });
 
 export const computerApi = {
@@ -76,8 +85,8 @@ export function useComputerStream(botIdRef, activeRef) {
     source.addEventListener("url", (event) => { url.value = JSON.parse(event.data).url; });
   }
 
-  watch([botIdRef, activeRef], ([botId, active]) => {
-    if (botId && active) open(botId);
+  watch([() => computerKey(botIdRef.value), activeRef], ([key, active]) => {
+    if (key && active) open(botIdRef.value);
     else close();
   }, { immediate: true });
 
