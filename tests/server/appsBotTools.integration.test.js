@@ -9,6 +9,9 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 
+// The Builder reads its guide in the reply that builds (D-190): these replies have.
+const READ_GUIDE = new Set(["Building apps"]);
+
 // Apps tools for bots (D-35): every bot reads and writes records, audited as itself; only the
 // home's Builder makes tables and apps, and its app changes are drafts with a card. No tool
 // publishes.
@@ -40,7 +43,7 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
 
   const after = [];
   const attempted = [];
-  const builder = buildAppTools({ apps, directory, call, botId, conversationId: null, userId: null, isBuilder: true, after, attempted, via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
+  const builder = buildAppTools({ apps, directory, call, botId, conversationId: null, userId: null, isBuilder: true, skillsRead: READ_GUIDE, after, attempted, via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
   assert.ok(!Object.keys(builder).some((name) => /publish|delete/iu.test(name)), "no tool publishes or deletes");
   assert.equal((await run(builder.tableCreate, { key: "suppliers", fields: [{ key: "name", type: "text", required: true }, { key: "status", type: "choice", choices: ["Active", "Paused"] }, { key: "spend", type: "money" }] })).status, "created");
   // A table that's each person's own (D-145): the tool's input keeps the setting, and the table is made personal.
@@ -143,7 +146,7 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
   assert.ok(attempted.includes("script_save"));
   assert.deepEqual(await run(builder.scriptRemove, { app: "hiring-pipeline", key: "nope" }), { error: 'No script "nope".' });
   assert.equal((await run(builder.scriptList, { app: "hiring-pipeline" })).scripts[0].key, "initials");
-  const writer = buildAppTools({ apps, directory, call, botId, conversationId: null, userId: null, isBuilder: true, after, attempted, via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }), scriptModel: async () => ({ summary: "Doubles", code: "function main(n) { return n * 2 }", tests: [{ name: "two", input: [2], expect: 4 }] }) });
+  const writer = buildAppTools({ apps, directory, call, botId, conversationId: null, userId: null, isBuilder: true, skillsRead: READ_GUIDE, after, attempted, via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }), scriptModel: async () => ({ summary: "Doubles", code: "function main(n) { return n * 2 }", tests: [{ name: "two", input: [2], expect: 4 }] }) });
   const written = await run(writer.scriptWrite, { app: "hiring-pipeline", key: "twice", kind: "function", settings: { params: ["n"] }, job: "Double the number given." });
   assert.equal(written.status, "saved", JSON.stringify(written));
   const badName = await run(writer.scriptWrite, { app: "hiring-pipeline", key: "double", kind: "function", settings: { params: ["n"] }, job: "Double the number given." });

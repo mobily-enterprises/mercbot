@@ -7,6 +7,9 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 import { compileWhere } from "../../packages/apps/src/shared/where.js";
 
+// The Builder reads its guide in the reply that builds (D-190): these replies have.
+const READ_GUIDE = new Set(["Building apps"]);
+
 // Calculated fields and named formulas (D-78), as the Builder makes them and everyone reads them: a calculated field is
 // never stored, so every read works it out from the record as it is now, through the data gate (lists, records,
 // totals), in screens, in a draft tried on practice data, and in the bots' tools.
@@ -45,7 +48,7 @@ test("calculated fields are worked out on every read, and named formulas run eve
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: workspaceId, name: "Builder", color: "#1E86FC" }).returning("id");
   const botId = bot.id ?? bot;
   cleanup.after(() => knex("bots").where({ id: botId }).del());
-  const builder = buildAppTools({ apps, directory: records.directory, call, botId, conversationId: null, userId: null, isBuilder: true, after: [], attempted: [], via: null });
+  const builder = buildAppTools({ apps, directory: records.directory, call, botId, conversationId: null, userId: null, isBuilder: true, skillsRead: READ_GUIDE, after: [], attempted: [], via: null });
   const run = (tool, input) => tool.execute(input, {});
   const person = { type: "person", id: userId, name: "Pat" };
   const data = { options: call, actor: person, via: { kind: "data" } };

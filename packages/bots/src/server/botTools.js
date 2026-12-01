@@ -331,7 +331,10 @@ export function buildTools({
   // Notes for the job in hand and a to-do list the person sees as a card (D-48, @jskit-ai/agent-runtime
   // planning), both in front of the bot at every turn.
   if (!routineRun && seated) Object.assign(tools, planningTools({ planning: records.turns.planning(call), conversationId: seated, post }));
+  // The skills read in this reply (D-190): the Builder makes and saves apps only with its guide read in it, in full.
+  const skillsRead = new Set();
   Object.assign(tools, buildSkillTools({
+    skillsRead,
     bots: records.bots,
     integrations,
     botSkills,
@@ -583,6 +586,7 @@ export function buildTools({
   // Apps (D-35): records for every bot, apps and tables for the home's Builder.
   Object.assign(tools, buildAppTools({
     apps,
+    skillsRead,
     directory: records.directory,
     call,
     botId,

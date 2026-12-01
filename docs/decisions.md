@@ -6987,3 +6987,25 @@ be told apart. A pinned chat is now a row like any other at the top of the list 
 its globe or lock, its marks and its latest message in its description, in pin order, dragged to reorder them as
 before. The chips' hover card went with them. Proved by `tests/client/chatList.vitest.js` and, in the browser,
 `tests/e2e/pinned-chats.spec.ts`.
+
+## D-190 — The Builder builds from its whole guide, read in the same reply (2026-12-01)
+
+*The owner, on an app the Builder made in four minutes: "how did mercbot come up with an uglyass app like this? … did
+it read no guidance, nothing? … It breaks ALL OF THE RULES!!! … It MUST get the full guide, MUST … I don't care if it's
+lots of tokens gone in context, it needs to be all there."*
+
+The Builder's guide, the skill "Building apps", is 69,000 characters. It had read it in an earlier reply in the same
+chat, and an earlier reply's tool results reach later replies cut to 6,000 characters (JSKIT's `clipOldResult`), ending
+"the rest of this result is no longer shown". So, sure it had read the guide, it didn't read it again and built from
+its start: the working steps and how to try a draft, but none of the screen rules or the checklist a whole app must
+pass. The app broke them: a page of its own for adding, filters as a row of buttons and a text box, a form beside a
+list, an explanatory paragraph on the screen, no record page.
+
+- **The guide is read in the reply that builds** (`builderTools.js`): `app_create` and `app_save_draft` refuse, saying
+  why, until `read_skill` read "Building apps" in that reply (`skillTools.js` notes what it read, `skillsRead`). Within
+  a reply nothing is cut until it passes 700,000 tokens (a 1M-token model's window), far beyond a build.
+- **A skill stays whole in the history** (`botAgent.js` `clippedButSkills`): a skill read in an earlier reply is never
+  cut for the replies after it, whatever it costs; other long results still are.
+
+Proved by `tests/server/builderGuide.test.js` (refused until the guide is read, another skill not counting; a skill
+whole in the history beside a cut file).

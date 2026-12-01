@@ -7,6 +7,9 @@ import { cleanupStack } from "../support/cleanupStack.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 
+// The Builder reads its guide in the reply that builds (D-190): these replies have.
+const READ_GUIDE = new Set(["Building apps"]);
+
 // The Builder's two test tools (D-175): app_test_save runs a tryout as a test first and keeps it in the draft only when
 // it passes; app_test_run replays one or all; every app_save_draft answers the tests too. Only the Builder has them.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
@@ -38,7 +41,7 @@ test("the Builder keeps a tryout as a test only when it passes, runs them, and e
   const { directory } = records;
   const chat = await seedChat(knex, { homeId, people: [userId], bots: [botId] });
   const chatBotId = chat.chatBotIds.get(String(botId));
-  const turn = (isBuilder, attempted = []) => buildAppTools({ apps, directory, call, botId, conversationId: isBuilder ? null : chat.id, chatBotId, userId: isBuilder ? null : userId, isBuilder, after: [], attempted, via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
+  const turn = (isBuilder, attempted = []) => buildAppTools({ apps, directory, call, botId, conversationId: isBuilder ? null : chat.id, chatBotId, userId: isBuilder ? null : userId, isBuilder, skillsRead: READ_GUIDE, after: [], attempted, via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
   const run = (tool, input) => tool.execute(input, {});
 
   const plain = turn(false);

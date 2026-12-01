@@ -93,6 +93,7 @@ const TOOL_ANSWER_MAX = 20000;
  */
 export function buildAppTools({
   apps,
+  skillsRead = new Set(),
   directory,
   call,
   botId,
@@ -482,7 +483,9 @@ export function buildAppTools({
   }
   Object.assign(tools, buildTableTools({ apps, call, actor, ctx, failed, postLead, attempt }));
   Object.assign(tools, buildViewTools({ views: apps.views, call, botId, userId, isBuilder, ctx, failed, after }));
-  if (isBuilder) Object.assign(tools, buildBuilderTools({ apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat }));
+  if (isBuilder) {
+    Object.assign(tools, buildBuilderTools({ apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat, skillsRead }));
+  }
   return tracked(tools);
 
   /** Each mutating tool notes that it ran, for the reply check in botsService. */

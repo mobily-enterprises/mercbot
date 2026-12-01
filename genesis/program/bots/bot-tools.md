@@ -216,8 +216,11 @@ its output, or stops it. When the run ends the bot is woken in this chat to chec
 (`mercbot.added-skills`, a name already listed refused). Every bot's standing instructions carry a one-line catalogue
 of them and the cross-skill rules. The person's own skills (`user_skills`, theirs in each home, taught or saved by a
 bot) are read only by them, and by a bot only in a Private chat whose one person they are (`personalRule`).
-`read_skill` opens either kind by name; `save_skill` and `delete_skill` change the person's own, only with their
-agreement. `GET /api/w/:workspaceSlug/bot-skills?chat=<chatId>` lists what the "/" picker offers in that chat:
+`read_skill` opens either kind by name, and notes it read in the reply (`skillsRead`); a skill read in an earlier
+reply stays whole in the history that later replies read, where other long results are cut to 6,000 characters
+(`botAgent.js` `clippedButSkills`, D-190). The Builder's `app_create` and `app_save_draft` refuse until "Building
+apps" was read in the same reply (`builderTools.js` `GUIDE_FIRST`). `save_skill` and `delete_skill` change the
+person's own, only with their agreement. `GET /api/w/:workspaceSlug/bot-skills?chat=<chatId>` lists what the "/" picker offers in that chat:
 Mercbot's pickable skills, and the person's own first only by the same rule (`ownSkillsIn`); a message that picks
 one keeps it only there. `change_additions` changes the
 bot's additions (`genesis/program/bots/templates.md`), offered on a person's own turn as an action that always asks.

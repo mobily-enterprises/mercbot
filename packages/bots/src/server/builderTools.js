@@ -62,6 +62,14 @@ export const fieldInput = z.object({
     )
 });
 
+// An app is made and saved only from the Builder's guide read in full in the same reply (D-190): an earlier reply's read is
+// cut short in the chat's history (6,000 of its 69,000 characters), so a bot that remembers reading it has only its start.
+const BUILDING_APPS = "Building apps";
+const GUIDE_FIRST = Object.freeze({
+  status: "not saved",
+  error: `Read the skill "${BUILDING_APPS}" with read_skill first, in this reply: an app is built only from its rules, in full. An earlier reply's reading doesn't count: you only see the start of it now. Then build the app again from them.`
+});
+
 /** The refusal of a private chat's file for an app's tile, which the whole home sees. */
 const PRIVATE_PICTURE =
   "That file is in this private chat, and an app's tile is the whole home's: draw the picture with make_picture here, or copy the file to /files/shared with transfer_file first, which asks the person.";
@@ -79,8 +87,9 @@ const PRIVATE_PICTURE =
  * @param {(prompt: string) => Promise<object>} shared.scriptModel asks for a script and its tests
  * @param {(path: string) => Promise<{ real: string, folder: string }>} shared.fileAt one of the bot's files by its path
  * @param {boolean} shared.privateChat whether the turn's chat is private
+ * @param {Set<string>} shared.skillsRead the skills read in this reply (skillTools.js)
  */
-export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat }) {
+export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat, skillsRead }) {
   const { registry, gate, apps: appStore, scripts, runtime, trial } = apps;
 
   /** Each screen's queries run on the saved draft, as its preview runs them (D-48), on its practice copy (D-71). */
@@ -183,6 +192,7 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
     }
   }
   async function appCreate(input) {
+    if (!skillsRead.has(BUILDING_APPS)) return GUIDE_FIRST;
     try {
       const app = await appStore.createApp(await actor(), input, call);
       return { status: "created", slug: app.slug };
@@ -225,6 +235,7 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
     }
   }
   async function appSaveDraft({ slug, definition: sent, summary }) {
+    if (!skillsRead.has(BUILDING_APPS)) return GUIDE_FIRST;
     try {
       let definition = definitionFrom(sent);
       if (!definition) return { status: "not saved", errors: [{ path: "definition", message: "This isn't a JSON object. Send the definition as an object." }] };

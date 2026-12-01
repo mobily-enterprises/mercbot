@@ -361,13 +361,23 @@ function otherBotSaid(message) {
   return said ? [{ role: "user", content: `${name} (bot): ${said}` }] : [];
 }
 
+/**
+ * An earlier reply's step as later replies read it: a long tool result is cut (clipOldResult), but a skill it read stays
+ * whole (D-190). A skill is guidance to follow, and a cut one reads as if it were all of it: the Builder, seeing it had
+ * read "Building apps" before, built an app from its first 6,000 of 69,000 characters.
+ */
+function clippedButSkills(message) {
+  if (message.role !== "tool" || !Array.isArray(message.content)) return message;
+  return { ...message, content: message.content.map((part) => (part.toolName === "readSkill" ? part : clipOldResult({ ...message, content: [part] }).content[0])) };
+}
+
 /** A person's message (under their name, when it has one), or the reading bot's own. */
 function ownOrPerson(message) {
   // A routine tool's acknowledgement is already in the reply's transcript, as part of the call.
   if (message.kind === "text" && message.role === "bot" && message.body.lead) return [];
   if (message.kind === "text" && message.role === "bot" && Array.isArray(message.body.transcript)) {
     // A routine run replays the scheduler's prompt that started it.
-    const transcript = message.body.transcript.map(clipOldResult);
+    const transcript = message.body.transcript.map(clippedButSkills);
     return message.body.trigger ? [{ role: "user", content: message.body.trigger }, ...transcript] : transcript;
   }
   if (message.kind === "text" && message.role === "bot") {

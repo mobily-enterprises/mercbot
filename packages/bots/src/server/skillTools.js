@@ -18,8 +18,11 @@ import { ADDITIONS_LIMIT, changeRefusal, mayChangeBot } from "./botAdditions.js"
  *   botTools' attempt, which parks an action on a card showing the change
  * @param {import("./types.js").PostLead} shared.postLead the acknowledgement, posted at once (as make_picture's is)
  * @param {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} shared.call the turn's call options
+ * @param {Set<string>} [shared.skillsRead] the names of the skills read in this reply, which a tool needing one checks
  */
-export function buildSkillTools({ bots, integrations, botSkills, botId, userId, personInChat, attempt, postLead, call }) {
+export function buildSkillTools({
+  bots, integrations, botSkills, botId, userId, personInChat, attempt, postLead, call, skillsRead = new Set()
+}) {
   const tools = {};
 
   /**
@@ -31,6 +34,7 @@ export function buildSkillTools({ bots, integrations, botSkills, botId, userId, 
     const skill = findSkill(name, [...await ownSkills(), ...botSkills.map((entry, index) => ({ ...entry, id: `t${index}` }))]);
     if (!skill) return { error: `There's no skill called "${name}".` };
     await postLead(acknowledgement);
+    skillsRead.add(skill.name);
     return { name: skill.name, instructions: skill.instructions };
   }
   tools.readSkill = createTool(
