@@ -24,7 +24,8 @@ const props = defineProps({
 
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
-const actions = computed(() => barActions(props.part, props.icons));
+const shows = (node) => node.showIf === undefined || runtime.evaluate(node.showIf) === true;
+const actions = computed(() => barActions(props.part, props.icons, shows));
 const words = (value) => String(runtime.evaluate(value) ?? "");
 const off = (button) => runtime.evaluate(button.node.disabled) === true;
 

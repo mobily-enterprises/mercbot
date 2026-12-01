@@ -213,6 +213,8 @@ By default a table is the whole home's: everyone in the home can read and change
 - **Who can see its records:** everyone in the home, owners and admins only, or owners, admins and people you choose.
 - **Who can change them:** the same choices, never wider than who can see them.
 
+Someone who can see a table's records but not change them sees its apps without the ways to change them: no add button, no ticks, no Edit or Remove, no buttons that change its records, and its cards stay where they are on a board or calendar.
+
 A private table shows **Private** next to its name. For anyone not chosen, its records are out of reach everywhere: in apps' screens, the Data tab and its search, export and import, bots (a bot works as the person it's helping), scripts and jobs (a job works as the person who turned it on). A link to one of its records shows only its number, a total worked out from it stays empty, and a list that reads it says it isn't available. Owners and admins can always see and change every table.
 
 Public screens are different: visitors without a Mercbot account only reach what the app's visitor access lists.

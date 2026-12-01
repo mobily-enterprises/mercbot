@@ -88,6 +88,11 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
     return work(request, ctx);
   });
   const base = "/api/w/:workspaceSlug/apps";
+  /** Screen tables, each with `canChange`: whether the person behind `ctx` may change its records (D-138). */
+  const withCanChange = async (shown, all, ctx) => {
+    const changes = await Promise.all(shown.map((entry) => gate.canReach(ctx, all.find((table) => table.id === entry.id), "change")));
+    return shown.map((entry, index) => ({ ...entry, canChange: changes[index] }));
+  };
   const body = (request) => request.body || {};
   // What a screen asks of its app: never the app itself (`loaded`, which only the server's own callers hand on), so a
   // browser can't send a definition, tables or settings (an email switch and mailbox, D-137) of its own making.
@@ -152,7 +157,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
       definition: definition?.computer?.files
         ? { ...definition, computer: { ...definition.computer, files: Object.keys(definition.computer.files) } }
         : definition,
-      tables: screenTables(tables),
+      // Each says whether this person may change its records (D-138): a private table's screens offer them no change.
+      tables: await withCanChange(screenTables(tables), tables, ctx),
       theme,
       functions: await scripts.functionCode(app.id, ctx.options, { draft: request.query?.version === "draft" }),
       style: scopeStyle(app.id, definition?.style),

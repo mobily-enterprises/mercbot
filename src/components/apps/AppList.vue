@@ -310,21 +310,22 @@ const empty = computed(() => {
                     class="app-list__action"
                     @click="pressButton(entry.record)"
                   >{{ trailing.button.label }}</v-btn>
-                  <v-menu v-if="trailing.menu" location="bottom end" content-class="mb-popover">
+                  <v-menu v-if="trailing.menu?.some((item) => !item.hidden)" location="bottom end" content-class="mb-popover">
                     <template #activator="{ props: activator }">
                       <v-btn v-bind="activator" icon="$moreVert" variant="text" size="small" class="app-list__action" :aria-label="`More actions for ${shown(node.title, entry.record)}`" v-pending="isPending(entry.record, 'menu')" />
                     </template>
                     <!-- Material 3's menu: 48dp items, and a menu of menu items to a screen reader. -->
                     <v-list role="menu" :aria-label="`More actions for ${shown(node.title, entry.record)}`">
-                      <v-list-item
-                        v-for="(item, place) in trailing.menu"
-                        :key="place"
-                        role="menuitem"
-                        :prepend-icon="ICON_PATHS[item.icon]"
-                        :title="item.label"
-                        class="app-list__menu-item"
-                        @click="run(`trailing/menu/${place}/do`, entry.record, 'menu')"
-                      />
+                      <template v-for="(item, place) in trailing.menu" :key="place">
+                        <v-list-item
+                          v-if="!item.hidden"
+                          role="menuitem"
+                          :prepend-icon="ICON_PATHS[item.icon]"
+                          :title="item.label"
+                          class="app-list__menu-item"
+                          @click="run(`trailing/menu/${place}/do`, entry.record, 'menu')"
+                        />
+                      </template>
                     </v-list>
                   </v-menu>
                   <MercbotTooltip v-if="node.swipe && swipeIcon" :text="node.swipe.label">

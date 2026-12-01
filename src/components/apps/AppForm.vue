@@ -283,8 +283,9 @@ provide(APP_FORM_KEY, {
     </template>
     <div v-else-if="!creating && !record" class="text-on-surface-variant">This record doesn't exist.</div>
     <template v-else>
-      <!-- While a new record's file goes up, what was typed waits with it: Cancel on its card stays enabled. -->
-      <v-defaults-provider :defaults="fileGoingUp && creating ? { global: { disabled: true } } : {}">
+      <!-- While a new record's file goes up, what was typed waits with it: Cancel on its card stays enabled. A record of
+           a table the person may only read shows its values, which they can't change (appReadOnly.js). -->
+      <v-defaults-provider :defaults="fileGoingUp && creating ? { global: { disabled: true } } : node.readOnly ? { global: { readonly: true } } : {}">
         <template v-for="entry in entries" :key="entry.field">
           <template v-if="shown(entry)">
             <v-text-field

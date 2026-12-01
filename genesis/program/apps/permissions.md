@@ -20,6 +20,10 @@ outside.
   only when the home has no such app. Every bot sees every view (`view_list`, `view_get`, search).
 - Every member reads, creates, changes, marks obsolete, restores and imports into every table that isn't private
   (D-138: owners, admins and chosen people only; data.md); every change is audited with who made it.
+- A running app's tables (`GET /apps/:slug`) each say `canChange` for the person; its screens hide what would change a
+  table they may only read (`appReadOnly.js`: buttons, the FAB, quick add, forms' buttons, a list's tick, trailing button,
+  menu items and swipe, a table's row buttons, a button opening a dialog that changes it; boards don't move; a record's
+  form is read-only), each part keeping its place. The server refuses such a change anyway.
 - Anyone in the home may retire a view or bring it back. Only the Builder changes a view an app
   shows, so apps don't break.
 - Owners and admins (`workspace.settings.update`) choose the Builder, make an app public, set the
@@ -34,6 +38,8 @@ outside.
 
 ## Proved by
 
+- `tests/server/appsReadOnlyTables.integration.test.js`
+- `tests/client/appReadOnly.vitest.js`
 - `tests/server/appsPermissions.integration.test.js`
 - `tests/server/appsMemberRoutes.test.js`
 - `tests/server/oldPermissionColumns.integration.test.js`

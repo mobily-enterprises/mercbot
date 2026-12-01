@@ -43,6 +43,7 @@ import { asksBeforeLeaving } from "@/components/apps/appExit.js";
 import { useAppStyle } from "@/components/apps/useAppStyle.js";
 import { APP_LAYER_KEY, APP_SCREEN_KEY } from "@/components/apps/screenKeys.js";
 import { useSnackbar } from "@/components/apps/useSnackbar.js";
+import { forWhatTheyMayChange } from "@/components/apps/appReadOnly.js";
 
 // An app in its own frame (D-35): /w/<home>/apps/<app>/<screen>/<record id>. Its navigation is
 // the platform's, chosen by the window (D-168): a bottom bar on a phone's main screens, a rail wider, and its Settings
@@ -119,7 +120,8 @@ const resetting = ref(false);
 const details = ref(false);
 
 // The app as it runs: its records pieces as the parts they stand for (library.js), as the server runs them.
-const definition = computed(() => expandApp(loaded.value?.definition, loaded.value?.tables || []));
+// What the person may only read offers them no change (D-138, appReadOnly.js).
+const definition = computed(() => forWhatTheyMayChange(expandApp(loaded.value?.definition, loaded.value?.tables || []), loaded.value?.tables || []));
 // A view on its own page (D-55): live, with what people do with a view instead of an app's tools.
 const isView = computed(() => loaded.value?.app?.kind === "view");
 // The catch-all arrives as one string ("person/12") or a list, depending on the route.

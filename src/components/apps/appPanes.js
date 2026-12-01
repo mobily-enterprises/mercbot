@@ -131,12 +131,14 @@ export function destructive(steps) {
 
 /**
  * A screen's bar actions as the top app bar shows them: the first `count` (two; one in a compact window) that aren't
- * destructive and have an icon as icon buttons, every other one in its overflow menu, the destructive ones last.
+ * destructive and have an icon as icon buttons, every other one in its overflow menu, the destructive ones last. A button
+ * its `showIf` hides (`shows`, the screen's runtime's answer) isn't there, as anywhere else on a screen.
  * @param {{ node: any, path: string } | null} part The screen's `actions` part.
  * @param {number} [count]
+ * @param {(node: any) => boolean} [shows]
  */
-export function barActions(part, count = BAR_ICONS) {
-  const buttons = partsIn(part).filter(({ node }) => node?.type === "button");
+export function barActions(part, count = BAR_ICONS, shows = () => true) {
+  const buttons = partsIn(part).filter(({ node }) => node?.type === "button" && shows(node));
   const safe = buttons.filter(({ node }) => !destructive(node.do));
   const icons = safe.filter(({ node }) => typeof node.icon === "string").slice(0, count);
   return {

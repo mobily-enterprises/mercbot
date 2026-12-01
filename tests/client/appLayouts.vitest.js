@@ -241,6 +241,17 @@ describe("an app's snackbar", () => {
 });
 
 describe("a screen's actions in its top app bar", () => {
+  it("leave out a button its showIf hides, as the rest of the screen does, keeping each one's place", async () => {
+    const { barActions } = await import("../../src/components/apps/appPanes.js");
+    const part = { path: "content/1", node: { type: "actions", content: [
+      { type: "button", label: "Start", icon: "hourglass", showIf: "=row.status == \"\"" },
+      { type: "button", label: "Done", icon: "done" },
+      { type: "button", label: "Reopen", icon: "back", showIf: "=row.status == \"Done\"" }
+    ] } };
+    const { icons, overflow } = barActions(part, 2, (node) => node.showIf === undefined);
+    expect([icons.map((button) => [button.node.label, button.path]), overflow]).toEqual([[["Done", "content/1/content/1"]], []]);
+  });
+
   it("are icon buttons named by their labels, two at most, the rest in the overflow menu with the destructive one last", async () => {
     const html = await frame(["item", "7"], 1400);
     const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));

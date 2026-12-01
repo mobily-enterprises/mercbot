@@ -6736,3 +6736,14 @@ templates' old names included, at a version none of the template's, so it shows 
 record; one changed since is linked as a fork; apps the Builder made stay as they are. Proved by
 `tests/server/appsTemplates.integration.test.js` (red without the migration).
 
+### D-138, amended: a table you may only read offers you no change (2026-12-01)
+
+The owner: an app on a table someone may only read shouldn't offer them Save, Edit and the rest. A running app's tables
+say `canChange` for the person, and its screens hide every control that would change such a table: buttons and the FAB,
+quick add, forms' buttons, a list's tick, trailing button, menu items and swipe, a table's row buttons, and a button
+opening a dialog that changes it; its boards and calendars don't move; a form on one of its records is read-only. Parts
+keep their places (hidden with `showIf`), as the server finds steps by place. The top bar's buttons now honour `showIf`
+too, which they ignored (To-dos showed Start and Done on a finished to-do). Proved by
+`tests/server/appsReadOnlyTables.integration.test.js`, `tests/client/appReadOnly.vitest.js` and
+`tests/client/appLayouts.vitest.js` (each red without its change).
+
