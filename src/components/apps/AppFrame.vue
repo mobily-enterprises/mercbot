@@ -581,11 +581,14 @@ async function publish() {
       <div ref="paneLayer" class="app-frame__layer" :style="{ '--app-fab-bottom': '0px', '--app-fab-right': `${paneFabRight}px` }" />
     </AppTheme>
 
+    <!-- The app's chat (D-147): a resize never opens or closes it, only Ask and its own close do. Vuetify's drawer would
+         open itself as it stops being temporary (a phone's width widened) and close as it becomes so. -->
     <v-navigation-drawer
       v-if="chatShown"
       v-model="chatting"
       location="right"
       :temporary="smAndDown"
+      disable-resize-watcher
       :width="chatWidth"
       class="app-frame__chat"
     >

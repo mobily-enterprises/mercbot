@@ -264,7 +264,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - **The app's chat (D-147):** "Ask <bot>" in the frame's bar (`AppBotChat.vue`; the bot's face, an unread dot when it
   said something unread, such as a job's message) opens the shell's own chat view (`MercbotChatPanel`, `bare`) beside the
   app, 400 px on a wide screen, the whole screen on a phone; never on a public screen or in a draft's preview, which has
-  the Builder's. `?chat=1` opens it with the app. The screen's suggestions are chips filling the empty message box, and a
+  the Builder's. `?chat=1` opens it with the app. A resize never opens or closes it (the drawer's `disable-resize-watcher`):
+  it stays as the person left it, over the app once the window is a phone's. The screen's suggestions are chips filling the empty message box, and a
   quiet line says what goes with the next message ("Sees: Lesson · Doubles · Your code (12 lines)", by label and size).
   Each message sent there carries what's on screen (`appSnapshot.js` `screenSnapshot`: the app and screen, tab, params,
   the record open, every form's fields with what's typed, saved or not, the screen's words, its lists' first 20 rows and
