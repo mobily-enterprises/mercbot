@@ -203,7 +203,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     pulled from the bucket first and sent to it after each run), for in-between files that last across commands and a
     goal's rounds. It is never among a run's `changed` files, so it never makes a card. `shell.clearWork(chatBotId)` empties
     it, keeping the folder itself for a session that has it mounted (`syncedTree.removeTree`'s `keepFolder`), and answers
-    false without emptying it while a command of that seat runs; the hourly sweep empties every one untouched for
+    false without emptying it while a command of that seat runs, here (`busy`) or on another server (`runs.running`, the
+    seat's running run records); the hourly sweep empties every one untouched for
     `workDays` (7).
   - **Concurrency:** at most `MERCBOT_SHELL_RUNS` (2) at once per server; one per bot in a chat,
     else `{status: "busy"}`.
@@ -303,3 +304,4 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 - `tests/server/toolboxRun.test.js`
 - `tests/server/toolsStore.test.js`
 - `tests/server/filesBucket.test.js`
+- `tests/server/workClear.test.js`

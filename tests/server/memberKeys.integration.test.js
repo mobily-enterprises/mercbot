@@ -124,6 +124,10 @@ test("two bots in one chat have their own computer and work, and a bot leaving a
   assert.equal((await shell.commandOutput(runs.plansChef, seats.plansChef, as(anna)))?.chatBotId, seats.plansChef);
   const begun = await shell.begin(homeId, { chatBotId: seats.familyShopper, userId: anna, why: "list", script: "ls", server: "s1" });
   assert.equal(String(begun.chat_bot_id), seats.familyShopper, "a run begins as its bot's in the chat");
+  // Whether a bot's command still runs, on any server, by its seat alone (D-184: its working folder waits for it).
+  await knex("shell_runs").where({ chat_bot_id: seats.plansChef }).update({ status: "done" });
+  assert.equal(await shell.running(seats.familyShopper), true);
+  assert.equal(await shell.running(seats.plansChef), false, "its runs have ended");
 
   // Chef leaves Family: what it had there goes, Shopper's there and Chef's in Plans stay.
   const every = (count) => Object.fromEntries(SEEDED.map(([table]) => [table, count]));

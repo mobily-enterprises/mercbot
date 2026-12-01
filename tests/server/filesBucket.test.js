@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -388,6 +388,7 @@ test("a bot's working folder reaches every server, and emptying it empties it ev
   assert.ok(![...s3.objects.keys()].some((key) => key.startsWith("work/")), "gone from the bucket");
   nextPull();
   assert.deepEqual(await one.store.work.list(), []);
+  assert.deepEqual(await readdir(await one.store.work.folder(12)), [], "the other server's copy goes at its next pull");
   await assert.rejects(() => one.store.work.folder("../homes"), /chat_bots id/u);
 });
 
@@ -404,4 +405,18 @@ test("without the bucket, a bot's working folder is emptied in its files folder 
   await store.work.clear(3);
   assert.deepEqual(await readdir(work), []);
   assert.deepEqual(await store.work.list(), []);
+  // Only a bot's own folder, by its numeric chat_bots id, is ever listed: anything else there is never emptied by name,
+  // and never stops the sweep that empties the rest.
+  await mkdir(path.join(dir, "work", "..notaseat", "x"), { recursive: true });
+  await writeFile(path.join(dir, "work", "..notaseat", "x", "y"), "y");
+  await writeFile(path.join(work, "b.csv"), "b");
+  assert.deepEqual((await store.work.list()).map(({ chatBotId }) => chatBotId), ["3"]);
+  // A link a bot's command left in its folder goes on its own: what it points to, anywhere on the server, stays.
+  const outside = path.join(dir, "someone-elses.txt");
+  await writeFile(outside, "kept");
+  await symlink(outside, path.join(work, "link"));
+  await store.work.clear(3);
+  assert.equal(await readFile(outside, "utf8"), "kept");
+  assert.deepEqual(await readdir(work), []);
+  await assert.rejects(() => store.work.clear("../homes"), /chat_bots id/u);
 });

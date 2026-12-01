@@ -649,11 +649,12 @@ export function createShell({
   }
 
   /**
-   * Empties a bot's working folder in a chat (D-184), as its job ends: not while one of its commands runs (one that went
-   * on in the background ends with a reply of its own, which empties it then). Answers whether it was emptied.
+   * Empties a bot's working folder in a chat (D-184), as its job ends: not while one of its commands runs, here or on
+   * another server (one that went on in the background ends with a reply of its own, which empties it then). Answers
+   * whether it was emptied.
    */
   async function clearWork(chatBotId) {
-    if (busy.has(String(chatBotId))) return false;
+    if (busy.has(String(chatBotId)) || (await runs.running(String(chatBotId)))) return false;
     await store.work.clear(chatBotId);
     return true;
   }

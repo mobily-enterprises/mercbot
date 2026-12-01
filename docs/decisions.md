@@ -6849,7 +6849,8 @@ themselves, structurally and systematically.
   to it after, so a goal's next round on another server finds it. It is mounted read-write in the bot's command sandboxes
   and its computer's session, and never listed among a command's changed files, so it never makes a card.
 - **Emptied when the job ends:** a posted reply empties it (`botReplies.js` `jobEnded`), unless the bot's goal is still
-  active; the shell refuses while one of the bot's commands runs (`shell.clearWork`), and that command's end wakes the bot
+  open (active, or paused until the person answers its card); the shell refuses while one of the bot's commands runs, on this server or another (`shell.clearWork` asks the
+  run records), and that command's end wakes the bot
   for a reply that empties it then. Emptying keeps the folder itself, which a running session has mounted. The hourly
   sweep empties any untouched for 7 days, however the job ended.
 - **Told plainly:** the bots' rules, run_command's description and the command-line skill say in-between files go in

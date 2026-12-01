@@ -63,13 +63,14 @@ function pausedHome({ records, say, tell }) {
 }
 
 /**
- * A reply was posted: the bot's job in the chat ends with it, unless its goal goes on to another round, so its working
+ * A reply was posted: the bot's job in the chat ends with it, unless its goal is still open, so its working
  * folder is emptied (D-184; the shell keeps it while one of its commands still runs, whose end brings a reply of its own).
  * @param {{ goals: import("./types.js").Goals, work: { clear: (chatBotId: string) => Promise<boolean> } }} parts
  * @param {{ id: string, chat_id: string, chat_bot_id?: string | null }} seat
  */
 export async function jobEnded({ goals, work }, seat) {
-  if (!seat.chat_bot_id || (await goals.openGoal(seat.chat_bot_id))?.status === "active") return;
+  // An open goal (active, or paused until the person answers its card) goes on to another round: its files stay.
+  if (!seat.chat_bot_id || (await goals.openGoal(seat.chat_bot_id))) return;
   await work.clear(String(seat.chat_bot_id))
     .catch((error) => console.warn(`Emptying bot ${seat.id}'s working folder in chat ${seat.chat_id} failed: ${error?.message}`));
 }

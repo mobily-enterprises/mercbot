@@ -303,7 +303,7 @@ task:
   pass already did; internal `/files/...` paths are taken out of what people see; a password kept in the home's Vault
   never shows in the chat.
 - **The job's end (D-184, `jobEnded`):** once a reply is posted, the bot's working folder in the chat (`/work`) is
-  emptied through `files.shell.clearWork`, unless its goal is still active (its next round needs it); the shell keeps it
+  emptied through `files.shell.clearWork`, unless its goal is still open (active, or paused until the person answers its card: its next round needs it); the shell keeps it
   while one of the bot's commands still runs, and that command's end brings a reply that empties it then.
 - **Repeats:** the 3rd, 5th and 8th identical tool call in a row gets a `reminder` in its result.
 

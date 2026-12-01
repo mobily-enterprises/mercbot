@@ -122,6 +122,18 @@ export function createShellRuns({ shellRuns, systemContext }) {
     return found.length > 0;
   }
 
+  /**
+   * Whether a command of one bot in a chat (its chat_bots id) is running, on any server: its working folder isn't emptied
+   * while it does (D-184).
+   */
+  async function running(chatBotId) {
+    const found = await shellRuns.queryAll(
+      { filters: { chatBotId: String(chatBotId), status: "running" }, fields: ["id"], take: 1 },
+      { context: systemContext("see whether a bot's command still runs before emptying its working folder") }
+    );
+    return found.length > 0;
+  }
+
   /** One run of the call's home, or null. */
   async function find(runId, options) {
     const id = String(runId ?? "");
@@ -155,6 +167,7 @@ export function createShellRuns({ shellRuns, systemContext }) {
     inBackground,
     stopStale,
     runningBefore,
+    running,
     find,
     commandOutput
   });

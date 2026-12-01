@@ -153,6 +153,7 @@ before(async () => {
     finish: async (row, fields) => Object.assign(row, fields),
     inBackground: async (row) => Object.assign(row, { background: true }),
     find: async (id) => rows.get(String(id)) ?? null,
+    running: async (chatBotId) => [...rows.values()].some((row) => row.chatBotId === String(chatBotId) && row.status === "running"),
     stopStale: async () => []
   };
   const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) };
@@ -428,5 +429,17 @@ test("a bot's in-between files last at /work until its job ends, and are never s
   } finally {
     await world.shell.detach("4");
   }
+  await world.shell.clearWork("4");
+});
+
+// Each bot in each chat has its own working folder (D-184): another bot's commands, here a second bot in the same chat,
+// never see it.
+test("a bot's working folder is its own: another bot's commands never see it", { skip }, async () => {
+  assert.equal((await world.go("echo mine > /work/private.txt")).status, "done");
+  const other = await world.shell.start({
+    place: world.place, workspaceId: "1", botId: "7", chatBotId: "8", userId: "5", why: "test", maxSeconds: 60,
+    script: "ls -A /work | wc -l; cat /work/private.txt 2>&1 | head -1"
+  });
+  assert.match(other.output, /^0\n.*No such file/mu, other.output);
   await world.shell.clearWork("4");
 });

@@ -14,17 +14,20 @@ const partsWith = (goal, clear = async () => true) => {
 const seat = { id: "36", chat_id: "31", chat_bot_id: 23 };
 
 test("a reply ends the bot's job: its working folder is emptied", async () => {
-  for (const goal of [null, { status: "complete" }, { status: "blocked" }]) {
+  // The engine's open goal is an active or a paused one; a complete or blocked goal is never answered as open.
+  for (const goal of [null]) {
     const { parts, cleared } = partsWith(goal);
     await jobEnded(parts, seat);
     assert.deepEqual(cleared, ["23"], JSON.stringify(goal));
   }
 });
 
-test("a goal still going keeps it for its next round; a turn with no seat has none", async () => {
-  const going = partsWith({ status: "active" });
-  await jobEnded(going.parts, seat);
-  assert.deepEqual(going.cleared, []);
+test("a goal still going keeps it for its next round, paused for a card's answer too; a turn with no seat has none", async () => {
+  for (const status of ["active", "paused"]) {
+    const going = partsWith({ status });
+    await jobEnded(going.parts, seat);
+    assert.deepEqual(going.cleared, [], status);
+  }
   const seatless = partsWith(null);
   await jobEnded(seatless.parts, { ...seat, chat_bot_id: null });
   assert.deepEqual(seatless.cleared, []);
