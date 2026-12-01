@@ -10,6 +10,7 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 - `packages/files/src/server/programs.js`
 - `packages/files/src/server/gateway.js`
 - `packages/files/src/server/mercbotData.js`
+- `packages/files/src/server/workFolders.js`
 - `packages/files/src/server/internetUsage.js`
 - `packages/files/src/server/secretMask.js`
 - `packages/files/src/server/gvisor.js`
@@ -197,6 +198,13 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     `/runs/<run>.log` (D-48): the seat's runs folder (`store.runsFolder(chatBotId)`, with the bots'
     files, outside every chat's and bot's folders; pulled from the files bucket first and sent to it once
     written, `store.settleRuns`, D-91), mounted read-only at `/runs` in its sandboxes.
+  - **The working folder (D-184):** the seat's `/work`, read-write in its own sandboxes and in the computer's session
+    (`store.work`, `workFolders.js`: `folder`, `settle`, `clear`, `list`, on the files volume outside every chat's folders,
+    pulled from the bucket first and sent to it after each run), for in-between files that last across commands and a
+    goal's rounds. It is never among a run's `changed` files, so it never makes a card. `shell.clearWork(chatBotId)` empties
+    it, keeping the folder itself for a session that has it mounted (`syncedTree.removeTree`'s `keepFolder`), and answers
+    false without emptying it while a command of that seat runs; the hourly sweep empties every one untouched for
+    `workDays` (7).
   - **Concurrency:** at most `MERCBOT_SHELL_RUNS` (2) at once per server; one per bot in a chat,
     else `{status: "busy"}`.
   - **Answer:** `{status: done|failed|stopped, run, exitCode, output, truncated, seconds, stopped?,
@@ -294,3 +302,4 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 - `tests/server/storeToolbox.test.js`
 - `tests/server/toolboxRun.test.js`
 - `tests/server/toolsStore.test.js`
+- `tests/server/filesBucket.test.js`

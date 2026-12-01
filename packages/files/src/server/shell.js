@@ -37,6 +37,8 @@ const LIMITS = {
   // keeps large outputs), and for how long.
   outputFull: 16 * 1024 * 1024,
   outputFullDays: 7,
+  // A bot's working folder untouched this long is swept away (D-184), however its job ended.
+  workDays: 7,
   sandboxMemory: 3 * 1024 ** 3,
   processMemory: 2 * 1024 ** 3,
   processes: 128,
@@ -129,6 +131,8 @@ function bundle({
       ...(dirs.db ? [folderMount(dirs.db, DB, { readonly: true })] : []),
       // The bot's whole command outputs in its chat, to read with grep, tail and the like (D-48).
       ...(dirs.runs ? [folderMount(dirs.runs, "/runs", { readonly: true })] : []),
+      // The bot's working folder in its chat (D-184): its in-between files, kept until its job is done, shown to nobody.
+      ...(dirs.work ? [folderMount(dirs.work, "/work")] : []),
       ...(existsSync(apps) ? [folderMount(apps, "/opt/apps", { readonly: true, exec: true })] : []),
       ...(gateway ? [folderMount(gateway, GATEWAY_INSIDE)] : []),
       ...mounts.map((mount) => folderMount(mount.source, mount.destination, { readonly: mount.readonly, exec: mount.exec }))
@@ -485,7 +489,7 @@ export function createShell({
       // Its computation is recorded a block at a time while it runs (D-73): work that's refused starts nothing.
       hold = await meter.startComputation({ workspaceId, botId, ...(userId ? { userId } : {}) });
       dirs = await store.prepare(place);
-      dirs = { ...dirs, runs: await store.runsFolder(key) };
+      dirs = { ...dirs, runs: await store.runsFolder(key), work: await store.work.folder(key) };
       row = await runs.begin(workspaceId, { chatBotId: key, userId, why: String(why).slice(0, 300), script, server });
     } catch (error) {
       busy.delete(key);
@@ -552,6 +556,7 @@ export function createShell({
       // What it wrote reaches where the home's files are kept before its turn goes on (D-91), and its output too.
       await store.settle(place.homeId).catch((error) => console.warn(`Sending run ${row.id}'s files on failed: ${error?.message}`));
       await store.settleRuns(key);
+      await store.work.settle(key);
       const status = ["shutdown", "paused"].includes(result.killed) ? "stopped" : result.exitCode === 0 ? "done" : "failed";
       const saved = await runs.finish(row, { status, exitCode: result.exitCode, output: result.output, changed });
       return { result, status, changed, saved, everyChange };
@@ -621,6 +626,7 @@ export function createShell({
     if (Date.now() - lastOutputSweep > 3600 * 1000) {
       lastOutputSweep = Date.now();
       await removeOldOutputs().catch((error) => console.error(`Removing old command outputs: ${error.message}`));
+      await clearOldWork().catch((error) => console.error(`Emptying old working folders: ${error.message}`));
       await internet.removeOld().catch((error) => console.error(`Removing old internet days: ${error.message}`));
     }
   }
@@ -632,6 +638,24 @@ export function createShell({
     for (const output of await store.runOutputs()) {
       if (output.modified < oldest) await store.removeRunOutput(output.chatBotId, output.name);
     }
+  }
+
+  /** Bots' working folders untouched for `workDays` (D-184), emptied unless a command of that bot runs now. */
+  async function clearOldWork({ now = Date.now() } = {}) {
+    const oldest = now - limits.workDays * 86400 * 1000;
+    for (const folder of await store.work.list()) {
+      if (folder.modified < oldest) await clearWork(folder.chatBotId);
+    }
+  }
+
+  /**
+   * Empties a bot's working folder in a chat (D-184), as its job ends: not while one of its commands runs (one that went
+   * on in the background ends with a reply of its own, which empties it then). Answers whether it was emptied.
+   */
+  async function clearWork(chatBotId) {
+    if (busy.has(String(chatBotId))) return false;
+    await store.work.clear(chatBotId);
+    return true;
   }
 
   /** A run's whole output (/runs/<run>.log), when it was kept: of a run row, check()'s, or a commandOutput. */
@@ -651,7 +675,7 @@ export function createShell({
     if (sessions.has(String(key))) return sessions.get(String(key));
     // The key is the computer's, the bot's chat_bots id: its whole outputs are at /runs, as in its runs.
     let dirs = await store.prepare(place);
-    dirs = { ...dirs, runs: await store.runsFolder(key) };
+    dirs = { ...dirs, runs: await store.runsFolder(key), work: await store.work.folder(key) };
     await sweepSandboxes(env);
     const { id, dir: runDir, state } = sandboxPlace("session");
     // Its gateway (D-126) serves the bot's commands in it and the person's shell, until the session ends, within the
@@ -758,6 +782,8 @@ export function createShell({
     check,
     sweep,
     removeOldOutputs,
+    clearWork,
+    clearOldWork,
     wholeOutputOf,
     onEnd,
     startSweeping,

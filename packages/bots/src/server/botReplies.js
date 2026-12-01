@@ -63,6 +63,18 @@ function pausedHome({ records, say, tell }) {
 }
 
 /**
+ * A reply was posted: the bot's job in the chat ends with it, unless its goal goes on to another round, so its working
+ * folder is emptied (D-184; the shell keeps it while one of its commands still runs, whose end brings a reply of its own).
+ * @param {{ goals: import("./types.js").Goals, work: { clear: (chatBotId: string) => Promise<boolean> } }} parts
+ * @param {{ id: string, chat_id: string, chat_bot_id?: string | null }} seat
+ */
+export async function jobEnded({ goals, work }, seat) {
+  if (!seat.chat_bot_id || (await goals.openGoal(seat.chat_bot_id))?.status === "active") return;
+  await work.clear(String(seat.chat_bot_id))
+    .catch((error) => console.warn(`Emptying bot ${seat.id}'s working folder in chat ${seat.chat_id} failed: ${error?.message}`));
+}
+
+/**
  * The bots' replies in chats (D-48, R3): to a person's message, after a card they answered, a scheduled routine and a
  * task from Apps, each one bot's own run in its chat (keyed by its chat_bots id), with its steps saved, checked against
  * what its tools did, and carried on after a server stops. Every turn reads and writes through the model's reader for
@@ -87,6 +99,8 @@ function pausedHome({ records, say, tell }) {
  *   replies are told to the other servers, and heard
  * @param {ReturnType<typeof import("./workStops.js").createWorkStops>} dependencies.workStops the person's Stop (D-172)
  * @param {{ keep: (seat: any, step: number, text: string) => Promise<void> }} dependencies.thoughts each step's reasoning (D-178)
+ * @param {{ clear: (chatBotId: string) => Promise<boolean> }} [dependencies.work] the bot's working folder in the chat (D-184),
+ *   emptied as its job ends
  */
 export function createBotReplies({
   records,
@@ -105,7 +119,8 @@ export function createBotReplies({
   joiningIn,
   notices,
   workStops,
-  thoughts
+  thoughts,
+  work = { clear: async () => false }
 }) {
   const { say, tell, working } = seats;
 
@@ -460,6 +475,7 @@ export function createBotReplies({
         .catch((error) => console.warn("Holding the bot's computer awake for a hand-over failed.", error));
     }
     chatHistory.compactLater(seat.chat_id);
+    await jobEnded({ goals, work }, seat);
     // What it said in a public chat is for its memory, and its chat's other bots' (D-113). A discussion's turn asks for
     // no refresh: the next one another message asks for reads what it said (D-115).
     if (!discussion) turns.remembered(seat);

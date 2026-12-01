@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createWorkFolders } from "./workFolders.js";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { placeTransfer } from "./fileCopies.js";
 import { createRecordFileStore } from "./recordFileStore.js";
@@ -287,6 +288,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
   /** Sends a bot's command outputs in a chat written here to the bucket. */
   const settleRuns = (chatBotId) => pushFolder(`runs/${chatBotId}`);
 
+
   // A bot's computer in a chat, by its chat_bots id (D-50, D14): its screenshots and its saved browser, also on
   // Mercbot's own shared volume and outside every chat's folders, never in the database or on a server's own disk.
   // `computersRoot` is where they all are.
@@ -344,10 +346,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     if (own) await settle(homeId);
   }
 
-  /**
-   * The command outputs kept, wherever they are: `{ chatBotId, name, modified }` (`modified` in ms), and how to
-   * remove one (D-48's week).
-   */
+  /** The command outputs kept, wherever they are: `{ chatBotId, name, modified }` (ms), and how to remove one (D-48). */
   async function runOutputs() {
     if (bucket?.tree) {
       if (!await available()) return [];
@@ -721,6 +720,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     settleRuns,
     runOutputs,
     removeRunOutput,
+    work: createWorkFolders({ base, bucket, available, bucketFolder, pushFolder }), // a bot's working folders (D-184)
     computerFolder,
     computerFile,
     computersRoot,

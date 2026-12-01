@@ -298,8 +298,13 @@ task:
   people see; a reply that says it handed its screen over, or left work on its screen for the person (D-153: a
   sentence naming its screen, computer or browser and something left for them, "for you", "you can", "ready to send"),
   with no card under it; a reply that says files are attached when no card will show, or claims a change no tool made, or reports actions its tool record
-  doesn't support (one short call), is sent back once, told what the first pass already did; internal `/files/...`
-  paths are taken out of what people see; a password kept in the home's Vault never shows in the chat.
+  doesn't support (one short call), or leaves more than `LEFTOVERS_MOST` (3) files in the person's folders (D-184: told
+  to keep the results the person asked for and put its in-between files in /work), is sent back once, told what the first
+  pass already did; internal `/files/...` paths are taken out of what people see; a password kept in the home's Vault
+  never shows in the chat.
+- **The job's end (D-184, `jobEnded`):** once a reply is posted, the bot's working folder in the chat (`/work`) is
+  emptied through `files.shell.clearWork`, unless its goal is still active (its next round needs it); the shell keeps it
+  while one of the bot's commands still runs, and that command's end brings a reply that empties it then.
 - **Repeats:** the 3rd, 5th and 8th identical tool call in a row gets a `reminder` in its result.
 
 **Requests between bots** (D-46, O22, `botRequests.js`): `ask_bot` sends another bot of the home a brief for the
@@ -412,6 +417,8 @@ chat (`chatId`).
 
 ## Proved by
 
+- `tests/server/leftoversCheck.test.js`
+- `tests/server/workJobEnded.test.js`
 - `tests/server/chatSpeaking.integration.test.js`
 - `tests/server/botTalk.integration.test.js`
 - `tests/server/botTalk.test.js`

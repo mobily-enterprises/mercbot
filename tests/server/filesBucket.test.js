@@ -370,3 +370,38 @@ test("archives of the usage kept older than seven years are deleted from the buc
   assert.deepEqual([...s3.objects.keys()].filter((key) => key.startsWith("usage-archive/daily/2001-02")), []);
   assert.deepEqual([...s3.objects.keys()].filter((key) => key.endsWith(".csv.gz")), ["usage-archive/daily/2099-01/homes-000000000000-000000099999.csv.gz"]);
 });
+
+// A bot's working folder in a chat (D-184): kept from one command to the next on any server, and emptied everywhere when
+// its job ends, the folder itself kept for a computer's session that has it mounted.
+test("a bot's working folder reaches every server, and emptying it empties it everywhere but keeps the folder", async (context) => {
+  const s3 = await startS3Bucket(context);
+  const [one, two] = [await server(context, s3), await server(context, s3)];
+  const mine = await one.store.work.folder(12);
+  await mkdir(path.join(mine, "vcf-work"));
+  await writeFile(path.join(mine, "vcf-work", "parsed.json"), "{}");
+  await one.store.work.settle(12);
+  assert.equal(await readFile(path.join(await two.store.work.folder(12), "vcf-work", "parsed.json"), "utf8"), "{}");
+  assert.deepEqual((await one.store.work.list()).map(({ chatBotId }) => chatBotId), ["12"]);
+
+  await two.store.work.clear(12);
+  assert.deepEqual(await readdir(await two.store.work.folder(12)), [], "emptied, and still there");
+  assert.ok(![...s3.objects.keys()].some((key) => key.startsWith("work/")), "gone from the bucket");
+  nextPull();
+  assert.deepEqual(await one.store.work.list(), []);
+  await assert.rejects(() => one.store.work.folder("../homes"), /chat_bots id/u);
+});
+
+test("without the bucket, a bot's working folder is emptied in its files folder and listed with its newest change", async (context) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-work-"));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const work = await store.work.folder(3);
+  await mkdir(path.join(work, "deep", "er"), { recursive: true });
+  await writeFile(path.join(work, "deep", "er", "a.csv"), "a");
+  const [listed] = await store.work.list();
+  assert.equal(listed.chatBotId, "3");
+  assert.ok(listed.modified > Date.now() - 60000);
+  await store.work.clear(3);
+  assert.deepEqual(await readdir(work), []);
+  assert.deepEqual(await store.work.list(), []);
+});

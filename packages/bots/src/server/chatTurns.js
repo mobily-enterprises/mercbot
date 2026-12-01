@@ -211,6 +211,8 @@ export function createChatTurns({
     // Each bot's decision whether to reply to a message that doesn't call it, in a chat whose bots join in (D-115, D-129).
     joiningIn: createJoiningIn({ records, meter, model }),
     workStops,
+    // A bot's working folder in the chat, emptied as its job ends (D-184).
+    work: { clear: (chatBotId) => files.shell.clearWork(chatBotId) },
     // Each step's reasoning, kept outside production only (D-178).
     thoughts: keepsThoughts(env) ? records.thoughts : NO_THOUGHTS
   });

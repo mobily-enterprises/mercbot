@@ -175,6 +175,23 @@ const SPREADSHEET_FILE = /\.(?:xlsx|xls|ods|csv)$/iu;
 const ASKS_FOR_SPREADSHEET = /\b(?:spread ?sheets?|google sheets?|excel|xlsx|xls|csv|ods|export\w*|download\w*)\b|\b(?:a|in|into|as) sheet\b/iu;
 export const SPREADSHEET_CHECK =
   "(Check from Mercbot: you saved a spreadsheet nobody asked for. Keep these records in the home's tables: use data_tables and table_ensure, add the rows, and remove the spreadsheet you made.)";
+// A bot leaves only results in the person's folders (D-184): a turn that left more than this many files there is sent back
+// once, to keep the results and put its in-between files in /work, which is emptied when its job is done.
+export const LEFTOVERS_MOST = 3;
+const LEFTOVERS_NAMED = 10;
+/** The files in the person's folders a turn saved, when there are more than LEFTOVERS_MOST; else none. */
+export const leftFiles = (saved) => {
+  const files = saved.filter((file) => file.startsWith("/files/"));
+  return files.length > LEFTOVERS_MOST ? files : [];
+};
+const leftoversCheck = (files) => {
+  const named = files.slice(0, LEFTOVERS_NAMED).join(", ");
+  const more = files.length > LEFTOVERS_NAMED ? ` and ${files.length - LEFTOVERS_NAMED} more` : "";
+  return `(Check from Mercbot: your reply leaves ${files.length} files in the person's folders: ${named}${more}. ` +
+    "If they are the results the person asked for, keep them and say what each is. Otherwise move the in-between ones to " +
+    "/work, which is emptied when your job is done, or delete them, so only the results stay.)";
+};
+
 /** Whether a turn saved a spreadsheet that the person's message (`about`) didn't ask for. */
 export const unaskedSpreadsheet = (saved, about) => saved.some((file) => SPREADSHEET_FILE.test(file)) && !ASKS_FOR_SPREADSHEET.test(String(about || ""));
 
@@ -213,5 +230,10 @@ export const CLAIM_CHECKS = [
     return !asking && run.tools.dataCreate && !wroteAny && CLAIMS_APPS.test(text) ? APPS_CHECK : "";
   },
   // A spreadsheet of records nobody asked for goes back once, for the home's tables (D-130).
-  (run, _text, about) => (run.tools.tableEnsure && unaskedSpreadsheet(run.savedFiles(), about) ? SPREADSHEET_CHECK : "")
+  (run, _text, about) => (run.tools.tableEnsure && unaskedSpreadsheet(run.savedFiles(), about) ? SPREADSHEET_CHECK : ""),
+  // A reply leaving more than a few files in the person's folders goes back once, to leave only its results (D-184).
+  (run) => {
+    const files = leftFiles(run.savedFiles());
+    return files.length ? leftoversCheck(files) : "";
+  }
 ];

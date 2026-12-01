@@ -394,3 +394,39 @@ echo "token: $MERCBOT_DATA_TOKEN"`;
   const none = await world.go("mercbot-data tables; echo \"exit $?\"");
   assert.match(none.output, /works only in a bot's own command[^]*exit 2/u);
 });
+
+// A bot's working folder (D-184): its in-between files last from one command to the next at /work, are never among the
+// files a command changed (so never a card), and go when its job ends, but not while one of its commands still runs; in
+// the computer's session too, where the folder stays mounted while it's emptied.
+test("a bot's in-between files last at /work until its job ends, and are never shown as its files", { skip }, async () => {
+  const first = await world.go("mkdir -p /work/vcf-work && echo parsed > /work/vcf-work/parsed.json && echo result > /files/chat/result.csv");
+  assert.equal(first.status, "done", first.output);
+  assert.deepEqual(first.changed, ["/files/chat/result.csv"], "only the result is the bot's file");
+  assert.match((await world.go("cat /work/vcf-work/parsed.json")).output, /^parsed$/mu, "the next command finds it");
+
+  let ended = null;
+  const endedRun = new Promise((resolve) => (ended = resolve));
+  const stopListening = world.shell.onEnd((row) => ended(row));
+  const running = await world.shell.start({
+    place: world.place, workspaceId: "1", botId: "3", chatBotId: "4", userId: "5", why: "test",
+    script: "echo still > /work/busy.txt; sleep 4", maxSeconds: 60, foregroundSeconds: 1
+  });
+  assert.equal(running.status, "running");
+  assert.equal(await world.shell.clearWork("4"), false, "not while a command of the bot still runs");
+  await endedRun;
+  stopListening();
+  assert.match((await world.go("cat /work/busy.txt")).output, /^still$/mu, "left as it was");
+  assert.equal(await world.shell.clearWork("4"), true);
+  assert.match((await world.go("ls -A /work | wc -l")).output, /^0$/mu, "emptied once its job ended");
+
+  const session = await world.shell.attach({ key: "4", place: world.place, label: "Test's commands" });
+  assert.ok(session);
+  try {
+    await world.go("echo s > /work/s.txt");
+    await world.shell.clearWork("4");
+    assert.match((await world.go("ls -A /work | wc -l; touch /work/again && echo writable")).output, /^0\nwritable$/mu, "the session's /work is the same folder, emptied");
+  } finally {
+    await world.shell.detach("4");
+  }
+  await world.shell.clearWork("4");
+});

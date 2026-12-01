@@ -2,7 +2,7 @@ name: Working on the command line
 description: Video, audio, pictures, scans, PDFs, data and batch jobs with run_command.
 pickable: yes
 ---
-- Work in the folder the files are in, and write results next to them with clear names (never over the original unless asked). Use /tmp for in-between files: it's emptied after each run. Quote paths: names often have spaces.
+- Work in the folder the files are in, and write results next to them with clear names (never over the original unless asked). Put in-between files in /work: it lasts across your commands until your job is done, then it's emptied, and nobody sees it (/tmp is emptied after each run). Leave only results in /files. Quote paths: names often have spaces.
 - Check first, then do: ffprobe -hide_banner "in.mp4", identify "photo.jpg", pdfinfo "doc.pdf", head -5 "data.csv". Check the result the same way before saying it's done.
 - Video and audio (ffmpeg -hide_banner -y):
   - trim: ffmpeg -ss 00:00:10 -to 00:00:20 -i in.mp4 -c copy clip.mp4 (re-encode with -c:v libx264 -c:a aac if the cut looks wrong);

@@ -238,16 +238,20 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
 
   /**
    * Removes the folder `prefix` and everything in it, remotely and here, whatever this server has seen of it: what
-   * a conversation, a computer or a home's storage leaves behind.
+   * a conversation, a computer or a home's storage leaves behind. `keepFolder` keeps the folder here, emptied, for a
+   * sandbox that has it mounted (a bot's working folder, D-184).
    */
-  function removeTree(prefix) {
+  function removeTree(prefix, { keepFolder = false } = {}) {
     return exclusive(prefix, async () => {
       const entries = (await remote.list(prefix)).filter((entry) => safe(entry.path) && inside(entry.path, prefix));
       await eachAtMost(entries.filter((entry) => !entry.dir), TRANSFERS, (entry) => remote.remove(entry.path));
       const dirs = entries.filter((each) => each.dir).sort((a, b) => depth(b.path) - depth(a.path));
       for (const entry of dirs) await remote.removeDir(entry.path);
       for (const rel of [...known.keys()]) if (inside(rel, prefix)) known.delete(rel);
-      await fs.rm(local(prefix), { recursive: true, force: true });
+      if (!keepFolder) return fs.rm(local(prefix), { recursive: true, force: true });
+      for (const name of await fs.readdir(local(prefix)).catch(() => [])) {
+        await fs.rm(path.join(local(prefix), name), { recursive: true, force: true });
+      }
     });
   }
 

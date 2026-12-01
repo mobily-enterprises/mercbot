@@ -6837,3 +6837,24 @@ actions on tables, and their commands must be able to as well ("one set of opera
   (D-46). One command sends at most 60 requests a minute and writes at most 20,000 rows, so a script in a loop can't
   flood a table.
 
+## D-184 — Bots clean up after themselves: a working folder for each job, and replies that leave only results (2026-12-01)
+
+Amends D-47 (the command line) and D-48 (reply checks). A bot cleaning up five contact files left 13 working files in
+the chat's folder, each a card under its reply: its instructions said to keep scratch files in /tmp, which is emptied
+after every command, so a job of 23 commands had nowhere else to keep them. The person, 1 Dec: bots must clean up after
+themselves, structurally and systematically.
+
+- **A working folder for each bot in each chat, `/work`** (`files/src/server/workFolders.js`, `store.work`): on the
+  files volume outside every chat's folders, by the bot's chat_bots id, pulled from the bucket before a command and sent
+  to it after, so a goal's next round on another server finds it. It is mounted read-write in the bot's command sandboxes
+  and its computer's session, and never listed among a command's changed files, so it never makes a card.
+- **Emptied when the job ends:** a posted reply empties it (`botReplies.js` `jobEnded`), unless the bot's goal is still
+  active; the shell refuses while one of the bot's commands runs (`shell.clearWork`), and that command's end wakes the bot
+  for a reply that empties it then. Emptying keeps the folder itself, which a running session has mounted. The hourly
+  sweep empties any untouched for 7 days, however the job ended.
+- **Told plainly:** the bots' rules, run_command's description and the command-line skill say in-between files go in
+  /work, and only the results the person asked for stay in /files, with clear names.
+- **Sent back once to tidy up:** a reply whose turn left more than 3 files in the person's folders goes back once
+  (`replyChecks.js` `LEFTOVERS_MOST`), naming at most ten, to keep the results the person asked for (saying what each is)
+  and move the in-between ones to /work or delete them.
+

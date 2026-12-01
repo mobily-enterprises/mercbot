@@ -199,7 +199,7 @@ export function createFilesVolume({ env, folder, keys, log = (line) => console.w
     available,
     pull: (rel, how) => withTree((ready) => ready.pull(rel, how)),
     push: (rel) => withTree((ready) => ready.push(rel)),
-    removeTree: (rel) => withTree((ready) => ready.removeTree(rel))
+    removeTree: (rel, how) => withTree((ready) => ready.removeTree(rel, how))
   });
 
   return Object.freeze({
