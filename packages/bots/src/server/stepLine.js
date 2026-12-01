@@ -127,6 +127,8 @@ export function createStepLine(show) {
   let telling = Promise.resolve();
   let clock = null;
   let stopped = false;
+  // Between steps (thinking, or after one): the words and since when, so a long think says how long, as a step does.
+  let idle = null;
 
   function say(words) {
     if (stopped || !words || words === shown) return telling;
@@ -143,13 +145,23 @@ export function createStepLine(show) {
   }
 
   function tick() {
-    if (running.length) say(current());
+    if (running.length) return say(current());
+    const waited = idle ? performance.now() - idle.since : 0;
+    if (waited >= WAITED_MS) say(`${idle.words.replace(/…$/u, "")} (${waitedFor(waited)})…`);
+  }
+
+  /** Words between steps, which the clock gives a length once the bot has been at them a while. */
+  function between(words) {
+    idle = { words, since: performance.now() };
+    if (!stopped) clock ??= setInterval(tick, TICK_MS);
+    return say(words);
   }
 
   async function begin(tool, input) {
     const step = { ...stepWords(tool, input, seen), since: performance.now() };
     if (tool === "openWebPage" || tool === "startSignIn") seen.site = hostOf(input?.url ?? input?.address) || seen.site;
     running.push(step);
+    idle = null;
     if (!stopped) clock ??= setInterval(tick, TICK_MS);
     await say(current());
     return step;
@@ -158,9 +170,7 @@ export function createStepLine(show) {
   function end(step) {
     running.splice(running.indexOf(step), 1);
     if (running.length) return say(current());
-    clearInterval(clock);
-    clock = null;
-    return say(step.after);
+    return between(step.after);
   }
 
   /**
@@ -188,11 +198,12 @@ export function createStepLine(show) {
 
   /** The turn starts: the bot is thinking. */
   function start() {
-    return say(LINE_WORDS.thinking);
+    return between(LINE_WORDS.thinking);
   }
 
   /** The reply is written: the line says so until it's posted. */
   function writing() {
+    idle = null;
     return say(LINE_WORDS.writing);
   }
 

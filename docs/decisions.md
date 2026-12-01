@@ -7028,3 +7028,13 @@ whole in the history beside a cut file).
   Builder; every other bot keeps JSKIT's "high".
 
 Proved by `tests/server/builderInstructions.test.js` and `tests/server/builderGuide.test.js`.
+
+## D-192 — A long think says how long it has been (2026-12-01)
+
+*The owner, on the Builder sitting on "Thinking it over…" for minutes at its most thinking: "anything that will give a
+CUE that something is happening".*
+
+The status line said how long a slow step had waited, but not a slow think. Now the words between steps ("Thinking it
+over…", and "Thinking about what it found…" after a step) say how long too once they've gone on 20 seconds, on the
+same clock as a step's: "Thinking it over (40 s)…", then each minute (`stepLine.js` `between`). "Writing the reply…"
+doesn't count. Proved by `tests/server/stepLine.test.js`.

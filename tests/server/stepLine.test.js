@@ -148,3 +148,19 @@ test("answering a calendar invitation says so, not that the bot talks with anoth
   assert.equal(stepWords("answerInvitation", {}).doing, "Answering the invitation…");
   assert.equal(stepWords("answerRequest", {}).doing, "Talking with another bot…");
 });
+
+// A long think says how long it has been, as a long step does (the person, 1 Dec: the Builder, thinking at its most,
+// sat on "Thinking it over…" for minutes with no sign of life).
+test("thinking, and thinking after a step, say how long once they've gone on a while", async (context) => {
+  const { clock, said, line } = recorded(context);
+  await line.start();
+  await clock.advance(10000);
+  assert.deepEqual(said, [LINE_WORDS.thinking], "nothing new in the first 20 seconds");
+  await clock.advance(10000);
+  await clock.advance(40000);
+  assert.deepEqual(said.slice(1), ["Thinking it over (20 s)…", "Thinking it over (30 s)…", "Thinking it over (40 s)…", "Thinking it over (50 s)…", "Thinking it over (1 min)…"]);
+  await line.writing();
+  await clock.advance(60000);
+  assert.equal(said.at(-1), LINE_WORDS.writing, "writing the reply doesn't count");
+  await line.stop();
+});
