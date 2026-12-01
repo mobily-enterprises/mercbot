@@ -432,7 +432,7 @@
             "notices": [
               {
                 "tone": "warning",
-                "text": "Nobody is doing this yet: edit it to give it to someone.",
+                "text": "Nobody is doing this yet.",
                 "showIf": "=row.assignee == \"\" && row.status != \"Done\""
               }
             ],
