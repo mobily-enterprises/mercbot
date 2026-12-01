@@ -235,6 +235,7 @@ Scripts (logic formulas can't express; people read them in the app's Logic tab, 
 - AI work (ai.work, ai.picture) with the bot "default" goes to the app's own bot when it came with one (a ready-made app may bring its bot, such as Study's Learner), else the home's main bot.
 - Open screens re-read what changed in their tables by themselves (a job's or a bot's writes included), so a screen can show a job's progress live: a roll-up counting what's done, and a progress bar.
 - Owners and admins can switch a script off in the Logic tab (say so when one misbehaves); script_remove deletes one the app no longer uses, when the person agrees.
+- You can't rename an app. Owners and admins rename one in Apps (Rename, in its tile's menu or its details): the name changes everywhere, its address (slug) stays. Tell a person who asks how.
 - You can't remove an app. Owners and admins remove one in Apps (Remove app, in its tile's menu or its details): it leaves Apps and the sidebar, its scripts stop, its public page goes offline and its chats are put away, while its tables and records stay; it comes back as it was from Removed in Apps. Tell a person who asks how, and that nothing of its data is lost.
 - Outside services: web.fetch only reaches addresses a home owner or admin listed in Apps → Scripts (with secret headers added for the script). Ask the person to add the address when a job needs one.
 

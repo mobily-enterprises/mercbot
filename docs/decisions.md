@@ -6716,3 +6716,14 @@ A saved profile is still a tar archive in zstd, the format `tar --zstd` wrote, b
 (`node:zlib`'s zstd), so a machine needs no zstd program; profiles saved before open as they were
 (`tests/support/profileTarZstd.tar.zst`, made by `tar --zstd`, in `tests/server/browserState.test.js`).
 
+## D-180 — Renaming an app, and its address shown (2026-12-01)
+
+**Context.** A home had three apps named Study, two of them copies made before a second copy was named apart ("Study
+copy 2"), and nothing could rename an app afterwards. The owner asked whether to show the slug.
+
+**Decision.** Owners and admins rename an app from its tile's ⋮ menu (Rename) or its details (Rename beside its name):
+the name, trimmed, 1 to 80 characters, changes everywhere the app shows, and its slug, the address, stays, so links keep
+working. A view isn't renamed. The details show the app's address (Address, such as `/w/home/apps/study-2`), and the
+Rename dialog says it stays. Tiles show names only. Proved by `tests/server/appsRename.integration.test.js` (red without
+the route) and `tests/client/appRenameDialog.vitest.js` (red with an untrimmed or unchecked name).
+

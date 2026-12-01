@@ -4,7 +4,7 @@ import { homeIdOf } from "./callOptions.js";
 import { pictureKind } from "./recordFiles.js";
 import { RegistryError } from "./registry.js";
 
-// An app's picture and colour (D-141): the tile it wears on the Apps home, the Templates tab, its own bar and the
+// An app's picture and colour (D-141), and its name (D-180): the tile it wears on the Apps home, the Templates tab, its own bar and the
 // sidebar. Anyone in the home who can change an app's screens can change them; each change is in the activity trail.
 // A bot can also draw the app a picture of its own, kept with the home's Database files and shown in place of the set
 // picture until a set picture is chosen again.
@@ -62,6 +62,29 @@ export function createAppIcon({ resources, apps, files }) {
     return to;
   }
 
+  /**
+   * Renames an app (D-180): its name, trimmed, 1 to 80 characters, wherever it shows; its slug, and so its address, stays.
+   * Refused: a view (409 `apps_view_refused`), no name (400 `apps_app_name_missing`), a longer one (400
+   * `apps_app_name_long`). Each rename is in the activity trail. Answers { slug, name }.
+   */
+  async function rename(actor, slugOrId, name, options) {
+    const to = String(name ?? "").trim();
+    if (!to) throw new RegistryError(400, "An app needs a name.", { code: "apps_app_name_missing" });
+    if (to.length > 80) throw new RegistryError(400, "An app's name is at most 80 characters.", { code: "apps_app_name_long" });
+    const app = await apps.find(slugOrId, options);
+    if (app.kind === "view") throw new RegistryError(409, "A view can't be renamed.", { code: "apps_view_refused", params: { what: "be renamed" } });
+    if (to !== app.name) {
+      await appRows.withTransaction(options, async (txOptions) => {
+        await appRows.patch(app.id, { name: to }, { ...txOptions, returning: "none" });
+        await auditEvents.create(
+          { actor, via: { kind: "app", appId: app.id }, action: "app", changes: { renamedApp: { slug: app.slug, from: app.name, to } } },
+          { ...txOptions, returning: "none" }
+        );
+      });
+    }
+    return { slug: app.slug, name: to };
+  }
+
   /** A colour, when given, is #RRGGBB (400 `apps_color_invalid`). */
   function checkColour(color) {
     if (color !== undefined && !COLOUR.test(String(color))) {
@@ -85,6 +108,7 @@ export function createAppIcon({ resources, apps, files }) {
 
   return Object.freeze({
     set,
+    rename,
     putPicture
   });
 }

@@ -44,7 +44,7 @@ See [Your data: tables, fields and records](/help/apps-data) and [Versions, acti
 
 Opening App Center shows these tabs:
 
-- **Apps**: first a **Create an app** tile, then a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. The **⋮** menu on a tile pins it to the sidebar or previews its draft, and for owners and admins has **Remove app**.
+- **Apps**: first a **Create an app** tile, then a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. The **⋮** menu on a tile pins it to the sidebar, previews its draft or changes its picture, and for owners and admins has **Rename** and **Remove app**.
 - **Data**: every table in the home.
 - **Activity**: every change to the home's data and apps.
 - **Templates**: ready-made apps to start from.
@@ -73,6 +73,8 @@ Every app has a bot you can talk to from inside it: the bot the app came with (S
 The app can also message you there, such as when your course is ready, and the chat's dot says when there's something new. Your app chats are also in the sidebar's **Apps** section, and open the app with its chat.
 
 ## Removing an app
+
+Owners and admins can rename an app: **Rename** in its tile's **⋮** menu, or beside its name in its details. The new name shows everywhere the app does; its address, shown in its details under **Address** (such as `/w/your-home/apps/study-2`), stays the same, so links to it keep working.
 
 Owners and admins can remove an app they no longer use: **Remove app** in its tile's **⋮** menu, or at the end of its details. Mercbot asks first. A removed app leaves Apps and the sidebar, its jobs and rules stop, its public page goes offline, and its chats, everyone's chat with its bot and its Builder chat, are put away. Its tables and records stay exactly where they are, since other apps may use them too.
 

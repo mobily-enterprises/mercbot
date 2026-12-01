@@ -531,6 +531,11 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
     if (!ctx.canManage) throw forbidden("Only the home's owners and admins can change how apps look.", "apps_style_manage_forbidden");
     return { theme: await apps.setHomeTheme(ctx.actor, body(request).theme, ctx.options) };
   }));
+  // An app's name (the owner, 1 Dec): owners and admins, checked before anything else; its address stays.
+  router.register("PUT", `${base}/:slug/name`, home, appRoute((request, ctx) => {
+    if (!ctx.canManage) throw forbidden("Only the home's owners and admins can rename an app.", "apps_rename_forbidden");
+    return icons.rename(ctx.actor, request.params.slug, body(request).name, ctx.options);
+  }));
   // An app's picture and colour (D-141): anyone in the home, as its screens are.
   router.register("PUT", `${base}/:slug/icon`, home, appRoute((request, ctx) => icons.set(ctx.actor, request.params.slug, body(request), ctx.options)));
   router.register("PUT", `${base}/:slug/theme`, home, appRoute(async (request, ctx) => {

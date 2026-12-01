@@ -8,6 +8,7 @@ import { appsApi, errorText } from "./appsApi.js";
 import { actorName, whenText as when } from "./appRuntime.js";
 import AppTile from "./AppTile.vue";
 import AppUpdateDialog from "./AppUpdateDialog.vue";
+import AppRenameDialog from "./AppRenameDialog.vue";
 import { dataPlace, otherApps } from "./appDataPlace.js";
 import { toYaml } from "./yaml.js";
 import extensions from "../mercbot/extensions.js";
@@ -100,6 +101,7 @@ async function saveLook() {
 
 // The app's picture and colour on its tile (D-141), chosen in the picker.
 const picking = ref(false);
+const renaming = ref(false);
 const savingIcon = ref(false);
 async function saveIcon(look) {
   savingIcon.value = true;
@@ -161,6 +163,14 @@ async function restore() {
 
     <div class="pa-4">
       <template v-if="tab === 'overview'">
+        <div class="text-on-surface-variant">Name</div>
+        <div class="d-flex align-center flex-wrap ga-2 mb-3">
+          <span>{{ app.name }}</span>
+          <v-btn v-if="loaded.canManage && app.kind !== 'view'" size="small" variant="text" data-testid="app-rename" @click="renaming = true">Rename</v-btn>
+        </div>
+        <AppRenameDialog :app="renaming ? app : null" @close="renaming = false" @renamed="() => { renaming = false; emit('themed'); }" @failed="(message) => { renaming = false; emit('failed', message); }" />
+        <div class="text-on-surface-variant">Address</div>
+        <div class="mb-3 app-details__address" data-testid="app-address">{{ paths.page(`/apps/${app.slug}`) }}</div>
         <div class="text-on-surface-variant">Live version</div>
         <div class="mb-3">{{ loaded.version && !loaded.version.draft ? `Version ${loaded.version.number}${loaded.version.summary ? ` · ${loaded.version.summary}` : ""}` : "Not published yet" }}</div>
         <template v-if="app.draftVersionId">
@@ -281,6 +291,9 @@ async function restore() {
 
 <style scoped>
 /* A table's name reads as the row's title, never as a browser-blue link. */
+.app-details__address {
+  overflow-wrap: anywhere;
+}
 .app-details__table :deep(.v-list-item-title) {
   color: rgb(var(--v-theme-on-surface));
   font-weight: 500;

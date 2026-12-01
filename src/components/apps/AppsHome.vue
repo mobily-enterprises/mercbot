@@ -6,6 +6,7 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
 import AppIconPicker from "./AppIconPicker.vue";
+import AppRenameDialog from "./AppRenameDialog.vue";
 import AppsActivity from "./AppsActivity.vue";
 import AppsLook from "./AppsLook.vue";
 import AppsScripts from "./AppsScripts.vue";
@@ -120,6 +121,14 @@ async function updated(message) {
   await load();
 }
 
+// An app's name, changed from its tile's menu by owners and admins; its address stays.
+const renaming = ref(null);
+async function renamed(name) {
+  renaming.value = null;
+  notify(`Renamed ${name}.`);
+  await load();
+}
+
 // A tile's picture and colour (D-141), changed from its menu.
 const picking = ref(null);
 const savingIcon = ref(false);
@@ -221,7 +230,8 @@ async function newApp() {
                 <v-list density="compact">
                   <v-list-item :prepend-icon="pinned.has(app.id) ? '$keepOffFilled' : '$keepFilled'" :title="pinned.has(app.id) ? 'Unpin from sidebar' : 'Pin to sidebar'" @click="togglePin(app)" />
                   <v-list-item v-if="app.draftVersionId" title="Preview the draft" :to="paths.page(`/apps/${app.slug}?version=draft`)" />
-                  <v-list-item prepend-icon="$edit" title="Change picture" @click="picking = app" />
+                  <v-list-item v-if="state.canManage && app.kind !== 'view'" prepend-icon="$edit" title="Rename" @click="renaming = app" />
+                  <v-list-item prepend-icon="$photoCameraFilled" title="Change picture" @click="picking = app" />
                   <v-list-item v-if="state.canManage && app.kind !== 'view'" prepend-icon="$archive" title="Remove app" @click="removing = app" />
                 </v-list>
               </v-menu>
@@ -296,6 +306,8 @@ async function newApp() {
         </div>
       </v-card>
     </v-dialog>
+
+    <AppRenameDialog :app="renaming" @close="renaming = null" @renamed="renamed" @failed="(message) => { renaming = null; notify(message, 'error'); }" />
 
     <AppIconPicker
       :open="Boolean(picking)"

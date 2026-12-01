@@ -1,0 +1,69 @@
+import { createSSRApp, h } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createVuetify } from "vuetify";
+import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { describe, expect, it, vi } from "vitest";
+import { theme } from "../../src/theme/index.js";
+
+// Renaming an app (the owner, 1 Dec): the dialog sends the name, trimmed, once; it refuses an empty or over-long one
+// before sending; it says the address stays; and the sidebar hears that the apps changed. The apps routes are stand-ins.
+const api = vi.hoisted(() => ({ sent: [], answer: null }));
+vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
+vi.mock("../../src/components/apps/appsApi.js", () => ({
+  appsApi: { renameApp: async (slug, name) => { api.sent.push([slug, name]); return api.answer ?? { slug, name }; } }
+}));
+const { default: AppRenameDialog } = await import("../../src/components/apps/AppRenameDialog.vue");
+
+/** The dialog for study-2, its setup run through `steps` as it renders: what it emitted and what it showed. */
+async function dialog(steps) {
+  const emitted = [];
+  const seen = {};
+  const app = createSSRApp({
+    render: () => h(AppRenameDialog, {
+      app: { slug: "study-2", name: "Study" },
+      onRenamed: (name) => emitted.push(["renamed", name]),
+      onFailed: (message) => emitted.push(["failed", message])
+    })
+  });
+  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+  app.mixin({
+    async serverPrefetch() {
+      if (this.$.type === AppRenameDialog) await steps(this.$.setupState, seen);
+    }
+  });
+  await renderToString(app);
+  return { emitted, seen };
+}
+
+describe("renaming an app", () => {
+  it("sends the trimmed name once, tells the sidebar, and says the address stays", async () => {
+    api.sent = [];
+    const changed = vi.fn();
+    globalThis.window ??= new EventTarget();
+    window.addEventListener("mercbot:apps-changed", changed);
+    const { emitted, seen } = await dialog(async (setup, shown) => {
+      shown.address = setup.address;
+      setup.name = "  Study: maths  ";
+      await setup.rename();
+    });
+    window.removeEventListener("mercbot:apps-changed", changed);
+    expect(seen.address).toBe("/w/casa/apps/study-2");
+    expect(api.sent).toEqual([["study-2", "Study: maths"]]);
+    expect(emitted).toEqual([["renamed", "Study: maths"]]);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing for an empty name or one over 80 characters, saying why", async () => {
+    api.sent = [];
+    const { emitted, seen } = await dialog(async (setup, shown) => {
+      setup.name = "   ";
+      await setup.rename();
+      setup.name = "x".repeat(81);
+      shown.problem = setup.problem;
+      await setup.rename();
+    });
+    expect(api.sent).toEqual([]);
+    expect(emitted).toEqual([]);
+    expect(seen.problem).toBe("At most 80 characters.");
+  });
+});

@@ -78,9 +78,13 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   `removeField` marks the field obsolete (data kept), gives each affected app a new version
   without it (drafts rewritten), audits it once, then retires the field in AnyAPI.
 - Routes under `/api/w/:workspaceSlug/apps` (list with pins and Builder, `pins`, `builder`,
-  `:slug`, `:slug/publish`, `:slug/versions`, `:slug/restore`) and
+  `:slug`, `:slug/publish`, `:slug/versions`, `:slug/restore`, `:slug/name`) and
   `app-data/fields/:id/impact|remove`. Versions come 50 at a time, newest first, without their
   definitions: `{ versions, more }`, and `before=<version id>` asks for the next page ("Older versions").
+- Renaming (D-180, `appIcon.js` `rename`, with the tile's picture and colour): owners and admins (403 `apps_rename_forbidden` first) give an app a name, trimmed,
+  1 to 80 characters (400 `apps_app_name_missing`, `apps_app_name_long`; a view is refused, 409), from its tile's menu
+  or its details (`AppRenameDialog.vue`); its slug, the address its details show, stays; each rename is in the activity
+  trail (`renamedApp`).
 - Publishing and taking a template's update run the app's saved tests first, up to a minute of the server's work
   (D-175), so one client does each at most 10 times a minute (`rateLimit`; the next is JSKIT's 429
   `kernel.http.rateLimited`, `tests/server/appsPublishLimits.integration.test.js`).
@@ -124,6 +128,8 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 
 ## Proved by
 
+- `tests/server/appsRename.integration.test.js`
+- `tests/client/appRenameDialog.vitest.js`
 - `tests/server/appsPublishLimits.integration.test.js`
 - `tests/server/appsRules.test.js`
 - `tests/server/appsCheck.test.js`

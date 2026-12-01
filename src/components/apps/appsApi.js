@@ -82,6 +82,8 @@ export const appsApi = {
   setTimeZone: (timeZone) => requestInHome(client, "/apps-time-zone", { method: "PUT", body: { timeZone } }),
   setAppTheme: (slug, theme) => request(`${app(slug)}/theme`, { method: "PUT", body: { theme } }),
   setAppIcon: (slug, look) => request(`${app(slug)}/icon`, { method: "PUT", body: look }),
+  // Owners and admins rename an app; its address stays: { slug, name }.
+  renameApp: (slug, name) => request(`${app(slug)}/name`, { method: "PUT", body: { name } }),
   scripts: (slug) => request(`${app(slug)}/scripts`),
   setScriptEnabled: (slug, key, enabled) => request(`${app(slug)}/scripts/${encodeURIComponent(key)}/enabled`, { method: "PUT", body: { enabled } }),
   allowConnected: (slug, apps) => request(`${app(slug)}/connected-access`, { method: "PUT", body: { apps } }),
