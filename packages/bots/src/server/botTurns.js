@@ -207,7 +207,10 @@ export function createBotTurns({
           ? "not here yet; using it adds you to this chat"
           : status.control
             ? `${status.control.name} has control of it: wait until they hand it back`
-            : status.state === "awake" ? `awake, showing ${status.url || "a blank page"}` : "asleep"
+            : status.state === "awake"
+              ? `awake, showing ${status.url || "a blank page"}`
+              // Asleep is no reason not to use it (the person, 1 Dec: a bot said it couldn't, without trying).
+              : "asleep: it wakes by itself as soon as you use it, so being asleep is never a reason not to"
       }. Everyone who can open this chat can use what it's signed in to.`,
       `- Hand-over: ${
         seat.waiting_task
