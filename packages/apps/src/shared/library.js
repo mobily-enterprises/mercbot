@@ -176,7 +176,8 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
   } else if (node.search !== undefined && !ROW_FIELD.test(String(node.title ?? `=row.${firstText(table)}`))) {
     refuse(`${at}.search`, 'a search finds records by their title: its title is "=row.<a text field>".');
   }
-  if (node.filter !== undefined && (node.rows !== undefined || !FILTERABLE.has(typed(table, node.filter)?.type) || typed(table, node.filter)?.options?.formula)) {
+  const filtered = node.filter === undefined ? null : typed(table, node.filter);
+  if (node.filter !== undefined && (node.rows !== undefined || !FILTERABLE.has(filtered?.type) || filtered?.options?.formula)) {
     refuse(`${at}.filter`, 'is the field its filter chips narrow the records by, one chip a value: a choice, text or link field of its table, such as "status".');
   }
   const presetFields = isObject(node.preset) ? Object.keys(node.preset) : [];
