@@ -52,7 +52,7 @@ export function stepWords(tool, input, seen = { site: "" }) {
     case "startSignIn":
       return words(`Opening the sign-in${hostOf(input?.address) ? ` on ${hostOf(input.address)}` : ""}…`, { after: "Reading the page…" });
     case "useWebPage":
-      return words(`Working on ${on}…`, { after: "Looking at the page…" });
+      return words(input?.text ? `Typing on ${on}…` : `Working on ${on}…`, { after: "Looking at the page…" });
     case "signInWithSavedLogin":
       return words(`Signing in${hostOf(input?.site) ? ` to ${hostOf(input.site)}` : ""}…`, { after: "Looking at the page…" });
     case "fillSignInCode":

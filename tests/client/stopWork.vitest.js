@@ -27,6 +27,8 @@ const KITCHEN = { id: "9", kind: "public", title: "Kitchen", directBotId: null, 
 const face = (bot) => ({ id: bot.botId, name: bot.name, color: bot.color, shape: bot.shape, archivedAt: null });
 
 beforeEach(() => {
+  // The working bots' live screens under the line (D-187) listen for their computers' state.
+  vi.stubGlobal("EventSource", class { addEventListener() {} close() {} });
   setCurrentHome("rossi");
   api.stopWork.mockReset();
 });

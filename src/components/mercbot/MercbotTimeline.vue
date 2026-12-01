@@ -21,11 +21,13 @@ import MercbotRoomProposal from "./MercbotRoomProposal.vue";
 import MercbotLightbox from "./MercbotLightbox.vue";
 import MercbotContextMenu from "./MercbotContextMenu.vue";
 import MercbotStatusLine from "./MercbotStatusLine.vue";
+import MercbotWorkingScreen from "./MercbotWorkingScreen.vue";
 import extensions from "./extensions.js";
 import { ONBOARDING_BLACK, ON_IDENTITY, PAPER } from "@/theme/palettes.js";
 import { choiceColor, isBlack, mixColor, onChoiceColor } from "./accent.js";
 import { botFace } from "./chatView.js";
 import { withAsleepNotes } from "./asleepNote.js";
+import { liveHandovers } from "./liveScreens.js";
 import { GONE_BOT, authorOf, hasSeveral, isLabelled, mayReact, myReaction, reactionsOf, sideOf } from "./messageAuthors.js";
 import { mentionParts } from "./mentions.js";
 import { screenshotUrl } from "./computerApi.js";
@@ -111,7 +113,7 @@ function toggleCommand(id) {
   openCommands.value = next;
 }
 
-const emit = defineEmits(["take-over", "use-computer", "secure-form", "settle-draft", "manage-rules", "settle-handover", "choose", "answer", "focus-composer", "connect", "react", "reply", "copy", "copy-image", "retry", "open-skill", "cancel-request", "open-page", "open-direct", "open-chat", "stop-work"]);
+const emit = defineEmits(["take-over", "use-computer", "secure-form", "settle-draft", "manage-rules", "settle-handover", "choose", "answer", "focus-composer", "connect", "react", "reply", "copy", "copy-image", "retry", "open-skill", "cancel-request", "open-page", "open-direct", "open-chat", "stop-work", "open-computer"]);
 
 // Right-click menus: on a message, Reply, Copy and Copy request ID, with a bot's or another person's adding a row of
 // reactions (D-114); on a picture, copy or save it. Selected words and links keep the browser's own menu, so a part of a
@@ -248,6 +250,8 @@ const statusFaces = computed(() => {
   if (props.statusBots.length) return props.statusBots;
   return props.chat.bots?.length === 1 ? [botFace(props.chat.bots[0])] : [];
 });
+// One live screen of each bot's computer (D-187): under the status line while it works, else in its newest card.
+const liveCards = computed(() => liveHandovers(props.messages, props.status ? statusFaces.value.map((bot) => bot.id) : []));
 
 const LETTERS = ["A", "B", "C", "D", "E"];
 const GAP_MS = 20 * 60 * 1000;
@@ -674,6 +678,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
         :chat-id="chatId"
         :message="message"
         :me="me"
+        :live="liveCards.has(String(message.id))"
         @take-over="emit('take-over', { message, botId: botOf(message) })"
         @settle="emit('settle-handover', { message, outcome: $event })"
       />
@@ -743,6 +748,10 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
       :stoppable="stoppable"
       @stop="emit('stop-work')"
     />
+    <!-- Each working bot's computer, live while awake, under the line (D-187). -->
+    <template v-if="status">
+      <MercbotWorkingScreen v-for="worker in statusFaces" :key="worker.id" :bot="worker" :chat-id="chatId" @open="emit('open-computer', { botId: $event })" />
+    </template>
   </div>
 </template>
 

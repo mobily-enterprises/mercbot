@@ -622,6 +622,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         @answer="answerChoice"
         @take-over="takeOverFor({ ...$event, chatId: currentChat.id })"
         @use-computer="workOnFile({ ...$event, chatId: currentChat.id })"
+        @open-computer="openComputer({ ...$event, chatId: currentChat.id })"
         @secure-form="answerSecureForm"
         @settle-draft="settleDraft"
         @manage-rules="openSettings('permissions')"

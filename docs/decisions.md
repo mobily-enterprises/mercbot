@@ -6910,3 +6910,35 @@ Proved by `tests/server/restoredTabsChrome.test.js` (a real Chromium: three tabs
 switching and closing, both tabs left back on another server after sleeping, the bot on its own, and a tab the person
 closed replaced by one still open) and `tests/server/browserTabsTool.test.js` (the tools' answers, tab titles marked as
 the pages' own words, errors, the stand-in's tabs, the reply check and the working line).
+
+## D-187 — A bot types long text exactly, and the chat shows one live screen of its computer, under the working line while it works (2026-12-01)
+
+*The owner, on a bot asked to paste a nine-line post into a social site's composer that typed its first line twice:
+"looks like the bot is trying but the tooling is broken"; and on the screen in a "Your turn" card: "that preview goes
+up. And now … it's doing more work, and I can't see it because that preview is scrolled up … when the bot starts using
+again, it makes a new one lower down (as it works) and the previous one goes away."*
+
+A bot's only way to type was `use_web_page`'s instruction, at most 500 characters, which Stagehand's AI reads and
+retypes: a long text didn't fit, and a multi-line one lost its lines. And each "Your turn" card showed the computer live
+for as long as it was open, so a chat held several live copies of one computer, the one the person could see scrolled
+away as the bot went on working.
+
+- **Exact text** (`webTools.js` `use_web_page`'s `text` and `replace`; `computer/src/server/webPage.js` `typeInto`):
+  the instruction names the field, Stagehand finds it, and the computer clicks it as a person would and types the text
+  key for key, up to 5000 characters, each line as typed text and the lines joined with Shift+Enter (a new line in every
+  editor, never a chat box's Send). `replace` clears the box first, else the text goes at its end. The answer says what
+  the box then holds (`boxNowHolds`, the page's words), and a field that isn't there or isn't a box gets nothing typed
+  and says so. A text typed into a password box is a password: only one the person gave in the chat. An approved final
+  step types its text the same way (`botActions.js`).
+- **One live screen of each bot's computer in a chat** (`liveScreens.js` `liveHandovers`, `MercbotWorkingScreen.vue`):
+  while a bot works and its computer is awake, its screen is live under the working line, moving down with the chat;
+  otherwise its newest open "Your turn" card shows it. An open card that isn't the live one folds to its row ("Your
+  turn · task"), which opens on its screenshot. The screen's name opens the live view to watch.
+- **A new hand-over replaces the bot's open ones** (`messageRepository.js` `replaceHandovers`, in the reply's
+  transaction): the older cards read "Replaced", and the bot reads each as replaced, unanswered.
+
+Proved by `tests/server/typedTextChrome.test.js` (a real Chromium: a five-line post with a blank line, quotes, accents
+and an emoji typed exactly into a plain box and a contenteditable one, added at the end and replaced, and a missing
+field and a paragraph refused), `tests/server/typedTextTool.test.js` (the tool's input and answer, the 5000 limit, the
+password rule, the approved step, the working line), `resilience.integration.test.js` (a second hand-over replaces the
+first), `tests/client/liveScreens.vitest.js` and `tests/client/computerStream.vitest.js`.

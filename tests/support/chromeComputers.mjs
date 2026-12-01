@@ -14,7 +14,7 @@ import { testServerEnv } from "./testEnv.mjs";
 
 // A bot's computer woken on servers of its own with a real Chromium (D-19, the restoredTabsChrome tests): each server is
 // a computer manager waking it as on a server (a real Xvfb, x11vnc and Chromium drawing on its display, in place of the
-// gVisor sandbox; Stagehand, which needs AI, is a stand-in), and they share one volume and one record of the saved
+// gVisor sandbox; Stagehand, which needs AI, is a stand-in that finds an element by its label), and they share one volume and one record of the saved
 // browser (browserState.js, as the computers' records keep it). The person opens tabs through a connection of their
 // own to Chrome, as the live view's keyboard and mouse would. x11vnc is MERCBOT_X11VNC's, else the one on PATH or in
 // the tools.
@@ -38,7 +38,10 @@ export async function standInSite(context) {
   const site = createServer((request, response) => {
     const headers = { "content-type": "text/html" };
     if (request.url === "/shop/") headers["set-cookie"] = "cart=3; Path=/; Max-Age=86400";
-    response.writeHead(200, headers).end(`<!doctype html><title>${request.url}</title><h1>${request.url}</h1>`);
+    // A composer: a plain box, a rich one (contenteditable, as social sites' are) and a one-line field.
+    const compose = '<textarea aria-label="Plain box" rows="12" cols="60"></textarea><div contenteditable="true" aria-label="Rich box" ' +
+      'style="min-height:200px;border:1px solid"></div><input aria-label="Title field"><p aria-label="Some words">Not a box</p>';
+    response.writeHead(200, headers).end(`<!doctype html><title>${request.url}</title><h1>${request.url}</h1>${request.url === "/compose" ? compose : ""}`);
   });
   await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
   context.after(() => new Promise((resolve) => site.close(resolve)));
@@ -113,7 +116,13 @@ export async function servers(context) {
         withDay: (_computerId, start) => start(),
         noted: () => {},
         libraries: async () => ({
-          Stagehand: { create: async () => ({ close: async () => {} }) },
+          // Stagehand's AI finds the element whose label is the instruction.
+          Stagehand: {
+            create: async () => ({
+              close: async () => {},
+              observe: async (instruction) => ({ data: [{ selector: `xpath=//*[@aria-label=${JSON.stringify(instruction)}]` }] })
+            })
+          },
           localBrowser: { connect: async () => ({ close: async () => {} }) },
           puppeteer
         })

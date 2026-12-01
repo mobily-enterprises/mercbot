@@ -429,7 +429,7 @@ export function createBotReplies({
     }
     // A Stop that came after its last model call still stops it: nothing it would have said is posted.
     if (stops.stopped()) return workStops.ended(seat, run, { checkpoint, replyRun, checkpointed, call });
-    // The card and the waiting state are written together, so they can't disagree (D-14).
+    // The card, the waiting state and the bot's open cards it replaces (D-187) are written together, so they agree (D-14).
     const handover = run.after.find((message) => message.kind === "handover");
     // A password kept in the home's vault never shows in the chat, whatever the bot read.
     replyText = await turns.withoutSecrets(replyText, call);
@@ -459,16 +459,16 @@ export function createBotReplies({
       } else if (checkpointed) {
         await chatHistory.runs.settle(seat.chat_bot_id, txOptions);
       }
-      const messages = await say(seat, [
+      if (handover) {
+        await records.messages.replaceHandovers(seat.chat_id, seat.id, txOptions);
+        if (seat.chat_bot_id) await records.chats.updateChatBot(seat.chat_bot_id, { waiting_task: handover.body.task }, txOptions);
+      }
+      return say(seat, [
         ...run.before,
         ...(replyText ? [{ kind: "text", role: "bot", body }] : []),
         ...run.after.map(forAsker),
         ...ending
       ], txOptions);
-      if (handover && seat.chat_bot_id) {
-        await records.chats.updateChatBot(seat.chat_bot_id, { waiting_task: handover.body.task }, txOptions);
-      }
-      return messages;
     });
     if (handover && seat.chat_bot_id) {
       computer

@@ -320,6 +320,11 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   `newTab`, `browser_tabs`). Tabs the bot opens are Chrome's own, so they're in the profile's session like any other
   and come back on wake with the bot on the tab it was on (proved with a real Chromium in
   `tests/server/restoredTabsChrome.test.js`).
+- **Exact text (D-187, `webPage.js` `typeInto`):** `act(computerId, field, { text, replace })` types `text` into the
+  field Stagehand finds for `field`, never through Stagehand's AI: a real click on it, then each line inserted as typed
+  text (`keyboard.sendCharacter`) joined by Shift+Enter, after Ctrl+A and Backspace with `replace`, else at the end
+  (Ctrl+End). It answers whether the box holds the text and the end of what it holds (`field`); a box in a frame of
+  another site can't be read back and says so. Proved with a real Chromium in `tests/server/typedTextChrome.test.js`.
 - **What a wake brings back (28 Nov):** Chrome starts with `--restore-last-session`, so it reopens every window and tab
   the bot left open, each with its history, scroll position, site storage and form fields (not what a rich editor
   held). The wake keeps them all and opens nothing (`browserTabs.js`), and every tab is followed by the recorder and the

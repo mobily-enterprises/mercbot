@@ -21,6 +21,7 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 process.env.MERCBOT_VAULT_KEY = process.env.MERCBOT_VAULT_KEY || randomBytes(32).toString("base64");
 const { createBrowserState } = await import("../../packages/computer/src/server/browserState.js");
+const { toModelHistory } = await import("../../packages/bots/src/server/botAgent.js");
 const { COMPUTER_OWNS } = await import("../../packages/computer/src/server/ComputerFeature.js");
 const { createComputerRecords } = await import("../../packages/computer/src/server/computerRecords.js");
 const { createFileStore } = await import("../../packages/files/src/server/fileStore.js");
@@ -234,6 +235,33 @@ test("a bot that says it handed its screen over without doing it is sent back to
   assert.equal(calls.length, 2, "the reply was sent back once");
   assert.ok(result.messages.some((message) => message.kind === "handover"), "the hand-over card exists");
   assert.equal(result.messages.find((message) => message.kind === "text").body.text, "The sign-in page is open and the screen is yours now.");
+});
+
+// D-187: one live screen of a bot's computer in a chat. A new hand-over replaces the bot's open one, which the bot reads
+// as replaced, unanswered.
+test("a bot's new hand-over replaces its open one in the chat", async (context) => {
+  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const computer = { status: async () => ({ state: "awake", url: "https://example.com/" }), screenshot: async () => null, hold: async () => {} };
+  const tasks = ["Make the first post", "Post the second one"];
+  const bots = startBotsService(cleanup, {
+    knex,
+    ...parts,
+    computer,
+    approvals: { decide: async () => "allow" },
+    reply: async (_bot, _history, tools) => {
+      await tools.askForHelp.execute({ task: tasks.shift() });
+      return { text: "The screen is yours.", transcript: [] };
+    }
+  });
+  for (const [text, clientId] of [["first post please", "pending-r1"], ["second post please", "pending-r2"]]) {
+    const sent = await bots.chat.sendMessage(bot.conversation_id, { text, clientId }, as(userId));
+    await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
+  }
+  const cards = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "handover" }).orderBy("id");
+  assert.deepEqual(cards.map((card) => [card.body.task, card.body.status]), [["Make the first post", "replaced"], ["Post the second one", "pending"]]);
+  assert.deepEqual(toModelHistory([{ id: String(cards[0].id), role: "bot", kind: "handover", authorBotId: String(bot.id), body: cards[0].body }], { botId: String(bot.id) }), [
+    { role: "assistant", content: "(This hand-over, \"Make the first post\", was replaced by my next one; nobody answered it.)" }
+  ]);
 });
 
 test("a one-off routine runs once and then removes itself", async (context) => {

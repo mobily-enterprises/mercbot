@@ -10,29 +10,35 @@ const props = defineProps({
   bot: { type: Object, required: true },
   chatId: { type: String, required: true },
   message: { type: Object, required: true },
-  me: { type: String, default: "" }
+  me: { type: String, default: "" },
+  // Whether this card shows the computer live: its bot's newest open card while the bot isn't working (D-187). An
+  // open card that isn't folds to its row, its screen under the status line or in the newer card.
+  live: { type: Boolean, default: true }
 });
 const emit = defineEmits(["take-over", "settle"]);
 
 const pending = computed(() => props.message.body.status === "pending");
 const target = computed(() => ({ id: String(props.bot.id), chat: props.chatId }));
 const mine = computed(() => !props.message.body.for || String(props.message.body.for.id) === props.me);
-const { state } = useComputerStream(target, pending);
+const shownLive = computed(() => pending.value && props.live);
+const { state } = useComputerStream(target, shownLive);
 const expanded = ref(false);
 const computerName = computed(() => `${props.bot.name}'s computer`);
 const image = computed(() => (props.message.body.screenshot ? screenshotUrl(String(props.bot.id), props.message.body.screenshot, props.chatId) : ""));
-const summary = computed(() => `${props.message.body.status === "skipped" ? "Skipped" : "Done"} · ${props.message.body.task}`);
+const turn = computed(() => (mine.value ? "Your turn" : `${props.message.body.for.name}'s turn`));
+const outcome = computed(() => ({ pending: turn.value, skipped: "Skipped", replaced: "Replaced" })[props.message.body.status] || "Done");
+const summary = computed(() => `${outcome.value} · ${props.message.body.task}`);
 </script>
 
 <template>
-  <section v-if="pending || expanded" class="mb-handover">
+  <section v-if="shownLive || expanded" class="mb-handover">
     <div class="mb-handover__body">
       <p class="mb-handover__label"><v-icon icon="$laptop" size="14" /> {{ computerName }}</p>
-      <p class="mb-handover__title">{{ pending ? (mine ? "Your turn" : `${message.body.for.name}'s turn`) : summary }}</p>
+      <p class="mb-handover__title">{{ pending ? turn : summary }}</p>
       <p class="mb-handover__task">{{ message.body.task }}, then hand the screen back.</p>
     </div>
     <div class="mb-handover__screen">
-      <MercbotVncScreen v-if="pending && state === 'awake'" :bot-id="target" awake />
+      <MercbotVncScreen v-if="shownLive && state === 'awake'" :bot-id="target" awake />
       <img v-else-if="image" :src="image" alt="">
     </div>
     <div v-if="pending" class="mb-handover__actions">
@@ -43,7 +49,7 @@ const summary = computed(() => `${props.message.body.status === "skipped" ? "Ski
       </template>
       <button type="button" class="mb-handover__button mb-handover__button--dark" @click="emit('take-over')">Take over</button>
     </div>
-    <button v-else type="button" class="mb-handover__collapse" aria-label="Collapse" @click="expanded = false">
+    <button v-if="!shownLive" type="button" class="mb-handover__collapse" aria-label="Collapse" @click="expanded = false">
       <v-icon icon="$collapse" size="16" />
     </button>
   </section>

@@ -72,7 +72,7 @@ const props = defineProps({
 const emit = defineEmits([
   "open-details", "close-find", "voice-ended", "send", "choose", "connect",
   "react", "copy", "copy-image", "retry", "teach", "update:draft", "answer",
-  "take-over", "use-computer", "secure-form", "settle-draft", "manage-rules", "settle-handover", "open-skill", "cancel-request", "stop-work", "discuss",
+  "take-over", "use-computer", "secure-form", "settle-draft", "manage-rules", "settle-handover", "open-skill", "cancel-request", "stop-work", "discuss", "open-computer",
   "failure", "open-page", "close-page", "open-direct", "open-chat",
   "new-chat", "new-bot", "menu", "unarchive-bot", "unarchive-chat", "invite", "continue-with-others", "leave"
 ]);
@@ -372,6 +372,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
           @stop-work="emit('stop-work')"
           @take-over="emit('take-over', $event)"
           @use-computer="emit('use-computer', $event)"
+          @open-computer="emit('open-computer', $event)"
           @secure-form="emit('secure-form', $event)"
           @settle-draft="emit('settle-draft', $event)"
           @manage-rules="emit('manage-rules')"

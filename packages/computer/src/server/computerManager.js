@@ -13,7 +13,7 @@ import { createStagehandModel } from "./stagehandModel.js";
 import { BROWSER_START_MS, STEP_MS, WAKE_MS, launchWithRetry, retryable, within } from "./wakeLimits.js";
 import {
   OPEN_LIMITS, bounded, clickDirectly, covering, fingerprint, isOnSite, loginFields, openOn, readPage, readable, settled, siteName,
-  typeValues
+  typeInto, typeValues
 } from "./webPage.js";
 
 // Stagehand and Puppeteer, with the AI SDK Stagehand brings, are a large share of the code a server
@@ -538,7 +538,7 @@ export function createComputerManager({
     changed
   });
   const startSignIn = (computerId, url) => queued(computerId, () => openPage(computerId, url, { signIn: true }));
-  const act = (computerId, instruction) => queued(computerId, () => actOnPage(computerId, instruction));
+  const act = (computerId, instruction, typing = null) => queued(computerId, () => actOnPage(computerId, instruction, typing));
   const fill = (computerId, values) => queued(computerId, () => fillOnPage(computerId, values));
 
   /**
@@ -582,11 +582,13 @@ export function createComputerManager({
     return readWithScreenshot(computer, computer.page);
   }
 
-  async function actOnPage(computerId, instruction) {
+  async function actOnPage(computerId, instruction, typing) {
     const computer = await wake(computerId);
     computer.lastUsed = Date.now();
     const page = frontPage(computer);
     await settled(page);
+    // Text to type goes in exactly, into the field the instruction names (D-187).
+    if (typing?.text) return pageAfter(computer, await typeInto(computer.stagehand, page, instruction, typing.text, typing));
     const before = await fingerprint(page);
     // Stagehand's own limit ends a stuck step, so the steps queued behind it aren't stuck too.
     let result = await computer.stagehand.act(instruction, { timeout: 90000 });
@@ -599,23 +601,19 @@ export function createComputerManager({
     // click on the element Stagehand picks, so the bot isn't told it worked when it didn't.
     if (/^\s*(click|press|tap|select|choose|tick|check)\b/iu.test(instruction) && after === page && before && before === await fingerprint(page)) {
       const clicked = await clickDirectly(computer.stagehand, page, instruction).catch(() => false);
-      if (clicked) {
-        await settled(page);
-        const changed = before !== await fingerprint(page);
-        result = { success: changed, message: changed ? "Clicked." : "The click didn't change the page." };
-      } else {
-        result = { success: false, message: "The click didn't change the page." };
-      }
+      if (clicked) await settled(page);
+      const changed = clicked && before !== await fingerprint(page);
+      result = { success: changed, message: changed ? "Clicked." : "The click didn't change the page." };
     }
+    const message = String(result?.data?.message ?? result?.message ?? "");
+    return pageAfter(computer, { success: Boolean(result?.data?.success ?? result?.success), message });
+  }
+
+  /** A step's result with the page in front after it: its address, title, what covers it and its screenshot. */
+  async function pageAfter(computer, result) {
     const shown = frontPage(computer);
-    return {
-      success: Boolean(result?.data?.success ?? result?.success),
-      message: String(result?.data?.message ?? result?.message ?? ""),
-      url: shown.url(),
-      title: await shown.title(),
-      covering: await covering(shown),
-      screenshot: await saveScreenshot(computer, shown)
-    };
+    const about = { url: shown.url(), title: await shown.title(), covering: await covering(shown) };
+    return { ...result, ...about, screenshot: await saveScreenshot(computer, shown) };
   }
 
   /**

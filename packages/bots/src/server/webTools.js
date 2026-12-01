@@ -3,6 +3,9 @@ import { z } from "zod";
 import { APPROVAL_OPTIONS } from "./botActions.js";
 import { savedLogin } from "./vaultLogins.js";
 
+// The most one typing step takes (use_web_page's text, D-187): a long post, or a letter.
+const TYPED_MAX = 5000;
+
 /**
  * Web work on the chat's computer (D14): one screenshot per page it worked on (none of a page that answered an error),
  * signing in without secrets passing through the bot, and handing the screen to the person. A saved login is the home's
@@ -149,12 +152,15 @@ export function buildWebTools({
       execute: (input, options) => browserTabs(input, options)
     })
   );
-  async function useWebPage({ instruction, final: flagged }) {
+  async function useWebPage({ instruction, final: flagged, text = "", replace = false }) {
     // Signing in is never a step to approve.
     const final = flagged && !/\b(log ?in|sign ?in|login|signin)\b/iu.test(instruction);
     // A password is only typed when the person the turn works for gave it in this chat, never one read on a page or
-    // written by someone else; otherwise the vault or the secure form does it.
-    const typed = /\btype\s+["“']?(.+?)["”']?\s+(?:into|in)\b[^.]*\bpass(?:word|code)\b/iu.exec(instruction);
+    // written by someone else; otherwise the vault or the secure form does it. Text typed exactly into a password box is
+    // one too.
+    const typed = text && /\bpass(?:word|code)\b/iu.test(instruction)
+      ? [null, text]
+      : /\btype\s+["“']?(.+?)["”']?\s+(?:into|in)\b[^.]*\bpass(?:word|code)\b/iu.exec(instruction);
     if (typed) {
       const given = await turns.messages(chatId, { role: "user", kind: "text", authorUserId: String(userId) }, { newestFirst: true, limit: 50 }, call)
         .then((messages) => messages.some((message) => String(message.body.text || "").includes(typed[1])))
@@ -182,7 +188,7 @@ export function buildWebTools({
             options: APPROVAL_OPTIONS,
             multi: false,
             chosen: null,
-            action: { id: "use_web_page", args: { instruction } },
+            action: { id: "use_web_page", args: { instruction, ...(text ? { text, replace } : {}) } },
             ...(workingRequestId ? { requestId: String(workingRequestId) } : {})
           }
         });
@@ -193,9 +199,11 @@ export function buildWebTools({
       }
     }
     try {
-      const result = await inTime(computer.act(String(computerId), instruction), "That step");
+      const result = await inTime(computer.act(String(computerId), instruction, text ? { text, replace } : null), "That step");
       screenshots.push({ name: result.screenshot, caption: result.title || result.url });
-      return { success: result.success, detail: result.message, url: result.url, title: result.title, ...coveredBy(result) };
+      // What the box holds after typing is the page's, shown so the bot says only what's really in it.
+      const box = typeof result.field === "string" ? { boxNowHolds: untrusted(result.field) } : {};
+      return { success: result.success, detail: result.message, url: result.url, title: result.title, ...box, ...coveredBy(result) };
     } catch (error) {
       return { error: `That didn't work: ${error.message}` };
     }
@@ -204,9 +212,16 @@ export function buildWebTools({
     Object.freeze({
       id: "use_web_page",
       description:
-        "Do exactly one thing on the page that's open in your browser: one click, typing into one field, pressing Enter or choosing one option. Describe it in plain words. A form takes one call per field. Set final to true only if this step sends, buys, books, posts, deletes or saves a change for the person; signing in, searching and moving between pages are never final.",
+        "Do exactly one thing on the page that's open in your browser: one click, typing into one field, pressing Enter or choosing one option. Describe it in plain words. A form takes one call per field. To type more than a few words (a post, a message, an address, anything with line breaks), put the exact text in text and name the field in instruction (\"the post's text box\"): it's typed key for key, line breaks included, and the result shows what the box then holds. Never put such text in instruction, where it's retyped and can come out cut short. Set final to true only if this step sends, buys, books, posts, deletes or saves a change for the person; signing in, searching and moving between pages are never final.",
       inputSchema: z.object({
         instruction: z.string().min(3).max(500),
+        text: z
+          .string()
+          .min(1)
+          .max(TYPED_MAX)
+          .optional()
+          .describe("The exact text to type into the field instruction names, line breaks included; typed exactly as given"),
+        replace: z.boolean().optional().describe("With text: clear what the field holds first, instead of adding to its end"),
         final: z
           .boolean()
           .describe(

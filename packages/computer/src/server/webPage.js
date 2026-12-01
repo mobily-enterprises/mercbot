@@ -256,3 +256,69 @@ export async function typeValues(fields, values) {
   }
   return filled;
 }
+
+// The most of a box's text a typing step answers: its end, where the text went.
+const SHOWN_MAX = 2000;
+
+/**
+ * Text typed exactly into a field on the page (D-187), never through Stagehand's AI, which retypes what it's given: the
+ * field Stagehand finds for `field` is clicked as a person would, so the page's own editor has the cursor (a plain box,
+ * or a rich one like a social site's composer). What's in it is cleared first with `replace`, else the text goes at its
+ * end. Each line goes in as typed text and the lines are joined with Shift+Enter, a new line in every editor and never a
+ * chat box's Send. Answers whether the field then holds the text, and the end of what it holds.
+ * @param {{ observe: (instruction: string) => Promise<{ data?: Array<{ selector?: string }> }> }} stagehand
+ * @param {import("puppeteer-core").Page} page
+ * @param {string} field the field, in plain words ("the post's text box")
+ * @param {string} text
+ * @param {{ replace?: boolean }} [options]
+ */
+export async function typeInto(stagehand, page, field, text, { replace = false } = {}) {
+  const observed = await stagehand.observe(field);
+  const found = observed?.data?.find((entry) => entry.selector) || null;
+  const point = found && await page.evaluate((path) => {
+    const element = document.evaluate(path, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    if (!element) return null;
+    element.scrollIntoView({ block: "center" });
+    const box = element.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + Math.min(box.height / 2, 12) };
+  }, found.selector.replace(/^xpath=/u, ""));
+  if (!point) return { success: false, message: `There's no ${field} on the page to type into. Nothing was typed.` };
+  await page.mouse.click(point.x, point.y);
+  if ((await page.evaluate(editedText)) === undefined) {
+    return { success: false, message: `Clicking ${field} didn't put the cursor in a box you can type in. Nothing was typed.` };
+  }
+  await page.keyboard.down("Control");
+  await page.keyboard.press(replace ? "KeyA" : "End");
+  await page.keyboard.up("Control");
+  if (replace) await page.keyboard.press("Backspace");
+  for (const [index, line] of text.split(/\r?\n/u).entries()) {
+    if (index) {
+      await page.keyboard.down("Shift");
+      await page.keyboard.press("Enter");
+      await page.keyboard.up("Shift");
+    }
+    if (line) await page.keyboard.sendCharacter(line);
+  }
+  const holds = await page.evaluate(editedText);
+  // A box inside a frame of another site can't be read back: what it holds is on the screenshot.
+  if (holds === null) return { success: true, message: "Typed. The box is in a frame its text can't be read from: check the screenshot." };
+  const flat = (value) => String(value).replace(/\s+/gu, " ").trim();
+  const success = flat(holds).includes(flat(text));
+  return {
+    success,
+    message: success ? "Typed exactly as given." : "The box doesn't hold the text as given: see what it holds.",
+    field: holds.length > SHOWN_MAX ? `…${holds.slice(-SHOWN_MAX)}` : holds
+  };
+}
+
+/** In the page: the text of the box with the cursor; null for one in a frame; undefined when no box has it. */
+function editedText() {
+  let element = document.activeElement;
+  while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+  if (!element || element === document.body) return undefined;
+  if (element.tagName === "IFRAME") return null;
+  if (element.isContentEditable) return element.innerText;
+  const unwritten = ["checkbox", "radio", "button", "submit", "reset", "file", "range", "color", "image", "hidden"];
+  if (element.tagName === "TEXTAREA" || (element.tagName === "INPUT" && !unwritten.includes(element.type))) return element.value;
+  return undefined;
+}

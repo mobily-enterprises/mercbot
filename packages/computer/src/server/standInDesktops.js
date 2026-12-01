@@ -105,9 +105,10 @@ function createStandInDesktops({ changed, store }) {
     return status(computerId);
   }
 
-  // There's no live screen to watch, and nothing to act on, sign in to, hold or put away.
+  // There's no live screen to watch, and nothing to act on, sign in to, hold or put away. Text typed into a field is
+  // all the field holds after.
   const noScreen = () => null;
-  const acted = async () => ({ success: true });
+  const acted = async (_computerId, _instruction, typing = null) => ({ success: true, ...(typing?.text ? { field: typing.text } : {}) });
   const signInPage = async (computerId) => ({ url: status(computerId).url, inChain: false, startedFrom: "" });
   const nothing = async () => {};
 

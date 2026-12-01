@@ -62,6 +62,8 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `src/components/mercbot/MercbotRequestCard.vue`
 - `src/components/mercbot/MercbotSecureForm.vue`
 - `src/components/mercbot/MercbotHandoverCard.vue`
+- `src/components/mercbot/MercbotWorkingScreen.vue`
+- `src/components/mercbot/liveScreens.js`
 - `src/components/mercbot/MercbotDiscussionCard.vue`
 
 ## Public contract
@@ -222,7 +224,10 @@ under its author's name. Each turn is metered to the asker and the speaking bot 
 **Cards** (only the person a card is for answers it, R4: 403 `bots_waiting_for_other` "This is waiting for <name>'s
 OK."; a card whose bot left the chat 409 `bots_card_closed`): `POST …/choices/:messageId {picks}` answers a question
 card (no user message; a pick comes back as the person's reply), `…/handover/:messageId` records a hand-over done or
-skipped (the card and the seat's `waiting_task` are written together, and settling one clears both),
+skipped (the card and the seat's `waiting_task` are written together, and settling one clears both; a bot's new
+hand-over marks its open ones in the chat `replaced` in the same transaction, D-187, and the page shows one live screen
+of each bot's computer: under the working line while it works and its computer is awake, else in its newest open card,
+the other open cards folded to their row, `liveScreens.js`),
 `…/secure-forms/:messageId {action: "submit", username, password | code, save} | {action: "close"}` fills the bot's
 page (reopening the card's sign-in page if the computer moved on), seals the login into the home's Vault when `save`
 is set and marks the card `submitted`, or `closed`, which the model reads as a no; `…/connect-cards/:messageId

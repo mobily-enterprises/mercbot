@@ -228,8 +228,9 @@ export const ACTIONS = {
     describe: ({ instruction }) => `on a web page: ${instruction}`,
     question: ({ instruction }) => `Shall I go ahead and ${instruction}?`,
     // The computer is the chat's (D-112): the bot's seat there.
-    async run({ computer, computerId }, { instruction }) {
-      const result = await computer.act(String(computerId), instruction);
+    async run({ computer, computerId }, { instruction, text = "", replace = false }) {
+      // Text it types goes in exactly, as the step would have typed it (D-187).
+      const result = await computer.act(String(computerId), instruction, text ? { text, replace } : null);
       return {
         kind: "event",
         role: "system",

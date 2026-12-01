@@ -85,6 +85,8 @@ Some steps only you can do: signing in with a passkey, approving on your phone, 
 
 If you'd rather not do it, select **Skip**. The bot hears that and works out what to do next. Either way, the card folds away to a one-line note, such as "Done · Sign in to example.com".
 
+A bot's screen shows live in one place at a time. While the bot is working, it's under the bot's status line at the bottom of the chat, so you can watch it work however far the chat has moved on. When the bot stops, its newest **Your turn** card shows it again. Older cards fold to a one-line note you can open, and a new **Your turn** card from the same bot replaces its older ones, which then read "Replaced". Select the screen's name to open the live view.
+
 While a hand-over is waiting, the chat's row in the sidebar turns amber and reads **Waiting for you:** followed by the task, so you can see it from any chat. The computer stays awake until you answer.
 
 ### Signing in to websites
@@ -111,6 +113,8 @@ Bots stop before paying, ordering, booking, sending, cancelling, posting or invi
 ## Sleeping, waking and resetting
 
 A computer wakes when a bot needs it, or when you watch it or take it over. It goes to sleep after five minutes with nothing happening, unless someone is watching it or a hand-over is waiting. If it falls asleep while you have the live view open, it wakes again.
+
+**Typing.** A bot types a post, a message or any long text exactly as given, line breaks included, and checks what the box holds afterwards, so ask it to "paste this into the post" and it goes in whole.
 
 **Tabs.** A bot can open several pages at once, each in a tab of its own, and leave them open for you: ask it to "open these for me" or "put the tabs back", then take over and they're all there. It can also switch between its tabs and close ones it no longer needs. Before a bot tells you which tabs are open, it reads them from its browser, and a reply that names tabs its browser didn't list goes back to the bot to correct before you see it.
 
