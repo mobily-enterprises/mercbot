@@ -640,11 +640,17 @@ export function createShell({
     }
   }
 
-  /** Bots' working folders untouched for `workDays` (D-184), emptied unless a command of that bot runs now. */
+  /**
+   * Bots' working folders untouched for `workDays` (D-184), emptied unless a command of that bot runs now: the runs'
+   * records are asked once for them all.
+   */
   async function clearOldWork({ now = Date.now() } = {}) {
     const oldest = now - limits.workDays * 86400 * 1000;
-    for (const folder of await store.work.list()) {
-      if (folder.modified < oldest) await clearWork(folder.chatBotId);
+    const old = (await store.work.list()).filter((folder) => folder.modified < oldest).map((folder) => String(folder.chatBotId));
+    if (!old.length) return;
+    const running = await runs.runningAmong(old);
+    for (const chatBotId of old) {
+      if (!busy.has(chatBotId) && !running.has(chatBotId)) await store.work.clear(chatBotId);
     }
   }
 

@@ -166,7 +166,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   around it (which closes its tab, or on a phone shows the chats and keeps it), a window's closes the window. It tells
   the page around it its screen after each move (`at`, the path inside the home without `in`/`on`) and its name,
   picture and colour once loaded (`title`), and a place outside the app (Ask Builder's chat, a link to a chat) is sent
-  there (`go`) instead of opening inside it; a window whose Mercbot page is gone opens it itself. Messages go to the
+  there (`go`) instead of opening inside it: a frame's by the chats around it, a window's by the page that opened it,
+  whichever of the home's pages that is now (`followAppWindows`, in `src/pages/w/[workspaceSlug].vue`); a window whose
+  Mercbot page is gone opens it itself. Messages go to the
   page's own origin only, and the page hears them only from its own frames, or from its apps' windows by name. On its
   own page an app offers "Open beside chats" and, on a computer, "Open in new window" (icons in a wide bar, the ⋮ in a
   narrow one, "Keep open with chats" on a phone), as App Center's tile menu does for a live app. Either keeps the

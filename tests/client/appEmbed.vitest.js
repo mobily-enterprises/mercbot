@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { embedMode, embeddedAddress, keptPath, listenToApps, openAppWindow, pathToGo, tellParent } from "../../src/components/apps/appEmbed.js";
+import { embedMode, embeddedAddress, followAppWindows, keptPath, listenToApps, openAppWindow, pathToGo, tellParent } from "../../src/components/apps/appEmbed.js";
 
 // An app kept open beside the chats or over them, or in a window of its own (D-185): the same app page, told where it
 // runs by its address, talking to the home's page around it with small messages from its own origin only.
@@ -66,6 +66,27 @@ describe("an embedded app's messages", () => {
     hear({ origin: "https://here.test", source: { name: "another" }, data: { source: "mercbot-app", action: "go", path: "/w/home" } });
     expect(heard).toEqual([["crm", "go"]]);
     expect([pathToGo("/w/home?chat=4"), pathToGo("//evil.test/x"), pathToGo("https://evil.test"), pathToGo(7)]).toEqual(["/w/home?chat=4", "", "", ""]);
+    // A backslash reads as a slash in a URL: "/\\evil.test" took the page to "//evil.test", out of the home.
+    expect([pathToGo("/\\evil.test"), pathToGo("/w/home\\..\\x"), pathToGo("/w/home?q=a\\b")]).toEqual(["", "", ""]);
+  });
+
+  // Every page of the home hears its apps' windows, not only the chats: a window opened from an app's page or App Center
+  // has that page as its opener, which may still be App Center.
+  it("from windows of their own open a place in Mercbot in the page they came from, and nothing else", () => {
+    let hear = null;
+    const view = { location: { origin: "https://here.test" }, focus: vi.fn(), addEventListener: (_type, fn) => (hear = fn), removeEventListener: vi.fn() };
+    const went = [];
+    const stop = followAppWindows((path) => went.push(path), view);
+    const from = (name, data) => hear({ origin: "https://here.test", source: { name }, data: { source: "mercbot-app", ...data } });
+    from("mercbot-app-crm", { action: "go", path: "/w/home?chat=4" });
+    from("mercbot-app-crm", { action: "go", path: "//evil.test/x" });
+    from("mercbot-app-crm", { action: "close" });
+    from("another", { action: "go", path: "/w/home" });
+    // Another site's window may take an app window's name; its messages carry its own origin.
+    hear({ origin: "https://evil.test", source: { name: "mercbot-app-crm" }, data: { source: "mercbot-app", action: "go", path: "/w/home/settings" } });
+    expect([went, view.focus.mock.calls.length]).toEqual([["/w/home?chat=4"], 1]);
+    stop();
+    expect(view.removeEventListener).toHaveBeenCalledWith("message", hear);
   });
 
   it("open a window of its own, one per app", () => {

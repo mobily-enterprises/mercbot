@@ -8,14 +8,18 @@ import { createShell } from "../../packages/files/src/server/shell.js";
 const DAY = 86400 * 1000;
 function shellWith({ running = [], folders = [] } = {}) {
   const cleared = [];
+  const asked = [];
   const shell = createShell({
     store: { work: { clear: async (id) => cleared.push(String(id)), list: async () => folders } },
-    runs: { running: async (chatBotId) => running.includes(String(chatBotId)) },
+    runs: {
+      running: async (chatBotId) => (asked.push([String(chatBotId)]), running.includes(String(chatBotId))),
+      runningAmong: async (chatBotIds) => (asked.push(chatBotIds.map(String)), new Set(chatBotIds.map(String).filter((id) => running.includes(id))))
+    },
     env: {},
     meter: {},
     internet: { limits: {} }
   });
-  return { shell, cleared };
+  return { shell, cleared, asked };
 }
 
 test("a bot's working folder isn't emptied while one of its commands runs on any server", async () => {
@@ -33,4 +37,17 @@ test("the sweep empties working folders untouched for a week, and only those", a
   });
   await shell.clearOldWork({ now });
   assert.deepEqual(cleared, ["5"], "a week old, and not one whose command runs");
+});
+
+// The sweep asks the runs' records once for all its old folders, never once a folder: its cost follows the sweep, not
+// how many bots left work behind.
+test("the sweep asks once which of its old folders' bots have a command running, however many folders", async () => {
+  const now = Date.now();
+  const sweep = async (count) => {
+    const folders = Array.from({ length: count }, (_, at) => ({ chatBotId: String(100 + at), modified: now - 8 * DAY }));
+    const { shell, cleared, asked } = shellWith({ running: ["101"], folders });
+    await shell.clearOldWork({ now });
+    return { asked: asked.length, cleared: cleared.length };
+  };
+  assert.deepEqual([await sweep(0), await sweep(3), await sweep(300)], [{ asked: 0, cleared: 0 }, { asked: 1, cleared: 2 }, { asked: 1, cleared: 299 }]);
 });

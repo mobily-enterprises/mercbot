@@ -61,7 +61,7 @@ const offer = (app, event) => { menu.value = { open: true, app, target: event.cu
       :data-testid="`switcher-frame-${app.slug}`"
     />
   </div>
-  <nav class="mb-switcher" aria-label="Chats and open apps">
+  <nav class="mb-switcher" aria-label="App switcher">
     <button
       type="button"
       class="mb-switcher__item"

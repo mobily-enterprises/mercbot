@@ -1,4 +1,4 @@
-import { reactive, watch } from "vue";
+import { effectScope, reactive, watch } from "vue";
 
 // The apps a person keeps open beside the chats or over them (D-185), per home on each device: in the order they were
 // opened (the computer's tabs, the phone's bar), the one on show, and each one's last screen, so it reopens there.
@@ -40,11 +40,19 @@ export const shown = (state, slug, now) => (slug
   ? { apps: state.apps.map((each) => (each.slug === slug ? { ...each, usedAt: now } : each)), active: state.apps.some((each) => each.slug === slug) ? slug : state.active }
   : { ...state, active: "" });
 
-/** `slug`'s screen now `path`, and its name, icon and colour when told them. */
-export const told = (state, slug, change) => ({
-  ...state,
-  apps: state.apps.map((each) => (each.slug === slug ? { ...each, ...Object.fromEntries(Object.entries(change).filter(([, value]) => value)) } : each))
-});
+// A screen of app `slug`: its own address, or a path below it, with nothing a URL would read as another place.
+function insideApp(slug, path) {
+  const base = `/apps/${slug}`;
+  if (typeof path !== "string" || path.includes("\\") || !path.startsWith(base)) return false;
+  return path === base || /^[/?#]/u.test(path.slice(base.length));
+}
+
+/** `slug`'s screen now `path` (kept only when it's a path inside that app), and its name, icon and colour when told them. */
+export function told(state, slug, change) {
+  const { path, ...rest } = change;
+  const kept = { ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value)), ...(path && insideApp(slug, path) ? { path } : {}) };
+  return { ...state, apps: state.apps.map((each) => (each.slug === slug ? { ...each, ...kept } : each)) };
+}
 
 /** The slugs whose page stays loaded: the LIVE_MOST used last. */
 export const liveSlugs = (state) => new Set([...state.apps].sort((a, b) => b.usedAt - a.usedAt).slice(0, LIVE_MOST).map((each) => each.slug));
@@ -80,7 +88,8 @@ const homes = new Map();
 export function useOpenApps(home) {
   if (!homes.has(home)) {
     const state = reactive(readOpenApps(home));
-    watch(state, () => writeOpenApps(home, state), { deep: true });
+    // Kept for as long as the page, not as long as the screen that first asked (the sidebar closes on an app's page).
+    effectScope(true).run(() => watch(state, () => writeOpenApps(home, state), { deep: true }));
     homes.set(home, state);
   }
   const state = homes.get(home);

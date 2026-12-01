@@ -205,7 +205,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     it, keeping the folder itself for a session that has it mounted (`syncedTree.removeTree`'s `keepFolder`), and answers
     false without emptying it while a command of that seat runs, here (`busy`) or on another server (`runs.running`, the
     seat's running run records); the hourly sweep empties every one untouched for
-    `workDays` (7).
+    `workDays` (7), asking the run records once for all of them which seats still run a command (`runs.runningAmong`,
+    `shell_runs`' `runningIn` filter), so its statements don't grow with the folders.
   - **Concurrency:** at most `MERCBOT_SHELL_RUNS` (2) at once per server; one per bot in a chat,
     else `{status: "busy"}`.
   - **Answer:** `{status: done|failed|stopped, run, exitCode, output, truncated, seconds, stopped?,
@@ -305,3 +306,4 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 - `tests/server/toolsStore.test.js`
 - `tests/server/filesBucket.test.js`
 - `tests/server/workClear.test.js`
+- `tests/server/workRunning.integration.test.js`

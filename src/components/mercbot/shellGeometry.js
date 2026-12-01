@@ -7,7 +7,7 @@ const RAIL_FORCED_BELOW = 704;
 export const DETAILS_MIN = 280;
 export const DETAILS_MAX = 336;
 export const DETAILS_CLOSE_WIDTH = 235;
-// The open apps' panel beside the chat (D-185): its least and widest, and the width a drag under which closes it.
+// The open apps' panel beside the chat (D-185): its least and widest.
 export const DOCK_MIN = 360;
 export const DOCK_MAX = 760;
 const CHAT_MIN = 424;

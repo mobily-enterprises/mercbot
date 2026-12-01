@@ -35,12 +35,27 @@ describe("the computer's panel", () => {
   });
 });
 
+describe("the computer's panel's tabs", () => {
+  // A tab is a button; a close inside it can't be another one (nested buttons are invalid, and a screen reader hears one
+  // control). The × is for the mouse; the keyboard closes the focused tab with Delete, and the panel's ⋮ says so.
+  it("hold no button inside a tab, and say Delete closes them", async () => {
+    const html = await render(MercbotAppDock, { apps: APPS, active: "pets", live: ["pets"], homeBase: "/w/home", width: 440 });
+    const tabs = [...html.matchAll(/<button[^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/gu)];
+    expect(tabs).toHaveLength(3);
+    expect(tabs.filter(([, inside]) => inside.includes("<button"))).toEqual([]);
+    expect(tabs.map(([tab]) => tab.match(/aria-keyshortcuts="([^"]*)"/u)?.[1])).toEqual(["Delete", "Delete", "Delete"]);
+  });
+});
+
 describe("the phone's switcher", () => {
   it("has the chats first and then each open app; on the chats, the apps' layer is hidden", async () => {
     const html = await render(MercbotAppSwitcher, { apps: APPS, active: "", live: ["pets"], homeBase: "/w/home" });
     expect([...html.matchAll(/data-testid="switcher-([a-z]+)"/gu)].map(([, slug]) => slug)).toEqual(["chats", "pets", "budget", "trips"]);
     expect(html).toMatch(/data-testid="switcher-chats"[^>]*aria-current="page"|aria-current="page"[^>]*data-testid="switcher-chats"/u);
     expect(html).toMatch(/class="mb-switcher__layer" style="display: ?none;?"/u);
+    // Its name is its own: the sidebar's navigation is "Chats", and a name that contains it is found in its place.
+    const [, name] = html.match(/<nav class="mb-switcher"[^>]*aria-label="([^"]*)"/u);
+    expect(name).toBe("App switcher");
   });
 
   it("shows the app on show over the chats, as a phone's app with its own way back", async () => {

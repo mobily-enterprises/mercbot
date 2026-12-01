@@ -101,6 +101,9 @@ test("a computer's session refused for a mount point leaves no gateway open", { 
   await chmod(place.toolbox, 0o555);
   const runs = path.join(path.dirname(place.toolbox), "runs-of-k1");
   await mkdir(runs);
+  // The bot's working folder, which a session mounts at /work (D-184).
+  const work = path.join(path.dirname(place.toolbox), "work-of-k1");
+  await mkdir(work);
   let opened = 0;
   let closed = 0;
   const gateway = async () => {
@@ -108,7 +111,7 @@ test("a computer's session refused for a mount point leaves no gateway open", { 
     return { close: async () => { closed += 1; } };
   };
   const shell = createShell({
-    store: { prepare: async () => ({ shared: place.folder, db: place.folder }), runsFolder: async () => runs },
+    store: { prepare: async () => ({ shared: place.folder, db: place.folder }), runsFolder: async () => runs, work: { folder: async () => work } },
     runs: {},
     env: place.env,
     meter: {},

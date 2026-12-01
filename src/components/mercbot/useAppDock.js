@@ -1,13 +1,14 @@
-import { computed, onBeforeUnmount, onMounted } from "vue";
+import { computed } from "vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
-import { listenToApps, openAppWindow, pathToGo } from "../apps/appEmbed.js";
+import { openAppWindow, pathToGo } from "../apps/appEmbed.js";
 import { useOpenApps } from "../apps/useOpenApps.js";
 
 /**
  * The home's open apps as the shell shows them (D-185): beside the chats on a computer, over them on a phone. Closing
  * the app on show on a computer shows the one used last of those left, as a browser's tabs do; an app moved to a window
  * of its own, or to the whole page, leaves the panel. A place in Mercbot outside the app that an open app goes to (Ask
- * Builder's chat, a link to a chat) opens here, in the chats, from the panel, the phone's layer or an app's window.
+ * Builder's chat, a link to a chat) opens here, in the chats, from the panel or the phone's layer (an app's window is
+ * heard by the home's page, appEmbed.js followAppWindows).
  * @param {{ home: string, router: import("vue-router").Router, phone: () => boolean }} options
  */
 export function useAppDock({ home, router, phone }) {
@@ -49,16 +50,6 @@ export function useAppDock({ home, router, phone }) {
     if (phone()) openApps.hide();
     router.push(where);
   }
-  let stopListening = () => {};
-  onMounted(() => {
-    stopListening = listenToApps((message) => {
-      if (message.action === "go") {
-        globalThis.window.focus();
-        go(message.path);
-      }
-    });
-  });
-  onBeforeUnmount(() => stopListening());
 
   return { openApps, state, live, go, homeBase: computed(() => paths.page("/").replace(/\/$/u, "")), closeApp, toWindow, toPage };
 }

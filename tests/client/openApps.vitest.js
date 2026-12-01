@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { LIVE_MOST, OPEN_MOST, closed, liveSlugs, noApps, opened, readOpenApps, shown, told } from "../../src/components/apps/useOpenApps.js";
+import { effectScope, nextTick } from "vue";
+import { describe, expect, it, vi } from "vitest";
+import { LIVE_MOST, OPEN_MOST, closed, liveSlugs, noApps, opened, readOpenApps, shown, told, useOpenApps } from "../../src/components/apps/useOpenApps.js";
 
 // The apps kept open beside the chats or over them (D-185), per home on each device: in the order they were opened,
 // the one on show, each one's last screen, at most eight, the four used last kept loaded.
@@ -19,6 +20,17 @@ describe("open apps", () => {
     expect(again.apps.map((each) => each.slug)).toEqual(["crm", "todos"]);
     expect(again.apps[0]).toMatchObject({ path: "/apps/crm/deal/7", name: "CRM", icon: "handshake", usedAt: 9 });
     expect(again.active).toBe("crm");
+  });
+
+  // What an app says about its screen becomes its frame's and its window's address: only a path inside that app counts.
+  it("keep a screen an app tells only when it's a path inside that app", () => {
+    const start = openAll(["crm"]);
+    const at = (path) => told(start, "crm", { path }).apps[0].path;
+    expect(at("/apps/crm/deal/7?tab=notes")).toBe("/apps/crm/deal/7?tab=notes");
+    expect(at("/apps/crm")).toBe("/apps/crm");
+    for (const path of ["/apps/other/x", "/apps/crmx", "//evil.test/apps/crm", "/apps/crm\\..\\..\\settings", "https://evil.test/apps/crm", "/settings"]) {
+      expect(at(path), path).toBe("/apps/crm");
+    }
   });
 
   it("are at most eight: past that, the one used longest ago goes", () => {
@@ -49,5 +61,22 @@ describe("open apps kept on a device", () => {
     expect(readOpenApps("home", storage("{nope"))).toEqual(noApps());
     expect(readOpenApps("home", storage(null))).toEqual(noApps());
     expect(readOpenApps("home", { getItem: () => { throw new Error("private browsing"); } })).toEqual(noApps());
+  });
+
+  // The first to read a home's open apps is a screen (the sidebar), which closes when the person opens App Center or an
+  // app's own page; what's opened after that (an app's "Open beside chats") is kept all the same.
+  it("go on being kept after the screen that first read them has closed", async () => {
+    const saved = new Map();
+    vi.stubGlobal("localStorage", { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) });
+    try {
+      const screen = effectScope();
+      screen.run(() => useOpenApps("kept"));
+      screen.stop();
+      useOpenApps("kept").open(app("crm"));
+      await nextTick();
+      expect(JSON.parse(saved.get("mercbot.openApps.kept"))).toMatchObject({ apps: [{ slug: "crm" }], active: "crm" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

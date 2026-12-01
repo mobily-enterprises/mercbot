@@ -57,7 +57,10 @@ test("opened from a chat, an app is left for that chat in one click after 16 pla
   expect(new URL(chatUrl).searchParams.get("chat")).toBeTruthy();
   const atChat = await position(page);
 
+  // The sidebar's app opens beside the chats (D-185); Open full screen gives it the page, opened from Vera's chat.
   await shell.appRow(page, "Contacts").click();
+  await page.getByRole("button", { name: "More for Contacts" }).click();
+  await page.locator(".v-overlay--active .v-list-item", { hasText: "Open full screen" }).click();
   await expect(page).toHaveURL(/\/apps\/contacts$/u);
   await expectClose(page, "Back to Vera");
   await useTheApp(page, 8);

@@ -287,9 +287,10 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
   Each runs as its own app page in a frame (`?in=panel`, `appEmbed.js`, `useAppFrames.js`), which tells the shell its
   screen and name and closes through it; a place outside the app it goes to (Ask Builder's chat) opens in the shell.
   - **On a computer**, the panel (`MercbotAppDock.vue`) sits between the chat and the details: a tab per open app
-    (picture, name, ×), the one on show below, and a ⋮ with "Open in new window" (the app in a browser window of its
-    own, `mercbot-app-<slug>`, one per app, and gone from the panel), "Open full screen" (the app's page) and "Hide
-    apps" (they stay open; a sidebar row shows one again). It's dragged wider by its left edge (360–760 px, 440 at
+    (picture, name, and a × for the mouse: a tab is a button, so the keyboard closes the focused one with Delete,
+    `aria-keyshortcuts`), the one on show below, and a ⋮ with "Open in new window" (the app in a browser window of its
+    own, `mercbot-app-<slug>`, one per app, and gone from the panel), "Open full screen" (the app's page), "Close <app>"
+    and "Hide apps" (they stay open; a sidebar row shows one again). It's dragged wider by its left edge (360–760 px, 440 at
     first, kept per device, `shellPreferences.dockWidth`), and floats over the chat with a scrim when the window can't
     fit it beside a chat of 424 px (`shellGeometry.js`). Where the panel and the details don't both fit, the one asked
     for last shows: an app closes the details, the details hide the apps. Closing the tab on show shows the one used

@@ -55,8 +55,11 @@ export function tellParent(message, view = globalThis.window) {
   return true;
 }
 
-/** A path inside Mercbot an app asked the page around it to go to ("go"), or "" for anything else. */
-export const pathToGo = (path) => (typeof path === "string" && path.startsWith("/") && !path.startsWith("//") ? path : "");
+/**
+ * A path inside Mercbot an app asked the page around it to go to ("go"), or "" for anything else: another site's
+ * address (`//host`), and any backslash, which a URL reads as a slash (`/\\host` is `//host`).
+ */
+export const pathToGo = (path) => (typeof path === "string" && path.startsWith("/") && !path.startsWith("//") && !path.includes("\\") ? path : "");
 
 /**
  * The home's page hears its embedded apps: only messages from its own origin, from one of `frames()` (each embedded
@@ -84,6 +87,22 @@ function windowSlug(source) {
   } catch {
     return "";
   }
+}
+
+/**
+ * The home's page hears its apps' windows of their own: a place in Mercbot outside the app (Ask Builder's chat, a link
+ * to a chat) that a window goes to opens here, whatever page this is, and this window comes to the front. Answers a
+ * function that stops listening.
+ * @param {(path: string) => void} go opens a path inside Mercbot (the router's push)
+ * @param {Window} [view]
+ */
+export function followAppWindows(go, view = globalThis.window) {
+  return listenToApps((message) => {
+    const path = message.action === "go" ? pathToGo(message.path) : "";
+    if (!path) return;
+    view.focus();
+    go(path);
+  }, null, view);
 }
 
 /** Opens an app in a browser window of its own, one per app (a second Open reaches the same window). */

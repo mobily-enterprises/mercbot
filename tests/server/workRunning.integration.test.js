@@ -60,3 +60,39 @@ test("asking whether a bot's command runs reads its running commands, not its hi
   await knex("shell_runs").insert({ workspace_id: homeId, chat_bot_id: seat, user_id: anna, script: "sleep 9", server: "s2", status: "running" });
   assert.equal(await runs.running(seat), true, "a command running on another server counts");
 });
+
+// The hourly sweep asks for all its old folders' bots at once (D-184): one statement whichever number it asks about,
+// reading the running commands, not their history.
+test("asking which of many bots have a command running is one statement that reads the running commands", async (context) => {
+  const { systemContext, files } = await startChatRecords(knex, context);
+  const [anna] = (await knex("users").orderBy("id").limit(1).pluck("id")).map(String);
+  const [row] = await knex("workspaces").insert({ slug: `among-${randomBytes(5).toString("hex")}`, name: "Among", owner_user_id: anna, is_personal: false }).returning("id");
+  const homeId = String(row.id);
+  context.after(() => knex("workspaces").where({ id: homeId }).del());
+  const bots = [];
+  for (let at = 0; at < 3; at += 1) bots.push(String((await knex("bots").insert({ workspace_id: homeId, made_by: anna, name: `Bot ${at}`, color: "#1E86FC" }).returning("id"))[0].id));
+  const chat = await seedChat(knex, { homeId, kind: "public", title: "Sweep", people: [anna], bots });
+  const seats = bots.map((bot) => String(chat.chatBotIds.get(bot)));
+  const runs = createShellRuns({ shellRuns: files.shellRuns, systemContext });
+  const history = seats.flatMap((seat) => Array.from({ length: 1000 }, () => ({ workspace_id: homeId, chat_bot_id: seat, user_id: anna, script: "true", server: "s1", status: "done" })));
+  await knex.batchInsert("shell_runs", history, 500);
+  await knex("shell_runs").insert({ workspace_id: homeId, chat_bot_id: seats[1], user_id: anna, script: "sleep 9", server: "s2", status: "running" });
+  await knex.raw("ANALYZE shell_runs");
+
+  const statements = [];
+  const listen = (query) => /from "shell_runs"/u.test(query.sql) && statements.push(query.sql);
+  knex.on("query", listen);
+  let few;
+  let many;
+  try {
+    few = await runs.runningAmong(seats.slice(0, 2));
+    many = await runs.runningAmong([...seats, ...Array.from({ length: 300 }, (_, at) => String(900000000 + at))]);
+  } finally {
+    knex.removeListener("query", listen);
+  }
+  assert.deepEqual([[...few], [...many]], [[seats[1]], [seats[1]]]);
+  assert.equal(statements.length, 2, "one statement each, at 2 bots and at 303");
+  const plan = await planOf(() => runs.runningAmong(seats));
+  assert.ok(plan.removed + plan.read <= 50, `${plan.text}: 3,000 finished runs were read`);
+  assert.deepEqual([...(await runs.runningAmong([]))], [], "asked about none, it answers none");
+});

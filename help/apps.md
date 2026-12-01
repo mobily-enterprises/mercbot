@@ -63,10 +63,11 @@ Your phone's or browser's **Back** button asks first when it would take you out 
 
 You don't have to leave your chats to use an app. Select an app in the sidebar's **Apps** section and it opens beside your chats, where you left it last time, and stays open while you carry on chatting.
 
-**On a computer**, open apps sit in a panel to the right of the chat, one tab each with the app's picture and name. Select a tab to switch: each app is still where you left it. The **X** on a tab closes that app. Drag the panel's left edge to make it wider or narrower. In a narrow window it slides over the chat instead; select outside it to put it away. The panel's **⋮** menu has:
+**On a computer**, open apps sit in a panel to the right of the chat, one tab each with the app's picture and name. Select a tab to switch: each app is still where you left it. The **X** on a tab closes that app, and so does **Delete** on the tab you've moved to with the keyboard. Drag the panel's left edge to make it wider or narrower. In a narrow window it slides over the chat instead; select outside it to put it away. The panel's **⋮** menu has:
 
 - **Open in new window**: the app moves into a browser window of its own, which you can put anywhere, on a second screen too. Each app gets its own window. Its **Close window** button closes it.
 - **Open full screen**: the app takes the whole page, as before.
+- **Close** and the app's name: closes the app on show.
 - **Hide apps**: the panel goes, and your apps stay open. Select one in the sidebar to bring the panel back.
 
 If there isn't room for both the apps and a chat's details, the one you opened last shows.

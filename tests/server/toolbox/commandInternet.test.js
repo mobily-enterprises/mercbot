@@ -154,6 +154,7 @@ before(async () => {
     inBackground: async (row) => Object.assign(row, { background: true }),
     find: async (id) => rows.get(String(id)) ?? null,
     running: async (chatBotId) => [...rows.values()].some((row) => row.chatBotId === String(chatBotId) && row.status === "running"),
+    runningAmong: async (chatBotIds) => new Set([...rows.values()].filter((row) => row.status === "running" && chatBotIds.map(String).includes(row.chatBotId)).map((row) => row.chatBotId)),
     stopStale: async () => []
   };
   const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) };

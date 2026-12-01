@@ -34,7 +34,10 @@ async function contacts(page: Page) {
 
 test("a pinned app opens, a record is edited, and Activity shows the change", async ({ page }) => {
   await openShell(page);
+  // The sidebar's app opens beside the chats (D-185); Open full screen gives it the page, where it's edited.
   await shell.appRow(page, "Contacts").click();
+  await page.getByRole("button", { name: "More for Contacts" }).click();
+  await page.locator(".v-overlay--active .v-list-item", { hasText: "Open full screen" }).click();
   await expect(page).toHaveURL(/\/apps\/contacts/u);
   await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage"]);
 

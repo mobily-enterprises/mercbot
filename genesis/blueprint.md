@@ -47,7 +47,8 @@ a chat (files, pages, notes, routines, watches) belongs to that chat; putting it
 more people can open it takes a person's yes. Each bot has its own computer in each
 chat it works in, labelled with its name; everyone who can open the chat can watch it,
 take it over and hand it back, and use what is signed in on it, which the bot says in
-one line when it signs in. When a home has several people, one chat holds everyone in
+one line when it signs in. A person has one computer open at a time, and can shrink it to a small live picture
+beside the chat while they carry on. When a home has several people, one chat holds everyone in
 it, pinned first for each of them, and nobody leaves it. An archived bot is a member
 who has left: it stays in its chats, greyed, never answers, its routines and watches
 pause, and its maker or an owner or admin can resume it.
@@ -147,7 +148,8 @@ Builder: people ask it for an app or a change, it prepares a draft, and a person
 previews it and publishes it. The Builder looks the part: at rest its face is
 thinking, eyes up to one side under a raised brow. Apps open from the sidebar (people pin the ones
 they use) in their own frame with their own screens, lists, forms, totals and
-dialogs. Every bot can read and add to the same data from chat.
+dialogs, and stay open while people chat: beside the chats on a computer, a tab each, or over them on a phone with a
+bar to switch between them; any app can also take a browser window of its own or the whole page. Every bot can read and add to the same data from chat.
 
 Bots keep their records in the home's tables, never in spreadsheets unless a
 person asks for one. Every home builds on a small set of shared tables

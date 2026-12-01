@@ -35,18 +35,22 @@ const current = computed(() => props.apps.find((app) => app.slug === props.activ
         color="primary"
         @update:model-value="emit('show', $event)"
       >
-        <v-tab v-for="app in apps" :key="app.slug" :value="app.slug" class="mb-dock__tab" :data-testid="`dock-tab-${app.slug}`">
+        <!-- A tab is a button, so its × is for the mouse only; the keyboard closes the focused tab with Delete, and the
+             ⋮ has Close. -->
+        <v-tab
+          v-for="app in apps"
+          :key="app.slug"
+          :value="app.slug"
+          class="mb-dock__tab"
+          aria-keyshortcuts="Delete"
+          :data-testid="`dock-tab-${app.slug}`"
+          @keydown.delete.prevent="emit('close', app.slug)"
+        >
           <AppTile :icon="app.icon || 'apps'" :color="app.color || 'secondary'" :picture="app.picture || null" :size="20" />
           <span class="mb-dock__name">{{ app.name }}</span>
-          <v-btn
-            icon="$close"
-            size="x-small"
-            variant="text"
-            density="comfortable"
-            class="mb-dock__close"
-            :aria-label="`Close ${app.name}`"
-            @click.stop="emit('close', app.slug)"
-          />
+          <span class="mb-dock__close" aria-hidden="true" :title="`Close ${app.name}`" @click.stop="emit('close', app.slug)">
+            <v-icon icon="$close" size="16" />
+          </span>
         </v-tab>
       </v-tabs>
       <v-menu v-if="current" location="bottom end" content-class="mb-popover">
@@ -56,6 +60,7 @@ const current = computed(() => props.apps.find((app) => app.slug === props.activ
         <v-list density="compact">
           <v-list-item prepend-icon="$openInNew" title="Open in new window" @click="emit('window', current.slug)" />
           <v-list-item prepend-icon="$fullscreen" title="Open full screen" @click="emit('full', current.slug)" />
+          <v-list-item prepend-icon="$close" :title="`Close ${current.name}`" @click="emit('close', current.slug)" />
           <v-divider class="my-1" />
           <v-list-item title="Hide apps" subtitle="Open one again from the sidebar" @click="emit('hide')" />
         </v-list>
@@ -125,7 +130,17 @@ const current = computed(() => props.apps.find((app) => app.slug === props.activ
 }
 
 .mb-dock__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-dock__close:hover {
+  background: rgba(var(--v-theme-on-surface), 0.08);
 }
 
 .mb-dock__body {

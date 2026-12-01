@@ -11,8 +11,18 @@ const RUN_FIELDS = Object.freeze([
   "startedAt", "finishedAt", "heartbeatAt"
 ]);
 
-/** The search entries shell_runs' owns entry adds: runs whose heartbeat is older than some seconds; runs started before a time. */
+/**
+ * The search entries shell_runs' owns entry adds: runs whose heartbeat is older than some seconds; runs started before a
+ * time; the running runs of the bots in chats given (the working folders' sweep, D-184).
+ */
 export const SHELL_RUN_FILTERS = Object.freeze({
+  runningIn: {
+    type: "array",
+    items: { type: "id" },
+    applyFilter(query, ids, { column }) {
+      query.where(column("status"), "running").whereIn(column("chatBotId"), ids.map(String));
+    }
+  },
   heartbeatOlderThan: {
     type: "integer",
     applyFilter(query, seconds, { column }) {
@@ -134,6 +144,22 @@ export function createShellRuns({ shellRuns, systemContext }) {
     return found.length > 0;
   }
 
+  /**
+   * Which of these bots in their chats (chat_bots ids) have a command running, on any server: the hourly sweep's one
+   * question for all the working folders it would empty (D-184).
+   * @param {Array<string | number>} chatBotIds
+   * @returns {Promise<Set<string>>}
+   */
+  async function runningAmong(chatBotIds) {
+    const ids = [...new Set(chatBotIds.map(String))];
+    if (!ids.length) return new Set();
+    const found = await shellRuns.queryAll(
+      { filters: { runningIn: ids }, fields: ["chatBotId"] },
+      { context: systemContext("see which bots' commands still run before the sweep empties their working folders") }
+    );
+    return new Set(found.map((record) => String(record.chatBotId)));
+  }
+
   /** One run of the call's home, or null. */
   async function find(runId, options) {
     const id = String(runId ?? "");
@@ -168,6 +194,7 @@ export function createShellRuns({ shellRuns, systemContext }) {
     stopStale,
     runningBefore,
     running,
+    runningAmong,
     find,
     commandOutput
   });
