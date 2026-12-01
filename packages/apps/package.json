@@ -19,7 +19,6 @@
     "./server/visitorAccess": "./src/server/visitorAccess.js"
   },
   "dependencies": {
-    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@jskit-ai/database-runtime": "0.1.297",
     "@jskit-ai/kernel": "0.2.39",

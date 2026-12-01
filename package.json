@@ -51,7 +51,6 @@
     "@browserbasehq/stagehand": "4.4.0",
     "@fastify/fast-json-stringify-compiler": "^5.1.0",
     "@fastify/static": "^10.1.4",
-    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@jskit-ai/agent": "0.1.7",
     "@jskit-ai/agent-runtime": "0.1.60",

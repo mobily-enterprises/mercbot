@@ -126,7 +126,7 @@ export default defineConfig({
       "chart.js",
       "vue-chartjs",
       "quickjs-emscripten-core",
-      "@jitl/quickjs-singlefile-browser-release-sync",
+      "@jitl/quickjs-wasmfile-release-sync",
       "read-excel-file/browser",
       "write-excel-file/browser",
       "csv-parse/browser/esm/sync",
