@@ -6859,3 +6859,28 @@ themselves, structurally and systematically.
   (`replyChecks.js` `LEFTOVERS_MOST`), naming at most ten, to keep the results the person asked for (saying what each is)
   and move the in-between ones to /work or delete them.
 
+
+## D-185 — Apps kept open with the chats, and a bot's computer minimised (2026-12-01)
+
+Amends D-35 (apps), D-123 (closing an app), D-147 (the sidebar's Apps) and D-13/D16 (the live view). An app took the
+whole page, so checking a chat meant leaving it. The person, 1 Dec: apps must be easy to switch between and must make
+sense, and on a computer they must be able to go into windows of their own; then, the same for a bot's computer, with
+one open at a time that can be minimised.
+
+- **Each open app is its own app page in a frame** (`appEmbed.js`): `?in=panel` (`&on=phone`) in the home's page, or
+  `?in=window` in a browser window named `mercbot-app-<slug>`, one per app. It keeps the mode on every move, says its
+  screen and name to the page around it, closes through it, and sends a place outside the app (Ask Builder's chat) to
+  it, all by messages to its own origin, heard only from its own frames or windows. Frames rather than drawing the app
+  inside the shell keep each app's own router, screens and back stack as they are.
+- **Remembered per home on each device** (`useOpenApps.js`): at most 8, the 4 used last kept loaded, the rest reopening
+  at their last screen.
+- **On a computer, a panel of tabs between the chat and the details** (`MercbotAppDock.vue`), resizable, floating when
+  it can't fit; where it and the details don't both fit, the one asked for last shows. **On a phone, a slim bar of Chats
+  and the open apps** (`MercbotAppSwitcher.vue`), an app over the chats; press and hold to close.
+- **The sidebar's apps open there**, with their chat when it has news (no longer when the chat is only why they're
+  listed: beside the chats, the app is what's wanted). An app's own page and App Center's tiles offer it too. From its
+  own page it moves at the screen on show and the page closes (the person, 1 Dec: as if X had been pressed, with the
+  history in mind): beside the chats, the chats replace its entry; to a window, it leaves as its X does.
+- **One computer at a time, minimisable** (`useLiveView.js`, `MercbotLiveView.vue`): the same view, still connected,
+  shrinks to a card at the chat's top right; opening another computer puts the open one away as closing does, handing
+  it back when the person had control, so its bot isn't left waiting.

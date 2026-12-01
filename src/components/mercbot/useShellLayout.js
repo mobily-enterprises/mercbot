@@ -4,6 +4,8 @@ import {
   DETAILS_CLOSE_WIDTH,
   DETAILS_MAX,
   DETAILS_MIN,
+  DOCK_MAX,
+  DOCK_MIN,
   SIDEBAR_COLLAPSE_X,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
@@ -12,16 +14,21 @@ import {
 } from "./shellGeometry.js";
 import { shellPreferences } from "./shellPreferences.js";
 
-// The shell's layout: the columns' sizes for the window, the details panel docked or
-// floating, resizing either side, and the phone's bot drawer.
-export function useShellLayout() {
+/**
+ * The shell's layout: the columns' sizes for the window, the details panel docked or floating, resizing either side,
+ * the open apps' panel beside the chat (D-185), and the phone's bot drawer.
+ * @param {{ dockOpen?: () => boolean }} [options] whether an open app is on show beside the chats
+ */
+export function useShellLayout({ dockOpen = () => false } = {}) {
   const display = useDisplay();
   const geometry = computed(() => computeShellGeometry({
     viewportWidth: display.width.value,
     compact: shellPreferences.compact,
     sidebarWidth: shellPreferences.sidebarWidth,
     detailsOpen: shellPreferences.detailsOpen,
-    detailsWidth: shellPreferences.detailsWidth
+    detailsWidth: shellPreferences.detailsWidth,
+    dockOpen: dockOpen(),
+    dockWidth: shellPreferences.dockWidth
   }));
 
   // Details in a window too narrow to dock it is hidden there: asking for it explicitly slides it
@@ -72,5 +79,11 @@ export function useShellLayout() {
     shellPreferences.detailsWidth = clamp(width, DETAILS_MIN, DETAILS_MAX);
   }
 
-  return { geometry, detailsShown, showDetails, closeDetails, drawerOpen, toggleCompact, resizeSidebar, resizeDetails };
+  // The open apps' panel, between the chat and the details: dragged by its left edge, never past its least or widest.
+  function resizeDock({ x }) {
+    const rightEdge = display.width.value - geometry.value.detailsWidth;
+    shellPreferences.dockWidth = clamp(rightEdge - Math.round(x), DOCK_MIN, DOCK_MAX);
+  }
+
+  return { geometry, detailsShown, showDetails, closeDetails, drawerOpen, toggleCompact, resizeSidebar, resizeDetails, resizeDock };
 }

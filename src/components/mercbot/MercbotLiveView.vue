@@ -15,9 +15,11 @@ const props = defineProps({
   whose: { type: String, default: "" },
   inControl: { type: Boolean, default: false },
   handover: { type: Boolean, default: false },
-  teach: { type: Boolean, default: false }
+  teach: { type: Boolean, default: false },
+  // Shrunk to a small live picture beside the chats (D-185): the same view, so the screen stays connected.
+  minimised: { type: Boolean, default: false }
 });
-const emit = defineEmits(["close", "done", "taught", "take-over", "hand-back", "failure"]);
+const emit = defineEmits(["close", "done", "taught", "take-over", "hand-back", "failure", "minimise", "restore"]);
 
 const active = ref(true);
 const target = computed(() => ({ id: String(props.bot.id), chat: props.chatId }));
@@ -88,7 +90,8 @@ const timer = computed(() => `${Math.floor(elapsed.value / 60)}:${String(elapsed
 
 // Escape is the one key we keep: it hands control back (or closes when only watching).
 function onKey(event) {
-  if (event.key !== "Escape") return;
+  // Minimised, the keys are the chats' again.
+  if (event.key !== "Escape" || props.minimised) return;
   event.preventDefault();
   event.stopPropagation();
   // While the screen isn't showing, there's nothing to hand back: Escape closes the view.
@@ -109,16 +112,41 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <v-theme-provider theme="dark" with-background class="mb-live" role="dialog" :aria-label="`${bot.name}'s computer`">
-    <p class="mb-live__title">
-      <span class="mb-live__name">{{ bot.name }}'s computer</span>
-      <span v-if="whose" class="mb-live__whose">{{ whose }}</span>
-    </p>
-    <button type="button" class="mb-live__collapse" aria-label="Close the live view" @click="emit('close')">
-      <v-icon icon="$collapseContent" size="18" />
-    </button>
+  <v-theme-provider
+    theme="dark"
+    with-background
+    class="mb-live"
+    :class="{ 'mb-live--mini': minimised }"
+    :role="minimised ? 'region' : 'dialog'"
+    :aria-label="`${bot.name}'s computer`"
+  >
+    <!-- Minimised: a small card with the live screen, what the person is doing with it, Restore and Close. -->
+    <div v-if="minimised" class="mb-live__mini-bar">
+      <span class="mb-live__mini-text">
+        <span class="mb-live__name">{{ bot.name }}'s computer</span>
+        <span class="mb-live__whose">{{ inControl ? "You have control" : "Watching" }}</span>
+      </span>
+      <button type="button" class="mb-live__icon" aria-label="Restore the live view" title="Restore" @click="emit('restore')">
+        <v-icon icon="$openInFull" size="18" />
+      </button>
+      <button type="button" class="mb-live__icon" aria-label="Close the live view" title="Close" @click="emit('close')">
+        <v-icon icon="$close" size="18" />
+      </button>
+    </div>
+    <template v-else>
+      <p class="mb-live__title">
+        <span class="mb-live__name">{{ bot.name }}'s computer</span>
+        <span v-if="whose" class="mb-live__whose">{{ whose }}</span>
+      </p>
+      <button type="button" class="mb-live__icon mb-live__minimise" aria-label="Minimise the live view" title="Minimise: keep chatting" @click="emit('minimise')">
+        <v-icon icon="$minimize" size="18" />
+      </button>
+      <button type="button" class="mb-live__icon mb-live__collapse" aria-label="Close the live view" title="Close" @click="emit('close')">
+        <v-icon icon="$collapseContent" size="18" />
+      </button>
+    </template>
 
-    <div v-if="teachState !== 'off'" class="mb-teach" role="region" aria-label="Teach a task">
+    <div v-if="teachState !== 'off'" v-show="!minimised" class="mb-teach" role="region" aria-label="Teach a task">
       <span class="mb-teach__text">
         {{ teachState === "recording"
           ? `Recording. Go through the whole task, then press the timer to stop and hand it to ${bot.name}.`
@@ -161,14 +189,16 @@ onBeforeUnmount(() => {
         :bot-id="target"
         :awake="state === 'awake'"
         :problem="problem"
-        :control="inControl"
+        :control="inControl && !minimised"
         @retry="wake"
         @connected="connected = true"
         @disconnected="connected = false"
       />
     </div>
 
-    <v-theme-provider theme="light" with-background class="mb-live__control">
+    <button v-if="minimised" type="button" class="mb-live__restore" :aria-label="`Show ${bot.name}'s computer full size`" @click="emit('restore')" />
+
+    <v-theme-provider v-show="!minimised" theme="light" with-background class="mb-live__control">
       <template v-if="inControl">
         <v-icon icon="$arrowSelectorTool" size="16" />
         <span class="mb-live__label">You have control. {{ bot.name }} waits until you hand it back.</span>
@@ -195,7 +225,7 @@ onBeforeUnmount(() => {
 .mb-live__title {
   position: absolute;
   top: 12px;
-  right: 64px;
+  right: 104px;
   left: 102px;
   display: flex;
   flex-direction: column;
@@ -223,7 +253,17 @@ onBeforeUnmount(() => {
   position: absolute;
   top: 12px;
   right: 16px;
+}
+
+.mb-live__minimise {
+  position: absolute;
+  top: 12px;
+  right: 56px;
+}
+
+.mb-live__icon {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 32px;
@@ -235,7 +275,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.mb-live__collapse:hover {
+.mb-live__icon:hover {
   background: rgba(var(--v-theme-on-surface), 0.1);
 }
 
@@ -379,5 +419,78 @@ onBeforeUnmount(() => {
 .mb-live__button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* Minimised (D-185): a small card at the chat's top right, below its header, in the shell's frame (--mb-live-right
+   keeps it left of the apps' panel and the details), over the chats but under their dialogs. The whole screen shows,
+   scaled down; a click on it brings it back. */
+.mb-live--mini {
+  position: absolute;
+  inset: auto;
+  top: 64px;
+  right: var(--mb-live-right, 16px);
+  z-index: 1000;
+  width: 320px;
+  height: 236px;
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: var(--mb-shadow-popover);
+}
+
+.mb-live__mini-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 4px 0 12px;
+}
+
+.mb-live__mini-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.mb-live__mini-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mb-live--mini .mb-live__name {
+  font-size: 12px;
+}
+
+.mb-live--mini .mb-live__whose {
+  font-size: 11px;
+}
+
+.mb-live--mini .mb-live__stage {
+  inset: 36px 0 0;
+  border-radius: 0;
+  outline: 0;
+  pointer-events: none;
+}
+
+.mb-live__restore {
+  position: absolute;
+  inset: 36px 0 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.mb-live__restore:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+}
+
+@media (max-width: 599px) {
+  .mb-live--mini {
+    width: 208px;
+    height: 166px;
+  }
 }
 </style>

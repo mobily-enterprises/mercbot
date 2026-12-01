@@ -9,6 +9,8 @@ import MercbotChatPanel from "./MercbotChatPanel.vue";
 import { refusedWork, saidByServer } from "./accountApi.js";
 import extensions from "./extensions.js";
 import MercbotDetailsPanel from "./MercbotDetailsPanel.vue";
+import MercbotAppDock from "./MercbotAppDock.vue";
+import MercbotAppSwitcher from "./MercbotAppSwitcher.vue";
 import MercbotDrawer from "./MercbotDrawer.vue";
 import MercbotAppsModal from "./MercbotAppsModal.vue";
 import MercbotLiveView from "./MercbotLiveView.vue";
@@ -35,11 +37,12 @@ import { followOpenChat } from "./chatPlace.js";
 import { composerPlaceholder } from "./composerPlaceholder.js";
 import { currentHome } from "./homeApi.js";
 import { useHomes } from "./homesApi.js";
-import { DETAILS_MIN } from "./shellGeometry.js";
+import { DETAILS_MIN, DOCK_MIN } from "./shellGeometry.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { MERCBOT_INITIALS_KEY, uploadedPicture } from "./shellInitials.js";
 import { MERCBOT_CHAT_KEY, checkExtensions, createKeyHolds } from "./shellChat.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
+import { useAppDock } from "./useAppDock.js";
 import { useChatEvents } from "./useChatEvents.js";
 import { useRoomJoin } from "./useRoomJoin.js";
 import { useChatMessages } from "./useChatMessages.js";
@@ -120,7 +123,22 @@ Promise.all(extensions.peopleActions.map((action) => (action.visible ? action.vi
 const folded = computed(() => shellPreferences.folded[currentHome()] || {});
 const sidebarMore = ref({});
 
-const { geometry, detailsShown, showDetails, closeDetails, drawerOpen, toggleCompact, resizeSidebar, resizeDetails } = useShellLayout();
+// The apps the person keeps open beside the chats (D-185): opened from the sidebar, an app's menu or App Center.
+const dock = useAppDock({ home: String(route.params.workspaceSlug || currentHome()), router, phone: () => geometry.value.phone });
+const { geometry, detailsShown, showDetails, closeDetails, drawerOpen, toggleCompact, resizeSidebar, resizeDetails, resizeDock } =
+  useShellLayout({ dockOpen: () => Boolean(dock.state.active) });
+const dockShown = computed(() => !geometry.value.phone && Boolean(dock.state.active));
+// An app put on show (from the drawer, on a phone) closes the drawer, as a chat chosen there does. Where the window has
+// no room for both the apps' panel and the details, the one the person asked for last shows: an app closes the details,
+// the details hide the apps (which stay open, a tap away in the sidebar).
+watch(() => dock.state.active, (slug) => {
+  if (!slug) return;
+  drawerOpen.value = false;
+  if (!geometry.value.phone && !geometry.value.dockVisible && geometry.value.detailsVisible) closeDetails();
+}, { immediate: true });
+watch(detailsShown, (shown) => {
+  if (shown && dockShown.value && !geometry.value.dockVisible) dock.openApps.hide();
+});
 const sidebarModel = computed(() => buildSidebarModel({
   chats: chats.value,
   sections: sections.value,
@@ -318,10 +336,17 @@ function chatBotFace(chatId, botId) {
   const bot = team.botById(botId);
   return bot ? { id: bot.id, name: bot.name, color: bot.color, shape: bot.shape } : null;
 }
-const { liveView, liveBot, openComputer, takeOver, takeOverFor, handBack, workOnFile, teach, finishTeaching, settleHandover, closeLive, computerChanged } =
+const { liveView, liveBot, openComputer, minimise: minimiseLive, restore: restoreLive, takeOver, takeOverFor, handBack, workOnFile, teach, finishTeaching, settleHandover, closeLive, computerChanged } =
   useLiveView({ store, work, chatBotFace, reportFailure });
 /** A chat's computer opened from its details: to watch, or taken over (D16). */
 const openLive = (target) => (target.control ? takeOver(target) : openComputer(target));
+// The live view full screen; minimised (D-185) it's a small card at the chat's top right, left of the apps' panel and the
+// details when they show, and the shell's keys work again.
+const liveFull = computed(() => (liveView.value && !liveView.value.minimised ? liveView.value : null));
+const liveCorner = computed(() => {
+  const beside = (geometry.value.dockVisible ? geometry.value.dockWidth : 0) + (detailsShown.value && geometry.value.detailsVisible ? geometry.value.detailsWidth : 0);
+  return { "--mb-live-right": `${16 + beside}px` };
+});
 const liveWhose = computed(() => (liveView.value ? computerLine(openable(liveView.value.chatId), homeName.value) : ""));
 // Who signs in to an app from a connect card: the chat's one bot, else "your bot".
 const explainerBotName = computed(() => (currentChat.value?.bots.length === 1 ? currentChat.value.bots[0].name : "your bot"));
@@ -488,7 +513,7 @@ const { foundFile, runPaletteEntry } = usePaletteRunner({
   actions: ACTIONS
 });
 
-const overlays = [shortcutsOpen, settingsOpen, aboutOpen, paletteOpen, newBotOpen, appsOpen, explainerOpen, liveView, newChat, inviteOpen];
+const overlays = [shortcutsOpen, settingsOpen, aboutOpen, paletteOpen, newBotOpen, appsOpen, explainerOpen, liveFull, newChat, inviteOpen];
 const { positionHints, switchHighlightId } = useShellKeys({
   actions: ACTIONS,
   visualOrder,
@@ -497,7 +522,7 @@ const { positionHints, switchHighlightId } = useShellKeys({
   selectIndex,
   paletteOpen,
   overlayOpen: () => overlays.some((overlay) => Boolean(overlay.value)) || keyHolds.held(),
-  detailsDismissable: () => shellPreferences.detailsOpen && detailsShown.value && !findOpen.value && !liveView.value,
+  detailsDismissable: () => shellPreferences.detailsOpen && detailsShown.value && !findOpen.value && !liveFull.value,
   closeDetails,
   releaseDictation: () => chatPanel.value?.dictationRelease()
 });
@@ -617,6 +642,24 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           <component :is="part.component" v-for="(part, at) in noticeParts" :key="at" :pulse="currentMessages.length" @open-settings="openSettings" />
         </template>
       </MercbotChatPanel>
+      <div v-if="dockShown && !geometry.dockVisible" class="mb-shell__scrim" @click="dock.openApps.hide()" />
+      <MercbotAppDock
+        v-if="dockShown"
+        :class="{ 'mb-shell__floating': !geometry.dockVisible }"
+        :width="geometry.dockVisible ? geometry.dockWidth : DOCK_MIN"
+        :apps="dock.state.apps"
+        :active="dock.state.active"
+        :live="dock.live.value"
+        :home-base="dock.homeBase.value"
+        @show="dock.openApps.show"
+        @close="dock.closeApp"
+        @hide="dock.openApps.hide()"
+        @told="dock.openApps.at"
+        @window="dock.toWindow"
+        @full="dock.toPage"
+        @resize="resizeDock"
+        @go="dock.go"
+      />
       <div v-if="detailsShown && details && !geometry.detailsVisible" class="mb-shell__scrim" @click="closeDetails" />
       <MercbotDetailsPanel
         v-if="detailsShown && details"
@@ -647,7 +690,43 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         @edit-routine="editRoutine"
         @open-computer="openLive"
       />
+      <!-- A bot's computer: full screen, or minimised (D-185) to a card at the chat's top right, placed in this frame. -->
+      <MercbotLiveView
+        v-if="liveView && liveBot"
+        :key="`${liveView.chatId}:${liveView.botId}`"
+        :style="liveCorner"
+        :minimised="liveView.minimised"
+        :bot="liveBot"
+        :chat-id="liveView.chatId"
+        :whose="liveWhose"
+        :in-control="liveView.inControl"
+        :handover="Boolean(liveView.handover)"
+        :teach="Boolean(liveView.teach)"
+        @taught="finishTeaching"
+        @failure="reportFailure(saidByServer($event, 'That didn\'t work. Try again.'), $event)"
+        @close="closeLive"
+        @minimise="minimiseLive"
+        @restore="restoreLive"
+        @take-over="takeOver({ botId: liveView.botId, chatId: liveView.chatId })"
+        @hand-back="handBack()"
+        @done="settleHandover({ message: liveView.handover, outcome: 'done' })"
+      />
     </div>
+    <!-- On a phone, the open apps over the chats and the bar that switches between them (D-185). -->
+    <MercbotAppSwitcher
+      v-if="geometry.phone && dock.state.apps.length"
+      :apps="dock.state.apps"
+      :active="dock.state.active"
+      :live="dock.live.value"
+      :home-base="dock.homeBase.value"
+      :other-news="otherNews"
+      @show="$event ? dock.openApps.show($event) : dock.openApps.hide()"
+      @close="dock.closeApp($event, { next: false })"
+      @hide="dock.openApps.hide()"
+      @told="dock.openApps.at"
+      @full="dock.toPage"
+      @go="dock.go"
+    />
 
     <MercbotViewViewer v-if="foundFile?.kind === 'view'" :slug="foundFile.path" :title="foundFile.name" @close="foundFile = null" />
     <MercbotFileViewer
@@ -727,21 +806,6 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       :bot-name="explainerBotName"
       :home-name="homeName"
       @continue="continueConnect"
-    />
-    <MercbotLiveView
-      v-if="liveView && liveBot"
-      :bot="liveBot"
-      :chat-id="liveView.chatId"
-      :whose="liveWhose"
-      :in-control="liveView.inControl"
-      :handover="Boolean(liveView.handover)"
-      :teach="Boolean(liveView.teach)"
-      @taught="finishTeaching"
-      @failure="reportFailure(saidByServer($event, 'That didn\'t work. Try again.'), $event)"
-      @close="closeLive"
-      @take-over="takeOver({ botId: liveView.botId, chatId: liveView.chatId })"
-      @hand-back="handBack()"
-      @done="settleHandover({ message: liveView.handover, outcome: 'done' })"
     />
   </div>
 </template>

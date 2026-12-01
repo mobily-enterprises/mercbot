@@ -40,7 +40,7 @@ See [Your data: tables, fields and records](/help/apps-data) and [Versions, acti
 
 ## Where to find App Center
 
-**App Center** is the first row of the sidebar, under your home's name and **Search**, with **Home files** below it. The apps you've pinned are listed in the sidebar's own **Apps** section, above **People**, each with its picture and name, so you can open them in one click; the apps whose bot you've talked to are listed there too. You can pin up to eight; your pins are your own.
+**App Center** is the first row of the sidebar, under your home's name and **Search**, with **Home files** below it. The apps you've pinned are listed in the sidebar's own **Apps** section, above **People**, each with its picture and name, so you can open them in one click; the apps whose bot you've talked to are listed there too. You can pin up to eight; your pins are your own. Selecting one keeps it open beside your chats (see below).
 
 Opening App Center shows these tabs:
 
@@ -59,6 +59,22 @@ The **X** at the top left of an app closes it in one click, whichever of its scr
 
 Your phone's or browser's **Back** button asks first when it would take you out of the app: **Exit** and the app's name leaves, **Cancel** keeps you where you are.
 
+## Keep apps open while you chat
+
+You don't have to leave your chats to use an app. Select an app in the sidebar's **Apps** section and it opens beside your chats, where you left it last time, and stays open while you carry on chatting.
+
+**On a computer**, open apps sit in a panel to the right of the chat, one tab each with the app's picture and name. Select a tab to switch: each app is still where you left it. The **X** on a tab closes that app. Drag the panel's left edge to make it wider or narrower. In a narrow window it slides over the chat instead; select outside it to put it away. The panel's **⋮** menu has:
+
+- **Open in new window**: the app moves into a browser window of its own, which you can put anywhere, on a second screen too. Each app gets its own window. Its **Close window** button closes it.
+- **Open full screen**: the app takes the whole page, as before.
+- **Hide apps**: the panel goes, and your apps stay open. Select one in the sidebar to bring the panel back.
+
+If there isn't room for both the apps and a chat's details, the one you opened last shows.
+
+**On a phone**, an app opens over your chats, and a slim bar at the bottom shows **Chats** and each open app. Tap one to jump straight there; a dot on Chats means another chat has news. The app's **X** goes back to your chats and keeps the app open. Press and hold an app in the bar for **Open full screen** or **Close app**.
+
+You can also open an app this way from its own page (**Open beside chats**, or **Keep open with chats** on a phone, and **Open in new window**) and from the **⋮** menu on its App Center tile. From its own page, the app moves on the screen you're on, and its page closes as its **X** would. Your open apps are remembered on each device, up to eight. Links an app opens to Mercbot itself, such as **Ask Builder**, open in your chats.
+
 If an app is removed, your chat with its bot isn't lost: it moves to **Archived chats** in the sidebar, where you can still read it.
 
 ## Ask the app's bot
@@ -70,7 +86,7 @@ Every app has a bot you can talk to from inside it: the bot the app came with (S
 - **It works as you.** It reads and changes the app's records as you can, and sees only your own records in tables that are each person's own.
 - **Questions to start with.** The screen's suggested questions show as chips while the message box is empty.
 
-The app can also message you there, such as when your course is ready, and the chat's dot says when there's something new. Your app chats are also in the sidebar's **Apps** section, and open the app with its chat.
+The app can also message you there, such as when your course is ready, and the chat's dot says when there's something new. Your app chats are also in the sidebar's **Apps** section: selecting one with something new opens the app beside your chats with its chat.
 
 ## Removing an app
 

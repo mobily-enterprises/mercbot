@@ -7,6 +7,9 @@ const RAIL_FORCED_BELOW = 704;
 export const DETAILS_MIN = 280;
 export const DETAILS_MAX = 336;
 export const DETAILS_CLOSE_WIDTH = 235;
+// The open apps' panel beside the chat (D-185): its least and widest, and the width a drag under which closes it.
+export const DOCK_MIN = 360;
+export const DOCK_MAX = 760;
 const CHAT_MIN = 424;
 const COLUMN_MAX = 960;
 // Below this the window is a phone: the chat fills it, the bot list slides in as a drawer and
@@ -17,7 +20,7 @@ export function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-export function computeShellGeometry({ viewportWidth, compact, sidebarWidth, detailsOpen, detailsWidth }) {
+export function computeShellGeometry({ viewportWidth, compact, sidebarWidth, detailsOpen, detailsWidth, dockOpen = false, dockWidth = 0 }) {
   if (viewportWidth < PHONE_BELOW) {
     return {
       phone: true,
@@ -26,6 +29,8 @@ export function computeShellGeometry({ viewportWidth, compact, sidebarWidth, det
       sidebarWidth: Math.min(SIDEBAR_MAX, viewportWidth - 48),
       detailsVisible: false,
       detailsWidth: 0,
+      dockVisible: false,
+      dockWidth: 0,
       chatWidth: viewportWidth,
       columnWidth: viewportWidth - 24
     };
@@ -37,7 +42,12 @@ export function computeShellGeometry({ viewportWidth, compact, sidebarWidth, det
   const details = detailsVisible
     ? clamp(viewportWidth - sidebar - CHAT_MIN, DETAILS_MIN, clamp(detailsWidth, DETAILS_MIN, DETAILS_MAX))
     : 0;
-  const chat = viewportWidth - sidebar - details;
+  // The open apps' panel takes what the chat can spare past its least width, up to its own width; where even its least
+  // doesn't fit, it floats over the chat instead.
+  const spare = viewportWidth - sidebar - details - CHAT_MIN;
+  const dockVisible = dockOpen && spare >= DOCK_MIN;
+  const dock = dockVisible ? clamp(spare, DOCK_MIN, clamp(dockWidth, DOCK_MIN, DOCK_MAX)) : 0;
+  const chat = viewportWidth - sidebar - details - dock;
   return {
     phone: false,
     railForced,
@@ -45,6 +55,8 @@ export function computeShellGeometry({ viewportWidth, compact, sidebarWidth, det
     sidebarWidth: sidebar,
     detailsVisible,
     detailsWidth: details,
+    dockVisible,
+    dockWidth: dock,
     chatWidth: chat,
     columnWidth: Math.min(COLUMN_MAX, chat - 32)
   };

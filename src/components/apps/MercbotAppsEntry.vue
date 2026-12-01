@@ -17,7 +17,7 @@ defineProps({
 const paths = usePaths();
 const route = useRoute();
 const router = useRouter();
-const { pinned } = usePinnedApps({ appChats: () => [] });
+const { pinned, open } = usePinnedApps({ appChats: () => [] });
 const here = computed(() => route.path === paths.page("/apps"));
 </script>
 
@@ -32,12 +32,13 @@ const here = computed(() => route.path === paths.page("/apps"));
     <v-btn
       v-for="app in pinned"
       :key="app.id"
-      :to="paths.page(`/apps/${app.slug}`)"
+      :active="app.selected"
       variant="text"
       :block="!rail"
       :icon="rail"
       class="mb-apps-entry__app"
       :aria-label="app.name"
+      @click="open(app)"
     >
       <AppTile :icon="app.icon" :color="app.color" :picture="app.picture" :size="22" />
       <span v-if="!rail" class="ml-3 text-truncate">{{ app.name }}</span>

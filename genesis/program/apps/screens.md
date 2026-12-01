@@ -16,6 +16,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `src/components/apps/AppFrame.vue`
 - `src/components/apps/appExit.js`
 - `src/components/apps/useAppExit.js`
+- `src/components/apps/appEmbed.js`
 - `src/components/apps/AppNode.vue`
 - `src/components/apps/screenKeys.js`
 - `src/components/apps/useSnackbar.js`
@@ -159,6 +160,18 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   chat. On a phone the app's bottom bar (80 px, fixed) is cleared by the screen's own bottom padding
   (`app-frame__main--above-bar`, with the safe area), so a screen's end is never under it. The name as text in the bar, and
   skipping Apps' entry too, wait for JSKIT's `leave()` (D-106, Later).
+- Kept open with the chats, or in a window of its own (D-185, `appEmbed.js`): the same page with `?in=panel` in a
+  frame of the home's page (`on=phone` on a phone) or `?in=window` in a browser window, read once as it loads and kept
+  on every move between its screens. Its close is "Close", "Back to chats" or "Close window": a panel's tells the page
+  around it (which closes its tab, or on a phone shows the chats and keeps it), a window's closes the window. It tells
+  the page around it its screen after each move (`at`, the path inside the home without `in`/`on`) and its name,
+  picture and colour once loaded (`title`), and a place outside the app (Ask Builder's chat, a link to a chat) is sent
+  there (`go`) instead of opening inside it; a window whose Mercbot page is gone opens it itself. Messages go to the
+  page's own origin only, and the page hears them only from its own frames, or from its apps' windows by name. On its
+  own page an app offers "Open beside chats" and, on a computer, "Open in new window" (icons in a wide bar, the ⋮ in a
+  narrow one, "Keep open with chats" on a phone), as App Center's tile menu does for a live app. Either keeps the
+  screen on show (its path and query), and the page closes: beside the chats, the chats replace its history entry; to a
+  window, it leaves as its X does (`finish`), so the browser's Back never comes back to it.
 - Ask Builder opens the app's chat with the Builder with a first line naming the app, screen and part
   (`askInChat.js`, `POST /api/w/:slug/apps/:slug/chat`, `apps.appChat`): one per app, made the first time anyone asks
   (two asks at once make one), Public (D15), named after the app, with the Builder and the person who asked; anyone in
@@ -273,6 +286,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   characters a field, 60,000 in all, each cut with a note); a form field marked `"private": true` is left out.
 
 ## Proved by
+
+- `tests/client/appEmbed.vitest.js`
+- `tests/client/appLayouts.vitest.js`
 
 - `tests/server/appsLibrary.test.js` (pieces, their checks and expansion, the Builder's refusals)
 - `tests/client/appCards.vitest.js`, `tests/client/appScreenParts.vitest.js`, `tests/client/appRowChips.vitest.js`

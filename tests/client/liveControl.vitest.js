@@ -57,3 +57,46 @@ describe("someone else taking over an open computer", () => {
     expect(live.liveView.value.inControl).toBe(true);
   });
 });
+
+// One computer is open at a time, and it can be minimised while the person chats (D-185).
+describe("a bot's computer minimised, and one open at a time", () => {
+  it("minimises and comes back full size as it was", async () => {
+    const live = await inControl();
+    live.minimise();
+    expect(live.liveView.value).toMatchObject({ botId: "7", chatId: "9", inControl: true, minimised: true });
+    live.restore();
+    expect(live.liveView.value).toMatchObject({ inControl: true, minimised: false });
+  });
+
+  it("opening the computer already open, minimised, brings it back instead of starting again", async () => {
+    const live = await inControl();
+    live.minimise();
+    live.openComputer({ botId: "7", chatId: "9" });
+    expect(live.liveView.value).toMatchObject({ botId: "7", chatId: "9", inControl: true, minimised: false });
+  });
+
+  it("opening another puts the open one away, handing it back to its bot when the person had control", async () => {
+    const handedBack = [];
+    const handBack = api.handBack;
+    api.handBack = async (target) => {
+      handedBack.push(target);
+      return { messages: [] };
+    };
+    try {
+      const live = await inControl();
+      live.minimise();
+      live.openComputer({ botId: "8", chatId: "9" });
+      await Promise.resolve();
+      expect([live.liveView.value, handedBack]).toEqual([
+        { botId: "8", chatId: "9", inControl: false, handover: null, teach: false, minimised: false },
+        [{ id: "7", chat: "9" }]
+      ]);
+      // Only watching, the one put away has nothing to hand back.
+      live.openComputer({ botId: "7", chatId: "10" });
+      await Promise.resolve();
+      expect(handedBack).toHaveLength(1);
+    } finally {
+      api.handBack = handBack;
+    }
+  });
+});

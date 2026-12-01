@@ -89,7 +89,12 @@ sign-in, coding ones as "<label> (coding)", or "Nothing yet."), Watch and Take o
 control; Take over is greyed out while someone else has it. A bot's card opened beside another chat says "<Bot> has its
 own computer in each chat it's in. Open one from that chat's details." The live view (`MercbotLiveView.vue`) shows "Watching" with
 Take over, or "You have control. <Bot> waits until you hand it back." with Hand back ("I'm done" when the bot asked the
-person to do something there); Escape hands back.
+person to do something there); Escape hands back. One computer is open at a time (D-185, `useLiveView.js`): opening
+another puts the open one away as closing it does (a person in control hands it back), and opening the one open brings
+it back full size. Minimise (beside the close) shrinks the same view, still connected, to a card at the chat's top
+right, below its header and left of the apps' panel and details (320 × 236, 208 × 166 on a phone): the screen scaled
+down, the bot's name, "Watching" or "You have control", Restore and Close. The screen takes no keys or clicks there
+(control waits), a click on it restores, and the shell's keys and Escape are the chats' again.
 
 **A chat deleted** (`chatRemoved({ homeId, chatId, chatBotIds })`): its computers go to sleep wherever they run (a
 notice every server hears) and its folder, its computers' folders and its command outputs go from where the home's

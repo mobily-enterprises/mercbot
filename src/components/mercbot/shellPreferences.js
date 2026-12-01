@@ -1,7 +1,7 @@
 import { reactive, watch } from "vue";
 
 // Per-device shell choices that survive reloads: the sidebar, the details panel, the accent, the microphone, the
-// language, the time zone, the voice, the sidebar's sections folded in each home, whether the first-time notice about
+// language, the time zone, the voice, the open apps' panel's width, the sidebar's sections folded in each home, whether the first-time notice about
 // public rooms was dismissed here, and whether App Center's "Create an app" explanation was read here.
 const STORAGE_KEY = "mercbot.shell";
 const DEFAULTS = Object.freeze({
@@ -9,6 +9,8 @@ const DEFAULTS = Object.freeze({
   sidebarWidth: 280,
   detailsOpen: false,
   detailsWidth: 320,
+  // The open apps' panel beside the chats (D-185).
+  dockWidth: 440,
   accent: "bot",
   hiddenExpanded: false,
   archivedExpanded: false,
@@ -44,6 +46,7 @@ export const shellPreferences = reactive({
   sidebarWidth: Number(stored.sidebarWidth) || DEFAULTS.sidebarWidth,
   detailsOpen: typeof stored.detailsOpen === "boolean" ? stored.detailsOpen : DEFAULTS.detailsOpen,
   detailsWidth: Number(stored.detailsWidth) || DEFAULTS.detailsWidth,
+  dockWidth: Number(stored.dockWidth) || DEFAULTS.dockWidth,
   accent: stored.accent === "black" ? "black" : DEFAULTS.accent,
   hiddenExpanded: stored.hiddenExpanded === true,
   archivedExpanded: stored.archivedExpanded === true,

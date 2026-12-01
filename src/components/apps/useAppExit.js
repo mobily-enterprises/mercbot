@@ -5,6 +5,7 @@ import { useShellNavigation, useShellNavigationRuntime } from "@jskit-ai/shell-w
 import { chatsApi } from "@/components/mercbot/chatsApi.js";
 import { chatTitle } from "@/components/mercbot/chatView.js";
 import { appsAreaOf, exitLabel, exitPlace, openerOf } from "./appExit.js";
+import { tellParent } from "./appEmbed.js";
 
 /**
  * The way out, one level back (D-106, D-123, D-158): the shell's arrow in an app's bar, and in App Center's, becomes a
@@ -13,11 +14,15 @@ import { appsAreaOf, exitLabel, exitPlace, openerOf } from "./appExit.js";
  * App Center it leaves the apps area for the place the area was entered from; else the home's chat, through JSKIT's
  * `finish`, which replaces the open entry, so the browser's Back from where it lands never goes into the app's screens.
  * An app's screens below its top level don't claim the arrow (`closes` false, D-167): there it is the shell's Up.
+ * An app kept open beside the chats or over them (`embed`, D-185) closes there instead: in the computer's panel it closes
+ * the app's tab, in the phone's layer it goes back to the chats (the page around it decides), and in a window of its own
+ * it closes the window.
  * @param {() => string} [app] The open app's address (`/w/<home>/apps/<slug>`); none in App Center.
  * @param {object} [options]
  * @param {() => boolean} [options.closes] Whether the arrow is the close now; always, unless it says.
+ * @param {{ mode: string, on: string, slug: string }} [options.embed] Where the app runs (appEmbed.js embedMode), and its slug
  */
-export function useAppExit(app = () => "", { closes = () => true } = {}) {
+export function useAppExit(app = () => "", { closes = () => true, embed = { mode: "", on: "", slug: "" } } = {}) {
   const paths = usePaths();
   // The person looking, so a chat named after its people leaves them out ("Anna and Chef", not "you, Anna and Chef").
   const { context: placementContext } = useWebPlacementContext();
@@ -35,9 +40,14 @@ export function useAppExit(app = () => "", { closes = () => true } = {}) {
     const name = await chatsApi.get(chatId).then((answer) => (answer?.chat ? chatTitle(answer.chat, me.value) : ""), () => "");
     if (place.value.chatId === chatId) chatName.value = name;
   }, { immediate: true });
-  const label = computed(() => exitLabel(place.value, chatName.value));
+  const EMBEDDED_LABELS = { window: "Close window", panel: embed.on === "phone" ? "Back to chats" : "Close" };
+  const label = computed(() => EMBEDDED_LABELS[embed.mode] || exitLabel(place.value, chatName.value));
 
-  const leave = () => finish(opener.value || home.value);
+  const leave = () => {
+    if (embed.mode === "panel") return tellParent({ action: "close", slug: embed.slug });
+    if (embed.mode === "window") return window.close();
+    return finish(opener.value || home.value);
+  };
   // The page's close (as useShellPageClose claims it), claimed while `closes` holds and given back when it stops.
   let release = null;
   const giveBack = () => {

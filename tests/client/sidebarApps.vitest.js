@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { sidebarApps } from "../../src/components/apps/usePinnedApps.js";
 
 // The sidebar's Apps section (D-147): the person's pinned apps in their order, then the apps they've talked to the bot
-// of, newest chat first; one row an app, with its chat's news. A row opens the app, with its chat open when it was the
-// chat that put it there or the chat has something new.
+// of, newest chat first; one row an app, with its chat's news. A row opens the app beside the chats (D-185), with its
+// chat open when the chat has something new.
 
 const app = (id, name) => ({ id, slug: name.toLowerCase().replace(/ /gu, "-"), name, icon: "school", color: "#335599", picture: null });
 const APPS = [app("a_budget", "Budget"), app("a_learn", "Learn to program"), app("a_study", "Study"), app("a_gone", "Gone")];
@@ -21,7 +21,7 @@ describe("the sidebar's Apps section", () => {
     expect(rows.map((row) => [row.name, row.chatId, row.detail, row.opensChat, row.selected])).toEqual([
       ["Budget", null, "", false, false],
       ["Learn to program", "9", "Try n * 2", false, false],
-      ["Study", "8", "", true, true]
+      ["Study", "8", "", false, true]
     ]);
   });
 

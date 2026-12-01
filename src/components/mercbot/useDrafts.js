@@ -1,4 +1,4 @@
-import { computed, ref, watch } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 
 // Keyed by chat (D-112).
 const DRAFTS_KEY = "mercbot.chatDrafts";
@@ -27,6 +27,12 @@ export function saveDraft(chatId, line) {
  */
 export function useDrafts({ currentChatId }) {
   const drafts = ref(readDrafts());
+  // A draft left by an app kept open beside the chats, or in a window of its own (Ask Builder, D-185), shows here at once.
+  const reread = (event) => {
+    if (event.key === DRAFTS_KEY) drafts.value = readDrafts();
+  };
+  window.addEventListener("storage", reread);
+  onScopeDispose(() => window.removeEventListener("storage", reread));
 
   watch(drafts, (value) => {
     try {

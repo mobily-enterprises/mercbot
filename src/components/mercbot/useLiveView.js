@@ -25,13 +25,34 @@ function takeOverRefusal(error) {
  * }} options
  */
 export function useLiveView({ store, work, chatBotFace, reportFailure }) {
-  // { botId, chatId, inControl, handover (the hand-over card, or null), teach } while the live view is open.
+  // { botId, chatId, inControl, handover (the hand-over card, or null), teach, minimised } while the live view is open.
   const liveView = ref(null);
   const liveBot = computed(() => (liveView.value ? chatBotFace(liveView.value.chatId, liveView.value.botId) : null));
+  const isOpen = (botId, chatId) => liveView.value?.botId === String(botId) && liveView.value?.chatId === String(chatId);
 
-  /** Its screen, to watch. */
+  /**
+   * One computer is open at a time (D-185): opening another puts the open one away as closing it does, so a person
+   * still in control hands it back and its bot isn't left waiting.
+   */
+  function show(next) {
+    const open = liveView.value;
+    liveView.value = { handover: null, teach: false, ...next, botId: String(next.botId), chatId: String(next.chatId), minimised: false };
+    if (open && !isOpen(open.botId, open.chatId) && open.inControl && !open.teach && !open.handover) handBack(open);
+  }
+
+  /** Its screen, to watch; the one already open comes back full size as it is. */
   function openComputer({ botId, chatId }) {
-    liveView.value = { botId: String(botId), chatId: String(chatId), inControl: false, handover: null, teach: false };
+    if (isOpen(botId, chatId)) restore();
+    else show({ botId, chatId, inControl: false });
+  }
+
+  /** The live view shrinks to a small live picture beside the chats, and the person carries on; `restore` brings it back. */
+  function minimise() {
+    if (liveView.value) liveView.value = { ...liveView.value, minimised: true };
+  }
+
+  function restore() {
+    if (liveView.value) liveView.value = { ...liveView.value, minimised: false };
   }
 
   /** The person takes the computer over: the bot leaves it alone until it's handed back. */
@@ -44,16 +65,14 @@ export function useLiveView({ store, work, chatBotFace, reportFailure }) {
       reportFailure(takeOverRefusal(error), error);
       return false;
     }
-    liveView.value = { botId: String(botId), chatId: String(chatId), inControl: true, handover, teach: false };
+    show({ botId, chatId, inControl: true, handover });
     return true;
   }
 
   /** The person hands the computer back to its bot (from the live view, or from the chat's computers). */
   async function handBack({ botId, chatId } = liveView.value || {}) {
     if (!botId || !chatId) return;
-    if (liveView.value?.botId === String(botId) && liveView.value?.chatId === String(chatId)) {
-      liveView.value = { ...liveView.value, inControl: false };
-    }
+    if (isOpen(botId, chatId)) liveView.value = { ...liveView.value, inControl: false };
     try {
       const result = await computerApi.handBack({ id: String(botId), chat: String(chatId) });
       store.appendMessages(String(chatId), result.messages);
@@ -73,7 +92,7 @@ export function useLiveView({ store, work, chatBotFace, reportFailure }) {
    * closes it, posts the "finished" message, and the bot learns in the background.
    */
   function teach({ botId, chatId }) {
-    liveView.value = { botId: String(botId), chatId: String(chatId), inControl: true, handover: null, teach: true };
+    show({ botId, chatId, inControl: true, teach: true });
   }
 
   async function finishTeaching() {
@@ -125,7 +144,7 @@ export function useLiveView({ store, work, chatBotFace, reportFailure }) {
   }
 
   return {
-    liveView, liveBot, openComputer, takeOver, takeOverFor, handBack, workOnFile, teach, finishTeaching, settleHandover, closeLive,
+    liveView, liveBot, openComputer, minimise, restore, takeOver, takeOverFor, handBack, workOnFile, teach, finishTeaching, settleHandover, closeLive,
     computerChanged
   };
 }

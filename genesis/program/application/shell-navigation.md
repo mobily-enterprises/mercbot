@@ -18,6 +18,11 @@ render across compact, medium, and expanded layouts.
 - `src/components/mercbot/MercbotSidebarRow.vue`
 - `src/components/files/MercbotFilesEntry.vue`
 - `src/components/apps/MercbotAppsEntry.vue`
+- `src/components/apps/useOpenApps.js`
+- `src/components/apps/useAppFrames.js`
+- `src/components/mercbot/MercbotAppDock.vue`
+- `src/components/mercbot/MercbotAppSwitcher.vue`
+- `src/components/mercbot/useAppDock.js`
 - `src/components/apps/useAppExit.js`
 - `src/components/apps/appExit.js`
 - `src/components/mercbot/chatMenus.js`
@@ -145,8 +150,9 @@ render across compact, medium, and expanded layouts.
   - **Apps** (D-151, between Rooms and People, only while there's something in it; `MercbotChatList.vue`'s slot, which
     the sidebar fills with `MercbotAppsEntry` `list`): the person's pinned apps in their order, then the apps whose bot
     they've talked to, newest chat first (`usePinnedApps.js` `sidebarApps`, D-147), one `MercbotSidebarRow` an app with
-    its `AppTile` and name, its chat's last words and unread mark, selected while it's open; a row opens the app, with
-    its chat (`?chat=1`) when the chat is why it's listed or has news. A removed app isn't listed (D-149).
+    its `AppTile` and name, its chat's last words and unread mark, selected while it's open or on show beside the chats;
+    a row keeps the app open beside the chats (D-185, below), with its chat (`?chat=1`) when it isn't open yet and its
+    chat has news. The compact rail's app buttons do the same. A removed app isn't listed (D-149).
   - **People** (+ only when a copy built on Mercbot gives one, `extensions.js` `peopleActions`): the home's other people
     by name, each opening the person's private chat with them (`chatsApi.personDirect`, made on first use). Shown while
     the home has someone else, or while the copy's + lets the person invite. The shell asks the +'s `visible` once as
@@ -275,6 +281,24 @@ the home's common knowledge (N) →". Each opens Settings at its section (`open-
 with `section`, `useSidebarCommands.js`). A main bot chosen there reads the home's bots again (`bots-changed`), so the
 sidebar's order and each card's chip follow at once. A bot's Files tab lists this chat's folder and the bot's own; the home's
 folder is a "Home files →" link to the Files page, and Move to… still offers it.
+- **Apps kept open with the chats** (D-185). The home's open apps on this device (`useOpenApps.js`, localStorage
+  `mercbot.openApps.<home>`): in the order they were opened, at most 8 (the one used longest ago goes), the one on show,
+  and each one's last screen; the 4 used last keep their page loaded in a frame, the rest reopen at their last screen.
+  Each runs as its own app page in a frame (`?in=panel`, `appEmbed.js`, `useAppFrames.js`), which tells the shell its
+  screen and name and closes through it; a place outside the app it goes to (Ask Builder's chat) opens in the shell.
+  - **On a computer**, the panel (`MercbotAppDock.vue`) sits between the chat and the details: a tab per open app
+    (picture, name, ×), the one on show below, and a ⋮ with "Open in new window" (the app in a browser window of its
+    own, `mercbot-app-<slug>`, one per app, and gone from the panel), "Open full screen" (the app's page) and "Hide
+    apps" (they stay open; a sidebar row shows one again). It's dragged wider by its left edge (360–760 px, 440 at
+    first, kept per device, `shellPreferences.dockWidth`), and floats over the chat with a scrim when the window can't
+    fit it beside a chat of 424 px (`shellGeometry.js`). Where the panel and the details don't both fit, the one asked
+    for last shows: an app closes the details, the details hide the apps. Closing the tab on show shows the one used
+    last of those left.
+  - **On a phone**, a slim bar (56 px) below the frame (`MercbotAppSwitcher.vue`): Chats first (with the dot for
+    another chat's news), then each open app's picture, the one on show in Material 3's active indicator. A tap shows
+    it over the chats, where it was left (`?in=panel&on=phone`); press and hold (500 ms) or a right click offers "Open
+    full screen" and "Close app". The app's own close says "Back to chats" and keeps it open. An app put on show closes
+    the drawer.
 - Every menu (`v-menu`) has Mercbot's look, `content-class="mb-popover"` (`docs/ui-style.md`), and lint refuses one
   without it (`eslint.config.mjs`' `vue/no-restricted-syntax`, D-150).
 
@@ -293,6 +317,9 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 - `tests/client/chatNews.vitest.js`
 - `tests/client/chatPages.vitest.js`
 - `tests/client/mercbotShell.vitest.js`
+- `tests/client/openApps.vitest.js`
+- `tests/client/appDock.vitest.js`
+- `tests/client/sidebarApps.vitest.js`
 - `tests/client/shellParts.vitest.js`
 - `tests/client/shellChat.vitest.js`
 - `tests/e2e/shell.spec.ts`
