@@ -10,6 +10,7 @@ the application.
 - `knexfile.js`
 - Main: `server.js`
 - `server/lib/runtimeEnv.js`
+- `server/lib/health.js`
 - `bin/server.js`
 - `bin/develop.js`
 - `server/lib/develop.js`
@@ -21,7 +22,8 @@ the application.
 Database preparation applies every pending application and installed-package
 migration using the configured PostgreSQL connection. The application starts on
 port 3001 by default, serves the browser application, and exposes a health
-response for readiness checks. The built files under `/assets/` carry their
+response for readiness checks (`server/lib/health.js`), whose requests the log leaves out unless one fails: a host
+asks it every few seconds. The built files under `/assets/` carry their
 content's hash in their names and are sent as immutable for a year, so a browser
 asks for them once; the page itself is sent fresh on every load. A start that
 finds no built page (none yet, or a build emptying `dist` at that moment) serves

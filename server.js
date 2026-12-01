@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import SerializerSelector from "@fastify/fast-json-stringify-compiler";
 import { createCachedResponseSerializerFactory, resolveTrustedProxies } from "@jskit-ai/kernel/server/http";
 import fastifyStatic from "@fastify/static";
+import { registerHealth } from "./server/lib/health.js";
 import { buildLoggerOptions } from "./server/lib/loggerOptions.js";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -207,10 +208,7 @@ async function createServerWith({ runtimeEnv: givenEnv, providers, gate = true, 
     });
   }
 
-  app.get("/api/health", async () => ({
-    ok: true,
-    app: "account-app"
-  }));
+  registerHealth(app);
 
   const appRoot = path.resolve(process.cwd());
   const distRoot = path.resolve(appRoot, "dist");
