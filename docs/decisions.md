@@ -6907,5 +6907,6 @@ person's tabs, a bot opened four pages one after another in its one tab and said
   reopens them all with the bot on its tab (D-19, D-182), as tabs the person opened always did.
 
 Proved by `tests/server/restoredTabsChrome.test.js` (a real Chromium: three tabs opened, one already open switched to,
-switching and closing, and both tabs left back on another server after sleeping, the bot on its own) and
-`tests/server/browserTabsTool.test.js` (the tools' answers, errors, the reply check and the working line).
+switching and closing, both tabs left back on another server after sleeping, the bot on its own, and a tab the person
+closed replaced by one still open) and `tests/server/browserTabsTool.test.js` (the tools' answers, tab titles marked as
+the pages' own words, errors, the stand-in's tabs, the reply check and the working line).

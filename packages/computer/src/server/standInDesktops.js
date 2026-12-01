@@ -64,7 +64,8 @@ function createStandInDesktops({ changed, store }) {
     const index = Number(tab) - 1;
     if (action !== "list" && !computer.tabs[index]) throw new Error(`There's no tab ${tab}: the browser has ${computer.tabs.length} open.`);
     if (action === "switch") computer.current = index;
-    if (action === "close" && computer.tabs.length > 1) {
+    if (action === "close" && computer.tabs.length === 1) throw new Error("That's the only tab open: it stays.");
+    if (action === "close") {
       computer.tabs.splice(index, 1);
       computer.current = Math.min(computer.current, computer.tabs.length - 1);
     }
