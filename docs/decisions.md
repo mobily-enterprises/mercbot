@@ -7073,3 +7073,12 @@ check refuse it, since the guide alone didn't stop it.*
   examples test proves.
 
 Proved by `tests/server/pageLayoutCheck.test.js` and `tests/server/appsMaterialScreens.test.js`.
+
+## D-195 — An app's supporting pane sits by its screen on a wide window (2026-12-01)
+
+*The owner, on every app with a side pane: "the same strange narrow right hand side column".*
+
+On a wide window the screen took all the width between its panes while its lists stop at 840px (Material 3's widest
+body column), so the supporting pane (D-170) sat at the window's far side across an empty band. With the pane beside
+it, the screen is now as wide as that column and its margins (`AppFrame.vue` `app-frame__main--beside`), so the pane
+sits by the content. Checked in Preview on a 2400px window: the Shopping list's list ends 40px before "Running low".

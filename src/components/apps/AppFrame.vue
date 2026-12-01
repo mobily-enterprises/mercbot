@@ -576,7 +576,7 @@ async function publish() {
               </div>
             </AppPane>
 
-            <main ref="mainArea" class="app-frame__main" :class="{ 'app-frame__main--pointing': pointing, 'app-frame__main--above-bar': navKind === 'bar', 'app-frame__main--fab': hasFab }" @click.capture="onPointClick" @mousemove="onPointMove">
+            <main ref="mainArea" class="app-frame__main" :class="{ 'app-frame__main--pointing': pointing, 'app-frame__main--above-bar': navKind === 'bar', 'app-frame__main--fab': hasFab, 'app-frame__main--beside': supportingBeside }" @click.capture="onPointClick" @mousemove="onPointMove">
               <v-alert v-if="pointing" type="info" variant="tonal" density="compact" class="mb-4">Click the part of the screen you want to ask the Builder about.</v-alert>
 
               <v-card v-if="problem" flat class="pa-6" data-testid="app-frame-problem">
@@ -776,6 +776,11 @@ async function publish() {
 }
 .app-frame__parts--reading {
   max-width: 720px;
+}
+/* With its supporting pane beside it (D-170), the screen is as wide as its widest list (840px, AppList) and its margins,
+   so the pane sits by the content rather than across an empty band at the window's far side (D-195). */
+.app-frame__main--beside {
+  flex: 0 1 calc(840px + 2 * var(--app-margin));
 }
 /* The bottom bar on phones (80px, D-168) is fixed over the screen: the screen's end scrolls clear of it, and of a FAB
    (D-167). */
