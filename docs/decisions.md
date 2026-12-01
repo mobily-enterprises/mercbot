@@ -7038,3 +7038,9 @@ The status line said how long a slow step had waited, but not a slow think. Now 
 over…", and "Thinking about what it found…" after a step) say how long too once they've gone on 20 seconds, on the
 same clock as a step's: "Thinking it over (40 s)…", then each minute (`stepLine.js` `between`). "Writing the reply…"
 doesn't count. Proved by `tests/server/stepLine.test.js`.
+
+The same day, the Builder thought for seven minutes on an app brief and answered only "no picture was made": the brief
+said "image allowed" and "versions under each item", which the picture check took for a picture asked for, so the
+Builder's reply about building versions was sent back as if it claimed one. "Image" and "versions" now ask for a
+picture only after a making word ("make three versions", "create an image") (`replyChecks.js` `WANTS_PICTURE`).
+Proved by `tests/server/pictureCheck.test.js`.

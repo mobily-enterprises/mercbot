@@ -26,10 +26,12 @@ export function withoutRepeat(text, posted) {
 
 // A reply that speaks of pictures when none were made: always for the history note's wording, and
 // otherwise when the person asked for a picture and the reply doesn't say it couldn't.
+// "Image" and "versions" ask for one only after a making word ("make three versions"): an app brief's "image allowed" or
+// "versions under each item" isn't a picture asked for (D-192: the Builder's build was sent back for one, 1 Dec).
 const PICTURE_WORDS =
   /\b(?:pictures?|drawings?|illustrations?|artwork|paintings?|watercolou?rs?|cartoony|cartoons?|versions?|styles?|takes?)\b/iu;
 const WANTS_PICTURE =
-  /\b(?:draw|picture|illustrat\w*|paint\w*|sketch\w*|styles?|watercolou?r|cartoon\w*|photo|image|versions?|make (?:it|the|him|her))\b/iu;
+  /\b(?:draw|picture|illustrat\w*|paint\w*|sketch\w*|styles?|watercolou?r|cartoon\w*|photo|make (?:it|the|him|her))\b|\b(?:make|draw|create|generate|design|do|give me)\b[^.\n]{0,40}\b(?:images?|versions?)\b/iu;
 function claimsPicture(asked, reply) {
   if (/\(pictures? shown/iu.test(reply)) return true;
   return (
