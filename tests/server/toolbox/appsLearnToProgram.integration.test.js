@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -22,6 +22,15 @@ import { toolboxSkip } from "../../support/toolbox.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const SKIP = toolboxSkip(["gvisor"]);
+const TEMPLATE = JSON.parse(await readFile(new URL("../../../packages/apps/templates/learn_to_program.json", import.meta.url), "utf8"));
+
+/** Where on `screen` the button labelled `label` is, as runtime.action takes it ("content/2/buttons/0/do", say), or null. */
+function buttonAt(screen, label, at = []) {
+  if (Array.isArray(screen)) return screen.map((part, index) => buttonAt(part, label, [...at, index])).find(Boolean) || null;
+  if (!screen || typeof screen !== "object") return null;
+  if (screen.type === "button" && screen.label === label && Array.isArray(screen.do)) return [...at, "do"].join("/");
+  return Object.entries(screen).map(([key, part]) => buttonAt(part, label, [...at, key])).find(Boolean) || null;
+}
 
 const PLAN = [
   "COURSE: 🐍 Python from zero",
@@ -139,9 +148,13 @@ test("Learn to program: a course written to the person's wishes, every lesson's 
   const run = (key, input) => scripts.runNamed("action", (app.id), key, input, { kind: "button" }, null, options);
 
   // ---- A course in the person's words: planned, written, and every lesson's solution passing its tests ----
-  const asked = await press("learn", "content/2/buttons/0/do", { values: { goal: "Make small games", language: "Python", level: "I've never programmed" } });
-  assert.deepEqual(asked, [{ celebrate: "Coach is planning your course: it's ready in a few minutes! 🧠" }]);
-  const [course] = await rows("learn", "courses");
+  // Write a course opens its dialog, whose Write my course makes it; Your courses lists it (my_courses).
+  // Its path on the screen as it runs, records pieces written out as their parts (apps.get, running).
+  const write = buttonAt((await apps.get(app.slug, { running: true }, options)).definition.screens.learn, "Write my course");
+  assert.match(String(write), /\/buttons\/\d+\/do$/u, "the learn screen has Write my course");
+  const asked = await press("learn", write, { values: { goal: "Make small games", language: "Python", level: "I've never programmed" } });
+  assert.deepEqual(asked, [{ closeDialog: "new_course" }, { celebrate: "Coach is planning your course: it's ready in a few minutes!" }]);
+  const [course] = await scripts.runNamed("source", app.id, "my_courses", {}, { kind: "screen" }, null, options);
   await work();
   assert.match(prompts[0].item, /Language: Python\\nWhat I want to learn and do: Make small games\\nHow much I know already: I've never programmed/u);
   const planned = await record("course", "course", { id: course.id });
@@ -188,7 +201,7 @@ test("Learn to program: a course written to the person's wishes, every lesson's 
 
 // Both languages a course may be in (Python or JavaScript): on the computer, each harness passes a right answer, fails a
 // wrong one naming the test, and says plainly when it can't read the code, as "Check my answer" and a lesson's check run it.
-const HARNESS = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../../../packages/apps/templates/learn_to_program.json", import.meta.url), "utf8")).definition.computer.files;
+const HARNESS = TEMPLATE.definition.computer.files;
 const RUNS = {
   Python: {
     command: "cd lesson && python3 ../harness/run.py",
