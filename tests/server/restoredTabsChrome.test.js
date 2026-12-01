@@ -98,3 +98,20 @@ test("a long page is read a part at a time, and the bot reads on from where a pa
   assert.match(next.text, /Line 0[3-9]\d\d of the long page/u, "a later part of the page");
   assert.doesNotMatch(next.text, /Line 0001 /u);
 });
+
+// A page asking "Leave site?" (something typed and not saved there) doesn't hold up the computer going to sleep: Chrome
+// closes (Puppeteer's close skips the page's beforeunload), and its profile, the tabs with it, is saved for the next
+// wake. Production showed the dialog during a deploy (1 Dec), which this doesn't reproduce: a guard, not its cause.
+test("a page asking \"Leave site?\" doesn't stop the computer sleeping, and its tabs are saved", { skip: missing || false }, async (context) => {
+  const site = await standInSite(context);
+  const { server } = await servers(context);
+  const first = server("first");
+  await first.browse(BOT, `${site}/leave`);
+  const typed = await first.act(BOT, "Post box", { text: "Half a post" });
+  assert.equal(typed.success, true, typed.message);
+  const started = Date.now();
+  await first.sleep(BOT);
+  assert.ok(Date.now() - started < 10000, `asleep in ${Date.now() - started} ms, not held by the dialog`);
+  const back = await server("other").tabs(BOT, { action: "list" });
+  assert.deepEqual(back.tabs.map((tab) => tab.url.slice(site.length)), ["/leave"], "its tab came back");
+});

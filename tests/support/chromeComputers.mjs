@@ -46,7 +46,10 @@ export async function standInSite(context) {
       '<button aria-label="Add photo" onclick="document.getElementById(\'hidden\').click()">Add photo</button>';
     // A long page: 1,000 numbered lines, about 20,000 characters.
     const long = Array.from({ length: 1000 }, (_, line) => `<p>Line ${String(line + 1).padStart(4, "0")} of the long page.</p>`).join("");
-    const extra = { "/compose": compose, "/long": long }[request.url] || "";
+    // A page that asks "Leave site?" when it's left with something typed in it, as a social site's composer does.
+    const leave = '<textarea aria-label="Post box"></textarea><script>addEventListener("beforeunload", (event) => { ' +
+      'if (document.querySelector("textarea").value) { event.preventDefault(); event.returnValue = ""; } });</script>';
+    const extra = { "/compose": compose, "/long": long, "/leave": leave }[request.url] || "";
     response.writeHead(200, headers).end(`<!doctype html><title>${request.url}</title><h1>${request.url}</h1>${extra}`);
   });
   await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
