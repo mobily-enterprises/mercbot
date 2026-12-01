@@ -165,8 +165,8 @@ test("on, a person carrying on with the bot that last answered them is answered 
     "her fourth unnamed message in a row is answered");
   assert.deepEqual(turns.map((turn) => [turn.bot, turn.mayPass, turn.who.userId, turn.prompt]), Array(4).fill(["Chorus", false, pat, ""]),
     "Chorus answers each, in a turn that can't pass, as when it's called");
-  assert.deepEqual(calls.decisions.map((decision) => decision.bot), ["Studio", "Studio", "Studio", "Studio"],
-    "Studio decides on each, as before; Chorus never decides");
+  assert.deepEqual(calls.decisions.map((decision) => decision.bot), ["Studio", "Studio", "Studio"],
+    "Studio decides on each carried on, not on the one calling Chorus (D-193); Chorus never decides");
 });
 
 test("on, a message after another person spoke, or one turning to someone else, still goes to the decision", async (context) => {
@@ -201,11 +201,11 @@ test("on, a message after another person spoke, or one turning to someone else, 
   assert.deepEqual(await say(chat, pat, "Anyway"), []);
   assert.deepEqual([turnsSince(at), decidedSince(decided)], [[], ["Studio", "Chorus"]], "after turning to Kim");
 
-  // Naming another bot calls that one; the bot she talked with decides.
+  // Naming another bot calls that one alone; the bot she talked with stays out (D-193).
   assert.deepEqual(await say(chat, pat, "Chorus, one more thing"), ["Chorus here."]);
   [at, decided] = [turns.length, calls.decisions.length];
   assert.deepEqual(await say(chat, pat, "Studio, what do you think?"), ["Studio here."]);
-  assert.deepEqual([turnsSince(at), decidedSince(decided)], [[["Studio", false]], ["Chorus"]]);
+  assert.deepEqual([turnsSince(at), decidedSince(decided)], [[["Studio", false]], []]);
   assert.equal(String((await knex("messages").where({ conversation_id: chat, role: "bot" }).orderBy("id", "desc").first()).author_bot_id), studio);
 });
 
@@ -217,9 +217,9 @@ test("on, a failed decision is logged, and never silences the bot a person is ca
   assert.deepEqual(await say(chat, pat, "Chorus, plan the poster"), ["Chorus here."]);
   assert.deepEqual(await say(chat, pat, "Make it green"), ["Chorus here."], "Chorus answers, whatever the decisions do");
   assert.deepEqual(turns.map((turn) => [turn.bot, turn.mayPass]), [["Chorus", false], ["Chorus", false]]);
-  assert.deepEqual(calls.decisions.map((decision) => decision.bot), ["Studio", "Studio"]);
+  assert.deepEqual(calls.decisions.map((decision) => decision.bot), ["Studio"], "not on the message calling Chorus (D-193)");
   const lines = warn.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.includes("stayed quiet"));
-  assert.deepEqual(lines, Array(2).fill(`Bot ${studio} stayed quiet in chat ${chat}: its decision failed: The provider is down`));
+  assert.deepEqual(lines, Array(1).fill(`Bot ${studio} stayed quiet in chat ${chat}: its decision failed: The provider is down`));
 });
 
 test("on, in a room of four bots, carrying on picks only the one bot that last answered the person; the other three decide as before", async (context) => {
@@ -331,7 +331,7 @@ test("on, people chatting: every bot reads it and passes, nothing is posted or s
   assert.deepEqual(await say(chat, kim, "Studio, are you still there?"), ["Studio here."]);
 });
 
-test("on, a bot that is called answers and can't pass, by name, @-mention, reply or everyone; the others decide", async (context) => {
+test("on, a bot that is called answers and can't pass, by name, @-mention, reply or everyone; the others stay out (D-193)", async (context) => {
   const { knex, pat, kim, studio, chorus, calls, turns, chatOf, say } = await setup(context);
   const chat = await chatOf([pat, kim]);
   const turnsSince = (from) => turns.slice(from).map((turn) => [turn.bot, turn.mayPass, turn.prompt]);
@@ -340,18 +340,18 @@ test("on, a bot that is called answers and can't pass, by name, @-mention, reply
   let [at, decided] = [turns.length, calls.decisions.length];
   await say(chat, kim, "chorus, anything to add?");
   assert.deepEqual(turnsSince(at), [["Chorus", false, ""]], "named as a word, in any case: Chorus' turn may not pass");
-  assert.deepEqual(decidedSince(decided), ["Studio"], "Studio, not called, decided; Chorus didn't");
+  assert.deepEqual(decidedSince(decided), [], "Studio, not called, stays out: the message is Chorus'");
 
   [at, decided] = [turns.length, calls.decisions.length];
   await say(chat, pat, `Could <@bot:${studio}> check the sketch?`);
   assert.deepEqual(turnsSince(at), [["Studio", false, ""]], "@-mentioned");
-  assert.deepEqual(decidedSince(decided), ["Chorus"]);
+  assert.deepEqual(decidedSince(decided), []);
 
   [at, decided] = [turns.length, calls.decisions.length];
   const chorusSaid = await knex("messages").where({ conversation_id: chat, author_bot_id: chorus }).orderBy("id").first();
   await say(chat, kim, "and for Saturday?", { replyTo: { id: String(chorusSaid.id) } });
   assert.deepEqual(turnsSince(at), [["Chorus", false, ""]], "replied to");
-  assert.deepEqual(decidedSince(decided), ["Studio"]);
+  assert.deepEqual(decidedSince(decided), []);
 
   [at, decided] = [turns.length, calls.decisions.length];
   await say(chat, pat, "<@everyone> morning");
@@ -393,7 +393,7 @@ test("off, only a bot that is called answers, and nothing calls the model while 
     assert.deepEqual(await say(alone, pat, "Does anyone know a good plumber?"), ["Studio here.", "Chorus here."], `alone, ${joinIn ? "on" : "off"}: every bot (R3)`);
     assert.deepEqual(turnsSince(at), [["Studio", false, ""], ["Chorus", false, ""]], "none of which may pass");
   }
-  assert.deepEqual(calls.decisions.map((call) => call.bot), ["Chorus", "Chorus"], "only Chorus, awake since its reply, decided, where it wasn't called");
+  assert.deepEqual(calls.decisions.map((call) => call.bot), [], "awake Chorus stays out of messages calling Studio (D-193)");
   assert.equal(calls.judged.length, 0, "no judge");
 });
 
@@ -552,6 +552,8 @@ test("a decision reads a fraction of what a turn reads: no tools, a dozen lines,
   assert.deepEqual(await say(chat, pat, "Studio, run me through the poster questionnaire"), [
     "Question 4 of 6. What must never appear on the poster? Tell me which of those is wrong."
   ]);
+  // A message calling no bot, which Studio carries on and Chorus decides on (a call reaches the bot called alone, D-193).
+  await say(chat, pat, "And the next one?");
   const turn = calls.turns.find((call) => call.tools.length);
   assert.ok(turn, "Studio's turn called the model with its tools");
   const passed = calls.decisions.find((decision) => decision.bot === "Chorus");

@@ -32,6 +32,8 @@ export function addressedBots(message, { people, bots, joinIn = false, awake = n
   const repliedTo = message?.body?.replyTo?.botId ? String(message.body.replyTo.botId) : null;
   const calls = (bot) => mentioned.has(String(bot.bot_id)) || String(bot.bot_id) === repliedTo || namedAsWord(words, bot.name);
   const called = live.filter(calls);
+  // A message that calls a bot is for that bot: the others stay out of it, listening or not (D-193).
+  if (called.length) return called;
   const listening = joinIn ? live : live.filter((bot) => awake?.has(String(bot.bot_id)));
   if (!listening.length) return called;
   // A message calling any bot, an archived one too, isn't carried on to the bot the person talks with.

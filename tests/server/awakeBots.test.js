@@ -30,7 +30,9 @@ test("off, a message that calls no bot reaches only the awake bots, each decidin
   assert.deepEqual(addressedBots(message, { people, bots, awake: new Set(["7"]), talkingWith: "7" }), [bots[0]], "carried on: answers");
   assert.deepEqual(addressedBots(message, { people, bots, awake: new Set(), talkingWith: "7" }), [], "asleep: not even the one talked with");
   const called = { authorUserId: "1", body: { text: "Chorus, what do you think?" } };
-  assert.deepEqual(addressedBots(called, { people, bots, awake: new Set(["7"]) }), [{ ...bots[0], mayPass: true }, bots[1]], "a call wakes Chorus; Twiddle decides");
+  assert.deepEqual(addressedBots(called, { people, bots, awake: new Set(["7"]) }), [bots[1]], "a call is for Chorus alone: Twiddle stays out (D-193)");
+  assert.deepEqual(addressedBots({ authorUserId: "1", body: { text: "@Chorus nice work" } }, { people, bots, joinIn: true, talkingWith: "7" }), [bots[1]],
+    "on too, a typed @Name calls that bot and the one talked with stays out");
   assert.deepEqual(addressedBots({ ...message, body: { text: "Kim, and for Saturday?" } }, { people, bots, awake: new Set(["7"]), talkingWith: "7" }),
     [{ ...bots[0], mayPass: true }], "turning to a person: the awake bot decides instead of answering");
   const archived = [...bots, { bot_id: "9", name: "Bo", archived_at: "2026-11-30" }];

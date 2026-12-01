@@ -7044,3 +7044,15 @@ said "image allowed" and "versions under each item", which the picture check too
 Builder's reply about building versions was sent back as if it claimed one. "Image" and "versions" now ask for a
 picture only after a making word ("make three versions", "create an image") (`replyChecks.js` `WANTS_PICTURE`).
 Proved by `tests/server/pictureCheck.test.js`.
+
+## D-193 — A message that calls a bot is for that bot alone (2026-12-01)
+
+*Amends D-129 and D-174. The owner, on a room's other bot answering a message written to the Builder: "Bots stay out
+when another is called."*
+
+In a room whose bots join in (or one with a bot awake, D-174), a message that called one bot still went to the others
+to decide whether to add something, and one did, first, while the bot called was still thinking. Now a message that
+calls a bot (by @-mention, a typed "@Name" or its name as a word, or a reply to its message) reaches only the bots it
+calls; the others stay out, listening or not (`addressedBots.js`). A message calling no bot goes as before: the bot
+being talked with answers, and the others listening decide. Proved by `tests/server/awakeBots.test.js` and
+`tests/server/joinInChats.integration.test.js`.
