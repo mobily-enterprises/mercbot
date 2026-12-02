@@ -71,6 +71,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | Template | What it's for | Also for |
 |---|---|---|
 | **Budget** | What comes in and goes out, by category against a monthly limit, month by month. | Personal |
+| **Calendar** | Your own events and your Google calendars side by side, on Today, Week, Month and Agenda. Change a linked event here and it changes in Google too; if Google says no, nothing changes. | Personal, Small business |
 | **Chores and points** | Chores on a board for each child; a grown-up approves what's done, and the points add up. | — |
 | **Family calendar** | Everyone's plans on one month and week calendar, on the home's shared events, so other apps see them too. | — |
 | **Family health** | Each person's appointments, vaccinations, prescriptions and results, with what's due next. Best kept private. | Personal |
@@ -130,7 +131,7 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 | Bills and subscriptions | Billfold |
 | Budget | Nest Egg |
 | Chores and points | Sweep |
-| Family calendar | Kitbag |
+| Calendar, Family calendar | Planner |
 | School and activities | Satchel |
 | Home maintenance | Joist |
 | Plant care | Fernhill |
@@ -196,6 +197,18 @@ Study keeps its books in the same **Books** table as **Reading list**, so a book
 **Courses** starts with where you left off: **Carry on** opens the next lesson you haven't done. A lesson's page leads with how your exercise stands, then the lesson, the exercise and your code; the quiz asks one question at a time and says right away whether you picked the right answer, and why.
 
 **Make your own LLM** is a complete course, written in the app: its lessons and checks need no AI, though asking its bot about a lesson does. Pick **Python** or **JavaScript**, then work through 14 short lessons: lists and loops, counting, probabilities and sampling, vectors and matrices, softmax, loss and a step downhill, characters as tokens, a bigram model, writing text by sampling, a tiny neural model, and attention with a context of 8 characters. Each lesson's exercise has checks your code must pass, and every function you get right joins your own library. At the end, give your model a book (a text, Word or PDF file), press **Train my model** (about a minute), and talk to it: it continues what you write in the book's style. It's tiny, so expect something that looks like the book from far away, with real words now and then: it continues your words rather than understanding them. As with any app, changing its lessons makes it your own fork. It used to be a template of its own: an app made from that keeps working as it is.
+
+## Calendar: your events and your Google calendars
+
+The **Calendar** app shows your home's events on **Today**, **Week**, **Month** and **Agenda**. Its events are the home's shared events, so other apps see them too.
+
+- **Your own events.** Add them with the button. They live in the app.
+- **A Google calendar.** Under **Settings → Calendars**, add a calendar, give it your Google account and the calendar's id, then press **Link to Google**. Its events come in, and when something changes in Google it comes in as it happens (and at least every hour). Your Google Calendar must be connected in **Connect apps**, and the app allowed to use it.
+- **Changing a linked event.** Use **Change** or **Remove** on its page: Google changes first, and only then does the app. If Google refuses, nothing changes and you're told why. Other ways of editing a linked event are refused, so the two never disagree.
+- **Your own details.** Each event can carry what only your home needs: whom it's for, tags and what to get ready.
+- **Unlinking.** **Unlink from Google** stops the changes coming in. The events stay, as your own.
+
+Planner, the bot that comes with it, adds, moves and removes events for you, in your calendars and in the app.
 
 ## What a template leaves out
 

@@ -5,6 +5,8 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
 
 ## Sources
 
+- `bot-templates/planner.json`
+
 - Main: `packages/bots/src/server/templates.js`
 - `packages/bots/src/server/botsService.js`
 - `packages/bots/src/server/registerRoutes.js`
@@ -57,6 +59,12 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
 - `src/components/mercbot/useBotPlan.js`
 
 ## Public contract
+
+- **Planner and templates another took over (D-212):** Planner is the gallery's one bot that changes calendars. A
+  template with `replacedBy` (a gallery template's slug) is left out of `GALLERY` and teams and kept in `LIBRARY`, so
+  its bots keep working; Kitbag's is Planner. Every other template that reads calendars hands event changes to Planner
+  with message_bot.
+
 
 - **Gallery (public):** `GET /api/templates` lists Mercbot's own templates (summaries: name, look,
   area, description, creator, `team`, featured, `tested`: the day it last passed its end-to-end

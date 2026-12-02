@@ -137,6 +137,16 @@ A home's owners and admins can **Add an address**, such as `https://api.example.
 
 Each call has 10 seconds and up to 1 MB of answer, and doesn't follow redirects to other addresses.
 
+## Webhooks: when another service tells your app something changed
+
+Some services can call an address whenever something changes there, instead of the app asking them over and over. A button's or a job's script opens such an address for the app, names the table its calls go into, and gives the address to the service.
+
+- **Each call becomes one record** in that table, with what the service sent. A job watching the table picks the calls up in batches and does what they ask: a script, never a bot, so a flood of calls can't spend your credit on AI.
+- **Limits.** An address takes at most 60 calls a minute and 2,000 a day; past that, calls are turned away. A call the service sends twice is kept once, and one larger than 256 KB is turned away.
+- **Its address is its key.** Anyone with it can call it, so the script keeps it to itself and the service. Renewing it gives a new address and stops the old one; closing it stops it.
+
+The Calendar template uses one to hear about changes in your Google calendars.
+
 ## Connected apps
 
 Scripts can use the home's connected apps directly, with no bot in between: read mail in Gmail or Outlook, look at calendars, contacts, Google Drive, OneDrive, GitHub and Sedna, and use connectors such as Notion, Calendly and Todoist. They use the same connections, and the same rules, as the bots.

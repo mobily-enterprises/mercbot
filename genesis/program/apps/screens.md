@@ -80,6 +80,12 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 ## Public contract
 
+- **Every inner screen has a parent (D-211):** below the top level, a screen that isn't public, a view or a view's copy
+  names its `parent` (`screenShape.js` `NO_PARENT`), checked once the first screen and the navigation are right. A
+  button's or script's `go` to the page the person came from (the trail's last) leaves the open screen through JSKIT's
+  `finish` (`appNavigation.js` `returnsToTop`), so Up goes on from there. A records calendar passes `span` (week).
+
+
 - `POST …/apps/:slug/query {screen, query, state, params, version}` runs one declared query of
   that screen: a list (filter, sort, pages of 100), one record, or totals. Page values are limited
   to the declared ones and their types. A query touching a removed field fails closed

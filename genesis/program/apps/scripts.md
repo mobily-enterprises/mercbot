@@ -6,6 +6,9 @@ everything they read or write goes through the data gate, audited as the script.
 
 ## Sources
 
+- `packages/apps/src/server/appWebhooks.js`
+- `migrations/20261221120000_app_webhooks.cjs`
+
 - Main: `packages/apps/src/server/scripts.js`
 - `packages/apps/src/server/scriptChecks.js`
 - `packages/apps/src/server/scriptPool.js`
@@ -37,6 +40,15 @@ everything they read or write goes through the data gate, audited as the script.
 - `packages/apps/src/shared/computerCheck.js`
 
 ## Public contract
+
+- **Webhooks (D-213):** a button's or job's script has `webhooks.address(name, { table })`, `renew(name)` and
+  `close(name)` (`appWebhooks.js`; a test answers them from its `webhooks`). The address is
+  `<APP_PUBLIC_URL>/api/hooks/<id>.<seal>`, the seal an HMAC of the id and generation from the session secret, stored
+  nowhere. `POST /api/hooks/:token` takes a call without a session: 404 for an unknown, wrong or closed address, 413
+  over 256 KB, 429 past 60 a minute or 2,000 a day, 200 without a record for a repeat (`app_webhook_calls`, unique per
+  address and key); otherwise 202 and one record (`body`, kept `headers`, `received`) of the named table, written as
+  "Webhook <name>", which the app's watching job takes. Calls are kept 30 days.
+
 
 - A script (`app_scripts`, one per app and key, versioned and audited as action `script`) has a
   kind, a summary people read, code defining `main`, tests and settings. It is saved only when

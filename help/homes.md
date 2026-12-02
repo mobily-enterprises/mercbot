@@ -50,7 +50,7 @@ Each bot in a set is one of Mercbot's templates and starts as any new bot does: 
 
 The sets and their bots:
 
-- **Busy household**: Sweep (chores), Pantry (meals), Kitbag (kids), Satchel (school), Billfold (bills), Joist (upkeep)
+- **Busy household**: Sweep (chores), Pantry (meals), Planner (the calendar and the kids' activities), Satchel (school), Billfold (bills), Joist (upkeep)
 - **Personal life**: Streak (habits), Nest Egg (money), Parley (language), Fernhill (plants), Waypoint (job search)
 - **Local service business**, for a salon, a plumber, a clinic: Porchlight (enquiries), Slotwise (bookings), Tender (quotes), Rapport (follow-up), Kindly (reviews), Docket (invoices)
 - **Small shop**: Restock (stock), Chorus (social), Kindly (reviews), Docket (invoices), Rapport (follow-up)

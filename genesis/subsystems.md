@@ -459,6 +459,9 @@ subsystem write them to the home's Database files.
 - Table `database` `default` `app_practices`
 - Table `database` `default` `app_connected_confirms`
 - Table `database` `default` `app_send_counts`
+- Table `database` `default` `app_webhooks`
+- Table `database` `default` `app_webhook_calls`
+- Table `database` `default` `app_catalogues`
 - Table `database` `default` `any_records`
 - Table `database` `default` `any_links`
 - Table `database` `default` `any_resource_configs`

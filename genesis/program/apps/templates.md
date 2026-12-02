@@ -4,6 +4,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 
 ## Sources
 
+- `packages/apps/src/server/appCatalogue.js`
+- `migrations/20261221120100_app_catalogues.cjs`
+- `packages/apps/templates/calendar.json`
+
 - Main: `packages/apps/src/server/templates.js`
 - `packages/apps/src/server/templateFollow.js`
 - `packages/apps/src/server/templateCopies.js`
@@ -78,6 +82,21 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `src/components/apps/AppsTemplates.vue`
 
 ## Public contract
+
+- **The catalogue from a repository (D-216):** with `appsCatalogue: { repository, ref }` in the configuration (a GitHub
+  address only), `appCatalogue.js` reads the ref's newest commit every 10 minutes on a server doing shared work, and
+  on demand for the copy's runners (`GET /api/w/:home/apps-catalogue`, `POST …/refresh`). A new commit's
+  `templates/*.json` (at most 200, 512 KB each) is checked as the bundled apps are (shape, save check on its own
+  tables, upgrades, each script's checks and tests); only when all pass is it recorded live (`app_catalogues`, one live
+  at most) and taken in by every server (`useTemplates`, in place) within a minute. A refused commit is recorded with
+  its problems and not checked again; an unreachable repository changes nothing. Unset, `BUNDLED_TEMPLATES` are the
+  catalogue.
+- **Calendar (D-214, D-215):** events on the shared `events`, with `cal_calendars`, the one-to-one extensions
+  `cal_event_links` and `cal_event_details`, and `cal_pushes` for Google's notices. `change_event` and `remove_event`
+  change a linked event in Google first; the rule `linked_change_here` refuses any other change to it;
+  `link_calendar`, `take_google_news`, `sync_hourly`, `renew_channels` and `unlink_calendar` keep it in sync through
+  `calendar_info`'s `changes`, `watch` and `stop`. It comes with Planner.
+
 
 - 59 templates, one file each in `packages/apps/templates/` (D-141, D-143, D-146; D-162's amendments of 30 Nov merged
   Household bills into Bills and subscriptions, Quotes into Quotes and invoices, Bookings into Appointments, Wish list
