@@ -79,7 +79,7 @@ Each app's details have their own **Activity** tab, showing only the data change
 
 ### One record's history
 
-In the **Data** tab, open a record's **⋮** menu and choose **History** to see every change to that record alone. See [Your data: tables, fields and records](/help/apps-data).
+In **My data**, open a record's **⋮** menu and choose **History** to see every change to that record alone. See [Your data: tables, fields and records](/help/apps-data).
 
 ## The health warning
 

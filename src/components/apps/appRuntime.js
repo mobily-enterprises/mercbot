@@ -1,6 +1,7 @@
 import { getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
 import { APP_ICONS, FIELD_REFERENCE, ME, celSchema, evaluateFormula, formatMoney, formulaRecord, isFormula, plainValue, refersToRemovedField, showValue as showSharedValue } from "@local/apps/shared";
 import { appsApi } from "./appsApi.js";
+import { heardOnThisPage } from "./useLiveData.js";
 
 // The browser side of an app screen (D-35): page values, query results, formulas and buttons.
 // Formulas are evaluated here only to show things; every query and button runs on the server
@@ -352,6 +353,9 @@ export function createScreenRuntime({
       // A screen being left reads nothing again; one staying reads again quietly, what it shows kept until the new
       // answers arrive, so a button never flashes the screen's parts into skeletons (D-161).
       if (!result.dryRun && !leaves(result.effects)) await loadAll({ quiet: true });
+      // A draft's practice copy sends no change notice (D-71): the other screens on the page hear its tables here.
+      const practiced = [...new Set((result.practice?.changes || []).map((change) => String(change.table)))];
+      if (practiced.length) heardOnThisPage(practiced);
       onEffects(saysItself ? { ...result, effects: (result.effects || []).filter((effect) => !effect?.notify) } : result);
       return result;
     } catch (error) {

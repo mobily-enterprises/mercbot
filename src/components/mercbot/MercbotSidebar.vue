@@ -9,6 +9,8 @@ import { chatTitle } from "./chatView.js";
 import { initialsOf } from "./messageAuthors.js";
 import MercbotHomeSwitcher from "./MercbotHomeSwitcher.vue";
 import MercbotAppsEntry from "../apps/MercbotAppsEntry.vue";
+import { useRouter } from "vue-router";
+import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { usePinnedApps } from "../apps/usePinnedApps.js";
 import MercbotFilesEntry from "../files/MercbotFilesEntry.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
@@ -55,6 +57,9 @@ const appIcons = ["$calendarToday", "$mail", "$description"];
 // the home's name its room).
 // The apps whose bot the person talks to join it (D-147).
 const { pinned: pinnedApps, open: openApp } = usePinnedApps({ appChats: () => props.model.appChats || [] });
+// The Apps heading's + goes to App Center's Get apps (D-202).
+const router = useRouter();
+const paths = usePaths();
 
 </script>
 
@@ -98,6 +103,7 @@ const { pinned: pinnedApps, open: openApp } = usePinnedApps({ appChats: () => pr
         :home-name="homeName"
         :apps="pinnedApps"
         @open-app="openApp"
+        @get-apps="router.push({ path: paths.page('/apps'), query: { tab: 'templates' } })"
         @select="emit('select', $event)"
         @command="emit('command', $event)"
         @new-room="emit('new-chat')"

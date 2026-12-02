@@ -4,6 +4,8 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 
 ## 2 December 2026
 
+- **Apps open one way:** wherever you open an app (the sidebar, an App Center tile, a draft's **Preview**, a link), it gets its own screen and its icon joins a slim bar at the bottom of the page, after **Chats**, on a phone and a computer alike. On a computer, drag an app's icon to the right of the window to keep it beside your chats, one at a time; **Back to the bar** at the top of its panel, or dragging the panel down onto the bar, puts it back. **Open beside chats**, **Open in new window** and **Open full screen** are gone. See [Keep apps open while you chat](/help/apps#keep-apps-open-while-you-chat).
+- **App Center's tabs:** **My apps**, **Get apps** (the ready-made apps, once **Templates**), **My data**, **Activity**, **Scripts** and **Look**. The **+** beside the sidebar's **Apps** heading opens **Get apps**. **Scripts** is now a list grouped by app, each script with what it does, its kind and when it last ran.
 - **One computer for each chat:** each chat now has one computer, "This chat's computer", run by the bot that leads the chat: the first bot in it, or the one you choose with **Make leader** (the star beside a bot) in **Chat details**. Only the leader uses the computer, for web pages, sign-ins and coding, and the other bots in the chat ask it with an @mention when a step needs it. **Chat details** has one **Computer** tab with that one computer, and **Settings** → **Computer** resets your chats' computers. Only the leader runs routines in its chat, so choosing a leader, or the leader leaving, moves the chat's other routines to it, with a line in the chat.
 
 ## 1 December 2026

@@ -1,17 +1,20 @@
 import { effectScope, reactive, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 
-// The apps a person keeps open beside the chats or over them (D-185), per home on each device: in the order they were
-// opened (the computer's tabs, the phone's bar), the one on show, and each one's last screen, so it reopens there.
-// At most OPEN_MOST are kept; the LIVE_MOST used last keep their page loaded (their frame), the rest reopen from their
-// last screen when shown.
+// The apps a person keeps open (D-185, D-202), per home on each device: in the order they were opened (the bar at the
+// foot of the page), the one on show on its own screen (`active`), the one a computer keeps beside the chats
+// (`beside`), and each one's last screen, so it reopens there. Each open app is in one place: on show, beside the chats,
+// or only in the bar. At most OPEN_MOST are kept; the LIVE_MOST used last keep their page loaded (their frame), the rest
+// reopen from their last screen when shown.
 export const OPEN_MOST = 8;
 export const LIVE_MOST = 4;
 const KEY = (home) => `mercbot.openApps.${home}`;
 
 /** A fresh state: no app open. */
-export const noApps = () => ({ apps: [], active: "" });
+export const noApps = () => ({ apps: [], active: "", beside: "" });
 
-/** `app` opened (or shown again) at `path`, or at its last screen: it becomes the one on show. */
+/** `app` opened (or shown again) at `path`, or at its last screen: it becomes the one on show, on its own screen. */
 export function opened(state, app, now, path = "") {
   const known = state.apps.find((each) => each.slug === app.slug);
   const entry = {
@@ -29,16 +32,35 @@ export function opened(state, app, now, path = "") {
     const oldest = apps.reduce((first, each) => (each.usedAt < first.usedAt ? each : first));
     apps = apps.filter((each) => each !== oldest);
   }
-  return { apps, active: app.slug };
+  const beside = state.beside && state.beside !== app.slug && apps.some((each) => each.slug === state.beside) ? state.beside : "";
+  return { apps, active: app.slug, beside };
 }
 
-/** `slug` closed: gone from the list, and nothing on show when it was. */
-export const closed = (state, slug) => ({ apps: state.apps.filter((each) => each.slug !== slug), active: state.active === slug ? "" : state.active });
+/** `slug` closed: gone from the list, and from its screen or beside the chats when it was there. */
+export const closed = (state, slug) => ({
+  apps: state.apps.filter((each) => each.slug !== slug),
+  active: state.active === slug ? "" : state.active,
+  beside: state.beside === slug ? "" : state.beside || ""
+});
 
-/** `slug` on show again (now its last use), or the chats when "". */
-export const shown = (state, slug, now) => (slug
-  ? { apps: state.apps.map((each) => (each.slug === slug ? { ...each, usedAt: now } : each)), active: state.apps.some((each) => each.slug === slug) ? slug : state.active }
-  : { ...state, active: "" });
+/** `slug` kept beside the chats (a computer's, one at a time: another there goes back to the bar), off its own screen. */
+export const besideChats = (state, slug) => (state.apps.some((each) => each.slug === slug)
+  ? { ...state, active: state.active === slug ? "" : state.active, beside: slug }
+  : state);
+
+/** The app beside the chats back in the bar, still open. */
+export const backToBar = (state) => ({ ...state, beside: "" });
+
+/** `slug` on show again on its own screen (now its last use; no longer beside the chats), or the chats when "". */
+export function shown(state, slug, now) {
+  if (!slug) return { ...state, active: "" };
+  if (!state.apps.some((each) => each.slug === slug)) return state;
+  return {
+    apps: state.apps.map((each) => (each.slug === slug ? { ...each, usedAt: now } : each)),
+    active: slug,
+    beside: state.beside === slug ? "" : state.beside || ""
+  };
+}
 
 // A screen of app `slug`: its own address, or a path below it, with nothing a URL would read as another place.
 function insideApp(slug, path) {
@@ -63,7 +85,8 @@ export function readOpenApps(home, storage = globalThis.localStorage) {
     const kept = JSON.parse(storage?.getItem(KEY(home)) || "null");
     if (!kept || !Array.isArray(kept.apps)) return noApps();
     const apps = kept.apps.filter((each) => each && typeof each.slug === "string" && typeof each.path === "string").slice(0, OPEN_MOST);
-    return { apps, active: apps.some((each) => each.slug === kept.active) ? kept.active : "" };
+    const known = (slug) => apps.some((each) => each.slug === slug);
+    return { apps, active: known(kept.active) ? kept.active : "", beside: known(kept.beside) && kept.beside !== kept.active ? kept.beside : "" };
   } catch {
     return noApps();
   }
@@ -81,8 +104,9 @@ function writeOpenApps(home, state, storage = globalThis.localStorage) {
 const homes = new Map();
 
 /**
- * A home's open apps on this device, shared by everything that shows or opens them: `state` ({ apps, active }) and
- * `open`, `close`, `show`, `hide`, `at` (a screen or a title an app told), and `live()`.
+ * A home's open apps on this device, shared by everything that shows or opens them: `state` ({ apps, active, beside })
+ * and `open`, `close`, `show`, `hide`, `beside` (keep one beside the chats), `back` (to the bar), `at` (a screen or a
+ * title an app told), and `live()`.
  * @param {string} home the home's slug
  */
 export function useOpenApps(home) {
@@ -100,7 +124,26 @@ export function useOpenApps(home) {
     close: (slug) => set(closed(state, slug)),
     show: (slug) => set(shown(state, slug, Date.now())),
     hide: () => set(shown(state, "", Date.now())),
+    beside: (slug) => set(besideChats(state, slug)),
+    back: () => set(backToBar(state)),
     at: (slug, change) => set(told(state, slug, change)),
     live: () => liveSlugs(state)
   };
 }
+
+/**
+ * The one way to open an app (D-202): wherever it's opened from (the sidebar, App Center, a chat's card, Settings), it
+ * goes on show on its own screen, its icon in the bar at the foot of the home's page, at `path` (a screen inside it,
+ * such as its draft) or its last screen; the home's page comes up when this isn't it.
+ */
+export function useOpenApp() {
+  const route = useRoute();
+  const router = useRouter();
+  const paths = usePaths();
+  return function openApp(app, path = "") {
+    useOpenApps(String(route.params.workspaceSlug || "")).open(app, path);
+    const home = paths.page("/");
+    if (route.path !== home && route.path !== home.replace(/\/$/u, "")) router.push(home);
+  };
+}
+

@@ -2,14 +2,14 @@ import { computed, onBeforeUnmount, onMounted, reactive, watch } from "vue";
 import { embeddedAddress, listenToApps } from "./appEmbed.js";
 
 /**
- * The frames of the open apps beside the chats or over them (D-185), for the computer's panel and the phone's layer:
+ * The frames of the open apps (D-185, D-202), for the layer above the bar and the panel beside the chats:
  * each live app's frame address, set once when its frame is made (the app moves itself on from there, and a new address
  * would load it again; one that stops being live is forgotten, so it reopens at its last screen), and the apps' messages,
  * heard only from their own frames.
  * @param {{ apps: object[], live: string[], homeBase: string }} props the open apps, the slugs kept loaded, `/w/<home>`
- * @param {{ on?: string, emit: Function }} options `on` "phone" for the phone's layer; `emit` the component's, which
- *   gets the app's close button as "close" (slug) on a computer, which closes its tab, and as "hide" on a phone, which
- *   goes back to the chats and keeps it open; "go" (path) for a place in Mercbot outside the app, such as Ask Builder's
+ * @param {{ on?: string, emit: Function }} options `on` "layer" for the layer above the bar; `emit` the component's,
+ *   which gets the app's close button as "hide" in the layer, which goes back to the chats and keeps it open, and as
+ *   "close" (slug) beside the chats, which closes it; "go" (path) for a place in Mercbot outside the app, such as Ask Builder's
  *   chat; and "told" (slug, change) for a screen or a title
  */
 export function useAppFrames(props, { on = "", emit }) {
@@ -27,7 +27,7 @@ export function useAppFrames(props, { on = "", emit }) {
   let stopListening = () => {};
   onMounted(() => {
     stopListening = listenToApps((message, slug) => {
-      if (message.action === "close") emit(on === "phone" ? "hide" : "close", slug);
+      if (message.action === "close") emit(on === "layer" ? "hide" : "close", slug);
       else if (message.action === "go") emit("go", message.path);
       else if (message.action === "at") emit("told", slug, { path: String(message.path || "") });
       else emit("told", slug, { name: message.name, icon: message.icon, color: message.color, picture: message.picture });

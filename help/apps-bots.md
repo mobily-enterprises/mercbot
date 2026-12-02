@@ -114,7 +114,7 @@ A bot only hears about a public submission if it is watching that table. Even th
 ## Questions
 
 ### Can a bot delete my records?
-No. Nobody can delete a record. A bot can mark one obsolete, which you can see with **Show obsolete** in the Data tab and undo with **Restore**.
+No. Nobody can delete a record. A bot can mark one obsolete, which you can see with **Show obsolete** in My data and undo with **Restore**.
 
 ### Will a bot see records from an app I can't open?
 Yes, unless its table is private. Apps don't fence records; tables do. A bot helping you reads every table you can, so a home's owner or admin makes a table private to keep its records to some people, and their bots.

@@ -1,10 +1,8 @@
-// An app kept open beside the chats or over them (D-185): the same app page, loaded with `?in=panel` in a frame of the
-// home's own page (the computer's panel, the phone's layer), or with `?in=window` in a browser window of its own. It
-// tells the page around it what it is and where it is with small messages, and its close button closes it there rather
-// than leaving for App Center.
+// An app kept open (D-185, D-202): the same app page, loaded with `?in=panel` in a frame of the home's own page, on
+// its own screen above the bar (`&on=layer`) or beside the chats on a computer. It tells the page around it what it is
+// and where it is with small messages, and its close button closes it there rather than leaving for App Center.
 
 export const SOURCE = "mercbot-app";
-export const WINDOW_PREFIX = "mercbot-app-";
 
 const inFrame = (view) => {
   try {
@@ -15,15 +13,13 @@ const inFrame = (view) => {
 };
 
 /**
- * Where this app page runs: "panel" in a frame of the home's page, "window" in a browser window of its own, "" as a
- * page as before. `on` is "phone" when the page around it is the phone's layer.
+ * Where this app page runs: "panel" in a frame of the home's page, "" as a page of its own (its address visited). `on`
+ * is "layer" on its own screen above the bar, "" beside the chats.
  * @param {{ search: string, view?: Window }} where
  */
 export function embedMode({ search, view = globalThis.window }) {
   const query = new URLSearchParams(search);
-  const asked = query.get("in");
-  if (asked === "panel" && view && inFrame(view)) return { mode: "panel", on: query.get("on") === "phone" ? "phone" : "computer" };
-  if (asked === "window" && view && !inFrame(view)) return { mode: "window", on: "computer" };
+  if (query.get("in") === "panel" && view && inFrame(view)) return { mode: "panel", on: query.get("on") === "layer" ? "layer" : "" };
   return { mode: "", on: "" };
 }
 
@@ -34,7 +30,7 @@ export function keptPath(path, query) {
   return search.size ? `${path}?${search}` : path;
 }
 
-/** The same address with this embedding's own `in` (and `on`) added, for a panel or a window. */
+/** The same address with this embedding's own `in` (and `on`) added. */
 export function embeddedAddress(address, mode, on = "") {
   const [path, query = ""] = String(address).split("?");
   const search = new URLSearchParams(query);
@@ -46,11 +42,11 @@ export function embeddedAddress(address, mode, on = "") {
 
 /**
  * Tells the page around an embedded app something, to its own origin only: `{ action: "close" | "at" | "title" | "go",
- * ... }`. A window of its own tells the page that opened it, while it's still open. Answers whether there was one to tell.
+ * ... }`. Answers whether there was one to tell.
  */
 export function tellParent(message, view = globalThis.window) {
-  const around = view?.parent && view.parent !== view ? view.parent : view?.opener;
-  if (!around || around.closed) return false;
+  const around = view?.parent && view.parent !== view ? view.parent : null;
+  if (!around) return false;
   around.postMessage({ source: SOURCE, ...message }, view.location.origin);
   return true;
 }
@@ -63,16 +59,15 @@ export const pathToGo = (path) => (typeof path === "string" && path.startsWith("
 
 /**
  * The home's page hears its embedded apps: only messages from its own origin, from one of `frames()` (each embedded
- * app's frame, by its slug), shaped as an app's message. With no `frames`, it hears the apps in windows of their own
- * instead, by their windows' names. Answers a function that stops listening.
+ * app's frame, by its slug), shaped as an app's message. Answers a function that stops listening.
  * @param {(message: object, slug: string) => void} handler
  * @param {() => Map<string, Window | null>} frames each embedded app's frame window, by slug
  * @param {Window} [view]
  */
-export function listenToApps(handler, frames = null, view = globalThis.window) {
+export function listenToApps(handler, frames, view = globalThis.window) {
   const hear = (event) => {
     if (event.origin !== view.location.origin || event.data?.source !== SOURCE) return;
-    const slug = frames ? [...frames()].find(([, frame]) => frame && frame === event.source)?.[0] : windowSlug(event.source);
+    const slug = [...frames()].find(([, frame]) => frame && frame === event.source)?.[0];
     if (!slug || !["close", "at", "title", "go"].includes(event.data.action)) return;
     handler(event.data, slug);
   };
@@ -80,32 +75,28 @@ export function listenToApps(handler, frames = null, view = globalThis.window) {
   return () => view.removeEventListener("message", hear);
 }
 
-function windowSlug(source) {
+const NOTICE_KEY = (slug) => `mercbot.appNotice.${slug}`;
+
+/**
+ * A note for an app's next load, such as a template's draft just installed (D-202: it opens in the bar, in a frame, so
+ * the note waits in this tab's session storage rather than travelling with the page). `{ text, color? }`.
+ */
+export function leaveNotice(slug, notice, storage = globalThis.sessionStorage) {
   try {
-    const name = String(source?.name || "");
-    return name.startsWith(WINDOW_PREFIX) ? name.slice(WINDOW_PREFIX.length) : "";
+    storage?.setItem(NOTICE_KEY(slug), JSON.stringify(notice));
   } catch {
-    return "";
+    // Storage unavailable: the app opens without the note.
   }
 }
 
-/**
- * The home's page hears its apps' windows of their own: a place in Mercbot outside the app (Ask Builder's chat, a link
- * to a chat) that a window goes to opens here, whatever page this is, and this window comes to the front. Answers a
- * function that stops listening.
- * @param {(path: string) => void} go opens a path inside Mercbot (the router's push)
- * @param {Window} [view]
- */
-export function followAppWindows(go, view = globalThis.window) {
-  return listenToApps((message) => {
-    const path = message.action === "go" ? pathToGo(message.path) : "";
-    if (!path) return;
-    view.focus();
-    go(path);
-  }, null, view);
+/** The note left for app `slug`, taken (so it shows once), or null. */
+export function takeNotice(slug, storage = globalThis.sessionStorage) {
+  try {
+    const kept = JSON.parse(storage?.getItem(NOTICE_KEY(slug)) || "null");
+    storage?.removeItem(NOTICE_KEY(slug));
+    return kept && typeof kept.text === "string" ? kept : null;
+  } catch {
+    return null;
+  }
 }
 
-/** Opens an app in a browser window of its own, one per app (a second Open reaches the same window). */
-export function openAppWindow(address, slug, view = globalThis.window) {
-  return view.open(embeddedAddress(address, "window"), `${WINDOW_PREFIX}${slug}`, "popup,width=480,height=820");
-}

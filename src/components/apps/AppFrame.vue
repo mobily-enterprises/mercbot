@@ -44,8 +44,7 @@ import { useAppStyle } from "@/components/apps/useAppStyle.js";
 import { APP_LAYER_KEY, APP_SCREEN_KEY } from "@/components/apps/screenKeys.js";
 import { useSnackbar } from "@/components/apps/useSnackbar.js";
 import { forWhatTheyMayChange } from "@/components/apps/appReadOnly.js";
-import { embedMode, keptPath, openAppWindow, tellParent } from "@/components/apps/appEmbed.js";
-import { useOpenApps } from "@/components/apps/useOpenApps.js";
+import { embedMode, keptPath, takeNotice, tellParent } from "@/components/apps/appEmbed.js";
 
 // An app in its own frame (D-35): /w/<home>/apps/<app>/<screen>/<record id>. Its navigation is
 // the platform's, chosen by the window (D-168): a bottom bar on a phone's main screens, a rail wider, and its Settings
@@ -125,7 +124,7 @@ onBeforeRouteUpdate((to, from) => {
   const leavesEmbed = Boolean(embed.mode) && to.query.in !== embed.mode;
   if (!toList && !instead && !leavesDraft && !leavesEmbed) return true;
   const path = toList ? toList.path : instead ? `${base}/${instead}` : to.path;
-  const embedQuery = leavesEmbed ? { in: embed.mode, ...(embed.on === "phone" ? { on: "phone" } : {}) } : {};
+  const embedQuery = leavesEmbed ? { in: embed.mode, ...(embed.on ? { on: embed.on } : {}) } : {};
   return { path, query: { ...to.query, ...(toList?.query || {}), ...(leavesDraft ? { version: "draft" } : {}), ...embedQuery }, hash: to.hash };
 });
 const publishing = ref(false);
@@ -169,7 +168,9 @@ const below = computed(() => (settingsShown.value || Boolean(runtime.value?.scre
 const { label: exitWords, leave } = useAppExit(() => paths.page(`/apps/${slug.value}`), { closes: () => !below.value, embed });
 
 // A note handed over by the page that opened this app (say, after installing a template).
-if (window.history.state?.notice?.text) notify(window.history.state.notice.text, window.history.state.notice.color);
+// A note left for this app's next load, such as its template's draft just installed (appEmbed.js leaveNotice).
+const notice = takeNotice(slug.value);
+if (notice) notify(notice.text, notice.color);
 
 // Changes in connected apps a button asked for that the person's approval rules ask about (D-136): confirmed one at a
 // time, then made as them.
@@ -351,28 +352,10 @@ async function askBuilder(part = null, about = "") {
 const { pointing, highlight, onPointMove, onPointClick, point } = usePointAndAsk(askBuilder);
 // A phone's overflow menu ends with the platform's entries: the Settings page where no rail has it, then Ask Builder,
 // Point and ask and App details; on a record's page, after the screen's own actions (AppBarActions), so the bar has one.
-// The app on its own page keeps open beside the chats (over them on a phone) or, on a computer, in a window of its own
-// (D-185), at the screen it's on, and this page closes: moved beside the chats, the chats replace it; moved to a window,
-// it closes as its X does. Either way the browser's Back never comes back to it. One already kept open, or a view,
-// doesn't offer it.
-const hereInHome = () => keptPath(route.path.replace(/^\/w\/[^/]+/u, ""), route.query);
-const keepOpen = computed(() => (embed.mode || isView.value || !loaded.value?.app ? null : {
-  beside: () => {
-    useOpenApps(home.value).open({ ...loaded.value.app, slug: slug.value }, hereInHome());
-    router.replace(paths.page("/"));
-  },
-  // On a phone it stays open over the chats, a tap away in the bar at their foot.
-  label: isCompact.value ? "Keep open with chats" : "Open beside chats",
-  window: isCompact.value ? null : () => {
-    openAppWindow(paths.page(hereInHome()), slug.value);
-    leave();
-  }
-}));
 const platformMenu = computed(() => platformEntries({
   settings: navigation.value.settings.length && navKind.value !== "rail" ? screenLocation(SETTINGS) : null,
   settingsCurrent: destination.value === SETTINGS,
   pointing: pointing.value,
-  keep: keepOpen.value,
   ask: () => askBuilder(),
   point: () => point(),
   details: () => {
@@ -528,10 +511,6 @@ async function publish() {
                  where no rail has it (D-168), sit in one overflow menu. -->
             <AppMoreMenu v-else-if="smAndDown" :groups="platformMenu" />
             <template v-if="!smAndDown">
-              <template v-if="keepOpen">
-                <v-btn icon="$sideNavigation" variant="text" aria-label="Open beside chats" title="Open beside chats" data-testid="app-open-beside" @click="keepOpen.beside()" />
-                <v-btn icon="$openInNew" variant="text" aria-label="Open in new window" title="Open in new window" data-testid="app-open-window" @click="keepOpen.window()" />
-              </template>
               <v-btn prepend-icon="$smartToy" variant="text" @click="askBuilder()">Ask Builder</v-btn>
               <v-btn icon="$adsClick" :variant="pointing ? 'tonal' : 'text'" :color="pointing ? 'primary' : undefined" aria-label="Point and ask" @click="point()" />
               <v-btn icon="$info" variant="text" aria-label="App details" @click="details = !details" />

@@ -2,41 +2,101 @@
 import { ref } from "vue";
 import AppTile from "../apps/AppTile.vue";
 import { useAppFrames } from "../apps/useAppFrames.js";
+import MercbotTooltip from "./MercbotTooltip.vue";
+import { pressMoved } from "./appDrag.js";
 
-// The apps kept open over the chats on a phone (D-185): a slim bar at the bottom with the chats first and each open app
-// after, in the order they were opened. Tapping one shows it, where it was left; pressing and holding one (or a right
-// click) offers to close it or open it on its own. The app on show fills the space above the bar; its own close button
-// comes back to the chats and keeps it open. The apps used last keep their page loaded (`live`).
+// The bar of open apps at the foot of the home's page (D-185, D-202), on a phone and a computer alike: the chats first,
+// then each open app in the order it was opened. Tapping one shows it on its own screen, above the bar, where it was
+// left; its own close button comes back to the chats and keeps it open. Pressing and holding one (or a right click)
+// offers to close it. On a computer an app can also be kept beside the chats: drag its icon onto the drop target that
+// shows on the right, or choose Keep beside the chats from its menu; it then lives in the panel beside the chats
+// (MercbotAppDock) and its icon here says so. The apps used last keep their page loaded (`live`).
 const props = defineProps({
   // The open apps (useOpenApps): { slug, name, icon, color, picture, path }, in the order they were opened.
   apps: { type: Array, required: true },
-  // The app on show, or "" for the chats.
+  // The app on show on its own screen, or "" for the chats.
   active: { type: String, required: true },
+  // The app kept beside the chats (a computer's), or "".
+  beside: { type: String, default: "" },
   live: { type: Array, required: true },
   // The home's own page address, `/w/<home>`, that every app's path is inside.
   homeBase: { type: String, required: true },
   // Another chat has news: a dot on the chats' button.
-  otherNews: { type: Boolean, default: false }
+  otherNews: { type: Boolean, default: false },
+  // A computer's: dragging an app beside the chats, its close on hover, its tooltip.
+  computer: { type: Boolean, default: false },
+  // An app beside the chats is being dragged back here: the bar says it takes it.
+  receiving: { type: Boolean, default: false },
+  // How wide the panel beside the chats is (0 with none, or where it floats): the app on show leaves it in view.
+  besideWidth: { type: Number, default: 0 }
 });
-const emit = defineEmits(["show", "close", "hide", "told", "full", "go"]);
+const emit = defineEmits(["show", "close", "hide", "told", "go", "beside"]);
 
-const { sources, framed, keepFrame } = useAppFrames(props, { on: "phone", emit });
+// The layer shows the apps on their own screen; the one beside the chats has its frame there instead.
+const layerProps = {
+  get apps() {
+    return props.apps.filter((app) => app.slug !== props.beside);
+  },
+  get live() {
+    return props.live;
+  },
+  get homeBase() {
+    return props.homeBase;
+  }
+};
+const { sources, framed, keepFrame } = useAppFrames(layerProps, { on: "layer", emit });
 
 // Press and hold: the menu for that app, at its button; the tap that ends the hold doesn't also switch.
 const HOLD_MS = 500;
 const menu = ref({ open: false, app: null, target: null });
 let holding = null;
 let held = false;
-function hold(app, event) {
+const letGo = () => clearTimeout(holding);
+const offer = (app, event) => { menu.value = { open: true, app, target: event.currentTarget }; };
+
+// A computer's drag of an app's icon: once it has moved far enough, a picture of the icon follows the pointer and the
+// drop target shows; let go over it, the app goes beside the chats.
+const dragging = ref(null);
+const dropZone = ref(null);
+let pressed = null;
+function press(app, event) {
   held = false;
-  const target = event.currentTarget;
+  pressed = { app, x: event.clientX, y: event.clientY, target: event.currentTarget };
+  if (props.computer && event.pointerType !== "touch") {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    return;
+  }
   clearTimeout(holding);
   holding = setTimeout(() => {
     held = true;
-    menu.value = { open: true, app, target };
+    offer(app, { currentTarget: pressed.target });
   }, HOLD_MS);
 }
-const letGo = () => clearTimeout(holding);
+function move(event) {
+  if (!pressed) return;
+  const next = pressMoved({ computer: props.computer, pointerType: event.pointerType, dragging: Boolean(dragging.value), from: pressed, to: event });
+  if (next === "cancel-hold") letGo();
+  if (next === "drag") dragging.value = { app: pressed.app, x: event.clientX, y: event.clientY, over: overDropZone(event) };
+}
+function overDropZone(event) {
+  const zone = dropZone.value?.getBoundingClientRect();
+  return Boolean(zone) && event.clientX >= zone.left && event.clientX <= zone.right && event.clientY >= zone.top && event.clientY <= zone.bottom;
+}
+function release(event) {
+  letGo();
+  const drag = dragging.value;
+  dragging.value = null;
+  pressed = null;
+  if (!drag) return;
+  // The click that ends a drag doesn't also show the app.
+  held = true;
+  if (overDropZone(event)) emit("beside", drag.app.slug);
+}
+function cancel() {
+  letGo();
+  dragging.value = null;
+  pressed = null;
+}
 function tap(slug) {
   if (held) {
     held = false;
@@ -44,11 +104,11 @@ function tap(slug) {
   }
   emit("show", slug);
 }
-const offer = (app, event) => { menu.value = { open: true, app, target: event.currentTarget }; };
+const besideLabel = (app) => `${app.name}${app.slug === props.beside ? ", beside the chats" : ""}. ${props.computer ? "Drag it to the right to keep it beside the chats; right click" : "Press and hold"} for more`;
 </script>
 
 <template>
-  <div v-show="active" class="mb-switcher__layer">
+  <div v-show="active" class="mb-switcher__layer" :style="besideWidth ? { right: `${besideWidth}px` } : undefined">
     <iframe
       v-for="app in framed"
       v-show="app.slug === active"
@@ -61,43 +121,72 @@ const offer = (app, event) => { menu.value = { open: true, app, target: event.cu
       :data-testid="`switcher-frame-${app.slug}`"
     />
   </div>
-  <nav class="mb-switcher" aria-label="App switcher">
-    <button
-      type="button"
-      class="mb-switcher__item"
-      :class="{ 'mb-switcher__item--on': !active }"
-      :aria-current="!active ? 'page' : undefined"
-      aria-label="Chats"
-      data-testid="switcher-chats"
-      @click="emit('show', '')"
-    >
-      <span class="mb-switcher__pill"><v-icon icon="$chat" size="22" /></span>
-      <span v-if="otherNews" class="mb-switcher__dot" aria-hidden="true" />
-    </button>
-    <button
-      v-for="app in apps"
-      :key="app.slug"
-      type="button"
-      class="mb-switcher__item"
-      :class="{ 'mb-switcher__item--on': app.slug === active }"
-      :aria-current="app.slug === active ? 'page' : undefined"
-      :aria-label="`${app.name}. Press and hold for more`"
-      :data-testid="`switcher-${app.slug}`"
-      @pointerdown="hold(app, $event)"
-      @pointerup="letGo"
-      @pointercancel="letGo"
-      @pointerleave="letGo"
-      @contextmenu.prevent="offer(app, $event)"
-      @click="tap(app.slug)"
-    >
-      <span class="mb-switcher__pill">
-        <AppTile :icon="app.icon || 'apps'" :color="app.color || 'secondary'" :picture="app.picture || null" :size="26" />
-      </span>
-    </button>
+  <!-- While an app's icon is dragged on a computer: where to drop it to keep it beside the chats. -->
+  <div v-if="dragging" ref="dropZone" class="mb-switcher__drop" :class="{ 'mb-switcher__drop--over': dragging.over }" data-testid="beside-drop">
+    <v-icon icon="$sideNavigation" size="28" />
+    <span>Drop here to keep it beside the chats</span>
+  </div>
+  <div v-if="dragging" class="mb-switcher__ghost" :style="{ left: `${dragging.x}px`, top: `${dragging.y}px` }" aria-hidden="true">
+    <AppTile :icon="dragging.app.icon || 'apps'" :color="dragging.app.color || 'secondary'" :picture="dragging.app.picture || null" :size="32" />
+  </div>
+  <nav class="mb-switcher" :class="{ 'mb-switcher--receiving': receiving }" aria-label="App switcher" data-app-bar>
+    <span v-if="receiving" class="mb-switcher__receive">Drop here to put it back in the bar</span>
+    <MercbotTooltip text="Chats" location="top">
+      <template #default="{ props: tip }">
+        <button
+          v-bind="computer ? tip : {}"
+          type="button"
+          class="mb-switcher__item"
+          :class="{ 'mb-switcher__item--on': !active }"
+          :aria-current="!active ? 'page' : undefined"
+          aria-label="Chats"
+          data-testid="switcher-chats"
+          @click="emit('show', '')"
+        >
+          <span class="mb-switcher__pill"><v-icon icon="$chat" size="22" /></span>
+          <span v-if="otherNews" class="mb-switcher__dot" aria-hidden="true" />
+        </button>
+      </template>
+    </MercbotTooltip>
+    <MercbotTooltip v-for="app in apps" :key="app.slug" :text="app.name" location="top">
+      <template #default="{ props: tip }">
+        <button
+          v-bind="computer ? tip : {}"
+          type="button"
+          class="mb-switcher__item"
+          :class="{ 'mb-switcher__item--on': app.slug === active, 'mb-switcher__item--beside': app.slug === beside }"
+          :aria-current="app.slug === active ? 'page' : undefined"
+          :aria-label="besideLabel(app)"
+          aria-keyshortcuts="Delete"
+          :data-testid="`switcher-${app.slug}`"
+          @pointerdown="press(app, $event)"
+          @pointermove="move"
+          @pointerup="release"
+          @pointercancel="cancel"
+          @pointerleave="letGo"
+          @contextmenu.prevent="offer(app, $event)"
+          @keydown.delete.prevent="emit('close', app.slug)"
+          @click="tap(app.slug)"
+        >
+          <span class="mb-switcher__pill">
+            <AppTile :icon="app.icon || 'apps'" :color="app.color || 'secondary'" :picture="app.picture || null" :size="24" />
+          </span>
+          <span v-if="app.slug === beside" class="mb-switcher__beside" aria-hidden="true"><v-icon icon="$sideNavigation" size="12" /></span>
+          <span v-if="computer" class="mb-switcher__close" aria-hidden="true" :title="`Close ${app.name}`" @pointerdown.stop @click.stop="emit('close', app.slug)">
+            <v-icon icon="$close" size="12" />
+          </span>
+        </button>
+      </template>
+    </MercbotTooltip>
     <v-menu v-model="menu.open" :target="menu.target" location="top" content-class="mb-popover">
       <v-list v-if="menu.app" density="compact">
         <v-list-subheader>{{ menu.app.name }}</v-list-subheader>
-        <v-list-item prepend-icon="$fullscreen" title="Open full screen" @click="emit('full', menu.app.slug)" />
+        <v-list-item
+          v-if="computer && menu.app.slug !== beside"
+          prepend-icon="$sideNavigation"
+          title="Keep beside the chats"
+          @click="emit('beside', menu.app.slug)"
+        />
         <v-list-item prepend-icon="$close" title="Close app" @click="emit('close', menu.app.slug)" />
       </v-list>
     </v-menu>
@@ -105,14 +194,11 @@ const offer = (app, event) => { menu.value = { open: true, app, target: event.cu
 </template>
 
 <style scoped>
-/* Over the shell's frame, which the bar below it shortens: the shell (fixed, padded clear of a phone's notch and home
-   bar) is what it's placed in, so it keeps clear of them the same way. */
+/* On show, an app covers the chats (and the details) above the bar; the sidebar and an app kept beside the chats stay
+   in view. Placed in the shell's main column, which the bar ends. */
 .mb-switcher__layer {
   position: absolute;
-  top: env(safe-area-inset-top, 0);
-  right: env(safe-area-inset-right, 0);
-  bottom: calc(56px + env(safe-area-inset-bottom, 0));
-  left: env(safe-area-inset-left, 0);
+  inset: 0 0 48px;
   z-index: 15;
   background: rgb(var(--v-theme-surface));
 }
@@ -125,16 +211,36 @@ const offer = (app, event) => { menu.value = { open: true, app, target: event.cu
 }
 
 .mb-switcher {
+  position: relative;
   display: flex;
   flex: none;
   gap: 4px;
   align-items: center;
-  height: 56px;
+  height: 48px;
   padding: 0 8px;
   overflow-x: auto;
   border-top: 1px solid rgb(var(--v-theme-outline-variant));
   background: rgb(var(--v-theme-surface-container));
   scrollbar-width: none;
+}
+
+.mb-switcher--receiving {
+  outline: 2px dashed rgb(var(--v-theme-primary));
+  outline-offset: -4px;
+  background: rgb(var(--v-theme-primary-container));
+}
+
+.mb-switcher__receive {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 500;
+  color: rgb(var(--v-theme-on-primary-container));
+  pointer-events: none;
 }
 
 .mb-switcher__item {
@@ -156,7 +262,7 @@ const offer = (app, event) => { menu.value = { open: true, app, target: event.cu
 }
 
 .mb-switcher__item:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
+  outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: -2px;
 }
 
@@ -164,9 +270,9 @@ const offer = (app, event) => { menu.value = { open: true, app, target: event.cu
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 36px;
-  border-radius: 18px;
+  width: 48px;
+  height: 32px;
+  border-radius: 16px;
   transition: background-color 150ms ease;
 }
 
@@ -180,12 +286,86 @@ const offer = (app, event) => { menu.value = { open: true, app, target: event.cu
 
 .mb-switcher__dot {
   position: absolute;
-  top: 8px;
+  top: 6px;
   right: 10px;
   width: 8px;
   height: 8px;
   border: 2px solid rgb(var(--v-theme-surface-container));
   border-radius: 50%;
   background: rgb(var(--v-theme-link));
+}
+
+/* The app beside the chats: a small mark of the panel at its corner, an icon rather than a colour alone. */
+.mb-switcher__beside {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: rgb(var(--v-theme-tertiary-container));
+  color: rgb(var(--v-theme-on-tertiary-container));
+}
+
+/* A computer's close, shown while the mouse is over the app; the keyboard closes the focused app with Delete. */
+.mb-switcher__close {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: rgb(var(--v-theme-surface-container-highest));
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.mb-switcher__item:hover .mb-switcher__close {
+  display: flex;
+}
+
+.mb-switcher__drop {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: 56px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  width: 40%;
+  border: 2px dashed rgb(var(--v-theme-primary));
+  border-radius: 16px;
+  background: rgba(var(--v-theme-primary-container), 0.85);
+  color: rgb(var(--v-theme-on-primary-container));
+  font-size: 15px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.mb-switcher__drop--over {
+  border-style: solid;
+  background: rgb(var(--v-theme-primary-container));
+}
+
+.mb-switcher__ghost {
+  position: fixed;
+  z-index: 40;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 4px 8px rgba(var(--v-theme-shadow), 0.3));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-switcher__pill {
+    transition: none;
+  }
 }
 </style>

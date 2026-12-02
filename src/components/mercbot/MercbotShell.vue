@@ -123,21 +123,25 @@ Promise.all(extensions.peopleActions.map((action) => (action.visible ? action.vi
 const folded = computed(() => shellPreferences.folded[currentHome()] || {});
 const sidebarMore = ref({});
 
-// The apps the person keeps open beside the chats (D-185): opened from the sidebar, an app's menu or App Center.
-const dock = useAppDock({ home: String(route.params.workspaceSlug || currentHome()), router, phone: () => geometry.value.phone });
+// The apps the person keeps open (D-185, D-202): each in the bar at the foot of the page, the one on show on its own
+// screen above it, and on a computer one kept beside the chats; opened from the sidebar, App Center, a chat's card.
+const dock = useAppDock({ home: String(route.params.workspaceSlug || currentHome()), router });
 const { geometry, detailsShown, showDetails, closeDetails, drawerOpen, toggleCompact, resizeSidebar, resizeDetails, resizeDock } =
-  useShellLayout({ dockOpen: () => Boolean(dock.state.active) });
-const dockShown = computed(() => !geometry.value.phone && Boolean(dock.state.active));
+  useShellLayout({ dockOpen: () => Boolean(dock.besideApp.value) });
+const dockShown = computed(() => !geometry.value.phone && Boolean(dock.besideApp.value));
+// The panel beside the chats being dragged back down: the bar says it takes it.
+const barReceiving = ref(false);
 // An app put on show (from the drawer, on a phone) closes the drawer, as a chat chosen there does. Where the window has
-// no room for both the apps' panel and the details, the one the person asked for last shows: an app closes the details,
-// the details hide the apps (which stay open, a tap away in the sidebar).
+// no room for both the panel beside the chats and the details, the one the person asked for last shows: an app kept
+// beside closes the details, the details put that app back in the bar.
 watch(() => dock.state.active, (slug) => {
-  if (!slug) return;
-  drawerOpen.value = false;
-  if (!geometry.value.phone && !geometry.value.dockVisible && geometry.value.detailsVisible) closeDetails();
+  if (slug) drawerOpen.value = false;
+}, { immediate: true });
+watch(() => dock.state.beside, (slug) => {
+  if (slug && !geometry.value.phone && !geometry.value.dockVisible && geometry.value.detailsVisible) closeDetails();
 }, { immediate: true });
 watch(detailsShown, (shown) => {
-  if (shown && dockShown.value && !geometry.value.dockVisible) dock.openApps.hide();
+  if (shown && dockShown.value && !geometry.value.dockVisible) dock.openApps.back();
 });
 const sidebarModel = computed(() => buildSidebarModel({
   chats: chats.value,
@@ -586,120 +590,141 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         <MercbotIconButton icon="$menu" label="Your chats" tone="surface" @click="drawerOpen = true" />
         <span v-if="otherNews" class="mb-shell__menu-dot" aria-hidden="true" />
       </div>
-      <MercbotChatPanel
-        ref="chatPanel"
-        v-model:draft="currentDraft"
-        :chat="currentChat"
-        :messages="currentMessages"
-        :people="team.people.value"
-        :team-bots="team.bots.value || []"
-        :home-name="homeName"
-        :manages="manages"
-        :phone="geometry.phone"
-        :other-news="otherNews"
-        :has-older="Boolean(currentChat && olderByChat[currentChat.id])"
-        :load-older="loadOlder"
-        :find-older="findOlder"
-        :load-through="loadThrough"
-        :page="openPage"
-        :status="status"
-        :status-mood="statusMood"
-        :status-bots="statusBots"
-        :stoppable="stoppable"
-        :placeholder="placeholder"
-        :unread-after="currentChat ? unreadAfterByChat[currentChat.id] || null : null"
-        :column-width="geometry.columnWidth"
-        :find-open="findOpen"
-        :me="me"
-        @open-page="showPage"
-        @close-page="closePage"
-        @new-chat="beginNewChat()"
-        @new-bot="openNewBot()"
-        @menu="drawerOpen = true"
-        @unarchive-bot="runCommand({ name: 'unarchiveBot', args: { botId: $event } })"
-        @unarchive-chat="runCommand({ name: 'unarchiveChat', args: { chatId: currentChat.id } })"
-        @invite="inviteOpen = true"
-        @leave="runCommand({ name: 'leaveChat', args: { chatId: currentChat.id } })"
-        @continue-with-others="continueWithOthers(currentChat)"
-        @open-direct="openDirect"
-        @open-chat="selectChat"
-        @open-details="showDetails"
-        @close-find="findOpen = false"
-        @voice-ended="endVoiceConversation"
-        @send="send"
-        @failure="reportFailure($event?.message || 'That file didn\'t upload.', $event)"
-        @answer="answerChoice"
-        @take-over="takeOverFor({ ...$event, chatId: currentChat.id })"
-        @use-computer="workOnFile({ ...$event, chatId: currentChat.id })"
-        @open-computer="openComputer({ ...$event, chatId: currentChat.id })"
-        @secure-form="answerSecureForm"
-        @settle-draft="settleDraft"
-        @manage-rules="openSettings('permissions')"
-        @settle-handover="settleHandover({ ...$event, chatId: currentChat.id })"
-        @react="react"
-        @copy="copyMessage"
-        @copy-image="copyPicture"
-        @retry="retry"
-        @teach="teach({ ...$event, chatId: currentChat.id })"
-        @open-skill="openSkill"
-        @cancel-request="cancelRequest"
-        @stop-work="stopWork(currentChat.id)"
-        @discuss="discuss"
-        @choose="chooseName"
-        @connect="explainConnect"
-      >
-        <template #notice>
-          <component :is="part.component" v-for="(part, at) in noticeParts" :key="at" :pulse="currentMessages.length" @open-settings="openSettings" />
-        </template>
-      </MercbotChatPanel>
-      <div v-if="dockShown && !geometry.dockVisible" class="mb-shell__scrim" @click="dock.openApps.hide()" />
-      <MercbotAppDock
-        v-if="dockShown"
-        :class="{ 'mb-shell__floating': !geometry.dockVisible }"
-        :width="geometry.dockVisible ? geometry.dockWidth : DOCK_MIN"
-        :apps="dock.state.apps"
-        :active="dock.state.active"
-        :live="dock.live.value"
-        :home-base="dock.homeBase.value"
-        @show="dock.openApps.show"
-        @close="dock.closeApp"
-        @hide="dock.openApps.hide()"
-        @told="dock.openApps.at"
-        @window="dock.toWindow"
-        @full="dock.toPage"
-        @resize="resizeDock"
-        @go="dock.go"
-      />
-      <div v-if="detailsShown && details && !geometry.detailsVisible" class="mb-shell__scrim" @click="closeDetails" />
-      <MercbotDetailsPanel
-        v-if="detailsShown && details"
-        :class="{ 'mb-shell__floating': !geometry.detailsVisible }"
-        :width="geometry.detailsVisible ? geometry.detailsWidth : geometry.phone ? geometry.chatWidth : DETAILS_MIN"
-        :member="details.member"
-        :chat="details.chat"
-        :chat-messages="details.chat ? messagesByChat[details.chat.id] || [] : []"
-        :chats="chats"
-        :me="me"
-        :home-name="homeName"
-        :manages="manages"
-        :team-bots="team.bots.value || []"
-        :computer-news="computerNews"
-        :mood="details.chat ? moodByChat[details.chat.id] || 'idle' : 'idle'"
-        v-bind="backToChat"
-        @close="closeDetails"
-        @resize="resizeDetails"
-        @open-page="showPage"
-        @open-chat="selectChat"
-        @open-member="openMember"
-        @message="messageMember"
-        @command="runCommand"
-        @changed="team.updateBot($event)"
-        @failure="reportFailure(saidByServer($event, 'That didn\'t work. Try again.'), $event)"
-        @notify="notify"
-        @messages="showChanged"
-        @edit-routine="editRoutine"
-        @open-computer="openLive"
-      />
+      <!-- Right of the sidebar: the chat, the app kept beside it and the details in a row, and the bar of open apps at the
+           foot, whose app on show covers the row (D-202). -->
+      <div class="mb-shell__column">
+        <div class="mb-shell__row">
+          <MercbotChatPanel
+            ref="chatPanel"
+            v-model:draft="currentDraft"
+            :chat="currentChat"
+            :messages="currentMessages"
+            :people="team.people.value"
+            :team-bots="team.bots.value || []"
+            :home-name="homeName"
+            :manages="manages"
+            :phone="geometry.phone"
+            :other-news="otherNews"
+            :has-older="Boolean(currentChat && olderByChat[currentChat.id])"
+            :load-older="loadOlder"
+            :find-older="findOlder"
+            :load-through="loadThrough"
+            :page="openPage"
+            :status="status"
+            :status-mood="statusMood"
+            :status-bots="statusBots"
+            :stoppable="stoppable"
+            :placeholder="placeholder"
+            :unread-after="currentChat ? unreadAfterByChat[currentChat.id] || null : null"
+            :column-width="geometry.columnWidth"
+            :find-open="findOpen"
+            :me="me"
+            @open-page="showPage"
+            @close-page="closePage"
+            @new-chat="beginNewChat()"
+            @new-bot="openNewBot()"
+            @menu="drawerOpen = true"
+            @unarchive-bot="runCommand({ name: 'unarchiveBot', args: { botId: $event } })"
+            @unarchive-chat="runCommand({ name: 'unarchiveChat', args: { chatId: currentChat.id } })"
+            @invite="inviteOpen = true"
+            @leave="runCommand({ name: 'leaveChat', args: { chatId: currentChat.id } })"
+            @continue-with-others="continueWithOthers(currentChat)"
+            @open-direct="openDirect"
+            @open-chat="selectChat"
+            @open-details="showDetails"
+            @close-find="findOpen = false"
+            @voice-ended="endVoiceConversation"
+            @send="send"
+            @failure="reportFailure($event?.message || 'That file didn\'t upload.', $event)"
+            @answer="answerChoice"
+            @take-over="takeOverFor({ ...$event, chatId: currentChat.id })"
+            @use-computer="workOnFile({ ...$event, chatId: currentChat.id })"
+            @open-computer="openComputer({ ...$event, chatId: currentChat.id })"
+            @secure-form="answerSecureForm"
+            @settle-draft="settleDraft"
+            @manage-rules="openSettings('permissions')"
+            @settle-handover="settleHandover({ ...$event, chatId: currentChat.id })"
+            @react="react"
+            @copy="copyMessage"
+            @copy-image="copyPicture"
+            @retry="retry"
+            @teach="teach({ ...$event, chatId: currentChat.id })"
+            @open-skill="openSkill"
+            @cancel-request="cancelRequest"
+            @stop-work="stopWork(currentChat.id)"
+            @discuss="discuss"
+            @choose="chooseName"
+            @connect="explainConnect"
+          >
+            <template #notice>
+              <component :is="part.component" v-for="(part, at) in noticeParts" :key="at" :pulse="currentMessages.length" @open-settings="openSettings" />
+            </template>
+          </MercbotChatPanel>
+          <div v-if="dockShown && !geometry.dockVisible" class="mb-shell__scrim" @click="dock.openApps.back()" />
+          <MercbotAppDock
+            v-if="dockShown"
+            :key="dock.besideApp.value.slug"
+            :class="{ 'mb-shell__floating': !geometry.dockVisible }"
+            :width="geometry.dockVisible ? geometry.dockWidth : DOCK_MIN"
+            :app="dock.besideApp.value"
+            :home-base="dock.homeBase.value"
+            @close="dock.closeApp"
+            @back="dock.openApps.back()"
+            @told="dock.openApps.at"
+            @resize="resizeDock"
+            @go="dock.go"
+            @dragging="barReceiving = $event"
+          />
+          <div v-if="detailsShown && details && !geometry.detailsVisible" class="mb-shell__scrim" @click="closeDetails" />
+          <MercbotDetailsPanel
+            v-if="detailsShown && details"
+            :class="{ 'mb-shell__floating': !geometry.detailsVisible }"
+            :width="geometry.detailsVisible ? geometry.detailsWidth : geometry.phone ? geometry.chatWidth : DETAILS_MIN"
+            :member="details.member"
+            :chat="details.chat"
+            :chat-messages="details.chat ? messagesByChat[details.chat.id] || [] : []"
+            :chats="chats"
+            :me="me"
+            :home-name="homeName"
+            :manages="manages"
+            :team-bots="team.bots.value || []"
+            :computer-news="computerNews"
+            :mood="details.chat ? moodByChat[details.chat.id] || 'idle' : 'idle'"
+            v-bind="backToChat"
+            @close="closeDetails"
+            @resize="resizeDetails"
+            @open-page="showPage"
+            @open-chat="selectChat"
+            @open-member="openMember"
+            @message="messageMember"
+            @command="runCommand"
+            @changed="team.updateBot($event)"
+            @failure="reportFailure(saidByServer($event, 'That didn\'t work. Try again.'), $event)"
+            @notify="notify"
+            @messages="showChanged"
+            @edit-routine="editRoutine"
+            @open-computer="openLive"
+          />
+        </div>
+        <MercbotAppSwitcher
+          v-if="dock.state.apps.length"
+          :apps="dock.state.apps"
+          :active="dock.state.active"
+          :beside="geometry.phone ? '' : dock.state.beside"
+          :live="dock.live.value"
+          :home-base="dock.homeBase.value"
+          :other-news="otherNews"
+          :computer="!geometry.phone"
+          :receiving="barReceiving"
+          :beside-width="dockShown && geometry.dockVisible ? geometry.dockWidth : 0"
+          @show="$event ? dock.openApps.show($event) : dock.openApps.hide()"
+          @close="dock.closeApp"
+          @hide="dock.openApps.hide()"
+          @told="dock.openApps.at"
+          @go="dock.go"
+          @beside="dock.openApps.beside"
+        />
+      </div>
       <!-- A chat's computer: full screen, or minimised (D-185) to a card at the chat's top right, placed in this frame. -->
       <MercbotLiveView
         v-if="liveView"
@@ -723,21 +748,6 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         @done="settleHandover({ message: liveView.handover, outcome: 'done' })"
       />
     </div>
-    <!-- On a phone, the open apps over the chats and the bar that switches between them (D-185). -->
-    <MercbotAppSwitcher
-      v-if="geometry.phone && dock.state.apps.length"
-      :apps="dock.state.apps"
-      :active="dock.state.active"
-      :live="dock.live.value"
-      :home-base="dock.homeBase.value"
-      :other-news="otherNews"
-      @show="$event ? dock.openApps.show($event) : dock.openApps.hide()"
-      @close="dock.closeApp($event, { next: false })"
-      @hide="dock.openApps.hide()"
-      @told="dock.openApps.at"
-      @full="dock.toPage"
-      @go="dock.go"
-    />
 
     <MercbotViewViewer v-if="foundFile?.kind === 'view'" :slug="foundFile.path" :title="foundFile.name" @close="foundFile = null" />
     <MercbotFileViewer

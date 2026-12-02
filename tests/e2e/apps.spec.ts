@@ -34,12 +34,12 @@ async function contacts(page: Page) {
 
 test("a pinned app opens, a record is edited, and Activity shows the change", async ({ page }) => {
   await openShell(page);
-  // The sidebar's app opens beside the chats (D-185); Open full screen gives it the page, where it's edited.
+  // The sidebar's app opens on its own screen above the bar (D-202); its address opened as a page is where it's edited.
   await shell.appRow(page, "Contacts").click();
-  await page.getByRole("button", { name: "More for Contacts" }).click();
-  await page.locator(".v-overlay--active .v-list-item", { hasText: "Open full screen" }).click();
+  await expect(page.frameLocator('[data-testid="switcher-frame-contacts"]').getByText("Ben Okafor").first()).toBeVisible();
+  await page.goto(`${HOME}/apps/contacts`);
   await expect(page).toHaveURL(/\/apps\/contacts/u);
-  await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage"]);
+  await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage", "Visits", "Spent"]);
 
   await page.getByRole("row", { name: /Ben Okafor/u }).click();
   await page.locator(".v-select", { has: page.getByRole("combobox", { name: "Stage" }) }).click();
@@ -65,7 +65,7 @@ test.describe("a draft", () => {
     await page.goto(`${HOME}/apps/contacts?version=draft`);
     const banner = page.locator(".app-frame__draft");
     await expect(banner).toContainText("Practice data: changes here are thrown away when you publish.");
-    await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage", "Notes"]);
+    await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage", "Visits", "Spent", "Notes"]);
     const row = (name: string) => page.getByRole("row", { name: new RegExp(name, "u") });
 
     // Save works on the copy: the draft's list shows the change, the live records don't have it.
@@ -118,7 +118,7 @@ test.describe("a draft", () => {
     await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
     expect(await readsAtPublish.release(), "reads of the draft the page still waited for").toBe(0);
     await page.goto(`${HOME}/apps/contacts`);
-    await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage", "Notes"]);
+    await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage", "Visits", "Spent", "Notes"]);
     await expect(row("Ana Ruiz")).toBeVisible();
     await expect(row("Pia Practice")).toHaveCount(0);
     expect((await contacts(page)).map((record: { name: string }) => record.name)).not.toContain("Pia Practice");
@@ -211,7 +211,7 @@ test("removing a field asks first, then takes it out of the table and the app", 
   await expect(page.getByRole("columnheader", { name: "Notes" })).toHaveCount(0);
 
   await page.goto(`${HOME}/apps/contacts`);
-  await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage"]);
+  await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage", "Visits", "Spent"]);
 });
 
 test("a chart shows the totals of a query", async ({ page }, testInfo) => {

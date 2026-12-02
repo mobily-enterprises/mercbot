@@ -1,89 +1,102 @@
 <script setup>
-import { computed } from "vue";
+import { ref } from "vue";
 import AppTile from "../apps/AppTile.vue";
 import { useAppFrames } from "../apps/useAppFrames.js";
+import MercbotTooltip from "./MercbotTooltip.vue";
+import { movedEnough } from "./appDrag.js";
 import { emitResizeDrag } from "./pointerDrag.js";
 
-// The apps kept open beside the chats on a computer (D-185): a tab each, in the order they were opened, the one on show
-// below. The apps used last keep their page loaded in a frame of its own (`live`), so moving between tabs is instant and
-// each is where it was left; one not live reopens at its last screen. Each app tells the panel its name and where it is,
-// and its close button closes its tab here (appEmbed.js).
+// The app a computer keeps beside the chats (D-202): one at a time, dragged here from the bar at the foot of the page.
+// Its header names it and puts it back in the bar, by its Back to the bar button or by dragging the header down onto
+// the bar; the app's own close button closes it. Resizable from its left edge; its frame stays loaded where it is.
 const props = defineProps({
-  // The open apps (useOpenApps): { slug, name, icon, color, picture, path }, in the order they were opened.
-  apps: { type: Array, required: true },
-  active: { type: String, required: true },
-  // The slugs whose page stays loaded.
-  live: { type: Array, required: true },
+  // The app beside the chats (useOpenApps): { slug, name, icon, color, picture, path }.
+  app: { type: Object, required: true },
   // The home's own page address, `/w/<home>`, that every app's path is inside.
   homeBase: { type: String, required: true },
   width: { type: Number, required: true }
 });
-const emit = defineEmits(["show", "close", "hide", "told", "window", "full", "resize", "go"]);
+const emit = defineEmits(["close", "back", "told", "resize", "go", "dragging"]);
 
-const { sources, framed, keepFrame } = useAppFrames(props, { emit });
-const current = computed(() => props.apps.find((app) => app.slug === props.active) || null);
+const frameProps = {
+  get apps() {
+    return [props.app];
+  },
+  get live() {
+    return [props.app.slug];
+  },
+  get homeBase() {
+    return props.homeBase;
+  }
+};
+const { sources, framed, keepFrame } = useAppFrames(frameProps, { emit });
+
+// Dragging the header back down: the bar says it takes it, and letting go over the bar puts the app back there.
+const dragging = ref(null);
+let pressed = null;
+function press(event) {
+  if (event.button !== 0 || event.target.closest("button")) return;
+  pressed = { x: event.clientX, y: event.clientY };
+  event.currentTarget.setPointerCapture(event.pointerId);
+}
+function move(event) {
+  if (!pressed) return;
+  if (!dragging.value && !movedEnough(pressed, event)) return;
+  if (!dragging.value) emit("dragging", true);
+  dragging.value = { x: event.clientX, y: event.clientY };
+}
+function release(event) {
+  const was = dragging.value;
+  pressed = null;
+  dragging.value = null;
+  if (!was) return;
+  emit("dragging", false);
+  const over = document.elementFromPoint(event.clientX, event.clientY);
+  if (over && over.closest("[data-app-bar]")) emit("back");
+}
+function cancel() {
+  if (dragging.value) emit("dragging", false);
+  pressed = null;
+  dragging.value = null;
+}
 </script>
 
 <template>
-  <aside class="mb-dock" :style="{ width: `${width}px` }" aria-label="Open apps">
-    <div class="mb-dock__head">
-      <v-tabs
-        :model-value="active"
-        class="mb-dock__tabs"
-        density="compact"
-        show-arrows
-        color="primary"
-        @update:model-value="emit('show', $event)"
-      >
-        <!-- A tab is a button, so its × is for the mouse only; the keyboard closes the focused tab with Delete, and the
-             ⋮ has Close. -->
-        <v-tab
-          v-for="app in apps"
-          :key="app.slug"
-          :value="app.slug"
-          class="mb-dock__tab"
-          aria-keyshortcuts="Delete"
-          :data-testid="`dock-tab-${app.slug}`"
-          @keydown.delete.prevent="emit('close', app.slug)"
-        >
-          <AppTile :icon="app.icon || 'apps'" :color="app.color || 'secondary'" :picture="app.picture || null" :size="20" />
-          <span class="mb-dock__name">{{ app.name }}</span>
-          <span class="mb-dock__close" aria-hidden="true" :title="`Close ${app.name}`" @click.stop="emit('close', app.slug)">
-            <v-icon icon="$close" size="16" />
-          </span>
-        </v-tab>
-      </v-tabs>
-      <v-menu v-if="current" location="bottom end" content-class="mb-popover">
-        <template #activator="{ props: menu }">
-          <v-btn v-bind="menu" icon="$moreVert" variant="text" size="small" :aria-label="`More for ${current.name}`" />
+  <aside class="mb-dock" :style="{ width: `${width}px` }" :aria-label="`${app.name}, beside the chats`">
+    <div
+      class="mb-dock__head"
+      :class="{ 'mb-dock__head--dragging': dragging }"
+      data-testid="beside-head"
+      @pointerdown="press"
+      @pointermove="move"
+      @pointerup="release"
+      @pointercancel="cancel"
+    >
+      <AppTile :icon="app.icon || 'apps'" :color="app.color || 'secondary'" :picture="app.picture || null" :size="20" />
+      <span class="mb-dock__name">{{ app.name }}</span>
+      <MercbotTooltip text="Back to the bar">
+        <template #default="{ props: tip }">
+          <v-btn v-bind="tip" icon="$minimize" variant="text" size="small" aria-label="Back to the bar" data-testid="beside-back" @click="emit('back')" />
         </template>
-        <v-list density="compact">
-          <v-list-item prepend-icon="$openInNew" title="Open in new window" @click="emit('window', current.slug)" />
-          <v-list-item prepend-icon="$fullscreen" title="Open full screen" @click="emit('full', current.slug)" />
-          <v-list-item prepend-icon="$close" :title="`Close ${current.name}`" @click="emit('close', current.slug)" />
-          <v-divider class="my-1" />
-          <v-list-item title="Hide apps" subtitle="Open one again from the sidebar" @click="emit('hide')" />
-        </v-list>
-      </v-menu>
+      </MercbotTooltip>
     </div>
     <div class="mb-dock__body">
       <iframe
-        v-for="app in framed"
-        v-show="app.slug === active"
-        :key="app.slug"
-        :ref="keepFrame(app.slug)"
-        :src="sources[app.slug]"
-        :title="app.name"
+        v-for="each in framed"
+        :key="each.slug"
+        :ref="keepFrame(each.slug)"
+        :src="sources[each.slug]"
+        :title="each.name"
         class="mb-dock__frame"
         allow="clipboard-read; clipboard-write; fullscreen"
-        :data-testid="`dock-frame-${app.slug}`"
+        :data-testid="`dock-frame-${each.slug}`"
       />
     </div>
     <div
       class="mb-dock__resize"
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize open apps"
+      :aria-label="`Resize ${app.name}`"
       @pointerdown.prevent="emitResizeDrag($event, emit)"
     />
   </aside>
@@ -101,46 +114,33 @@ const current = computed(() => props.apps.find((app) => app.slug === props.activ
   background: rgb(var(--v-theme-surface));
 }
 
+/* The header is the handle that drags the app back down to the bar. */
 .mb-dock__head {
   display: flex;
   flex: none;
-  align-items: center;
-  gap: 4px;
-  padding-right: 4px;
-  border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
-}
-
-.mb-dock__tabs {
-  flex: 1;
-  min-width: 0;
-}
-
-.mb-dock__tab {
   gap: 8px;
-  max-width: 220px;
-  padding-inline: 12px 4px;
-  text-transform: none;
-  letter-spacing: normal;
+  align-items: center;
+  height: 40px;
+  padding: 0 4px 0 12px;
+  border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.mb-dock__head--dragging {
+  cursor: grabbing;
+  background: rgb(var(--v-theme-surface-container-high));
 }
 
 .mb-dock__name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.mb-dock__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 12px;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-dock__close:hover {
-  background: rgba(var(--v-theme-on-surface), 0.08);
 }
 
 .mb-dock__body {

@@ -1,55 +1,38 @@
 import { computed } from "vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
-import { openAppWindow, pathToGo } from "../apps/appEmbed.js";
+import { pathToGo } from "../apps/appEmbed.js";
 import { useOpenApps } from "../apps/useOpenApps.js";
 
 /**
- * The home's open apps as the shell shows them (D-185): beside the chats on a computer, over them on a phone. Closing
- * the app on show on a computer shows the one used last of those left, as a browser's tabs do; an app moved to a window
- * of its own, or to the whole page, leaves the panel. A place in Mercbot outside the app that an open app goes to (Ask
- * Builder's chat, a link to a chat) opens here, in the chats, from the panel or the phone's layer (an app's window is
- * heard by the home's page, appEmbed.js followAppWindows).
- * @param {{ home: string, router: import("vue-router").Router, phone: () => boolean }} options
+ * The home's open apps as the shell shows them (D-185, D-202): each in the bar at the foot of the page, the one on show
+ * on its own screen above it, and on a computer one kept beside the chats. Closing one takes it out of the bar. A place
+ * in Mercbot outside the app that an open app goes to (Ask Builder's chat, a link to a chat) opens here, in the chats,
+ * which come back on show.
+ * @param {{ home: string, router: import("vue-router").Router }} options
  */
-export function useAppDock({ home, router, phone }) {
+export function useAppDock({ home, router }) {
   const paths = usePaths();
   const openApps = useOpenApps(home);
   const { state } = openApps;
   const live = computed(() => [...openApps.live()]);
-  const addressOf = (app) => paths.page(app.path);
-  const appOf = (slug) => state.apps.find((app) => app.slug === slug) || null;
+  // The app kept beside the chats, as the bar lists it, or null.
+  const besideApp = computed(() => state.apps.find((app) => app.slug === state.beside) || null);
 
-  /** `slug` closed; on a computer the one used last of those left goes on show. */
-  function closeApp(slug, { next = true } = {}) {
-    const wasShown = state.active === slug;
-    openApps.close(slug);
-    const last = [...state.apps].sort((a, b) => b.usedAt - a.usedAt)[0];
-    if (next && wasShown && last) openApps.show(last.slug);
-  }
-
-  /** The app in a browser window of its own, at the screen it's on, and gone from the panel. */
-  function toWindow(slug) {
-    const app = appOf(slug);
-    if (!app) return;
-    openAppWindow(addressOf(app), slug);
-    closeApp(slug);
-  }
-
-  /** The app as the whole page, at the screen it's on, and gone from the panel. */
-  function toPage(slug) {
-    const app = appOf(slug);
-    if (!app) return;
-    closeApp(slug, { next: false });
-    router.push(addressOf(app));
-  }
-
-  /** A place in Mercbot outside an open app, opened here; on a phone the chats come back on show. */
+  /** A place in Mercbot outside an open app, opened here, the chats back on show. */
   function go(path) {
     const where = pathToGo(path);
     if (!where) return;
-    if (phone()) openApps.hide();
+    openApps.hide();
     router.push(where);
   }
 
-  return { openApps, state, live, go, homeBase: computed(() => paths.page("/").replace(/\/$/u, "")), closeApp, toWindow, toPage };
+  return {
+    openApps,
+    state,
+    live,
+    besideApp,
+    go,
+    homeBase: computed(() => paths.page("/").replace(/\/$/u, "")),
+    closeApp: (slug) => openApps.close(slug)
+  };
 }

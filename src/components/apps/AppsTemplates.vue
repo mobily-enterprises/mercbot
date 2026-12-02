@@ -2,9 +2,11 @@
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { leaveNotice } from "./appEmbed.js";
 import { appsApi, errorText } from "./appsApi.js";
 import AppTile from "./AppTile.vue";
 import { TEMPLATE_AUDIENCES, matchesTemplate } from "./templateFilter.js";
+import { useOpenApp } from "./useOpenApps.js";
 
 // Ready-made apps (D-35, stage 3). Installing one adds its tables (reusing any this home already
 // has) and saves the app as a draft to preview and publish, like any change. Owners and admins
@@ -13,6 +15,7 @@ const emit = defineEmits(["notify"]);
 const route = useRoute();
 const router = useRouter();
 const paths = usePaths();
+const openApp = useOpenApp();
 const templates = ref([]);
 // The shared tables every home builds on (D-130): what each is for, what it links to, and whether this home has it.
 const sharedTables = ref([]);
@@ -79,13 +82,14 @@ async function install(template, sample, copy = {}) {
   installing.value = template.key;
   try {
     const { app, errors, skipped, aiOn } = await appsApi.installTemplate(template.key, sample, copy);
-    // The draft opens at once; its frame shows this note (it travels in the history state). What it needs is said, unless
-    // the install switched it on (its AI, D-136).
+    // The draft opens at once, the one way an app opens (D-202), and shows this note (left for its first load). What it
+    // needs is said, unless the install switched it on (its AI, D-136).
     const needs = aiOn ? " AI is switched on for it." : template.needs ? ` ${template.needs}` : "";
     const notice = errors.length
       ? { text: `${app.name} was added, but its draft needs the Builder: ${errors[0].message}`, color: "error" }
       : { text: `${app.name} is ready as a draft.${needs} Preview it, then publish.${skipped ? ` ${skipped} sample record${skipped === 1 ? "" : "s"} didn't fit your existing tables and were left out.` : ""}` };
-    router.push({ path: paths.page(`/apps/${app.slug}`), query: { version: "draft" }, state: { notice } });
+    leaveNotice(app.slug, notice);
+    openApp(app, `/apps/${app.slug}?version=draft`);
   } catch (error) {
     emit("notify", errorText(error, "That template couldn't be installed."), "error");
   } finally {
@@ -140,7 +144,7 @@ async function install(template, sample, copy = {}) {
         <v-spacer />
         <div v-if="template.inHome" class="d-flex flex-wrap align-center ga-2">
           <v-chip size="small" variant="tonal" color="primary">In your home</v-chip>
-          <v-btn size="small" variant="text" :to="paths.page(`/apps/${template.inHome}`)">Open</v-btn>
+          <v-btn size="small" variant="text" @click="openApp({ slug: template.inHome, name: template.name })">Open</v-btn>
           <v-btn v-if="canManage" size="small" variant="text" :disabled="Boolean(installing)" @click="askCopy(template)">
             {{ installing === template.key ? "Installing…" : "Install another copy" }}
           </v-btn>

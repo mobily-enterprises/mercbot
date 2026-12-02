@@ -14,9 +14,8 @@ import { tellParent } from "./appEmbed.js";
  * App Center it leaves the apps area for the place the area was entered from; else the home's chat, through JSKIT's
  * `finish`, which replaces the open entry, so the browser's Back from where it lands never goes into the app's screens.
  * An app's screens below its top level don't claim the arrow (`closes` false, D-167): there it is the shell's Up.
- * An app kept open beside the chats or over them (`embed`, D-185) closes there instead: in the computer's panel it closes
- * the app's tab, in the phone's layer it goes back to the chats (the page around it decides), and in a window of its own
- * it closes the window.
+ * An app kept open (`embed`, D-185, D-202) closes there instead: on its own screen above the bar it goes back to the
+ * chats and stays open, beside the chats it closes (the page around it decides).
  * @param {() => string} [app] The open app's address (`/w/<home>/apps/<slug>`); none in App Center.
  * @param {object} [options]
  * @param {() => boolean} [options.closes] Whether the arrow is the close now; always, unless it says.
@@ -40,12 +39,11 @@ export function useAppExit(app = () => "", { closes = () => true, embed = { mode
     const name = await chatsApi.get(chatId).then((answer) => (answer?.chat ? chatTitle(answer.chat, me.value) : ""), () => "");
     if (place.value.chatId === chatId) chatName.value = name;
   }, { immediate: true });
-  const EMBEDDED_LABELS = { window: "Close window", panel: embed.on === "phone" ? "Back to chats" : "Close" };
+  const EMBEDDED_LABELS = { panel: embed.on === "layer" ? "Back to chats" : "Close" };
   const label = computed(() => EMBEDDED_LABELS[embed.mode] || exitLabel(place.value, chatName.value));
 
   const leave = () => {
     if (embed.mode === "panel") return tellParent({ action: "close", slug: embed.slug });
-    if (embed.mode === "window") return window.close();
     return finish(opener.value || home.value);
   };
   // The page's close (as useShellPageClose claims it), claimed while `closes` holds and given back when it stops.

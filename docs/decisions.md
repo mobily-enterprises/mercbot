@@ -6868,6 +6868,8 @@ themselves, structurally and systematically.
 
 ## D-185 — Apps kept open with the chats, and a bot's computer minimised (2026-12-01)
 
+*Since D-202: an app opens one way, on its own screen with its icon in a bar of open apps on a phone and a computer alike; on a computer one app can be dragged beside the chats; there are no windows of their own or full screen.*
+
 Amends D-35 (apps), D-123 (closing an app), D-147 (the sidebar's Apps) and D-13/D16 (the live view). An app took the
 whole page, so checking a chat meant leaving it. The person, 1 Dec: apps must be easy to switch between and must make
 sense, and on a computer they must be able to go into windows of their own; then, the same for a bot's computer, with
@@ -7085,6 +7087,8 @@ check refuse it, since the guide alone didn't stop it.*
 Proved by `tests/server/pageLayoutCheck.test.js` and `tests/server/appsMaterialScreens.test.js`.
 
 ## D-195 — An app's supporting pane sits by its screen on a wide window (2026-12-01)
+
+*Since D-202: the app beside the chats is the one dragged there from the bar; its screen rules here hold for it.*
 
 *The owner, on every app with a side pane: "the same strange narrow right hand side column".*
 
@@ -7325,6 +7329,45 @@ never reach the mouse). Seen in Preview in a touch phone context (390×844 and 8
 turn card; sideways, the desktop at 844×390 from edge to edge; a real two-finger pinch zoomed it three times around the
 fingers, and Fit brought it back. Not tried on a real phone: the orientation lock and full screen on Android, and how
 it feels under real fingers.
+
+## D-202 — An app opens one way: its own screen and a bar of open apps, and on a computer one beside the chats (2026-12-02)
+
+*The owner: "I want to unify the way apps come up … IDEALLY, they will always have their own screen", "The app bar
+takes too much space", "a desktop user should be able to magically drag one out — and then collapse it back in. Phone
+users shouldn't have that freedom", "Apps should be My apps, Data should be My data; Template should become Get apps,
+be next to My apps, and be linked by a + from here", "Scripts look odd", "a more user friendly, one way to do
+everything philosophy for apps". The owner's answers, 2 Dec: on a computer an app opens in the main area in place of
+the chat; no separate browser windows anywhere; one app beside the chats at a time, another swaps it.*
+
+Amends D-185 (apps kept open with the chats) and D-195 (an app's supporting pane): an app from the sidebar opened in a
+panel beside the chat with tabs, one from App Center took the whole page, and both offered Open beside chats, Open in
+new window and Open full screen.
+
+- **One way to open an app** (`useOpenApps.js` `useOpenApp`): the sidebar, App Center's tiles and Preview the draft,
+  Get apps' Open and a template's install, a chat's draft card, a view's Open, a page's doorway and Settings each open
+  the app on its own screen, at a screen they name or its last one, with its icon in the bar. An app's address visited
+  (a bookmark, a reload) is still its page, which is also what each frame loads. Open beside chats, Open in new window
+  and Open full screen are gone, with the windows' code (`openAppWindow`, `followAppWindows`, `?in=window`).
+- **The bar on both** (`MercbotAppSwitcher.vue`): Chats, then each open app, 48 px (the touch target; Material 3's
+  slimmest navigation bar is 64 dp, so the person's "really optimising the vertical space" goes below it), icons only,
+  the app on show in Material 3's active indicator and each name in a tooltip on a computer. It ends the shell's column
+  right of the sidebar; the app on show covers the chat and the details above it. Its close says "Back to chats" and
+  keeps it in the bar; Close app is the bar's (press and hold, right click, a × on hover, Delete).
+- **Beside the chats, a computer's** (`MercbotAppDock.vue`, `appDrag.js`): an app's icon dragged to the right shows a
+  drop target, and dropped there the app sits beside the chats, one at a time; the app on show leaves it in view. It
+  goes back by its header's Back to the bar or by dragging the header onto the bar, which says it takes it. Keep
+  beside the chats in the bar's menu is the keyboard's way. Moving an app between its screen and beside the chats loads
+  its frame again, at its last screen.
+- **App Center's tabs** (`AppsHome.vue`): My apps, Get apps (the templates), My data, Activity, Scripts, Look; the
+  query values stay (`?tab=templates`, `?tab=data`) so links keep working. The sidebar's Apps heading has a + to Get apps.
+- **Scripts** (`AppsScripts.vue`, `scriptsList.js`): a list grouped by app, each heading opening the app, each row what
+  the script does, its key, its kind as a chip and its last run from now; `scripts.overview` gives each app's look.
+
+Checked in Preview at 1280 and 390, light: opening from the sidebar and an App Center tile, dragging beside and back by
+the header and by the button, the menu's Keep beside the chats, the Get apps +, the tabs, Scripts at both widths and the
+phone's bar. The browser specs `apps-kept-open.spec.ts`, `app-exit.spec.ts` and `apps.spec.ts` (with `app-exit`'s and
+`apps`' assertions brought up to the fixtures' 30 Nov shapes: a record's screen below the top level, the app's rail of
+links on a computer, the list's Visits and Spent columns) passed on the test target.
 
 ## D-203 — Bots introduce themselves and let people speak: no setup interviews (2026-12-02)
 

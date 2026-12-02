@@ -35,6 +35,15 @@ function subscribe(listener) {
   };
 }
 
+/**
+ * Tables a change on this page touched that no notice tells (a draft's practice copy, D-71, sends none): every running
+ * screen on the page hears them as it hears the stream, so a list beside the record that was saved reads again.
+ * @param {string[]} tables
+ */
+export function heardOnThisPage(tables) {
+  for (const each of listeners) each(tables);
+}
+
 const QUIET_MS = 1000;
 
 /**

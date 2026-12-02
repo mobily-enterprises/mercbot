@@ -1,8 +1,7 @@
 <script setup>
 import { useDisplay } from "vuetify";
 import { computed, ref, watch } from "vue";
-import { useRouter } from "vue-router";
-import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { useOpenApp } from "../apps/useOpenApps.js";
 import extensions from "./extensions.js";
 import MercbotSettingsAbout from "./MercbotSettingsAbout.vue";
 import MercbotSettingsCommonKnowledge from "./MercbotSettingsCommonKnowledge.vue";
@@ -71,11 +70,11 @@ defineProps({
 // `bots-changed`: the home's main bot changed in Main bot and Builder. `open-chat` and `edit-routine`: a recurring
 // task's chat or routine, which Settings closes for, as it does for a task's app, opened here.
 const emit = defineEmits(["theme", "failure", "notify", "connect", "bots-changed", "open-chat", "edit-routine"]);
-const router = useRouter();
-const paths = usePaths();
+// A recurring task's app opens the one way an app opens (D-202): on its own screen, its icon in the bar.
+const showApp = useOpenApp();
 function openApp(slug) {
   open.value = false;
-  router.push(paths.page(`/apps/${slug}`));
+  showApp({ slug });
 }
 // The Vault's New item menu sits in the title row; it tells the Vault which dialog to open, or to
 // import a CSV file.

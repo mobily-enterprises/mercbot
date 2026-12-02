@@ -46,7 +46,7 @@ You don't need to ask for a script. Describe what you want the app to do, and th
 
 A rule on saving knows who is making the change and their role in the home (owner, admin or member), or that it's a bot or a script. So an expense app can refuse anyone approving their own claim, and let only owners and admins approve. A button's or a job's script can ask the same about the person pressing the button or the job's person.
 
-A rule on saving applies to every change to its table: from any app's screens, the Data tab, imports, bots and other scripts. So one rule protects the table everywhere.
+A rule on saving applies to every change to its table: from any app's screens, My data, imports, bots and other scripts. So one rule protects the table everywhere.
 
 ## How the Builder writes a script
 

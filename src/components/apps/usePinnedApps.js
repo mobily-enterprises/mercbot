@@ -2,15 +2,15 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { appsApi } from "./appsApi.js";
-import { useOpenApps } from "./useOpenApps.js";
+import { useOpenApp, useOpenApps } from "./useOpenApps.js";
 
 /**
  * The sidebar's Apps section: the person's pinned apps in their order, then the apps whose bot they talk to (D-147), the
- * newest chat first, one row an app, with its chat's news (its id, unread, the last words). A row opens the app beside the
- * chats (D-185), with its chat open when the chat has something new.
+ * newest chat first, one row an app, with its chat's news (its id, unread, the last words). A row opens the app the one
+ * way an app opens (D-202), with its chat open when the chat has something new.
  * @param {{ apps: object[], pins: string[], chats: object[], here: string, shown?: string, addressOf: (app: object) => string }} home
  *   `chats` the person's app chats (chatDirectory's appChats), `here` the page's path, `shown` the slug of the open app
- *   on show beside the chats (D-185)
+ *   on show (D-202)
  */
 export function sidebarApps({ apps, pins, chats, here, shown = "", addressOf }) {
   const byId = new Map(apps.map((app) => [app.id, app]));
@@ -60,11 +60,12 @@ export function usePinnedApps({ appChats }) {
   const addressOf = (app) => paths.page(`/apps/${app.slug}`);
   /** Each app the section lists, with whether it's the one open now. */
   const pinned = computed(() => sidebarApps({ apps: apps.value, pins: pins.value, chats: appChats(), here: route?.path || "", shown: openApps.state.active, addressOf }));
-  // An app opens beside the chats, or over them on a phone (D-185), and stays open there, at its last screen; one not open
+  // An app opens on its own screen, its icon in the bar (D-202), and stays open there, at its last screen; one not open
   // yet whose chat has something new opens with its chat.
+  const openApp = useOpenApp();
   const open = (app) => {
     const known = openApps.state.apps.some((each) => each.slug === app.slug);
-    openApps.open(app, !known && app.opensChat ? `/apps/${app.slug}?chat=1` : "");
+    openApp(app, !known && app.opensChat ? `/apps/${app.slug}?chat=1` : "");
   };
 
   onMounted(() => {

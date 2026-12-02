@@ -1,16 +1,16 @@
 # Your data: tables, fields and records
 
-Everything your apps show lives in your home's tables. A table holds records of one kind, such as contacts, items or leave requests, and each record has fields, such as a name, an email or a status. This page is a guide to the **Data** tab, where you see and edit every table directly, import and export spreadsheets, and see each record's history. It also explains why records are never deleted, and what happens when a field is renamed or removed.
+Everything your apps show lives in your home's tables. A table holds records of one kind, such as contacts, items or leave requests, and each record has fields, such as a name, an email or a status. This page is a guide to **My data**, where you see and edit every table directly, import and export spreadsheets, and see each record's history. It also explains why records are never deleted, and what happens when a field is renamed or removed.
 
-## Tables and the Data tab
+## Tables and My data
 
-Open **Apps** and choose the **Data** tab. It lists every table in your home with:
+Open **App Center** and choose **My data**. It lists every table in your home with:
 
 - **Records**: how many live records it holds
 - **Fields**: how many fields it has
 - **Used by**: the apps that use it
 
-Click a table to open it. At the top, a table shows what it **Links to**, what's **Linked from** it and what it's **Extended by**: click one to open that table. If there are no tables yet, the Data tab says so: the Builder makes tables when it makes an app, or when you ask it to. All the apps in a home share these tables, so one table can serve several apps.
+Click a table to open it. At the top, a table shows what it **Links to**, what's **Linked from** it and what it's **Extended by**: click one to open that table. If there are no tables yet, My data says so: the Builder makes tables when it makes an app, or when you ask it to. All the apps in a home share these tables, so one table can serve several apps.
 
 ## Shared tables
 
@@ -24,7 +24,7 @@ Every home builds on a small set of shared tables, so there's one list of contac
 - **Deals**, and **CRM contacts**: each contact's sales stage, value and next step
 - **List items**: the items of simple lists any app keeps, such as shopping, packing and wishes
 
-A bot adds a shared table the first time it needs one, with the tables it links to, and says so in a line. It asks you first before adding a field, or an extension: a table that holds more about each record of another, one row per record, such as a contact's sales details. A bot never makes a second table for something a shared table is for, and never keeps records in a spreadsheet unless you ask for one. More generally, a bot makes a file of any kind (a spreadsheet, a document, a presentation, a PDF) only when you ask for one, or a routine you said yes to does. Its notes document, where it keeps your setup answers and preferences, is the one it keeps without asking. The **Templates** tab lists the shared tables, what each is for, and whether your home has it yet.
+A bot adds a shared table the first time it needs one, with the tables it links to, and says so in a line. It asks you first before adding a field, or an extension: a table that holds more about each record of another, one row per record, such as a contact's sales details. A bot never makes a second table for something a shared table is for, and never keeps records in a spreadsheet unless you ask for one. More generally, a bot makes a file of any kind (a spreadsheet, a document, a presentation, a PDF) only when you ask for one, or a routine you said yes to does. Its notes document, where it keeps your setup answers and preferences, is the one it keeps without asking. **Get apps** lists the shared tables, what each is for, and whether your home has it yet.
 
 Every home starts with two apps on them, **Contacts** and **To-dos**, empty, ready to use.
 
@@ -80,14 +80,14 @@ A record's files live in your home's **Database files** folder, at a fixed place
 A calculated field is worked out from the record's other fields instead of being typed in, such as a total from price × quantity, a full name from first and last names, or an "overdue" flag from a due date. Ask the Builder for one, for example "add a total to orders, price times quantity".
 
 - Its value is worked out again every time the record is shown, so it's always up to date: change the quantity and the total follows at once, everywhere.
-- It shows like any other field, in apps' lists, records, totals and labels, and in the Data tab. **Fields** shows its formula, such as `calculated: =price * quantity`.
-- Nobody types it in. In a form, and in **New record** or an edit in the Data tab, it's shown greyed out with **Calculated** under it, and it changes as you type the fields it's worked out from.
+- It shows like any other field, in apps' lists, records, totals and labels, and in My data. **Fields** shows its formula, such as `calculated: =price * quantity`.
+- Nobody types it in. In a form, and in **New record** or an edit in My data, it's shown greyed out with **Calculated** under it, and it changes as you type the fields it's worked out from.
 - Its value is worked out for every record shown, so it has to stay quick: it can't go through a list item by item or match a text against a pattern. A text longer than 10,000 characters, or a date that isn't one, shows "—".
 - To change how it's worked out, ask the Builder. Every record shows the new value straight away, and the change is in the activity trail.
 
 **What a calculated field can't do.** Because it isn't stored, Mercbot can't look through your records by it:
 
-- **No filtering, sorting or grouping by it.** Apps' screens and totals, public tables, rule scripts and bots can't pick records by a calculated field, sort them by it or group them by it. In the Data tab its column can't be clicked to sort, search doesn't look in it, and a line under the search box says so. Filter or sort by the fields it's worked out from instead.
+- **No filtering, sorting or grouping by it.** Apps' screens and totals, public tables, rule scripts and bots can't pick records by a calculated field, sort them by it or group them by it. In My data its column can't be clicked to sort, search doesn't look in it, and a line under the search box says so. Filter or sort by the fields it's worked out from instead.
 - **Sums and averages of up to 5,000 records.** A sum or average of a calculated field adds up at most 5,000 records. With more, Mercbot asks you to filter the list first.
 
 A calculated number or amount worked out by adding, subtracting, multiplying or dividing other number fields, such as a total of price times quantity, can still filter and sort a list: orders over $100, or ranked by total. Other calculated fields, such as text, dates, yes/no or anything using a function, can't, and no calculated field can group totals. The Builder tells you this when it adds one. If you'll want to filter, sort or group by such a value, for example a list of only the overdue ones, ask the Builder for a stored field instead. A rule fills it in every time a record is saved, so it can be filtered, sorted and grouped like any other field.
@@ -96,7 +96,7 @@ A list can also compare two of a record's fields, such as items whose quantity i
 
 ### Field checks
 
-A field can check what goes into it, however a record is saved (an app's form, the Data tab, an import, a bot or a public form):
+A field can check what goes into it, however a record is saved (an app's form, My data, an import, a bot or a public form):
 
 - **Smallest and largest**, for numbers, amounts and dates: an age of at least 18, a due date in this year.
 - **A pattern**, for text and phone numbers: a 4-digit postcode, an order number like AB-1234.
@@ -109,8 +109,8 @@ Forms warn as you type. Ask the Builder to add checks, for example "member email
 A roll-up adds up the records linked to a record, such as an invoice's total of its lines, the number of people signed up for an event, or a project's open tasks. Ask the Builder for one, for example "give invoices a total of their lines' amounts".
 
 - It can be a **sum**, a **count**, the **smallest** or the **largest** of a field of the linked records, maybe only those matching a condition, such as lines that aren't done. Records marked obsolete don't count.
-- It keeps itself up to date. Whenever a linked record is added, changed, moved to another record, marked obsolete or restored, from an app, the Data tab, an import or a bot, the total changes with it. A total of totals (a client's total of its invoices' totals) changes too.
-- Nobody types it in. Forms and the Data tab show it greyed out, and an import skips its column.
+- It keeps itself up to date. Whenever a linked record is added, changed, moved to another record, marked obsolete or restored, from an app, My data, an import or a bot, the total changes with it. A total of totals (a client's total of its invoices' totals) changes too.
+- Nobody types it in. Forms and My data show it greyed out, and an import skips its column.
 - It's stored, so lists can filter, sort and group by it like any other field: invoices over $1,000, or events sorted by places taken.
 - With no linked records, a sum or count is 0, and a smallest or largest is empty.
 
@@ -153,7 +153,7 @@ Choose **History** from a record's **⋮** menu. A panel opens with every change
 
 The same changes appear in the home's activity trail, where you can search across all records. See [Versions, activity and undoing changes](/help/apps-versions).
 
-The Data tab always shows your real records. Records added or changed in a draft preview are practice data, a copy that stays with the draft, so they don't show here. See [Preview, then publish](/help/apps-builder#preview-then-publish).
+My data always shows your real records. Records added or changed in a draft preview are practice data, a copy that stays with the draft, so they don't show here. See [Preview, then publish](/help/apps-builder#preview-then-publish).
 
 ## Import a spreadsheet
 
@@ -191,7 +191,7 @@ Every row is checked before anything is saved: if one row is wrong, nothing is s
 
 Apps refer to each field by a permanent identity, not by its name, so fields can change safely.
 
-**Renaming.** Ask the Builder to rename a field. Its new name shows at once in every app, every version, the Data tab and the activity trail. Scripts are the exception: they use fields by name, so a script that used the old name needs updating. Ask the Builder to update any script that uses the field; the **Logic** tab shows which scripts there are and whether their last run failed.
+**Renaming.** Ask the Builder to rename a field. Its new name shows at once in every app, every version, My data and the activity trail. Scripts are the exception: they use fields by name, so a script that used the old name needs updating. Ask the Builder to update any script that uses the field; the **Logic** tab shows which scripts there are and whether their last run failed.
 
 **Removing.** A field is never removed without a person checking first, whoever started it.
 
@@ -208,31 +208,31 @@ A removed field can't be brought back as it was. If you need it again, ask the B
 
 Some things belong to each person rather than to the whole home: their answers in a quiz, their progress in a course, their scores, their votes, their own checklist. A table can be made **each person's own** when it's made (ask the Builder for it, or a template brings one). Its records then belong to the person who added them:
 
-- Everyone sees only their own records, everywhere: in an app's screens, its totals and charts, the lists you pick from in a form, search, the **Data** tab and its export. One screen shows each person their own progress.
+- Everyone sees only their own records, everywhere: in an app's screens, its totals and charts, the lists you pick from in a form, search, **My data** and its export. One screen shows each person their own progress.
 - A record is always the person's who added it: Mercbot fills in its **Whose** field itself, and it never changes.
 - Nobody else can open, change or mark obsolete your records, and that includes the home's owners and admins.
 - A bot working for you sees only yours. An app's own jobs work for everyone, so they can see everyone's records, for example to tidy them up.
 - A public app's visitors can't reach such a table, and the **Activity** trail shows what was in someone's records only to that person.
 
-The Data tab marks such a table **Each person's own**. It can't be changed into a shared table, or back, later.
+My data marks such a table **Each person's own**. It can't be changed into a shared table, or back, later.
 
 ## Who can see a table
 
-By default a table is the whole home's: everyone in the home can read and change its records, and so can every bot working for them. A home's owner or admin can make a table private: open it in the Data tab and press **Who can see it**.
+By default a table is the whole home's: everyone in the home can read and change its records, and so can every bot working for them. A home's owner or admin can make a table private: open it in My data and press **Who can see it**.
 
 - **Who can see its records:** everyone in the home, owners and admins only, or owners, admins and people you choose.
 - **Who can change them:** the same choices, never wider than who can see them.
 
 Someone who can see a table's records but not change them sees its apps without the ways to change them: no add button, no ticks, no Edit or Remove, no buttons that change its records, and its cards stay where they are on a board or calendar.
 
-A private table shows **Private** next to its name. For anyone not chosen, its records are out of reach everywhere: in apps' screens, the Data tab and its search, export and import, bots (a bot works as the person it's helping), scripts and jobs (a job works as the person who turned it on). A link to one of its records shows only its number, a total worked out from it stays empty, and a list that reads it says it isn't available. Owners and admins can always see and change every table.
+A private table shows **Private** next to its name. For anyone not chosen, its records are out of reach everywhere: in apps' screens, My data and its search, export and import, bots (a bot works as the person it's helping), scripts and jobs (a job works as the person who turned it on). A link to one of its records shows only its number, a total worked out from it stays empty, and a list that reads it says it isn't available. Owners and admins can always see and change every table.
 
 Public screens are different: visitors without a Mercbot account only reach what the app's visitor access lists.
 
 ## Questions
 
 ### Can I delete a table?
-No. Tables, like records, are kept. If a table is no longer needed, ask the Builder to take it out of your apps; the table and its records stay in the Data tab.
+No. Tables, like records, are kept. If a table is no longer needed, ask the Builder to take it out of your apps; the table and its records stay in My data.
 
 ### Why can't I edit a row?
 It may be obsolete: restore it first.

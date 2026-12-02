@@ -5,6 +5,7 @@ import { actorName, whenText as when } from "./appRuntime.js";
 import { appsApi, errorText } from "./appsApi.js";
 import { askInChat } from "./askInChat.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { useOpenApp } from "./useOpenApps.js";
 
 // What people do with a view (D-55): restore a version, ask its bot, retire it (D-62). Everyone in the
 // home sees every view and may do these (D-66); no bot tool does any of them but asking. `loaded` is
@@ -18,6 +19,8 @@ const emit = defineEmits(["restored", "retired"]);
 
 const router = useRouter();
 const paths = usePaths();
+// A view opens the one way an app opens (D-202): on its own screen, its icon in the bar.
+const openApp = useOpenApp();
 const app = computed(() => props.loaded.app);
 const problem = reactive({ open: false, text: "" });
 const showProblem = (error, fallback) => Object.assign(problem, { open: true, text: errorText(error, fallback) });
@@ -75,7 +78,7 @@ async function retire() {
   <div class="d-flex align-center flex-wrap ga-1 view-actions">
     <v-btn prepend-icon="$history" variant="text" size="small" @click="openVersions">Versions</v-btn>
     <v-btn v-if="loaded.bot" prepend-icon="$smartToy" variant="text" size="small" @click="ask">Ask {{ loaded.bot.name }}</v-btn>
-    <v-btn v-if="fullPageLink" :to="paths.page(`/apps/${app.slug}`)" prepend-icon="$openInNew" variant="text" size="small">Open full page</v-btn>
+    <v-btn v-if="fullPageLink" prepend-icon="$openInFull" variant="text" size="small" @click="openApp(app)">Open</v-btn>
     <v-btn icon="$archive" variant="text" size="small" aria-label="Retire this view" @click="confirmRetire = true" />
 
     <v-dialog :model-value="Boolean(versions)" max-width="480" @update:model-value="versions = null">

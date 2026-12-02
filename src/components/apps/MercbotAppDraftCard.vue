@@ -1,12 +1,13 @@
 <script setup>
 import { computed, ref } from "vue";
-import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { appsApi, errorText } from "./appsApi.js";
+import { useOpenApp } from "./useOpenApps.js";
 
 // The Builder saved an app draft (D-35): the person previews it on practice data (D-71) and
 // decides. Publish acts as the person who clicks it, in any chat.
 const props = defineProps({ message: { type: Object, required: true } });
-const paths = usePaths();
+// Preview opens the draft the one way an app opens (D-202): on its own screen, its icon in the bar.
+const openApp = useOpenApp();
 const body = computed(() => props.message.body || {});
 const state = ref("draft");
 const published = ref(null);
@@ -38,7 +39,7 @@ async function publish() {
     <template v-else>
       <div class="text-on-surface-variant">Try it in Preview on practice data, then press Publish to start using it.</div>
       <div class="d-flex flex-wrap ga-2 mt-2">
-        <v-btn :to="paths.page(`/apps/${body.slug}?version=draft`)" variant="tonal" size="small">Preview</v-btn>
+        <v-btn variant="tonal" size="small" @click="openApp({ slug: body.slug, name: body.name || body.slug }, `/apps/${body.slug}?version=draft`)">Preview</v-btn>
         <v-btn color="primary" variant="flat" size="small" :disabled="state === 'publishing'" @click="publish">{{ state === "publishing" ? "Publishing…" : "Publish" }}</v-btn>
       </div>
     </template>

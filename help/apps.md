@@ -40,41 +40,38 @@ See [Your data: tables, fields and records](/help/apps-data) and [Versions, acti
 
 ## Where to find App Center
 
-**App Center** is the first row of the sidebar, under your home's name and **Search**, with **Home files** below it. The apps you've pinned are listed in the sidebar's own **Apps** section, above **People**, each with its picture and name, so you can open them in one click; the apps whose bot you've talked to are listed there too. You can pin up to eight; your pins are your own. Selecting one keeps it open beside your chats (see below).
+**App Center** is the first row of the sidebar, under your home's name and **Search**, with **Home files** below it. The apps you've pinned are listed in the sidebar's own **Apps** section, above **People**, each with its picture and name, so you can open them in one click; the apps whose bot you've talked to are listed there too. You can pin up to eight; your pins are your own. Selecting one opens it (see below). The **+** beside the **Apps** heading opens **Get apps**, where more apps come from.
 
 Opening App Center shows these tabs:
 
-- **Apps**: first a **Create an app** tile, then a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. The **⋮** menu on a tile pins it to the sidebar, previews its draft or changes its picture, and for owners and admins has **Rename** and **Remove app**.
-- **Data**: every table in the home.
+- **My apps**: first a **Create an app** tile, then a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. Select a tile to open the app. The **⋮** menu on a tile pins it to the sidebar, previews its draft or changes its picture, and for owners and admins has **Rename** and **Remove app**.
+- **Get apps**: ready-made apps to start from.
+- **My data**: every table in the home.
 - **Activity**: every change to the home's data and apps.
-- **Templates**: ready-made apps to start from.
-- **Scripts**: every script in the home, and the web addresses scripts may call.
+- **Scripts**: every script in the home, grouped by its app, with what it does, its kind and when it last ran; and the web addresses scripts may call.
 - **Look**: the colours, font and logo your apps use.
 
 You make an app by talking to your Builder: there's nothing to set up in App Center. The **Create an app** tile explains this, with examples, and its **Talk to** button opens your chat with the Builder, the one **Message** opens on its card. Once you've read it on a device, the tile goes; while your home has no apps, it stays.
 
 ### Closing an app
 
-The **X** at the top left of an app closes it in one click, whichever of its screens and records you're on, and goes back one step, to where you opened the app: **App Center** when you opened it there, or the room or chat you opened it from. App Center has the same **X**, which takes you back to where you were before you opened App Center. Point at the X to see where it goes: **Back to App Center**, **Back to** and the chat's title (**Back to chat** when the chat has no title), **Back to Home files**, or **Back to Mercbot** when you opened the app from a link. **Ctrl+[** does the same. Moving between an app's screens doesn't add to your browser's history, so your browser's Back button never steps through them.
+The **X** at the top left of an app goes back to your chats in one click, whichever of its screens and records you're on, and keeps the app open in the bar at the bottom of the page, where you left it. To close it for good, use **Close app** in the bar (see below). Moving between an app's screens doesn't add to your browser's history, so your browser's Back button never steps through them.
 
-Your phone's or browser's **Back** button asks first when it would take you out of the app: **Exit** and the app's name leaves, **Cancel** keeps you where you are.
+App Center has its own **X**, which takes you back to where you were before you opened App Center. Point at it to see where it goes: **Back to** and the chat's title (**Back to chat** when the chat has no title), **Back to Home files**, or **Back to Mercbot**. **Ctrl+[** does the same.
+
+An app's own address opened in a new tab or from a bookmark shows the app on its own page; its **X** goes to your chats. Your phone's or browser's **Back** button asks first when it would take you out of the app: **Exit** and the app's name leaves, **Cancel** keeps you where you are.
 
 ## Keep apps open while you chat
 
-You don't have to leave your chats to use an app. Select an app in the sidebar's **Apps** section and it opens beside your chats, where you left it last time, and stays open while you carry on chatting.
+An app opens the same way wherever you open it from: the sidebar's **Apps** section, an App Center tile, a draft's **Preview** in a chat, or a link. It gets its own screen, where you left it last time, and its icon joins the bar at the bottom of the page, after **Chats**. Your chats are one tap away, and the app stays open while you carry on chatting.
 
-**On a computer**, open apps sit in a panel to the right of the chat, one tab each with the app's picture and name. Select a tab to switch: each app is still where you left it. The **X** on a tab closes that app, and so does **Delete** on the tab you've moved to with the keyboard. Drag the panel's left edge to make it wider or narrower. In a narrow window it slides over the chat instead; select outside it to put it away. The panel's **⋮** menu has:
+**The bar** shows **Chats** and each open app. Select one to jump straight there: each app is still where you left it, and a dot on Chats means another chat has news. The app's **X** goes back to your chats and keeps the app open. To close an app, press and hold it in the bar (or right-click it) and choose **Close app**; on a computer you can also point at it and select its small **×**, or press **Delete** on it after moving there with the keyboard. Your open apps are remembered on each device, up to eight. Links an app opens to Mercbot itself, such as **Ask Builder**, open in your chats.
 
-- **Open in new window**: the app moves into a browser window of its own, which you can put anywhere, on a second screen too. Each app gets its own window. Its **Close window** button closes it.
-- **Open full screen**: the app takes the whole page, as before.
-- **Close** and the app's name: closes the app on show.
-- **Hide apps**: the panel goes, and your apps stay open. Select one in the sidebar to bring the panel back.
+**Beside your chats, on a computer.** Drag an app's icon from the bar towards the right of the window: a box appears saying **Drop here to keep it beside the chats**. Let go there, and the app sits to the right of your chats, so you can use both at once. One app at a time sits there: dragging another one there swaps them. Its icon in the bar shows a small panel mark while it's beside your chats. You can also right-click an app in the bar and choose **Keep beside the chats**.
 
-If there isn't room for both the apps and a chat's details, the one you opened last shows.
+To put it back in the bar, select **Back to the bar** at the top of its panel, or drag the panel's top strip down onto the bar, which says **Drop here to put it back in the bar**. The app stays open in the bar. Drag the panel's left edge to make it wider or narrower. In a narrow window it slides over the chat instead; select outside it to put it back in the bar. If there isn't room for both the app beside your chats and a chat's details, the one you opened last shows.
 
-**On a phone**, an app opens over your chats, and a slim bar at the bottom shows **Chats** and each open app. Tap one to jump straight there; a dot on Chats means another chat has news. The app's **X** goes back to your chats and keeps the app open. Press and hold an app in the bar for **Open full screen** or **Close app**.
-
-You can also open an app this way from its own page (**Open beside chats**, or **Keep open with chats** on a phone, and **Open in new window**) and from the **⋮** menu on its App Center tile. From its own page, the app moves on the screen you're on, and its page closes as its **X** would. Your open apps are remembered on each device, up to eight. Links an app opens to Mercbot itself, such as **Ask Builder**, open in your chats.
+**On a phone**, the bar is the same, at the bottom of the screen: an app fills the screen above it.
 
 If an app is removed, your chat with its bot isn't lost: it moves to **Archived chats** in the sidebar, where you can still read it.
 

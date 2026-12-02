@@ -1,26 +1,39 @@
 import { describe, expect, it, vi } from "vitest";
-import { embedMode, embeddedAddress, followAppWindows, keptPath, listenToApps, openAppWindow, pathToGo, tellParent } from "../../src/components/apps/appEmbed.js";
+import { embedMode, embeddedAddress, keptPath, leaveNotice, listenToApps, pathToGo, takeNotice, tellParent } from "../../src/components/apps/appEmbed.js";
 
-// An app kept open beside the chats or over them, or in a window of its own (D-185): the same app page, told where it
-// runs by its address, talking to the home's page around it with small messages from its own origin only.
+// An app kept open (D-185, D-202): the same app page in a frame of the home's page, on its own screen above the bar or
+// beside the chats, told where it runs by its address, talking to the home's page around it with small messages from its
+// own origin only. There are no windows of their own (D-202).
 const framed = { get self() { return 1; }, get top() { return 2; } };
 const whole = { get self() { return 1; }, get top() { return 1; } };
 
 describe("where an app page runs", () => {
-  it("is a panel only in a frame, and a window only outside one", () => {
-    expect(embedMode({ search: "?in=panel", view: framed })).toEqual({ mode: "panel", on: "computer" });
-    expect(embedMode({ search: "?in=panel&on=phone", view: framed })).toEqual({ mode: "panel", on: "phone" });
+  it("is a panel only in a frame, on its own screen above the bar or beside the chats; anything else is a page", () => {
+    expect(embedMode({ search: "?in=panel", view: framed })).toEqual({ mode: "panel", on: "" });
+    expect(embedMode({ search: "?in=panel&on=layer", view: framed })).toEqual({ mode: "panel", on: "layer" });
     expect(embedMode({ search: "?in=panel", view: whole })).toEqual({ mode: "", on: "" }, "a panel's address opened as a page is a page");
-    expect(embedMode({ search: "?in=window", view: whole })).toEqual({ mode: "window", on: "computer" });
-    expect(embedMode({ search: "?in=window", view: framed })).toEqual({ mode: "", on: "" });
+    expect(embedMode({ search: "?in=window", view: whole })).toEqual({ mode: "", on: "" }, "no window of its own (D-202)");
     expect(embedMode({ search: "", view: framed })).toEqual({ mode: "", on: "" });
   });
 
-  it("keeps its screen's address without its embedding, and adds it back for a panel or a window", () => {
-    expect(keptPath("/apps/crm/deal/7", { in: "panel", on: "phone", tab: "notes" })).toBe("/apps/crm/deal/7?tab=notes");
+  it("keeps its screen's address without its embedding, and adds it back", () => {
+    expect(keptPath("/apps/crm/deal/7", { in: "panel", on: "layer", tab: "notes" })).toBe("/apps/crm/deal/7?tab=notes");
     expect(keptPath("/apps/crm", { in: "panel" })).toBe("/apps/crm");
-    expect(embeddedAddress("/w/home/apps/crm?tab=notes", "panel", "phone")).toBe("/w/home/apps/crm?tab=notes&in=panel&on=phone");
-    expect(embeddedAddress("/w/home/apps/crm?in=panel&on=phone", "window")).toBe("/w/home/apps/crm?in=window");
+    expect(embeddedAddress("/w/home/apps/crm?tab=notes", "panel", "layer")).toBe("/w/home/apps/crm?tab=notes&in=panel&on=layer");
+    expect(embeddedAddress("/w/home/apps/crm?in=panel&on=layer", "panel")).toBe("/w/home/apps/crm?in=panel");
+  });
+
+  // A template's draft opens in the bar, in a frame, so its note for the first load waits in the tab's session storage.
+  it("takes a note left for its next load once, and nothing that isn't a note", () => {
+    const kept = new Map();
+    const storage = { setItem: (key, value) => kept.set(key, value), getItem: (key) => kept.get(key) ?? null, removeItem: (key) => kept.delete(key) };
+    leaveNotice("crm", { text: "CRM is ready as a draft.", color: "error" }, storage);
+    expect(takeNotice("other", storage)).toBeNull();
+    expect(takeNotice("crm", storage)).toEqual({ text: "CRM is ready as a draft.", color: "error" });
+    expect(takeNotice("crm", storage)).toBeNull();
+    kept.set("mercbot.appNotice.crm", "{nope");
+    expect(takeNotice("crm", storage)).toBeNull();
+    expect(takeNotice("crm", { getItem: () => { throw new Error("private browsing"); } })).toBeNull();
   });
 });
 
@@ -47,51 +60,15 @@ describe("an embedded app's messages", () => {
     expect(view.removeEventListener).toHaveBeenCalledWith("message", hear);
   });
 
-  it("from a window of its own go to the page that opened it, while it's open", () => {
-    const opener = { postMessage: vi.fn(), closed: false };
-    const view = { opener, location: { origin: "https://here.test" } };
-    view.parent = view;
-    expect(tellParent({ action: "go", slug: "crm", path: "/w/home?chat=4" }, view)).toBe(true);
-    expect(opener.postMessage).toHaveBeenCalledWith({ source: "mercbot-app", action: "go", slug: "crm", path: "/w/home?chat=4" }, "https://here.test");
-    opener.closed = true;
-    expect(tellParent({ action: "go", slug: "crm", path: "/w/home" }, view)).toBe(false);
-  });
-
-  it("from windows are heard by their window's name, and a place to go is only a path in Mercbot", () => {
-    let hear = null;
-    const view = { location: { origin: "https://here.test" }, addEventListener: (_type, fn) => (hear = fn), removeEventListener: vi.fn() };
-    const heard = [];
-    listenToApps((message, slug) => heard.push([slug, message.action]), null, view);
-    hear({ origin: "https://here.test", source: { name: "mercbot-app-crm" }, data: { source: "mercbot-app", action: "go", path: "/w/home" } });
-    hear({ origin: "https://here.test", source: { name: "another" }, data: { source: "mercbot-app", action: "go", path: "/w/home" } });
-    expect(heard).toEqual([["crm", "go"]]);
+  it("ask to go only to a path in Mercbot", () => {
     expect([pathToGo("/w/home?chat=4"), pathToGo("//evil.test/x"), pathToGo("https://evil.test"), pathToGo(7)]).toEqual(["/w/home?chat=4", "", "", ""]);
     // A backslash reads as a slash in a URL: "/\\evil.test" took the page to "//evil.test", out of the home.
     expect([pathToGo("/\\evil.test"), pathToGo("/w/home\\..\\x"), pathToGo("/w/home?q=a\\b")]).toEqual(["", "", ""]);
   });
 
-  // Every page of the home hears its apps' windows, not only the chats: a window opened from an app's page or App Center
-  // has that page as its opener, which may still be App Center.
-  it("from windows of their own open a place in Mercbot in the page they came from, and nothing else", () => {
-    let hear = null;
-    const view = { location: { origin: "https://here.test" }, focus: vi.fn(), addEventListener: (_type, fn) => (hear = fn), removeEventListener: vi.fn() };
-    const went = [];
-    const stop = followAppWindows((path) => went.push(path), view);
-    const from = (name, data) => hear({ origin: "https://here.test", source: { name }, data: { source: "mercbot-app", ...data } });
-    from("mercbot-app-crm", { action: "go", path: "/w/home?chat=4" });
-    from("mercbot-app-crm", { action: "go", path: "//evil.test/x" });
-    from("mercbot-app-crm", { action: "close" });
-    from("another", { action: "go", path: "/w/home" });
-    // Another site's window may take an app window's name; its messages carry its own origin.
-    hear({ origin: "https://evil.test", source: { name: "mercbot-app-crm" }, data: { source: "mercbot-app", action: "go", path: "/w/home/settings" } });
-    expect([went, view.focus.mock.calls.length]).toEqual([["/w/home?chat=4"], 1]);
-    stop();
-    expect(view.removeEventListener).toHaveBeenCalledWith("message", hear);
-  });
-
-  it("open a window of its own, one per app", () => {
-    const view = { open: vi.fn(() => "win") };
-    expect(openAppWindow("/w/home/apps/crm", "crm", view)).toBe("win");
-    expect(view.open).toHaveBeenCalledWith("/w/home/apps/crm?in=window", "mercbot-app-crm", "popup,width=480,height=820");
+  it("have no page to go to outside a frame", () => {
+    const view = { location: { origin: "https://here.test" } };
+    view.parent = view;
+    expect(tellParent({ action: "go", slug: "crm", path: "/w/home" }, view)).toBe(false);
   });
 });

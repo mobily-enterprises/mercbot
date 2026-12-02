@@ -1,20 +1,22 @@
 import { connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, test, type Page } from "./harness";
 
-// Apps kept open with the chats, and a chat's computer minimised (D-185, D-197), on the Test Preview target: its fixtures give
-// the owner's home a published Contacts app pinned in the sidebar (Ana Ruiz, Ben Okafor, Carla Mendes; tabs People and
-// Stages) and the bots Otto and Vera. On a computer the sidebar's app opens in a panel beside the chat and stays open
-// over a reload; a place outside it (Ask Builder's chat) opens in the chats with the panel still there; from the app's
-// own page it moves into a window of its own at the screen it was on, and the page closes as its X does. On a phone it
-// opens over the chats with a bar to switch. A chat's computer minimised is a small card while the person chats, one at
-// a time. The tests change no records; the last makes two chats of its own and deletes them.
+// Apps kept open (D-185, D-202), and a chat's computer minimised (D-197), on the Test Preview target: its fixtures give the
+// owner's home a published Contacts app pinned in the sidebar (Ana Ruiz, Ben Okafor, Carla Mendes; tabs People and
+// Stages) and the bots Otto and Vera. An app opens one way, wherever it's opened from: on its own screen above the bar of
+// open apps at the foot of the page, which stays over a reload; its close comes back to the chats and keeps it in the
+// bar; a place outside it (Ask Builder's chat) opens in the chats. On a computer it can be dragged beside the chats, and
+// put back in the bar by its button or by dragging its header down. On a phone the bar is the same, with a long press to
+// close. A chat's computer minimised is a small card while the person chats, one at a time. The tests change no records;
+// the last makes two chats of its own and deletes them.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/apps-kept-open.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
 const KEPT = `mercbot.openApps.${HOME.split("/").pop()}`;
-const position = (page: Page) => page.evaluate(() => Number(window.history.state?.position));
-const panel = (page: Page) => page.getByRole("complementary", { name: "Open apps" });
-const contacts = (page: Page) => page.frameLocator('[data-testid="dock-frame-contacts"]');
+const kept = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}"), KEPT);
+const bar = (page: Page) => page.getByRole("navigation", { name: "App switcher" });
+const onShow = (page: Page) => page.frameLocator('[data-testid="switcher-frame-contacts"]');
+const beside = (page: Page) => page.getByRole("complementary", { name: "Contacts, beside the chats" });
 
 /** A fresh start: the shell with no app kept open on this device. */
 async function noAppsOpen(page: Page, query = "") {
@@ -24,65 +26,78 @@ async function noAppsOpen(page: Page, query = "") {
   await expect(page.locator(".mb-shell")).toBeVisible();
 }
 
-test("on a computer, a sidebar app opens beside the chats, stays over a reload, sends Ask Builder to the chats and closes from its tab", async ({ page }) => {
+/** Drags with the mouse from the middle of `from` to (x, y), in steps, as a person does. */
+async function drag(page: Page, from: { x: number, y: number, width: number, height: number }, x: number, y: number) {
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2 - 20, { steps: 4 });
+  await page.mouse.move(x, y, { steps: 10 });
+}
+
+test("on a computer, a sidebar app opens on its own screen above the bar, stays over a reload, comes back to the chats and closes with Delete", async ({ page }) => {
   await noAppsOpen(page);
   await shell.appRow(page, "Contacts").click();
-  await expect(panel(page)).toBeVisible();
-  await expect(page.getByTestId("dock-tab-contacts")).toHaveAttribute("aria-selected", "true");
-  await expect(contacts(page).getByText("Ben Okafor").first()).toBeVisible();
-  // The app's own close is the panel's: it says Close, not where a page would go back to.
-  await expect(contacts(page).getByTestId("jskit-shell-back")).toHaveAttribute("aria-label", "Close");
-  // The chat beside it is still there to use.
-  await expect(shell.chat(page).getByRole("textbox").first()).toBeVisible();
+  await expect(bar(page).getByTestId("switcher-contacts")).toHaveAttribute("aria-current", "page");
+  await expect(onShow(page).getByText("Ben Okafor").first()).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`${HOME}(\\?|$)`, "u"));
 
   await page.reload();
-  await expect(contacts(page).getByText("Ben Okafor").first()).toBeVisible();
+  await expect(onShow(page).getByText("Ben Okafor").first()).toBeVisible();
 
-  // Ask Builder, in the panel's narrow app its ⋮: the Builder's chat opens in the chats, and the app stays open.
-  await contacts(page).getByTestId("app-more").click();
-  await contacts(page).getByRole("menuitem", { name: "Ask Builder" }).click();
+  // Its close comes back to the chats and keeps it in the bar.
+  await expect(onShow(page).getByTestId("jskit-shell-back")).toHaveAttribute("aria-label", "Back to chats");
+  await onShow(page).getByTestId("jskit-shell-back").click();
+  await expect(bar(page).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
+  await expect(shell.chat(page).getByRole("textbox").first()).toBeVisible();
+
+  // Ask Builder: the Builder's chat opens in the chats, and the app stays in the bar.
+  await bar(page).getByTestId("switcher-contacts").click();
+  await onShow(page).getByRole("button", { name: "Ask Builder" }).click();
   await expect(page).toHaveURL(/[?&]chat=\d+/u);
   await expect(shell.chat(page).getByRole("textbox").first()).toHaveValue(/About the app "Contacts"/u);
-  await expect(page.getByTestId("dock-tab-contacts")).toBeVisible();
+  await expect(bar(page).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
 
-  // The focused tab closes with Delete (its × is the mouse's).
-  await page.getByTestId("dock-tab-contacts").press("Delete");
-  await expect(panel(page)).toHaveCount(0);
-  expect(JSON.parse(await page.evaluate((key) => localStorage.getItem(key) || "{}", KEPT))).toEqual({ apps: [], active: "" });
+  // The focused app closes with Delete (its × is the mouse's).
+  await bar(page).getByTestId("switcher-contacts").press("Delete");
+  await expect(bar(page)).toHaveCount(0);
+  expect(await kept(page)).toEqual({ apps: [], active: "", beside: "" });
 });
 
-test("from an app's own page, Open in new window takes the screen it's on and closes the page as its X does", async ({ page }) => {
+test("on a computer, App Center's tile opens the app the same way, and it's dragged beside the chats and back", async ({ page }) => {
   await noAppsOpen(page);
-  const chatUrl = page.url();
-  const atChat = await position(page);
-  // Opened beside the chats, then full screen: the page's close goes back to the chats.
-  await shell.appRow(page, "Contacts").click();
-  await page.getByRole("button", { name: "More for Contacts" }).click();
-  await page.locator(".v-overlay--active .v-list-item", { hasText: "Open full screen" }).click();
-  await expect(page).toHaveURL(/\/apps\/contacts$/u);
-  await page.getByRole("navigation", { name: "App" }).getByRole("link", { name: "Stages" }).click();
-  await expect(page).toHaveURL(/\/apps\/contacts\/stages$/u);
-  expect(await position(page)).toBe(atChat + 1);
+  await page.goto(`${HOME}/apps`);
+  await page.getByTestId("app-tile-contacts").click();
+  await expect(page).toHaveURL(new RegExp(`${HOME}(\\?|$)`, "u"));
+  await expect(onShow(page).getByText("Ben Okafor").first()).toBeVisible();
+  await bar(page).getByTestId("switcher-chats").click();
 
-  const opened = page.context().waitForEvent("page");
-  await page.getByTestId("app-open-window").click();
-  const popup = await opened;
-  await expect(popup).toHaveURL(new RegExp(`${HOME}/apps/contacts/stages\\?in=window$`, "u"));
-  expect(await popup.evaluate(() => window.name)).toBe("mercbot-app-contacts");
-  await expect(popup.getByTestId("jskit-shell-back")).toHaveAttribute("aria-label", "Close window");
+  // Dragged towards the right, the drop target shows; dropped there, the app sits beside the chats, the chat still in use.
+  const icon = await bar(page).getByTestId("switcher-contacts").boundingBox();
+  if (!icon) throw new Error("The bar's Contacts button has no box.");
+  const size = page.viewportSize() || { width: 1280, height: 720 };
+  await drag(page, icon, size.width - 120, size.height / 2);
+  await expect(page.getByTestId("beside-drop")).toContainText("Drop here to keep it beside the chats");
+  await page.mouse.up();
+  await expect(beside(page)).toBeVisible();
+  await expect(page.frameLocator('[data-testid="dock-frame-contacts"]').getByText("Ben Okafor").first()).toBeVisible();
+  await expect(shell.chat(page).getByRole("textbox").first()).toBeVisible();
+  expect((await kept(page)).beside).toBe("contacts");
 
-  // The page closed as its X does: back at the chats, in place of the app's entry, and Back never returns to it.
-  await expect(page).toHaveURL(chatUrl);
-  await expect(page.locator(".mb-shell")).toBeVisible();
-  expect(await position(page)).toBe(atChat + 1);
-  await page.goBack();
-  await expect.poll(() => position(page)).toBe(atChat);
-  await expect(page).not.toHaveURL(/\/apps\//u);
+  // Back to the bar, by its button.
+  await beside(page).getByRole("button", { name: "Back to the bar" }).click();
+  await expect(beside(page)).toHaveCount(0);
+  await expect(bar(page).getByTestId("switcher-contacts")).toBeVisible();
 
-  const closed = popup.waitForEvent("close");
-  await popup.getByTestId("jskit-shell-back").click();
-  await closed;
+  // Beside again from its menu, then its header dragged down onto the bar.
+  await bar(page).getByTestId("switcher-contacts").click({ button: "right" });
+  await page.locator(".v-overlay--active .v-list-item", { hasText: "Keep beside the chats" }).click();
+  const head = await page.getByTestId("beside-head").boundingBox();
+  if (!head) throw new Error("The panel's header has no box.");
+  await drag(page, { ...head, width: 120 }, head.x + 60, size.height - 20);
+  await expect(bar(page)).toContainText("Drop here to put it back in the bar");
+  await page.mouse.up();
+  await expect(beside(page)).toHaveCount(0);
+  expect((await kept(page)).beside).toBe("");
 });
 
 test("on a phone, an app opens over the chats with a bar to switch, comes back to the chats and closes with a long press", async ({ page }) => {

@@ -3,7 +3,6 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
-import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
 import AppIconPicker from "./AppIconPicker.vue";
@@ -18,9 +17,8 @@ import { broughtBackText, canBringBack, removedTiles, removeQuestion } from "./a
 import AppTile from "./AppTile.vue";
 import AppUpdateDialog from "./AppUpdateDialog.vue";
 import { APP_COLOURS } from "@/theme/palettes.js";
-import { openAppWindow } from "./appEmbed.js";
 import { useAppExit } from "./useAppExit.js";
-import { useOpenApps } from "./useOpenApps.js";
+import { useOpenApp } from "./useOpenApps.js";
 import { useSnackbar } from "./useSnackbar.js";
 
 // The Apps area of a home (D-35): its apps, its tables and everything that changed. Owners and admins remove an app
@@ -35,13 +33,10 @@ const route = useRoute();
 const router = useRouter();
 const paths = usePaths();
 useAppExit();
-// A live app kept open beside the chats (over them on a phone), or on a computer in a window of its own (D-185).
-const { isCompact } = useShellWindowSizeClass();
-function openBeside(app) {
-  useOpenApps(String(route.params.workspaceSlug || "")).open(app);
-  router.push(paths.page("/"));
-}
-const openInWindow = (app) => openAppWindow(paths.page(`/apps/${app.slug}`), app.slug);
+// An app opens one way (D-202): on its own screen, its icon in the bar at the foot of the home's page. One never
+// published opens its draft, where it's previewed and published.
+const openApp = useOpenApp();
+const firstScreen = (app) => (!app.liveVersionId && app.draftVersionId ? `/apps/${app.slug}?version=draft` : "");
 const tab = computed({
   get: () => (["apps", "data", "activity", "templates", "scripts", "look"].includes(route.query.tab) ? route.query.tab : "apps"),
   set: (value) => router.replace({ query: { ...route.query, tab: value === "apps" ? undefined : value } })
@@ -185,10 +180,11 @@ async function newApp() {
     <header class="apps-home__bar">
       <ShellUpButton />
       <v-tabs v-model="tab" color="primary" density="compact">
-        <v-tab value="apps">Apps</v-tab>
-        <v-tab value="data">Data</v-tab>
+        <!-- The person's own first, then where more come from, then their data (D-202). -->
+        <v-tab value="apps">My apps</v-tab>
+        <v-tab value="templates">Get apps</v-tab>
+        <v-tab value="data">My data</v-tab>
         <v-tab value="activity">Activity</v-tab>
-        <v-tab value="templates">Templates</v-tab>
         <v-tab value="scripts">Scripts</v-tab>
         <v-tab value="look">Look</v-tab>
       </v-tabs>
@@ -228,7 +224,9 @@ async function newApp() {
             :key="app.id"
             flat
             class="pa-4 apps-home__tile"
-            :to="paths.page(`/apps/${app.slug}${!app.liveVersionId && app.draftVersionId ? '?version=draft' : ''}`)"
+            :href="paths.page(`/apps/${app.slug}`)"
+            :data-testid="`app-tile-${app.slug}`"
+            @click.prevent="openApp(app, firstScreen(app))"
           >
             <div class="d-flex align-start ga-3">
               <AppTile :icon="app.icon" :color="app.color" :picture="app.picture" :size="44" />
@@ -238,12 +236,8 @@ async function newApp() {
                   <v-btn v-bind="menuProps" icon="$moreVert" variant="text" size="small" :aria-label="app.kind === 'view' ? 'View menu' : 'App menu'" @click.prevent />
                 </template>
                 <v-list density="compact">
-                  <template v-if="app.kind !== 'view' && app.liveVersionId">
-                    <v-list-item prepend-icon="$sideNavigation" :title="isCompact ? 'Keep open with chats' : 'Open beside chats'" @click="openBeside(app)" />
-                    <v-list-item v-if="!isCompact" prepend-icon="$openInNew" title="Open in new window" @click="openInWindow(app)" />
-                  </template>
                   <v-list-item :prepend-icon="pinned.has(app.id) ? '$keepOffFilled' : '$keepFilled'" :title="pinned.has(app.id) ? 'Unpin from sidebar' : 'Pin to sidebar'" @click="togglePin(app)" />
-                  <v-list-item v-if="app.draftVersionId" title="Preview the draft" :to="paths.page(`/apps/${app.slug}?version=draft`)" />
+                  <v-list-item v-if="app.draftVersionId" title="Preview the draft" @click="openApp(app, `/apps/${app.slug}?version=draft`)" />
                   <v-list-item v-if="state.canManage && app.kind !== 'view'" prepend-icon="$edit" title="Rename" @click="renaming = app" />
                   <v-list-item prepend-icon="$photoCameraFilled" title="Change picture" @click="picking = app" />
                   <v-list-item v-if="state.canManage && app.kind !== 'view'" prepend-icon="$archive" title="Remove app" @click="removing = app" />

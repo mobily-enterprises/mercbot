@@ -164,17 +164,13 @@ export const snackbarBottom = ({ bar, fab }) => `${(bar ? NAVIGATION_BAR : 0) + 
 
 /**
  * The platform's own entries in a phone's overflow menu (D-168), as AppMoreMenu's groups: the app's Settings page where
- * no rail has it, then keeping the app open beside the chats or in a window of its own (D-185) where it can be, then Ask
- * Builder, Point and ask and App details.
- * @param {{ settings: object | null, settingsCurrent?: boolean, pointing?: boolean, keep?: { beside?: Function | null, label?: string, window?: Function | null } | null, ask?: Function, point?: Function, details?: Function }} options
+ * no rail has it, then Ask Builder, Point and ask and App details. Where the app is kept open is the bar's (D-202), never
+ * the app's own menu.
+ * @param {{ settings: object | null, settingsCurrent?: boolean, pointing?: boolean, ask?: Function, point?: Function, details?: Function }} options
  */
-export function platformEntries({ settings, settingsCurrent = false, pointing = false, keep = null, ask, point, details }) {
+export function platformEntries({ settings, settingsCurrent = false, pointing = false, ask, point, details }) {
   return [
     settings ? [{ key: "settings", title: "Settings", icon: "$settings", to: settings, active: settingsCurrent, testid: "app-settings" }] : [],
-    [
-      ...(keep?.beside ? [{ key: "beside", title: keep.label || "Open beside chats", icon: "$sideNavigation", select: keep.beside, testid: "app-open-beside" }] : []),
-      ...(keep?.window ? [{ key: "window", title: "Open in new window", icon: "$openInNew", select: keep.window, testid: "app-open-window" }] : [])
-    ],
     [
       { key: "ask", title: "Ask Builder", icon: "$smartToy", select: ask },
       { key: "point", title: "Point and ask", icon: "$adsClick", active: pointing, select: point },

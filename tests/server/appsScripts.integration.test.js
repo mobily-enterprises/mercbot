@@ -173,9 +173,11 @@ test("scripts: saving, buttons, data, rules, functions, jobs and the web", async
   assert.deepEqual((await runtime.action(ctx, { ...page, version: "draft", path: "content/0/do" })).wouldRun, [{ script: "close_deal", input: { id: deal.id } }], "with no draft to preview, a button runs nothing");
   const runs = await scripts.list("sales", {}, options);
   assert.equal(runs.scripts.find((script) => script.key === "close_deal").runs[0].ok, true);
-  // The Scripts tab: every script of the home, with its app and its last run.
+  // The Scripts tab: every script of the home, with its app (its look too, for the tab's headings, D-202) and its last run.
   const closeDeal = (await scripts.overview({}, options)).find((script) => script.key === "close_deal");
   assert.deepEqual([closeDeal.app.slug, closeDeal.lastRun.ok], ["sales", true]);
+  const sales = await knex("apps").where({ workspace_id: workspaceId, slug: "sales" }).first("name", "icon", "color", "picture");
+  assert.deepEqual(closeDeal.app, { slug: "sales", ...sales });
   // Only one kind when asked (the home's recurring tasks read its jobs, D-132): close_deal is a button's.
   assert.deepEqual((await scripts.overview({ kind: "job" }, options)).map((script) => script.kind).filter((kind) => kind !== "job"), []);
   assert.ok((await scripts.overview({ kind: "action" }, options)).some((script) => script.key === "close_deal"));

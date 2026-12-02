@@ -334,7 +334,8 @@ export function createScripts({
         const run = lastOf.get(row.id);
         return {
           ...show(row, tables),
-          app: { slug: ownerOf.get(row.appId).slug, name: ownerOf.get(row.appId).name },
+          // Its app, with its look for the tab's headings (D-202).
+          app: (({ slug, name, icon, color, picture }) => ({ slug, name, icon, color, picture }))(ownerOf.get(row.appId)),
           lastRun: run ? { at: run.startedAt, ok: run.ok, error: run.error } : null
         };
       });

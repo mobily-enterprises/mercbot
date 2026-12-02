@@ -1,11 +1,10 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { useRouter } from "vue-router";
-import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { appsApi, errorText } from "@/components/apps/appsApi.js";
 import { PAPER } from "@/theme/palettes.js";
 import { fileUrl, isHtmlPage, pageCopyUrl } from "./filesApi.js";
 import { doorwayLocation } from "./pageMessages.js";
+import { useOpenApp } from "@/components/apps/useOpenApps.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotMarkdownPage from "./MercbotMarkdownPage.vue";
 import MercbotPageFrame from "./MercbotPageFrame.vue";
@@ -32,8 +31,6 @@ const props = defineProps({
 });
 const emit = defineEmits(["close", "toast", "failure"]);
 
-const router = useRouter();
-const paths = usePaths();
 const html = computed(() => isHtmlPage(props.path));
 const frame = ref(null);
 const shareOpen = ref(false);
@@ -42,17 +39,21 @@ const copyUrl = computed(() => (html.value ? pageCopyUrl(props.botId, props.path
 
 watch(() => props.stamp, () => frame.value?.reload());
 
-// The doorway (D-40): the app opens in its own view, only if it's one of this home's that the person
-// may open; nothing comes back into the page.
+// The doorway (D-40): the app opens the one way an app opens (D-202), at the screen asked for, only if it's one of
+// this home's that the person may open; nothing comes back into the page.
+const showApp = useOpenApp();
 async function openApp(door) {
   try {
     const answer = await doorwayLocation(door, {
       listApps: () => appsApi.list(),
       getApp: (slug) => appsApi.get(slug),
-      appAddress: (slug) => paths.page(`/apps/${slug}`)
+      appAddress: (slug) => `/apps/${slug}`
     });
     if (answer.problem) emit("toast", answer.problem);
-    else await router.push(answer.location);
+    else {
+      const query = new URLSearchParams(answer.location.query).toString();
+      showApp({ slug: door.app }, query ? `${answer.location.path}?${query}` : answer.location.path);
+    }
   } catch (error) {
     emit("toast", errorText(error, "That app couldn't open."));
   }

@@ -336,18 +336,19 @@ describe("a record's bar on a phone", () => {
 
   it("holds the other actions, the destructive one last, then the platform's entries, in one menu", async () => {
     const menu = menuOf(barOf(await frame(["item", "7"], 390)));
-    // Keeping the app open with the chats (D-185) is the platform's own group, after its Settings.
-    expect(entries(menu)).toEqual(["Share", "Star", "Remove this item", "Settings", "Keep open with chats", "Ask Builder", "Point and ask", "App details"]);
+    // Where the app is kept open is the bar's (D-202), never the app's own menu: no Keep open with chats.
+    expect(entries(menu)).toEqual(["Share", "Star", "Remove this item", "Settings", "Ask Builder", "Point and ask", "App details"]);
     expect(menu).toMatch(/app-bar-actions__item--destructive[^>]*>[\s\S]*?Remove this item/u);
     expect(menu).toContain('role="menu"');
-    expect(menu.match(/role="menuitem"/gu)).toHaveLength(8);
-    expect(menu.match(/<hr[^>]*v-divider/gu)).toHaveLength(3);
+    expect(menu.match(/role="menuitem"/gu)).toHaveLength(7);
+    expect(menu.match(/<hr[^>]*v-divider/gu)).toHaveLength(2);
   });
 
   it("keeps two icons on a medium window", async () => {
     const bar = barOf(await frame(["item", "7"], 800));
     expect(buttons(bar)).toEqual(["Edit", "Share", "More"]);
-    expect(entries(menuOf(bar))).toEqual(["Star", "Remove this item", "Open beside chats", "Open in new window", "Ask Builder", "Point and ask", "App details"]);
+    // No Open beside chats or Open in new window (D-202): an app opens one way.
+    expect(entries(menuOf(bar))).toEqual(["Star", "Remove this item", "Ask Builder", "Point and ask", "App details"]);
   });
 });
 

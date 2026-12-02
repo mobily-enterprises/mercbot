@@ -4,7 +4,7 @@ Templates are ready-made apps you can add to your home in a moment and then shap
 
 ## Browse the templates
 
-Open **Apps** and choose the **Templates** tab. There are 63 templates. Each one shows:
+Open **App Center** and choose **Get apps**. There are 63 templates. Each one shows:
 
 - its picture, colour and name
 - a **Public** badge if it's made to be used by people outside your home
@@ -101,7 +101,7 @@ Every home already has **Contacts** and **To-dos**, ready to use. Contacts, To-d
 
 ## Install a template
 
-A home's owners and admins install templates from the Templates tab:
+A home's owners and admins install templates from Get apps:
 
 1. Find the template you want.
 2. Press **Install**. Where a template offers it, press **With sample data** instead to add a couple of example records, so you can see how it looks in use.
@@ -235,7 +235,7 @@ You can also ask the Builder at any time, for example "Is my CRM up to date with
 ## Questions
 
 ### Can I install the same template twice?
-Yes, as a copy. Once you have an app from a template, its card on the Templates tab says **In your home**, with
+Yes, as a copy. Once you have an app from a template, its card on Get apps says **In your home**, with
 **Open** and **Install another copy**. A copy is named apart, such as "Study copy 2", and you choose how it starts:
 
 - **Share with the first one:** both show the same things.
@@ -261,7 +261,7 @@ Yes. While a file or picture goes up, its field shows a bar and how much has gon
 Only a home's owners and admins install templates from this tab. Ask the Builder to install one for you.
 
 ### Can I remove the sample records?
-Yes. Mark them obsolete in the **Data** tab, like any record.
+Yes. Mark them obsolete in **My data**, like any record.
 
 ## Related pages
 

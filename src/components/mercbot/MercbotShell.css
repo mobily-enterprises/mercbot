@@ -52,6 +52,25 @@
   pointer-events: none;
 }
 
+/* Right of the sidebar (D-202): the row of the chat, the app beside it and the details, then the bar of open apps;
+   an app on show covers the row. */
+.mb-shell__column {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mb-shell__row {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
 .mb-shell__scrim {
   position: absolute;
   inset: 0;

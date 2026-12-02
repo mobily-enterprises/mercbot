@@ -43,7 +43,7 @@ const props = defineProps({
   apps: { type: Array, default: () => [] },
   homeName: { type: String, default: "" }
 });
-const emit = defineEmits(["select", "command", "new-room", "add-bots", "open-member", "open-app"]);
+const emit = defineEmits(["select", "command", "new-room", "add-bots", "open-member", "open-app", "get-apps"]);
 
 const command = (name, args = {}) => emit("command", { name, args });
 const titleOf = (chat) => chatTitle(chat, props.me);
@@ -407,6 +407,8 @@ const SECTIONS = computed(() => [
           <span class="mb-section__label">Apps</span>
           <span v-if="folded.apps" class="mb-header__count">{{ apps.length }}</span>
         </button>
+        <!-- More apps come from App Center's Get apps (D-202). -->
+        <v-btn icon="$add" variant="text" size="small" density="comfortable" aria-label="Get apps" data-testid="get-apps" @click="emit('get-apps')" />
       </div>
       <ul v-if="!folded.apps" class="mb-rows">
         <li v-for="app in apps" :key="app.id">

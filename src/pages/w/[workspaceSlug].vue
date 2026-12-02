@@ -10,11 +10,10 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { RouterView, useRoute, useRouter } from "vue-router";
+import { RouterView, useRoute } from "vue-router";
 import { useShellAppBar } from "@jskit-ai/shell-web/client/composables/useShellAppBar";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useShellNavigation, useShellNavigationRuntime } from "@jskit-ai/shell-web/client/navigation/useShellNavigation";
-import { followAppWindows } from "@/components/apps/appEmbed.js";
 import { isUpKey } from "@/components/mercbot/shortcuts.js";
 import { setCurrentHome } from "@/components/mercbot/homeApi.js";
 import { useHomes } from "@/components/mercbot/homesApi.js";
@@ -35,18 +34,8 @@ function onUpKey(event) {
   void (pageClose.value ? pageClose.value.close() : up());
 }
 
-// An app in a window of its own sends a place in Mercbot it goes to (Ask Builder's chat) to the page that opened it,
-// whichever of the home's pages that is now (D-185).
-const router = useRouter();
-let stopFollowing = () => {};
-onMounted(() => {
-  window.addEventListener("keydown", onUpKey);
-  stopFollowing = followAppWindows((path) => router.push(path));
-});
-onBeforeUnmount(() => {
-  window.removeEventListener("keydown", onUpKey);
-  stopFollowing();
-});
+onMounted(() => window.addEventListener("keydown", onUpKey));
+onBeforeUnmount(() => window.removeEventListener("keydown", onUpKey));
 const route = useRoute();
 const paths = usePaths();
 const { homes, load } = useHomes();

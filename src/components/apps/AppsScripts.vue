@@ -1,16 +1,19 @@
 <script setup>
-import { onMounted, ref } from "vue";
-import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { computed, onMounted, ref } from "vue";
+import AppTile from "./AppTile.vue";
 import { appsApi, errorText } from "./appsApi.js";
 import { SCRIPT_KIND, whenText } from "./appRuntime.js";
+import { lastRunLine, scriptGroups } from "./scriptsList.js";
+import { useOpenApp } from "./useOpenApps.js";
 
-// The Apps home's Scripts tab (D-35): every script in the home, with its app and last run, and the
-// web addresses scripts may call. Owners and admins edit the addresses and their secret headers
-// (API keys); a stored secret is never shown again, only its name.
-const paths = usePaths();
+// The Apps home's Scripts tab (D-35): every script in the home, grouped by its app (D-202: each app's name opens it),
+// with what it does, its kind and its last run, and the web addresses scripts may call. Owners and admins edit the
+// addresses and their secret headers (API keys); a stored secret is never shown again, only its name.
+const openApp = useOpenApp();
 const emit = defineEmits(["notify"]);
 
 const scripts = ref(null);
+const groups = computed(() => scriptGroups(scripts.value || []));
 const entries = ref([]);
 const canManage = ref(false);
 const saving = ref(false);
@@ -46,28 +49,34 @@ onMounted(load);
 
 <template>
   <div class="apps-scripts">
-    <v-skeleton-loader v-if="!scripts" type="table" />
+    <v-skeleton-loader v-if="!scripts" type="list-item-two-line@4" />
     <template v-else>
-      <v-card v-if="scripts.length" flat class="mb-6">
-        <v-table>
-          <thead>
-            <tr><th>Script</th><th>App</th><th>Kind</th><th>Last run</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="script in scripts" :key="script.id">
-              <td><div>{{ script.summary }}</div><div class="text-on-surface-variant">{{ script.key }}</div></td>
-              <td><router-link :to="paths.page(`/apps/${script.app.slug}`)">{{ script.app.name }}</router-link></td>
-              <td>{{ SCRIPT_KIND[script.kind] }}</td>
-              <td>
-                <span v-if="script.kind === 'function'" class="text-on-surface-variant">Runs in formulas</span>
-                <span v-else-if="!script.lastRun" class="text-on-surface-variant">Not yet</span>
-                <span v-else :class="script.lastRun.ok ? '' : 'text-error'">{{ script.lastRun.ok ? "OK" : "Failed" }} · {{ whenText(script.lastRun.at) }}</span>
-              </td>
-            </tr>
-          </tbody>
-        </v-table>
-      </v-card>
-      <div v-else class="text-on-surface-variant mb-6">No scripts yet. Ask the Builder for logic that formulas can't express: it writes scripts with tests, and you'll find them here and in each app's Logic tab.</div>
+      <section v-for="group in groups" :key="group.app.slug" class="apps-scripts__group" :aria-label="group.app.name">
+        <button type="button" class="apps-scripts__app" :data-testid="`scripts-app-${group.app.slug}`" @click="openApp(group.app)">
+          <AppTile :icon="group.app.icon || 'apps'" :color="group.app.color || 'secondary'" :picture="group.app.picture || null" :size="24" />
+          <span class="apps-scripts__app-name">{{ group.app.name }}</span>
+          <v-icon icon="$chevronRight" size="18" />
+        </button>
+        <ul class="apps-scripts__rows">
+          <li v-for="script in group.scripts" :key="script.id" class="apps-scripts__row">
+            <div class="apps-scripts__what">
+              <span class="apps-scripts__summary">{{ script.summary }}</span>
+              <code class="apps-scripts__key">{{ script.key }}</code>
+            </div>
+            <div class="apps-scripts__meta">
+              <v-chip size="small" variant="tonal">{{ SCRIPT_KIND[script.kind] }}</v-chip>
+              <span
+                class="apps-scripts__run"
+                :class="{ 'apps-scripts__run--failed': lastRunLine(script).failed }"
+                :title="script.lastRun ? whenText(script.lastRun.at) : undefined"
+              >
+                <v-icon v-if="lastRunLine(script).failed" icon="$error" size="16" />{{ lastRunLine(script).text }}
+              </span>
+            </div>
+          </li>
+        </ul>
+      </section>
+      <div v-if="!scripts.length" class="text-on-surface-variant mb-6">No scripts yet. Ask the Builder for logic that formulas can't express: it writes scripts with tests, and you'll find them here and in each app's Logic tab.</div>
 
       <div class="mb-1">Web addresses scripts may call</div>
       <div class="text-on-surface-variant mb-3">Only https addresses on this list, never private networks. A secret header, such as an API key, is added by Mercbot when a script calls; scripts never see it, and it isn't shown again here.</div>
@@ -96,5 +105,99 @@ onMounted(load);
 <style scoped>
 .apps-scripts {
   max-width: 960px;
+}
+
+.apps-scripts__group {
+  margin-bottom: 20px;
+}
+
+/* Each app's heading opens the app. */
+.apps-scripts__app {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  color: rgb(var(--v-theme-on-surface));
+  font: inherit;
+  cursor: pointer;
+}
+
+.apps-scripts__app:hover {
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.apps-scripts__app:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
+.apps-scripts__app-name {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.apps-scripts__rows {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  border-radius: 12px;
+  background: rgb(var(--v-theme-surface-container-low));
+}
+
+.apps-scripts__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+}
+
+.apps-scripts__row + .apps-scripts__row {
+  border-top: 1px solid rgb(var(--v-theme-outline-variant));
+}
+
+.apps-scripts__what {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.apps-scripts__summary {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.apps-scripts__key {
+  font-size: 12px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.apps-scripts__meta {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: center;
+}
+
+.apps-scripts__run {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 120px;
+  font-size: 13px;
+  color: rgb(var(--v-theme-on-surface-variant));
+  white-space: nowrap;
+}
+
+.apps-scripts__run--failed {
+  color: rgb(var(--v-theme-error));
 }
 </style>

@@ -19,6 +19,7 @@ everything they read or write goes through the data gate, audited as the script.
 - `packages/apps/src/server/watches.js`
 - `src/components/apps/AppLogic.vue`
 - `src/components/apps/AppsScripts.vue`
+- `src/components/apps/scriptsList.js`
 - `src/components/apps/scriptFunctions.js`
 - `migrations/20261113120000_baseline.cjs`
 - `packages/apps/src/server/scriptDrafts.js`
@@ -74,6 +75,12 @@ everything they read or write goes through the data gate, audited as the script.
   secret headers are sealed with `MERCBOT_VAULT_KEY`, added by the server and never shown again.
   In a test copy (`APP_ENV` development, test or staging, D-69, D-87) any method but GET is logged,
   not sent, and answers status 200 with no body; a copy without `APP_ENV` is refused.
+- App Center's Scripts tab (`AppsScripts.vue`, `scriptsList.js`, D-202): every published script of the home from
+  `scripts.overview` (`GET /api/w/:slug/apps-scripts`, in its apps' name order, each with its app's slug, name, icon,
+  colour and picture and its last run), as a list grouped by app, each app's heading opening it the one way an app
+  opens; a row says what the script does, its key, its kind as a chip and its last run from now ("OK · 2 h ago",
+  "Failed · 5 min ago" in the error colour with its icon, "Not run yet", "Runs in formulas"), the full time in its
+  title; then the web addresses above.
 - Owners and admins switch a script off and on (`PUT /api/w/:slug/apps/:app/scripts/:key/enabled`,
   the Logic tab's Turn off): a switched-off rule stops checking saves, a switched-off button or
   data script says so in place, and a job stops running. The Builder removes one with

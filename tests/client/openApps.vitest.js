@@ -1,6 +1,6 @@
 import { effectScope, nextTick } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { LIVE_MOST, OPEN_MOST, closed, liveSlugs, noApps, opened, readOpenApps, shown, told, useOpenApps } from "../../src/components/apps/useOpenApps.js";
+import { LIVE_MOST, OPEN_MOST, backToBar, besideChats, closed, liveSlugs, noApps, opened, readOpenApps, shown, told, useOpenApps } from "../../src/components/apps/useOpenApps.js";
 
 // The apps kept open beside the chats or over them (D-185), per home on each device: in the order they were opened,
 // the one on show, each one's last screen, at most eight, the four used last kept loaded.
@@ -53,11 +53,40 @@ describe("open apps", () => {
   });
 });
 
+describe("an open app beside the chats (D-202, a computer's)", () => {
+  // Each open app is in one place: on show on its own screen (active), beside the chats (beside), or only in the bar.
+  it("is one at a time: keeping another there swaps them, and the one moved there leaves its own screen", () => {
+    const start = shown(openAll(["crm", "todos"]), "crm", 5);
+    const crmBeside = besideChats(start, "crm");
+    expect([crmBeside.active, crmBeside.beside]).toEqual(["", "crm"]);
+    const swapped = besideChats(shown(crmBeside, "todos", 6), "todos");
+    expect([swapped.active, swapped.beside]).toEqual(["", "todos"]);
+    expect(besideChats(start, "gone").beside).toBe("", "an app not open is never beside");
+  });
+
+  it("goes back to the bar, still open, and opening it again shows it on its own screen instead", () => {
+    const beside = besideChats(openAll(["crm"]), "crm");
+    const back = backToBar(beside);
+    expect([back.active, back.beside, back.apps.map((each) => each.slug)]).toEqual(["", "", ["crm"]]);
+    const again = opened(beside, { slug: "crm" }, 9);
+    expect([again.active, again.beside]).toEqual(["crm", ""]);
+  });
+
+  it("closed, leaves no app beside the chats; closing another leaves it there", () => {
+    const beside = besideChats(openAll(["crm", "todos"]), "crm");
+    expect(closed(beside, "crm").beside).toBe("");
+    expect(closed(beside, "todos").beside).toBe("crm");
+  });
+});
+
 describe("open apps kept on a device", () => {
   const storage = (value) => ({ getItem: () => value });
   it("are each home's own, and what isn't a list of apps is ignored", () => {
     const kept = JSON.stringify({ apps: [{ slug: "crm", path: "/apps/crm", usedAt: 1 }, { slug: 4 }], active: "gone" });
-    expect(readOpenApps("home", storage(kept))).toEqual({ apps: [{ slug: "crm", path: "/apps/crm", usedAt: 1 }], active: "" });
+    expect(readOpenApps("home", storage(kept))).toEqual({ apps: [{ slug: "crm", path: "/apps/crm", usedAt: 1 }], active: "", beside: "" });
+    const besideKept = JSON.stringify({ apps: [{ slug: "crm", path: "/apps/crm", usedAt: 1 }], active: "", beside: "crm" });
+    expect(readOpenApps("home", storage(besideKept)).beside).toBe("crm");
+    expect(readOpenApps("home", storage(JSON.stringify({ apps: [], active: "", beside: "gone" }))).beside).toBe("", "only an open app is kept beside");
     expect(readOpenApps("home", storage("{nope"))).toEqual(noApps());
     expect(readOpenApps("home", storage(null))).toEqual(noApps());
     expect(readOpenApps("home", { getItem: () => { throw new Error("private browsing"); } })).toEqual(noApps());
