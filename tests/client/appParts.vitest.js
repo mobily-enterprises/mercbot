@@ -357,6 +357,7 @@ describe("a record page's field values", () => {
     { key: "done", label: "Done", type: "yesno" }
   ];
   const one = { last: "2026-11-30", notes: null, photo: null, done: false, text: "2026-12-03", mixed: "next on 2026-12-03", blank: "" };
+  const written = { ...one, notes: "Hello!\n\nHere's what we shared this week." };
   /** A screen runtime holding one record under `data.one`, whose table has FIELDS, and formulas reading `=data.one.<name>`. */
   const recordRuntime = () => ({
     ...screenRuntime(),
@@ -422,6 +423,16 @@ describe("a record page's field values", () => {
   it("keeps a value that is set at full strength, a yes/no that is off included", async () => {
     for (const setting of ["=data.one.done", "=data.one.last"]) expect(await fieldHtml(setting)).not.toContain("app-field__value--empty");
     expect(valueOf(await fieldHtml("=data.one.done"))).toBe("No");
+  });
+
+  it("keeps a long text's line breaks, a newsletter's paragraphs, and no other value's (D-200)", async () => {
+    const runtime = { ...recordRuntime(), data: { one: written, all: [written] }, evaluate: (setting) => written[/^=data\.one\.(\w+)$/u.exec(String(setting))?.[1]] };
+    const long = /<dl class="app-field"[\s\S]*?<\/dl>/u.exec(await render(AppNode, { node: { type: "field", label: "Words", value: "=data.one.notes" }, path: "content/0" }, { runtime }))?.[0] ?? "";
+    expect(long).toContain("app-field__value--long");
+    expect(long).toContain("Hello!\n\nHere&#39;s what we shared this week.");
+    expect(await fieldHtml("=data.one.mixed")).not.toContain("app-field__value--long");
+    expect(await fieldHtml("=data.one.notes")).not.toContain("app-field__value--long");
+    expect(rule(styleOf("AppField.vue"), ".app-field__value--long")).toEqual({ "white-space": "pre-line" });
   });
 
   it("draws the Not set words in on-surface-variant, the label's colour", () => {

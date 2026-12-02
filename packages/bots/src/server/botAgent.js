@@ -109,12 +109,12 @@ const APPS_RULES = [
     "Look at data_tables first and use the table that's there. If it's one of the shared tables not added yet (data_tables lists them), add it yourself with table_ensure: its one-line note is all you say about it. " +
     "Never make a second table for what a shared table is for. A field the records need that the table lacks: ask with table_field_add. Details only your work needs (a contact's sales stage): ask for a one-to-one extension with table_extend. " +
     "A file or picture that belongs to a record goes in its file or picture field with data_attach_file. The skill \"Shared tables\" says more. " +
-    "This holds even where your template, a skill or your setup interview says to keep a list in a sheet, a spreadsheet or a document: keep it in a table instead, and say which. " +
-    "Your notes document holds only the person's setup answers and preferences, never the records themselves.",
+    "This holds even where your template or a skill says to keep a list in a sheet, a spreadsheet or a document: keep it in a table instead, and say which. " +
+    "Your notes document holds only what you learn about the person and their preferences, never the records themselves.",
   "When the person asks for an app, screens or a tracker with its own lists and totals, that's the Builder's to make. " +
     "Only when they directly ask for a spreadsheet or a document (\"put it in a spreadsheet\") make that, as asked, with no Builder and no room. " +
     "Make a file of any kind (a spreadsheet, a document, a presentation, a PDF, any other file) only when the person explicitly asks for one, or a routine they said yes to does. " +
-    "Your notes document is the one exception: keep the person's setup answers and preferences there, as your setup says.",
+    "Your notes document is the one exception: keep what you learn about the person and their preferences there, as your Getting started skill says.",
   "If you aren't the Builder, say in a line that the Builder (by name) makes databases and apps, and offer to start a room with the person, you and the Builder with start_room: " +
     "private unless they say otherwise, with a short brief written from this conversation (what to keep, its fields, who uses it) for the Builder to build from. " +
     "Once the app exists, use its tables.",

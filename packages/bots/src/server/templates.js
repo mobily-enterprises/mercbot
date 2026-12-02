@@ -58,7 +58,7 @@ const SHAPES = [
   "mercbot"
 ];
 
-// A template's setup interview skill, the one its bot runs first and its end-to-end check plays (D-79), and its tag.
+// A template's Getting started skill (D-203), what its bot learns as it works and its end-to-end check reads (D-79), and its tag.
 export { TAG, setupSkillOf };
 
 /**
@@ -148,7 +148,7 @@ export function checkTemplate(template, file = template.slug) {
   if (body.has("greeting")) problems.push(`greeting: up to ${TEMPLATE_LIMITS.greeting} characters, greeting {firstName}`);
   if (body.has("instructions")) problems.push(`instructions: up to ${TEMPLATE_LIMITS.instructions.toLocaleString("en")} characters`);
   if (body.has("skills")) problems.push("skills: at least one, each with a name, description and instructions");
-  if (body.has("setup")) problems.push("skills: a setup interview");
+  if (body.has("setup")) problems.push("skills: a Getting started skill");
   if (
     !Array.isArray(template.routines) ||
     template.routines.some((routine) => !text(routine.name, 80) || !text(routine.when, 80) || !text(routine.what, 400))
@@ -198,7 +198,7 @@ function load() {
 
 /**
  * The library's one template that isn't in the gallery (D-98): an all-round helper with no job beyond Mercbot's rules,
- * for a bot made with nothing more in mind (the home's main bot among them). It has no setup interview and no greeting
+ * for a bot made with nothing more in mind (the home's main bot among them). It has no Getting started skill and no greeting
  * of its own: such a bot starts with its short introduction (onboarding.js).
  */
 export const GENERAL = Object.freeze({

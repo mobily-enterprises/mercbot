@@ -138,7 +138,7 @@ test("changing a bot's template keeps its name, look and additions, and the bot 
   const [event, greeting] = messages.slice(-2);
   assert.deepEqual([event.kind, event.body.text], ["event", "Now a meals bot"]);
   assert.equal(event.body.detail, "Kitchen helper now follows Mercbot's meals template, with its own additions on top.");
-  assert.match(greeting.body.text, /^Hi(?: [^,]+)?, I'm Kitchen helper\. I plan your family's dinners/u, "the new template's greeting, as the bot it is");
+  assert.match(greeting.body.text, /^Hi(?: [^,]+)?, I'm Kitchen helper\. I plan the week's dinners/u, "the new template's greeting, as the bot it is");
   assert.equal((await knex("messages").where({ conversation_id: kitchen.id })).length, 0, "the home's other chats are left alone");
   assert.ok(kit.calls.told.some((notice) => notice.event.type === "bot" && notice.event.botId === helper && notice.event.change === "changed"));
   // The chat's people hear of its new messages, so the chat open on Ben's page shows the line and the greeting.

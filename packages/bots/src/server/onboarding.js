@@ -140,7 +140,7 @@ export const ONBOARDING_STEPS = {
   }),
 
   // A bot's first chat with a person (a bot made with New bot or opened from Team, or the main bot meeting someone new):
-  // a bot on one of the templates greets with its template's greeting, which starts its setup questions; any other
+  // a bot on one of the templates greets with its template's greeting, which asks nothing (D-203); any other
   // with a generated greeting, then a generated first question.
   "intro-greet": async ({ firstName, bot, model, templateGreeting = "" }) => {
     if (templateGreeting) return { next: null, messages: [text({ text: templateGreeting })] };

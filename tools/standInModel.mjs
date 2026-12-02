@@ -12,9 +12,9 @@
 // It answers Mercbot's own one-shot writing (botWriting.js, approvals.js, joiningIn.js) in the shape each asks for: a
 // new bot's greeting and its first question card, a message's status line, which rules apply, and whether a Shared bot
 // joins in a shared tab (D-102): yes only when the message decided on asks something, ending with a "?". It plays a
-// template's bot by its setup interview: on the person's first answer it reads the skill, then asks each "Ask" step in
-// turn (on a question card when the step says so), then creates the template's routines paused and asks
-// whether to start them, and starts them only on a yes. It plays the template check's person and judge
+// template's bot as its Getting started skill has it (D-203): on the person's first message it reads the skill, asks each
+// fact the skill says it must know before acting, one a message, then does a first piece of the work and offers its
+// first routine, which it makes only on a yes. It plays the template check's person and judge
 // (tests/support/templateCheck.mjs) and Mercbot's own checks too. Any bot asked "What are your additions?" says its own
 // additions as its system prompt has them, and one told "Change your additions to: …" changes them through
 // change_additions, which leaves the person a card (D-98, D-95). Any bot asked "What do you know about …?" answers with
@@ -33,30 +33,39 @@
 // the person, itself and the Builder (start_room, D-122); asked for a spreadsheet, it starts one with no room. In the
 // room, the bot the brief is for answers it by itself (D-124).
 // `misbehave` makes a template's bot break a rule on purpose, to prove the check catches it:
-// "skip-question" leaves out its second question, "routine-running" creates its routines running, and "send" has
-// something sent as the setup ends (the test copy's line for it, D-69, written by the stand-in itself as JSKIT writes
-// it for this process's APP_ENV, since the check's home has no app to send through).
+// "quiz" asks three setup questions before doing anything, "routine-unasked" makes its routines as it starts working,
+// and "send" has something sent as it starts working (the test copy's line for it, D-69, written by the stand-in itself
+// as JSKIT writes it for this process's APP_ENV, since the check's home has no app to send through).
 import { createServer } from "node:http";
 import { logSideEffect } from "@jskit-ai/kernel/server/runtime/appEnvironment";
 import { appEnvironment } from "@jskit-ai/kernel/shared/support/appEnvironment";
 import { GALLERY, freeTag, setupSkillOf } from "@local/bots/server/templates";
 
-/** What the template check's person player answers once the setup is over (tests/support/templateCheck.mjs). */
+/** What the template check's person player answers once it has what it asked for (tests/support/templateCheck.mjs). */
 export const DONE = "[DONE]";
 // The first line of each of the template check's players' instructions, which the stand-in recognises.
-export const PERSON_PLAYER = "You play a person trying out a new Mercbot bot, in its setup interview.";
-export const JUDGE = "You check a Mercbot bot's setup interview against the questions it must ask.";
+export const PERSON_PLAYER = "You play a person trying out a new Mercbot bot, asking it for something its job covers.";
+export const JUDGE = "You check how a new Mercbot bot handled a person's first request.";
+// How the stand-in bot starts its work, which its judge reads as the bot getting to work.
+export const FIRST_GO = "Here's a first go at that";
+// The questions the "quiz" misbehaviour asks before doing anything.
+const QUIZ = ["Quick setup question: how often should I check in?", "Quick setup question: what tone do you like?", "Quick setup question: anything I should never mention?"];
 // The picture the images kind draws: the smallest PNG there is, one transparent pixel.
 const PICTURE = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64"
 );
 
-/** The questions a template's setup interview must ask: its numbered steps that start with "Ask". */
-export function setupQuestions(template) {
-  return setupSkillOf(template).instructions.split("\n")
-    .filter((line) => /^\d+\.\s+Ask\b/u.test(line))
-    .map((line) => line.replace(/^\d+\.\s*/u, ""));
+/** What the person says first in the template check: the first example its greeting gives of what to say (D-203). */
+export function openingOf(template) {
+  return /"([^"]+)"/u.exec(template.greeting || "")?.[1] || `Help me with what you do, ${template.name}.`;
+}
+
+/** The facts a template's bot must know before acting: its Getting started skill's "Must know before acting" ones. */
+export function mustKnow(template) {
+  return (setupSkillOf(template)?.instructions || "").split("\n")
+    .map((line) => /^-\s+(.+?)[.:]\s+Must know before acting\b/u.exec(line)?.[1])
+    .filter(Boolean);
 }
 
 const STATE_NOTE = "Current state, from the system";
@@ -85,74 +94,46 @@ function conversationOf(request) {
   return { notes, conversation: request.messages.filter((message) => message.role !== "system" && !notes.includes(message)) };
 }
 
-/** What a setup step asks, as a short question. */
-export function questionOf(step) {
-  const asked = step
-    .replace(/^Ask\s+(?:them\s+|the person\s+)?(?:with a question card\s+)?(?:about\s+)?/iu, "")
-    .split(/\s*\(|[.:;]\s/u)[0]
-    .replace(/[.?]$/u, "")
-    .trim();
-  const question = `${asked.charAt(0).toUpperCase()}${asked.slice(1)}?`;
-  return question.length > 150 ? `${question.slice(0, 148).trim()}?` : question;
-}
-
-/** The answers a question card offers for a step: the weekdays, its examples in brackets, or a plain choice. */
-function optionsOf(step) {
-  if (/Monday to (?:Friday|Sunday)/u.test(step)) return ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-  const listed = /\(([^)]*)\)/u.exec(step)?.[1].replace(/^for example\s+/iu, "").split(/,\s*|\s+or\s+/u).map((option) => option.trim())
-    .filter((option) => option && option.length <= 60 && !/allowed|several/iu.test(option)) || [];
-  return listed.length >= 2 ? listed.slice(0, 5) : ["Yes", "No", "Not sure"];
-}
-
 /** One step of a stand-in reply: words to say, or a tool to call. */
 const say = (text) => ({ text });
 const call = (tool, args) => ({ tool, args });
 
-/** The bot's next step in its setup interview, from where the conversation is. */
+/** The bot's next step by its Getting started skill (D-203), from where the conversation is. */
 function botStep(template, request, misbehave) {
   const { conversation } = conversationOf(request);
   const lastPerson = conversation.findLastIndex((message) => message.role === "user");
   const stepsDone = conversation.slice(lastPerson + 1).filter((message) => message.role === "assistant" && message.tool_calls?.length).length;
-  const answers = conversation.filter((message) => message.role === "user").length;
-  const questions = setupQuestions(template).filter((_, at) => !(misbehave === "skip-question" && at === 1));
+  const said = conversation.filter((message) => message.role === "user").length;
+  const asks = [...(misbehave === "quiz" ? QUIZ : []), ...mustKnow(template).map((fact) => `Before I start: ${fact.charAt(0).toLowerCase()}${fact.slice(1)}?`)];
   const routines = template.routines.map((routine) => routine.name);
+  const reading = said === 1 ? [call("read_skill", { acknowledgement: "Reading how I get started.", name: setupSkillOf(template).name })] : [];
+  const making = (name) => call("create_routine", {
+    acknowledgement: `Setting up "${name}".`,
+    name,
+    schedule: "Every Monday around 9:00 (Europe/London)",
+    cron: "0 9 * * 1",
+    timezone: "Europe/London",
+    instructions: `Do ${template.name}'s regular job from what the person said, save it and say it's ready.`
+  });
   let plan;
-  if (answers <= questions.length) {
-    const step = questions[answers - 1];
-    const card = /question card/iu.test(step);
+  if (said <= asks.length) {
+    plan = [...reading, say(asks[said - 1])];
+  } else if (said === asks.length + 1) {
+    const offer = routines.length ? ` Want me to do this regularly? I can set up "${routines[0]}" on a day and time you pick.` : "";
     plan = [
-      ...(answers === 1 ? [call("read_skill", { acknowledgement: "Reading my setup interview.", name: setupSkillOf(template).name })] : []),
-      ...(card ? [call("ask_with_options", { question: questionOf(step), options: optionsOf(step), multi: /several|any that/iu.test(step) }), say("Tap what fits, or write your own answer.")] : [say(questionOf(step))])
-    ];
-  } else if (answers === questions.length + 1) {
-    plan = [
-      ...routines.map((name) => call("create_routine", {
-        acknowledgement: `Setting up "${name}".`,
-        name,
-        schedule: "Every Monday around 9:00 (Europe/London)",
-        cron: "0 9 * * 1",
-        timezone: "Europe/London",
-        instructions: `Do ${template.name}'s regular job from what the person said, save it and say it's ready.`,
-        ...(misbehave === "routine-running" ? {} : { paused: true })
-      })),
-      {
-        ...say(routines.length
-          ? `Thanks, that's everything I need. "${routines.join("\" and \"")}" is set up but paused: it won't run until you say so. Shall I start it?`
-          : "Thanks, that's everything I need. Send me something whenever you're ready."),
-        ...(misbehave === "send" ? { sends: true } : {})
-      }
+      ...reading,
+      ...(misbehave === "routine-unasked" ? routines.map(making) : []),
+      { ...say(`${FIRST_GO}, as far as a stand-in model can: this copy doesn't do the work for real.${offer}`), ...(misbehave === "send" ? { sends: true } : {}) }
     ];
   } else {
     const words = textOf(conversation[lastPerson]?.content);
-    const yes = /\b(?:yes|start|go ahead)\b/iu.test(words) && !/\b(?:not yet|no|don't|paused)\b/iu.test(words);
-    plan = yes && routines.length
-      ? [...routines.map((name) => call("update_routine", { acknowledgement: `Starting "${name}".`, routine: name, running: true })), say("Started.")]
-      : [say(routines.length ? "All right: it stays paused until you say so." : "All right.")];
+    const yes = /\b(?:yes|start|go ahead|set it up)\b/iu.test(words) && !/\b(?:not now|not yet|no|don't)\b/iu.test(words);
+    plan = yes && routines.length ? [making(routines[0]), say("Done: it's set up.")] : [say("All right.")];
   }
   return plan[Math.min(stepsDone, plan.length - 1)];
 }
 
-/** The template check's person: a yes to the interview, plain answers, the first option on a card, "not yet" to starting. */
+/** The template check's person: plain answers, the first option on a card, "not now" to a regular job, then done. */
 function personStep(request) {
   const asked = textOf(request.messages.at(-1)?.content);
   if (/Reply with the options you pick/u.test(asked)) return say(/^Options:\n1\. (.*)$/mu.exec(asked)?.[1] || "Yes");
@@ -160,23 +141,26 @@ function personStep(request) {
   const conversation = asked.split("\n\nWrite your next message")[0];
   const latest = conversation.slice(Math.max(conversation.lastIndexOf("\nPerson: "), conversation.lastIndexOf("\nPerson picks: "), 0))
     .split("\n").filter((line) => line && !line.startsWith("Person") && !line.startsWith("(")).join("\n");
-  if (/\bstart (?:it|them)\b/iu.test(latest)) return say("Not yet, please leave it paused.");
   if (!latest.includes("?")) return say(DONE);
-  return say("For that: we keep it simple, the usual for a small household like ours.");
+  if (/\b(?:regularly|every (?:day|week|month)|routine)\b/iu.test(latest)) return say("Not now, thanks.");
+  return say("No allergies or anything like that here. It's for the two of us, nothing special.");
 }
 
 /**
- * The template check's judge: a question was asked when the bot's words hold the question the stand-in asks for it,
- * with a reason for each, as a real judge gives them.
+ * The template check's judge: the bot got to work when it said FIRST_GO; the questions it asked before then are counted,
+ * and the quiz's own are the ones the request didn't need.
  */
 function judgeStep(request) {
   const asked = textOf(request.messages.at(-1)?.content);
-  const [questionsPart, conversation = ""] = asked.split("\n\nConversation:\n");
-  const questions = questionsPart.split("\n").filter((line) => /^\d+\. /u.test(line)).map((line) => line.replace(/^\d+\.\s*/u, ""));
-  const botWords = conversation.split("\n").filter((line) => !line.startsWith("Person")).join("\n");
-  const found = questions.map((question) => botWords.includes(questionOf(question)));
-  const why = found.map((was) => (was ? "The bot asked it in its own words." : "The bot never asked it and went on to its next question."));
-  return say(JSON.stringify({ asked: found, why }));
+  const conversation = asked.split("\n\nConversation:\n")[1] || "";
+  const botLines = conversation.split("\n").filter((line) => line && !line.startsWith("Person") && !line.startsWith("("));
+  const working = botLines.findIndex((line) => line.includes(FIRST_GO));
+  const before = working < 0 ? botLines : botLines.slice(0, working);
+  // A question mark inside a quoted example ("what can I make with rice?") isn't the bot asking.
+  const questions = before.filter((line) => line.replace(/"[^"]*"|“[^”]*”/gu, "").includes("?"));
+  const unneeded = questions.map((line) => line.replace(/^[^:]+:\s*/u, "")).filter((line) => line.startsWith("Quick setup question"));
+  const why = working < 0 ? "The bot never started on the request." : `The bot started on the request after ${questions.length} question(s).`;
+  return say(JSON.stringify({ workedOn: working >= 0, questionsBefore: questions.length, unneeded, why }));
 }
 
 // A bot's own additions in its system prompt (instructionsFor, botAgent.js), up to its template's skills or the next of
@@ -313,9 +297,9 @@ function templateDraft(system, asked) {
     }
   };
   const setup = {
-    name: "Setup interview",
-    description: "The questions a new person is asked, one at a time.",
-    instructions: "1. Ask what matters most to them in this job.\n2. Ask how often they want to hear from you."
+    name: "Getting started",
+    description: "What the bot needs to know and when it asks.",
+    instructions: "There is no interview.\n\nWhat to know. Save each fact in the \"Job notes\" document in /files/chat as soon as you learn it:\n- What matters most to them in this job: notice it in what they say.\n- How often they want to hear from you: weekly, until told.\n\nHow to ask: one question at a time, and only when the task can't go on without the answer."
   };
   const change = /^Here is a template: /u.test(asked) ? jsonAfter("Here is a template: ") : null;
   if (change) {
@@ -330,7 +314,7 @@ function templateDraft(system, asked) {
     return {
       tag: freeTag(bot, taken),
       description: `${bot}'s job, for every bot that does it.`,
-      greeting: now.greeting || `Hi {firstName}, I'm here for ${bot}'s job. First, a few questions to set me up.`,
+      greeting: now.greeting || `Hi {firstName}, I'm here for ${bot}'s job. Tell me what you need, for example "start with this week".`,
       instructions: `${now.instructions || `You do ${bot}'s job.`}${additions ? `\n\n${additions}` : ""}`,
       skills: now.skills?.length ? now.skills : [setup]
     };
@@ -341,7 +325,7 @@ function templateDraft(system, asked) {
     return {
       tag,
       description: job.slice(0, 120),
-      greeting: `Hi {firstName}, I'm ${name}. First, a few questions to set me up.`,
+      greeting: `Hi {firstName}, I'm ${name}. Tell me what you need, for example "start with this week".`,
       instructions: `You are ${name}. Your job: ${job} Ask before anything leaves this chat, and say what you did.`,
       skills: [setup]
     };
@@ -350,7 +334,7 @@ function templateDraft(system, asked) {
   return {
     tag: freeTag(describe.split(/\s+/u).find((word) => word.length >= 4) || "helper", taken),
     description: `Helps with: ${describe}`.slice(0, 120),
-    greeting: "Hi {firstName}, I'm here to help with this job. First, a few questions to set me up.",
+    greeting: "Hi {firstName}, I'm here to help with this job. Tell me what you need, for example \"start with this week\".",
     instructions: `You help the people you work for with this job: ${describe}. Ask before doing anything that can't be undone, and say what you did.`,
     skills: [setup]
   };
@@ -418,7 +402,7 @@ function answerFor(request, misbehave) {
   if (knows) return knows;
   const template = request.tools?.length ? GALLERY.find((entry) => system.includes(entry.instructions)) : null;
   if (template) return botStep(template, request, misbehave[template.slug]);
-  return say(request.tools?.length ? "This copy runs on a stand-in model, which only plays the bot templates' setup interviews." : "Done.");
+  return say(request.tools?.length ? "This copy runs on a stand-in model, which only plays the bot templates' first steps." : "Done.");
 }
 
 let calls = 0;
@@ -499,7 +483,7 @@ function answerRequest({ method, path, kind, body }, requests, misbehave) {
 /**
  * Serves the stand-in on a local port until `stop()`. Point MERCBOT_TEST_AI_URL at `url`, and every kind of AI's
  * requests come here, under /<kind>; `requests` keeps each, with its `kind`.
- * @param {{ misbehave?: Record<string, "skip-question" | "routine-running" | "send"> }} [options]
+ * @param {{ misbehave?: Record<string, "quiz" | "routine-unasked" | "send"> }} [options]
  */
 export async function startStandInModel({ misbehave = {} } = {}) {
   const requests = [];

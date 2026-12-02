@@ -7244,6 +7244,62 @@ CPUs for an idle browser is insanity.
   production, and it opens the host's KVM to a sandbox that escapes gVisor's own kernel. It stays a per-server setting
   for a bare-metal machine.
 
+## D-200 — The Publishing desk, a showcase (2026-12-02)
+
+*The owner, on D-198's Publishing desk: "work on it more. Much more. Make it more gorgeous, more powerful, more material
+design WOW masterclass."*
+
+The `content_calendar` template keeps its five tables, keys and fields, and adds to them (an installed app takes the
+update with Has updates; nothing moves, so it needs no upgrade):
+
+- **Posts** get `posted_on` (Went out on, a date): the rule `publishing_post_checks` dates a post as it goes out (from
+  its `posted_at`, else today in the home's time zone), so totals group what went out by week; a post taken back from
+  Posted loses both dates. Posted on a post's page sets both.
+- **Roll-ups** count each brand's, channel's and story's drafts (To approve) and each brand's and channel's posts out
+  (Out so far).
+
+**Five main screens.** *Queue* (home) opens with a notice when a post didn't go out, groups the rest under Didn't go out,
+Overdue, Today, Tomorrow, This week, Later and Any time, and shows a post's characters against its limit only where the
+limit matters; its pane (below on a phone) holds *To approve*, the drafts, each approved with one tick and Undo, and
+*Just out*. *Board* also shows what went out in the last week, so a card can be dragged to Posted. *Calendar* and
+*Stories* as before, a story's row saying how many drafts wait. *Insights* (new) answers "are we on track": a focal tile
+(channels on track this week), each channel's week against its posts a week (out, queued, drafts; Done, On track, "2
+short", Paused), what went out each week (12 weeks), by channel and by brand (30 days) and what's still to go out, and
+*Next week* in its pane. Settings keep Brands, Channels and Kinds.
+
+**Record pages.** A post's focal tile says when it goes out (Was due, in its danger tone, when it's late or failed);
+its bar has Approve, Posted and *Copy to a channel*, a dialog asking the channel and time that copies it there as a
+draft (its picture only where that channel takes one) and opens the copy. A story's page shows its key date as the focal
+tile ("Key date, in 8 days"), a progress bar of its posts out, and *Approve all*, which queues its drafts that fit and
+says which stay drafts and why. A brand's page has *Gather the week*, a newsletter draft on its newsletter channel of
+what it posted in the last 7 days, each headline, channel and live link, which then opens; a brand's and a channel's
+pages chart what went out each week.
+
+**Scripts, the bots' tools.** `channel_week` (source: each channel's week, this or next, with its free days),
+`due_now` (source: approved posts due today or before, with each channel's way in), `publish_result` (action: posted
+with its live link, typed in, or failed and why; never a draft) and `newsletter_roundup` are tools of the app's bot,
+listed in its brief; `approve_story` and `copy_post` are buttons. Each has its own tests. The sample is an autumn of
+posts around December 2026, so every screen has something to show.
+
+Two platform changes came with it:
+
+- **A rule reads what its save's transaction wrote** (`scripts.js`): rules ran outside any transaction the save was in.
+  A template update runs the app's tests in its own transaction, and in a home where the app is live its live rules run
+  on the tests' starting records, so the Publishing desk's rule found no channel and blanked each post's brand, kind and
+  limit: no home with D-198's desk published could take any update. A save in a transaction (a template update's
+  tests, a script's run) now runs its rules in it (`reach.joins`).
+- **Long text keeps its line breaks** on a record's page (`AppField.vue`): a newsletter's or an article's paragraphs
+  read as paragraphs.
+
+Proved by the template's 13 tests (the queue, approving from a post and with one tick, a post that didn't go out, a
+post too long, Posted dating a post, a brand's chip, adding on a channel's page, Copy's dialog, a story's count and key
+date, Approve all, Insights' week, Gather the week), `tests/server/appsPublishingDesk.test.js` (every script's own
+tests in the sandbox, and which are tools), `tests/server/appsContentCalendarTemplate.integration.test.js` (a published
+D-198 desk takes this version with its posts' limits intact: it fails without the rule change) and
+`tests/client/appParts.vitest.js` (long text's line breaks). Seen in Preview: the development home's app took the
+update; with the sample, the queue, Insights, the board, the calendar, a failed post, a story with Approve all, a tick
+approving a draft, Copy to a channel and Gather the week, desktop and phone.
+
 ## D-201 — A chat's computer on a phone: full screen, sideways, pinch and pan (2026-12-02)
 
 *The owner: "on phones, the computer view is awkward. I would make it full screen regardless, phone must be tilted,
@@ -7269,3 +7325,44 @@ never reach the mouse). Seen in Preview in a touch phone context (390×844 and 8
 turn card; sideways, the desktop at 844×390 from edge to edge; a real two-finger pinch zoomed it three times around the
 fingers, and Fit brought it back. Not tried on a real phone: the orientation lock and full screen on Android, and how
 it feels under real fingers.
+
+## D-203 — Bots introduce themselves and let people speak: no setup interviews (2026-12-02)
+
+*The owner: "The interview setups are getting in the way of my users. I think the bot should introduce itself, and let
+the user speak. The whole 'ask me questions' is irking." Asked, they chose: every library bot works this way; a fact a
+bot must know before acting is still asked, just before the task that needs it; routines are offered after the first
+good result.*
+
+Amends D-43 (the setup interview), D-79 (what the end-to-end check plays and judges) and D-98's "Setup questions".
+
+- **A bot's greeting asks nothing.** It says who the bot is and what it does in a sentence or two, then gives two or
+  three quoted examples of what to say ("plan dinners for this week").
+- **It starts with whatever the person asks, straight away.** Every library template's first skill is now **Getting
+  started** (`templateBody.js` `setupSkillOf` finds it; a home's older template still names it a setup interview). It
+  begins "There is no interview." and lists what the bot needs to know, each fact saved in the bot's notes document as
+  it's learned. A fact marked "Must know before acting" (Pantry's allergies, a repository, which inbox) is asked once,
+  just before the first task that needs it. Everything else is noticed in what the person says, or is a sensible default
+  the bot says out loud ("I've planned for two adults: tell me if there are more of you"). It asks one question at a
+  time, and only when the task can't go on without the answer. A connected account it needs is still checked with a
+  numbered "Check that <App> is connected." line, before the first task that needs it (`setupNeeds`).
+- **Routines are offered once, after a first piece of work the person is happy with,** with a card of day-and-time
+  choices, and are made only on their yes (running: the yes is the go-ahead). None is made in a setup, paused or not.
+- **All 50 library templates are rewritten this way**, each with a `changes` line saying so. A template-wide test
+  (`templateChecks.test.js`) holds every template to it: Getting started first, no interview anywhere, a greeting that
+  asks nothing and gives an example, one question at a time, the routine offered once, the notes document named.
+- **Templates a home writes** (`templateDrafts.js`) are written the same way. The draft editor's section is **Getting
+  started**, and the Add bots review says what a new bot "Learns as it works" instead of what it "Asks first".
+- **The end-to-end check (D-79) now plays first contact.** The AI-played person opens with the first example the bot's
+  greeting gives (`openingOf`), answers briefly, and says "not now" to a regular job. A bot fails when:
+  - its greeting asks something;
+  - it doesn't get to work on the request;
+  - it asks more than two questions before giving the person anything;
+  - it asks what the request didn't need, judged against its Getting started skill;
+  - it makes a routine nobody said yes to;
+  - it sends anything without a yes.
+
+  The tables and spreadsheet checks are unchanged. The stand-in model plays the same: a template's bot asks its
+  must-know facts, then does a first piece of work and offers its routine. Its misbehaviours are a quiz, a routine made
+  unasked, and a send.
+
+Every template's check result is stale until `npm run check:templates` runs again on the real AI.

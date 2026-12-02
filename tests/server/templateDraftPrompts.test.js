@@ -33,8 +33,9 @@ test("the three drafting prompts, assembled from fixtures, and their sizes", (co
   assert.ok(sizes.new < 200);
   assert.ok(prompts["from-bot"].includes(JSON.stringify(PANTRY.instructions)) && prompts["from-bot"].includes(SUMMARY));
   assert.ok(prompts.change.includes(JSON.stringify(PANTRY.greeting)));
-  // The sizes the cost per call is worked from: the system prompt about 2,100 tokens, a template about 1,450.
-  assert.ok(sizes.system > 6000 && sizes.system < 10000, `system ${sizes.system}`);
+  // The sizes the cost per call is worked from: the system prompt about 2,750 tokens (its example template is longer
+  // since D-203 spells out what its bot learns as it works), a template about 1,450.
+  assert.ok(sizes.system > 6000 && sizes.system < 12500, `system ${sizes.system}`);
   assert.ok(sizes.change > 4000 && sizes.change < 9000, `change ${sizes.change}`);
   assert.ok(sizes["from-bot"] - sizes.change > 1000 && sizes["from-bot"] - sizes.change < 2000, "the summary and routines");
 });

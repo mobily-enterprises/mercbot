@@ -14,9 +14,9 @@ const RULES = [
   "Keep records in the home's tables, never in a spreadsheet, a document or a file",
   "add it yourself with table_ensure",
   "Never make a second table for what a shared table is for",
-  // The person, 28 Nov: a bot made from a description kept an "Artwork briefs" sheet, as its own setup said.
-  "This holds even where your template, a skill or your setup interview says to keep a list in a sheet, a spreadsheet or a document",
-  "Your notes document holds only the person's setup answers and preferences, never the records themselves",
+  // The person, 28 Nov: a bot made from a description kept an "Artwork briefs" sheet, as its own template said.
+  "This holds even where your template or a skill says to keep a list in a sheet, a spreadsheet or a document",
+  "Your notes document holds only what you learn about the person and their preferences, never the records themselves",
   // The person, 28 Nov: "files of any type only if EXPLICITLY REQUIRED", the notes documents kept as they are.
   "Make a file of any kind (a spreadsheet, a document, a presentation, a PDF, any other file) only when the person explicitly asks for one, or a routine they said yes to does",
   "Your notes document is the one exception",

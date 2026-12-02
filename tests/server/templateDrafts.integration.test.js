@@ -297,11 +297,11 @@ test("an edit records its change line and how many bots it reaches; a stale upda
 
   const draft = { ...current, instructions: "You keep the garden and the pond watered.", skills: [{ ...current.skills[0], instructions: "1. Ask which plants and fish they have." }] };
   const saved = await bots.editHomeTemplate(String(template.id), { draft, updatedAt: opened.updatedAt }, admin);
-  assert.deepEqual([saved.template.usedBy, saved.changed], [2, ["instructions", "setup questions"]], "the warning's count");
+  assert.deepEqual([saved.template.usedBy, saved.changed], [2, ["instructions", "getting started"]], "the warning's count");
   const [change] = await knex("home_template_changes").where({ home_template_id: template.id });
-  assert.deepEqual([change.summary, String(change.changed_by)], ["Instructions and setup questions changed by Ada", String(ada.id)]);
+  assert.deepEqual([change.summary, String(change.changed_by)], ["Instructions and getting started changed by Ada", String(ada.id)]);
   const read = await bots.instructionsOf(String(users[0].id), as(ada.id));
-  assert.deepEqual([read.template.instructions, read.template.changed.text], ["You keep the garden and the pond watered.", "Instructions and setup questions changed by Ada"]);
+  assert.deepEqual([read.template.instructions, read.template.changed.text], ["You keep the garden and the pond watered.", "Instructions and getting started changed by Ada"]);
 
   // Someone saved since: the old updatedAt is refused, and nothing changes.
   await assert.rejects(bots.editHomeTemplate(String(template.id), { draft: { ...draft, instructions: "Lost." }, updatedAt: opened.updatedAt }, admin), {

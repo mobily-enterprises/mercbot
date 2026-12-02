@@ -20,9 +20,12 @@ export const TEMPLATE_LIMITS = Object.freeze({
   skillInstructions: 6000
 });
 
-/** A template's setup interview skill: the one its bot runs first, the questions it asks a new person. */
+/**
+ * A template's Getting started skill (D-203): what its bot needs to know and when to ask it, learned as it works, with
+ * no interview. A home's template written before then calls it its setup interview.
+ */
 export const setupSkillOf = (template) =>
-  (Array.isArray(template?.skills) ? template.skills : []).find((skill) => /set ?up|first[- ]run|interview/iu.test(String(skill?.name || "")));
+  (Array.isArray(template?.skills) ? template.skills : []).find((skill) => /getting started|set ?up|first[- ]run|interview/iu.test(String(skill?.name || "")));
 
 const textOf = (value) => (typeof value === "string" ? value : "");
 
@@ -60,7 +63,7 @@ const fits = (value, max) => typeof value === "string" && Boolean(value.trim()) 
 
 /**
  * What's wrong with a template's body, each at its part: `tag`, `description`, `greeting`, `instructions`, `skills`
- * (how many), `setup` (its setup interview) and `skills.<n>.name`, `.description` or `.instructions`. Empty when
+ * (how many), `setup` (its Getting started skill) and `skills.<n>.name`, `.description` or `.instructions`. Empty when
  * nothing is.
  * @param {Record<string, unknown>} body
  * @param {{ description?: number, skills?: number, taken?: Set<string> | null }} [rules] the longest description and
@@ -88,6 +91,6 @@ export function templateProblems(body, { description = TEMPLATE_LIMITS.descripti
       add(`skills.${index}.instructions`, `Up to ${counted(TEMPLATE_LIMITS.skillInstructions)} characters.`);
     }
   });
-  if (!setupSkillOf(body)) add("setup", "The setup questions are missing: a skill named Setup interview.");
+  if (!setupSkillOf(body)) add("setup", "What the bot needs to know is missing: a skill named Getting started.");
   return problems;
 }

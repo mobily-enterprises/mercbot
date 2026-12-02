@@ -120,7 +120,7 @@ To see every routine, watch and app job in your home at once, with what each cos
 
 ### Routines that wait for your yes
 
-A bot can set up a routine paused, so it doesn't run until you're ready. Bots made from templates do this: their setup interview creates the routines they need, paused, and they start only when you say yes. Ask for the same yourself: "Set it up, but don't start it yet." To start a paused routine, tell the bot to start it, or switch it on under **Routines**.
+A bot can set up a routine paused, so it doesn't run until you're ready. Bots made from templates never make one unasked: each offers its routine once it has done a first piece of work you like, and makes it only when you say yes. Ask for a paused one yourself: "Set it up, but don't start it yet." To start a paused routine, tell the bot to start it, or switch it on under **Routines**.
 
 ## Watches on app data
 

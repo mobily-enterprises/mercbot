@@ -433,8 +433,8 @@ export function createScripts({
    * (D-66); rules on saving and jobs run as the home. A run in a draft's preview (`reach.practice`)
    * works on the draft's practice copy and isn't recorded (D-71). With `runs`, the run's row is added
    * to it for the caller to write with others (recordRuns) instead of being written at once. `options`
-   * are the call's that started it (a member's, a visitor's or a job's home); the run's reads and
-   * writes, and its row, are its own, outside any transaction the caller holds.
+   * are the call's that started it (a member's, a visitor's or a job's home); the run's reads and writes, and its row,
+   * are its own, outside any transaction the caller holds, but a rule's on a save in one (`reach.joins`, D-200).
    */
   async function execute(row, input, via, reach, runs, options, out = null) {
     const limits = row.kind === "rule" ? LIMITS.rule : row.kind === "job" ? LIMITS.job : LIMITS.run;
@@ -469,7 +469,7 @@ export function createScripts({
     const practiced = ctx.practice?.changes?.length ?? 0;
     let outcome;
     try {
-      const result = WHOLE_RUNS.has(row.kind) ? await wholeRun(gate, ctx, start) : await start();
+      const result = WHOLE_RUNS.has(row.kind) || reach?.joins ? await wholeRun(gate, ctx, start) : await start();
       outcome = { ok: true, value: result.value, calls: result.calls, logs: result.logs };
     } catch (error) {
       if (ctx.practice?.changes) ctx.practice.changes.length = practiced;
@@ -575,9 +575,10 @@ export function createScripts({
           actor: await whoActed({ type: "person", ...ctx.actor }, ctx.options)
         },
         { kind: "rule", table: table.key, by: ctx.via?.kind || null },
-        ctx.practice ? { practice: ctx.practice } : null,
+        // A save in a transaction (a script's run, a template update's tests) runs its rules in it, reading what it wrote.
+        ctx.practice || ctx.txOptions ? { practice: ctx.practice, joins: Boolean(ctx.txOptions) } : null,
         runs,
-        ctx.options
+        ctx.txOptions ?? ctx.options
       );
       if (!outcome.ok) {
         throw new GateError(400, `A rule (${row.summary}) failed: ${outcome.error}`, {

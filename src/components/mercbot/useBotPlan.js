@@ -3,14 +3,16 @@ import { setupSkillOf } from "@local/bots/shared/templateBody";
 import { botsApi } from "./botsApi.js";
 
 /**
- * What a new bot asks first, as the review shows it: its Setup interview's first three numbered steps, each its first
- * clause, without "Ask".
+ * What a new bot needs to know, as the review shows it (D-203): its Getting started skill's first three facts ("- Who's
+ * eating: …"), each up to its colon; a template written before then, its setup interview's first three numbered steps,
+ * each its first clause, without "Ask".
  * @param {{ skills?: Array<{ name: string, instructions: string }> } | null} draft
  */
-export function firstQuestions(draft) {
-  const steps = (draft?.skills?.length ? setupSkillOf(draft)?.instructions || "" : "").split("\n")
-    .map((line) => /^\s*\d+\.\s+(.+)$/u.exec(line)?.[1])
-    .filter(Boolean);
+export function firstNeeds(draft) {
+  const lines = (draft?.skills?.length ? setupSkillOf(draft)?.instructions || "" : "").split("\n");
+  const facts = lines.map((line) => /^\s*-\s+([^:]+?)\s*:/u.exec(line)?.[1]).filter(Boolean);
+  if (facts.length) return facts.slice(0, 3);
+  const steps = lines.map((line) => /^\s*\d+\.\s+(.+)$/u.exec(line)?.[1]).filter(Boolean);
   return steps.slice(0, 3).map((step) => {
     const asked = step.replace(/^Ask\s+(?:them\s+|the person\s+)?(?:about\s+)?/iu, "").split(/[.;:?(]/u)[0].trim();
     return asked.charAt(0).toUpperCase() + asked.slice(1);

@@ -7,7 +7,7 @@ import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { addLabel, appOf, appsFor } from "./teamChoice.js";
-import { firstQuestions } from "./useBotPlan.js";
+import { firstNeeds } from "./useBotPlan.js";
 
 // Add bots' Suggested bots (D-109): the plan for what the person described, before anything is added. Mercbot's
 // library bots first, each with why, View (everything it's told) and, for someone who may set up apps, the app it works
@@ -162,8 +162,8 @@ function add() {
                   <button v-if="ticked(bot)" type="button" class="mb-plan__link" :disabled="busy" @click="tick(bot.key)">Remove</button>
                 </p>
                 <template v-else-if="drafts[bot.key]?.state === 'ready'">
-                  <p v-if="firstQuestions(drafts[bot.key].draft).length" class="mb-plan__asks">
-                    Asks first: {{ firstQuestions(drafts[bot.key].draft).join("; ") }}
+                  <p v-if="firstNeeds(drafts[bot.key].draft).length" class="mb-plan__asks">
+                    Learns as it works: {{ firstNeeds(drafts[bot.key].draft).join("; ") }}
                   </p>
                   <span class="mb-plan__actions">
                     <button type="button" class="mb-plan__link" :aria-expanded="reading.has(bot.key)" @click="readAll(bot.key)">

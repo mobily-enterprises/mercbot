@@ -795,18 +795,18 @@
       }
     },
     "weekly-meal-planner": {
-      "date": "2026-11-23",
-      "commit": "fc0c3a1",
-      "behaviour": "a460b2132ba7c277",
-      "template": "ad238e79c3cfc17a",
+      "date": "2026-12-02",
+      "commit": "9819f0a6",
+      "behaviour": "288fd6f5044c18b7",
+      "template": "f6b743645a0110de",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
       },
       "passed": true,
       "reasons": [],
-      "turns": 8,
-      "asked": "5 of 5",
+      "turns": 2,
+      "questionsFirst": 1,
       "runs": {
         "passed": 2,
         "of": 2

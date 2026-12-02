@@ -14,7 +14,8 @@ import { fileUrl } from "@/components/mercbot/filesApi.js";
 // has none, and its row is as it was.
 // Read by people as label then value: the label comes first in the page, the value first on screen. A date is written in
 // the person's own locale, a script's whole-value day too; a field with nothing in it says "Not set", quietly, in the
-// value's place, so the page keeps its rows and no dash stands for it.
+// value's place, so the page keeps its rows and no dash stands for it. Long text keeps its line breaks (a newsletter's or
+// an article's paragraphs, D-200).
 const props = defineProps({
   node: { type: Object, required: true },
   scope: { type: Object, default: () => ({}) }
@@ -52,6 +53,7 @@ const icon = computed(() => {
   const named = ICON_PATHS[props.node.icon];
   return named || ICON_PATHS[TYPE_ICONS[field.value?.type]] || null;
 });
+const long = computed(() => field.value?.type === "longtext" && !empty.value);
 const picture = computed(() => {
   const stored = field.value?.type === "image" && runtime.showsPictures ? source.value.record[field.value.key] : null;
   return stored?.path ? { src: fileUrl(null, stored.path, { download: false, chat: null }), name: stored.name } : null;
@@ -64,7 +66,7 @@ const picture = computed(() => {
     <v-icon :icon="icon" size="24" color="on-surface-variant" aria-hidden="true" />
     <dl class="app-field">
       <dt class="app-field__label">{{ label }}</dt>
-      <dd class="app-field__value" :class="{ 'app-field__value--empty': empty }">
+      <dd class="app-field__value" :class="{ 'app-field__value--empty': empty, 'app-field__value--long': long }">
         <v-img v-if="picture && !empty" :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="bg-surface-container-low" />
         <template v-else>{{ value }}</template>
       </dd>
@@ -72,7 +74,7 @@ const picture = computed(() => {
   </div>
   <dl v-else class="app-field">
     <dt class="app-field__label">{{ label }}</dt>
-    <dd class="app-field__value" :class="{ 'app-field__value--empty': empty }">
+    <dd class="app-field__value" :class="{ 'app-field__value--empty': empty, 'app-field__value--long': long }">
       <v-img v-if="picture && !empty" :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="bg-surface-container-low" />
       <template v-else>{{ value }}</template>
     </dd>
@@ -109,6 +111,10 @@ const picture = computed(() => {
   line-height: 22px;
   color: rgb(var(--v-theme-on-surface));
   overflow-wrap: anywhere;
+}
+/* Long text: its own line breaks, so paragraphs read as paragraphs. */
+.app-field__value--long {
+  white-space: pre-line;
 }
 /* Nothing in it: the words stay at the value's size, so the row keeps its height, but quiet, as a caption is. */
 .app-field__value--empty {

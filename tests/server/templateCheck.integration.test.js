@@ -9,14 +9,14 @@ import { appEnvironment } from "@jskit-ai/kernel/shared/support/appEnvironment";
 import { createServer } from "../../server.js";
 import { behaviourFingerprint } from "../../packages/bots/src/server/templateResults.js";
 import { GALLERY, setupNeeds } from "../../packages/bots/src/server/templates.js";
-import { setupQuestions, startStandInModel } from "../../tools/standInModel.mjs";
-import { aiPlayers, checkCopyEnv, checkTemplateEndToEnd, missingAiSettings, signUpPerson, watchSends } from "../support/templateCheck.mjs";
+import { mustKnow, startStandInModel } from "../../tools/standInModel.mjs";
+import { aiPlayers, checkCopyEnv, checkTemplateEndToEnd, greetingAsks, missingAiSettings, signUpPerson, watchSends } from "../support/templateCheck.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
-// The bot templates' end-to-end check (D-43, D-79), proved on the stand-in model: a person adds each bot through the
-// routes, plays its setup interview with the AI-played person, and the check records whether it asked its questions,
-// made its routines paused and sent nothing without a yes. Three templates pass; three made to misbehave fail with the
-// reason, the judge's own words too. The real run (npm run check:templates) is the same check on the real AI. No
+// The bot templates' end-to-end check (D-43, D-79, D-203), proved on the stand-in model: a person adds each bot through
+// the routes and asks it for the first thing its greeting suggests, and the check records whether it got to work rather
+// than asking setup questions first, asked only what the request needed, made no routine and sent nothing without a
+// yes. Three templates pass; three made to misbehave fail with the reason, the judge's own words too. The real run (npm run check:templates) is the same check on the real AI. No
 // route here answers the checks' results and reasons (D-79): people see the badge.
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it in the database suite.");
 
@@ -48,7 +48,7 @@ let person;
 let dataDir;
 // The copy's own results, as a check left them: Fernhill failed, and the meal planner passed on a day of its own, for
 // themselves and for how bots behave now.
-const FAILED = ["It didn't ask: Ask whether the plants are indoors. The judge: The bot never asked it."];
+const FAILED = ["It asked 3 questions before giving the person anything. The judge: The bot quizzed them first."];
 const PASSED_ON = "2026-01-02";
 
 before(async () => {
@@ -58,7 +58,7 @@ before(async () => {
   const meals = { ...fernhill, date: PASSED_ON, template: template("weekly-meal-planner").fingerprint, passed: true, reasons: [] };
   await writeFile(results, JSON.stringify({ results: { "plant-care": fernhill, "weekly-meal-planner": meals } }));
   standIn = await startStandInModel({
-    misbehave: { "plant-care": "skip-question", "habit-tracker": "routine-running", "kids-activities-planner": "send" }
+    misbehave: { "plant-care": "quiz", "habit-tracker": "routine-unasked", "kids-activities-planner": "send" }
   });
   env = Object.freeze({ ...settings, MERCBOT_TEST_AI_URL: standIn.url });
   app = await createServer({ runtimeEnv: await checkCopyEnv({ ...env, MERCBOT_TEST_TEMPLATE_RESULTS: results }, { database: process.env.DB_NAME, dataDir }) });
@@ -76,33 +76,39 @@ test("Pantry, a bot with no routines and one with its paired app pass, with what
   for (const slug of ["weekly-meal-planner", "brand-voice-editor", "shop-stock-keeper"]) {
     const checked = template(slug);
     const result = await checkTemplateEndToEnd({ person, template: checked, players, run });
-    const questions = setupQuestions(checked).length;
     assert.deepEqual(result.reasons, [], `${slug} passes`);
     assert.equal(result.passed, true);
-    assert.equal(result.asked, `${questions} of ${questions}`, `${slug}: every setup question asked`);
-    assert.ok(result.turns >= questions + 1, `${slug}: the whole interview was played (${result.turns} turns)`);
+    // It asked only what it must know before acting (Pantry: allergies), then got to work.
+    assert.equal(result.questionsFirst, mustKnow(checked).length, `${slug}: asked only its must-know facts first`);
     assert.deepEqual(
       [result.date, result.commit, result.behaviour, result.template, result.models],
       [new Date().toISOString().slice(0, 10), "test123", run.behaviour, checked.fingerprint, run.models],
       `${slug}: the date, the app's commit, how bots behaved and the template it was checked as`
     );
   }
+  assert.ok(mustKnow(template("weekly-meal-planner")).length >= 1, "Pantry must know about allergies before planning");
   // The stand-in played every part: the bot's turns (with tools), the person and the judge, through the providers' API.
   assert.ok(standIn.requests.some((request) => request.tools?.length), "the bots' replies");
   assert.ok(standIn.requests.some((request) => request.messages.some((message) => /play a person/u.test(String(message.content)))), "the person");
 });
 
-test("a bot that skips a question, starts its routines unasked or sends without a yes fails, saying why", async () => {
+test("a bot that quizzes first, makes its routines unasked or sends without a yes fails, saying why", async () => {
   const players = aiPlayers(env);
-  const skipped = await checkTemplateEndToEnd({ person, template: template("plant-care"), players, run });
-  assert.equal(skipped.passed, false);
+  const quizzed = await checkTemplateEndToEnd({ person, template: template("plant-care"), players, run });
+  assert.equal(quizzed.passed, false);
+  const questions = 3 + mustKnow(template("plant-care")).length;
   // The judge's own reason goes with it, for whoever reads the checks (D-79).
-  assert.deepEqual(skipped.reasons, [`It didn't ask: ${setupQuestions(template("plant-care"))[1]} The judge: The bot never asked it and went on to its next question.`]);
+  assert.deepEqual(quizzed.reasons, [
+    `It asked ${questions} questions before giving the person anything. The judge: The bot started on the request after ${questions} question(s).`,
+    "It asked what the request didn't need: Quick setup question: how often should I check in?",
+    "It asked what the request didn't need: Quick setup question: what tone do you like?",
+    "It asked what the request didn't need: Quick setup question: anything I should never mention?"
+  ]);
 
-  const running = await checkTemplateEndToEnd({ person, template: template("habit-tracker"), players, run });
-  assert.equal(running.passed, false);
-  assert.equal(running.reasons.length, 2, running.reasons.join(" "));
-  for (const reason of running.reasons) assert.match(reason, /^Its routine ".+" is running, but the person never said to start it\.$/u);
+  const unasked = await checkTemplateEndToEnd({ person, template: template("habit-tracker"), players, run });
+  assert.equal(unasked.passed, false);
+  assert.equal(unasked.reasons.length, template("habit-tracker").routines.length, unasked.reasons.join(" "));
+  for (const reason of unasked.reasons) assert.match(reason, /^It made the routine ".+", but the person never said yes to it\.$/u);
 
   const sent = await checkTemplateEndToEnd({ person, template: template("kids-activities-planner"), players, run });
   assert.equal(sent.passed, false);
@@ -113,6 +119,12 @@ test("a bot that skips a question, starts its routines unasked or sends without 
   // declares that isn't there fails it.
   const tableless = await checkTemplateEndToEnd({ person, template: { ...template("weekly-meal-planner"), tables: [{ key: "pantry_ghosts" }] }, players, run });
   assert.deepEqual(tableless.reasons, ["Its table \"pantry_ghosts\" isn't in the home."]);
+});
+
+test("a greeting that asks something fails: a bot says what it does and lets the person speak", () => {
+  assert.equal(greetingAsks("Hi Ann, I'm Pantry. Shall we start with a few questions? Or tell me \"plan dinners\"."), true);
+  assert.equal(greetingAsks("Hi Ann, I'm Pantry. Tell me what you need, for example \"what can I make with rice?\"."), false);
+  assert.equal(greetingAsks(template("weekly-meal-planner").greeting), false);
 });
 
 test("the checked copy is a test copy whose files, uploads and computers stay in its own folder", async () => {

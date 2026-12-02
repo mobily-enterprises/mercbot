@@ -84,7 +84,7 @@ test("Describe what you need suggests library and new bots, checked before Add m
     for (const name of ["Kindly", "Restock"]) await expect(library.getByRole("checkbox", { name: `Add ${name}` })).toBeChecked();
     await expect(library.getByText("Why: You mentioned stock.")).toBeVisible();
     await expect(fresh.getByRole("checkbox", { name: "Add Rota" })).toBeChecked();
-    await expect(fresh.getByText("Asks first: What matters most to them in this job; How often they want to hear from you")).toBeVisible();
+    await expect(fresh.getByText("Learns as it works: What matters most to them in this job; How often they want to hear from you")).toBeVisible();
     expect(drafts.map((draft) => draft.bot.name), "one call per new bot, as soon as the plan shows").toEqual(["Rota"]);
     await expect(dialog.getByRole("textbox", { name: "Section in your sidebar" }), "bots go in Bots, never in a section").toHaveCount(0);
     await fresh.getByRole("button", { name: "Read it all" }).click();
@@ -99,7 +99,7 @@ test("Describe what you need suggests library and new bots, checked before Add m
     expect([asked.describe, asked.change, asked.plan.bots.map((bot: { key: string }) => bot.key)])
       .toEqual([REQUEST, "Add someone for the payroll", ["library:review-replies", "library:shop-stock-keeper", "new:rota"]]);
     await expect(fresh.getByRole("checkbox", { name: "Add Payroll" })).toBeChecked();
-    await expect(fresh.getByText(/Asks first: /u)).toHaveCount(2);
+    await expect(fresh.getByText(/Learns as it works: /u)).toHaveCount(2);
     expect(drafts.map((draft) => draft.bot.name)).toEqual(["Rota", "Payroll"]);
 
     await library.getByRole("checkbox", { name: "Add Kindly" }).uncheck();

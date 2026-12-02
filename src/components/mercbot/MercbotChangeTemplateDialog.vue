@@ -247,7 +247,7 @@ function onKeydown(event) {
                 <div class="mb-ctemp__text" :class="{ 'mb-ctemp__text--none': !additions }">{{ additions || "Nothing added." }}</div>
                 <p class="mb-ctemp__note">
                   {{ additions ? `They now sit under ${detail.tag}, still for ${bot.name} alone, and you can change them in its Instructions.` : "" }}
-                  {{ bot.name }} keeps its name, look, chats and routines, and asks the new template's setup questions in your chat with it.
+                  {{ bot.name }} keeps its name, look, chats and routines, and introduces itself with the new template in your chat with it.
                 </p>
               </template>
             </div>

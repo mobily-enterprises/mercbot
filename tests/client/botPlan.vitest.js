@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstQuestions, useBotPlan } from "../../src/components/mercbot/useBotPlan.js";
+import { firstNeeds, useBotPlan } from "../../src/components/mercbot/useBotPlan.js";
 
 // Add bots' suggestions on the page (D-109): a plan shows at once, every bot ticked but those already in the home, and
 // each new bot's template is written one call each, all at once; Add waits for the ones ticked; one that couldn't be
@@ -134,16 +134,26 @@ describe("a suggestion on the page", () => {
   });
 });
 
-describe("what a new bot asks first", () => {
-  it("is its Setup interview's first three steps, each its first clause, without Ask", () => {
+describe("what a new bot needs to know", () => {
+  it("is its Getting started skill's first three facts, each up to its colon (D-203)", () => {
+    const draft = {
+      skills: [
+        { name: "Weekly rota", instructions: "- Nothing: here." },
+        { name: "Getting started", instructions: "There is no interview.\n\nWhat to know. Save each fact:\n- Opening hours: when the shop opens.\n- Who works when: ask before the first rota.\n- How far ahead to plan: four weeks until told.\n- More: later." }
+      ]
+    };
+    expect(firstNeeds(draft)).toEqual(["Opening hours", "Who works when", "How far ahead to plan"]);
+  });
+
+  it("is a setup interview's first three steps, each its first clause, without Ask, for a template written before", () => {
     const draft = {
       skills: [
         { name: "Weekly rota", instructions: "1. Ask nothing." },
         { name: "Setup interview", instructions: "1. Ask about the opening hours (days and times).\n2. Ask the person who works when; save it.\n3. Ask them how far ahead to plan?\n4. Ask more." }
       ]
     };
-    expect(firstQuestions(draft)).toEqual(["The opening hours", "Who works when", "How far ahead to plan"]);
-    expect(firstQuestions({ skills: [] })).toEqual([]);
-    expect(firstQuestions(null)).toEqual([]);
+    expect(firstNeeds(draft)).toEqual(["The opening hours", "Who works when", "How far ahead to plan"]);
+    expect(firstNeeds({ skills: [] })).toEqual([]);
+    expect(firstNeeds(null)).toEqual([]);
   });
 });

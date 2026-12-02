@@ -2,7 +2,7 @@ import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { BotsError } from "./botsError.js";
 import { BOT_PALETTE } from "./botPalette.js";
 import { CLOUD_SHAPES } from "./botRows.js";
-import { CATEGORIES, GALLERY, GENERAL, LIBRARY, LIBRARY_TAGS, TAG, freeTag, oneLine } from "./templates.js";
+import { CATEGORIES, GALLERY, GENERAL, LIBRARY, LIBRARY_TAGS, TAG, freeTag, oneLine, setupSkillOf } from "./templates.js";
 import { TEAMS } from "./teams.js";
 import { createCallerReaders } from "./records/recordRows.js";
 
@@ -41,7 +41,7 @@ const areaName = new Map(CATEGORIES.map((category) => [category.id, category.nam
 
 /** One line of the catalogue: a library bot as the planner chooses from it. */
 function catalogueLine(template) {
-  const skills = template.skills.map((skill) => skill.name).filter((name) => name !== "Setup interview").join(", ") || "none";
+  const skills = template.skills.filter((skill) => skill !== setupSkillOf(template)).map((skill) => skill.name).join(", ") || "none";
   const routines = (template.routines || []).map((routine) => routine.name).join(", ") || "none";
   const apps = (template.apps || []).join(", ") || "none";
   return [

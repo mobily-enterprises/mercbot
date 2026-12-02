@@ -152,8 +152,8 @@ defineExpose({ dirty: state.dirty });
         </div>
 
         <section class="mb-tdraft__section" aria-labelledby="mb-tdraft-setup">
-          <h3 id="mb-tdraft-setup" class="mb-tdraft__heading">Setup questions</h3>
-          <p class="mb-tdraft__hint">What the bot asks a new person, one at a time, before it starts: which accounts to connect, their preferences, which routines to offer.</p>
+          <h3 id="mb-tdraft-setup" class="mb-tdraft__heading">Getting started</h3>
+          <p class="mb-tdraft__hint">What the bot needs to know and when it asks, since it never interviews anyone: what it learns as it works, the few facts it asks before acting, which accounts to connect, which routines to offer once it has done some good work.</p>
           <p v-if="problemsAt.get('setup')" class="mb-tdraft__problem" role="alert">{{ problemsAt.get("setup") }}</p>
           <template v-if="setupIndex >= 0">
             <div
@@ -162,7 +162,7 @@ defineExpose({ dirty: state.dirty });
               class="mb-tdraft__field"
               :class="{ 'mb-tdraft__field--changed': changes.has(part.path) }"
             >
-              <label :for="idOf(part.path)" class="mb-tdraft__label">{{ part.rows ? "Setup questions" : "What they're for" }}</label>
+              <label :for="idOf(part.path)" class="mb-tdraft__label">{{ part.rows ? "What it needs to know" : "What it's for" }}</label>
               <component
                 :is="part.rows ? 'textarea' : 'input'"
                 :id="idOf(part.path)"
@@ -174,14 +174,14 @@ defineExpose({ dirty: state.dirty });
                 @input="state.edit(part.path, $event.target.value)"
               />
               <p v-if="problemsAt.get(part.path)" class="mb-tdraft__hint"><span class="mb-tdraft__problem">{{ problemsAt.get(part.path) }}</span></p>
-              <p v-if="part.rows && changes.has(part.path)" class="mb-tdraft__diff" aria-label="What changed in Setup questions">
+              <p v-if="part.rows && changes.has(part.path)" class="mb-tdraft__diff" aria-label="What changed in Getting started">
                 <template v-for="(bit, index) in diffOf(part.path)" :key="index">
                   <ins v-if="bit.change === 'added'">{{ bit.text }}</ins><del v-else-if="bit.change === 'removed'">{{ bit.text }}</del><span v-else>{{ bit.text }}</span>
                 </template>
               </p>
             </div>
           </template>
-          <button v-else type="button" class="mb-tdraft__button" :disabled="asking" @click="state.addSkill({ setup: true })">Add setup questions</button>
+          <button v-else type="button" class="mb-tdraft__button" :disabled="asking" @click="state.addSkill({ setup: true })">Add Getting started</button>
         </section>
 
         <section class="mb-tdraft__section" aria-labelledby="mb-tdraft-skills">

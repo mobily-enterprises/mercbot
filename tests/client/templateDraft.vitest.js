@@ -111,12 +111,13 @@ describe("the draft screen", () => {
     expect(Object.fromEntries(state.problemsAt.value)).toEqual({
       tag: "Another template already has this tag.",
       greeting: "At most 600 characters, with {firstName} where the person's name goes.",
-      setup: "The setup questions are missing: a skill named Setup interview."
+      setup: "What the bot needs to know is missing: a skill named Getting started."
     });
     expect(state.canSave.value).toBe(false);
     state.edit("tag", "garden");
     state.edit("greeting", "Hi {firstName}.");
     state.addSkill({ setup: true });
+    expect(state.draft.value.skills[0].name).toBe("Getting started");
     expect(state.problemsAt.value.get("skills.0.description")).toBe("Up to 160 characters.");
     state.edit("skills.0.description", "What to ask.");
     state.edit("skills.0.instructions", "1. Ask what grows.");

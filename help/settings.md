@@ -106,7 +106,7 @@ See [The bots' computer and connected apps](/help/computer-and-apps).
 **Your home's templates:** the templates your home made, each with its tag, its description and how many bots use it, such as **Used by 2 bots**. Everyone in the home sees the list; Mercbot's own templates are in the gallery. Owners and admins can change and delete them:
 
 - **Edit** opens the template on the same screen it was made on: change any part by typing, or under **Ask for changes** ask the bot to change it, with **Undo**. See [Make your home's own template](/help/bots#make-your-home-s-own-template).
-- **Save** first says what it reaches, such as **Changes reach 2 bots from their next reply**, then saves. Each of those bots' **Instructions** then shows what changed and who changed it, for example "Instructions and setup questions changed by Ada".
+- **Save** first says what it reaches, such as **Changes reach 2 bots from their next reply**, then saves. Each of those bots' **Instructions** then shows what changed and who changed it, for example "Instructions and getting started changed by Ada".
 - If someone else saved the template after you opened it, your save is refused with "Someone saved *tag* since you opened it. Open it again to see their changes." Close it and open it again.
 - **Delete** works only for a template no bot uses, and asks first. For one in use, change those bots' template first, with **Change template** on each bot's card.
 

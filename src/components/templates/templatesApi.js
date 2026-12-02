@@ -18,5 +18,5 @@ export const testedBadge = (template) => (template.tested ? `Tested ${dayText(te
 
 // What the badge means, for its tooltip and for screen readers.
 export const testedMeaning = (template) => (template.tested
-  ? "The Mercbot team checked this bot end to end: it asks its setup questions, creates its routines paused and sends nothing without a yes."
+  ? "The Mercbot team checked this bot end to end: it gets to work on what you ask, asks only what it needs, and makes no routine and sends nothing without a yes."
   : "The Mercbot team hasn't checked this bot end to end since it or Mercbot last changed.");

@@ -50,22 +50,25 @@ export function draftSystem(taken) {
     "- \"tag\": one lowercase word naming the job, 2 to 10 letters or digits, starting with a letter (like meals, capt, " +
       `travel). Not one of: ${[...taken].sort().join(", ")}.`,
     "- \"description\": one line of at most 120 characters: what a bot with this template does.",
-    "- \"greeting\": the bot's first message to a new person, at most 600 characters, containing {firstName}.",
+    "- \"greeting\": the bot's first message to a new person, at most 600 characters, containing {firstName}: who it is and " +
+      "what it does in a sentence or two, then two or three quoted examples of what to say to it. It asks nothing.",
     "- \"instructions\": at most 8,000 characters, written to the bot (\"You ...\"): what the job is, what to do and what " +
       "not to do, what to report and when, and what to ask before doing. Leave out safety, approvals, accounts and tools: " +
       "Mercbot adds those.",
     "- \"skills\": 1 to 6 skills, each {\"name\" (at most 60 characters), \"description\" (at most 160), \"instructions\" " +
-      "(at most 6,000)}. The first is named \"Setup interview\": the questions the bot asks a new person, one at a time, to " +
-      "set itself up (which accounts to connect, their preferences, and which routines to offer; routines start paused " +
-      "until they say yes).",
-    "Write it as Mercbot's own templates are: one job; the Setup interview's steps numbered, one question each " +
-      "(\"1. Ask ...\"), a choice between a few answers asked on a question card; each answer saved in a \"<job> notes\" " +
-      "document in /files/chat, named after the job, which the bot reads before every piece of work, routine runs included; " +
-      "routines created paused and started only when the person says yes; and instructions that say, in so many words, " +
-      "\"Ask before anything leaves this chat.\"",
+      "(at most 6,000)}. The first is named \"Getting started\": what the bot needs to know and when it asks, since it never " +
+      "interviews a new person (which accounts to connect, their preferences, and which routines to offer).",
+    "Write it as Mercbot's own templates are: one job; the bot starts with whatever the person asks, straight away, and " +
+      "learns as it goes; Getting started begins \"There is no interview.\" and lists what to know, each fact saved in a " +
+      "\"<job> notes\" document in /files/chat, named after the job, which the bot reads before every piece of work, routine " +
+      "runs included; a fact it must know before acting (an allergy, a spending limit) asked just before the task that needs " +
+      "it, the rest a sensible default it says out loud; one question at a time, only when the task can't go on without it; " +
+      "a connected account checked with a numbered line \"1. Check that <App> is connected.\" before the first task that " +
+      "needs it; each routine offered once, after a first piece of work the person is happy with, and made only on their " +
+      "yes; and instructions that say, in so many words, \"Ask before anything leaves this chat.\"",
     "The records the bot keeps (lists, briefs, trackers, people, dates, anything that should stay up to date) go in the " +
       "home's tables, never in a spreadsheet, a sheet or a document: the bot finds the table with data_tables and adds a " +
-      "shared one the home lacks with table_ensure. The notes document holds only the setup answers and preferences. Name " +
+      "shared one the home lacks with table_ensure. The notes document holds only what the bot learns about the person and their preferences. Name " +
       "a spreadsheet only for when the person asks for one (an export).",
     "Keep it general enough for every bot that will use it: nothing about one person, place or account unless the " +
       "request asks for it. Write plainly, as Mercbot's own templates are written. Here is one of them:",

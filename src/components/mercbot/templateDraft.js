@@ -121,7 +121,7 @@ export function useTemplateDraft({ ask, taken, start = null, templateId = null }
   const base = computed(() => earlier.value.at(-1) ?? null);
   const changes = computed(() => (base.value && draft.value ? changedParts(base.value, draft.value) : new Set()));
   const problems = computed(() => (draft.value ? [...templateProblems(draft.value, { taken: new Set(taken()) }), ...refused.value] : []));
-  /** Each part's first problem, by its path ("setup" and "skills" for the setup questions and the skills' number). */
+  /** Each part's first problem, by its path ("setup" and "skills" for Getting started and the skills' number). */
   const problemsAt = computed(() => {
     const at = new Map();
     for (const { field, text } of problems.value) if (!at.has(field)) at.set(field, text);
@@ -170,9 +170,9 @@ export function useTemplateDraft({ ask, taken, start = null, templateId = null }
     refused.value = [];
   }
 
-  /** A skill added by hand: the setup questions first when there are none, else another skill at the end. */
+  /** A skill added by hand: Getting started first when there is none (D-203), else another skill at the end. */
   function addSkill({ setup = false } = {}) {
-    const skill = { name: setup ? "Setup interview" : "", description: "", instructions: "" };
+    const skill = { name: setup ? "Getting started" : "", description: "", instructions: "" };
     draft.value.skills = setup ? [skill, ...draft.value.skills] : [...draft.value.skills, skill];
     refused.value = [];
   }

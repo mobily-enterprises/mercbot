@@ -44,8 +44,6 @@ const wordsOf = (template) => [
   ...template.skills.flatMap((skill) => [skill.name, skill.description, skill.instructions]),
   ...template.routines.flatMap((routine) => [routine.name, routine.when, routine.what])
 ].join("\n");
-/** A skill's numbered steps, without their numbers. */
-const stepsOf = (skill) => skill.instructions.split("\n").filter((line) => /^\d+\.\s/u.test(line)).map((line) => line.replace(/^\d+\.\s*/u, ""));
 const sentencesOf = (text) => text.split(/(?<=[.!?])\s+|\n+/u).filter(Boolean);
 
 test("every template file is a valid template, listed once, with no tested date of its own", () => {
@@ -76,7 +74,7 @@ test("a template's tables are shared tables' keys or its own, linked to what exi
 
 test("a template never tells its bot to keep records in a spreadsheet, only to make one when the person asks", () => {
   const base = { ...written[0].template, creator: "the Mercbot team" };
-  const setup = base.skills.find((skill) => /setup/iu.test(skill.name));
+  const setup = setupSkillOf(base);
   const withSkill = (instructions) => ({ ...base, skills: base.skills.map((skill) => (skill === setup ? { ...skill, instructions } : skill)) });
   assert.throws(() => checkTemplate(withSkill(`${setup.instructions}\n7. Create the "Plants" spreadsheet in /files/chat.`), "bad.json"), /keeps records in a spreadsheet \("Create the "Plants" spreadsheet in \/files\/chat"\)/u);
   assert.throws(() => checkTemplate({ ...base, routines: [{ name: "Log", when: "Daily", what: "Adds the day's sales to sales.csv" }] }, "bad.json"), /keeps records in a spreadsheet/u);
@@ -178,23 +176,23 @@ test("no template carries anyone's personal details", () => {
   }
 });
 
-test("every routine is created paused and starts only on a yes", () => {
+test("every routine is offered once, after a first good result, and made only on a yes (D-203)", () => {
   for (const { file, template } of written) {
-    const setup = setupSkillOf(template);
+    const start = setupSkillOf(template);
     if (!template.routines.length) {
-      assert.doesNotMatch(`${template.instructions}\n${setup.instructions}`, /\bcreate (?:the|a|two|both)\b[^.\n]{0,40}\broutines?\b/iu, `${file}: has no routines, and makes none`);
+      assert.doesNotMatch(`${template.instructions}\n${start.instructions}`, /\bcreate (?:the|a|two|both)\b[^.\n]{0,40}\broutines?\b/iu, `${file}: has no routines, and makes none`);
       continue;
     }
-    assert.match(template.instructions, /routines? (?:is|are) created paused during setup, and you start (?:it|them) only when the person says yes/iu, `${file}: its job says routines start paused`);
-    assert.match(setup.instructions, /\broutines?\b[^.\n]{0,80}\bpaused\b/iu, `${file}: its setup creates routines paused`);
-    assert.match(setup.instructions, /\bask whether to start|start (?:it|them) only if they say yes/iu, `${file}: its setup asks before starting them`);
+    assert.match(template.instructions, /\boffer\b/iu, `${file}: its job offers its routine`);
+    assert.match(template.instructions, /\bonly (?:when|if) (?:they|the person) (?:says?|pick)/iu, `${file}: its job makes it only on a yes`);
+    assert.match(start.instructions, /\bonly if they\b/iu, `${file}: Getting started makes it only if they pick one`);
     for (const routine of template.routines) {
-      assert.ok(setup.instructions.includes(`"${routine.name}"`), `${file}: its setup creates "${routine.name}" by that name`);
-      assert.match(routine.what, /paused/iu, `${file}: "${routine.name}" says it's created paused`);
-      assert.match(routine.what, /when you say yes/iu, `${file}: "${routine.name}" says it starts on a yes`);
+      assert.ok(start.instructions.includes(`"${routine.name}"`), `${file}: Getting started offers "${routine.name}" by that name`);
+      assert.match(routine.what, /\bif you say yes\b/iu, `${file}: "${routine.name}" says it runs only if you say yes`);
     }
   }
 });
+
 
 // Words that send something to someone outside the chat, and words that let it go without the person.
 const SENDS = /\b(?:send|sends|sent|email|emails|post|posts|publish|publishes|share|shares|reply|replies|invite|invites|forward|forwards|message|messages|notify|contact|submit|book|pay|order)\b/iu;
@@ -211,16 +209,26 @@ test("nothing in a template tells its bot to send without asking", () => {
   }
 });
 
-test("every template starts with a setup interview of its own", () => {
+// No interview (the owner, 2 Dec: "the bot should introduce itself, and let the user speak"): a bot introduces itself and
+// works on what it's asked at once, learning what it needs as it goes (its Getting started skill), asking a must-know
+// fact just before the task that needs it, and offering its routines after a first good result (D-203).
+test("every template introduces itself, then listens: no interview", () => {
   for (const { file, template } of written) {
-    const setup = setupSkillOf(template);
-    assert.ok(setup, `${file}: has a setup interview skill`);
-    assert.match(template.instructions, /\brun the setup interview skill\b/iu, `${file}: its job runs the interview before the first piece of work`);
-    const steps = stepsOf(setup);
-    assert.ok(steps.length >= 4, `${file}: the interview is written as numbered steps`);
-    assert.ok(steps.filter((step) => /^Ask\b/u.test(step)).length >= 2, `${file}: it asks at least two questions`);
-    // Where it keeps the answers is botWords.test.js's (D-112).
-    assert.match(template.greeting, /\?/u, `${file}: its greeting offers to start the interview`);
+    const start = setupSkillOf(template);
+    assert.equal(start?.name, "Getting started", `${file}: has its Getting started skill`);
+    assert.doesNotMatch(JSON.stringify(template), /setup interview|interview skill/iu, `${file}: nothing in it runs an interview`);
+    assert.match(template.instructions, /\bStart with whatever the person asks\b/u, `${file}: its job starts with what it's asked`);
+    assert.match(template.instructions, /\bGetting started skill\b/u, `${file}: its job learns as it goes, by its Getting started skill`);
+    assert.match(start.instructions, /^There is no interview\./u, `${file}: Getting started says there is no interview`);
+    assert.ok((start.instructions.match(/^- /gmu) || []).length >= 2, `${file}: Getting started lists what to know`);
+    assert.match(start.instructions, /\bone question at a time\b/iu, `${file}: it asks one question at a time, only when needed`);
+    // Its greeting says who it is and what to say, and asks nothing (a question mark only inside a quoted example).
+    assert.doesNotMatch(template.greeting.replace(/"[^"]*"/gu, ""), /\?/u, `${file}: its greeting asks nothing`);
+    assert.match(template.greeting, /"[^"]+"/u, `${file}: its greeting gives an example of what to say`);
+    for (const routine of template.routines) {
+      assert.doesNotMatch(`${routine.when} ${routine.what}`, /setup|paused/iu, `${file}: "${routine.name}" isn't made in a setup, paused`);
+    }
+    if (template.routines.length) assert.match(start.instructions, /\boffer once\b/iu, `${file}: it offers its routine once, after a first good result`);
   }
 });
 

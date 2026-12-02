@@ -47,7 +47,7 @@ Anyone in a home can add bots. A new bot is a member of the home for everyone: i
 5. Not quite right? Say what to change, for example "no social media, but help with hiring", and select **Change**. Mercbot suggests again; the new bots' templates already written are kept.
 6. Select **Add N bots**. It waits until the new bots' templates are written. **Back** or the close button leaves without adding anything.
 
-The bots are added together, all or none, and appear under **Bots**. Mercbot's chat with you introduces them ("Your team's here: …"), each with **Message**: open a chat with one when you're ready, and it greets you with its template's greeting and setup questions. Until you answer, none of them does any AI work. New templates are kept in your home, in **Settings** → **Templates**, where its owners and admins can change or delete them later. Like every bot, these bots ask before anything leaves the chat.
+The bots are added together, all or none, and appear under **Bots**. Mercbot's chat with you introduces them ("Your team's here: …"), each with **Message**: open a chat with one when you're ready, and it greets you with what it does and a few examples of what to say. Until you write to it, none of them does any AI work. New templates are kept in your home, in **Settings** → **Templates**, where its owners and admins can change or delete them later. Like every bot, these bots ask before anything leaves the chat.
 
 At most 8 bots are suggested at a time, at most 4 of them new. Each suggestion, each change and each new bot's template is one request to the AI, counted in **Settings** → **Spending** like a reply. Mercbot suggests nothing for anything illegal, deceptive or harassing, and says so instead.
 
@@ -65,7 +65,7 @@ At most 8 bots are suggested at a time, at most 4 of them new. Each suggestion, 
 6. Pick a colour from the palette of 11. The dialog starts with a random choice, and the preview shows how the bot will look.
 7. Select **Create**.
 
-Your chat with the new bot opens straight away. A General helper greets you and asks what it should help with first, usually as a question card you can answer with a click, or with your own words. A bot on a template greets you with its template's greeting and asks its setup questions.
+Your chat with the new bot opens straight away. A General helper greets you and asks what it should help with first, usually as a question card you can answer with a click, or with your own words. A bot on a template greets you with what it does and a few examples of what to say, then gets to work on whatever you ask: there are no setup questions. It asks only what it must know, when it needs it (an allergy before a meal plan, say), and offers its routine once it has done a first piece of work you like.
 
 Shape and colour are set when you create the bot, and the dialog starts with a colour and cloud your other bots don't have yet. Each bot's eyes show how it's doing: they glance around now and then, look up while it thinks, dart from side to side while it works, look down as it concentrates, and turn into happy smiles when it's done. The bot that builds your apps wears a propeller hat.
 
@@ -79,7 +79,7 @@ Pick what you need help with, and Mercbot adds a few bots that work well togethe
 4. If a bot works with an app in Apps and you're an owner or admin of the home, a box under it sets up that app as a draft for you to review; untick it to leave the app out.
 5. Select **Add N bots**. **Back** or the close button leaves without adding anything.
 
-The bots are added together, all or none, and appear under **Bots**, and Mercbot's chat with you introduces them, each with **Message**. Each greets you with its template's greeting and setup questions when you start a chat with it; until you answer, none of them does any AI work.
+The bots are added together, all or none, and appear under **Bots**, and Mercbot's chat with you introduces them, each with **Message**. Each greets you with what it does when you start a chat with it; until you write to it, none of them does any AI work.
 
 ## Edit and rename a bot
 
@@ -101,7 +101,7 @@ Only the person who made the bot and the home's owners and admins can rename it 
 2. Pick a template: your home's own come first, then Mercbot's library. Type in **Search by bot, tag or creator** to narrow the list; the arrow keys move through it and Enter picks. When nothing fits, select **Make a new template** or **Start from this bot** at the bottom instead: see [Make your home's own template](#make-your-home-s-own-template).
 3. Mercbot shows the template's instructions and skills in full, and the bot's additions, which stay. Select **Change template**, or **Back** (or Escape) to pick another.
 
-The bot keeps its name, look, chats, files and routines, and its additions now sit on top of the new template. Your chat with it shows a line such as "Now a meals bot", and the bot greets you with the new template's greeting, which asks its setup questions.
+The bot keeps its name, look, chats, files and routines, and its additions now sit on top of the new template. Your chat with it shows a line such as "Now a meals bot", and the bot greets you with the new template's greeting, saying what it now does.
 
 ### Ask a bot to change its own additions
 
@@ -152,7 +152,7 @@ When no template fits, the bot writes one for you, and you change it until it's 
 - **Make a new template**: describe in a sentence what bots with it will do, under **What will bots with this template do?**, then select **Draft it**.
 - **Start from this bot**: Mercbot drafts one at once from the bot's template, your chat with it (a summary of how you've used it) and the names and schedules of its routines there, so other bots can do the same job. A template is for the whole home, so it never reads a Private chat or a chat with other people. When the bot has additions, tick **Fold in** its additions to write them into the template; they stay the bot's own otherwise.
 
-The draft has every part of a template: its **Tag**, a one-line **Description**, the **Greeting** a new person sees first (**{firstName}** becomes their name), the **Instructions**, the **Setup questions** it asks a new person, and up to five other skills.
+The draft has every part of a template: its **Tag**, a one-line **Description**, the **Greeting** a new person sees first (**{firstName}** becomes their name), the **Instructions**, **Getting started** (what the bot needs to know and when it asks, since it never interviews anyone), and up to five other skills.
 
 ### Change the draft
 
@@ -198,8 +198,8 @@ The gallery is curated: only the Mercbot team adds templates to it. Every templa
 
 Each template in the gallery, on its page and in the preview in **Add bots** carries a badge (in One bot's list, only **Tested** shows):
 
-- **Tested** with a date: on that day the Mercbot team checked the bot end to end. A new account added it, played its setup interview, and the check made sure it asked all its setup questions, created its routines paused and sent nothing without a yes.
-- **Not tested yet**: it hasn't been checked that way, or it has changed since. A badge never outlives a change: when a template is edited, or Mercbot changes the way bots behave (the rules every bot follows, the way it works through a task, its setup questions, skills and routines, what needs your yes and how things are sent, or the AI that runs chats), its badge goes back to Not tested yet until the check passes again.
+- **Tested** with a date: on that day the Mercbot team checked the bot end to end. A new account added it and asked it for something its job covers, and the check made sure it introduced itself without asking anything, got to work on the request instead of asking questions first, asked only what it needed, made no routine without a yes and sent nothing without a yes.
+- **Not tested yet**: it hasn't been checked that way, or it has changed since. A badge never outlives a change: when a template is edited, or Mercbot changes the way bots behave (the rules every bot follows, the way it works through a task, what it learns as it works, its skills and routines, what needs your yes and how things are sent, or the AI that runs chats), its badge goes back to Not tested yet until the check passes again.
 
 Hover over the badge to see what it means.
 
@@ -220,7 +220,7 @@ Select a template to open its page. It shows who made it, what it's for and its 
 4. If the template is made to work with an app in Apps and you're an owner or admin of the home, you can tick the box to also set up that app as a draft for you to review.
 5. Select **Next**, change the name, cloud or colour if you like, and select **Create**. **Back** or the close button leaves without adding anything.
 
-Nothing is added until you select Create. The new bot joins your current home, follows the template with no additions yet, and opens your chat with it, with its own greeting. It then asks a few setup questions to learn your details. Any routines it suggests are created paused, and they only start when you say yes.
+Nothing is added until you select Create. The new bot joins your current home, follows the template with no additions yet, and opens your chat with it, with its own greeting. It doesn't ask setup questions: tell it what you need and it gets to work, learning your details as it goes. It offers its routine once it has done a first piece of work you like, and makes it only when you say yes.
 
 A bot a person shared with a link, rather than a template from the gallery, is added with **Add bot** under its preview, with the name and look they gave it. Its template becomes one of your home's own, tagged from its name, and the new bot follows it.
 

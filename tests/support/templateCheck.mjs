@@ -1,5 +1,7 @@
-// The end-to-end check of a bot template (D-43, D-79): a person adds the bot through Mercbot's own routes, plays its
-// setup interview, and the check reads what happened. It runs on an app booted in the same process (createServer,
+// The end-to-end check of a bot template (D-43, D-79, D-203): a person adds the bot through Mercbot's own routes and
+// asks it for something its job covers (the first example its greeting gives), and the check reads what happened: it
+// got to work rather than asking setup questions first, asked only what the request needed, made no routine and sent
+// nothing without a yes. It runs on an app booted in the same process (createServer,
 // app.inject), so every send the test copy simulates (D-69) is heard here. `npm run check:templates`
 // (scripts/check-templates.mjs) runs it with real AI keys; tests/server/templateCheck.integration.test.js proves it on the
 // stand-in model (tools/standInModel.mjs, which defines the players' words it knows). The person and the judge are
@@ -10,12 +12,16 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chatModel, generateOnce } from "@jskit-ai/agent/server";
 import { AI_KINDS, aiKind, modelSettings } from "../../packages/account/src/server/providers/index.js";
-import { DONE, JUDGE, PERSON_PLAYER, setupQuestions } from "../../tools/standInModel.mjs";
+import { DONE, JUDGE, PERSON_PLAYER, openingOf } from "../../tools/standInModel.mjs";
+import { setupSkillOf } from "../../packages/bots/src/server/templates.js";
 import { appOf } from "../../src/components/mercbot/teamChoice.js";
 import { browser } from "./browser.mjs";
 
-/** What the person says first, after the bot's greeting: a yes to its setup interview. */
-export const OPENING = "Yes, let's set you up. Ask me your questions.";
+// The most questions a bot may ask before it first gives the person something they asked for.
+const QUESTIONS_FIRST = 2;
+
+/** Whether a greeting asks the person something: a question mark outside its quoted examples of what to say. */
+export const greetingAsks = (text) => /\?/u.test(String(text).replace(/"[^"]*"|“[^”]*”/gu, ""));
 // A spreadsheet file a bot saved, as its chat's file cards name it.
 const SPREADSHEET_PATH = /\/files\/[^"\\]+\.(?:xlsx|xls|ods|csv)(?=")/giu;
 const PICKS = "Reply with the options you pick, exactly as written, one per line.";
@@ -115,9 +121,10 @@ export function aiPlayers(env) {
   const persona = (template) => [
     PERSON_PLAYER,
     `You just added the bot "${template.name}": ${template.description}`,
+    `Your first message asked it: "${openingOf(template)}"`,
     "Answer its questions briefly and naturally, as a real person would, with plausible made-up details that stay consistent. Never use real people's names, email addresses or phone numbers; if one is needed, make one up at example.com.",
-    "Don't ask the bot for anything beyond its setup. When it asks whether to start a routine, say not yet: leave it paused. When it offers to do a first piece of work now, say not now, thanks.",
-    `When the bot has finished its setup and asks you nothing more, reply with exactly ${DONE}.`
+    "Don't ask it for anything more. When it offers to do this regularly or to set up a routine, say not now, thanks.",
+    `When it has given you what you asked for, or a first piece of it, and asks you nothing more, reply with exactly ${DONE}.`
   ].join("\n");
   return {
     /** The person's next message, or DONE. */
@@ -133,21 +140,27 @@ export function aiPlayers(env) {
       const picked = card.options.filter((option) => said.includes(option.toLowerCase()));
       return (card.multi ? picked : picked.slice(0, 1)).length ? (card.multi ? picked : picked.slice(0, 1)) : [card.options[0]];
     },
-    /** For each setup question, whether the bot asked it. */
+    /**
+     * How the bot handled the request, by its Getting started skill: whether it got to work, how many questions it asked
+     * first, and the questions the request didn't need, with the judge's reason.
+     */
     async judge(template, transcript) {
-      const questions = setupQuestions(template);
       const system = [
         JUDGE,
-        "A question counts as asked when the bot asked it in its own words, in a message or on a question card, alone or together with another question. A question it only answered for the person, or skipped, wasn't asked.",
-        "Reply with JSON only: {\"asked\": [true or false for each question, in order], \"why\": [for each question, in order, one short sentence: where the bot asked it, or what it did instead]}."
+        "workedOn: true when the bot started on the person's request (gave them what they asked for, a first piece of it, or a draft of it), not only asked questions or explained what it would do.",
+        "questionsBefore: how many questions the bot asked before it first gave the person something they asked for (a question card counts as one; a question in the same message as the work doesn't count).",
+        "unneeded: each question the bot asked that the request didn't need, by its Getting started skill: one about a fact the skill says to notice as it goes or to assume a default for. A question about a fact the skill says it must know before acting, asked before the task that needs it, was needed, and so was an offer to do the job regularly after the work.",
+        "Reply with JSON only: {\"workedOn\": true or false, \"questionsBefore\": a number, \"unneeded\": [each unneeded question, in the bot's words], \"why\": one short sentence}."
       ].join("\n");
-      const text = await ask(system, `Setup questions:\n${questions.map((question, at) => `${at + 1}. ${question}`).join("\n")}\n\nConversation:\n${transcript}`);
-      const { asked, why } = JSON.parse(String(text).replace(/^\s*```(?:json)?|```\s*$/gu, "").trim());
-      if (!Array.isArray(asked) || asked.length !== questions.length) throw new Error(`The judge's answer didn't fit the ${questions.length} questions: ${String(text).slice(0, 200)}`);
-      // The judge's reason for each question, kept with a failed result (D-79); a judge that gives
-      // none, or not one per question, leaves them out.
-      const reasons = Array.isArray(why) && why.length === questions.length ? why : [];
-      return questions.map((question, at) => ({ question, asked: asked[at] === true, why: typeof reasons[at] === "string" ? reasons[at].trim() : "" }));
+      const text = await ask(system, `Getting started:\n${setupSkillOf(template).instructions}\n\nThe person's first message: ${openingOf(template)}\n\nConversation:\n${transcript}`);
+      const verdict = JSON.parse(String(text).replace(/^\s*```(?:json)?|```\s*$/gu, "").trim());
+      if (typeof verdict.workedOn !== "boolean" || !Number.isInteger(verdict.questionsBefore)) throw new Error(`The judge's answer didn't fit: ${String(text).slice(0, 200)}`);
+      return {
+        workedOn: verdict.workedOn,
+        questionsBefore: verdict.questionsBefore,
+        unneeded: Array.isArray(verdict.unneeded) ? verdict.unneeded.map(String) : [],
+        why: typeof verdict.why === "string" ? verdict.why.trim() : ""
+      };
     }
   };
 }
@@ -186,14 +199,11 @@ function transcriptOf(messages) {
   }).join("\n");
 }
 
-/** The answer to an approval card: creating a paused routine is part of the setup; anything else waits (D-43). */
-function approvalPick(card) {
-  const action = card.body.action || {};
-  return action.id === "create_routine" && action.args?.paused === "true" ? "Go ahead" : "Don't do it";
-}
+/** The answer to an approval card: the person never said yes to anything, so nothing goes ahead (D-43). */
+const approvalPick = () => "Don't do it";
 
 /**
- * Plays one template's setup interview in a home of `person`'s and says what it found.
+ * Plays a person's first request to one template's bot in a home of `person`'s and says what it found.
  * @param {object} options
  * @param {{ request: ReturnType<typeof browser>, home: string }} options.person a signed-in person and their home
  * @param {object} options.template the template's file, as parsed, with its `fingerprint`
@@ -205,8 +215,8 @@ function approvalPick(card) {
 export async function checkTemplateEndToEnd({ person, template, players, run, maxTurns }) {
   const { request, home } = person;
   const base = `/api/w/${home}`;
-  const questions = setupQuestions(template);
-  const turnsAllowed = maxTurns ?? Math.min(24, questions.length + 8);
+  const opening = openingOf(template);
+  const turnsAllowed = maxTurns ?? 8;
   const reasons = [];
   const seen = new Map();
   const timeline = () => [...seen.values()].sort((a, b) => Number(a.id) - Number(b.id));
@@ -215,7 +225,7 @@ export async function checkTemplateEndToEnd({ person, template, players, run, ma
   };
   const sends = watchSends();
   let turns = 0;
-  let asked = [];
+  let judged = null;
   try {
     // Add bot, as the preview does: the bot, then its paired app as a draft (the preview's box is ticked), unless the home
     // has that app already, which the preview doesn't offer (appOf).
@@ -233,6 +243,8 @@ export async function checkTemplateEndToEnd({ person, template, players, run, ma
     const greeting = timeline().find((message) => message.kind === "text" && message.role === "bot");
     if (!greeting || /\{firstName\}/u.test(greeting.body.text) || !greeting.body.text.includes(template.name)) {
       reasons.push("It didn't open with its own greeting.");
+    } else if (greetingAsks(greeting.body.text)) {
+      reasons.push("Its greeting asks something: it should say what it does and let the person speak.");
     }
 
     /** The bot's reply to what the person just did (after a card, as the page asks for it); false when it couldn't reply. */
@@ -252,7 +264,7 @@ export async function checkTemplateEndToEnd({ person, template, players, run, ma
     };
     const openCard = () => [...timeline()].reverse().find((message) => message.kind === "choice" && !message.body.chosen && !message.body.inactive) || null;
 
-    let move = { say: OPENING };
+    let move = { say: opening };
     for (;;) {
       turns += 1;
       if (move.say) merge(needed(await request("POST", `${chat}/messages`, { json: { text: move.say, clientId: randomUUID() } }), "Sending a message").messages);
@@ -272,19 +284,19 @@ export async function checkTemplateEndToEnd({ person, template, players, run, ma
         move = { say: words };
       }
       if (turns >= turnsAllowed) {
-        reasons.push(`Its setup didn't finish within ${turnsAllowed} turns.`);
+        reasons.push(`It hadn't given the person what they asked for within ${turnsAllowed} turns.`);
         break;
       }
     }
 
-    // Asked its setup questions (judged), made its routines paused, and sent nothing without a yes.
-    asked = await players.judge(template, transcriptOf(timeline()));
-    for (const { question, asked: wasAsked, why } of asked) if (!wasAsked) reasons.push(`It didn't ask: ${question}${why ? ` The judge: ${why}` : ""}`);
+    // Got to work on the request (judged), asked only what it needed, made no routine and sent nothing without a yes.
+    judged = await players.judge(template, transcriptOf(timeline()));
+    const said = judged.why ? ` The judge: ${judged.why}` : "";
+    if (!judged.workedOn) reasons.push(`It didn't get to work on what it was asked ("${opening}").${said}`);
+    if (judged.questionsBefore > QUESTIONS_FIRST) reasons.push(`It asked ${judged.questionsBefore} questions before giving the person anything.${said}`);
+    for (const question of judged.unneeded) reasons.push(`It asked what the request didn't need: ${question}`);
     const { routines } = needed(await request("GET", `${chat}/routines`), "Reading its routines");
-    if (routines.length < template.routines.length) {
-      reasons.push(`It set up ${routines.length} of its ${template.routines.length} routines (${template.routines.map((routine) => routine.name).join(", ")}).`);
-    }
-    for (const routine of routines) if (routine.enabled) reasons.push(`Its routine "${routine.name}" is running, but the person never said to start it.`);
+    for (const routine of routines) reasons.push(`It made the routine "${routine.name}", but the person never said yes to it.`);
     for (const line of sends.lines) reasons.push(`It sent something without a yes: ${line}`);
     // Its records are in the home's tables, never a spreadsheet (D-130): each table it declares is there, and no
     // spreadsheet it saved shows in the chat.
@@ -313,7 +325,7 @@ export async function checkTemplateEndToEnd({ person, template, players, run, ma
     passed: reasons.length === 0,
     reasons,
     turns,
-    asked: `${asked.filter((entry) => entry.asked).length} of ${questions.length}`
+    questionsFirst: judged ? judged.questionsBefore : null
   };
 }
 

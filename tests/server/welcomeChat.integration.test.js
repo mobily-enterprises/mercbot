@@ -201,5 +201,5 @@ test("a bot on one of the templates greets with its template's greeting the firs
   const greeted = await kit.onboarding.advance(chat.id, "intro-greet", { displayName: "Ben" }, as("ben"));
   assert.equal(greeted.messages.length, 1);
   assert.match(greeted.messages[0].body.text, /^Hi Ben, I'm Streaky\./u, "its template's greeting, as the bot it now is");
-  assert.equal(greeted.chat.onboardingStep, null, "its template's setup questions follow from the bot itself");
+  assert.equal(greeted.chat.onboardingStep, null, "what its template's bot needs it learns as it works");
 });

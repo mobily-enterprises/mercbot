@@ -152,7 +152,8 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
   /**
    * Adding a bot from a template or a shared link (D-98): it takes the template's name and look and points at it, one of
    * Mercbot's library, or for a link a new template of the person's home made from it, and greets the person in their
-   * direct chat with it. Its routines aren't copied: its setup interview creates them, paused, once the person agrees.
+   * direct chat with it. Its routines aren't copied: it offers each once it has done a first good piece of work, and
+   * makes it on the person's yes (D-203).
    * Answers the bot as Team lists it.
    */
   async function addFromTemplate(slug, displayName, options) {
@@ -232,7 +233,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
 
   /**
    * What a bot New bot makes on a chosen template starts with (D-98): the columns pointing it at the template, and the
-   * greeting it opens with, which asks the template's setup questions; none for Mercbot's general template, whose bot
+   * greeting it opens with, which says what it does and asks nothing (D-203); none for Mercbot's general template, whose bot
    * starts with its own short introduction (onboarding.js) when the person first opens it. `firstName`, when the caller
    * has read it (firstNameFor: a team's bots greet one person), saves reading the person again (D-105).
    * @param {{ choice: { library?: string, home?: string, draft?: object }, botName: string, firstName?: string }} start
@@ -252,7 +253,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
    * Change template (D-98): the bot points at another template and keeps its additions, which now sit under it, or for
    * a new template drafted from it with them folded in (`foldAdditions`), has them emptied. Its maker and the home's
    * owners and admins change it. The bot says so in the changer's direct chat with it, and greets there with the new
-   * template's greeting, which asks its setup questions; its routines stay as they are. Everyone in the home hears the
+   * template's greeting; its routines stay as they are. Everyone in the home hears the
    * bot changed, and that chat's people its new messages, so an open chat shows them. Answers the bot as Team lists it.
    */
   async function changeTemplate(botId, choice, displayName, options) {
@@ -376,7 +377,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
 
   /**
    * What an edit changed, in the words of its "what changed" line: the tag, the description, the greeting, the
-   * instructions, the setup questions and the other skills.
+   * instructions, Getting started and the other skills.
    */
   function changedParts(stored, after) {
     // Both as bodies, so a skill's parts compare in one order whatever order its stored JSON keeps them in.
@@ -388,12 +389,12 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
       ["description", before.description !== after.description],
       ["greeting", before.greeting !== after.greeting],
       ["instructions", before.instructions !== after.instructions],
-      ["setup questions", setup(before) !== setup(after)],
+      ["getting started", setup(before) !== setup(after)],
       ["other skills", others(before) !== others(after)]
     ].filter(([, changed]) => changed).map(([part]) => part);
   }
 
-  /** "Instructions and setup questions changed by Ada", as each bot using the template shows it, dated. */
+  /** "Instructions and getting started changed by Ada", as each bot using the template shows it, dated. */
   function changeLine(parts, who) {
     const named = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
     return `${named.charAt(0).toUpperCase()}${named.slice(1)} changed by ${who}`.slice(0, 200);

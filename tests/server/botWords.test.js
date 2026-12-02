@@ -55,15 +55,14 @@ test("no template, team or skill speaks of the chat model chats replaced", () =>
   }
 });
 
-// A template's lasting facts (its setup answers, and preferences the person adds later) go in a document in the chat's
+// A template's lasting facts (what it learns about the person as it goes, D-203) go in a document in the chat's
 // folder named for its job, which the bot reads before every piece of work: it belongs to the chat (D-112), anyone who
 // can open the chat can read and correct it, and it survives the chat's summary.
-test("every template keeps its setup answers in a notes document of its own in the chat's folder, and reads it first", () => {
+test("every template keeps what it learns in a notes document of its own in the chat's folder, and reads it first", () => {
   const names = new Map();
   for (const { file, template } of templates) {
-    const steps = setupSkillOf(template).instructions.split("\n").filter((line) => /^\d+\.\s/u.test(line));
-    const written = steps.map((step) => /\bin the "([^"]+ notes)" document in \/files\/chat\b/u.exec(step)?.[1]).find(Boolean);
-    assert.ok(written, `${file}: its setup interview writes the answers in its notes document in /files/chat`);
+    const written = /\bin the "([^"]+ notes)" document in \/files\/chat\b/u.exec(setupSkillOf(template).instructions)?.[1];
+    assert.ok(written, `${file}: its Getting started skill keeps what it learns in its notes document in /files/chat`);
     assert.match(template.instructions, /\bRead the notes before every piece of work, routine runs included\./u, `${file}: it reads them before working`);
     assert.ok(template.instructions.includes(`"${written}" document`), `${file}: its job names the same document, "${written}"`);
     assert.ok(!names.has(written), `${file}: "${written}" is ${names.get(written)}'s too, and two bots in one chat would share it`);

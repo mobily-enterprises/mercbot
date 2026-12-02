@@ -149,9 +149,9 @@ test("Change template points the bot at another template, keeps its additions, a
     await expect(page.getByText(`${bot.name} is now a meals bot`)).toBeVisible();
     // In the person's direct chat with it, the chat open here: the line, then the new template's greeting, as itself.
     await expect(shell.chat(page).getByText("Now a meals bot")).toBeVisible();
-    await expect(shell.chat(page).getByText(`I'm ${bot.name}. I plan your family's dinners`, { exact: false }), "the new template's greeting, as itself").toBeVisible();
+    await expect(shell.chat(page).getByText(`I'm ${bot.name}. I plan the week's dinners`, { exact: false }), "the new template's greeting, as itself").toBeVisible();
     await expect(panel.locator(".mb-instructions__sentence")).toHaveText("This bot is a meals bot, plus its own additions.");
-    await expect(panel.locator(".mb-instructions__template")).toContainText("Skills: Setup interview");
+    await expect(panel.locator(".mb-instructions__template")).toContainText("Skills: Getting started");
     await expect(additions(page, bot), "its additions stay").toHaveText("We're vegetarian.");
     await expect(panel.getByRole("button", { name: "Template meals from Mercbot's library, with additions. Open its instructions" })).toBeVisible();
   } finally {
