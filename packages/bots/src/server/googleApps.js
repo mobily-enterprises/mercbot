@@ -516,3 +516,61 @@ export {
   listComments,
   addComment
 } from "./googleDrive.js";
+
+/** One event as an app keeps it in sync (D-214): its id, version, words, times, and whether it was cancelled. */
+const synced = (event) => ({
+  id: event.id,
+  etag: event.etag || "",
+  cancelled: event.status === "cancelled",
+  title: event.summary || "",
+  start: event.start?.dateTime || event.start?.date || "",
+  end: event.end?.dateTime || event.end?.date || "",
+  location: event.location || "",
+  description: event.description || ""
+});
+
+/**
+ * What changed in one calendar since `syncToken` (D-214), every page; with no token, its events from 30 days ago on, and
+ * the token to ask from next time. `expired` when Google no longer knows the token (410): the app reads it all again.
+ */
+export async function calendarChanges(key, { calendarId = "primary", syncToken = "" }) {
+  const query = new URLSearchParams(syncToken
+    ? { syncToken, maxResults: "250" }
+    : { timeMin: new Date(Date.now() - 30 * 86400000).toISOString(), singleEvents: "true", maxResults: "250" });
+  const url = `${CALENDAR}/calendars/${encodeURIComponent(calendarId)}/events?${query}`;
+  const events = [];
+  let token = "";
+  let next = "";
+  for (let page = 0; page < EVENT_PAGES; page += 1) {
+    let answer;
+    try {
+      answer = await call(key, token ? `${url}&pageToken=${encodeURIComponent(token)}` : url);
+    } catch (error) {
+      if (error?.status === 410 || /\b410\b|fullSyncRequired|sync token/iu.test(String(error?.message))) return { expired: true, events: [], syncToken: "" };
+      throw error;
+    }
+    events.push(...(answer.items || []).map(synced));
+    token = answer.nextPageToken || "";
+    next = answer.nextSyncToken || next;
+    if (!token) return { expired: false, events, syncToken: next, more: false };
+  }
+  return { expired: false, events, syncToken: next, more: true };
+}
+
+/**
+ * Asks Google to tell `address` when a calendar changes (D-213, D-214): a channel with its own id and token, which
+ * Google sends back with each notice, for up to a week. Answers the channel's resource id and when it ends.
+ */
+export async function watchCalendar(key, { calendarId = "primary", address, channelId, channelToken }) {
+  const answer = await call(key, `${CALENDAR}/calendars/${encodeURIComponent(calendarId)}/events/watch`, {
+    method: "POST",
+    body: JSON.stringify({ id: channelId, type: "web_hook", address, token: channelToken, params: { ttl: String(7 * 86400) } })
+  });
+  return { channelId: answer.id, resourceId: answer.resourceId, ends: answer.expiration ? new Date(Number(answer.expiration)).toISOString() : "" };
+}
+
+/** Stops a channel watchCalendar opened. */
+export async function stopWatching(key, { channelId, resourceId }) {
+  await call(key, `${CALENDAR}/channels/stop`, { method: "POST", body: JSON.stringify({ id: channelId, resourceId }) });
+  return { stopped: true };
+}

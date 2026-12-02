@@ -61,6 +61,18 @@
       "name": "Search events"
     },
     {
+      "id": "calendar_info.changes",
+      "name": "Read what changed (for apps keeping a calendar in sync)"
+    },
+    {
+      "id": "calendar_info.watch",
+      "name": "Hear about changes (for apps keeping a calendar in sync)"
+    },
+    {
+      "id": "calendar_info.stop",
+      "name": "Stop hearing about changes"
+    },
+    {
       "id": "add_calendar_event",
       "name": "Create events"
     },

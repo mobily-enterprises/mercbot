@@ -7802,3 +7802,21 @@ fails too) … Every record we keep, we ADD our own information thanks to 1:1 re
 - Planner comes with it; the Family calendar now comes with Planner too.
 
 Proved by the template's own script tests and the template checks.
+
+## D-215 — The Calendar app keeps a Google calendar in sync, both ways (2026-12-02)
+*Amends D-214, from the same request: "Gmail could listen to events and move events accordingly."*
+
+- **Google's sync calls, for apps' scripts:** the Calendar tool's `calendar_info` gains `changes` (what changed since
+  a sync token, every page, and `expired` when Google forgot it), `watch` (Google calls the app's webhook, D-213, on a
+  channel with its own id and token, for a week) and `stop`. None changes a calendar's events, so a job may use them,
+  and each is its own switch in Connect apps.
+- **The Calendar app:**
+  - `link_calendar` reads a calendar's events in and opens the channel; `take_google_news`, a job watching Calendar
+    news, syncs a calendar once per batch when a notice carries its channel's own token, and ignores Google's "sync"
+    notices; `sync_hourly` catches a notice Google never sent; `renew_channels` replaces a channel before its week ends;
+    `unlink_calendar` stops it, and the events stay as the home's own.
+  - An event whose version is the one kept is left alone, so a change made here and coming back changes nothing.
+  - Times go to Google whole and in UTC, so no time zone moves them.
+
+Proved by `googleApps.test.js` (a stand-in for Google) and the template's script tests; a real Google account is for
+the owner to try on Staging.

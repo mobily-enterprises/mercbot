@@ -328,3 +328,12 @@ test("a calendar, board or timeline piece adds with its floating button and form
     assert.deepEqual(messages(app([piece({ ...extra, preset: { aisle: "Fruit" }, fields: ["name", "bought_on"] })])), [], extra.kind);
   }
 });
+
+// The Calendar app's Week (D-214): a records calendar shows one week when it says so, and only a month or a week.
+test("a records calendar shows a week when its span says so", () => {
+  const week = piece({ kind: "calendar", date: "bought_on", span: "week" });
+  const [part] = expandApp(app([week]), tables).screens.list.content.filter((entry) => entry.type === "calendar");
+  assert.equal(part.span, "week");
+  assert.deepEqual(messages(app([week])), []);
+  assert.match(messages(app([piece({ kind: "calendar", date: "bought_on", span: "day" })])).join("\n"), /span: is month or week/u);
+});

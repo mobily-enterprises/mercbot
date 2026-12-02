@@ -321,3 +321,32 @@ test("a busy Google or Microsoft answer stops at once and says when to try again
   await assert.rejects(microsoft.sendEmail(sending, { to: ["ana@example.com"], subject: "Hi", text: "Hello" }), /Service unavailable/u);
   assert.equal(calls.filter((call) => call.url.includes("/me/sendMail")).length, 1);
 });
+
+// An app keeping a Google calendar in sync (D-214): its first read, then only what changed, a token Google forgot, and
+// the notices it asks Google for.
+test("a calendar's changes come from a sync token, every page, and a forgotten token says read it all again", async (context) => {
+  const calls = fakeGoogle(context, {
+    "syncToken=old": [410, { error: { code: 410, message: "Sync token is no longer valid, a full sync is required." } }],
+    "pageToken=p2": [200, { items: [{ id: "e2", etag: "\"2\"", status: "cancelled" }], nextSyncToken: "t2" }],
+    "syncToken=t1": [200, { items: [{ id: "e1", etag: "\"1\"", summary: "Dentist", start: { dateTime: "2030-03-04T15:00:00Z" }, end: { dateTime: "2030-03-04T15:30:00Z" } }], nextPageToken: "p2" }],
+    "/calendars/family%40group/events?timeMin": [200, { items: [{ id: "e0", etag: "\"0\"", summary: "Fair", start: { date: "2030-03-01" }, end: { date: "2030-03-02" } }], nextSyncToken: "t1" }]
+  });
+  const first = await google.calendarChanges(appKey("key-1"), { calendarId: "family@group" });
+  assert.deepEqual([first.syncToken, first.events.map((event) => [event.id, event.title, event.start])], ["t1", [["e0", "Fair", "2030-03-01"]]]);
+  const next = await google.calendarChanges(appKey("key-1"), { calendarId: "family@group", syncToken: "t1" });
+  assert.deepEqual([next.syncToken, next.events.map((event) => [event.id, event.cancelled])], ["t2", [["e1", false], ["e2", true]]], "both pages");
+  assert.deepEqual(await google.calendarChanges(appKey("key-1"), { calendarId: "family@group", syncToken: "old" }), { expired: true, events: [], syncToken: "" });
+  assert.ok(calls.every((entry) => entry.auth === "Bearer key-1"));
+});
+
+test("an app asks Google for a calendar's notices at its webhook, and stops them", async (context) => {
+  const calls = fakeGoogle(context, {
+    "/events/watch": [200, { id: "ch-1", resourceId: "res-9", expiration: String(Date.UTC(2030, 2, 11)) }],
+    "/channels/stop": [200, {}]
+  });
+  const watch = await google.watchCalendar(appKey("key-1"), { calendarId: "family@group", address: "https://copy.test/api/hooks/1.x", channelId: "ch-1", channelToken: "secret-1" });
+  assert.deepEqual(watch, { channelId: "ch-1", resourceId: "res-9", ends: "2030-03-11T00:00:00.000Z" });
+  assert.deepEqual(calls[0].body, { id: "ch-1", type: "web_hook", address: "https://copy.test/api/hooks/1.x", token: "secret-1", params: { ttl: "604800" } });
+  assert.deepEqual(await google.stopWatching(appKey("key-1"), { channelId: "ch-1", resourceId: "res-9" }), { stopped: true });
+  assert.deepEqual([calls[1].method, calls[1].body], ["POST", { id: "ch-1", resourceId: "res-9" }]);
+});

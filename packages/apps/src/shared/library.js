@@ -20,7 +20,7 @@ export const KINDS = Object.freeze({
   gallery: ["image"],
   table: ["columns"],
   board: ["column"],
-  calendar: ["date", "end"],
+  calendar: ["date", "end", "span"],
   timeline: ["start", "end", "lane"],
   map: ["place"],
   feed: ["time", "by", "text", "image"]
@@ -349,7 +349,7 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
       part = { type: "board", ...shared, groupBy: node.column, title, ...(node.supporting === undefined ? {} : { subtitle: node.supporting }), ...(onOpen ? { onClick: onOpen } : {}) };
       break;
     case "calendar":
-      part = { type: "calendar", ...shared, date: node.date, ...show("end"), title, ...(node.supporting === undefined ? {} : { subtitle: node.supporting }), ...(onOpen ? { onClick: onOpen } : {}) };
+      part = { type: "calendar", ...shared, date: node.date, ...show("end"), ...show("span"), title, ...(node.supporting === undefined ? {} : { subtitle: node.supporting }), ...(onOpen ? { onClick: onOpen } : {}) };
       break;
     case "timeline":
       part = { type: "timeline", ...shared, start: node.start, end: node.end, ...(node.lane === undefined ? {} : { groupBy: node.lane }), title, ...(node.supporting === undefined ? {} : { subtitle: node.supporting }), ...(onOpen ? { onClick: onOpen } : {}) };
@@ -511,7 +511,7 @@ export function pieceFor(node, screen) {
   const words = {
     board: { groupBy: "column", subtitle: "supporting" },
     timeline: { start: "start", end: "end", groupBy: "lane", subtitle: "supporting" },
-    calendar: { date: "date", end: "end", subtitle: "supporting" },
+    calendar: { date: "date", end: "end", span: "span", subtitle: "supporting" },
     table: { columns: "columns", groupBy: "groupBy" },
     list: { supporting: "supporting", overline: "overline", groupBy: "groupBy" }
   }[kindOf];

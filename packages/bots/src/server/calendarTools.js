@@ -113,11 +113,13 @@ export function buildCalendarTools({
   // The rest of reading calendars (D-42): the calendars themselves, one event, the occurrences of
   // a repeating one, the person's busy and free times, and events found by words. Each action is
   // its own switch in Connect apps ("calendar_info.availability").
-  const infoActions = ["calendars", "event", "occurrences", "availability", "search"].filter(
+  // And, for an app keeping a Google calendar in sync (D-214): what changed since a sync token, and starting or stopping
+  // the notices Google sends the app's webhook (D-213); none changes the calendar's events.
+  const infoActions = ["calendars", "event", "occurrences", "availability", "search", "changes", "watch", "stop"].filter(
     (name) => !removed.includes(`calendar_info.${name}`)
   );
   if (infoActions.length) {
-    async function calendarInfo({ action, acknowledgement, from, to, eventId, calendarId, words, timezone, account: wanted }) {
+    async function calendarInfo({ action, acknowledgement, from, to, eventId, calendarId, words, timezone, account: wanted, ...sync }) {
       try {
         timezone = await zoneFor(timezone);
         if (["occurrences", "availability", "search"].includes(action) && (!from || !to)) return { error: "Give from and to." };
@@ -125,6 +127,7 @@ export function buildCalendarTools({
         if (action === "search" && !words?.trim()) return { error: "Give the words to look for." };
         await postLead(acknowledgement, "calendar_info");
         const app = appFor(`calendar_info.${action}`);
+        if (["changes", "watch", "stop"].includes(action)) return { account: wanted || "", ...(await syncCall(app, action, { calendarId, wanted, ...sync })) };
         if (action === "event" || action === "occurrences") {
           const entry = await connectedKey(app, Object.keys(CALENDARS), "calendar", wanted);
           const calendar = CALENDARS[entry.pluginId];
@@ -207,6 +210,18 @@ export function buildCalendarTools({
         return failed(error);
       }
     }
+    // A Google calendar's sync calls (D-214), for an app's scripts: one Google account, by its address.
+    async function syncCall(app, action, { calendarId, wanted, syncToken, address, channelId, channelToken, resourceId }) {
+      const entry = await connectedKey(app, ["google-calendar"], "calendar", wanted);
+      const calendar = CALENDARS[entry.pluginId];
+      if (action === "changes") return calendar.calendarChanges(entry.key, { calendarId, syncToken });
+      if (action === "watch") {
+        if (!address || !channelId || !channelToken) return { error: "Give the address, channelId and channelToken." };
+        return calendar.watchCalendar(entry.key, { calendarId, address, channelId, channelToken });
+      }
+      if (!channelId || !resourceId) return { error: "Give the channelId and resourceId." };
+      return calendar.stopWatching(entry.key, { channelId, resourceId });
+    }
     tools.calendarInfo = createTool(
       Object.freeze({
         id: "calendar_info",
@@ -225,6 +240,11 @@ export function buildCalendarTools({
           eventId: z.string().max(1100).optional().describe("For event: its id; for occurrences: the repeats id"),
           calendarId: z.string().max(500).optional().describe("Its calendarId from calendar_events (Google)"),
           words: z.string().max(200).optional().describe("For search"),
+          syncToken: z.string().max(500).optional().describe("For changes: the token the last changes gave"),
+          address: z.string().url().max(500).optional().describe("For watch: the app's webhook address"),
+          channelId: z.string().max(64).optional().describe("For watch and stop: the channel's id"),
+          channelToken: z.string().max(256).optional().describe("For watch: the token Google sends back with each notice"),
+          resourceId: z.string().max(256).optional().describe("For stop: the resourceId watch gave"),
           timezone: zone("The person's IANA time zone from the Current state note; a Google calendar uses its own"),
           account: account("One connected account, by its address or label; leave out to use them all")
         }),

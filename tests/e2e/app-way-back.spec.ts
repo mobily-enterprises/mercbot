@@ -24,8 +24,9 @@ test("after a lesson's quiz is finished, Up goes back to its unit, not into the 
       return answer.record ?? answer;
     };
     const course = await create("study_courses", { goal: "Knots", title: "Knots", status: "Ready" });
-    const unit = await create("study_units", { course: course.id, position: 1, title: "First knots", lessons: 1 });
-    const lesson = await create("study_lessons", { course: course.id, unit: unit.id, position: 1, title: "The reef knot", goal: "Tie a reef knot", status: "New", text: "Right over left, then left over right.", questions: 2 });
+    const unit = await create("study_units", { course: course.id, position: 1, title: "First knots" });
+    const lesson = await create("study_lessons", { course: course.id, unit: unit.id, position: 1, title: "The reef knot", goal: "Tie a reef knot", status: "New", text: "Right over left, then left over right." });
+    // A unit's and a lesson's counts are roll-ups: the lesson and its questions linked to them fill them.
     for (const position of [1, 2]) {
       await create("study_questions", { lesson: lesson.id, position, question: `Question ${position}`, choice_a: "Right over left", choice_b: "Left twice", choice_c: "Under", choice_d: "Around", answer: "A", why: "That's the reef knot." });
     }

@@ -1,0 +1,39 @@
+import { HOME, connectTestDb, expect, homeApi, test } from "./harness";
+import { homeAdditions } from "../support/homeAdditions.mjs";
+
+// The Calendar app (D-214): an event of its own is on Today and the agenda, and its page's Change saves a new title
+// (a local event changes here; a linked one would change in Google first, which the template's script tests prove).
+// The app, its events and anything else it brought are taken away when the test ends (tests/support/homeAdditions.mjs).
+// Runs on the Test Preview target: vibe64-helper playwright --target test-app test tests/e2e/calendar-app.spec.ts
+test.use({ apiGuard: true });
+
+test("an event of the home's own shows on Today and the agenda, and Change saves a new title", async ({ page }) => {
+  test.setTimeout(90_000);
+  const knex = connectTestDb();
+  const additions = await homeAdditions(knex);
+  try {
+    const api = await homeApi(page);
+    const { app } = await api.post("/apps-templates/calendar/install", { again: true });
+    await api.post(`/apps/${app.slug}/publish`, {});
+    const soon = new Date(Date.now() + 60 * 60 * 1000);
+    const answer = await api.post("/app-data/tables/events/records", {
+      values: { title: "Dentist", starts: soon.toISOString(), ends: new Date(soon.getTime() + 30 * 60 * 1000).toISOString(), status: "Confirmed" }
+    });
+    const event = answer.record ?? answer;
+
+    await page.goto(`${HOME}/apps/${app.slug}/day`);
+    await expect(page.getByRole("main").getByText("Dentist").first()).toBeVisible();
+    await page.goto(`${HOME}/apps/${app.slug}/upcoming`);
+    await page.getByRole("main").getByText("Dentist").first().click();
+    await expect(page).toHaveURL(new RegExp(`/apps/${app.slug}/event/${event.id}`, "u"));
+    await page.getByRole("button", { name: "Change" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: /Title/u }).fill("Dentist at the new clinic");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Changed.")).toBeVisible();
+    await expect(page.getByRole("main").getByText("Dentist at the new clinic").first()).toBeVisible();
+  } finally {
+    await additions.remove(knex);
+    await knex.destroy();
+  }
+});
