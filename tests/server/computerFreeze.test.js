@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 
@@ -58,6 +61,7 @@ function managerOn(context, { freezer = null, snapshot = null, ...overrides } = 
     store: async () => "shot",
     state: {
       save: async () => log.push("save"),
+      forget: async () => log.push("forget"),
       snapshot: snapshot || (async () => {
         log.push("snapshot");
         return "held";
@@ -233,4 +237,21 @@ test("a computer whose sandbox can't be frozen stays awake as it was, and isn't 
   assert.deepEqual(tries, ["freeze"]);
   assert.equal(state("1"), "awake");
   await manager.screenshot("1");
+});
+
+test("a chat's computer (D-197), by its chat's id, is frozen like any other; a take-over's wake and Settings → Reset each thaw it first", async (context) => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), "mercbot-freeze-"));
+  context.after(() => rm(dataDir, { recursive: true, force: true }));
+  const { manager, log, at, state } = managerOn(context, { dataDir });
+  const chatId = "42";
+  await manager.wake(chatId);
+  await at(1);
+  assert.equal(log.at(-1), "freeze");
+  await manager.wake(chatId);
+  assert.deepEqual(log.slice(-2), ["freeze", "thaw"], "a take-over wakes it, which thaws it");
+  await at(2);
+  assert.equal(log.at(-1), "freeze", "frozen again a minute later");
+  await manager.reset(chatId);
+  assert.equal(state(chatId), "asleep");
+  assert.deepEqual(log.slice(-3), ["thaw", "save", "forget"], "thawed, so its browser closes and is saved, before it's forgotten");
 });
