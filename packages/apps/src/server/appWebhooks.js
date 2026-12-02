@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { resolveLocalAuthConfig } from "@jskit-ai/auth-provider-local-core/server/lib/index";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { accessOf, isPersonal } from "../shared/tableAccess.js";
@@ -108,6 +108,9 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
       return (await appWebhooks.queryAll({ filters: { appId: row.appId, name: String(name) } }, options))[0] ?? null;
     };
     return async (operation, args) => {
+      // A secret a script hands another service with an address, such as Google's channel token, from the server's
+      // random source: a script's own Math.random() follows the clock (D-217).
+      if (operation === "token") return randomBytes(24).toString("base64url");
       if (ctx.practice) throw new Error("webhooks open only in the live app, never on practice data");
       const [name, settings = {}] = args;
       const open = await named(name);

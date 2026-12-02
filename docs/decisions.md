@@ -7896,3 +7896,8 @@ by the owner's standing rule).*
 Proved by the Calendar template's script tests (a big calendar's share, carrying on from a page, the same id in two
 calendars, an all-day event, a calendar since unlinked, a refused channel asked again, notices syncing once),
 `calendarInfo.test.js`, `googleApps.test.js` and `appsCatalogue.integration.test.js` (two servers, one read).
+- **Amended (the security pass):** a channel's token is `await webhooks.token()`, 24 bytes from the server's random
+  source (`appWebhooks.js`), never a script's `Math.random()`, which QuickJS seeds from the clock, so the token Google
+  echoes on each notice can't be worked out. Proved by `appsWebhooks.integration.test.js` (two tokens in the same
+  moment, unrelated).
+

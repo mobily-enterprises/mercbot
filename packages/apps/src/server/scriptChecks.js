@@ -211,7 +211,7 @@ export const hostFor = (kind) =>
           // And telling a person in their chat with the app's bot (D-147).
           ...(kind === "source" ? {} : { ai: { bots: true, work: true, picture: true }, docs: { pdf: true, text: true }, computer: { run: true }, chat: { tell: true } }),
           // An address another service calls (D-213), opened by a button or a job.
-          ...(kind === "source" ? {} : { webhooks: { address: true, renew: true, close: true } }),
+          ...(kind === "source" ? {} : { webhooks: { address: true, renew: true, close: true, token: true } }),
           // Sending without a button press (D-137): a job's, when the app's owners and admins switched it on.
           ...(kind === "job" ? { notify: { member: true, email: true } } : {})
         };

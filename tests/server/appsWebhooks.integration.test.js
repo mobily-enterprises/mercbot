@@ -49,6 +49,7 @@ async function setup(context, slug, { rule = false } = {}) {
   await save(action("open", 'async function main(input) { return await webhooks.address("google", { table: input.table || "pushes" }) }', { address: "https://copy.test/api/hooks/1.x" }));
   await save(action("renew", 'async function main() { return await webhooks.renew("google") }', { renew: "https://copy.test/api/hooks/1.y" }));
   await save(action("close", 'async function main() { return await webhooks.close("google") }', { close: true }));
+  await save({ key: "tokens", kind: "action", summary: "Two tokens", code: 'async function main() { return [await webhooks.token(), await webhooks.token()] }', tests: [{ name: "two", input: {}, webhooks: { token: "t" }, expect: ["t", "t"] }] });
   // The app's watching job: what a webhook's calls are for, run as any job is (D-131). It marks each call it took with
   // how many it took together.
   const code = 'async function main(input) { for (const change of input.changes) await records.update("pushes", change.record.id, { seen: true, batch: input.changes.length }); return input.changes.length; }';
@@ -274,4 +275,13 @@ test("a call missing a field its table requires is kept nowhere, so its service'
   await assert.rejects(call(), required);
   await assert.rejects(call(), required, "tried again, never answered as a repeat");
   assert.deepEqual([(await pushes()).length, (await calls()).length], [0, 0]);
+});
+
+// A channel's token (D-217, the security pass): made by the server from its random source, so the one Google echoes on
+// each notice can't be worked out from the clock, as a script's Math.random() can.
+test("a script's tokens come from the server's random source: long, and unrelated to each other or the clock", async (context) => {
+  const { press } = await setup(context, "apps-webhooks-tokens");
+  const [first, second] = await press("tokens");
+  for (const token of [first, second]) assert.match(token, /^[\w-]{32}$/u, "24 random bytes, base64url");
+  assert.notEqual(first, second, "made in the same moment, still unrelated");
 });
