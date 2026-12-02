@@ -224,3 +224,19 @@ test("two servers' turns at the same moment read the repository once: whichever 
   const [claim] = await home.knex("app_catalogue_claims").where({ name: "refresh" });
   assert.ok(claim.due_at.getTime() > at + 9 * 60_000, "and the next refresh is 10 minutes on");
 });
+
+// A test copy never reaches GitHub (D-216, amended): with APP_ENV test, the repository a configuration names is never
+// read, and the apps that ship with Mercbot are the catalogue.
+test("a test copy reads no repository, even one its configuration names", async () => {
+  let reads = 0;
+  const counted = async () => {
+    reads += 1;
+    return new Response("{}", { status: 503 });
+  };
+  const config = { appsCatalogue: { repository: "https://github.com/example/botapps" } };
+  const catalogue = createAppCatalogue({ resources: home.handles, systemContext: () => home.systemContext, config, env: { APP_ENV: "test" }, fetch: counted });
+  assert.deepEqual(await catalogue.refresh(), { state: "bundled" });
+  await catalogue.tick(Date.now());
+  assert.equal(reads, 0);
+  catalogue.close();
+});

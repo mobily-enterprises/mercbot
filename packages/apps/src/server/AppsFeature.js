@@ -73,7 +73,7 @@ const AppsFeature = defineFeature({
     const jobs = createAppJobs({ appJobs: resources.appJobs });
     // The ready-made apps from their own repository when the configuration names one (D-216): every server takes in the
     // live catalogue as it starts, and the loop below keeps it current.
-    const catalogue = createAppCatalogue({ resources, systemContext, config });
+    const catalogue = createAppCatalogue({ resources, systemContext, config, env });
     // Only a web server that is serving checks watches (D-15, D-131); on shutdown it finishes the
     // claim in hand (D-19).
     let watchLoop = null;

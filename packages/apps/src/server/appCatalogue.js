@@ -156,10 +156,13 @@ export function createAppCatalogue({
   resources,
   systemContext,
   config,
+  env = {},
   scriptChecks = scriptChecksWhenNeeded(),
   fetch = globalThis.fetch
 }) {
   const { appCatalogues, appCatalogueClaims } = resources;
+  // A test copy (APP_ENV test) never reads a repository: its tests never reach GitHub, and the bundled apps are its own.
+  const named = () => (env.APP_ENV === "test" ? null : repositoryOf(config));
   const options = () => ({ context: systemContext("keep the ready-made apps' catalogue") });
   let followed = null;
 
@@ -194,7 +197,7 @@ export function createAppCatalogue({
    * pass. Answers what happened: `{ state: "bundled" | "same" | "live" | "refused" | "unreachable", commit?, problems? }`.
    */
   async function refresh() {
-    const repository = repositoryOf(config);
+    const repository = named();
     if (!repository) return { state: "bundled" };
     const live = await liveRow();
     let commit = "";
@@ -232,7 +235,7 @@ export function createAppCatalogue({
 
   /** Takes in the live catalogue when it changed since this server last looked, else the bundled apps without one. */
   async function follow() {
-    if (!repositoryOf(config)) return;
+    if (!named()) return;
     const live = await liveRow();
     const id = live ? String(live.id) : "";
     if (id === followed) return;
@@ -257,7 +260,7 @@ export function createAppCatalogue({
   let lastRefresh = 0;
   let refreshing = null;
   async function tick(at = Date.now(), onRefresh = () => {}) {
-    if (!repositoryOf(config)) return;
+    if (!named()) return;
     if (at - lastRefresh >= 60_000 && !refreshing) {
       lastRefresh = at;
       // One server reads the repository each 10 minutes (D-15): whichever claims the refresh once it is due.
@@ -282,7 +285,7 @@ export function createAppCatalogue({
 
   /** What the catalogue is now, for the copy's runners. */
   async function status() {
-    const repository = repositoryOf(config);
+    const repository = named();
     const live = repository ? await liveRow() : null;
     return {
       repository: repository?.address ?? null,

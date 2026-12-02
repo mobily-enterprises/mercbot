@@ -7901,3 +7901,8 @@ calendars, an all-day event, a calendar since unlinked, a refused channel asked 
   echoes on each notice can't be worked out. Proved by `appsWebhooks.integration.test.js` (two tokens in the same
   moment, unrelated).
 
+- **Amended (the owner, 2 Dec 2026):** the BotApps repository exists, `mobily-enterprises/mercbot-botapps`, public,
+  holding the 60 apps public ships (its first commit passed every check a refresh runs). A test copy (APP_ENV test)
+  never reads a repository, even one its configuration names, so tests never reach GitHub
+  (`appsCatalogue.integration.test.js`). The apps in `packages/apps/templates/` stay the fallback; a change to an app
+  is made in the repository, and copied back here now and then.
