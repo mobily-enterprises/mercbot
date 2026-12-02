@@ -7228,6 +7228,17 @@ CPUs for an idle browser is insanity.
 - **Failures:** a sandbox that can't be frozen stays awake as it was, and isn't tried again until its next wake; one
   that can't be thawed is put to sleep, and the call that wanted it wakes it afresh, its browser as saved just before it
   froze.
+- **In a virtual machine** (1 Dec, `scripts/measure-idle-computer.mjs` in one of 8 vCPU and 15.5 GiB, gVisor's
+  systrap platform, each computer with its command-line session's sandbox, under 1 % of its time
+  stolen): an idle computer took 0.14 vCPU on a blank page, 1.0–1.1 on Wikipedia's front page and 0.7–0.9 on BBC News,
+  and 3.8 in use; frozen 0.02, thawed in 0.3 s. Its capacity curve (`MEASURE_COMPUTERS=20`, one computer more at each
+  step, a real page each, measured with all of them just used and every fourth step all frozen; it reached 19 before
+  its time limit): about 0.45 GiB a computer, frozen or not (1.1 GiB for 1, 5.7 for 11, 8.0 for 16 frozen, 9.2 for
+  19), and about 0.01 vCPU a frozen computer (0.06 for 4, 0.20 for 16). With all of them just used, the worst case, the
+  CPU was nearly saturated from 9 awake (6–7.3 vCPU, pressure 43–78 %) and wakes slowed to 24–31 s, unevenly from step
+  to step, while screenshot medians stayed within 0.6 s. The first step with a wake over 30 s was 12 (30.6 s); at 11 a
+  wake took 23.9 s, screenshots 0.3 s at the median, and memory was half the machine's. So such a machine holds 11
+  awake computers where it held 3, set as its `MERCBOT_MAX_COMPUTERS`; the default for a person's own server stays 3.
 - **gVisor's KVM platform** (D-49) isn't the answer for a hosted machine: a computer in use took less CPU under it on
   bare metal, but in a virtual machine it needs nested virtualization, which gVisor's guidance calls not recommended for
   production, and it opens the host's KVM to a sandbox that escapes gVisor's own kernel. It stays a per-server setting
