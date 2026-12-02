@@ -45,6 +45,7 @@ const app = () => ({
     },
     edit: {
       params: { id: { type: "string" } },
+      parent: "list",
       data: { person: { record: "users", id: "=params.id" } },
       content: [
         { type: "text", value: '=data.person.name + " · " + data.person.email', size: "body" },
@@ -114,7 +115,7 @@ test("a navigation item that isn't an object is refused at its place, saying wha
 test("a screen, step, form field or chip of the wrong shape is refused at its place, never a crash of the check", () => {
   const one = (screen) => ({ home: "a", screens: { a: screen } });
   const cases = [
-    [{ home: "list", screens: { ...app().screens, broken: null } }, "screens.broken", 'is a screen: an object with its parts, such as { "content": [ … ] }.'],
+    [{ home: "list", screens: { ...app().screens, sales: { ...app().screens.sales, parent: "list" }, broken: null } }, "screens.broken", 'is a screen: an object with its parts, such as { "content": [ … ] }.'],
     [one({ content: [{ type: "button", label: "Go", do: [null] }] }), "screens.a.content[0].do[0]", "must be one of: go, create, update, markObsolete, notify, celebrate, openDialog, closeDialog, askBot, runScript, set, if."],
     [one({ content: [{ type: "form", table: "deals", fields: [null], buttons: [] }] }), "screens.a.content[0].fields[0]", 'is a field\'s name, or { "field": "<name>", … }.'],
     [one({ content: [{ type: "form", table: "deals", fields: "title", buttons: [] }] }), "screens.a.content[0].fields", 'is a list of the fields the form shows, each a field\'s name or { "field": "<name>", … }.'],
@@ -219,6 +220,7 @@ test("public screens stay public, never wake a bot, and save exactly what their 
     home: "list",
     screens: {
       ...app().screens,
+      sales: { ...app().screens.sales, parent: "list" },
       contact: {
         public: true,
         content: [
@@ -298,7 +300,7 @@ test("visitor access lists what visitors may reach, and every public screen must
       }
     },
     screens: {
-      inside: { data: { all: { from: "users" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Left", value: "=row.left_on" }], empty: "No one has left." }] },
+      inside: { parent: "mine", data: { all: { from: "users" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Left", value: "=row.left_on" }], empty: "No one has left." }] },
       mine: {
         public: true,
         data: { me: { from: "users", sort: "name" }, won: { from: "deals", groupBy: "salesperson", sum: "amount" } },

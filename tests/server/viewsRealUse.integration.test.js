@@ -275,7 +275,7 @@ test("an app and the Builder can go round and round without losing a view part",
     home: "home",
     screens: {
       home: { params: { id: {} }, content: [{ type: "view", view: view.key, params: { who: "=params.id" } }, { type: "view", view: view.key, copy: true, params: { who: "=params.id" } }] },
-      other: { params: { id: {} }, content: [{ type: "view", view: view.key, copy: true, params: { who: "=params.id" } }] }
+      other: { params: { id: {} }, parent: "home", content: [{ type: "view", view: view.key, copy: true, params: { who: "=params.id" } }] }
     }
   };
   assert.deepEqual((await f.apps.saveDraft(f.ctx.actor, app.slug, first, "", f.options)).errors, []);

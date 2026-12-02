@@ -177,7 +177,7 @@ test("a link field's choices read the same statements for a table of 3 records a
     home: "learn",
     screens: {
       learn: { content: [form(null)] },
-      pick: { data: { readyBooks: { from: "books", where: "=ready == true", sort: "title" } }, content: [form("=data.readyBooks")] }
+      pick: { parent: "learn", data: { readyBooks: { from: "books", where: "=ready == true", sort: "title" } }, content: [form("=data.readyBooks")] }
     }
   }, "v1", member)).errors, []);
   await apps.publish(person, "learn", {}, member);

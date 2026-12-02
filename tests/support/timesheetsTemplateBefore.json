@@ -282,6 +282,7 @@
         ]
       },
       "entry": {
+        "parent": "mine",
         "params": {
           "id": {
             "type": "string"
@@ -368,6 +369,7 @@
         "title": "=data.item.task"
       },
       "new_entry": {
+        "parent": "mine",
         "content": [
           {
             "type": "form",

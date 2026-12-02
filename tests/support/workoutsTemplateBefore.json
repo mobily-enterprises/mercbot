@@ -184,6 +184,7 @@
         ]
       },
       "workout": {
+        "parent": "log",
         "params": {
           "id": {
             "type": "string"

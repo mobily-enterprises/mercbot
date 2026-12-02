@@ -171,6 +171,7 @@
         ]
       },
       "policy": {
+        "parent": "policies",
         "params": {
           "id": {
             "type": "string"

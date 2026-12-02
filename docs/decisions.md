@@ -7730,3 +7730,27 @@ Proved by `appsWatches.integration.test.js`: a transaction open in another datab
 helper back (seen failing first: the helper timed out after 60 s, the old horizon sat below the other database's open
 transaction), and the watch fires once; one open in this database still holds the horizon, and its change is seen
 exactly once.
+
+## D-211 — A way back out of a finished quiz, and every inner screen has a parent (2026-12-02)
+*The owner, 2 Dec 2026: "There is no way to go from a lesson after finishing it back to the unit. If I just took the
+quiz, I am effectively stuck. Check if this is a problem with other apps too."*
+
+Study's and Learn to program's lesson, quiz (and Study's unit) screens had no `parent`, and finishing a quiz ran a
+script whose `go` opened the lesson as a new page on top of the quiz: the shell's Up from that lesson went back into the
+quiz, and from there to the lesson again. Every app with a step-by-step flow that returns to where it started had the
+same trap.
+
+- **A `go` back to the trail's last page leaves the open screen** (`appNavigation.js` `returnsToTop`, AppFrame): when
+  a button's or a script's `go` names the page the person came from, the frame leaves through JSKIT's `finish`, which
+  replaces the open entry and takes that page off the trail, so Up goes on from there (from a finished lesson, to its
+  unit). Any other `go` still opens a page of its own (D-167).
+- **Below the top level every screen names its `parent`** (`screenShape.js` `NO_PARENT`): the save check refuses one
+  without, once the first screen and the navigation are right; a public screen, a view's copy and a view itself are
+  exempt. The Builder's skill says so. The parent must have the screen's params (D-167), so a lesson whose unit is
+  opened by its own id sits under the app's first screen, as Study's and Learn to program's now do.
+- Existing apps keep working; a Builder save of one with an inner screen and no parent is refused until it has one,
+  and the templates' new versions come through Has updates.
+
+Proved by `appNavigation.vitest.js` (the move back), `appsMaterialScreens.test.js` (the refusal),
+`appsTemplates.test.js` (every template passes, Study and Learn to program failing first) and
+`tests/e2e/app-way-back.spec.ts` (unit, lesson, quiz to the end, Finish, Up: the unit).

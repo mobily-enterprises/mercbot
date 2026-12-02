@@ -190,6 +190,7 @@
         ]
       },
       "record": {
+        "parent": "records",
         "params": {
           "id": {
             "type": "string"

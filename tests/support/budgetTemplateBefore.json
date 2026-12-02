@@ -262,6 +262,7 @@
         ]
       },
       "transaction": {
+        "parent": "month",
         "params": {
           "id": {
             "type": "string"
@@ -347,6 +348,7 @@
         "title": "=data.item.description"
       },
       "new_transaction": {
+        "parent": "month",
         "content": [
           {
             "type": "form",

@@ -177,6 +177,7 @@
         ]
       },
       "todo_list": {
+        "parent": "mine",
         "params": {
           "id": {
             "type": "string"
@@ -477,6 +478,7 @@
         ]
       },
       "task": {
+        "parent": "mine",
         "params": {
           "id": {
             "type": "string"
@@ -692,6 +694,7 @@
         "parent": "mine"
       },
       "new_task_in_list": {
+        "parent": "mine",
         "params": {
           "todo_list": {
             "type": "string"
@@ -746,6 +749,7 @@
         "title": "New task in list"
       },
       "new_subtask": {
+        "parent": "mine",
         "params": {
           "parent": {
             "type": "string"

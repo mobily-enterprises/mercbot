@@ -173,6 +173,7 @@
         ]
       },
       "subscription": {
+        "parent": "subscriptions",
         "params": {
           "id": {
             "type": "string"

@@ -337,6 +337,7 @@
         "parent": "contacts"
       },
       "lead": {
+        "parent": "pipeline",
         "params": {
           "id": {
             "type": "string"
@@ -609,6 +610,7 @@
         ]
       },
       "deal": {
+        "parent": "pipeline",
         "params": {
           "id": {
             "type": "string"

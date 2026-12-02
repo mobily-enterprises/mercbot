@@ -284,6 +284,7 @@
         ]
       },
       "order": {
+        "parent": "board",
         "params": {
           "id": {
             "type": "string"
@@ -470,6 +471,7 @@
         "title": "=data.item.number"
       },
       "new_order": {
+        "parent": "board",
         "content": [
           {
             "type": "form",

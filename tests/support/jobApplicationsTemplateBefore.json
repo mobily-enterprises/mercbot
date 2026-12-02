@@ -273,6 +273,7 @@
         ]
       },
       "application": {
+        "parent": "board",
         "params": {
           "id": {
             "type": "string"
@@ -361,6 +362,7 @@
         "title": "=data.item.role"
       },
       "new_application": {
+        "parent": "board",
         "content": [
           {
             "type": "form",

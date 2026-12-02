@@ -291,6 +291,7 @@
         ]
       },
       "ticket": {
+        "parent": "board",
         "params": {
           "id": {
             "type": "string"

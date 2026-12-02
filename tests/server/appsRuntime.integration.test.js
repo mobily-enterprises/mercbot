@@ -32,6 +32,7 @@ const definition = {
     },
     edit: {
       params: { id: { type: "string" } },
+      parent: "list",
       data: { person: { record: "contacts", id: "=params.id" } },
       content: [
         {

@@ -258,6 +258,7 @@
         ]
       },
       "post": {
+        "parent": "calendar",
         "params": {
           "id": {
             "type": "string"
@@ -344,6 +345,7 @@
         "title": "=data.item.title"
       },
       "new_post": {
+        "parent": "calendar",
         "content": [
           {
             "type": "form",

@@ -225,6 +225,7 @@
         ]
       },
       "pet": {
+        "parent": "pets",
         "params": {
           "id": {
             "type": "string"

@@ -218,6 +218,7 @@
         ]
       },
       "booking": {
+        "parent": "week",
         "params": {
           "id": {
             "type": "string"
@@ -301,6 +302,7 @@
         "title": "=data.item.title"
       },
       "new_booking": {
+        "parent": "week",
         "content": [
           {
             "type": "form",

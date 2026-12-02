@@ -10,7 +10,7 @@ import AppSettingsPage from "../../src/components/apps/AppSettingsPage.vue";
 import AppMoreMenu from "../../src/components/apps/AppMoreMenu.vue";
 import AppDialog from "../../src/components/apps/AppDialog.vue";
 import { listPaneOf, platformEntries } from "../../src/components/apps/appPanes.js";
-import { SETTINGS, belowTop, destinationOf } from "../../src/components/apps/appNavigation.js";
+import { SETTINGS, belowTop, destinationOf, returnsToTop } from "../../src/components/apps/appNavigation.js";
 
 // An app's navigation is the platform's, chosen by the window (D-168): Material 3's navigation bar on a phone, on the
 // main screens only, and its navigation rail wider, with the app's Settings page as the rail's last destination.
@@ -189,5 +189,19 @@ describe("an app's dialog", () => {
     const node = { type: "dialog", key: "edit", title: "Edit shop", content: [] };
     const html = await render(AppDialog, { node, path: "content/0" }, { provide: { [APP_SCREEN_KEY]: runtime, appArea: computed(() => '[data-app-style="1"]') } });
     expect(html).toContain('data-attach="none"');
+  });
+});
+
+describe("a button's go back to where the person came from", () => {
+  // The router's resolve, for addresses as the frame makes them: a path, with or without a query.
+  const resolve = (location) => ({ path: String(typeof location === "string" ? location : location.path).split("?")[0] });
+  const base = "/w/home/apps/study";
+  it("leaves the screen when it goes to the trail's last page (a quiz's Finish to its lesson), so Up goes on to the unit", () => {
+    expect(returnsToTop({ path: `${base}/lesson/7` }, { path: `${base}/lesson/7`, query: {} }, resolve)).toBe(true);
+  });
+  it("opens a page of its own anywhere else: another lesson, a screen further back, or with no trail", () => {
+    expect(returnsToTop({ path: `${base}/lesson/7` }, { path: `${base}/lesson/8`, query: {} }, resolve)).toBe(false);
+    expect(returnsToTop({ path: `${base}/lesson/7` }, { path: `${base}/unit/3`, query: {} }, resolve)).toBe(false);
+    expect(returnsToTop(undefined, { path: `${base}/lesson/7`, query: {} }, resolve)).toBe(false);
   });
 });

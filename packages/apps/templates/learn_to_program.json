@@ -2853,6 +2853,7 @@
             "type": "string"
           }
         },
+        "parent": "learn",
         "title": "=data.lesson.title",
         "data": {
           "lesson": {
@@ -3046,6 +3047,7 @@
             "type": "string"
           }
         },
+        "parent": "learn",
         "title": "Quiz",
         "data": {
           "lesson": {

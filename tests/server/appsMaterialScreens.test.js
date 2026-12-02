@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
+import { NO_PARENT } from "../../packages/apps/src/shared/screenShape.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { appGuide } from "../../packages/apps/src/shared/appGuide.js";
 import { rowStepPlaces } from "../../packages/apps/src/shared/listParts.js";
@@ -166,7 +167,7 @@ test("below the top level, a button that only goes to the screen's parent or to 
   assert.deepEqual(messages(back({ screen: "list" })), [`screens.item.content[0].do: this button only goes back to "list": ${BACK}`]);
   // The screen that opens it, without being its parent, with its own params handed back.
   const opened = itemScreen([]);
-  opened.screens.edit = { params: { id: { type: "string" } }, data: { item: { record: "items", id: "=params.id" } }, content: [{ type: "row", content: [{ type: "button", label: "Cancel", do: [{ go: { screen: "item", params: { id: "=params.id" } } }] }] }] };
+  opened.screens.edit = { params: { id: { type: "string" } }, parent: "list", data: { item: { record: "items", id: "=params.id" } }, content: [{ type: "row", content: [{ type: "button", label: "Cancel", do: [{ go: { screen: "item", params: { id: "=params.id" } } }] }] }] };
   opened.screens.item.content = [{ type: "button", label: "Edit", do: [{ go: { screen: "edit", params: { id: "=params.id" } } }] }];
   assert.deepEqual(messages(opened), [`screens.edit.content[0].content[0].do: this button only goes back to "item": ${BACK}`]);
   // Somewhere else, another record, more steps, or a top-level screen's button: not a way back.
@@ -183,6 +184,7 @@ test("below the top level, a button going back to its opener with this screen's 
   const nested = itemScreen([{ type: "button", label: "Where", do: [{ go: { screen: "place", params: { item: "=params.id", place: "=data.item.id" } } }] }]);
   nested.screens.place = {
     params: { item: { type: "string" }, place: { type: "string" } },
+    parent: "list",
     title: "Where to buy it",
     content: [{ type: "button", label: "Back to item", do: [{ go: { screen: "item", params: { id: "=params.item" } } }] }]
   };
@@ -204,6 +206,9 @@ test("a screen's title is words or a formula of its records, and its parent anot
   parented.screens.list.parent = "item";
   parented.screens.item.parent = "list";
   assert.deepEqual(messages(parented), ["screens.list.parent: a screen in the navigation has no back arrow, so it has no parent: leave parent out."]);
+  const orphan = app();
+  orphan.screens.shop = { content: [{ type: "text", value: "Shop" }] };
+  assert.deepEqual(messages(orphan), [`screens.shop.parent: ${NO_PARENT}`], "below the top level, a screen says where it sits");
   const needs = app();
   needs.screens.shop = { content: [{ type: "text", value: "Shop" }], parent: "item" };
   assert.deepEqual(messages(needs), ['screens.shop.parent: "item" needs "id", which this screen doesn\'t have: a parent opens with this screen\'s own params.']);

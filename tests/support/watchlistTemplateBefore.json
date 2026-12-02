@@ -210,6 +210,7 @@
         ]
       },
       "title": {
+        "parent": "board",
         "params": {
           "id": {
             "type": "string"
@@ -296,6 +297,7 @@
         "title": "=data.item.title"
       },
       "new_title": {
+        "parent": "board",
         "content": [
           {
             "type": "form",

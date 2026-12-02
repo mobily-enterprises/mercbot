@@ -1378,6 +1378,7 @@
         ]
       },
       "course": {
+        "parent": "learn",
         "params": {
           "id": {
             "type": "string"
@@ -1592,6 +1593,7 @@
         "title": "=data.course.title"
       },
       "lesson": {
+        "parent": "learn",
         "params": {
           "id": {
             "type": "string"
@@ -1794,6 +1796,7 @@
         "title": "=data.lesson.title"
       },
       "quiz": {
+        "parent": "learn",
         "params": {
           "lesson": {
             "type": "string"

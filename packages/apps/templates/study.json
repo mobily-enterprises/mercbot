@@ -3887,6 +3887,7 @@
             "type": "string"
           }
         },
+        "parent": "learn",
         "data": {
           "unit": {
             "record": "study_units",
@@ -4109,6 +4110,7 @@
             "type": "string"
           }
         },
+        "parent": "learn",
         "data": {
           "lesson": {
             "record": "study_lessons",
@@ -4402,6 +4404,7 @@
             "type": "string"
           }
         },
+        "parent": "learn",
         "data": {
           "lesson": {
             "record": "study_lessons",

@@ -159,6 +159,7 @@
         ]
       },
       "contact": {
+        "parent": "people",
         "params": {
           "id": {
             "type": "string"

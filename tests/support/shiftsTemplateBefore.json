@@ -315,6 +315,7 @@
         ]
       },
       "shift": {
+        "parent": "week",
         "params": {
           "id": {
             "type": "string"
@@ -399,6 +400,7 @@
         "title": "=data.item.who"
       },
       "new_shift": {
+        "parent": "week",
         "content": [
           {
             "type": "form",

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, getCurrentScope, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
+import { useShellNavigation, useShellNavigationRuntime } from "@jskit-ai/shell-web/client/navigation/useShellNavigation";
 import { useDisplay } from "vuetify";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
@@ -33,7 +34,7 @@ import AppCopyUpdate from "@/components/apps/AppCopyUpdate.vue";
 import { usePointAndAsk } from "@/components/apps/usePointAndAsk.js";
 import { useAppPanes } from "@/components/apps/useAppPanes.js";
 import { BAR_ICONS, COMPACT_BAR_ICONS, PANES, platformEntries } from "@/components/apps/appPanes.js";
-import { MOVES, SETTINGS, belowTop, destinationOf, navigationKind, screenAt, upInstead } from "@/components/apps/appNavigation.js";
+import { MOVES, SETTINGS, belowTop, destinationOf, navigationKind, returnsToTop, screenAt, upInstead } from "@/components/apps/appNavigation.js";
 import { useAppTrail } from "@/components/apps/useAppTrail.js";
 import { useTopAppBar } from "@/components/apps/useTopAppBar.js";
 import { navigationParts } from "@/components/apps/appLists.js";
@@ -201,13 +202,21 @@ function celebrate(message) {
 // The last thing the app said (a button's message or celebration), which its chat's next message carries (D-147).
 const lastSaid = ref("");
 /** What a button of the screen runtime `made` asks for after it ran: its values and dialogs are that screen's. */
+const { finish: finishScreen } = useShellNavigation();
+const { trail: shellTrail } = useShellNavigationRuntime();
+function moveTo(target, made) {
+  if (made === paneRuntime.value) return router[MOVES.navigation](target);
+  if (returnsToTop(shellTrail.value.at(-1), target, (location) => router.resolve(location))) return finishScreen(target);
+  return router[MOVES.go](target);
+}
 function carryOut(result, made) {
   for (const effect of result.effects || []) {
     if (effect.notify || effect.celebrate) lastSaid.value = String(effect.notify || effect.celebrate);
     if (effect.confirmConnected) confirming.value = [...confirming.value, effect.confirmConnected];
     // A go opens another screen as the shell's next page (D-167), so its Up and the browser's Back come back here; from
-    // the list beside a detail (D-170) it shows another of its items in the detail's place, so Up still closes it.
-    else if (effect.go) router[made === paneRuntime.value ? MOVES.navigation : MOVES.go](screenLocation(effect.go.screen, effect.go.params));
+    // the list beside a detail (D-170) it shows another of its items in the detail's place, so Up still closes it. A go
+    // back to the screen the person came from (a quiz's Finish to its lesson) leaves this one, so Up goes on from there.
+    else if (effect.go) moveTo(screenLocation(effect.go.screen, effect.go.params), made);
     else if (effect.notify) notify(effect.notify);
     else if (effect.celebrate !== undefined) celebrate(effect.celebrate);
     else if (effect.set) made.state[effect.set.state] = effect.set.value;

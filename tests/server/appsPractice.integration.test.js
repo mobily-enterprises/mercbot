@@ -128,7 +128,7 @@ test("a draft preview works on practice data, and nothing reaches the live app",
           }
         ]
       },
-      numbers: { data: { all: { from: "numbers", sort: "n", limit: 5 } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "N", value: "=string(row.n)" }], empty: "Nothing here yet." }] },
+      numbers: { parent: "people", data: { all: { from: "numbers", sort: "n", limit: 5 } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "N", value: "=string(row.n)" }], empty: "Nothing here yet." }] },
       names: { public: true, data: { all: { from: "contacts", sort: "name" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }] }
     }
   });
@@ -192,7 +192,7 @@ test("a draft preview works on practice data, and nothing reaches the live app",
     await registry.createTable(person, { key: "deals", fields: [{ key: "title", type: "text", required: true }] }, options);
     await gate.create(data, "deals", { title: "Website" });
     withDeals = definition([{ label: "Phone", value: "=row.phone" }]);
-    withDeals.screens.deals = { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Title", value: "=row.title" }], empty: "Nothing here yet." }] };
+    withDeals.screens.deals = { parent: "people", data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Title", value: "=row.title" }], empty: "Nothing here yet." }] };
     withDeals.screens.people.content[3].content[0].fields.push("phone");
     assert.deepEqual((await apps.saveDraft(person, "crm", withDeals, "v3", options)).errors, []);
     await runtime.action(ctx, { ...draft, screen: "people", path: "content/3/content/0/buttons/0/do", values: { name: "Dev Shah", phone: "+44 20 7946 0000" } });

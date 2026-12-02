@@ -140,7 +140,7 @@ test("the bar actions the Builder's skill shows pass the save check as written",
   }
   const actions = JSON.parse(line.slice(start, end + 1));
   const definition = app();
-  definition.screens.items = { content: [{ type: "text", value: "Items" }] };
+  definition.screens.items = { parent: "list", content: [{ type: "text", value: "Items" }] };
   definition.screens.item.content.push(actions);
   assert.deepEqual(messages(definition), []);
 });

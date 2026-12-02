@@ -261,6 +261,7 @@
         ]
       },
       "habit": {
+        "parent": "today",
         "params": {
           "id": {
             "type": "string"

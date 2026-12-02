@@ -2925,6 +2925,7 @@
         "parent": "books"
       },
       "course": {
+        "parent": "learn",
         "params": {
           "id": {
             "type": "string"
@@ -3314,6 +3315,7 @@
         "title": "=data.course.title != \"\" ? data.course.title : data.course.goal"
       },
       "unit": {
+        "parent": "learn",
         "params": {
           "id": {
             "type": "string"
@@ -3556,6 +3558,7 @@
         "title": "=data.unit.title"
       },
       "lesson": {
+        "parent": "learn",
         "params": {
           "id": {
             "type": "string"
@@ -3864,6 +3867,7 @@
         "title": "=data.lesson.title"
       },
       "quiz": {
+        "parent": "learn",
         "params": {
           "lesson": {
             "type": "string"

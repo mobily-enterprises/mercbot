@@ -3,6 +3,7 @@ import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { expandApp } from "../../packages/apps/src/shared/library.js";
+import { NO_PARENT } from "../../packages/apps/src/shared/screenShape.js";
 
 // The library of ready-made pieces (D-177): a records piece shows a table's records in one of nine kinds, checked by
 // names before it's expanded (its kind's settings, and whether the kind fits the table), and runs as the parts it
@@ -217,7 +218,7 @@ test("a record page piece runs as its record's head, focal value, notices, chips
   assert.deepEqual(messages(definition(page({ fields: ["asile"] }))), ['screens.item.content[0].fields[0]: items has no field "asile". Did you mean "aisle"?']);
   // Remove goes back to the screen listing the records; a page without its id or a field list is refused.
   const { parent: _parent, ...orphan } = page();
-  assert.deepEqual(messages(definition(orphan)), ['screens.item.content[0].remove: Remove goes back to the screen listing the records: give the screen its "parent".']);
+  assert.deepEqual(messages(definition(orphan)), ['screens.item.content[0].remove: Remove goes back to the screen listing the records: give the screen its "parent".', `screens.item.parent: ${NO_PARENT}`]);
   assert.deepEqual(messages(definition(page({ fields: [] }))), [`screens.item.content[0].fields: lists what the page shows, each a field's name, { "field", "label"?, "icon"? }, or { "value": "=row.…", "label", "icon"? }.`]);
 });
 

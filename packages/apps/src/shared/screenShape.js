@@ -158,6 +158,9 @@ function buttonsIn(nodes, path, found = []) {
   return found;
 }
 
+/** What the save check says of a screen below the top level that doesn't say where it sits. */
+export const NO_PARENT = `has no "parent": below the top level every screen names the screen it sits under, which the app's navigation and the Builder follow to know where it is (a lesson's parent is the screen listing it). Give the screen its parent's params too: a parent opens with them.`;
+
 /**
  * The save check of screens' titles, parents and back buttons (D-167). `title` is words or a formula (checked with
  * the screen's own formulas); `parent` names another screen it sits under, which the app's model of its screens and
@@ -172,6 +175,10 @@ export function checkScreenPlaces(definition, { report, icons = [], readOnly = f
   checkActionIcons(definition, { report });
   const screens = isObject(definition?.screens) ? definition.screens : {};
   const top = topLevelScreens(definition);
+  // Which screens are the top level is known only once the first screen and the navigation are right; until then
+  // their own messages say what to fix, and no screen is told it lacks a parent because of them.
+  const items = Array.isArray(definition?.navigation?.items) ? definition.navigation.items : [];
+  const placesKnown = !readOnly && isObject(screens[definition?.home]) && !screens[definition.home].copiedFrom && items.every((item) => isObject(item) && isObject(screens[item.screen])) && !Object.hasOwn(screens, "settings");
   const openers = openersOf(screens);
   const depths = depthsFrom(top, openers);
   for (const [key, screen] of Object.entries(screens)) {
@@ -204,6 +211,9 @@ export function checkScreenPlaces(definition, { report, icons = [], readOnly = f
     }
     // A public screen's visitors see it on its own, without the app's bar: its own ways back stay.
     if (top.has(key) || screen.public === true) continue;
+    // Below the top level every screen says where it sits (the night of 2 Dec 2026: a lesson and its quiz had none):
+    // the rail's destination and the Builder's model of the app follow it when the trail can't.
+    if (placesKnown && !screen.copiedFrom && screen.parent === undefined) report(`${base}.parent`, NO_PARENT);
     const depth = depths.get(key) ?? Infinity;
     const above = [...(openers.get(key) || [])].filter((opener) => (depths.get(opener) ?? Infinity) < depth);
     const back = new Set([...above, ...(typeof screen.parent === "string" ? [screen.parent] : [])]);

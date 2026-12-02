@@ -433,6 +433,7 @@
         ]
       },
       "signup": {
+        "parent": "events",
         "params": {
           "id": {
             "type": "string"

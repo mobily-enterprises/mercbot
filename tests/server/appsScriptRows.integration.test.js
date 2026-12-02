@@ -52,6 +52,7 @@ const definition = {
     },
     // The records picked in a screen value, by their ids (D-166).
     picked: {
+      parent: "list",
       state: { chosen: { type: "string", default: "" } },
       data: { picked: { from: "items", where: '=id in state.chosen.split(",")', sort: "name" } },
       content: [{ type: "table", rows: "=data.picked", columns: [{ label: "Item", value: "=row.name" }], empty: "Nothing here yet." }]

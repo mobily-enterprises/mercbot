@@ -183,6 +183,7 @@
         ]
       },
       "member": {
+        "parent": "people",
         "params": {
           "id": {
             "type": "string"

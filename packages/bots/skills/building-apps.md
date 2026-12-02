@@ -56,7 +56,8 @@ Building a whole app: before you say it's done, check each of these and fix what
 
 The definition (names, not ids):
 { "home": "<first screen>", "navigation": { "items": [{ "screen": "...", "label": "...", "icon": "person", "settings"?: true }] },
-  "screens": { "<name>": { "params": {}, "state": {}, "data": {}, "content": [], "title"?: "=data.item.name", "parent"?: "<screen>" } } }
+  "screens": { "<name>": { "params": {}, "state": {}, "data": {}, "content": [], "title"?: "=data.item.name", "parent": "<screen>" } } }
+  Every screen below the main ones (not the first screen or the navigation's) names its "parent", the screen it sits under, and has that screen's params: the save check refuses one without. A lesson under a unit opened from a course can sit under the first screen when the unit's params aren't its own.
 - params: values a screen receives, e.g. { "id": { "type": "string" } }. go steps must pass every param.
 - state: page values, e.g. { "search": { "type": "string", "default": "" } } (types string, double, bool), bound to an input.
 - data: named queries. A list: { "from": "<table>", "where": "=<formula>", "sort": "-<field>" }. One record: { "record": "<table>", "id": "=params.id" }. Totals: { "from": "<table>", "groupBy": "<field>", "sum": "<number or money field>" } (or avg, or just count). How often something runs out: { "from": "purchases", "groupBy": "item", "every": { "date": "bought_on", "amount": "quantity" } } gives each group's last, count, perDay, usualDays, lastsDays and dueOn (null with fewer than two days), worked out in the database, the soonest due first; a script asks the same with records.query. A secondary view of the same things, such as what is running low (this query), goes in the list's "supporting" pane, never a screen of its own.

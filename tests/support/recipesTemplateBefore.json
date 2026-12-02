@@ -190,6 +190,7 @@
         ]
       },
       "recipe": {
+        "parent": "recipes",
         "params": {
           "id": {
             "type": "string"

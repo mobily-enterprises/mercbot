@@ -198,6 +198,7 @@
         ]
       },
       "order": {
+        "parent": "orders",
         "params": {
           "id": {
             "type": "string"

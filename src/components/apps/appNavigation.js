@@ -10,6 +10,19 @@ import { navigationParts } from "./appLists.js";
 export const MOVES = Object.freeze({ go: "push", navigation: "replace" });
 
 /**
+ * Whether a button's `go` returns to the screen the person came from (the night of 2 Dec 2026: finishing a quiz left
+ * the lesson's Up going back into the quiz): its address is the trail's last page's, so the frame leaves the open
+ * screen through JSKIT's `finish`, which replaces its entry and takes that page off the trail, rather than stacking
+ * the screen it came from on top of it. `top` is the trail's last step, `resolve` the router's.
+ * @param {{ path: string } | undefined} top
+ * @param {import("vue-router").RouteLocationRaw} target
+ * @param {(location: any) => { path: string }} resolve
+ */
+export function returnsToTop(top, target, resolve) {
+  return Boolean(top?.path) && resolve(top.path).path === resolve(target).path;
+}
+
+/**
  * The platform's Settings page (D-168), at /apps/<slug>/settings: never a definition's own screen (the save check
  * refuses one), it lists the screens the navigation marks `settings: true`.
  */

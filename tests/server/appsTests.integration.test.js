@@ -35,7 +35,7 @@ const PANTRY = Object.freeze({
         }
       ]
     },
-    done: { content: [{ type: "text", value: "All done", size: "body" }] }
+    done: { parent: "list", content: [{ type: "text", value: "All done", size: "body" }] }
   }
 });
 const tickTest = { name: "Ticking milk gets it", given: [{ table: "items", values: { name: "Milk", got: false } }], steps: [{ press: "(tick)", row: { name: "Milk" }, expect: { saved: [{ table: "items", action: "update", values: { got: true } }] } }], expect: { hides: ["Milk"] } };
