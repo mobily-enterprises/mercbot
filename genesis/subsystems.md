@@ -462,6 +462,7 @@ subsystem write them to the home's Database files.
 - Table `database` `default` `app_webhooks`
 - Table `database` `default` `app_webhook_calls`
 - Table `database` `default` `app_catalogues`
+- Table `database` `default` `app_catalogue_claims`
 - Table `database` `default` `any_records`
 - Table `database` `default` `any_links`
 - Table `database` `default` `any_resource_configs`

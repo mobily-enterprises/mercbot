@@ -1,4 +1,5 @@
 import {
+  appCatalogueClaimResource,
   appConnectedConfirmResource,
   appFieldResource,
   appJobResource,
@@ -228,6 +229,8 @@ const auditSearch = Object.freeze({
 });
 
 const PLATFORM_OWNS = Object.freeze([
+  // When the ready-made apps' repository is next read (appCatalogue.js): claimed once it has come.
+  { resource: appCatalogueClaimResource, searchSchema: { due: hasCome("dueAt") } },
   { resource: appResource, searchSchema: appSearch },
   { resource: appVersionResource, searchSchema: appVersionSearch },
   { resource: appScriptResource, searchSchema: appScriptSearch },

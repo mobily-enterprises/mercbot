@@ -422,6 +422,20 @@ export const appCatalogueResource = defineTableResource({
   }
 });
 
+/** app_catalogue_claims
+ * when the ready-made apps' repository is next read, claimed by one server at a time (D-216, appCatalogue.js)
+ */
+export const appCatalogueClaimResource = defineTableResource({
+  name: "appCatalogueClaims",
+  tableName: "app_catalogue_claims",
+  ownership: "public",
+  idProperty: "name",
+  schema: {
+    id: { type: "string", primary: true, maxLength: 40, noTrim: true, required: true, storage: { column: "name" } },
+    dueAt: { type: "dateTime" }
+  }
+});
+
 export const TABLE_RESOURCES = Object.freeze([
   appResource,
   appVersionResource,
@@ -442,5 +456,6 @@ export const TABLE_RESOURCES = Object.freeze([
   appSendCountResource,
   appWebhookResource,
   appWebhookCallResource,
-  appCatalogueResource
+  appCatalogueResource,
+  appCatalogueClaimResource
 ]);

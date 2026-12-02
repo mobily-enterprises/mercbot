@@ -324,7 +324,7 @@ test("a busy Google or Microsoft answer stops at once and says when to try again
 
 // An app keeping a Google calendar in sync (D-214): its first read, then only what changed, a token Google forgot, and
 // the notices it asks Google for.
-test("a calendar's changes come from a sync token, every page, and a forgotten token says read it all again", async (context) => {
+test("a calendar's changes come from a sync token a page at a time, and a forgotten token says read it all again", async (context) => {
   const calls = fakeGoogle(context, {
     "syncToken=old": [410, { error: { code: 410, message: "Sync token is no longer valid, a full sync is required." } }],
     "pageToken=p2": [200, { items: [{ id: "e2", etag: "\"2\"", status: "cancelled" }], nextSyncToken: "t2" }],
@@ -334,8 +334,10 @@ test("a calendar's changes come from a sync token, every page, and a forgotten t
   const first = await google.calendarChanges(appKey("key-1"), { calendarId: "family@group" });
   assert.deepEqual([first.syncToken, first.events.map((event) => [event.id, event.title, event.start])], ["t1", [["e0", "Fair", "2030-03-01"]]]);
   const next = await google.calendarChanges(appKey("key-1"), { calendarId: "family@group", syncToken: "t1" });
-  assert.deepEqual([next.syncToken, next.events.map((event) => [event.id, event.cancelled])], ["t2", [["e1", false], ["e2", true]]], "both pages");
-  assert.deepEqual(await google.calendarChanges(appKey("key-1"), { calendarId: "family@group", syncToken: "old" }), { expired: true, events: [], syncToken: "" });
+  assert.deepEqual([next.nextPageToken, next.syncToken, next.events.map((event) => [event.id, event.cancelled])], ["p2", "", [["e1", false]]], "one page, and where to go on");
+  const last = await google.calendarChanges(appKey("key-1"), { calendarId: "family@group", syncToken: "t1", pageToken: "p2" });
+  assert.deepEqual([last.nextPageToken, last.syncToken, last.events.map((event) => [event.id, event.cancelled])], ["", "t2", [["e2", true]]], "the last page gives the next sync token");
+  assert.deepEqual(await google.calendarChanges(appKey("key-1"), { calendarId: "family@group", syncToken: "old" }), { expired: true, events: [], nextPageToken: "", syncToken: "" });
   assert.ok(calls.every((entry) => entry.auth === "Bearer key-1"));
 });
 
@@ -350,8 +352,8 @@ test("a calendar's changes since a sync token are asked as its first read was, o
   await google.calendarChanges(appKey("key-1"), { calendarId: "family@group", syncToken: "t1" });
   const asked = calls.map((call) => Object.fromEntries(new URL(call.url).searchParams));
   assert.deepEqual(asked.map(({ timeMin: _from, ...rest }) => rest), [
-    { singleEvents: "true", maxResults: "250" },
-    { syncToken: "t1", singleEvents: "true", maxResults: "250" }
+    { singleEvents: "true", maxResults: "50" },
+    { syncToken: "t1", singleEvents: "true", maxResults: "50" }
   ]);
 });
 

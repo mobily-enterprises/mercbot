@@ -115,8 +115,11 @@ export function buildCalendarTools({
   // its own switch in Connect apps ("calendar_info.availability").
   // And, for an app keeping a Google calendar in sync (D-214): what changed since a sync token, and starting or stopping
   // the notices Google sends the app's webhook (D-213); none changes the calendar's events.
+  // `watch` and `stop` are an app's scripts' alone (built with no chat): a bot never points a calendar's notices at an
+  // address of its choosing, nor stops the app's own.
+  const scriptsOnly = conversationId === null ? [] : ["watch", "stop"];
   const infoActions = ["calendars", "event", "occurrences", "availability", "search", "changes", "watch", "stop"].filter(
-    (name) => !removed.includes(`calendar_info.${name}`)
+    (name) => !removed.includes(`calendar_info.${name}`) && !scriptsOnly.includes(name)
   );
   if (infoActions.length) {
     async function calendarInfo({ action, acknowledgement, from, to, eventId, calendarId, words, timezone, account: wanted, ...sync }) {
@@ -211,10 +214,10 @@ export function buildCalendarTools({
       }
     }
     // A Google calendar's sync calls (D-214), for an app's scripts: one Google account, by its address.
-    async function syncCall(app, action, { calendarId, wanted, syncToken, address, channelId, channelToken, resourceId }) {
+    async function syncCall(app, action, { calendarId, wanted, syncToken, pageToken, address, channelId, channelToken, resourceId }) {
       const entry = await connectedKey(app, ["google-calendar"], "calendar", wanted);
       const calendar = CALENDARS[entry.pluginId];
-      if (action === "changes") return calendar.calendarChanges(entry.key, { calendarId, syncToken });
+      if (action === "changes") return calendar.calendarChanges(entry.key, { calendarId, syncToken, pageToken });
       if (action === "watch") {
         if (!address || !channelId || !channelToken) return { error: "Give the address, channelId and channelToken." };
         return calendar.watchCalendar(entry.key, { calendarId, address, channelId, channelToken });
@@ -241,6 +244,7 @@ export function buildCalendarTools({
           calendarId: z.string().max(500).optional().describe("Its calendarId from calendar_events (Google)"),
           words: z.string().max(200).optional().describe("For search"),
           syncToken: z.string().max(500).optional().describe("For changes: the token the last changes gave"),
+          pageToken: z.string().max(500).optional().describe("For changes: the nextPageToken of the page before"),
           address: z.string().url().max(500).optional().describe("For watch: the app's webhook address"),
           channelId: z.string().max(64).optional().describe("For watch and stop: the channel's id"),
           channelToken: z.string().max(256).optional().describe("For watch: the token Google sends back with each notice"),

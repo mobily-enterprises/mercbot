@@ -7872,3 +7872,27 @@ redeployment … A separate repository, checked etc."*
 
 Proved by `appsCatalogue.integration.test.js` (a stand-in for GitHub, a rule a test) and the routes' guard by
 `appsMemberRoutes.test.js`.
+
+## D-217 — The Calendar app works on real calendars a share at a time; one server reads the BotApps repository (2026-12-02)
+*Amends D-214, D-215 and D-216, from the re-review of the owner's night work (each finding took its recommended answer,
+by the owner's standing rule).*
+
+- **A share at a time.** A button's script has 50 record calls and 5 Google calls a run, a job 200 and 5; linking,
+  syncing and unlinking a real calendar ran out. Google's changes now come a page at a time (`calendar_info` `changes`
+  with `pageToken` and `pageSize`, each answer one page), and a run stops before its calls run out, keeping the page it
+  got to (`cal_calendars.page_token`): Link reads its first share and says "Still linking: N events read in so far",
+  and `sync_calendars`, every 15 minutes, carries on until done and catches what Google didn't tell. Unlinking does
+  nothing event by event: a link counts only while its calendar is linked to Google.
+- **Channels.** Linking again stops the old channel first; `renew_channels`, every hour, two calendars a run, also asks
+  again for a channel Google refused.
+- **Matching and days.** An event is matched by its calendar and Google id, so the same invitation in two linked
+  calendars is two events. An all-day event keeps its day (`cal_event_links.all_day`, `day`), placed at midday UTC so
+  every time zone shows it on that day; its days change in Google only.
+- **Bots.** `calendar_info`'s `watch` and `stop` are apps' scripts' alone: a bot's tool offers neither. Change and Remove
+  are the Calendar app's tools, so Planner changes a linked event through them (app_call), Google first.
+- **One server reads the repository** (D-15): the refresh is claimed through `app_catalogue_claims`, whose row says when
+  the next is due (SKIP LOCKED, as scripts' timetables are); the other servers only take in what it made live.
+
+Proved by the Calendar template's script tests (a big calendar's share, carrying on from a page, the same id in two
+calendars, an all-day event, a calendar since unlinked, a refused channel asked again, notices syncing once),
+`calendarInfo.test.js`, `googleApps.test.js` and `appsCatalogue.integration.test.js` (two servers, one read).

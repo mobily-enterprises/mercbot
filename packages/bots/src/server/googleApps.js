@@ -532,33 +532,27 @@ const synced = (event) => ({
 });
 
 /**
- * What changed in one calendar since `syncToken` (D-214), every page; with no token, its events from 30 days ago on, and
- * the token to ask from next time. `expired` when Google no longer knows the token (410): the app reads it all again.
+ * One page of what changed in a calendar (D-215, amended): from `syncToken`, or with none its events from 30 days ago on,
+ * at most `pageSize` events; `pageToken` carries on from the page before. A page ends either with `nextPageToken` (more
+ * to read) or with the `syncToken` to ask from next time, so an app reads a big calendar a share at a time, each answer
+ * small. `expired` when Google no longer knows the token (410): the app reads it all again.
  */
-export async function calendarChanges(key, { calendarId = "primary", syncToken = "" }) {
+export async function calendarChanges(key, { calendarId = "primary", syncToken = "", pageToken = "", pageSize = 50 }) {
   // A read from a sync token is asked as the first was, but for the window Google refuses with one: each occurrence of a
   // repeating event on its own, both times.
+  const size = String(Math.min(Math.max(Number(pageSize) || 50, 1), 250));
   const query = new URLSearchParams(syncToken
-    ? { syncToken, singleEvents: "true", maxResults: "250" }
-    : { timeMin: new Date(Date.now() - 30 * 86400000).toISOString(), singleEvents: "true", maxResults: "250" });
-  const url = `${CALENDAR}/calendars/${encodeURIComponent(calendarId)}/events?${query}`;
-  const events = [];
-  let token = "";
-  let next = "";
-  for (let page = 0; page < EVENT_PAGES; page += 1) {
-    let answer;
-    try {
-      answer = await call(key, token ? `${url}&pageToken=${encodeURIComponent(token)}` : url);
-    } catch (error) {
-      if (error?.status === 410 || /\b410\b|fullSyncRequired|sync token/iu.test(String(error?.message))) return { expired: true, events: [], syncToken: "" };
-      throw error;
-    }
-    events.push(...(answer.items || []).map(synced));
-    token = answer.nextPageToken || "";
-    next = answer.nextSyncToken || next;
-    if (!token) return { expired: false, events, syncToken: next, more: false };
+    ? { syncToken, singleEvents: "true", maxResults: size }
+    : { timeMin: new Date(Date.now() - 30 * 86400000).toISOString(), singleEvents: "true", maxResults: size });
+  if (pageToken) query.set("pageToken", pageToken);
+  let answer;
+  try {
+    answer = await call(key, `${CALENDAR}/calendars/${encodeURIComponent(calendarId)}/events?${query}`);
+  } catch (error) {
+    if (error?.status === 410 || /\b410\b|fullSyncRequired|sync token/iu.test(String(error?.message))) return { expired: true, events: [], nextPageToken: "", syncToken: "" };
+    throw error;
   }
-  return { expired: false, events, syncToken: next, more: true };
+  return { expired: false, events: (answer.items || []).map(synced), nextPageToken: answer.nextPageToken || "", syncToken: answer.nextSyncToken || "" };
 }
 
 /**

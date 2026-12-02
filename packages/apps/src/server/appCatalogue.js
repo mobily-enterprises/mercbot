@@ -159,7 +159,7 @@ export function createAppCatalogue({
   scriptChecks = scriptChecksWhenNeeded(),
   fetch = globalThis.fetch
 }) {
-  const { appCatalogues } = resources;
+  const { appCatalogues, appCatalogueClaims } = resources;
   const options = () => ({ context: systemContext("keep the ready-made apps' catalogue") });
   let followed = null;
 
@@ -240,6 +240,16 @@ export function createAppCatalogue({
     followed = id;
   }
 
+  /** Whether this server claimed the next refresh: the claim's row was due, taken without waiting, and moved on. */
+  async function claimRefresh(at) {
+    return appCatalogueClaims.withTransaction(options(), async (txOptions) => {
+      const [row] = await appCatalogueClaims.claim({ filters: { due: true }, take: 1 }, txOptions);
+      if (!row) return false;
+      await appCatalogueClaims.patch(row.id, { dueAt: new Date(at + 10 * 60_000).toISOString() }, { ...txOptions, returning: "none" });
+      return true;
+    });
+  }
+
   // The loop's turn: the live catalogue taken in at most once a minute, the repository read at most every 10 minutes.
   // A refresh checks every app, which takes a while: it runs beside the loop, never holding up the watches and jobs,
   // one at a time, and says what came of it to `onRefresh`.
@@ -248,13 +258,16 @@ export function createAppCatalogue({
   let refreshing = null;
   async function tick(at = Date.now(), onRefresh = () => {}) {
     if (!repositoryOf(config)) return;
-    if (at - lastRefresh >= 10 * 60_000 && !refreshing) {
+    if (at - lastRefresh >= 60_000 && !refreshing) {
       lastRefresh = at;
-      lastFollow = at;
-      refreshing = refresh().then(onRefresh, onRefresh).finally(() => {
-        refreshing = null;
-      });
-      return;
+      // One server reads the repository each 10 minutes (D-15): whichever claims the refresh once it is due.
+      if (await claimRefresh(at)) {
+        lastFollow = at;
+        refreshing = refresh().then(onRefresh, onRefresh).finally(() => {
+          refreshing = null;
+        });
+        return;
+      }
     }
     if (at - lastFollow >= 60_000) {
       lastFollow = at;

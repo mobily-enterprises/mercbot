@@ -130,8 +130,8 @@ test("calendar_info's sync calls reach the named Google account, and say what a 
     account: "pat@example.com",
     expired: false,
     events: [{ id: "e1", etag: "\"1\"", cancelled: false, title: "Swim", start: "2030-03-05T07:00:00Z", end: "2030-03-05T08:00:00Z", location: "", description: "" }],
-    syncToken: "t2",
-    more: false
+    nextPageToken: "",
+    syncToken: "t2"
   });
   assert.deepEqual(await info({ action: "watch", address: "https://copy.test/api/hooks/1.x", channelId: "ch-1" }), { account: "pat@example.com", error: "Give the address, channelId and channelToken." });
   assert.deepEqual(await info({ action: "watch", address: "https://copy.test/api/hooks/1.x", channelId: "ch-1", channelToken: "secret" }), { account: "pat@example.com", channelId: "ch-1", resourceId: "res-1", ends: "2030-03-12T00:00:00.000Z" });
@@ -142,4 +142,16 @@ test("calendar_info's sync calls reach the named Google account, and say what a 
     "/calendar/v3/calendars/swim%40group/events/watch",
     "/calendar/v3/channels/stop"
   ]);
+});
+// An app keeping a Google calendar in sync (D-215) opens and stops Google's notices from its scripts; a bot never does,
+// so no chat can point a calendar's notices at an address of its choosing or stop the app's own.
+test("a bot's calendar tool has no watch or stop: those are an app's scripts' alone", () => {
+  const integrations = {
+    reachableAccounts: async () => [{ id: "1", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" }],
+    connections: { accessToken: async () => accessOf("k") }
+  };
+  const { tools } = buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT }));
+  const schema = tools.calendarInfo.inputSchema;
+  for (const action of ["watch", "stop"]) assert.equal(schema.safeParse({ action, timezone: "UTC" }).success, false, action);
+  assert.equal(schema.safeParse({ action: "changes", timezone: "UTC" }).success, true, "reading what changed is a read like the others");
 });

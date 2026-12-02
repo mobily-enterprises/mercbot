@@ -202,3 +202,25 @@ test("the loop's turn never waits for a refresh, and starts one at a time", asyn
   release();
   assert.deepEqual(await outcome, { state: "unreachable", commit: "", problems: ["GitHub answered 503 for https://api.github.com/repos/example/slow/commits/main"] });
 });
+
+test("two servers' turns at the same moment read the repository once: whichever claims the refresh", async (context) => {
+  const cleanup = cleanupStack(context);
+  const repository = "https://github.com/example/claimed";
+  await home.knex("app_catalogue_claims").where({ name: "refresh" }).update({ due_at: home.knex.raw("now() - interval '1 minute'") });
+  let reads = 0;
+  const counted = async () => {
+    reads += 1;
+    return new Response(JSON.stringify({ message: "unavailable" }), { status: 503 });
+  };
+  const server = () => createAppCatalogue({ resources: home.handles, systemContext: () => home.systemContext, config: { appsCatalogue: { repository } }, fetch: counted });
+  const [one, two] = [server(), server()];
+  cleanup.after(() => { one.close(); two.close(); });
+  let refreshed = null;
+  const outcome = new Promise((resolve) => { refreshed = resolve; });
+  const at = Date.now();
+  await Promise.all([one.tick(at, refreshed), two.tick(at, refreshed)]);
+  assert.equal((await outcome).state, "unreachable");
+  assert.equal(reads, 1, "one server read GitHub");
+  const [claim] = await home.knex("app_catalogue_claims").where({ name: "refresh" });
+  assert.ok(claim.due_at.getTime() > at + 9 * 60_000, "and the next refresh is 10 minutes on");
+});
