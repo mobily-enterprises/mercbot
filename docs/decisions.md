@@ -7141,3 +7141,61 @@ D-182 and D-186 (the bot's tab), D-187 (the live screen) and D-73 (computer days
 Proved by `tests/server/roomLeader.integration.test.js`, `leaderComputer.integration.test.js`,
 `computerPlaces.integration.test.js`, `chatComputersPort.integration.test.js`, `archiveBots.integration.test.js` and the
 computer, chat-computer and media-check tests.
+
+## D-198 — The Content calendar becomes the Publishing desk (2026-12-02)
+
+*The owner: "something that will encompass, nicely, all the features needed by somebody who wants to keep pushing blog
+entries, twitter posts, facebook posts, etc. consistently. Think of it as an app that will be used by different bots --
+the one writing the contents, and one organising the pushing it via a computer or via API. Include newsletter."*
+
+The `content_calendar` template is remade as the **Publishing desk** (`apps/templates/content_calendar.json`), on five
+tables of its own instead of one post with a fixed list of networks:
+
+- **Brands** (`publishing_brands`): each business or project published for, with its colour, who it's for, how it
+  sounds, what never to say and its usual hashtags: what a writing bot reads first.
+- **Kinds of channel** (`publishing_kinds`), edited by people: a family (Social, Blog, Newsletter, Video), a character
+  limit, whether pictures are none, optional or required, whether links are clickable, the best times and writing tips.
+- **Channels** (`publishing_channels`): each account, blog or newsletter, of a brand and a kind (a brand may have two of
+  the same kind), with its handle, who posts it (a bot by API, a bot on its computer, or a person), how to reach it,
+  posts a week, paused, and notes for whoever posts. A roll-up counts what's queued.
+- **Stories** (`publishing_stories`): one idea told on several channels, with its key date and long version; roll-ups
+  count its posts and how many are out.
+- **Posts** (`publishing_posts`): one version for one channel, Draft → Queued → Typed in → Posted (or Failed), with an
+  optional ideal time, words, subheading (a blog's standfirst, a newsletter's preview text), picture and its
+  description, link, hashtags, story, notes, and once out its time and live link, or what went wrong.
+
+A rule (`publishing_post_checks`) gives each post its brand, kind, family and character limit from its channel as it's
+saved (so lists filter by brand and bots read them on the post), a headline from its first words when it has none, and
+Queued when it has no status (a person adding one approves it; a bot adds Drafts). It refuses queueing a post longer
+than its channel takes, one without a picture where the channel needs one, and one with a picture where it takes words
+only; a draft may be anything. The screens: Queue (what goes out next, under Overdue, Today, Tomorrow, This week, Later
+and Any time, with brand chips, each row its channel, time and characters against the limit, and Just out beside it),
+Board (by status), Calendar (by ideal time), Stories, and Brands, Channels and Kinds under Settings; a post's page has
+Approve, Typed in and Posted, with the characters and a notice saying how much to take out when it's too long.
+
+An app on the old template takes the update and keeps its old posts as they were, in their own table: they had a fixed
+network, not a channel, so nothing can carry them over (no home in production has the old app). Chorus, the app's bot,
+now writes into these tables as Drafts for every brand and channel, blog articles and newsletters included, and never
+publishes; another bot, or the person, publishes from the queue, as the app's brief tells any bot that works it.
+
+Two platform pieces came with it:
+
+- **A remembered field** (`AppForm.vue`, `check.js`): a create form's field may say `"remember": true`, and a new record
+  starts at the value the last one was added with, kept on that device for the app's table, so a channel picked once
+  stays picked across reloads. An edit form shows the record's own value. The Publishing desk's post forms remember the
+  channel; the guide says how.
+- **Filter chips that work** (`appRuntime.js` `rowScope`, `runtime.js`, `trial.js`): D-196's chips read a totals
+  query's groups, but the browser read them as the table's records (so a chip's label was empty) and sent a tap with no
+  row, and the server and app_try looked the row up among records. A totals query's rows are now sent and read whole,
+  as a script's are, everywhere. And a filter's chips show only while there are two values to choose between, or
+  one is picked: an empty list, or one brand, has no chips saying "Nothing to choose from yet."
+- **A board's cards name links** (`useBoardCards.js`): a board's, calendar's or timeline's card showed a plain link
+  field (`"=row.channel"`) as the linked record's id; it now shows it by its type, as a list's line does.
+
+Proved by the template's own tests (the queue, approving, a too-long post, Posted, a brand's chip, adding on a
+channel's page, a story's count) and its rule's tests, `tests/server/appsContentCalendarTemplate.integration.test.js`
+(the update from the old template; a post saved through the gate getting its brand, kind and limit, and one too long
+refused), `tests/client/appForm.vitest.js` (the remembered field) and `tests/client/apps.vitest.js` (a totals query's
+rows) and `tests/client/appBoardCards.vitest.js` (a card's link). Seen in Preview: the development home's old Content
+calendar took the update; with the sample's records, the queue (desktop and phone), a brand's chip narrowing it, a
+post's page, the board and a story's page.

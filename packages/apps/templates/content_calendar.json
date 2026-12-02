@@ -1,6 +1,6 @@
 {
   "key": "content_calendar",
-  "name": "Content calendar",
+  "name": "Publishing desk",
   "icon": "calendar",
   "glyph": "campaign",
   "color": "#C2185B",
@@ -8,14 +8,220 @@
     "corporate",
     "business"
   ],
-  "description": "Posts, newsletters and blog pieces on a calendar and a board, from idea to published, with their pictures.",
+  "description": "Blog articles, newsletters and social posts for each of your brands, from draft to posted: a queue, a board and a calendar, with each channel's limits checked.",
   "bot": "social-post-calendar",
   "uses": [
     "graphics"
   ],
   "tables": [
     {
-      "key": "content_posts",
+      "key": "publishing_brands",
+      "label": "Brands",
+      "fields": [
+        {
+          "key": "name",
+          "type": "text",
+          "required": true,
+          "unique": true
+        },
+        {
+          "key": "colour",
+          "type": "choice",
+          "choices": [
+            "Red",
+            "Orange",
+            "Amber",
+            "Yellow",
+            "Green",
+            "Teal",
+            "Blue",
+            "Indigo",
+            "Purple",
+            "Pink",
+            "Brown",
+            "Grey"
+          ]
+        },
+        {
+          "key": "audience",
+          "type": "text",
+          "label": "Who it's for"
+        },
+        {
+          "key": "voice",
+          "type": "longtext",
+          "label": "How it sounds"
+        },
+        {
+          "key": "avoid",
+          "type": "longtext",
+          "label": "Never say"
+        },
+        {
+          "key": "hashtags",
+          "type": "tags",
+          "label": "Usual hashtags"
+        },
+        {
+          "key": "website",
+          "type": "url"
+        },
+        {
+          "key": "queued",
+          "type": "number",
+          "label": "Queued",
+          "rollup": {
+            "from": "publishing_posts",
+            "link": "brand",
+            "measure": "count",
+            "where": "=status == \"Queued\" || status == \"Typed in\""
+          }
+        }
+      ]
+    },
+    {
+      "key": "publishing_kinds",
+      "label": "Kinds of channel",
+      "fields": [
+        {
+          "key": "name",
+          "type": "text",
+          "required": true,
+          "unique": true
+        },
+        {
+          "key": "family",
+          "type": "choice",
+          "choices": [
+            "Social",
+            "Blog",
+            "Newsletter",
+            "Video"
+          ]
+        },
+        {
+          "key": "max_characters",
+          "type": "number",
+          "label": "Character limit",
+          "min": 0
+        },
+        {
+          "key": "pictures",
+          "type": "choice",
+          "choices": [
+            "None",
+            "Optional",
+            "Required"
+          ]
+        },
+        {
+          "key": "max_pictures",
+          "type": "number",
+          "label": "Most pictures",
+          "min": 0
+        },
+        {
+          "key": "links",
+          "type": "choice",
+          "choices": [
+            "Clickable",
+            "Not clickable"
+          ]
+        },
+        {
+          "key": "video",
+          "type": "yesno",
+          "label": "Takes video"
+        },
+        {
+          "key": "best_times",
+          "type": "text",
+          "label": "Best times"
+        },
+        {
+          "key": "tips",
+          "type": "longtext",
+          "label": "Writing tips"
+        }
+      ]
+    },
+    {
+      "key": "publishing_channels",
+      "label": "Channels",
+      "fields": [
+        {
+          "key": "name",
+          "type": "text",
+          "required": true,
+          "unique": true
+        },
+        {
+          "key": "brand",
+          "type": "link",
+          "target": "publishing_brands",
+          "required": true
+        },
+        {
+          "key": "kind",
+          "type": "link",
+          "target": "publishing_kinds",
+          "required": true
+        },
+        {
+          "key": "handle",
+          "type": "text"
+        },
+        {
+          "key": "address",
+          "type": "url",
+          "label": "Profile address"
+        },
+        {
+          "key": "posted_by",
+          "type": "choice",
+          "label": "Who posts",
+          "choices": [
+            "A bot, by API",
+            "A bot, on its computer",
+            "A person"
+          ]
+        },
+        {
+          "key": "how",
+          "type": "text",
+          "label": "How to reach it"
+        },
+        {
+          "key": "per_week",
+          "type": "number",
+          "label": "Posts a week",
+          "min": 0
+        },
+        {
+          "key": "paused",
+          "type": "yesno"
+        },
+        {
+          "key": "notes",
+          "type": "longtext",
+          "label": "Notes for whoever posts"
+        },
+        {
+          "key": "queued",
+          "type": "number",
+          "label": "Queued",
+          "rollup": {
+            "from": "publishing_posts",
+            "link": "channel",
+            "measure": "count",
+            "where": "=status == \"Queued\" || status == \"Typed in\""
+          }
+        }
+      ]
+    },
+    {
+      "key": "publishing_stories",
+      "label": "Stories",
       "fields": [
         {
           "key": "title",
@@ -23,67 +229,822 @@
           "required": true
         },
         {
-          "key": "channel",
-          "type": "choice",
-          "choices": [
-            "Instagram",
-            "Facebook",
-            "LinkedIn",
-            "X",
-            "TikTok",
-            "Newsletter",
-            "Blog"
-          ]
-        },
-        {
-          "key": "publish_on",
-          "type": "date",
+          "key": "brand",
+          "type": "link",
+          "target": "publishing_brands",
           "required": true
         },
         {
-          "key": "status",
-          "type": "choice",
-          "choices": [
-            "Idea",
-            "Writing",
-            "Ready",
-            "Scheduled",
-            "Published"
-          ]
-        },
-        {
-          "key": "owner",
-          "type": "person"
-        },
-        {
-          "key": "copy",
+          "key": "angle",
           "type": "longtext",
-          "label": "Words"
+          "label": "The idea"
         },
         {
-          "key": "graphic",
+          "key": "key_date",
+          "type": "date",
+          "label": "Key date"
+        },
+        {
+          "key": "long_version",
+          "type": "longtext",
+          "label": "Long version"
+        },
+        {
+          "key": "picture",
           "type": "link",
-          "target": "graphics",
-          "label": "Picture"
+          "target": "graphics"
         },
         {
           "key": "link",
           "type": "url"
         },
         {
-          "key": "tags",
+          "key": "posts",
+          "type": "number",
+          "label": "Posts",
+          "rollup": {
+            "from": "publishing_posts",
+            "link": "story",
+            "measure": "count"
+          }
+        },
+        {
+          "key": "posted",
+          "type": "number",
+          "label": "Posted",
+          "rollup": {
+            "from": "publishing_posts",
+            "link": "story",
+            "measure": "count",
+            "where": "=status == \"Posted\""
+          }
+        }
+      ]
+    },
+    {
+      "key": "publishing_posts",
+      "label": "Posts",
+      "fields": [
+        {
+          "key": "title",
+          "type": "text",
+          "label": "Headline"
+        },
+        {
+          "key": "channel",
+          "type": "link",
+          "target": "publishing_channels",
+          "required": true
+        },
+        {
+          "key": "status",
+          "type": "choice",
+          "choices": [
+            "Draft",
+            "Queued",
+            "Typed in",
+            "Posted",
+            "Failed"
+          ]
+        },
+        {
+          "key": "ideal_at",
+          "type": "datetime",
+          "label": "Ideal time"
+        },
+        {
+          "key": "text",
+          "type": "longtext",
+          "label": "Words"
+        },
+        {
+          "key": "subtitle",
+          "type": "text",
+          "label": "Subheading"
+        },
+        {
+          "key": "picture",
+          "type": "link",
+          "target": "graphics"
+        },
+        {
+          "key": "alt_text",
+          "type": "text",
+          "label": "Picture description"
+        },
+        {
+          "key": "link",
+          "type": "url"
+        },
+        {
+          "key": "hashtags",
           "type": "tags"
+        },
+        {
+          "key": "story",
+          "type": "link",
+          "target": "publishing_stories"
+        },
+        {
+          "key": "notes",
+          "type": "longtext",
+          "label": "Notes for whoever posts"
+        },
+        {
+          "key": "brand",
+          "type": "link",
+          "target": "publishing_brands"
+        },
+        {
+          "key": "kind",
+          "type": "text"
+        },
+        {
+          "key": "family",
+          "type": "text"
+        },
+        {
+          "key": "limit",
+          "type": "number",
+          "label": "Character limit"
+        },
+        {
+          "key": "characters",
+          "type": "number",
+          "formula": "=double(size(text))"
+        },
+        {
+          "key": "over",
+          "type": "yesno",
+          "label": "Too long",
+          "formula": "=limit > 0.0 && characters > limit"
+        },
+        {
+          "key": "posted_at",
+          "type": "datetime",
+          "label": "Went out"
+        },
+        {
+          "key": "live_link",
+          "type": "url",
+          "label": "Live at"
+        },
+        {
+          "key": "problem",
+          "type": "text",
+          "label": "What went wrong"
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "key": "publishing_post_checks",
+      "kind": "rule",
+      "summary": "Gives each post its brand, kind and character limit from its channel, a headline from its first words, and refuses queueing one that doesn't fit its channel.",
+      "settings": {
+        "table": "publishing_posts",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A post as it's saved. Its brand, kind, family and character limit come from its channel, so lists, filters and bots\n// read them on the post; a post without a headline takes its first words; a new one with no status is Queued (a person\n// adding one approves it; a bot adds Drafts). A post can't be queued too long for its channel, without a picture where\n// the channel needs one, or with one where it takes words only.\nconst HEADLINE_WORDS = 8;\n\nasync function main(input) {\n  const post = input.record || {};\n  const text = String(post.text || \"\").trim();\n  const title = String(post.title || \"\").trim();\n  if (!title && !text) return { refuse: \"Give the post a headline or some words.\" };\n  const set = {};\n  if (!title) {\n    const words = text.split(/\\s+/);\n    set.title = words.slice(0, HEADLINE_WORDS).join(\" \") + (words.length > HEADLINE_WORDS ? \"…\" : \"\");\n  }\n  const status = post.status || \"Queued\";\n  if (!post.status) set.status = status;\n  const channel = post.channel ? await records.get(\"publishing_channels\", String(post.channel)) : null;\n  const kind = channel && channel.kind ? await records.get(\"publishing_kinds\", String(channel.kind)) : null;\n  set.brand = channel && channel.brand ? String(channel.brand) : null;\n  set.kind = kind ? String(kind.name || \"\") : \"\";\n  set.family = kind ? String(kind.family || \"\") : \"\";\n  const limit = kind && Number(kind.max_characters) > 0 ? Number(kind.max_characters) : null;\n  set.limit = limit;\n  if (status === \"Queued\" || status === \"Typed in\") {\n    const length = [...String(post.text || \"\")].length;\n    if (limit && length > limit) {\n      return { refuse: `Too long for ${kind.name}: ${length} characters, and it takes ${limit}. Shorten it, or keep it as a draft.` };\n    }\n    if (kind && kind.pictures === \"Required\" && !post.picture) return { refuse: `${kind.name} needs a picture: add one before it's queued.` };\n    if (kind && kind.pictures === \"None\" && post.picture) return { refuse: `${kind.name} takes words only: take the picture off before it's queued.` };\n  }\n  if (status === \"Posted\" && !post.posted_at) set.posted_at = new Date().toISOString();\n  return { set };\n}",
+      "tests": [
+        {
+          "name": "a queued post takes its brand, kind and limit from its channel",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1",
+              "status": "Queued"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21"
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "brand": "10",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        },
+        {
+          "name": "a new post with no status is queued, and one with no headline takes its first words",
+          "input": {
+            "action": "create",
+            "record": {
+              "text": "Our winter blend is back on the shelves this Friday, with a new label",
+              "channel": "1"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21"
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "title": "Our winter blend is back on the shelves…",
+              "status": "Queued",
+              "brand": "10",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        },
+        {
+          "name": "a post too long for its channel isn't queued",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Long",
+              "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "channel": "1",
+              "status": "Queued"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21"
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Too long for X post: 281 characters, and it takes 280. Shorten it, or keep it as a draft."
+          }
+        },
+        {
+          "name": "a draft may be too long",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Long",
+              "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "channel": "1",
+              "status": "Draft"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21"
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "brand": "10",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        },
+        {
+          "name": "a post exactly at the limit is queued",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Full",
+              "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "channel": "1",
+              "status": "Queued"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21"
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "brand": "10",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        },
+        {
+          "name": "a channel that needs a picture refuses a queued post without one",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Cups",
+              "text": "New cups.",
+              "channel": "2",
+              "status": "Queued"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21"
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Instagram post needs a picture: add one before it's queued."
+          }
+        },
+        {
+          "name": "a channel of words only refuses a queued post with a picture",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "December",
+              "text": "Hello!",
+              "channel": "3",
+              "status": "Queued",
+              "picture": "5"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21"
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Newsletter issue takes words only: take the picture off before it's queued."
+          }
+        },
+        {
+          "name": "a channel with no limit takes any length",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "December",
+              "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "channel": "3",
+              "status": "Queued"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21"
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "brand": "10",
+              "kind": "Newsletter issue",
+              "family": "Newsletter",
+              "limit": null
+            }
+          }
+        },
+        {
+          "name": "a post with neither headline nor words is refused",
+          "input": {
+            "action": "create",
+            "record": {
+              "channel": "1"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21"
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Give the post a headline or some words."
+          }
+        },
+        {
+          "name": "a posted post already timed keeps its time",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Out",
+              "text": "Out now.",
+              "channel": "1",
+              "status": "Posted",
+              "posted_at": "2026-06-08T09:00:00.000Z"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21"
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "brand": "10",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
         }
       ]
     }
   ],
   "definition": {
-    "home": "posts",
+    "home": "queue",
     "navigation": {
       "items": [
         {
-          "screen": "posts",
-          "label": "Posts",
+          "screen": "queue",
+          "label": "Queue",
+          "icon": "clock"
+        },
+        {
+          "screen": "board",
+          "label": "Board",
           "icon": "notes"
         },
         {
@@ -92,74 +1053,167 @@
           "icon": "calendar"
         },
         {
-          "screen": "summary",
-          "label": "Summary",
-          "icon": "chart"
+          "screen": "stories",
+          "label": "Stories",
+          "icon": "idea"
+        },
+        {
+          "screen": "brands",
+          "label": "Brands",
+          "icon": "star",
+          "settings": true
+        },
+        {
+          "screen": "channels",
+          "label": "Channels",
+          "icon": "tag",
+          "settings": true
+        },
+        {
+          "screen": "kinds",
+          "label": "Kinds",
+          "icon": "box",
+          "settings": true
         }
       ]
     },
     "screens": {
-      "posts": {
+      "queue": {
         "content": [
           {
             "type": "records",
             "kind": "list",
-            "from": "content_posts",
-            "where": "=status != \"Published\"",
-            "sort": "publish_on",
+            "from": "publishing_posts",
+            "where": "=status == \"Queued\" || status == \"Typed in\" || status == \"Failed\"",
+            "sort": "ideal_at",
             "name": "post",
             "title": "=row.title",
             "overline": "=row.channel",
-            "supporting": "=formatDate(row.publish_on, \"d MMM\")",
-            "groupBy": "=due_group(row.publish_on)",
-            "image": "=row.channel",
-            "colour": "=channel_colour(row.channel)",
+            "image": "=row.kind",
+            "colour": "=family_colour(row.family)",
+            "open": "post",
+            "supporting": "=when_words(row.ideal_at) + fit_words(row.characters, row.limit)",
+            "groupBy": "=when_group(row.ideal_at)",
             "chip": {
-              "value": "=row.status == \"\" ? \"Idea\" : row.status",
+              "value": "=row.status",
               "tone": "=status_tone(row.status)"
             },
-            "open": "post",
-            "preset": {
-              "status": "Idea"
-            },
-            "fields": [
-              "title",
-              "channel",
-              {
-                "field": "publish_on",
-                "label": "Goes out on"
-              },
-              "owner",
-              "copy",
-              "graphic",
-              "link",
-              "tags"
-            ],
+            "filter": "brand",
             "search": "Find a post",
-            "empty": "Nothing planned: add the next post."
+            "fields": [
+              {
+                "field": "channel",
+                "remember": true
+              },
+              {
+                "field": "title",
+                "hint": "A blog's or newsletter's headline; a social post's first words if empty"
+              },
+              {
+                "field": "text",
+                "label": "Words"
+              },
+              {
+                "field": "ideal_at",
+                "label": "Ideal time",
+                "hint": "When it would go out best; empty for any time"
+              },
+              "picture",
+              {
+                "field": "alt_text",
+                "hint": "What the picture shows, for people who can't see it"
+              },
+              "link",
+              "hashtags",
+              {
+                "field": "subtitle",
+                "hint": "A blog's standfirst or a newsletter's preview text"
+              },
+              "story",
+              {
+                "field": "status",
+                "hint": "Draft until it's approved; empty is Queued"
+              },
+              "notes"
+            ],
+            "empty": "Nothing in the queue: approve a draft on the Board, or add a post."
           },
           {
             "type": "supporting",
-            "label": "Published",
-            "narrow": "hidden",
+            "label": "Just out",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
                 "kind": "list",
-                "from": "content_posts",
-                "where": "=status == \"Published\"",
-                "sort": "-publish_on",
-                "label": "Published",
+                "from": "publishing_posts",
+                "where": "=status == \"Posted\"",
+                "sort": "-posted_at",
+                "label": "Just out",
                 "icon": "done",
                 "name": "post",
                 "title": "=row.title",
-                "supporting": "=formatDate(row.publish_on, \"d MMM\")",
-                "image": "=row.channel",
-                "colour": "=channel_colour(row.channel)",
+                "overline": "=row.channel",
+                "image": "=row.kind",
+                "colour": "=family_colour(row.family)",
                 "open": "post",
+                "supporting": "=formatDate(row.posted_at, \"d MMM, HH:mm\")",
                 "add": false,
-                "empty": "Nothing published yet."
+                "empty": "Nothing out yet: posts show here once they're posted."
               }
+            ]
+          }
+        ]
+      },
+      "board": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "board",
+            "from": "publishing_posts",
+            "column": "status",
+            "where": "=status != \"Posted\"",
+            "sort": "ideal_at",
+            "name": "post",
+            "title": "=row.title",
+            "supporting": "=row.channel",
+            "open": "post",
+            "filter": "brand",
+            "fields": [
+              {
+                "field": "channel",
+                "remember": true
+              },
+              {
+                "field": "title",
+                "hint": "A blog's or newsletter's headline; a social post's first words if empty"
+              },
+              {
+                "field": "text",
+                "label": "Words"
+              },
+              {
+                "field": "ideal_at",
+                "label": "Ideal time",
+                "hint": "When it would go out best; empty for any time"
+              },
+              "picture",
+              {
+                "field": "alt_text",
+                "hint": "What the picture shows, for people who can't see it"
+              },
+              "link",
+              "hashtags",
+              {
+                "field": "subtitle",
+                "hint": "A blog's standfirst or a newsletter's preview text"
+              },
+              "story",
+              {
+                "field": "status",
+                "hint": "Draft until it's approved; empty is Queued"
+              },
+              "notes"
             ]
           }
         ]
@@ -169,62 +1223,195 @@
           {
             "type": "records",
             "kind": "calendar",
-            "from": "content_posts",
-            "date": "publish_on",
+            "from": "publishing_posts",
+            "date": "ideal_at",
             "name": "post",
-            "title": "=row.channel + \" · \" + row.title",
+            "title": "=row.title",
             "open": "post",
-            "preset": {
-              "status": "Idea"
-            },
+            "filter": "brand",
             "fields": [
-              "title",
-              "channel",
               {
-                "field": "publish_on",
-                "label": "Goes out on"
+                "field": "channel",
+                "remember": true
               },
-              "owner",
-              "copy",
-              "graphic",
+              {
+                "field": "title",
+                "hint": "A blog's or newsletter's headline; a social post's first words if empty"
+              },
+              {
+                "field": "text",
+                "label": "Words"
+              },
+              {
+                "field": "ideal_at",
+                "label": "Ideal time",
+                "hint": "When it would go out best; empty for any time"
+              },
+              "picture",
+              {
+                "field": "alt_text",
+                "hint": "What the picture shows, for people who can't see it"
+              },
               "link",
-              "tags"
+              "hashtags",
+              {
+                "field": "subtitle",
+                "hint": "A blog's standfirst or a newsletter's preview text"
+              },
+              "story",
+              {
+                "field": "status",
+                "hint": "Draft until it's approved; empty is Queued"
+              },
+              "notes"
             ]
           }
         ]
       },
-      "summary": {
-        "data": {
-          "byChannel": {
-            "from": "content_posts",
-            "where": "=publish_on >= startOfMonth(today())",
-            "groupBy": "channel"
-          },
-          "byWeek": {
-            "from": "content_posts",
-            "where": "=status == \"Published\"",
-            "groupBy": "publish_on",
-            "by": "week"
-          }
-        },
+      "stories": {
         "content": [
           {
-            "type": "grid",
-            "columns": 2,
-            "content": [
+            "type": "records",
+            "kind": "list",
+            "from": "publishing_stories",
+            "sort": "key_date",
+            "name": "story",
+            "title": "=row.title",
+            "overline": "=row.brand",
+            "supporting": "=row.key_date == \"\" ? story_words(row.posted, row.posts) : formatDate(row.key_date, \"d MMM\") + \" · \" + story_words(row.posted, row.posts)",
+            "image": "=row.title",
+            "chip": {
+              "value": "=row.posts > 0.0 && row.posted == row.posts ? \"All out\" : \"\"",
+              "tone": "success"
+            },
+            "filter": "brand",
+            "search": "Find a story",
+            "open": "story",
+            "fields": [
+              "title",
+              "brand",
               {
-                "type": "chart",
-                "kind": "pie",
-                "label": "This month by channel",
-                "rows": "=data.byChannel"
+                "field": "angle",
+                "hint": "The one idea every post tells"
               },
               {
-                "type": "chart",
-                "kind": "line",
-                "label": "Published each week",
-                "rows": "=data.byWeek"
-              }
-            ]
+                "field": "key_date",
+                "hint": "A launch, an event or an offer's start"
+              },
+              "long_version",
+              "picture",
+              "link"
+            ],
+            "empty": "No stories yet: add an idea you'll tell on several channels."
+          }
+        ]
+      },
+      "brands": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "publishing_brands",
+            "sort": "name",
+            "name": "brand",
+            "title": "=row.name",
+            "supporting": "=queued_words(row.queued)",
+            "overline": "=row.audience",
+            "image": "=row.name",
+            "colour": "=row.colour.lowerAscii()",
+            "open": "brand",
+            "fields": [
+              "name",
+              "colour",
+              {
+                "field": "audience",
+                "hint": "Like \"Coffee lovers in Leeds\""
+              },
+              {
+                "field": "voice",
+                "hint": "Like \"Warm and plain-spoken, a little funny\""
+              },
+              "avoid",
+              "hashtags",
+              "website"
+            ],
+            "empty": "No brands yet: add the first business or project you publish for."
+          }
+        ]
+      },
+      "channels": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "publishing_channels",
+            "sort": "name",
+            "name": "channel",
+            "title": "=row.name",
+            "overline": "=row.kind",
+            "supporting": "=row.handle == \"\" ? queued_words(row.queued) : row.handle + \" · \" + queued_words(row.queued)",
+            "image": "=row.name",
+            "chip": {
+              "value": "=row.paused ? \"Paused\" : \"\"",
+              "tone": "warning"
+            },
+            "filter": "brand",
+            "open": "channel",
+            "fields": [
+              "name",
+              "brand",
+              "kind",
+              {
+                "field": "handle",
+                "hint": "Like @lanterncoffee"
+              },
+              "address",
+              "posted_by",
+              {
+                "field": "how",
+                "hint": "Like \"Mailchimp, list Customers\" or \"signed in on the bot's computer\""
+              },
+              "per_week",
+              "paused",
+              "notes"
+            ],
+            "empty": "No channels yet: add each account, blog or newsletter you publish to."
+          }
+        ]
+      },
+      "kinds": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "publishing_kinds",
+            "sort": "name",
+            "name": "kind of channel",
+            "title": "=row.name",
+            "overline": "=row.family",
+            "supporting": "=kind_words(row.max_characters, row.pictures)",
+            "image": "=row.name",
+            "colour": "=family_colour(row.family)",
+            "open": "kind",
+            "fields": [
+              "name",
+              "family",
+              {
+                "field": "max_characters",
+                "hint": "Empty or 0 for no limit",
+                "suffix": "characters"
+              },
+              "pictures",
+              "max_pictures",
+              "links",
+              "video",
+              {
+                "field": "best_times",
+                "hint": "Like \"Weekdays 8–10am\""
+              },
+              "tips"
+            ],
+            "empty": "No kinds yet: add one for each sort of post, like an X post or a newsletter issue."
           }
         ]
       },
@@ -234,107 +1421,143 @@
             "type": "string"
           }
         },
-        "parent": "posts",
+        "parent": "queue",
         "content": [
           {
             "type": "record",
-            "from": "content_posts",
+            "from": "publishing_posts",
             "name": "post",
             "title": "=row.title",
             "subtitle": "=row.channel",
             "focus": {
-              "value": "=due_words(row.publish_on)",
-              "label": "=formatDate(row.publish_on, \"d MMM yyyy\")",
-              "tone": "primary"
+              "value": "=row.status == \"Posted\" ? formatDate(row.posted_at, \"d MMM, HH:mm\") : when_words(row.ideal_at)",
+              "label": "=row.status == \"Posted\" ? \"Went out\" : \"Goes out\"",
+              "tone": "=row.status == \"Failed\" ? \"danger\" : row.status == \"Posted\" ? \"success\" : \"primary\""
             },
             "chips": [
               {
-                "value": "=row.status == \"\" ? \"Idea\" : row.status",
+                "value": "=row.status",
                 "tone": "=status_tone(row.status)"
               },
               {
-                "value": "=row.channel",
-                "tone": "=channel_colour(row.channel)",
-                "showIf": "=row.channel != \"\""
+                "value": "=row.kind",
+                "tone": "=family_colour(row.family)",
+                "showIf": "=row.kind != \"\""
+              },
+              {
+                "value": "=string(int(row.characters)) + \" / \" + string(int(row.limit))",
+                "tone": "=row.over ? \"danger\" : \"success\"",
+                "showIf": "=row.limit > 0.0"
+              }
+            ],
+            "notices": [
+              {
+                "showIf": "=row.over",
+                "tone": "danger",
+                "text": "=\"Too long for \" + row.kind + \": take \" + string(int(row.characters - row.limit)) + \" characters out before it can be queued.\""
+              },
+              {
+                "showIf": "=row.status == \"Failed\"",
+                "tone": "danger",
+                "text": "=row.problem == \"\" ? \"It didn't go out.\" : \"It didn't go out: \" + row.problem"
+              },
+              {
+                "showIf": "=row.status == \"Draft\"",
+                "tone": "primary",
+                "text": "A draft: read it, then Approve it to queue it."
               }
             ],
             "fields": [
               {
-                "field": "copy",
-                "label": "The post"
+                "field": "text",
+                "label": "Words",
+                "icon": "notes"
               },
               {
-                "field": "owner",
-                "label": "Owner",
-                "icon": "person"
+                "field": "subtitle",
+                "icon": "notes"
               },
               {
-                "field": "graphic",
-                "label": "Graphic",
+                "field": "picture",
                 "icon": "picture"
               },
+              "alt_text",
               {
                 "field": "link",
-                "label": "Link",
                 "icon": "open"
               },
+              "hashtags",
               {
-                "field": "tags",
-                "label": "Tags"
-              }
+                "field": "story",
+                "icon": "idea"
+              },
+              {
+                "field": "brand",
+                "icon": "star"
+              },
+              {
+                "field": "notes",
+                "icon": "notes"
+              },
+              {
+                "field": "live_link",
+                "icon": "open"
+              },
+              "problem"
             ],
             "actions": [
               {
-                "label": "Ready",
+                "label": "Approve",
+                "icon": "check",
+                "showIf": "=row.status == \"Draft\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Queued"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "=row.title + \" is queued\""
+                  }
+                ]
+              },
+              {
+                "label": "Posted",
                 "icon": "done",
-                "showIf": "=row.status == \"\" || row.status == \"Idea\" || row.status == \"Writing\"",
+                "showIf": "=row.status == \"Queued\" || row.status == \"Typed in\" || row.status == \"Failed\"",
                 "do": [
                   {
                     "update": {
                       "record": "=row",
                       "set": {
-                        "status": "Ready"
+                        "status": "Posted",
+                        "posted_at": "=now()"
                       }
                     }
                   },
                   {
-                    "notify": "Ready."
+                    "notify": "=row.title + \" is out\""
                   }
                 ]
               },
               {
-                "label": "Scheduled",
-                "icon": "clock",
-                "showIf": "=row.status == \"Ready\"",
+                "label": "Typed in",
+                "icon": "document",
+                "showIf": "=row.status == \"Queued\" || row.status == \"Failed\"",
                 "do": [
                   {
                     "update": {
                       "record": "=row",
                       "set": {
-                        "status": "Scheduled"
+                        "status": "Typed in"
                       }
                     }
                   },
                   {
-                    "notify": "Scheduled."
-                  }
-                ]
-              },
-              {
-                "label": "Published",
-                "icon": "open",
-                "showIf": "=row.status != \"Published\"",
-                "do": [
-                  {
-                    "update": {
-                      "record": "=row",
-                      "set": {
-                        "status": "Published"
-                      }
-                    }
-                  },
-                  {
-                    "notify": "Published!"
+                    "notify": "=row.title + \" is typed in\""
                   }
                 ]
               }
@@ -342,73 +1565,528 @@
             "edit": [
               "title",
               "channel",
-              {
-                "field": "publish_on",
-                "label": "Goes out on"
-              },
-              "owner",
-              "copy",
-              "graphic",
+              "status",
+              "ideal_at",
+              "text",
+              "subtitle",
+              "picture",
+              "alt_text",
               "link",
-              "tags",
-              "status"
+              "hashtags",
+              "story",
+              "notes",
+              "posted_at",
+              "live_link",
+              "problem"
+            ],
+            "remove": true
+          }
+        ]
+      },
+      "story": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "stories",
+        "content": [
+          {
+            "type": "record",
+            "from": "publishing_stories",
+            "name": "story",
+            "title": "=row.title",
+            "subtitle": "=row.brand",
+            "focus": {
+              "value": "=story_words(row.posted, row.posts)",
+              "label": "Out so far",
+              "tone": "=row.posts > 0.0 && row.posted == row.posts ? \"success\" : \"primary\""
+            },
+            "chips": [
+              {
+                "value": "=formatDate(row.key_date, \"d MMM yyyy\")",
+                "tone": "primary",
+                "showIf": "=row.key_date != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "angle",
+                "icon": "idea"
+              },
+              {
+                "field": "long_version",
+                "icon": "notes"
+              },
+              {
+                "field": "picture",
+                "icon": "picture"
+              },
+              {
+                "field": "link",
+                "icon": "open"
+              }
+            ],
+            "remove": true
+          },
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "publishing_posts",
+            "where": "=story == params.id",
+            "sort": "ideal_at",
+            "label": "Its posts",
+            "icon": "notes",
+            "name": "post",
+            "title": "=row.title",
+            "overline": "=row.channel",
+            "image": "=row.kind",
+            "colour": "=family_colour(row.family)",
+            "open": "post",
+            "supporting": "=when_words(row.ideal_at) + fit_words(row.characters, row.limit)",
+            "chip": {
+              "value": "=row.status",
+              "tone": "=status_tone(row.status)"
+            },
+            "preset": {
+              "story": "=params.id"
+            },
+            "fields": [
+              {
+                "field": "channel",
+                "remember": true
+              },
+              {
+                "field": "title",
+                "hint": "A blog's or newsletter's headline; a social post's first words if empty"
+              },
+              {
+                "field": "text",
+                "label": "Words"
+              },
+              {
+                "field": "ideal_at",
+                "label": "Ideal time",
+                "hint": "When it would go out best; empty for any time"
+              },
+              "picture",
+              {
+                "field": "alt_text",
+                "hint": "What the picture shows, for people who can't see it"
+              },
+              "link",
+              "hashtags",
+              {
+                "field": "subtitle",
+                "hint": "A blog's standfirst or a newsletter's preview text"
+              },
+              {
+                "field": "status",
+                "hint": "Draft until it's approved; empty is Queued"
+              },
+              "notes"
+            ],
+            "empty": "No posts yet: ask the bot to write one for each channel, or add one."
+          }
+        ]
+      },
+      "brand": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "brands",
+        "content": [
+          {
+            "type": "record",
+            "from": "publishing_brands",
+            "name": "brand",
+            "title": "=row.name",
+            "subtitle": "=row.audience",
+            "focus": {
+              "value": "=queued_words(row.queued)",
+              "label": "In the queue",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=row.colour",
+                "tone": "=row.colour.lowerAscii()",
+                "showIf": "=row.colour != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "voice",
+                "icon": "person"
+              },
+              {
+                "field": "avoid",
+                "icon": "alert"
+              },
+              {
+                "field": "hashtags",
+                "icon": "tag"
+              },
+              {
+                "field": "website",
+                "icon": "open"
+              }
+            ],
+            "remove": true
+          },
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "publishing_channels",
+            "where": "=brand == params.id",
+            "sort": "name",
+            "label": "Its channels",
+            "icon": "tag",
+            "name": "channel",
+            "title": "=row.name",
+            "overline": "=row.kind",
+            "supporting": "=queued_words(row.queued)",
+            "image": "=row.name",
+            "chip": {
+              "value": "=row.paused ? \"Paused\" : \"\"",
+              "tone": "warning"
+            },
+            "open": "channel",
+            "preset": {
+              "brand": "=params.id"
+            },
+            "fields": [
+              "name",
+              "kind",
+              "handle",
+              "address",
+              "posted_by",
+              "how",
+              "per_week",
+              "paused",
+              "notes"
+            ],
+            "empty": "No channels yet: add each account, blog or newsletter this brand publishes to."
+          }
+        ]
+      },
+      "channel": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "channels",
+        "content": [
+          {
+            "type": "record",
+            "from": "publishing_channels",
+            "name": "channel",
+            "title": "=row.name",
+            "subtitle": "=row.handle",
+            "focus": {
+              "value": "=queued_words(row.queued)",
+              "label": "In the queue",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=row.posted_by",
+                "tone": "neutral",
+                "showIf": "=row.posted_by != \"\""
+              },
+              {
+                "value": "Paused",
+                "tone": "warning",
+                "showIf": "=row.paused"
+              }
+            ],
+            "fields": [
+              {
+                "field": "brand",
+                "icon": "star"
+              },
+              {
+                "field": "kind",
+                "icon": "box"
+              },
+              {
+                "field": "address",
+                "icon": "open"
+              },
+              {
+                "field": "how",
+                "icon": "unlock"
+              },
+              {
+                "field": "per_week",
+                "icon": "calendar"
+              },
+              {
+                "field": "notes",
+                "icon": "notes"
+              }
+            ],
+            "remove": true
+          },
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "publishing_posts",
+            "where": "=channel == params.id",
+            "sort": "-ideal_at",
+            "label": "Its posts",
+            "icon": "notes",
+            "name": "post",
+            "title": "=row.title",
+            "overline": "=row.channel",
+            "image": "=row.kind",
+            "colour": "=family_colour(row.family)",
+            "open": "post",
+            "supporting": "=when_words(row.ideal_at) + fit_words(row.characters, row.limit)",
+            "chip": {
+              "value": "=row.status",
+              "tone": "=status_tone(row.status)"
+            },
+            "preset": {
+              "channel": "=params.id"
+            },
+            "fields": [
+              {
+                "field": "title",
+                "hint": "A blog's or newsletter's headline; a social post's first words if empty"
+              },
+              {
+                "field": "text",
+                "label": "Words"
+              },
+              {
+                "field": "ideal_at",
+                "label": "Ideal time",
+                "hint": "When it would go out best; empty for any time"
+              },
+              "picture",
+              {
+                "field": "alt_text",
+                "hint": "What the picture shows, for people who can't see it"
+              },
+              "link",
+              "hashtags",
+              {
+                "field": "subtitle",
+                "hint": "A blog's standfirst or a newsletter's preview text"
+              },
+              "story",
+              {
+                "field": "status",
+                "hint": "Draft until it's approved; empty is Queued"
+              },
+              "notes"
+            ],
+            "empty": "Nothing for this channel yet: add its first post."
+          }
+        ]
+      },
+      "kind": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "kinds",
+        "content": [
+          {
+            "type": "record",
+            "from": "publishing_kinds",
+            "name": "kind of channel",
+            "title": "=row.name",
+            "subtitle": "=row.family",
+            "focus": {
+              "value": "=row.max_characters > 0.0 ? string(int(row.max_characters)) : \"No limit\"",
+              "label": "Characters",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=row.pictures == \"Required\" ? \"Picture needed\" : row.pictures == \"None\" ? \"Words only\" : \"Pictures optional\"",
+                "tone": "neutral"
+              },
+              {
+                "value": "=row.links == \"Not clickable\" ? \"Links not clickable\" : \"\"",
+                "tone": "warning"
+              },
+              {
+                "value": "Video",
+                "tone": "neutral",
+                "showIf": "=row.video"
+              }
+            ],
+            "fields": [
+              {
+                "field": "tips",
+                "icon": "idea"
+              },
+              {
+                "field": "best_times",
+                "icon": "clock"
+              },
+              "max_pictures"
             ],
             "remove": true
           }
         ]
       }
     },
-    "brief": "You help with the Content calendar. Answer what's going out when, on which channel, what's still being written and who owns it from the app's own posts (title, channel, publish_on, status, owner, copy, tags), never from memory.",
+    "brief": "This is the home's publishing desk: blog articles, newsletter issues and social posts for each brand, from draft to posted. A post is one version for one channel; a story groups the versions of one idea. Writing: read the brand's voice, Never say and hashtags, and the channel's kind for its limit, pictures and tips; add each version as a post with status Draft. Only a person approves it (Queued). Publishing: take Queued posts whose ideal time has come, the earliest first, and follow the channel's Who posts, How to reach it and notes. Set Typed in once it's in the site's editor, then Posted with its Live at link; if it fails, set Failed and say why in What went wrong. Never publish a Draft, and never invent facts, prices or quotes.",
     "suggestions": {
-      "posts": [
-        "What's going out this week?",
-        "What's still being written?"
+      "queue": [
+        "What goes out today?",
+        "Which channels are behind this week?",
+        "Why didn't this one go out?"
+      ],
+      "board": [
+        "Write next week's posts",
+        "What's waiting for approval?",
+        "Make this fit its channel"
+      ],
+      "calendar": [
+        "Where are the gaps this month?",
+        "Plan posts around our next launch"
+      ],
+      "stories": [
+        "Turn this story into a post for every channel",
+        "Write this month's newsletter",
+        "Draft a blog article from this idea"
+      ],
+      "post": [
+        "Make this shorter",
+        "Write it for another channel",
+        "Suggest a picture for it"
       ]
     },
     "formulas": {
-      "due_group": {
+      "when_group": {
         "params": [
-          "d"
+          "t"
         ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Past\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+        "formula": "=t == \"\" ? \"Any time\" : (daysBetween(t, today()) > 0 ? \"Overdue\" : (daysBetween(today(), t) == 0 ? \"Today\" : (daysBetween(today(), t) == 1 ? \"Tomorrow\" : (daysBetween(today(), t) <= 7 ? \"This week\" : \"Later\"))))"
       },
-      "due_words": {
+      "when_words": {
         "params": [
-          "d"
+          "t"
         ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day ago\" : \" days ago\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+        "formula": "=t == \"\" ? \"Any time\" : (daysBetween(today(), t) == 0 ? formatDate(t, \"Today, HH:mm\") : (daysBetween(today(), t) == 1 ? formatDate(t, \"Tomorrow, HH:mm\") : formatDate(t, \"d MMM, HH:mm\")))"
       },
-      "due_tone": {
+      "fit_words": {
         "params": [
-          "d"
+          "chars",
+          "limit"
         ],
-        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"neutral\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+        "formula": "=limit > 0.0 ? \" · \" + string(int(chars)) + \"/\" + string(int(limit)) : \"\""
       },
-      "channel_colour": {
+      "family_colour": {
         "params": [
-          "channel"
+          "family"
         ],
-        "formula": "=channel == \"Instagram\" ? \"pink\" : channel == \"Facebook\" ? \"blue\" : channel == \"LinkedIn\" ? \"indigo\" : channel == \"X\" ? \"grey\" : channel == \"TikTok\" ? \"teal\" : channel == \"Newsletter\" ? \"orange\" : channel == \"Blog\" ? \"green\" : \"grey\""
+        "formula": "=family == \"Social\" ? \"blue\" : (family == \"Blog\" ? \"green\" : (family == \"Newsletter\" ? \"orange\" : (family == \"Video\" ? \"red\" : \"grey\")))"
       },
       "status_tone": {
         "params": [
           "status"
         ],
-        "formula": "=status == \"Idea\" ? \"neutral\" : status == \"Writing\" ? \"warning\" : status == \"Ready\" ? \"primary\" : status == \"Scheduled\" ? \"purple\" : status == \"Published\" ? \"success\" : \"neutral\""
+        "formula": "=status == \"Queued\" ? \"primary\" : (status == \"Typed in\" ? \"purple\" : (status == \"Posted\" ? \"success\" : (status == \"Failed\" ? \"danger\" : \"neutral\")))"
+      },
+      "queued_words": {
+        "params": [
+          "n"
+        ],
+        "formula": "=n == 0.0 ? \"Nothing queued\" : (n == 1.0 ? \"1 post queued\" : string(int(n)) + \" posts queued\")"
+      },
+      "story_words": {
+        "params": [
+          "done",
+          "all"
+        ],
+        "formula": "=all == 0.0 ? \"No posts yet\" : string(int(done)) + \" of \" + string(int(all)) + \" out\""
+      },
+      "kind_words": {
+        "params": [
+          "most",
+          "pictures"
+        ],
+        "formula": "=(most > 0.0 ? string(int(most)) + \" characters\" : \"No limit\") + (pictures == \"Required\" ? \" · picture needed\" : (pictures == \"None\" ? \" · words only\" : \"\"))"
       }
     },
     "tests": [
       {
-        "name": "Posts going out this week, coloured by channel",
+        "name": "The queue shows what goes out next, under when, and leaves drafts out",
         "today": "2026-06-08",
         "given": [
           {
-            "table": "content_posts",
+            "table": "publishing_brands",
             "values": {
-              "title": "Summer menu",
-              "channel": "Instagram",
-              "publish_on": "2026-06-10",
-              "status": "Writing"
+              "name": "Lantern Coffee",
+              "colour": "Amber"
+            }
+          },
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Fieldnotes Studio",
+              "colour": "Teal"
+            }
+          },
+          {
+            "table": "publishing_kinds",
+            "values": {
+              "name": "X post",
+              "family": "Social",
+              "max_characters": 280,
+              "pictures": "Optional"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Lantern on X",
+              "brand": "Lantern Coffee",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Fieldnotes on X",
+              "brand": "Fieldnotes Studio",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_posts",
+            "values": {
+              "title": "Winter blend is here",
+              "channel": "Lantern on X",
+              "status": "Queued",
+              "ideal_at": "2026-06-09T09:00:00.000Z",
+              "text": "Our winter blend is back.",
+              "brand": "Lantern Coffee",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          },
+          {
+            "table": "publishing_posts",
+            "values": {
+              "title": "Half-written idea",
+              "channel": "Lantern on X",
+              "status": "Draft",
+              "brand": "Lantern Coffee",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
             }
           }
         ],
@@ -416,11 +2094,546 @@
           {
             "expect": {
               "shows": [
-                "This week",
-                "Summer menu",
-                "Instagram",
-                "10 Jun",
-                "Writing"
+                "Tomorrow",
+                "Winter blend is here",
+                "Lantern on X",
+                "Queued",
+                "25/280"
+              ],
+              "hides": [
+                "Half-written idea"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A draft is approved from its page and joins the queue",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Lantern Coffee",
+              "colour": "Amber"
+            }
+          },
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Fieldnotes Studio",
+              "colour": "Teal"
+            }
+          },
+          {
+            "table": "publishing_kinds",
+            "values": {
+              "name": "X post",
+              "family": "Social",
+              "max_characters": 280,
+              "pictures": "Optional"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Lantern on X",
+              "brand": "Lantern Coffee",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Fieldnotes on X",
+              "brand": "Fieldnotes Studio",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_posts",
+            "values": {
+              "title": "Studio open day",
+              "channel": "Fieldnotes on X",
+              "status": "Draft",
+              "text": "Come and see us on Saturday.",
+              "brand": "Fieldnotes Studio",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "channels",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Fieldnotes on X"
+            }
+          },
+          {
+            "press": "content/6/onOpen",
+            "row": {
+              "title": "Studio open day"
+            },
+            "expect": {
+              "screen": "post",
+              "shows": [
+                "A draft: read it, then Approve it to queue it."
+              ]
+            }
+          },
+          {
+            "press": "Approve",
+            "expect": {
+              "saved": [
+                {
+                  "table": "publishing_posts",
+                  "action": "update",
+                  "values": {
+                    "status": "Queued"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A post too long for its channel says how much to take out",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Lantern Coffee",
+              "colour": "Amber"
+            }
+          },
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Fieldnotes Studio",
+              "colour": "Teal"
+            }
+          },
+          {
+            "table": "publishing_kinds",
+            "values": {
+              "name": "X post",
+              "family": "Social",
+              "max_characters": 280,
+              "pictures": "Optional"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Lantern on X",
+              "brand": "Lantern Coffee",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Fieldnotes on X",
+              "brand": "Fieldnotes Studio",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_posts",
+            "values": {
+              "title": "Too long",
+              "channel": "Lantern on X",
+              "status": "Draft",
+              "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "brand": "Lantern Coffee",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "channels",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Lantern on X"
+            }
+          },
+          {
+            "press": "content/6/onOpen",
+            "row": {
+              "title": "Too long"
+            },
+            "expect": {
+              "shows": [
+                "Too long for X post: take 20 characters out before it can be queued.",
+                "300 / 280"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Posted takes a post out of the queue and into Just out",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Lantern Coffee",
+              "colour": "Amber"
+            }
+          },
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Fieldnotes Studio",
+              "colour": "Teal"
+            }
+          },
+          {
+            "table": "publishing_kinds",
+            "values": {
+              "name": "X post",
+              "family": "Social",
+              "max_characters": 280,
+              "pictures": "Optional"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Lantern on X",
+              "brand": "Lantern Coffee",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Fieldnotes on X",
+              "brand": "Fieldnotes Studio",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_posts",
+            "values": {
+              "title": "Winter blend is here",
+              "channel": "Lantern on X",
+              "status": "Typed in",
+              "ideal_at": "2026-06-08T09:00:00.000Z",
+              "text": "Our winter blend is back.",
+              "brand": "Lantern Coffee",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/2/onOpen",
+            "row": {
+              "title": "Winter blend is here"
+            },
+            "expect": {
+              "screen": "post"
+            }
+          },
+          {
+            "press": "Posted",
+            "expect": {
+              "saved": [
+                {
+                  "table": "publishing_posts",
+                  "action": "update",
+                  "values": {
+                    "status": "Posted"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "screen": "queue",
+            "expect": {
+              "shows": [
+                "Just out",
+                "Winter blend is here"
+              ],
+              "hides": [
+                "Typed in"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A brand's chip narrows the queue to its posts",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Lantern Coffee",
+              "colour": "Amber"
+            }
+          },
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Fieldnotes Studio",
+              "colour": "Teal"
+            }
+          },
+          {
+            "table": "publishing_kinds",
+            "values": {
+              "name": "X post",
+              "family": "Social",
+              "max_characters": 280,
+              "pictures": "Optional"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Lantern on X",
+              "brand": "Lantern Coffee",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Fieldnotes on X",
+              "brand": "Fieldnotes Studio",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_posts",
+            "values": {
+              "title": "Winter blend is here",
+              "channel": "Lantern on X",
+              "status": "Queued",
+              "text": "Back.",
+              "brand": "Lantern Coffee",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          },
+          {
+            "table": "publishing_posts",
+            "values": {
+              "title": "Studio open day",
+              "channel": "Fieldnotes on X",
+              "status": "Queued",
+              "text": "Saturday.",
+              "brand": "Fieldnotes Studio",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/do",
+            "row": {
+              "label": "Fieldnotes Studio"
+            },
+            "expect": {
+              "shows": [
+                "Studio open day"
+              ],
+              "hides": [
+                "Winter blend is here"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A post added on a channel's page is on that channel, queued",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Lantern Coffee",
+              "colour": "Amber"
+            }
+          },
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Fieldnotes Studio",
+              "colour": "Teal"
+            }
+          },
+          {
+            "table": "publishing_kinds",
+            "values": {
+              "name": "X post",
+              "family": "Social",
+              "max_characters": 280,
+              "pictures": "Optional"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Lantern on X",
+              "brand": "Lantern Coffee",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Fieldnotes on X",
+              "brand": "Fieldnotes Studio",
+              "kind": "X post"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "channels",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Lantern on X"
+            },
+            "expect": {
+              "screen": "channel"
+            }
+          },
+          {
+            "press": "Add a post"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "text": "Our winter blend is back on Friday."
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "publishing_posts",
+                  "action": "create",
+                  "values": {
+                    "status": "Queued",
+                    "title": "Our winter blend is back on Friday."
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "expect": {
+          "shows": [
+            "Our winter blend is back on Friday.",
+            "Queued"
+          ]
+        }
+      },
+      {
+        "name": "A story counts how many of its posts are out",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Lantern Coffee",
+              "colour": "Amber"
+            }
+          },
+          {
+            "table": "publishing_brands",
+            "values": {
+              "name": "Fieldnotes Studio",
+              "colour": "Teal"
+            }
+          },
+          {
+            "table": "publishing_kinds",
+            "values": {
+              "name": "X post",
+              "family": "Social",
+              "max_characters": 280,
+              "pictures": "Optional"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Lantern on X",
+              "brand": "Lantern Coffee",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_channels",
+            "values": {
+              "name": "Fieldnotes on X",
+              "brand": "Fieldnotes Studio",
+              "kind": "X post"
+            }
+          },
+          {
+            "table": "publishing_stories",
+            "values": {
+              "title": "Winter blend launch",
+              "brand": "Lantern Coffee",
+              "key_date": "2026-06-12"
+            }
+          },
+          {
+            "table": "publishing_posts",
+            "values": {
+              "title": "It's back",
+              "channel": "Lantern on X",
+              "story": "Winter blend launch",
+              "status": "Posted",
+              "posted_at": "2026-06-07T09:00:00.000Z",
+              "text": "Back.",
+              "brand": "Lantern Coffee",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          },
+          {
+            "table": "publishing_posts",
+            "values": {
+              "title": "Last call",
+              "channel": "Lantern on X",
+              "story": "Winter blend launch",
+              "status": "Queued",
+              "text": "Last call.",
+              "brand": "Lantern Coffee",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "stories",
+            "expect": {
+              "shows": [
+                "Winter blend launch",
+                "12 Jun · 1 of 2 out"
               ]
             }
           }
@@ -429,32 +2642,275 @@
     ]
   },
   "sample": {
-    "content_posts": [
+    "publishing_brands": [
       {
-        "title": "Behind the scenes: packing day",
-        "channel": "Instagram",
-        "publish_on": "2026-12-02",
-        "status": "Ready",
-        "copy": "Ever wondered how your order gets to you?"
+        "name": "Lantern Coffee",
+        "colour": "Amber",
+        "audience": "Coffee lovers in Leeds",
+        "voice": "Warm, plain-spoken and a little funny. Short sentences. We say \"we\", never \"the brand\".",
+        "avoid": "Prices we haven't confirmed. Other cafés by name.",
+        "hashtags": [
+          "LanternCoffee",
+          "Leeds"
+        ],
+        "website": "https://lantern.example"
       },
       {
-        "title": "December newsletter",
-        "channel": "Newsletter",
-        "publish_on": "2026-12-05",
-        "status": "Writing",
-        "tags": [
-          "seasonal"
+        "name": "Fieldnotes Studio",
+        "colour": "Teal",
+        "audience": "Small businesses who need a brand",
+        "voice": "Calm and expert. Show the work, explain the thinking.",
+        "hashtags": [
+          "design"
         ]
+      }
+    ],
+    "publishing_kinds": [
+      {
+        "name": "X post",
+        "family": "Social",
+        "max_characters": 280,
+        "pictures": "Optional",
+        "max_pictures": 4,
+        "links": "Clickable",
+        "best_times": "Weekdays 8–10am",
+        "tips": "One idea, said fast. A picture lifts it. Two hashtags at most."
       },
       {
-        "title": "Gift guide",
-        "channel": "Blog",
-        "publish_on": "2026-12-09",
-        "status": "Idea",
-        "tags": [
-          "seasonal",
-          "gifts"
-        ]
+        "name": "Instagram post",
+        "family": "Social",
+        "max_characters": 2200,
+        "pictures": "Required",
+        "max_pictures": 10,
+        "links": "Not clickable",
+        "best_times": "Lunchtime and evenings",
+        "tips": "The picture is the post. First line hooks; put the link in the bio."
+      },
+      {
+        "name": "Facebook post",
+        "family": "Social",
+        "max_characters": 63206,
+        "pictures": "Optional",
+        "links": "Clickable",
+        "tips": "Friendly and local. Questions get replies."
+      },
+      {
+        "name": "LinkedIn post",
+        "family": "Social",
+        "max_characters": 3000,
+        "pictures": "Optional",
+        "links": "Clickable",
+        "best_times": "Tuesday to Thursday mornings",
+        "tips": "Lead with what you learned. Short paragraphs."
+      },
+      {
+        "name": "Bluesky post",
+        "family": "Social",
+        "max_characters": 300,
+        "pictures": "Optional",
+        "max_pictures": 4,
+        "links": "Clickable"
+      },
+      {
+        "name": "Blog article",
+        "family": "Blog",
+        "pictures": "Optional",
+        "links": "Clickable",
+        "tips": "A headline that promises one thing, a standfirst, then subheadings every few paragraphs."
+      },
+      {
+        "name": "Newsletter issue",
+        "family": "Newsletter",
+        "pictures": "Optional",
+        "links": "Clickable",
+        "best_times": "Thursday 7am",
+        "tips": "A subject line under 50 characters, preview text that adds to it, one main story and two short ones."
+      }
+    ],
+    "publishing_channels": [
+      {
+        "name": "Lantern on X",
+        "brand": {
+          "sample": "publishing_brands",
+          "name": "Lantern Coffee"
+        },
+        "kind": {
+          "sample": "publishing_kinds",
+          "name": "X post"
+        },
+        "handle": "@lanterncoffee",
+        "posted_by": "A bot, by API",
+        "how": "X's API, through the home's connected apps",
+        "per_week": 5
+      },
+      {
+        "name": "Lantern on Instagram",
+        "brand": {
+          "sample": "publishing_brands",
+          "name": "Lantern Coffee"
+        },
+        "kind": {
+          "sample": "publishing_kinds",
+          "name": "Instagram post"
+        },
+        "handle": "@lanterncoffee",
+        "posted_by": "A bot, on its computer",
+        "how": "Signed in on the bot's computer",
+        "per_week": 3
+      },
+      {
+        "name": "Lantern Roastery on Instagram",
+        "brand": {
+          "sample": "publishing_brands",
+          "name": "Lantern Coffee"
+        },
+        "kind": {
+          "sample": "publishing_kinds",
+          "name": "Instagram post"
+        },
+        "handle": "@lanternroastery",
+        "posted_by": "A person",
+        "per_week": 1,
+        "notes": "Sam posts these from the roastery's phone."
+      },
+      {
+        "name": "Lantern blog",
+        "brand": {
+          "sample": "publishing_brands",
+          "name": "Lantern Coffee"
+        },
+        "kind": {
+          "sample": "publishing_kinds",
+          "name": "Blog article"
+        },
+        "address": "https://lantern.example/journal",
+        "posted_by": "A bot, on its computer",
+        "how": "The website's editor",
+        "per_week": 1
+      },
+      {
+        "name": "Lantern newsletter",
+        "brand": {
+          "sample": "publishing_brands",
+          "name": "Lantern Coffee"
+        },
+        "kind": {
+          "sample": "publishing_kinds",
+          "name": "Newsletter issue"
+        },
+        "posted_by": "A bot, by API",
+        "how": "Mailchimp, list Customers",
+        "per_week": 1
+      },
+      {
+        "name": "Fieldnotes on LinkedIn",
+        "brand": {
+          "sample": "publishing_brands",
+          "name": "Fieldnotes Studio"
+        },
+        "kind": {
+          "sample": "publishing_kinds",
+          "name": "LinkedIn post"
+        },
+        "posted_by": "A person",
+        "per_week": 2
+      }
+    ],
+    "publishing_stories": [
+      {
+        "title": "Winter blend launch",
+        "brand": {
+          "sample": "publishing_brands",
+          "name": "Lantern Coffee"
+        },
+        "key_date": "2026-12-10",
+        "angle": "Our winter blend is back: darker, with cherry and cocoa notes, from 10 December.",
+        "link": "https://lantern.example/winter"
+      }
+    ],
+    "publishing_posts": [
+      {
+        "title": "Winter blend is back",
+        "channel": {
+          "sample": "publishing_channels",
+          "name": "Lantern on X"
+        },
+        "story": {
+          "sample": "publishing_stories",
+          "title": "Winter blend launch"
+        },
+        "status": "Queued",
+        "ideal_at": "2026-12-10T08:30:00.000Z",
+        "text": "It's back. Our winter blend: darker, with cherry and cocoa. In the café and online from today ☕",
+        "hashtags": [
+          "LanternCoffee"
+        ],
+        "link": "https://lantern.example/winter"
+      },
+      {
+        "title": "Winter blend, close up",
+        "channel": {
+          "sample": "publishing_channels",
+          "name": "Lantern on Instagram"
+        },
+        "story": {
+          "sample": "publishing_stories",
+          "title": "Winter blend launch"
+        },
+        "status": "Draft",
+        "ideal_at": "2026-12-10T12:00:00.000Z",
+        "text": "Cherry, cocoa and a long, dark finish. Our winter blend is back from today. Link in bio."
+      },
+      {
+        "title": "Why we roast darker in winter",
+        "channel": {
+          "sample": "publishing_channels",
+          "name": "Lantern blog"
+        },
+        "story": {
+          "sample": "publishing_stories",
+          "title": "Winter blend launch"
+        },
+        "status": "Draft",
+        "subtitle": "What changes when the nights draw in, from bean to cup.",
+        "text": "Every December we roast a little darker. Here's why."
+      },
+      {
+        "title": "December at Lantern",
+        "channel": {
+          "sample": "publishing_channels",
+          "name": "Lantern newsletter"
+        },
+        "story": {
+          "sample": "publishing_stories",
+          "title": "Winter blend launch"
+        },
+        "status": "Queued",
+        "ideal_at": "2026-12-11T07:00:00.000Z",
+        "subtitle": "The winter blend is back, and so are mince pies.",
+        "text": "Hello!\n\nThe winter blend is back from 10 December…"
+      },
+      {
+        "title": "What a brand is (and isn't)",
+        "channel": {
+          "sample": "publishing_channels",
+          "name": "Fieldnotes on LinkedIn"
+        },
+        "status": "Typed in",
+        "ideal_at": "2026-12-08T09:00:00.000Z",
+        "text": "A logo isn't a brand. A brand is what people say about you when you're not in the room."
+      },
+      {
+        "title": "Saturday opening hours",
+        "channel": {
+          "sample": "publishing_channels",
+          "name": "Lantern on X"
+        },
+        "status": "Posted",
+        "ideal_at": "2026-12-05T08:00:00.000Z",
+        "posted_at": "2026-12-05T08:02:00.000Z",
+        "text": "We're open 8 till 4 this Saturday. See you there.",
+        "live_link": "https://x.com/lanterncoffee"
       }
     ]
   }

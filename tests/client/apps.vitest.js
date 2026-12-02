@@ -154,6 +154,24 @@ describe("calculated fields and named formulas in the browser", () => {
     expect(runtime.evaluate("=label(row.item, row.total)", row)).toBe("Mug 60.00");
     expect(runtime.evaluate("=with_vat(row.total) > 5000.0 && !row.big", row)).toBe(true);
   });
+
+  // A filter chip's row (D-196, D-198) is one of its totals query's groups, sent whole: its key, count and link's title.
+  it("reads a totals query's rows as its groups, not as its table's records", () => {
+    const runtime = createScreenRuntime({
+      slug: "orders",
+      version: "live",
+      tables: [orders],
+      screen: { data: { all: { from: "orders" }, items: { from: "orders", groupBy: "item" } }, content: [] },
+      screenKey: "list",
+      params: {},
+      onEffects: () => {},
+      onError: () => {},
+      api: { query: async () => ({ records: [] }) }
+    });
+    const group = runtime.rowScope("=data.items", { key: "Mug", count: 3, label: "Mug" });
+    expect([group.table, runtime.evaluate('=row.label + " " + string(row.count)', group)]).toEqual([null, "Mug 3"]);
+    expect(runtime.rowScope("=data.all", { id: "1", item: "Mug" }).table).toBe(orders);
+  });
 });
 
 // Charts: groups named by field type, money plotted in units, lines in key order, pies of at most

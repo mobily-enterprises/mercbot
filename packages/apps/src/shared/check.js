@@ -699,6 +699,8 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
           checkFormFieldWords(`${path}.fields[${index}]`, item, report);
           // Left out of what the app's bot is shown of the screen (D-147).
           if (item.private !== undefined && typeof item.private !== "boolean") report(`${path}.fields[${index}].private`, "is true to leave the field out of what the app's bot is shown of the screen.");
+          // Started at the value the last record was added with, on this device (D-198); an edit form shows the record's.
+          if (item.remember !== undefined && item.remember !== true) report(`${path}.fields[${index}].remember`, "is true to start the field of a form adding a record at the value the last one was added with.");
           // A link field's choices (D-144): one of the screen's lists of the table it links to, never its totals.
           const list = item.choices === undefined ? null : screenData[DATA_REFERENCE.exec(String(item.choices))?.[1]];
           const link = table.fields.find((field) => !field.obsolete && field.key === item.field && field.type === "link");

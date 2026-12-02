@@ -1,5 +1,6 @@
 import { computed, shallowRef } from "vue";
 import { homeDay } from "@local/apps/shared";
+import { FIELD_REFERENCE, showValue } from "./appRuntime.js";
 
 // What a board, a calendar and a timeline (D-140) share: the part's records as cards, their words, a card's click, and
 // moving a card, which the server makes as an edit of its record (runtime.move); the lists are read again either way,
@@ -26,6 +27,10 @@ export function useBoardCards(props, runtime) {
   /** The part's field named by a setting (groupBy, date, start, end), or null. */
   const fieldOf = (key) => table.value?.fields.find((field) => !field.obsolete && field.key === props.node[key]) || null;
   const words = (setting, record) => {
+    // A plain field shows as its type does, as a list's lines do: a link by its record's name, not its id (D-198).
+    const key = FIELD_REFERENCE.exec(String(setting ?? ""))?.[1];
+    const field = key && table.value?.fields.find((entry) => !entry.obsolete && entry.key === key);
+    if (field) return record?.[key] === null || record?.[key] === undefined || record?.[key] === "" ? "" : String(showValue(field, record[key]));
     const value = runtime.evaluate(setting, runtime.rowScope(props.node.rows, record));
     return value === undefined || value === null || value === "" ? "" : String(value);
   };

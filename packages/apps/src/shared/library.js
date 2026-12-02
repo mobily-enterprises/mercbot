@@ -261,7 +261,7 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
   }
   // Filter chips (D-196): one chip for each value of a field in use, with how many; one picked at a time narrows the
   // records, tapped again shows them all. The values are a totals query's groups ({ key, count }, a link's with its
-  // record's title as `label`).
+  // record's title as `label`). They show while there are two values to choose between, or one is picked (D-198).
   let filterChips = null;
   const filterField = node.filter === undefined || node.rows ? null : typed(table, node.filter);
   if (filterField) {
@@ -276,7 +276,8 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
       rows: `=data.${values}`,
       label: filterField.type === "link" ? "=row.label" : "=row.key",
       selected: `=state.${picked} == row.key`,
-      do: [{ set: { state: picked, value: `=state.${picked} == row.key ? "" : row.key` } }]
+      do: [{ set: { state: picked, value: `=state.${picked} == row.key ? "" : row.key` } }],
+      showIf: `=size(data.${values}) > 1 || state.${picked} != ""`
     };
   }
   data[rows] = remember(node.rows

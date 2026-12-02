@@ -317,3 +317,55 @@ describe("an app's switch, off", () => {
     }
   });
 });
+
+// A create form's remembered field (D-198): it starts at the value the last record was added with, kept on this device
+// for the app's table, so a channel picked once stays picked across reloads; an edit form shows the record's own.
+describe("a form's remembered field", () => {
+  const posts = {
+    id: "t2",
+    key: "posts",
+    label: "Posts",
+    fields: [
+      { key: "title", label: "Title", type: "text", options: {} },
+      { key: "channel", label: "Channel", type: "link", options: { target: "t3" } }
+    ]
+  };
+  async function renderPosts(node, storage) {
+    const runs = [];
+    const adding = { ...runtime, slug: "publishing", queryTable: () => posts, tableNamed: () => posts, linkChoices: async () => [], run: async (steps, options) => { runs.push(options.formValues); return { created: [{ table: "posts", id: "9" }] }; } };
+    vi.stubGlobal("window", { localStorage: storage });
+    const app = createSSRApp({ render: () => h(AppForm, { node, path: "content/0" }) });
+    app.provide(APP_SCREEN_KEY, adding);
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    return { html: await renderToString(app), runs };
+  }
+  const kept = () => {
+    const items = { "mercbot.app.publishing.posts.channel": JSON.stringify({ value: "7", title: "Lantern on X" }) };
+    return { items, getItem: vi.fn((key) => items[key] ?? null), setItem: vi.fn((key, value) => { items[key] = value; }) };
+  };
+
+  it("starts a new record at the value the last one was added with, and keeps the value it's added with", async () => {
+    const storage = kept();
+    try {
+      const { html, runs } = await renderPosts({ type: "form", table: "posts", fields: ["title", { field: "channel", remember: true }], buttons: [{ type: "button", label: "Add" }] }, storage);
+      expect(html).toContain("Lantern on X");
+      storage.items["mercbot.app.publishing.posts.channel"] = "";
+      await calls.form.submit("content/0/buttons/0/do");
+      expect(runs).toEqual([{ title: null, channel: "7" }]);
+      expect(storage.setItem).toHaveBeenCalledWith("mercbot.app.publishing.posts.channel", JSON.stringify({ value: "7", title: "Lantern on X" }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("leaves a field without remember, and an edit form, as they are", async () => {
+    const storage = kept();
+    try {
+      await renderPosts({ type: "form", table: "posts", fields: ["title", "channel"], buttons: [{ type: "button", label: "Add" }] }, storage);
+      await renderPosts({ type: "form", record: "=data.poster", fields: [{ field: "channel", remember: true }] }, storage);
+      expect(storage.getItem).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

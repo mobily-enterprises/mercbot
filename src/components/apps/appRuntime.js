@@ -210,7 +210,9 @@ export function createScreenRuntime({
   }
 
   function rowScope(rowsReference, record) {
-    const table = queryTable(referenced(rowsReference));
+    const name = referenced(rowsReference);
+    // A totals query's rows are its groups, { key, count, label }, not its table's records (D-196, D-198).
+    const table = screen.data?.[name]?.groupBy ? null : queryTable(name);
     if (!table) return { variables: { row: "map" }, values: { row: record || {} }, record, table: null };
     return { variables: { row: celSchema(table) }, values: { row: formulaRecord(table, record) }, record, table };
   }

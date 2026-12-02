@@ -429,9 +429,10 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     let rowTarget = null;
     const referenced = (reference) => (reference === "=row" ? rowTarget : recordTables[DATA_REFERENCE.exec(String(reference || ""))?.[1]]);
     const rowsQuery = tableNode ? screen.data?.[DATA_REFERENCE.exec(String(tableNode.rows))?.[1]] : null;
-    if (rowsQuery?.script) {
-      // A script's row (D-166): no table to read it again from, so what the browser sends of it is only ever handed to
-      // a script, which works through the gate as the person, or shown; a step that would change it is refused.
+    if (rowsQuery?.script || rowsQuery?.groupBy) {
+      // A script's row (D-166), or a totals query's group (D-198, a filter chip's): no table to read it again from, so
+      // what the browser sends of it is only ever handed to a script, which works through the gate as the person, or
+      // shown; a step that would change it is refused.
       const refused = scriptRowRefusal(steps);
       if (refused) throw new GateError(400, scriptRowMessage(refused), { code: "apps_script_row_step" });
       variables.row = "map";

@@ -68,6 +68,17 @@ test("a correct app passes the save check", () => {
 });
 
 // D-168: the platform picks an app's navigation by the window and draws its Settings page at /apps/<slug>/settings.
+// A form's field may start at the value the last record was added with (D-198): "remember": true, nothing else.
+test("a form's remembered field is true or refused, saying what it does", () => {
+  const remembering = (remember) => {
+    const definition = app();
+    definition.screens.edit.content[1].fields = ["name", { field: "status", remember }];
+    return checkApp(definition, tables);
+  };
+  assert.deepEqual(remembering(true), []);
+  assert.deepEqual(remembering("yes"), [{ path: "screens.edit.content[1].fields[1].remember", message: "is true to start the field of a form adding a record at the value the last one was added with." }]);
+});
+
 test("a definition's own screen named settings is refused, saying the platform's Settings page has that address", () => {
   const definition = app();
   definition.screens.settings = { content: [{ type: "text", value: "Shops" }] };

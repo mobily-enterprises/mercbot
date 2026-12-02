@@ -329,14 +329,16 @@ export function createTrial({ apps, runtime, scripts }) {
    */
   async function rowOf(ctx, slug, loaded, screenKey, path, row, state, params) {
     const name = DATA_REFERENCE.exec(String(rowsPartAt(loaded.definition.screens[screenKey], path)?.rows || ""))?.[1];
-    const script = Boolean(name && loaded.definition.screens[screenKey].data?.[name]?.script);
+    const query = name ? loaded.definition.screens[screenKey].data?.[name] : null;
+    // A script's rows, and a totals query's groups (D-198), are sent whole: there's no record to name by its id.
+    const script = Boolean(query?.script || query?.groupBy);
     const byValues = row !== null && typeof row === "object";
     if (!byValues && !script) return row;
     if (!name) {
       throw new GateError(400, "This press isn't on a list or table's rows, so it has no row to name.", { code: "apps_try_row_missing", params: { query: null } });
     }
-    const { records = [] } = await runtime.query(ctx, { slug, version: "draft", screen: screenKey, query: name, state, params, loaded });
-    const rows = Array.isArray(records) ? records : [];
+    const { records = [], totals } = await runtime.query(ctx, { slug, version: "draft", screen: screenKey, query: name, state, params, loaded });
+    const rows = query?.groupBy && Array.isArray(totals) ? totals : Array.isArray(records) ? records : [];
     if (byValues) {
       const matches = (entry) => entry && typeof entry === "object" && Object.entries(row).every(([key, wanted]) => sameValue(entry[key], wanted));
       const found = rows.find(matches);

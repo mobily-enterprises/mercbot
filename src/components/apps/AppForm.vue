@@ -89,6 +89,37 @@ const toStored = (field, value) => {
   return value === "" ? null : value;
 };
 
+const typedIn = (entry) => !isFileField(entry.def) && !isWorkedOut(entry.def);
+
+// A create form's remembered fields ({ field, remember: true }): each starts at the value the last record was added with,
+// kept on this device for the app's table, so a channel picked once stays picked across reloads.
+const rememberedKey = (entry) => `mercbot.app.${runtime.slug}.${table.value?.key}.${entry.field}`;
+const remembering = () => (creating.value && typeof window !== "undefined" ? entries.value.filter((entry) => entry.remember === true && typedIn(entry)) : []);
+function recall() {
+  for (const entry of remembering()) {
+    try {
+      const kept = JSON.parse(window.localStorage.getItem(rememberedKey(entry)) || "null");
+      if (!kept || kept.value === undefined) continue;
+      if (entry.def.type === "link") links.now[entry.field] = { value: String(kept.value), title: String(kept.title ?? `#${kept.value}`) };
+      draft[entry.field] = entry.def.type === "link" ? String(kept.value) : kept.value;
+    } catch {
+      // A value this device can't read is no value.
+    }
+  }
+}
+function keep() {
+  for (const entry of remembering()) {
+    const value = draft[entry.field];
+    if (value === "" || value === null || value === undefined) continue;
+    const title = entry.def.type === "link" ? linkItems(entry.field).find((item) => item.value === value)?.title : undefined;
+    try {
+      window.localStorage.setItem(rememberedKey(entry), JSON.stringify({ value, ...(title ? { title } : {}) }));
+    } catch {
+      // A device that keeps nothing starts the next one empty.
+    }
+  }
+}
+
 // A new record's empty fields aren't wrong yet: their problems show once the person has typed there.
 const touched = reactive(new Set());
 function reset(next = record.value) {
@@ -96,6 +127,7 @@ function reset(next = record.value) {
   for (const key of Object.keys(pending)) delete pending[key];
   for (const key of Object.keys(draft)) delete draft[key];
   for (const field of table.value?.fields || []) draft[field.key] = toInput(field, next?.[field.key]);
+  recall();
 }
 // Read again while open (a live screen, D-144): what the person typed stays, the rest shows the record as it is now.
 watch(record, (next, previous) => {
@@ -107,7 +139,6 @@ watch(record, (next, previous) => {
   fresh.touched.forEach((key) => touched.add(key));
 }, { immediate: true });
 
-const typedIn = (entry) => !isFileField(entry.def) && !isWorkedOut(entry.def);
 // Material 3's text field (D-170 amended): its helper text under it, shown until a problem takes its place, and its
 // suffix (the unit) after the value; the label only names the field. A hinted field keeps 8px under its hint.
 const helper = (entry) => ({
@@ -232,6 +263,7 @@ async function submit(steps) {
     }
   }
   attaching.steps = "";
+  keep();
   reset(null);
   if (chosen.length) await runtime.reloadChanged([table.value.id]);
 }
