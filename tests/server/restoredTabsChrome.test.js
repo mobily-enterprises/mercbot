@@ -110,6 +110,7 @@ test("a page asking \"Leave site?\" doesn't stop the computer sleeping, and its 
   const typed = await first.act(BOT, "Post box", { text: "Half a post" });
   assert.equal(typed.success, true, typed.message);
   const started = Date.now();
+  // jskit-test: fixed-wait - not a wait: puts the bot's computer to sleep, the step whose length this measures
   await first.sleep(BOT);
   assert.ok(Date.now() - started < 10000, `asleep in ${Date.now() - started} ms, not held by the dialog`);
   const back = await server("other").tabs(BOT, { action: "list" });
