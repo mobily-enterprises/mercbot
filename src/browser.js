@@ -54,4 +54,39 @@ function watchElementVisible(element, onChange) {
   return () => observer.disconnect();
 }
 
-export { closestElement, pageMatchesMedia, watchElementVisible, pageMediaDevices, pageMediaQuery, pageSpeechSynthesis, supportedTimeZones };
+/** Shows `element` full screen and turns the screen sideways, where the browser can (Android); an iPhone can't, so nothing. */
+function enterLandscapeFullScreen(element) {
+  // readable-check: allow method-probe - platform object: element full screen and the orientation lock are missing from iPhones' browsers
+  if (typeof element?.requestFullscreen !== "function" || document.fullscreenElement) return;
+  const { orientation } = window.screen;
+  element.requestFullscreen({ navigationUI: "hide" })
+    // readable-check: allow method-probe - platform object: the orientation lock is missing from some browsers that have full screen
+    .then(() => (typeof orientation?.lock === "function" ? orientation.lock("landscape") : null))
+    .catch(() => {});
+}
+
+/** Leaves full screen and lets the screen turn freely again. */
+function leaveLandscapeFullScreen() {
+  const { orientation } = window.screen;
+  // readable-check: allow method-probe - platform object: the orientation lock is missing from iPhones' browsers
+  if (typeof orientation?.unlock === "function") orientation.unlock();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+/** Whether this is a phone: a touch screen whose shorter side is under 600 pixels, however it's held. */
+function isPhone() {
+  return pageMatchesMedia("(pointer: coarse)") && Math.min(window.screen.width, window.screen.height) < 600;
+}
+
+export {
+  closestElement,
+  enterLandscapeFullScreen,
+  isPhone,
+  leaveLandscapeFullScreen,
+  pageMatchesMedia,
+  watchElementVisible,
+  pageMediaDevices,
+  pageMediaQuery,
+  pageSpeechSynthesis,
+  supportedTimeZones
+};

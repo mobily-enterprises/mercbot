@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { computerApi, computerKey } from "./computerApi.js";
+import { attachScreenTouch } from "./screenTouch.js";
 
 // A chat's computer's whole desktop over VNC (D-13, D-197), scaled to fit. View-only unless `control` is on;
 // in control, the person's mouse and keys go through the same connection.
@@ -12,9 +13,26 @@ const props = defineProps({
   // Why the computer didn't start, when its last wake failed: shown with Try again, which asks for another (`retry`).
   problem: { type: String, default: "" }
 });
-const emit = defineEmits(["connected", "disconnected", "retry"]);
+const emit = defineEmits(["connected", "disconnected", "retry", "zoom"]);
 
 const target = ref(null);
+const viewport = ref(null);
+// The view's zoom (D-201): 1 fits the whole desktop; pinching grows the box noVNC fits it into, which the viewport
+// scrolls (screenTouch.js).
+const zoom = ref(1);
+function show(next, left, top) {
+  const box = target.value;
+  const frame = viewport.value;
+  if (!box || !frame) return;
+  zoom.value = Math.min(4, Math.max(1, next));
+  box.style.width = `${zoom.value * 100}%`;
+  box.style.height = `${zoom.value * 100}%`;
+  frame.scrollLeft = Math.max(0, left);
+  frame.scrollTop = Math.max(0, top);
+  emit("zoom", zoom.value);
+}
+const fit = () => show(1, 0, 0);
+let detachTouch = null;
 
 // noVNC checks a channel's properties on its own prototype only; some browsers (like the
 // preview's) subclass WebSocket, so hand it a plain object that forwards to the real socket.
@@ -153,15 +171,30 @@ watch([() => computerKey(props.chatId), () => props.awake], ([, awake]) => {
   if (awake) connect();
 });
 
-onMounted(connect);
-onBeforeUnmount(disconnect);
+onMounted(() => {
+  connect();
+  if (viewport.value) {
+    detachTouch = attachScreenTouch(viewport.value, {
+      canvas: () => target.value?.querySelector("canvas"),
+      control: () => props.control,
+      view: () => ({ zoom: zoom.value, left: viewport.value.scrollLeft, top: viewport.value.scrollTop }),
+      show
+    });
+  }
+});
+onBeforeUnmount(() => {
+  detachTouch?.();
+  disconnect();
+});
 
-defineExpose({ focus: () => rfb?.focus() });
+defineExpose({ focus: () => rfb?.focus(), fit });
 </script>
 
 <template>
   <v-theme-provider theme="dark" with-background class="mb-vnc">
-    <div ref="target" class="mb-vnc__target" />
+    <div ref="viewport" class="mb-vnc__viewport">
+      <div ref="target" class="mb-vnc__target" />
+    </div>
     <div v-if="failed" class="mb-vnc__waiting mb-vnc__waiting--failed" role="alert">
       <p>Couldn't reach the screen.</p>
       <button type="button" class="mb-vnc__retry" @click.stop="retry">Try again</button>
@@ -184,6 +217,14 @@ defineExpose({ focus: () => rfb?.focus() });
   height: 100%;
   overflow: hidden;
   background: rgb(var(--v-theme-surface));
+}
+
+/* The fingers are the view's (screenTouch.js): the browser neither scrolls nor zooms the page under them. */
+.mb-vnc__viewport {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
 }
 
 .mb-vnc__target {

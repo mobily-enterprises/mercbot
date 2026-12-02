@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
+import { enterLandscapeFullScreen, isPhone, leaveLandscapeFullScreen, pageMediaQuery } from "@/browser.js";
 import { refusedWork, saidByServer } from "./accountApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { afterStateChange, computerApi, useComputerStream } from "./computerApi.js";
@@ -25,6 +26,24 @@ const props = defineProps({
 const emit = defineEmits(["close", "done", "taught", "take-over", "hand-back", "failure", "minimise", "restore"]);
 
 const active = ref(true);
+const root = ref(null);
+const screen = ref(null);
+
+// On a phone (D-201) the computer takes the whole screen, sideways: its desktop is wide. Where the browser allows it
+// (Android), the view goes full screen and turns itself; elsewhere a card asks to turn the phone. A finger is the mouse
+// in control, two fingers move the view and pinch it in and out (screenTouch.js); Fit brings it back whole.
+const phone = ref(false);
+const upright = ref(false);
+const zoom = ref(1);
+let uprightQuery = null;
+const readUpright = () => {
+  upright.value = Boolean(uprightQuery?.matches);
+};
+function enterFullScreen() {
+  if (phone.value && !props.minimised) enterLandscapeFullScreen(root.value.$el);
+}
+const leaveFullScreen = leaveLandscapeFullScreen;
+watch(() => props.minimised, (minimised) => (minimised ? leaveFullScreen() : enterFullScreen()));
 const { state, error } = useComputerStream(computed(() => props.chatId), active);
 
 // Why this view's wake failed: the computer went from waking back to asleep with its reason, or the wake itself was
@@ -108,12 +127,21 @@ function onKey(event) {
 onMounted(() => {
   wake();
   window.addEventListener("keydown", onKey, true);
+  phone.value = isPhone();
+  if (phone.value) {
+    uprightQuery = pageMediaQuery("(orientation: portrait)");
+    readUpright();
+    uprightQuery.addEventListener("change", readUpright);
+    enterFullScreen();
+  }
 });
 
 onBeforeUnmount(() => {
   if (teachState.value === "recording") dismissTeach();
   active.value = false;
   window.removeEventListener("keydown", onKey, true);
+  if (uprightQuery) uprightQuery.removeEventListener("change", readUpright);
+  if (phone.value) leaveFullScreen();
 });
 </script>
 
@@ -121,8 +149,9 @@ onBeforeUnmount(() => {
   <v-theme-provider
     theme="dark"
     with-background
+    ref="root"
     class="mb-live"
-    :class="{ 'mb-live--mini': minimised }"
+    :class="{ 'mb-live--mini': minimised, 'mb-live--phone': phone && !minimised }"
     :role="minimised ? 'region' : 'dialog'"
     aria-label="This chat's computer"
   >
@@ -192,19 +221,30 @@ onBeforeUnmount(() => {
       :class="{ 'mb-live__stage--control': inControl, 'mb-live__stage--recording': teachState === 'recording' }"
     >
       <MercbotVncScreen
+        ref="screen"
         :chat-id="chatId"
         :awake="state === 'awake'"
         :problem="problem"
         :control="inControl && !minimised"
         @retry="wake"
+        @zoom="zoom = $event"
         @connected="connected = true"
         @disconnected="connected = false"
       />
     </div>
 
+    <div v-if="phone && upright && !minimised" class="mb-live__turn" role="status">
+      <v-icon icon="$screenRotation" size="48" />
+      <p class="mb-live__turn-title">Turn your phone sideways</p>
+      <p class="mb-live__turn-text">The computer's screen is wide. Once it's across, pinch to zoom and move it with two fingers.</p>
+    </div>
+
     <button v-if="minimised" type="button" class="mb-live__restore" aria-label="Show this chat's computer full size" @click="emit('restore')" />
 
     <v-theme-provider v-show="!minimised" theme="light" with-background class="mb-live__control">
+      <button v-if="zoom > 1" type="button" class="mb-live__fit" aria-label="Fit the whole screen" title="Fit the whole screen" @click="screen?.fit()">
+        <v-icon icon="$fitScreen" size="18" />
+      </button>
       <template v-if="inControl">
         <v-icon icon="$arrowSelectorTool" size="16" />
         <span class="mb-live__label">You have control. {{ bot ? `${bot.name} waits` : "Its bots wait" }} until you hand it back.</span>
@@ -497,6 +537,99 @@ onBeforeUnmount(() => {
 .mb-live__restore:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: -2px;
+}
+
+.mb-live__fit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: -10px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: rgb(var(--v-theme-on-surface));
+  cursor: pointer;
+}
+
+.mb-live__fit:hover {
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+
+/* A phone (D-201): the screen fills the whole display, edge to edge. The title gives its room to the desktop; Minimise
+   and Close sit on a surface of their own at the top, as the control pill does at the foot, readable over any page. */
+.mb-live--phone .mb-live__stage {
+  inset: 0;
+  border-radius: 0;
+}
+
+.mb-live--phone .mb-live__stage--control,
+.mb-live--phone .mb-live__stage--recording {
+  outline-offset: -2px;
+}
+
+.mb-live--phone .mb-live__title {
+  display: none;
+}
+
+.mb-live--phone .mb-live__minimise,
+.mb-live--phone .mb-live__collapse {
+  top: max(8px, env(safe-area-inset-top));
+  z-index: 2;
+  background: rgb(var(--v-theme-surface-container-lowest));
+  box-shadow: 0 2px 8px rgba(var(--v-theme-shadow), 0.3);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.mb-live--phone .mb-live__minimise {
+  right: max(48px, calc(env(safe-area-inset-right) + 40px));
+  border-radius: 16px 0 0 16px;
+}
+
+.mb-live--phone .mb-live__collapse {
+  right: max(16px, calc(env(safe-area-inset-right) + 8px));
+  border-radius: 0 16px 16px 0;
+}
+
+.mb-live--phone .mb-live__control {
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 2;
+  transform: translateX(-50%);
+}
+
+.mb-live--phone .mb-teach {
+  z-index: 2;
+}
+
+.mb-live__turn {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(var(--v-theme-surface), 0.94);
+  color: rgb(var(--v-theme-on-surface));
+  text-align: center;
+}
+
+.mb-live__turn-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.mb-live__turn-text {
+  max-width: 320px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 
 @media (max-width: 599px) {

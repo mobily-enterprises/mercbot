@@ -7243,3 +7243,29 @@ CPUs for an idle browser is insanity.
   bare metal, but in a virtual machine it needs nested virtualization, which gVisor's guidance calls not recommended for
   production, and it opens the host's KVM to a sandbox that escapes gVisor's own kernel. It stays a per-server setting
   for a bare-metal machine.
+
+## D-201 — A chat's computer on a phone: full screen, sideways, pinch and pan (2026-12-02)
+
+*The owner: "on phones, the computer view is awkward. I would make it full screen regardless, phone must be tilted,
+double fingers will move around, pinch zoom out and in."*
+
+On a phone (a touch screen whose shorter side is under 600 pixels, `src/browser.js` `isPhone`) the live view
+(`MercbotLiveView.vue`) fills the whole display, edge to edge, with no title. Minimise and Close sit on a small surface
+of their own at the top and the control pill at the foot, both readable over any page. Where the browser can (Android),
+opening it goes full screen and locks the screen sideways (`enterLandscapeFullScreen`), and minimising or closing gives
+both back. Held upright, a card asks to turn the phone sideways, since the desktop is wide.
+
+Fingers (`screenTouch.js`, on the screen's viewport in `MercbotVncScreen.vue`): with control, one finger is the mouse (a
+tap clicks, a drag drags, a long press right-clicks); two fingers pinch the view in and out, up to four times, around
+the point between them, and move it; watching, one finger moves a zoomed view too. noVNC never sees a touch, since its
+own gestures scroll and zoom the computer's desktop instead of the view. The view zooms by growing the box noVNC fits
+the desktop into, inside a viewport that scrolls, so a tap lands where noVNC reckons it does at any zoom (a CSS
+transform would move the picture but not noVNC's sums) and the desktop is redrawn sharp. Once zoomed, a Fit button in
+the control pill brings the whole screen back.
+
+Proved by `tests/client/screenTouch.vitest.js` (a pinch keeps the point under the fingers, clamped to whole and four
+times; a tap clicks there only in control; a drag; a long press right-clicks; watching moves the view; two fingers
+never reach the mouse). Seen in Preview in a touch phone context (390×844 and 844×390): upright, full screen with the
+turn card; sideways, the desktop at 844×390 from edge to edge; a real two-finger pinch zoomed it three times around the
+fingers, and Fit brought it back. Not tried on a real phone: the orientation lock and full screen on Android, and how
+it feels under real fingers.
