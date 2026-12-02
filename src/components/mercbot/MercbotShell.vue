@@ -710,6 +710,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         :chat-id="liveView.chatId"
         :whose="liveWhose"
         :in-control="liveView.inControl"
+        :archived="Boolean(openable(liveView.chatId)?.archivedAt)"
         :handover="Boolean(liveView.handover)"
         :teach="Boolean(liveView.teach)"
         @taught="finishTeaching"

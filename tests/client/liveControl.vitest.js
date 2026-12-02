@@ -44,6 +44,48 @@ describe("a take-over the server refuses", () => {
   });
 });
 
+describe("a refusal of the chat's computer", () => {
+  // The server says why it refused (an archived chat, a busy computer): the person reads its words, not "Try again".
+  const archived = () => Object.assign(new Error("This chat is archived. Unarchive it to continue."), { status: 409, code: "bots_chat_archived" });
+  const liveSaying = (said) => useLiveView({
+    store: { appendMessages: () => {} },
+    work: {},
+    chatBotFace: () => ({ name: "Chef" }),
+    chatLeader: () => ({ id: "7", name: "Chef" }),
+    reportFailure: (text) => said.push(text)
+  });
+
+  it("says what the server said for a take-over and a hand-back", async () => {
+    const said = [];
+    const live = liveSaying(said);
+    const { takeOver, handBack } = api;
+    api.takeOver = async () => { throw archived(); };
+    api.handBack = async () => { throw Object.assign(new Error("This chat's computer is busy with another hand-back. Try again in a moment."), { status: 503 }); };
+    try {
+      await live.takeOver({ chatId: "9" });
+      await live.handBack({ chatId: "9" });
+    } finally {
+      Object.assign(api, { takeOver, handBack });
+    }
+    expect(said).toEqual(["This chat is archived. Unarchive it to continue.", "This chat's computer is busy with another hand-back. Try again in a moment."]);
+  });
+
+  it("keeps its own words when the server gave none", async () => {
+    const said = [];
+    const live = liveSaying(said);
+    const { takeOver, handBack } = api;
+    api.takeOver = async () => { throw Object.assign(new Error("Failed to fetch"), { status: 0 }); };
+    api.handBack = async () => { throw Object.assign(new Error("Internal server error."), { status: 500 }); };
+    try {
+      await live.takeOver({ chatId: "9" });
+      await live.handBack({ chatId: "9" });
+    } finally {
+      Object.assign(api, { takeOver, handBack });
+    }
+    expect(said).toEqual(["You couldn't take over just now. Try again.", "That didn't hand back. Try again."]);
+  });
+});
+
 describe("someone else taking over an open computer", () => {
   it("puts this person's live view back to watching, and says so", async () => {
     const live = await inControl();

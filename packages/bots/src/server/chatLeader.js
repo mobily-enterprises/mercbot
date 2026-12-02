@@ -1,6 +1,12 @@
 import { BotsError } from "./botsError.js";
 import { leaderIn } from "./records/leader.js";
 
+/** Routines as a line names them: `routine "A"` or `routines "A", "B"`. */
+const named = (routines) => `${routines.length === 1 ? "routine" : "routines"} ${routines.map((routine) => `"${routine.name}"`).join(", ")}`;
+
+/** The chat's line about its lead or its routines (`body`: its event and text). Run in the change's transaction. */
+const postLine = (messages, chatId, body, txOptions) => messages.append(String(chatId), [{ kind: "event", role: "system", body }], txOptions);
+
 /**
  * The routines of the chat's seats given move to its leader (D-197: only the leader runs routines in its chat), each as
  * it is, and the chat says so with a line when any moved. Run in the change's transaction.
@@ -14,13 +20,9 @@ export async function routinesToLeader({ work, messages }, chatId, fromChatBotId
   const others = fromChatBotIds.map(String).filter((id) => id !== leader.chatBotId);
   const moved = await work.moveRoutines(others, leader.chatBotId, txOptions);
   if (!moved.length) return;
-  const names = moved.map((routine) => `"${routine.name}"`).join(", ");
-  const text = `${moved.length === 1 ? `The routine ${names} runs` : `The routines ${names} run`} as ${leader.botName} now, as it leads this chat.`;
-  await messages.append(String(chatId), [{ kind: "event", role: "system", body: { event: "routines_moved", text } }], txOptions);
+  const text = `The ${named(moved)} ${moved.length === 1 ? "runs" : "run"} as ${leader.botName} now, as it leads this chat.`;
+  await postLine(messages, chatId, { event: "routines_moved", text }, txOptions);
 }
-
-/** Routines as a line names them: `routine "A"` or `routines "A", "B"`. */
-const named = (routines) => `${routines.length === 1 ? "routine" : "routines"} ${routines.map((routine) => `"${routine.name}"`).join(", ")}`;
 
 /**
  * The routines of the chat's seats given, whose chat has no bot left, wait there, paused, for the next bot that joins
@@ -30,7 +32,7 @@ async function routinesWait({ work, messages }, chatId, fromChatBotIds, txOption
   const parked = await work.parkRoutines(fromChatBotIds, chatId, txOptions);
   if (!parked.length) return;
   const text = `The ${named(parked)} won't run until a bot joins this chat: paused, ${parked.length === 1 ? "it waits" : "they wait"} for one.`;
-  await messages.append(String(chatId), [{ kind: "event", role: "system", body: { event: "routines_waiting", text } }], txOptions);
+  await postLine(messages, chatId, { event: "routines_waiting", text }, txOptions);
 }
 
 /**
@@ -49,14 +51,14 @@ export async function routinesTakenOver(records, chatId, txOptions) {
   if (!taken.length) return;
   const it = taken.length === 1 ? "it" : "them";
   const text = `${leader.botName} takes over the paused ${named(taken)}: resume ${it} when you want ${it} to run.`;
-  await messages.append(String(chat.id), [{ kind: "event", role: "system", body: { event: "routines_taken", text } }], txOptions);
+  await postLine(messages, chat.id, { event: "routines_taken", text }, txOptions);
 }
 
 /** The chat's lead given to `next`, chosen so it keeps it, with the chat's line saying so. Run in the change's transaction. */
 async function leadGoesTo({ chats, messages }, chatId, next, txOptions) {
   await chats.chooseLeader(chatId, next.chatBotId, txOptions);
   const text = `${next.botName} leads this chat now: it uses the chat's computer and runs its routines.`;
-  await messages.append(String(chatId), [{ kind: "event", role: "system", body: { event: "leader", botId: next.botId, text } }], txOptions);
+  await postLine(messages, chatId, { event: "leader", botId: next.botId, text }, txOptions);
 }
 
 /**
@@ -167,10 +169,10 @@ export async function tellLeadChanges({ chats }, notices, chatIds, options) {
  * bots' routines there move to it. Whoever may invite bots to the chat chooses it, among its bots that aren't archived;
  * the chat says so with a line, and its people hear of the change. The chat routes' service's (chatMembers.js), with its
  * readers and checks.
- * @param {{ chats: object, work: object, messages: object, notices: object, tell: Function, openChat: Function,
+ * @param {{ chats: object, work: object, messages: object, notices: object, openChat: Function,
  *   requireMayInviteBots: Function, get: Function }} parts
  */
-export function leaderChooser({ chats, work, messages, notices, tell, openChat, requireMayInviteBots, get }) {
+export function leaderChooser({ chats, work, messages, notices, openChat, requireMayInviteBots, get }) {
   return async function chooseLeader(chatId, botId, options) {
     const chat = await openChat(chatId, options);
     await requireMayInviteBots(chat, options);
@@ -185,10 +187,7 @@ export function leaderChooser({ chats, work, messages, notices, tell, openChat, 
       await leadGoesTo({ chats, messages }, chat.id, next, txOptions);
       await routinesToLeader({ work, messages }, chat.id, bots.map((entry) => entry.chat_bot_id), next, txOptions);
     });
-    const people = (await chats.people(chat.id, options)).map((person) => person.user_id);
-    await tell(people, chat.id, "members");
-    await notices.publishEach("bots", people, { type: "messages", chatId: String(chat.id) })
-      .catch((error) => console.warn("Telling people about a chat's new line failed; they see it on their next read.", error));
+    await tellLeadChanges({ chats }, notices, [chat.id], options);
     return get(chat.id, options);
   };
 }

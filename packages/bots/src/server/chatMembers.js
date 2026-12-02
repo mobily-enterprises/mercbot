@@ -402,7 +402,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   }
 
   // The bot that leads a chat (D-197), chosen by whoever may invite bots to it (chatLeader.js).
-  const chooseLeader = leaderChooser({ chats, work: records.work, messages, notices, tell, openChat, requireMayInviteBots, get });
+  const chooseLeader = leaderChooser({ chats, work: records.work, messages, notices, openChat, requireMayInviteBots, get });
 
   /** A chat's new title, by its maker or an owner or admin. */
   async function rename(chatId, title, options) {

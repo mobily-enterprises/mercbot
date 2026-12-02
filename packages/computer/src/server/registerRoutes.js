@@ -73,15 +73,25 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     return true;
   }
 
+  /**
+   * The computer a request would wake or use (placeOf), or null with the refusal sent: a 404, an archived chat, or a
+   * paused home while it's asleep.
+   */
+  async function usablePlaceOf(request, reply) {
+    const found = await placeOf(request, reply);
+    if (!found || refusedWhileArchived(found, reply) || (await refusedWhilePaused(request, reply, found.computerId))) return null;
+    return found;
+  }
+
   router.register("GET", `${base}/computer`, home, async function computerStatus(request, reply) {
     const computerId = await computerOf(request, reply);
     if (computerId) reply.send(await computer.status(computerId));
   });
 
   router.register("POST", `${base}/computer/wake`, home, async function wakeComputer(request, reply) {
-    const found = await placeOf(request, reply);
+    const found = await usablePlaceOf(request, reply);
     const computerId = found?.computerId;
-    if (!computerId || refusedWhileArchived(found, reply) || (await refusedWhilePaused(request, reply, computerId))) return;
+    if (!computerId) return;
     computer.wake(computerId).catch((error) => console.warn("Waking a computer failed; its screen shows it asleep.", error));
     reply.send(await computer.status(computerId));
   });
@@ -99,9 +109,9 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
 
   // One of the computer's files opened in its app on its desktop (D-23), for the person to work on in the live view.
   router.register("POST", `${base}/computer/open`, home, async function openFile(request, reply) {
-    const found = await placeOf(request, reply);
+    const found = await usablePlaceOf(request, reply);
     const computerId = found?.computerId;
-    if (!computerId || refusedWhileArchived(found, reply) || (await refusedWhilePaused(request, reply, computerId))) return;
+    if (!computerId) return;
     const virtualPath = String(request.body?.path || "");
     try {
       // The file is one of the computer's folders: its chat's, or the home's (R6).
@@ -125,9 +135,9 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
   // Taking over the computer and handing it back (D16): anyone who can open the chat. Each posts its line in the chat
   // and answers it with who has control now: { messages, control }.
   router.register("POST", `${base}/computer/take-over`, home, async function takeOver(request, reply) {
-    const found = await placeOf(request, reply);
+    const found = await usablePlaceOf(request, reply);
     const computerId = found?.computerId;
-    if (!computerId || refusedWhileArchived(found, reply) || (await refusedWhilePaused(request, reply, computerId))) return;
+    if (!computerId) return;
     await answered(reply, async () => computer.takeOver(computerId, await request.callOptions()));
   });
   router.register("POST", `${base}/computer/hand-back`, home, async function handBack(request, reply) {

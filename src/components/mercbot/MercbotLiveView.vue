@@ -15,6 +15,8 @@ const props = defineProps({
   // Who runs this computer, what it is and who may use it (chatView.js leaderLine and computerLine).
   whose: { type: String, default: "" },
   inControl: { type: Boolean, default: false },
+  // An archived chat's computer (D-101) can only be watched: the server refuses taking it over.
+  archived: { type: Boolean, default: false },
   handover: { type: Boolean, default: false },
   teach: { type: Boolean, default: false },
   // Shrunk to a small live picture beside the chats (D-185): the same view, so the screen stays connected.
@@ -211,8 +213,11 @@ onBeforeUnmount(() => {
       </template>
       <template v-else>
         <v-icon icon="$visibility" size="16" />
-        <span class="mb-live__label">Watching</span>
-        <button type="button" class="mb-live__button mb-live__button--dark" :disabled="!connected" @click="emit('take-over')">Take over</button>
+        <span v-if="archived" class="mb-live__label">Watching · this chat is archived</span>
+        <template v-else>
+          <span class="mb-live__label">Watching</span>
+          <button type="button" class="mb-live__button mb-live__button--dark" :disabled="!connected" @click="emit('take-over')">Take over</button>
+        </template>
       </template>
     </v-theme-provider>
   </v-theme-provider>
@@ -388,8 +393,10 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
-  padding: 0 4px 0 14px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  min-height: 36px;
+  padding: 4px 4px 4px 14px;
   border-radius: 18px;
   background: rgb(var(--v-theme-surface-container-lowest));
   box-shadow: 0 4px 12px rgba(var(--v-theme-shadow), 0.3);
@@ -399,11 +406,12 @@ onBeforeUnmount(() => {
 
 .mb-live__label {
   font-size: 13px;
+  line-height: 18px;
   color: rgb(var(--v-theme-on-surface-variant));
-  white-space: nowrap;
 }
 
 .mb-live__button {
+  flex: none;
   height: 28px;
   padding: 0 14px;
   border: 0;

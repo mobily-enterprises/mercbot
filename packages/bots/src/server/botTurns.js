@@ -47,6 +47,9 @@ function computerLines(status, seat) {
   ];
 }
 
+/** Whether the turn's bot, seated in the chat, is its leader (D-197): it alone uses the chat's computer and runs routines. */
+const leadsIn = (seat, leader) => Boolean(seat.chat_bot_id) && leader?.chatBotId === String(seat.chat_bot_id);
+
 /**
  * The state note's line on the chat's computer for a bot that doesn't lead the chat (D-197): who does, and how to get
  * a step done on it. A request's bot from outside the chat (O22) says what's needed in its answer.
@@ -217,7 +220,7 @@ export function createBotTurns({
     const latest = [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body?.text || "";
     // Only the chat's leader uses its computer and runs its routines (D-197).
     const lead = leader === undefined ? await records.directory.leaderOf(seat.chat_id, call) : leader;
-    const leads = Boolean(seat.chat_bot_id) && lead?.chatBotId === String(seat.chat_bot_id);
+    const leads = leadsIn(seat, lead);
     const status = leads ? await computer.status(String(seat.chat_id)) : null;
     const routines = leads ? await records.work.routinesOf(seat.chat_bot_id, call) : [];
     const skills = await integrations.skillNames(call, { limit: SKILLS_SHOWN });
@@ -382,7 +385,7 @@ export function createBotTurns({
       computer,
       files,
       seat,
-      leadsChat: Boolean(seat.chat_bot_id) && leader?.chatBotId === String(seat.chat_bot_id),
+      leadsChat: leadsIn(seat, leader),
       routineRun,
       routine,
       botSkills: template?.skills || [],

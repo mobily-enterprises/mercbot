@@ -1,13 +1,14 @@
 <script setup>
 import { computed, inject, ref, watch } from "vue";
 import MercbotChatComputer from "./MercbotChatComputer.vue";
+import { saidByServer } from "./accountApi.js";
 import { chatRights } from "./chatMenus.js";
 import { computerApi } from "./computerApi.js";
 import { MERCBOT_CHAT_KEY } from "./shellChat.js";
 
 // A chat's one computer (D14, D16, D-197), run by its leader bot, for Chat details and a direct chat's bot card. Its
 // status is read when it's shown and again when `computerNews` (the shell's count per chat's computer, by chat id) says
-// it changed; Hand back is sent here, and its line shown in the chat. Reset is for the home's owners and admins, the
+// it changed, or when Try again asks after it failed; Hand back is sent here, and its line shown in the chat. Reset is for the home's owners and admins, the
 // chat's maker, and in a direct chat its person (as the server allows).
 const props = defineProps({
   chat: { type: Object, required: true },
@@ -45,6 +46,11 @@ watch(() => `${chatId.value} ${hasBots.value} ${props.computerNews[chatId.value]
   if (hasBots.value) read();
 }, { immediate: true });
 
+function retry() {
+  status.value = null;
+  read();
+}
+
 async function handBack() {
   handingBack.value = true;
   try {
@@ -52,7 +58,7 @@ async function handBack() {
     shellChat.appendMessages(chatId.value, result.messages || []);
     await read();
   } catch (error) {
-    shellChat.reportFailure("That didn't hand back. Try again.", error);
+    shellChat.reportFailure(saidByServer(error, "That didn't hand back. Try again."), error);
   } finally {
     handingBack.value = false;
   }
@@ -62,7 +68,7 @@ async function reset() {
   try {
     status.value = await computerApi.reset(chatId.value);
   } catch (error) {
-    shellChat.reportFailure("That computer didn't reset. Try again.", error);
+    shellChat.reportFailure(saidByServer(error, "That computer didn't reset. Try again."), error);
   } finally {
     resetting.value = false;
   }
@@ -85,6 +91,7 @@ async function reset() {
       @open-live="emit('open-live', $event)"
       @hand-back="handBack"
       @reset="reset"
+      @retry="retry"
     />
   </section>
 </template>

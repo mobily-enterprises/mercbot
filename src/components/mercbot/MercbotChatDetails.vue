@@ -90,11 +90,13 @@ const noRoutines = computed(() => {
     ? `No routines run in this chat. Ask ${leader.name} to do something on a schedule: it runs this chat's routines.`
     : "No routines run in this chat. A bot that joins it can run some.";
 });
+// The chat's routines: null while they load, "failed" when they didn't (with Try again), else the list.
 async function loadRoutines() {
+  routines.value = null;
   try {
     routines.value = (await chatsApi.routinesIn(props.chat.id)).routines || [];
   } catch (error) {
-    routines.value = [];
+    routines.value = "failed";
     emit("failure", error);
   }
 }
@@ -237,6 +239,10 @@ function confirmAsked() {
       <section class="mb-chat-details__group" aria-label="Routines">
         <h3>Routines</h3>
         <p v-if="routines === null" class="mb-chat-details__none">Loading…</p>
+        <p v-else-if="routines === 'failed'" class="mb-chat-details__none">
+          Routines didn't load.
+          <v-btn size="small" variant="text" prepend-icon="$refresh" @click="loadRoutines">Try again</v-btn>
+        </p>
         <p v-else-if="!routines.length" class="mb-chat-details__none">{{ noRoutines }}</p>
         <ul v-else class="mb-chat-details__routines">
           <li v-for="routine in routines" :key="routine.id" class="mb-chat-details__routine">
@@ -360,6 +366,12 @@ function confirmAsked() {
   background: none;
   color: rgb(var(--v-theme-on-surface-variant));
   cursor: pointer;
+}
+
+.mb-chat-details__remove:focus-visible,
+.mb-chat-details__lead:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-chat-details__rename {

@@ -1,15 +1,16 @@
 import { computed, ref } from "vue";
+import { saidByServer } from "./accountApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { computerApi } from "./computerApi.js";
 
 /**
- * Why a take-over was refused, in plain words: the computer didn't start (the server says so), or its chat is gone for
- * the person. Someone else having it never refuses: taking over takes it from them (computerControl.js).
+ * Why a take-over was refused, in plain words: its chat is gone for the person, or what the server said (the computer
+ * didn't start, the chat is archived). Someone else having it never refuses: taking over
+ * takes it from them (computerControl.js).
  */
 function takeOverRefusal(error) {
-  if (error?.code === "computer_not_started" && error.message) return error.message;
   if (error?.status === 404) return "This chat's computer isn't there any more.";
-  return "You couldn't take over just now. Try again.";
+  return saidByServer(error, "You couldn't take over just now. Try again.");
 }
 
 /**
@@ -83,7 +84,7 @@ export function useLiveView({ store, work, chatBotFace, chatLeader, reportFailur
       const result = await computerApi.handBack(String(chatId));
       store.appendMessages(String(chatId), result.messages);
     } catch (error) {
-      reportFailure("That didn't hand back. Try again.", error);
+      reportFailure(saidByServer(error, "That didn't hand back. Try again."), error);
     }
   }
 

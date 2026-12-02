@@ -4,7 +4,7 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
-import { computerLine } from "../../src/components/mercbot/chatView.js";
+import { computerLine, resetComputersLine } from "../../src/components/mercbot/chatView.js";
 import { MERCBOT_CHAT_KEY } from "../../src/components/mercbot/shellChat.js";
 
 // A chat's computer (D14, D16, D-197; the owner: "The UI needs to be clear about this, and users must be able to take
@@ -118,6 +118,42 @@ describe("a chat's computer", () => {
     expect(button(html, "Take over")).toEqual({ text: "Take over", disabled: true });
     expect(failures).toEqual([down]);
   });
+
+  it("offers Try again when its status didn't load", async () => {
+    computer.answers.set("9", Object.assign(new Error("down"), { status: 503 }));
+    const html = await computers({ chat: KITCHEN }, { afterReads: MercbotChatComputers });
+    expect(button(html, "Try again")).toEqual({ text: "Try again", disabled: false });
+  });
+});
+
+describe("an archived chat's computer", () => {
+  // An archived chat is read-only (D-101), its computer too: the server refuses waking, taking over and resetting it,
+  // so the entry offers only Watch, and Hand back while someone has it, and says why.
+  const ARCHIVED = { ...KITCHEN, madeBy: "2", archivedAt: "2026-11-21T10:00:00.000Z" };
+  const shown = (props) => rendered(MercbotChatComputer, { chat: ARCHIVED, me: "2", homeName: "Rossi family", canReset: true, ...props });
+
+  it("offers Watch only, and says it can only be watched", async () => {
+    const html = await shown({ status: status() });
+    expect(buttons(html).map((entry) => entry.text)).toEqual(["Watch"]);
+    expect(text(html)).toContain("This chat is archived, so its computer can only be watched.");
+  });
+
+  it("while someone has control, offers Hand back to its leader, not Take over", async () => {
+    const html = await shown({ status: status({ control: { userId: "1", name: "Anna Rossi", since: "2026-11-22T10:00:00Z" } }) });
+    expect(buttons(html).map((entry) => entry.text)).toEqual(["Watch", "Hand back"]);
+    expect(text(html)).toContain("Anna has control of this chat's computer. You can hand it back to Shopper.");
+    expect(text(html)).not.toContain("take it over");
+  });
+});
+
+describe("Settings' Reset of your chats' computers", () => {
+  it("says how many were reset, or that there was none to reset", () => {
+    expect([0, 1, 3].map(resetComputersLine)).toEqual([
+      "None of the chats only you are in has a computer to reset",
+      "Your chat's computer was reset",
+      "Your chats' 3 computers were reset"
+    ]);
+  });
 });
 
 describe("resetting a chat's computer", () => {
@@ -198,6 +234,12 @@ describe("the live view of a chat's computer", () => {
 
   it("in a chat with no leader, says its bots wait until you hand it back", async () => {
     expect(text(await live({ bot: null, inControl: true }))).toContain("You have control. Its bots wait until you hand it back.");
+  });
+
+  it("in an archived chat, says it's only watched, with no Take over", async () => {
+    const html = await live({ archived: true });
+    expect(text(html)).toContain("Watching · this chat is archived");
+    expect(button(html, "Take over")).toBeUndefined();
   });
 
   it("while you watch, offers Take over", async () => {

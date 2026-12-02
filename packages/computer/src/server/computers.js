@@ -655,8 +655,6 @@ export function createComputers({
 
   /** A reset starts the computer afresh: its saved browser goes, and with it what was signed in there. */
   const reset = (computerId) => run("reset", computerId);
-  /** Which of the chats given have a computer to reset (records.existing). */
-  const existing = (chatIds) => records.existing(chatIds);
 
   // While a person has control of a computer, the bot's own calls that act on it are refused, naming them (D16).
   const takeOvers = createComputerControl({ records, directory, chats, messages, notices, wake, system });
@@ -762,7 +760,8 @@ export function createComputers({
     sleep,
     sleepHome,
     reset,
-    existing,
+    // Which of the chats given have a computer to reset.
+    existing: records.existing,
     browse,
     tabs,
     startSignIn,

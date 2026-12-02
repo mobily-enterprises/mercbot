@@ -114,8 +114,11 @@ async function rossiHome(context) {
   return { homeId, anna, ben, carla, bots, family, plans };
 }
 
-/** One server's computers and the computer routes, on the test's records, with what they told people kept. */
-async function startComputers(context) {
+/**
+ * One server's computers and the computer routes, on the test's records, with what they told people kept. `paused`: the
+ * home's paused message, as the meter answers it (D-73).
+ */
+async function startComputers(context, { paused = null } = {}) {
   const { records, computer: resources, systemContext } = await startChatRecords(knex, context);
   const log = [];
   const told = [];
@@ -145,7 +148,7 @@ async function startComputers(context) {
   context.after(() => computers.shutdown());
   const routes = new Map();
   const http = { router: { register: (method, route, _options, handler) => routes.set(`${method} ${route}`, handler) } };
-  registerRoutes(http, { computer: computers, files, records, streams: new Set(), meter: { pausedMessage: async () => null } });
+  registerRoutes(http, { computer: computers, files, records, streams: new Set(), meter: { pausedMessage: async () => paused } });
   return { records, computers, routes, log, told, notices };
 }
 
@@ -423,3 +426,19 @@ test("an archived chat's computer is read-only: it isn't woken, taken over, rese
   assert.equal((await ask(routes, "GET", "/computer", asAnna)).status, 200);
   assert.equal((await ask(routes, "POST", "/computer/hand-back", asAnna)).body.control, null);
 });
+
+test("a paused home's computer isn't woken, taken over or given a file while it's asleep, saying why; one awake still is", async (context) => {
+  const paused = "This home is paused. Its work starts again once it's unpaused.";
+  const { computers, routes } = await startComputers(context, { paused });
+  const { homeId, anna, family, plans } = await rossiHome(context);
+  const asAnna = (chatId) => ({ homeId, userId: anna, chatId, manages: true });
+  for (const route of ["/computer/wake", "/computer/take-over", "/computer/open"]) {
+    const answer = await ask(routes, "POST", route, asAnna(family.id));
+    assert.deepEqual({ status: answer.status, code: answer.body?.code, error: answer.body?.error }, { status: 402, code: "work_paused", error: paused }, route);
+  }
+  assert.equal((await computers.status(family.id)).state, "asleep", "nothing woke it");
+  // One awake already stays usable, for the work running on it.
+  await computers.wake(plans.id);
+  assert.equal((await ask(routes, "POST", "/computer/take-over", asAnna(plans.id))).status, 200);
+});
+

@@ -9,8 +9,9 @@ import { COMPUTER_GREY } from "@/theme/palettes.js";
 // it (the chat's leader), that it belongs to the chat and who can use it, what's signed in on it, and Watch, Take over
 // and Hand back. While a person has it, no bot acts on it. As the server has it (computerControl.js), anyone in the
 // chat can take it over, from its leader or from the person who has it, and anyone in the chat can hand it back.
-// `status` is computerApi.status's answer, null until it comes. Reset, for whoever may (`canReset`), asks first and
-// starts the computer afresh.
+// `status` is computerApi.status's answer, null until it comes; when it didn't come (`failed`), Try again asks again.
+// Reset, for whoever may (`canReset`), asks first and starts the computer afresh. An archived chat's computer (D-101)
+// can only be watched, and handed back while someone has it: the server refuses the rest, so it isn't offered.
 const props = defineProps({
   chat: { type: Object, required: true },
   me: { type: String, default: "" },
@@ -21,7 +22,7 @@ const props = defineProps({
   canReset: { type: Boolean, default: false },
   resetting: { type: Boolean, default: false }
 });
-const emit = defineEmits(["open-live", "hand-back", "reset"]);
+const emit = defineEmits(["open-live", "hand-back", "reset", "retry"]);
 const askingReset = ref(false);
 
 const leader = computed(() => leaderOf(props.chat));
@@ -35,8 +36,13 @@ const control = computed(() => props.status?.control || null);
 const mine = computed(() => Boolean(control.value) && String(control.value.userId) === String(props.me));
 const someoneElse = computed(() => Boolean(control.value) && !mine.value);
 const signIns = computed(() => props.status?.signIns || []);
-// While someone else has it: who, and that it can be taken over or handed back to its leader.
-const waitLine = computed(() => `${controlLine(control.value, props.me)} of this chat's computer. You can still take it over, or hand it back${leader.value ? ` to ${leader.value.name}` : ""}.`);
+const archived = computed(() => Boolean(props.chat.archivedAt));
+// While someone else has it: who, and that it can be taken over (not in an archived chat) or handed back to its leader.
+const waitLine = computed(() => {
+  const toLeader = leader.value ? ` to ${leader.value.name}` : "";
+  const can = archived.value ? `You can hand it back${toLeader}` : `You can still take it over, or hand it back${toLeader}`;
+  return `${controlLine(control.value, props.me)} of this chat's computer. ${can}.`;
+});
 const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (coding)` : signIn.label);
 </script>
 
@@ -47,6 +53,7 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
       <p class="mb-chat-computer__name">This chat's computer</p>
       <p v-if="leader" class="mb-chat-computer__leader">{{ leaderLine(chat) }}</p>
       <p class="mb-chat-computer__line">{{ computerLine(chat, homeName) }}</p>
+      <p v-if="archived" class="mb-chat-computer__line">This chat is archived, so its computer can only be watched.</p>
       <p v-if="failed" class="mb-chat-computer__state">Its status didn't load.</p>
       <p v-else-if="!status" class="mb-chat-computer__state">Loading…</p>
       <p v-else class="mb-chat-computer__state">
@@ -61,8 +68,9 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
       </template>
       <div class="mb-chat-computer__actions">
         <v-btn size="small" variant="tonal" prepend-icon="$visibility" @click="emit('open-live', { ...where, control: false })">Watch</v-btn>
+        <v-btn v-if="failed" size="small" variant="tonal" prepend-icon="$refresh" @click="emit('retry')">Try again</v-btn>
         <v-btn
-          v-if="!mine"
+          v-if="!mine && !archived"
           size="small"
           variant="flat"
           color="primary"
@@ -82,7 +90,7 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
           Hand back
         </v-btn>
         <v-btn
-          v-if="canReset"
+          v-if="canReset && !archived"
           size="small"
           variant="text"
           :disabled="someoneElse || !status"

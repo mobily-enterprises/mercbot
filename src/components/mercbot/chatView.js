@@ -181,6 +181,12 @@ export function computerLine(chat, homeName) {
   return `It belongs to this chat. The chat is public, so everyone in ${homeName} can watch it and use what's signed in on it.`;
 }
 
+/** What Settings' Reset of the computers of the chats only you are in did, by how many it reset. */
+export function resetComputersLine(count) {
+  if (!count) return "None of the chats only you are in has a computer to reset";
+  return count === 1 ? "Your chat's computer was reset" : `Your chats' ${count} computers were reset`;
+}
+
 /** Who has a chat's computer now: "You have control", "Anna has control", or "" while its leader does. */
 export function controlLine(control, me = "") {
   if (!control) return "";

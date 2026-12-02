@@ -92,13 +92,16 @@ chat's members can watch it and use what's signed in on it."), its state ("Aslee
 have control" or " · <Name> has control"), "Signed in on it" (each sign-in, coding ones as "<label> (coding)", or
 "Nothing yet."), Watch and Take over, Hand back while anyone has control, and Reset for whoever may reset it (asking
 first, "Reset this chat's computer?"); while someone else has it, "<Name> has control of this chat's computer. You can
-still take it over, or hand it back to <Leader>." A chat with no bots says "No bots in this chat, so its computer isn't
-used." A direct chat's bot card shows the same entry, under "<Bot> leads this chat and uses its computer."; a bot's card
+still take it over, or hand it back to <Leader>." Its status not loaded says "Its status didn't load." with Try again.
+In an archived chat (read-only, D-101) it says "This chat is archived, so its computer can only be watched." and offers
+Watch, and Hand back while someone has it, never Take over or Reset, which the server refuses. A chat with no bots says
+"No bots in this chat, so its computer isn't used." A direct chat's bot card shows the same entry, under "<Bot> leads this chat and uses its computer."; a bot's card
 opened beside another chat says "Each chat has one computer, which the bot that leads it uses. Open one from that
 chat's details." and marks each shared chat it leads " · <Bot> leads it". The live view (`MercbotLiveView.vue`) is
 titled "This chat's computer", with "Run by <Leader> · <who can watch it>" under it (`MercbotShell.vue` `liveWhose`),
-and shows "Watching" with Take over, or "You have control. <Leader> waits until you hand it back." with Hand back ("I'm
-done" when the bot asked the person to do something there); Escape hands back. One computer is open at a time (D-185,
+and shows "Watching" with Take over ("Watching · this chat is archived", without it, in an archived chat), or "You have control. <Leader> waits until you hand it back." with Hand back ("I'm
+done" when the bot asked the person to do something there); Escape hands back. A take-over or hand-back the server
+refuses shows the server's own sentence (`accountApi.js` `saidByServer`), as Reset and Hand back in Chat details do. One computer is open at a time (D-185,
 `useLiveView.js`): opening another puts the open one away as closing it does (a person in control hands it back), and
 opening the one open brings it back full size. Minimise (beside the close) shrinks the same view, still connected, to a
 card at the chat's top right, below its header and left of the apps' panel and details (320 × 236, 208 × 166 on a

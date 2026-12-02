@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import { accountApi } from "./accountApi.js";
+import { resetComputersLine } from "./chatView.js";
 
 // Settings → Computer: your chats' computers, one per chat (D-197). The browser is kept current
 // for you, so they're always up to date; Reset, after asking, closes the browser of each chat only
@@ -14,7 +15,7 @@ async function reset() {
   resetting.value = true;
   try {
     const { reset: count } = await accountApi.resetComputers();
-    emit("notify", count === 1 ? "Your chat's computer was reset" : `Your chats' ${count} computers were reset`);
+    emit("notify", resetComputersLine(count));
   } catch (error) {
     emit("failure", error);
   } finally {

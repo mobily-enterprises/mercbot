@@ -14,7 +14,11 @@ import { shellPreferences } from "../../src/components/mercbot/shellPreferences.
 // computer) are stand-ins that show the chat they were given.
 // The chat's routines, as the server lists them.
 const routines = vi.hoisted(() => ({ listed: [] }));
-vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { routinesIn: async () => ({ routines: routines.listed }) } }));
+// `listed` an Error: the list fails with it.
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { routinesIn: async () => {
+  if (routines.listed instanceof Error) throw routines.listed;
+  return { routines: routines.listed };
+} } }));
 const stub = vi.hoisted(() => (vue, name) => ({
   default: vue.defineComponent({
     name,
@@ -212,6 +216,14 @@ describe("Chat details", () => {
     expect(empty(await details({ chat: chatOf({ bots: [] }), me: "2" }, { afterReads: true }))).toContain("No routines run in this chat. A bot that joins it can run some.");
   });
 
+  it("says when its routines didn't load, with Try again, never that none run", async () => {
+    routines.listed = Object.assign(new Error("down"), { status: 503 });
+    const html = await details({ chat: chatOf({ leaderBotId: "7" }), me: "2", onFailure: () => {} }, { afterReads: true });
+    expect(text(html)).toContain("Routines didn't load.");
+    expect(text(html)).not.toContain("No routines run");
+    expect(buttons(html).some((entry) => entry.text === "Try again")).toBe(true);
+  });
+
   it("has the tabs Chat, Files and Computer, and opens the one kept on this device", async () => {
     const shown = {};
     for (const tab of ["details", "files", "computer"]) {
@@ -253,5 +265,16 @@ describe("Chat details", () => {
       held: true
     });
     expect(joinIn(await details({ chat: chatOf({ bots: [] }), me: "1" })), "no bots, no switch").toBeNull();
+  });
+});
+
+describe("Chat details' small round buttons on keyboard focus", () => {
+  // A bot's Make leader star (D-197) and its Remove: the secondary focus ring, 2px and set 2px off (docs/ui-style.md, 10).
+  it("show the secondary focus ring", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../../src/components/mercbot/MercbotChatDetails.vue", import.meta.url), "utf8");
+    const css = /<style scoped>([\s\S]*?)<\/style>/u.exec(source)?.[1] || "";
+    const body = /\.mb-chat-details__remove:focus-visible,\s*\.mb-chat-details__lead:focus-visible\s*\{([^}]*)\}/u.exec(css)?.[1] || "";
+    expect(body.replace(/\s+/gu, " ").trim()).toBe("outline: 2px solid rgb(var(--v-theme-secondary)); outline-offset: 2px;");
   });
 });
