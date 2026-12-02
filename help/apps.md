@@ -28,7 +28,7 @@ Every app is internal: everyone in your home uses it, such as a customer list, s
 
 ## One shared set of data
 
-All the apps in a home share one set of tables. If your customer list and your invoices app both need customers, they use the same customers table, so a change in one shows in the other at once. App Center's **My data** lists every table, how many records it holds and which apps use it.
+All the apps in a home share one set of tables. If your customer list and your invoices app both need customers, they use the same customers table, so a change in one shows in the other at once. BotApp Center's **My data** lists every table, how many records it holds and which apps use it.
 
 Three rules hold everywhere:
 
@@ -38,32 +38,32 @@ Three rules hold everywhere:
 
 See [Your data: tables, fields and records](/help/apps-data) and [Versions, activity and undoing changes](/help/apps-versions).
 
-## Where to find App Center
+## Where to find BotApp Center
 
-**App Center** is the first row of the sidebar, under your home's name and **Search**, with **Home files** below it. The apps you've pinned are listed in the sidebar's own **Apps** section, above **People**, each with its picture and name, so you can open them in one click; the apps whose bot you've talked to are listed there too. You can pin up to eight; your pins are your own. Selecting one opens it (see below). The **+** beside the **Apps** heading opens **Get apps**, where more apps come from.
+**BotApp Center** is the first row of the sidebar, under your home's name and **Search**, with **Home files** below it. The apps you've pinned are listed in the sidebar's own **Apps** section, above **People**, each with its picture and name, so you can open them in one click; the apps whose bot you've talked to are listed there too. You can pin up to eight; your pins are your own. Selecting one opens it (see below). The **+** beside the **Apps** heading opens **Get BotApps**, where more apps come from.
 
-Opening App Center shows these tabs:
+Opening BotApp Center shows these tabs:
 
-- **My apps**: first a **Create an app** tile, then a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. Select a tile to open the app. The **⋮** menu on a tile pins it to the sidebar, previews its draft or changes its picture, and for owners and admins has **Rename** and **Remove app**.
-- **Get apps**: ready-made apps to start from.
+- **My BotApps**: first a **Create an app** tile, then a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. Select a tile to open the app. The **⋮** menu on a tile pins it to the sidebar, previews its draft or changes its picture, and for owners and admins has **Rename** and **Remove app**.
+- **Get BotApps**: ready-made apps to start from.
 - **My data**: every table in the home.
 - **Activity**: every change to the home's data and apps.
 - **Scripts**: every script in the home, grouped by its app, with what it does, its kind and when it last ran; and the web addresses scripts may call.
 - **Look**: the colours, font and logo your apps use.
 
-You make an app by talking to your Builder: there's nothing to set up in App Center. The **Create an app** tile explains this, with examples, and its **Talk to** button opens your chat with the Builder, the one **Message** opens on its card. Once you've read it on a device, the tile goes; while your home has no apps, it stays.
+You make an app by talking to your Builder: there's nothing to set up in BotApp Center. The **Create an app** tile explains this, with examples, and its **Talk to** button opens your chat with the Builder, the one **Message** opens on its card. Once you've read it on a device, the tile goes; while your home has no apps, it stays.
 
 ### Closing an app
 
 The **X** at the top left of an app goes back to your chats in one click, whichever of its screens and records you're on, and keeps the app open in the bar at the bottom of the page, where you left it. To close it for good, use **Close app** in the bar (see below). Moving between an app's screens doesn't add to your browser's history, so your browser's Back button never steps through them.
 
-App Center has its own **X**, which takes you back to where you were before you opened App Center. Point at it to see where it goes: **Back to** and the chat's title (**Back to chat** when the chat has no title), **Back to Home files**, or **Back to Mercbot**. **Ctrl+[** does the same.
+BotApp Center has its own **X**, which takes you back to where you were before you opened BotApp Center. Point at it to see where it goes: **Back to** and the chat's title (**Back to chat** when the chat has no title), **Back to Home files**, or **Back to Mercbot**. **Ctrl+[** does the same.
 
 An app's own address opened in a new tab or from a bookmark shows the app on its own page; its **X** goes to your chats. Your phone's or browser's **Back** button asks first when it would take you out of the app: **Exit** and the app's name leaves, **Cancel** keeps you where you are.
 
 ## Keep apps open while you chat
 
-An app opens the same way wherever you open it from: the sidebar's **Apps** section, an App Center tile, a draft's **Preview** in a chat, or a link. It gets its own screen, where you left it last time, and its icon joins the bar at the bottom of the page, after **Chats**. Your chats are one tap away, and the app stays open while you carry on chatting.
+An app opens the same way wherever you open it from: the sidebar's **Apps** section, an BotApp Center tile, a draft's **Preview** in a chat, or a link. It gets its own screen, where you left it last time, and its icon joins the bar at the bottom of the page, after **Chats**. Your chats are one tap away, and the app stays open while you carry on chatting.
 
 **The bar** shows **Chats** and each open app. Select one to jump straight there: each app is still where you left it, and a dot on Chats means another chat has news. The app's **X** goes back to your chats and keeps the app open. To close an app, press and hold it in the bar (or right-click it) and choose **Close app**; on a computer you can also point at it and select its small **×**, or press **Delete** on it after moving there with the keyboard (**Shift+F10** opens its menu). Your open apps are remembered on each device, up to eight; an app removed from your home leaves the bar. Links an app opens to Mercbot itself, such as **Ask Builder**, open in your chats.
 

@@ -7546,3 +7546,22 @@ computerTime module") without a decision; the code cited D-73. Changes D-73's **
 Proved by `tests/server/computerTime.test.js`, `tests/server/meter.test.js`, `tests/server/usage.integration.test.js`
 and `tests/server/computers.integration.test.js` ("a computer's time awake is recorded for its chat's leader when it
 sleeps, and when its server stops while it's awake").
+
+## D-207 — Pinned rooms sit in Rooms; a swipe opens the phone's drawer; apps are BotApps (2026-12-02)
+
+**Pinned rooms.** A room the person pins is no longer in the top "Pinned chats" block: it's in **Rooms**, right under
+the home's everyone chat and above every other room, in the person's own pin order, however new messages come in
+(`chatDirectory.js` `rooms.pinned`). Dragging one reorders the pinned rooms among themselves; the drop still sends
+every pin's order (`pins`), as `PUT …/chat-pins` takes it. Pinned chats with people and bots stay at the top, as before
+(`tiles`). Folded, Rooms shows a pinned room only while it needs the person, as any other room.
+
+**Swipe to open.** On a phone, a swipe toward the right over the chat, past a third of the screen or a quick flick,
+opens the chat list's drawer (`MercbotDrawer.vue`, `drawerSwipe.js` `swipeOpens`), unless it starts on something that
+scrolls sideways (`scrollsSideways`); the computer's screen keeps its touches (`screenTouch.js`).
+
+**BotApps.** What people read says **BotApp Center**, **My BotApps** and **Get BotApps**, where it said App Center, My
+apps and Get apps.
+
+Proved by `tests/client/chatDirectory.vitest.js`, `tests/client/chatList.vitest.js`, `tests/client/chatDrag.vitest.js`,
+`tests/client/drawer.vitest.js` and `tests/client/sidebarPlaces.vitest.js`; `tests/e2e/pinned-chats.spec.ts` follows
+the new layout but wasn't run for this change.

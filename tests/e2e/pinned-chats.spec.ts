@@ -2,13 +2,13 @@ import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
 import { connectTestDb, expect, focusRing, homeApi, homeWithBen, openShell, seedChat, seedMessage, shell, test, textContrast, type Page } from "./harness";
 
-// Pinned chats in the sidebar (D-112, D-135, D-189), on the Test Preview target, in a home of each test's own. The
-// person's own pins stay at the top of the list, "Pinned chats": each a row like any other, a Rooms row's height and
-// width, with its face, its whole name, its pin mark and its marks, in pin order. A pinned row opens its chat, shows it
-// selected, has a pinned chat's menu, drags to reorder the pins (the new order shown as it goes, the block marked as
-// where it drops), takes the keyboard's focus with a ring, and works in the phone's drawer. The home's everyone chat is
-// the first row under Rooms, with a pin mark, never dragged, and while it's the only pinned chat there is no Pinned
-// chats block. A room's Move to, in its menu, shows the person's sections beside
+// Pinned rooms in the sidebar (D-112, D-135, D-189, D-207), on the Test Preview target, in a home of each test's own.
+// The person's pinned rooms are in Rooms, under the everyone chat and above every other room: each a row like any other,
+// a Rooms row's height and width, with its face, its whole name, its pin mark and its marks, in pin order whatever comes
+// in. A pinned row opens its chat, shows it selected, has a pinned chat's menu, drags to reorder the pins (the new order
+// shown as it goes, the list marked as where it drops), takes the keyboard's focus with a ring, and works in the phone's
+// drawer. The home's everyone chat is the first row under Rooms, with a pin mark, never dragged. Pinned rooms leave no
+// Pinned chats block at the top: that's for pinned chats with people and bots (shell.spec.ts). A room's Move to, in its menu, shows the person's sections beside
 // the menu, which stays open, and a section picked there closes both and files the room in it. Screenshots of 1, 2 and 4 pins, light and dark, desktop and
 // phone (390 by 844), are the output. Each test deletes the home and the person it makes.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/pinned-chats.spec.ts
@@ -18,10 +18,12 @@ test.use({ apiGuard: true });
 type Home = Awaited<ReturnType<typeof homeWithBen>>;
 type Room = { id: string; title: string };
 
-const pinnedBlock = (page: Page) => shell.sidebar(page).getByRole("region", { name: "Pinned chats" });
-// Each pinned row's name, in order (its text would add its face's initials).
-const pinnedNames = (page: Page) => pinnedBlock(page).locator(".mb-row__name");
-const pinnedRow = (page: Page, title: string) => pinnedBlock(page).getByRole("button", { name: title, exact: true });
+const topBlock = (page: Page) => shell.sidebar(page).getByRole("region", { name: "Pinned chats" });
+// Rooms' pinned list: the everyone chat, then the pinned rooms.
+const pinnedBlock = (page: Page) => shell.section(page, "Rooms").locator("ul.mb-rows--pinned");
+// Each pinned room's name, in order (its text would add its face's initials).
+const pinnedNames = (page: Page) => pinnedBlock(page).locator("li.mb-pinned-room .mb-row__name");
+const pinnedRow = (page: Page, title: string) => pinnedBlock(page).locator("li.mb-pinned-room").getByRole("button", { name: title, exact: true });
 const roomsRows = (page: Page) => shell.section(page, "Rooms").locator("button.mb-row");
 const roomRow = (page: Page, title: string) => shell.section(page, "Rooms").getByRole("button", { name: title, exact: true });
 const chatNamed = (chatId: string) => new RegExp(`[?&]chat=${chatId}(&|$)`, "u");
@@ -64,7 +66,7 @@ async function withPins(page: Page, pins: string[], body: (home: Home, rooms: Re
   }
 }
 
-test("pinned chats stay at the top of the list as rows, in pin order, each a Rooms row's size with its whole name and pin mark", async ({ page }) => {
+test("pinned rooms sit in Rooms above the other rooms, in pin order, each a Rooms row's size with its whole name and pin mark", async ({ page }) => {
   await withPins(page, ["Kitchen", "Quotes from the builders", "Boiler"], async (home) => {
     await openShell(page, "", home.path);
     await expect(pinnedNames(page)).toHaveText(["Kitchen", "Quotes from the builders", "Boiler"]);
@@ -76,7 +78,8 @@ test("pinned chats stay at the top of the list as rows, in pin order, each a Roo
       expect(pin.x).toBe(row.x);
     }
     expect([pins[1].y, pins[2].y], "one under another").toEqual([pins[0].y + pins[0].height + 2, pins[1].y + pins[1].height + 2]);
-    expect(pins[2].y, "above Rooms").toBeLessThan(row.y);
+    expect(pins[2].y, "above the other rooms").toBeLessThan(row.y);
+    await expect(topBlock(page), "no Pinned chats block at the top").toHaveCount(0);
     for (const title of ["Kitchen", "Quotes from the builders", "Boiler"]) {
       const name = pinnedRow(page, title).locator(".mb-row__name");
       expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth), `${title} isn't cut short`).toBe(true);
@@ -85,7 +88,7 @@ test("pinned chats stay at the top of the list as rows, in pin order, each a Roo
   });
 });
 
-test("the everyone chat is the first row under Rooms with a pin mark, and alone it leaves no Pinned chats block", async ({ page }) => {
+test("the everyone chat is the first row under Rooms with a pin mark, and a room pinned comes right under it", async ({ page }) => {
   await withPins(page, [], async (home) => {
     await openShell(page, "", home.path);
     const everyone = roomRow(page, home.name);
@@ -95,19 +98,21 @@ test("the everyone chat is the first row under Rooms with a pin mark, and alone 
     await expect(roomRow(page, "Garden").locator(".mb-row__pin")).toHaveCount(0);
     await expect(everyone).toHaveAttribute("draggable", "false");
     expect((await box(everyone)).height).toBe((await box(roomRow(page, "Garden"))).height);
-    await expect(pinnedBlock(page)).toHaveCount(0);
+    await expect(topBlock(page)).toHaveCount(0);
+    await expect(pinnedNames(page)).toHaveCount(0);
 
     // Its menu has no Pin, Unpin, Move to, Leave, Archive or Delete.
     await everyone.click({ button: "right" });
     await expect(shell.menuItems(page)).toHaveText(["Mark as unread", "Rename chat", "Copy chat ID", "Hide from sidebar"]);
     await page.keyboard.press("Escape");
 
-    // Another room pinned is the only pinned row; the everyone chat stays Rooms' first row.
-    await roomRow(page, "Garden").click({ button: "right" });
+    // Another room pinned is the only pinned room, right under the everyone chat, which stays Rooms' first row.
+    await roomsRows(page).filter({ hasText: "Garden" }).click({ button: "right" });
     await shell.menuItems(page).filter({ hasText: /^Pin$/u }).click();
     await expect(pinnedNames(page)).toHaveText(["Garden"]);
     await expect(roomsRows(page).first()).toHaveAccessibleName(home.name);
-    await expect(roomRow(page, "Garden")).toHaveCount(0);
+    await expect(roomsRows(page).nth(1)).toHaveAccessibleName("Garden");
+    await expect(topBlock(page)).toHaveCount(0);
   }, { everyone: true });
 });
 
@@ -191,7 +196,8 @@ test("a pinned row takes the keyboard's focus with a ring, and Enter opens its c
     await openShell(page, `?chat=${rooms.Garden.id}`, home.path);
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme });
-      await shell.section(page, "Rooms").getByRole("button", { name: "Rooms", exact: true }).focus();
+      // The first room after the pinned ones, then back one.
+      await roomsRows(page).nth(2).focus();
       await page.keyboard.press("Shift+Tab");
       const party = pinnedRow(page, "Party");
       await expect(party).toBeFocused();

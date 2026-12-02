@@ -124,7 +124,7 @@ const folded = computed(() => shellPreferences.folded[currentHome()] || {});
 const sidebarMore = ref({});
 
 // The apps the person keeps open (D-185, D-202): each in the bar at the foot of the page, the one on show on its own
-// screen above it, and on a computer one kept beside the chats; opened from the sidebar, App Center, a chat's card.
+// screen above it, and on a computer one kept beside the chats; opened from the sidebar, BotApp Center, a chat's card.
 const dock = useAppDock({ home: String(route.params.workspaceSlug || currentHome()), router });
 const { geometry, detailsShown, showDetails, closeDetails, drawerOpen, toggleCompact, resizeSidebar, resizeDetails, resizeDock } =
   useShellLayout({ dockOpen: () => Boolean(dock.besideApp.value) });

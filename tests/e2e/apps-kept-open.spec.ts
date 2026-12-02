@@ -6,7 +6,7 @@ import { connectTestDb, expect, expectRefusal, HOME, homeApi, openShell, seedCha
 // open apps at the foot of the page, which stays over a reload; its close comes back to the chats and keeps it in the
 // bar; a place outside it (Ask Builder's chat) opens in the chats. On a computer it can be dragged beside the chats, and
 // put back in the bar by its button or by dragging its header down. On a phone the bar is the same, with a long press to
-// close. A chat's computer minimised is a small card while the person chats, one at a time. In App Center a tile's menu
+// close. A chat's computer minimised is a small card while the person chats, one at a time. In BotApp Center a tile's menu
 // doesn't open its app and a Ctrl+click opens the app's address in a new tab; an app removed there leaves the bar; the
 // Scripts tab says when its list didn't load, with Try again, and then lists the scripts (the fixtures' Leads app has
 // some). The sidebar's Apps rows are each app's name alone, never its chat's last words. The tests change no records,
@@ -68,7 +68,7 @@ test("on a computer, a sidebar app opens on its own screen above the bar, stays 
   expect(await kept(page)).toEqual({ apps: [], active: "", beside: "" });
 });
 
-test("on a computer, App Center's tile opens the app the same way, and it's dragged beside the chats and back", async ({ page }) => {
+test("on a computer, BotApp Center's tile opens the app the same way, and it's dragged beside the chats and back", async ({ page }) => {
   await noAppsOpen(page);
   await page.goto(`${HOME}/apps`);
   await page.getByTestId("app-tile-contacts").click();
@@ -198,7 +198,7 @@ test("a computer minimised is a small card while the person chats, and opening a
   }
 });
 
-test("in App Center, a tile's App menu opens the menu and doesn't open the app", async ({ page }) => {
+test("in BotApp Center, a tile's App menu opens the menu and doesn't open the app", async ({ page }) => {
   await noAppsOpen(page);
   await page.goto(`${HOME}/apps`);
   await page.getByTestId("app-tile-orders").getByRole("button", { name: "App menu" }).click();
@@ -207,7 +207,7 @@ test("in App Center, a tile's App menu opens the menu and doesn't open the app",
   await expect(page.locator('[data-testid^="switcher-frame-"]')).toHaveCount(0);
 });
 
-test("in App Center, a Ctrl+click on a tile opens the app's address in a new tab and App Center stays", async ({ page }) => {
+test("in BotApp Center, a Ctrl+click on a tile opens the app's address in a new tab and BotApp Center stays", async ({ page }) => {
   await noAppsOpen(page);
   await page.goto(`${HOME}/apps`);
   const opened = page.context().waitForEvent("page");
@@ -219,7 +219,7 @@ test("in App Center, a Ctrl+click on a tile opens the app's address in a new tab
   await tab.close();
 });
 
-test("an app open in the bar and removed in App Center is gone from the bar when the home comes back", async ({ page }) => {
+test("an app open in the bar and removed in BotApp Center is gone from the bar when the home comes back", async ({ page }) => {
   // The removed app's frame, loaded with the home before the bar drops it, may ask for it once.
   expectRefusal(`404 GET /api${HOME}/apps/second-report`);
   let removed = false;
@@ -241,7 +241,7 @@ test("an app open in the bar and removed in App Center is gone from the bar when
     await expect.poll(() => kept(page)).toEqual({ apps: [], active: "", beside: "" });
     await expect(bar(page)).toHaveCount(0);
 
-    // As it was: back from App Center's Removed.
+    // As it was: back from BotApp Center's Removed.
     await page.goto(`${HOME}/apps`);
     await page.getByRole("radio", { name: "Removed" }).or(page.locator(".v-chip", { hasText: "Removed" })).first().click();
     await page.locator('[data-removed="second-report"]').getByRole("button", { name: "Bring back" }).click();
@@ -252,7 +252,7 @@ test("an app open in the bar and removed in App Center is gone from the bar when
   }
 });
 
-test("on a phone, App Center's Scripts tab says when the scripts didn't load, and Try again lists them", async ({ page }) => {
+test("on a phone, BotApp Center's Scripts tab says when the scripts didn't load, and Try again lists them", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await noAppsOpen(page);
   // The scripts' list fails until it's let through, however often the page asks.

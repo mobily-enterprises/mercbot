@@ -7,12 +7,13 @@ import { theme } from "../../src/theme/index.js";
 import { buildSidebarModel, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 
-// The sidebar as it renders (D-112, plan 4.1, D-135): the person's pinned chats as tiles, dragged to reorder; then Rooms
-// (the everyone chat its first row, with a pin mark and never dragged, then each section's rows, then the public rooms
+// The sidebar as it renders (D-112, plan 4.1, D-135, D-207): the person's pinned chats with people and bots as tiles,
+// dragged to reorder; then Rooms (the everyone chat its first row, with a pin mark and never dragged, then the pinned
+// rooms, dragged to reorder, then each section's rows, then the public rooms
 // the person isn't in, faded), People and Bots, each with its + and folding by its title; every row one line, its latest
 // message in its description; archived
 // bots under Archived bots, archived rooms under Archived chats, read-only, and hidden ones under Hidden chats, each
-// listed once opened; and the top row of Search, then the App Center and Home files rows, with no Team and no "New chat
+// listed once opened; and the top row of Search, then the BotApp Center and Home files rows, with no Team and no "New chat
 // or bots". The sidebar's
 // own entries (home switcher, Files, Apps, the account) are stand-ins; what the menus offer is shellParts' to test.
 const stub = vi.hoisted(() => (vue, name) => ({ default: vue.defineComponent({ name, inheritAttrs: false, setup: () => () => vue.h("div", { "data-stub": name }) }) }));
@@ -94,13 +95,15 @@ function list(chats, { sections = [], hiddenExpanded = false, archivedExpanded =
 }
 
 describe("the chat list", () => {
-  it("shows the pinned chats at the top as rows, then Rooms with the everyone chat its first row, which can't be dragged, then People and Bots", async () => {
-    const html = await list([DIRECT, BATHROOM, PARTY, KITCHEN, EVERYONE], { sections: SECTIONS });
+  it("shows a pinned chat with a bot at the top, then Rooms: the everyone chat, which can't be dragged, the pinned rooms in pin order, the rest; then People and Bots", async () => {
+    const pinnedDirect = listed("7", null, { directBotId: "7", people: [ANNA], place: { pinPosition: 2 } });
+    const html = await list([pinnedDirect, BATHROOM, PARTY, KITCHEN, EVERYONE], { sections: SECTIONS });
     expect(outline(html)).toEqual([
-      "row Kitchen reno",
-      "row Saturday party, private",
+      "row Chef",
       "section Rooms",
       "row Rossi family",
+      "row Kitchen reno",
+      "row Saturday party, private",
       "heading Renovations",
       "row Bathroom",
       "heading Unassigned",
@@ -235,9 +238,9 @@ describe("the sidebar", () => {
     displayName: "Anna Rossi", initials: "AR", ...props
   });
 
-  // App Center and Home files are rows of their own under the top row (the person, 29 Nov: apps are central to
+  // BotApp Center and Home files are rows of their own under the top row (the person, 29 Nov: apps are central to
   // Mercbot, so they are named rows, not small buttons).
-  it("has the home switcher and Search in its top row, then App Center and Home files, and no Team or New chat or bots", async () => {
+  it("has the home switcher and Search in its top row, then BotApp Center and Home files, and no Team or New chat or bots", async () => {
     const html = await sidebar([KITCHEN]);
     const top = /<div class="mb-sidebar__actions">([\s\S]*?)<ul class="mb-sidebar__places"/u.exec(html)?.[1] ?? "";
     expect([...top.matchAll(/data-stub="([^"]*)"|aria-label="([^"]*)"/gu)].map(([, stub, label]) => stub || label))

@@ -4,7 +4,7 @@ Templates are ready-made apps you can add to your home in a moment and then shap
 
 ## Browse the templates
 
-Open **App Center** and choose **Get apps**. There are 63 templates. Each one shows:
+Open **BotApp Center** and choose **Get BotApps**. There are 63 templates. Each one shows:
 
 - its picture, colour and name
 - a **Public** badge if it's made to be used by people outside your home
@@ -101,7 +101,7 @@ Every home already has **Contacts** and **To-dos**, ready to use. Contacts, To-d
 
 ## Install a template
 
-A home's owners and admins install templates from Get apps:
+A home's owners and admins install templates from Get BotApps:
 
 1. Find the template you want.
 2. Press **Install**. Where a template offers it, press **With sample data** instead to add a couple of example records, so you can see how it looks in use.
@@ -225,7 +225,7 @@ Each change goes into a draft for you to preview and publish. See [Build an app 
 
 ## Keep an app up to date with its template
 
-Templates improve over time, but an app you installed never changes by itself: you choose when to update it. When its template has improved, its tile in **App Center** and its details show **Has updates!** for the home's owners and admins:
+Templates improve over time, but an app you installed never changes by itself: you choose when to update it. When its template has improved, its tile in **BotApp Center** and its details show **Has updates!** for the home's owners and admins:
 
 - **An app you haven't changed:** press **Has updates!**, then **Update**. It moves to the new version for everyone in the home, keeping all its records, and it uses no AI. If the update can't go through (its records can't come along, or it doesn't fit your home as it is), nothing changes: you're told why, the Builder takes over in its chat for the app, and **Has updates!** stays, so you can press **Update** again once it's sorted out.
 - **An app you've changed (a fork):** the update has to be merged with your changes, in two steps. **Explore the differences** opens your chat with the Builder, which compares your app with the new version and explains what would change and how, changing nothing. If you want it, say so: the Builder applies it as a draft, keeping your changes, and your app keeps working as it is until you preview the draft and press **Publish**. Both steps are AI work, counted in **Spending**, applying more than exploring.
@@ -235,7 +235,7 @@ You can also ask the Builder at any time, for example "Is my CRM up to date with
 ## Questions
 
 ### Can I install the same template twice?
-Yes, as a copy. Once you have an app from a template, its card on Get apps says **In your home**, with
+Yes, as a copy. Once you have an app from a template, its card on Get BotApps says **In your home**, with
 **Open** and **Install another copy**. A copy is named apart, such as "Study copy 2", and you choose how it starts:
 
 - **Share with the first one:** both show the same things.

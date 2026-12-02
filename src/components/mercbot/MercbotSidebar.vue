@@ -17,7 +17,7 @@ import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotTooltip from "./MercbotTooltip.vue";
 import { emitResizeDrag } from "./pointerDrag.js";
 
-// Sidebar shell (plan 4.1): expanded, its top row the home switcher with Search, then the App Center and Home files rows,
+// Sidebar shell (plan 4.1): expanded, its top row the home switcher with Search, then the BotApp Center and Home files rows,
 // above Rooms, People and Bots (MercbotChatList, each section with its own +); or the compact rail of faces.
 const props = defineProps({
   model: { type: Object, required: true },
@@ -57,7 +57,7 @@ const appIcons = ["$calendarToday", "$mail", "$description"];
 // the home's name its room).
 // The apps whose bot the person talks to join it (D-147).
 const { pinned: pinnedApps, open: openApp } = usePinnedApps({ appChats: () => props.model.appChats || [] });
-// The Apps heading's + goes to App Center's Get apps (D-202).
+// The Apps heading's + goes to BotApp Center's Get BotApps (D-202).
 const router = useRouter();
 const paths = usePaths();
 
@@ -241,7 +241,7 @@ const paths = usePaths();
   margin-right: auto;
 }
 
-/* App Center and Home files: always in view, above the scrolling chats. */
+/* BotApp Center and Home files: always in view, above the scrolling chats. */
 .mb-sidebar__places {
   display: flex;
   flex-direction: column;

@@ -1,13 +1,13 @@
 import { HOME, botNamed, directChat, expect, homeApi, makeChat, openShell, shell, test, type Page } from "./harness";
 
-// Leaving an app and App Center (D-106, D-123, D-202), on the Test Preview target: its fixtures give the owner's home
+// Leaving an app and BotApp Center (D-106, D-123, D-202), on the Test Preview target: its fixtures give the owner's home
 // the bots Otto and Vera, the person's direct chat with Vera, and a published Contacts app pinned in the sidebar, whose
 // list (Ana Ruiz, Ben Okafor, Carla Mendes) opens each person's record and whose tabs are People and Stages. An app opens
 // one way (D-202): on its own screen above the bar of open apps, whose close goes back to the chats and keeps it open.
-// App Center's close is the close of the whole apps area, named for where it goes (a chat by its name: a direct chat's
+// BotApp Center's close is the close of the whole apps area, named for where it goes (a chat by its name: a direct chat's
 // is its bot's), and one click leaves for the place it was entered from. An app's address opened as a page (a deep link,
 // a bookmark) moves between its places replacing its history entry, and its close goes to the home's chats. The tests
-// change no records; the last installs the Stock template as a draft of its own. Screenshots of App Center's close, its
+// change no records; the last installs the Stock template as a draft of its own. Screenshots of BotApp Center's close, its
 // name showing, light, dark and at a phone's width, are the output.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/app-exit.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
@@ -73,7 +73,7 @@ test("a deep link to a record is left for the home's chats in one click", async 
   expect(await position(page)).toBe(opened + 1);
 });
 
-test("App Center's close goes to the chat it was entered from, Ctrl+[ too, an app opened from it comes up above the bar, and it shows in light, dark and on a phone", async ({ page }, testInfo) => {
+test("BotApp Center's close goes to the chat it was entered from, Ctrl+[ too, an app opened from it comes up above the bar, and it shows in light, dark and on a phone", async ({ page }, testInfo) => {
   const vera = await directChat(page, String((await botNamed(page, "Vera")).id));
   await openShell(page, `?chat=${vera.id}`);
   await expect(shell.chat(page).getByRole("textbox", { name: "Message Vera" })).toBeVisible();
@@ -97,7 +97,7 @@ test("App Center's close goes to the chat it was entered from, Ctrl+[ too, an ap
   await page.keyboard.press("Control+BracketLeft");
   await expect(page).toHaveURL(chatUrl);
 
-  // From App Center, Contacts comes up on its own screen above the bar, in the home's page; its close says so.
+  // From BotApp Center, Contacts comes up on its own screen above the bar, in the home's page; its close says so.
   await page.locator(".mb-apps-entry__link").first().click();
   await page.getByTestId("app-tile-contacts").click();
   await expect(page).toHaveURL(new RegExp(`${HOME}(\\?|$)`, "u"));
@@ -108,11 +108,11 @@ test("App Center's close goes to the chat it was entered from, Ctrl+[ too, an ap
   await expect(page.getByRole("navigation", { name: "App switcher" }).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
 });
 
-// A close goes back one level (D-123, D-158, D-202), as the owner met it: a room, then App Center, whose draft tile opens
+// A close goes back one level (D-123, D-158, D-202), as the owner met it: a room, then BotApp Center, whose draft tile opens
 // the draft above the bar. The app is a Stock template installed as a draft for the test (its tabs By location and
 // Items), a copy of its own (again) when an earlier file installed Stock in the home, and the room one made for it, so
 // whatever ran before, the path is the same.
-test("from a room, App Center's close goes to the room, and an app's draft opens from its tile above the bar", async ({ page }) => {
+test("from a room, BotApp Center's close goes to the room, and an app's draft opens from its tile above the bar", async ({ page }) => {
   const title = `Pets ${Date.now().toString(36)}`;
   await makeChat(page, { title });
   const { app } = await (await homeApi(page)).post("/apps-templates/stock/install", { again: true });
@@ -126,7 +126,7 @@ test("from a room, App Center's close goes to the room, and an app's draft opens
   await page.locator(".mb-apps-entry__link").first().click();
   await expect(page).toHaveURL(appsAddress);
   await expectClose(page, `Back to ${title}`);
-  // App Center's own close: the room in one press.
+  // BotApp Center's own close: the room in one press.
   await close(page).click();
   await expect(page).toHaveURL(roomUrl);
   await expect(shell.chat(page).getByRole("textbox", { name: `Message ${title}` })).toBeVisible();

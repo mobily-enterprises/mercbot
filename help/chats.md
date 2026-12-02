@@ -4,14 +4,16 @@ Everything you do in Mercbot happens in chats. A home's people and its bots are 
 
 ## The sidebar
 
-At the top of the sidebar are your home and **Search**, then two rows: **App Center**, where your home's apps are, and **Home files**. Below them are the chats you pinned, each a row like the others with a pin beside its name, in the order you pinned them (drag one to reorder), then the sections:
+At the top of the sidebar are your home and **Search**, then two rows: **BotApp Center**, where your home's apps are, and **Home files**. Below them are the chats with people and bots you pinned, each a row like the others with a pin beside its name, in the order you pinned them (drag one to reorder), then the sections:
 
-- **Rooms**: your home's everyone chat first, then the rooms you're in, then the home's Public rooms you aren't in, faded. **+** beside **Rooms** makes a new room.
+- **Rooms**: your home's everyone chat first, then the rooms you pinned, in your own order (drag one to reorder) however new messages come in, then the other rooms you're in, then the home's Public rooms you aren't in, faded. **+** beside **Rooms** makes a new room.
 - **Apps**: the apps you pinned, and the apps whose bot you've talked to, newest first, each with its picture and its full name, and a dot when its chat has something new. Select one to open the app, with its chat when there's something new. It's only there once you have one.
 - **People**: everyone else in the home. Select someone to open your private chat with just them.
 - **Bots**: the home's bots, the main bot first. Select one to open your chat with it. **+** beside **Bots** opens **Add bots**. Bots that have left the home are under **Archived bots** at the end.
 
 Each row is one line: a face, a name, and small marks. A dot marks something you haven't read, **@** a chat where someone mentioned you since you last read it, a pencil an unsent draft, and **Waiting for you** a chat where a bot needs you. A room shows a globe if it's Public or a lock if it's Private. Point at a row to see its latest message.
+
+On a phone, the sidebar opens with the menu button at the top left, or with a swipe to the right across the chat.
 
 Select a section's title to fold it away, and again to open it. A folded section still shows what needs you: anything unread, mentioning you, or open. Your device remembers which sections you folded, for each home. **People** and **Bots** show everyone while they have seven or fewer. Past seven, they show those you've talked with in the last 14 days, bots added in that time, the main bot and anyone with something for you, and tuck the rest under **N more**; select it to show them.
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { showsCreateTile } from "../../src/components/apps/appsIntro.js";
 
-// App Center's "Create an app" tile (D-158): first among the apps until its dialog is read on this device, and the way
+// BotApp Center's "Create an app" tile (D-158): first among the apps until its dialog is read on this device, and the way
 // in while the home has no apps.
 describe("the Create an app tile", () => {
   it("shows until its dialog is read, then goes", () => {

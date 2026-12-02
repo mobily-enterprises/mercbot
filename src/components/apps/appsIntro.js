@@ -1,4 +1,4 @@
-// App Center's "Create an app" tile (D-158): apps are made by talking to the Builder, and the tile, first among the
+// BotApp Center's "Create an app" tile (D-158): apps are made by talking to the Builder, and the tile, first among the
 // apps, says so in a dialog. Once the dialog is read on this device the tile goes, unless the home has no apps, where
 // it is the way in; it's never among views or removed apps alone.
 

@@ -5,7 +5,7 @@ import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
-// App Center's Scripts tab (D-35, D-202) and the home's recurring tasks (D-132) read scripts.overview: every published
+// BotApp Center's Scripts tab (D-35, D-202) and the home's recurring tasks (D-132) read scripts.overview: every published
 // script of the home's apps, in its apps' name order, each with its app's look and its last run. It sends as many
 // statements for 10 scripts as for 200, reads nothing of a removed app (D-149), whose scripts and runs stay kept, and
 // reads no script's code or tests, which only the Logic tab shows.

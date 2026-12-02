@@ -2,7 +2,7 @@ import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { describe, expect, it } from "vitest";
 import MercbotDrawer from "../../src/components/mercbot/MercbotDrawer.vue";
-import { swipeCloses } from "../../src/components/mercbot/drawerSwipe.js";
+import { scrollsSideways, swipeCloses, swipeOpens } from "../../src/components/mercbot/drawerSwipe.js";
 
 // The phone's chat drawer (MercbotDrawer.vue): a swipe toward its edge closes it past a third of its width or as a quick
 // flick, anything less springs back; on a phone it has a backdrop and its own sliding panel, elsewhere the list in its
@@ -19,6 +19,26 @@ describe("swiping the chat drawer", () => {
     expect(swipeCloses({ dragged: -20, width: 300, ms: 10 })).toBe(false);
     expect(swipeCloses({ dragged: 0, width: 300, ms: 100 })).toBe(false);
     expect(swipeCloses({ dragged: 40, width: 300, ms: 50 })).toBe(false);
+  });
+});
+
+describe("swiping the chat drawer open (D-207)", () => {
+  it("opens with a swipe toward the right past a third of the screen, or a quick flick; not with a short one or one to the left", () => {
+    expect([
+      swipeOpens({ dragged: 140, width: 390, ms: 900 }),
+      swipeOpens({ dragged: 60, width: 390, ms: 80 }),
+      swipeOpens({ dragged: 90, width: 390, ms: 900 }),
+      swipeOpens({ dragged: -200, width: 390, ms: 100 })
+    ]).toEqual([true, true, false, false]);
+  });
+
+  it("leaves a swipe that starts on something scrolling sideways to that scroll", () => {
+    const stop = { parentElement: null, scrollWidth: 390, clientWidth: 390 };
+    const chips = { parentElement: stop, scrollWidth: 800, clientWidth: 390, overflowX: "auto" };
+    const wideText = { parentElement: stop, scrollWidth: 800, clientWidth: 390, overflowX: "visible" };
+    const chip = { parentElement: chips, scrollWidth: 80, clientWidth: 80 };
+    const styleOf = (element) => ({ overflowX: element.overflowX || "visible" });
+    expect([scrollsSideways(chip, stop, styleOf), scrollsSideways(wideText, stop, styleOf), scrollsSideways(stop, stop, styleOf)]).toEqual([true, false, false]);
   });
 });
 

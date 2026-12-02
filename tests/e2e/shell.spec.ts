@@ -419,7 +419,7 @@ test("with no chat in the address, the chat it opened on stays open when another
   const made = await twoNewChats(page);
   try {
     await openShell(page);
-    // The chat list's rows: the App Center and Home files rows above it are rows too (192d32d).
+    // The chat list's rows: the BotApp Center and Home files rows above it are rows too (192d32d).
     const rows = shell.sidebar(page).locator(".mb-sidebar__bots .mb-row");
     await expect(rows.first()).toHaveAttribute("aria-label", made.newer.name);
     await expect(shell.chatRow(page, made.newer.name)).toHaveAttribute("aria-current", "page");

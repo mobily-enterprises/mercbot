@@ -1,4 +1,5 @@
 import { computed, ref } from "vue";
+import { isRoom } from "./chatDirectory.js";
 
 /** The picture under the pointer while a row is dragged: the chat's initial and name. */
 function dragGhost(title) {
@@ -13,8 +14,9 @@ function dragGhost(title) {
 }
 
 /**
- * Drag and drop in the chat list: rows move between groups, the pinned chats' tiles reorder with a live preview. The
- * everyone chat is no tile (D-135): it's Rooms' first row, never dragged. A drop emits the command for the shell.
+ * Drag and drop in the chat list: rows move between groups, the pinned chats reorder with a live preview, the pinned
+ * chats with people and bots among themselves at the top, the pinned rooms among themselves in Rooms (D-207); the drop
+ * sends every pin's order. The everyone chat is no tile (D-135): it's Rooms' first row, never dragged.
  * @param {{
  *   model: () => import("../../types.js").SidebarModel,
  *   command: (name: string, args?: Record<string, any>) => void,
@@ -25,10 +27,10 @@ export function useChatDrag({ model, command, titleOf }) {
   const draggingChatId = ref("");
   const dropGroupKey = ref("");
   const tileOrder = ref(null);
-  const tiles = computed(() => {
-    if (!tileOrder.value) return model().tiles;
-    return tileOrder.value.map((id) => model().tiles.find((chat) => chat.id === id)).filter(Boolean);
-  });
+  // A list of pinned chats in the order the drag is previewing.
+  const inOrder = (chats) => (tileOrder.value ? [...chats].sort((a, b) => tileOrder.value.indexOf(a.id) - tileOrder.value.indexOf(b.id)) : chats);
+  const tiles = computed(() => inOrder(model().tiles));
+  const pinnedRooms = computed(() => inOrder(model().rooms.pinned));
 
   function startRowDrag(event, chat) {
     draggingChatId.value = chat.id;
@@ -39,13 +41,15 @@ export function useChatDrag({ model, command, titleOf }) {
 
   function startTileDrag(event, chat) {
     draggingChatId.value = chat.id;
-    tileOrder.value = model().tiles.map((tile) => tile.id);
+    tileOrder.value = model().pins.map((pin) => pin.id);
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", chat.id);
   }
 
   function overTile(target) {
-    if (!tileOrder.value || target.id === draggingChatId.value) return;
+    if (!tileOrder.value || target.id === draggingChatId.value || target.everyone) return;
+    const dragged = model().pins.find((pin) => pin.id === draggingChatId.value);
+    if (!dragged || isRoom(dragged) !== isRoom(target)) return;
     const order = tileOrder.value.filter((id) => id !== draggingChatId.value);
     const after = tileOrder.value.indexOf(target.id) > tileOrder.value.indexOf(draggingChatId.value) ? 1 : 0;
     order.splice(order.indexOf(target.id) + after, 0, draggingChatId.value);
@@ -75,5 +79,5 @@ export function useChatDrag({ model, command, titleOf }) {
     endDrag();
   }
 
-  return { draggingChatId, dropGroupKey, tileOrder, tiles, startRowDrag, startTileDrag, overTile, dropTiles, overGroup, dropOnGroup, endDrag };
+  return { draggingChatId, dropGroupKey, tileOrder, tiles, pinnedRooms, startRowDrag, startTileDrag, overTile, dropTiles, overGroup, dropOnGroup, endDrag };
 }

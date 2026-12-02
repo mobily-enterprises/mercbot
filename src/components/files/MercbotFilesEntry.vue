@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotSidebarRow from "../mercbot/MercbotSidebarRow.vue";
 
-// The Files entry in the sidebar (D-47): the home's files page. `row` makes it the Home files row under App Center, a
+// The Files entry in the sidebar (D-47): the home's files page. `row` makes it the Home files row under BotApp Center, a
 // full-width row like a chat's; `rail` an icon in the compact rail.
 defineProps({
   rail: { type: Boolean, default: false },

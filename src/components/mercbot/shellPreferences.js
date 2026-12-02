@@ -2,7 +2,7 @@ import { reactive, watch } from "vue";
 
 // Per-device shell choices that survive reloads: the sidebar, the details panel, the accent, the microphone, the
 // language, the time zone, the voice, the width of the app beside the chats, the sidebar's sections folded in each home, whether the first-time notice about
-// public rooms was dismissed here, and whether App Center's "Create an app" explanation was read here.
+// public rooms was dismissed here, and whether BotApp Center's "Create an app" explanation was read here.
 const STORAGE_KEY = "mercbot.shell";
 const DEFAULTS = Object.freeze({
   compact: false,

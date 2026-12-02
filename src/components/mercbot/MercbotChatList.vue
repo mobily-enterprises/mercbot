@@ -13,8 +13,9 @@ import { initialsOf } from "./messageAuthors.js";
 import { useChatDrag } from "./useChatDrag.js";
 import { typingLine, typingNames } from "./useChatTyping.js";
 
-// The expanded sidebar's list (D-112, plan 4.1): the chats the person pinned, at the top as rows with a pin mark
-// (D-189), then Rooms (the home's everyone chat its first row, D-135), People and Bots, each folding by its title and with
+// The expanded sidebar's list (D-112, plan 4.1): the chats with people and bots the person pinned, at the top as rows
+// with a pin mark (D-189), then Rooms (the home's everyone chat its first row, D-135, then the pinned rooms, D-207),
+// People and Bots, each folding by its title and with
 // its + (New room; a copy's Invite people, extensions.js peopleActions; Add bots), then hidden and archived rooms. Rows
 // are one line (MercbotSidebarRow): a room shows its members' faces, its name, and a globe or a lock; a
 // person their initials and name; a bot its live face, name and template's name. Rooms the person isn't in are faded,
@@ -142,7 +143,7 @@ function onRenameKeydown(event) {
   }
 }
 
-const { draggingChatId, dropGroupKey, tileOrder, tiles, startRowDrag, startTileDrag, overTile, dropTiles, overGroup, dropOnGroup, endDrag } =
+const { draggingChatId, dropGroupKey, tileOrder, tiles, pinnedRooms, startRowDrag, startTileDrag, overTile, dropTiles, overGroup, dropOnGroup, endDrag } =
   useChatDrag({ model: () => props.model, command, titleOf });
 
 // Someone else typing in a chat, as its row says it (useChatTyping.js): "Ana is typing", or "".
@@ -185,8 +186,8 @@ const SECTIONS = computed(() => [
 
 <template>
   <div class="mb-list">
-    <!-- The person's pinned chats (D-135, D-189): at the top of the list, each a row like any other, with its pin mark,
-         dragged to reorder them. -->
+    <!-- The person's pinned chats with people and bots (D-135, D-189, D-207): at the top of the list, each a row like any
+         other, with its pin mark, dragged to reorder them. Pinned rooms are in Rooms. -->
     <section
       v-if="tiles.length"
       class="mb-pinned"
@@ -250,9 +251,16 @@ const SECTIONS = computed(() => [
       </div>
 
       <!-- The home's everyone chat, pinned for everyone in it (D-135): always the first row, with a pin mark, a pinned
-           chat's menu (no Pin, no Move to) and no drag. -->
-      <ul v-if="model.rooms.everyone.length" class="mb-rows">
-        <li v-for="chat in model.rooms.everyone" :key="chat.id">
+           chat's menu (no Pin, no Move to) and no drag. Then the rooms the person pinned (D-207), in their own order
+           whatever comes in, dragged to reorder them. -->
+      <ul
+        v-if="model.rooms.everyone.length || pinnedRooms.length"
+        class="mb-rows mb-rows--pinned"
+        :class="{ 'mb-drop-zone': tileOrder }"
+        @dragover.prevent
+        @drop.prevent="dropTiles"
+      >
+        <li v-for="chat in [...model.rooms.everyone, ...pinnedRooms]" :key="chat.id" :class="{ 'mb-pinned-room': !chat.everyone }">
           <MercbotSidebarRow
             :label="rowLabel(chat)"
             :name="titleOf(chat)"
@@ -262,17 +270,21 @@ const SECTIONS = computed(() => [
             pinned
             :selected="chat.id === currentChatId"
             :switching="chat.id === switchHighlightId"
+            :dragging="chat.id === draggingChatId"
             :hint="hints[chat.id]"
             :draft="hasDraft(chat)"
             :typing="typingOf(chat)"
             :waiting="waitingTaskOf(chat)"
             :mentioned="chat.mentioned"
             :unread="chat.unread"
-            draggable="false"
+            :draggable="chat.everyone || renamingChatId === chat.id ? 'false' : 'true'"
             @click="emit('select', chat.id)"
             @contextmenu.prevent="chatMenu($event, chat, 'tile')"
             @mouseenter="hoveredChatId = chat.id"
             @mouseleave="hoveredChatId = ''"
+            @dragstart="startTileDrag($event, chat)"
+            @dragenter.prevent="overTile(chat)"
+            @dragend="endDrag"
           >
             <MercbotChatAvatar :chat="chat" :me="me" :size="24" :state="moodOf(chat)" />
             <template v-if="renamingChatId === chat.id" #name>
@@ -280,6 +292,7 @@ const SECTIONS = computed(() => [
                 v-model="renameValue"
                 class="mb-inline-name"
                 aria-label="Chat name"
+                :placeholder="chat.everyone ? undefined : 'Its members\' names'"
                 @click.stop
                 @keydown="onRenameKeydown"
                 @blur="commitRename"
@@ -407,8 +420,8 @@ const SECTIONS = computed(() => [
           <span class="mb-section__label">Apps</span>
           <span v-if="folded.apps" class="mb-header__count">{{ apps.length }}</span>
         </button>
-        <!-- More apps come from App Center's Get apps (D-202). -->
-        <v-btn icon="$add" variant="text" size="small" density="comfortable" aria-label="Get apps" data-testid="get-apps" @click="emit('get-apps')" />
+        <!-- More apps come from BotApp Center's Get BotApps (D-202). -->
+        <v-btn icon="$add" variant="text" size="small" density="comfortable" aria-label="Get BotApps" data-testid="get-apps" @click="emit('get-apps')" />
       </div>
       <ul v-if="!folded.apps" class="mb-rows">
         <li v-for="app in apps" :key="app.id">

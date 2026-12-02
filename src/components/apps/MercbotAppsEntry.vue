@@ -6,7 +6,7 @@ import AppTile from "./AppTile.vue";
 import { usePinnedApps } from "./usePinnedApps.js";
 import MercbotSidebarRow from "../mercbot/MercbotSidebarRow.vue";
 
-// The Apps entry in the sidebar (D-35): one link to the Apps area. `row` makes it the App Center row under the
+// The Apps entry in the sidebar (D-35): one link to the Apps area. `row` makes it the BotApp Center row under the
 // sidebar's top row, a full-width row like a chat's (the person, 29 Nov: apps are a central part of Mercbot, so they
 // are a named row, not an icon; the person's pinned apps are the list's own Apps section, MercbotChatList); `rail` shows
 // the link and the pinned apps' pictures in the compact rail.
@@ -22,12 +22,12 @@ const here = computed(() => route.path === paths.page("/apps"));
 </script>
 
 <template>
-  <MercbotSidebarRow v-if="row" label="App Center" name="App Center" :selected="here" class="mb-apps-entry__link" @click="router.push(paths.page('/apps'))">
+  <MercbotSidebarRow v-if="row" label="BotApp Center" name="BotApp Center" :selected="here" class="mb-apps-entry__link" @click="router.push(paths.page('/apps'))">
     <v-icon icon="$gridView" size="24" />
   </MercbotSidebarRow>
   <div v-else class="mb-apps-entry" :class="{ 'mb-apps-entry--rail': rail }">
-    <v-btn :to="paths.page('/apps')" variant="text" :prepend-icon="rail ? undefined : '$gridView'" :icon="rail ? '$gridView' : undefined" :block="!rail" class="mb-apps-entry__link" aria-label="App Center">
-      <template v-if="!rail">App Center</template>
+    <v-btn :to="paths.page('/apps')" variant="text" :prepend-icon="rail ? undefined : '$gridView'" :icon="rail ? '$gridView' : undefined" :block="!rail" class="mb-apps-entry__link" aria-label="BotApp Center">
+      <template v-if="!rail">BotApp Center</template>
     </v-btn>
     <v-btn
       v-for="app in pinned"

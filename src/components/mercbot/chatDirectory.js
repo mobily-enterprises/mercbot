@@ -1,5 +1,5 @@
-// The sidebar's arrangement (D-112, plan 4.1, D-135): the person's pinned chats, then Rooms (the home's everyone chat
-// first), People and Bots. Pure, so the layout rules are testable.
+// The sidebar's arrangement (D-112, plan 4.1, D-135, D-207): the person's pinned chats with people and bots, then Rooms
+// (the home's everyone chat first, then the pinned rooms), People and Bots. Pure, so the layout rules are testable.
 const byActivity = (a, b) => (b.lastActivityAt || "").localeCompare(a.lastActivityAt || "") || Number(b.id) - Number(a.id);
 const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""));
 
@@ -90,9 +90,11 @@ const entryOf = (kind, member, chat) => ({
 });
 
 /**
- * The sidebar's layout. Pinned tiles: the chats the person pinned, in their order. Rooms: the home's everyone chat
- * first (D-135: pinned for everyone, so in no section and never among the tiles), then the rooms the person is in,
- * grouped by their sections, then the public rooms they aren't in, faded. People: the home's other people. Bots: its active
+ * The sidebar's layout. Pinned tiles: the person's pinned chats with people and bots, in their pin order. Rooms: the
+ * home's everyone chat first (D-135: pinned for everyone, so in no section and never among the tiles), then the rooms
+ * the person pinned, in their pin order whatever their activity (D-207), then the other rooms they are in, grouped by
+ * their sections, then the public rooms they aren't in, faded. `pins` is every pinned chat shown, in pin order: the
+ * order a drag sends. People: the home's other people. Bots: its active
  * bots, the main one first, with the archived ones apart. Then hidden rooms, archived rooms and the visual order, which
  * follows only what's shown. An archived room is in Archived chats alone, newest archived first, whatever its pin,
  * section or hidden state, which come back when it's unarchived.
@@ -118,14 +120,17 @@ export function buildSidebarModel({
 }) {
   const all = listed.filter((chat) => !chat.visiting);
   const live = all.filter((chat) => !chat.archivedAt);
-  const tiles = live.filter((chat) => chat.pinned && !chat.hidden && !chat.everyone).sort((a, b) => a.pinPosition - b.pinPosition);
+  const pins = live.filter((chat) => chat.pinned && !chat.hidden && !chat.everyone).sort((a, b) => a.pinPosition - b.pinPosition);
+  const tiles = pins.filter((chat) => !isRoom(chat));
 
-  // Rooms: the everyone chat, then the person's own, by section, then the faded ones. Folded, each shows only while it
-  // needs the person.
+  // Rooms: the everyone chat, the pinned rooms, then the person's own, by section, then the faded ones. Folded, each
+  // shows only while it needs the person.
   const rooms = live.filter(isRoom);
   const needs = (chat) => needsYou(chat, openId);
   const everyoneChat = rooms.find((chat) => chat.everyone && !chat.hidden);
   const everyone = everyoneChat && (!folded.rooms || needs(everyoneChat)) ? [everyoneChat] : [];
+  const pinnedRooms = pins.filter(isRoom);
+  const pinnedShown = folded.rooms ? pinnedRooms.filter(needs) : pinnedRooms;
   const unpinned = rooms.filter((chat) => !chat.hidden && !chat.pinned).sort(byActivity);
   const roomsShown = folded.rooms ? unpinned.filter(needs) : unpinned;
   const sectionIds = new Set(sections.map((section) => section.id));
@@ -145,8 +150,8 @@ export function buildSidebarModel({
   const unjoined = publicRooms.filter((chat) => !mine.has(chat.id) && !chat.archivedAt && isRoom(chat)).sort(byActivity);
   const fadedOpen = unjoined.length <= FADED_SHOWN || Boolean(more.rooms);
   const faded = folded.rooms ? unjoined.filter((chat) => chat.id === openId) : fadedOpen ? unjoined : [];
-  const roomCount = unpinned.length + unjoined.length;
-  const listedCount = everyone.length + groups.reduce((count, group) => count + group.chats.length, 0) + faded.length;
+  const roomCount = pinnedRooms.length + unpinned.length + unjoined.length;
+  const listedCount = everyone.length + pinnedShown.length + groups.reduce((count, group) => count + group.chats.length, 0) + faded.length;
   const roomsHidden = roomCount + (everyoneChat ? 1 : 0) - listedCount;
 
   // People and Bots, each with the person's direct chat with them from the list already loaded.
@@ -165,9 +170,10 @@ export function buildSidebarModel({
   const archived = all.filter((chat) => chat.archivedAt && (isRoom(chat) || chat.botAppId))
     .sort((a, b) => b.archivedAt.localeCompare(a.archivedAt) || Number(b.id) - Number(a.id));
   const model = {
+    pins,
     tiles,
     groups,
-    rooms: { everyone, faded, fadedMore: folded.rooms || fadedOpen ? 0 : unjoined.length, fadedCount: unjoined.length, hiddenCount: roomsHidden, empty: !roomCount },
+    rooms: { everyone, pinned: pinnedShown, faded, fadedMore: folded.rooms || fadedOpen ? 0 : unjoined.length, fadedCount: unjoined.length, hiddenCount: roomsHidden, empty: !roomCount },
     people: splitEntries(personEntries, split("people")),
     bots: {
       ...splitEntries(botEntries, split("bots")),
@@ -182,6 +188,7 @@ export function buildSidebarModel({
   const order = [
     ...tiles,
     ...everyone,
+    ...pinnedShown,
     ...groups.flatMap((group) => (group.section?.collapsed ? [] : group.chats)),
     ...faded,
     ...shownEntries(model.people),
@@ -197,12 +204,12 @@ export function shownEntries(section) {
   return [...section.shown, ...(section.moreOpen ? section.more : [])];
 }
 
-// The compact rail: pinned chats, then the rooms (the everyone chat first, and a collapsed section's too: the rail has
-// no headers), people and bots as shown, with a divider between non-empty groups.
+// The compact rail: pinned chats with people and bots, then the rooms (the everyone chat first, then the pinned ones, and
+// a collapsed section's too: the rail has no headers), people and bots as shown, with a divider between non-empty groups.
 export function buildRailModel(model) {
   return [
     model.tiles,
-    [...model.rooms.everyone, ...model.groups.flatMap((group) => group.chats), ...model.rooms.faded],
+    [...model.rooms.everyone, ...model.rooms.pinned, ...model.groups.flatMap((group) => group.chats), ...model.rooms.faded],
     shownEntries(model.people),
     shownEntries(model.bots)
   ].filter((items) => items.length);

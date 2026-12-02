@@ -110,7 +110,7 @@ describe("a click that opens an app the one way (D-202)", () => {
     expect(opensInPlace(click())).toBe(true);
   });
 
-  it("leaves a click a control inside took (an App Center tile's menu) and one asking for another tab or window", () => {
+  it("leaves a click a control inside took (an BotApp Center tile's menu) and one asking for another tab or window", () => {
     expect(opensInPlace(click({ defaultPrevented: true })), "the tile's menu").toBe(false);
     for (const key of ["ctrlKey", "metaKey", "shiftKey", "altKey"]) expect(opensInPlace(click({ [key]: true })), key).toBe(false);
     expect(opensInPlace(click({ button: 1 })), "the middle button").toBe(false);
@@ -147,8 +147,8 @@ describe("open apps kept on a device", () => {
     expect(opened(noApps(), app("crm"), 1, "/apps/crm/deal/7?chat=1").apps[0].path).toBe("/apps/crm/deal/7?chat=1");
   });
 
-  // The first to read a home's open apps is a screen (the sidebar), which closes when the person opens App Center or an
-  // app's own page; what's opened after that (an App Center tile's app) is kept all the same.
+  // The first to read a home's open apps is a screen (the sidebar), which closes when the person opens BotApp Center or an
+  // app's own page; what's opened after that (an BotApp Center tile's app) is kept all the same.
   it("go on being kept after the screen that first read them has closed", async () => {
     const saved = new Map();
     vi.stubGlobal("localStorage", { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) });

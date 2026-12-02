@@ -78,8 +78,10 @@ render across compact, medium, and expanded layouts.
 
 **Phones** (below 600 px):
 - The chat fills the screen. The chat list is a drawer, opened from the menu button at the top
-  left (a dot marks news in another chat); choosing a chat closes it, and so does a swipe past a third of its width or a
-  quick flick (`drawerSwipe.js`); anything less springs back.
+  left (a dot marks news in another chat), or with a swipe toward the right over the chat, past a third of the screen
+  or a quick flick, unless it starts on something that scrolls sideways (`MercbotDrawer.vue`, `drawerSwipe.js`
+  `swipeOpens`, D-207); choosing a chat closes it, and so does a swipe past a third of its width or a quick flick
+  (`drawerSwipe.js`); anything less springs back.
 - Chat details, or a member's card, cover the chat.
 - Settings and Connect apps fill the screen. Settings shows one section with **All settings**
   to the list; Connect apps shows one column of apps.
@@ -148,14 +150,15 @@ render across compact, medium, and expanded layouts.
 - The sidebar (`MercbotSidebar.vue`) is dense (D-117). Its top row is the home switcher, which takes the room left, then
   the Search icon button; under it, always in view, two full-width rows like a chat's, App Center and Home files
   (`MercbotAppsEntry.vue` and `MercbotFilesEntry.vue` `row`, `MercbotSidebarRow`, each selected while its page is open,
-  D-158). Below them (`MercbotChatList.vue`, `chatDirectory.js` `buildSidebarModel`): the chats the
-  person pinned ("Pinned chats", any chat but the everyone chat, D-135), at the top of the list as rows like any other
+  D-158). Below them (`MercbotChatList.vue`, `chatDirectory.js` `buildSidebarModel`): the chats with people and bots the
+  person pinned ("Pinned chats", `tiles`, D-135; their pinned rooms are in Rooms, D-207), at the top of the list as rows like any other
   (`MercbotSidebarRow` with its pin mark, D-189: its face, whole name, globe or lock and marks, its latest message in its
   description), in pin order, dragged to reorder them; then the sections, each with a small header whose title
   folds and unfolds it (`foldSection`, saved on the device for each home, `shellPreferences.folded`) and a + icon button:
   - **Rooms** (+ "New room"; "+ New room" at its foot while there are none but the everyone chat): the home's everyone
     chat first, in no section, with a pin mark (`MercbotSidebarRow` `pinned`), a pinned chat's menu and no drag; then
-    every room (a chat that is neither a
+    the rooms the person pinned (`rooms.pinned`, D-207), in no section, in pin order whatever comes in, with the pin
+    mark and menu, dragged to reorder them (the drop sends every pin's order, `pins`); then every other room (a chat that is neither a
     person's chat with a bot nor a chat between two people) the person is in, in their sections, "Unassigned", rows by
     latest activity; then the home's Public rooms they aren't in (`chatsApi.publicRooms`, every page read), faded, with
     "You're not in it yet: writing there joins you." in their tooltip: shown when there are three or fewer, else under

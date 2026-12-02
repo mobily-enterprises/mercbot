@@ -2,7 +2,7 @@ import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
-// App Center (D-35) whose list of apps or tables couldn't be read: it says so, with Try again, never an empty home with
+// BotApp Center (D-35) whose list of apps or tables couldn't be read: it says so, with Try again, never an empty home with
 // no apps or tables. The apps routes are stand-ins that fail until the test says.
 const calls = vi.hoisted(() => ({ failing: true, lists: 0 }));
 vi.mock("vue-router", () => ({ useRoute: () => ({ params: { workspaceSlug: "home" }, query: {} }), useRouter: () => ({ replace: () => {}, push: () => {} }) }));
@@ -34,7 +34,7 @@ const settle = async () => {
   for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
 };
 
-describe("App Center whose apps couldn't be read", () => {
+describe("BotApp Center whose apps couldn't be read", () => {
   it("says the apps and the tables couldn't load, and shows them once Try again reads them", async () => {
     calls.failing = true;
     const page = bareMount(AppsHome);

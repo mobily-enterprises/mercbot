@@ -194,8 +194,8 @@ async function newApp() {
       <ShellUpButton />
       <v-tabs v-model="tab" color="primary" density="compact">
         <!-- The person's own first, then where more come from, then their data (D-202). -->
-        <v-tab value="apps">My apps</v-tab>
-        <v-tab value="templates">Get apps</v-tab>
+        <v-tab value="apps">My BotApps</v-tab>
+        <v-tab value="templates">Get BotApps</v-tab>
         <v-tab value="data">My data</v-tab>
         <v-tab value="activity">Activity</v-tab>
         <v-tab value="scripts">Scripts</v-tab>

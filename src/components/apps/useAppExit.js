@@ -8,15 +8,15 @@ import { appsAreaOf, exitLabel, exitPlace, openerOf } from "./appExit.js";
 import { tellParent } from "./appEmbed.js";
 
 /**
- * The way out, one level back (D-106, D-123, D-158): the shell's arrow in an app's bar, and in App Center's, becomes a
+ * The way out, one level back (D-106, D-123, D-158): the shell's arrow in an app's bar, and in BotApp Center's, becomes a
  * close named for where it goes; Ctrl+[ does the same. In an app (`app`, its own address) it leaves the app for the
- * place it was opened from (App Center, a room or chat, Files), the nearest step of JSKIT's trail outside the app; in
- * App Center it leaves the apps area for the place the area was entered from; else the home's chat, through JSKIT's
+ * place it was opened from (BotApp Center, a room or chat, Files), the nearest step of JSKIT's trail outside the app; in
+ * BotApp Center it leaves the apps area for the place the area was entered from; else the home's chat, through JSKIT's
  * `finish`, which replaces the open entry, so the browser's Back from where it lands never goes into the app's screens.
  * An app's screens below its top level don't claim the arrow (`closes` false, D-167): there it is the shell's Up.
  * An app kept open (`embed`, D-185, D-202) closes there instead: on its own screen above the bar it goes back to the
  * chats and stays open, beside the chats it closes (the page around it decides).
- * @param {() => string} [app] The open app's address (`/w/<home>/apps/<slug>`); none in App Center.
+ * @param {() => string} [app] The open app's address (`/w/<home>/apps/<slug>`); none in BotApp Center.
  * @param {object} [options]
  * @param {() => boolean} [options.closes] Whether the arrow is the close now; always, unless it says.
  * @param {{ mode: string, on: string, slug: string }} [options.embed] Where the app runs (appEmbed.js embedMode), and its slug

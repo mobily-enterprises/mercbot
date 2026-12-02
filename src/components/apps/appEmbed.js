@@ -1,6 +1,6 @@
 // An app kept open (D-185, D-202): the same app page, loaded with `?in=panel` in a frame of the home's own page, on
 // its own screen above the bar (`&on=layer`) or beside the chats on a computer. It tells the page around it what it is
-// and where it is with small messages, and its close button closes it there rather than leaving for App Center.
+// and where it is with small messages, and its close button closes it there rather than leaving for BotApp Center.
 
 export const SOURCE = "mercbot-app";
 

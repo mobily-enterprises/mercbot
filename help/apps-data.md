@@ -4,7 +4,7 @@ Everything your apps show lives in your home's tables. A table holds records of 
 
 ## Tables and My data
 
-Open **App Center** and choose **My data**. It lists every table in your home with:
+Open **BotApp Center** and choose **My data**. It lists every table in your home with:
 
 - **Records**: how many live records it holds
 - **Fields**: how many fields it has
@@ -24,7 +24,7 @@ Every home builds on a small set of shared tables, so there's one list of contac
 - **Deals**, and **CRM contacts**: each contact's sales stage, value and next step
 - **List items**: the items of simple lists any app keeps, such as shopping, packing and wishes
 
-A bot adds a shared table the first time it needs one, with the tables it links to, and says so in a line. It asks you first before adding a field, or an extension: a table that holds more about each record of another, one row per record, such as a contact's sales details. A bot never makes a second table for something a shared table is for, and never keeps records in a spreadsheet unless you ask for one. More generally, a bot makes a file of any kind (a spreadsheet, a document, a presentation, a PDF) only when you ask for one, or a routine you said yes to does. Its notes document, where it keeps your setup answers and preferences, is the one it keeps without asking. **Get apps** lists the shared tables, what each is for, and whether your home has it yet.
+A bot adds a shared table the first time it needs one, with the tables it links to, and says so in a line. It asks you first before adding a field, or an extension: a table that holds more about each record of another, one row per record, such as a contact's sales details. A bot never makes a second table for something a shared table is for, and never keeps records in a spreadsheet unless you ask for one. More generally, a bot makes a file of any kind (a spreadsheet, a document, a presentation, a PDF) only when you ask for one, or a routine you said yes to does. Its notes document, where it keeps your setup answers and preferences, is the one it keeps without asking. **Get BotApps** lists the shared tables, what each is for, and whether your home has it yet.
 
 Every home starts with two apps on them, **Contacts** and **To-dos**, empty, ready to use.
 

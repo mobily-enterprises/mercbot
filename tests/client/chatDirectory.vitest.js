@@ -47,28 +47,32 @@ describe("a chat's row", () => {
 });
 
 describe("sidebar model", () => {
-  it("puts pinned chats in pin order and the rest newest activity first", () => {
+  it("puts pinned rooms in Rooms in pin order, whatever their activity, and the rest newest activity first", () => {
     const model = buildSidebarModel({ publicRooms: [], people: [], bots: [], 
       chats: [chat("1", { place: { pinPosition: 1 } }), chat("2", { place: { pinPosition: 0 } }), chat("3"), chat("4")],
       sections: []
     });
-    expect(ids(model.tiles)).toEqual(["2", "1"]);
+    expect([ids(model.tiles), ids(model.rooms.pinned), ids(model.pins)]).toEqual([[], ["2", "1"], ["2", "1"]]);
     expect(model.groups).toHaveLength(1);
     expect(model.groups[0].kind).toBe("flat");
     expect(ids(model.groups[0].chats)).toEqual(["4", "3"]);
     expect(model.visualOrder).toEqual(["2", "1", "4", "3"]);
   });
 
-  it("makes the everyone chat the first row of Rooms, never a pinned tile, before every section", () => {
+  it("makes the everyone chat the first row of Rooms, then the pinned rooms, before every section; a pinned direct chat stays a tile", () => {
     const sections = [{ id: "s1", name: "Work", position: 0, collapsed: false }];
     const model = buildSidebarModel({ publicRooms: [], people: [], bots: [],
-      chats: [chat("1", { place: { pinPosition: 0 } }), chat("2", { place: { pinPosition: 1 } }), chat("3", { place: { sectionId: "s1" } }), chat("4", { everyone: true })],
+      chats: [
+        chat("1", { place: { pinPosition: 0 } }), chat("2", { place: { pinPosition: 2 } }), chat("3", { place: { sectionId: "s1" } }), chat("4", { everyone: true }),
+        chat("5", { directBotId: "b1", place: { pinPosition: 1 } })
+      ],
       sections
     });
-    expect(ids(model.tiles)).toEqual(["1", "2"]);
-    expect(ids(model.rooms.everyone)).toEqual(["4"]);
+    expect([ids(model.tiles), ids(model.rooms.everyone), ids(model.rooms.pinned), ids(model.pins)]).toEqual([["5"], ["4"], ["1", "2"], ["1", "5", "2"]]);
     expect(model.groups.map((group) => ids(group.chats)), "in no section").toEqual([["3"], []]);
-    expect(model.visualOrder).toEqual(["1", "2", "4", "3"]);
+    expect(model.visualOrder).toEqual(["5", "4", "1", "2", "3"]);
+    expect(buildSidebarModel({ publicRooms: [], people: [], bots: [], chats: [chat("1", { place: { pinPosition: 0 } }), chat("2", { place: { unread: true, pinPosition: 1 } }), chat("3")], sections: [], folded: { rooms: true } }).rooms,
+      "folded, a pinned room shows only while it needs the person").toMatchObject({ pinned: [{ id: "2" }], hiddenCount: 2 });
   });
 
   it("leaves no pinned tiles when the everyone chat is the only pinned chat", () => {
@@ -128,7 +132,7 @@ describe("sidebar model", () => {
     expect(buildSidebarModel({ publicRooms: [], people: [], bots: [],  chats, sections, archivedExpanded: true }).visualOrder).toEqual(["1", "3", "4", "2"]);
   });
 
-  it("splits the rail into pinned, then rooms, people and bots, and omits hidden and archived chats", () => {
+  it("splits the rail into rooms (the pinned ones after the everyone chat), people and bots, and omits hidden and archived chats", () => {
     const model = buildSidebarModel({ publicRooms: [], people: [], bots: [], 
       chats: [
         chat("1", { place: { pinPosition: 0 } }), chat("2", { place: { sectionId: "s1" } }), chat("3"), chat("4", { place: { hidden: true } }),
@@ -136,8 +140,8 @@ describe("sidebar model", () => {
       ],
       sections: [{ id: "s1", name: "Work", position: 0, collapsed: true }, { id: "s2", name: "Empty", position: 1, collapsed: false }]
     });
-    expect(buildRailModel(model).map(ids), "pinned, then every room, the everyone chat first and a collapsed section's too").toEqual([["1"], ["6", "2", "3"]]);
-    expect(railOrder(model)).toEqual(["1", "6", "2", "3"]);
+    expect(buildRailModel(model).map(ids), "every room, the everyone chat first, then the pinned one, and a collapsed section's too").toEqual([["6", "1", "2", "3"]]);
+    expect(railOrder(model)).toEqual(["6", "1", "2", "3"]);
   });
 });
 

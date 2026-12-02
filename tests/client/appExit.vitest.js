@@ -61,7 +61,7 @@ describe("leaving an app", () => {
     const named = (from, chat) => exitLabel(exitPlace(from, "/w/you"), chat);
     expect(named("/w/you?chat=7", "Vera")).toBe("Back to Vera");
     expect(named("/w/you?chat=7&team=1", "")).toBe("Back to chat");
-    expect(named("/w/you/apps?tab=data", "")).toBe("Back to App Center");
+    expect(named("/w/you/apps?tab=data", "")).toBe("Back to BotApp Center");
     expect(named("/w/you/files", "")).toBe("Back to Home files");
     expect(named("/w/you", "")).toBe("Back to Mercbot");
     expect(named("/w/you/apps/data/contacts", "")).toBe("Back to Mercbot");
@@ -124,7 +124,7 @@ function tab(start) {
   };
 }
 
-/** The close as `open` (an app's, given its address, or App Center's) makes it on the tab's open entry: its words and
+/** The close as `open` (an app's, given its address, or BotApp Center's) makes it on the tab's open entry: its words and
  * where it finishes. */
 async function closeOn(browser, app = "") {
   shell.finished = [];
@@ -148,7 +148,7 @@ describe("the apps area's close", () => {
     expect(insideApp("/w/you/appsx", AREA)).toBe(false);
   });
 
-  it("from a room, App Center, the Cats draft and two of its screens, lands on App Center in one press, whose close lands on the room", async () => {
+  it("from a room, BotApp Center, the Cats draft and two of its screens, lands on BotApp Center in one press, whose close lands on the room", async () => {
     const browser = tab(ROOM);
     browser.push(AREA);
     browser.push(`${AREA}/cats?version=draft`);
@@ -157,13 +157,13 @@ describe("the apps area's close", () => {
     browser.replace(`${AREA}/cats/vet_visits?version=draft`);
     expect(browser.entries()).toEqual([ROOM, AREA, `${AREA}/cats/vet_visits?version=draft`]);
 
-    // The app's close: App Center in one press, in the app's entry, never its screens (D-158).
+    // The app's close: BotApp Center in one press, in the app's entry, never its screens (D-158).
     const closed = await closeOn(browser, `${AREA}/cats`);
-    expect(closed).toEqual({ label: "Back to App Center", target: AREA });
+    expect(closed).toEqual({ label: "Back to BotApp Center", target: AREA });
     browser.finish(closed.target);
     expect(browser.entries()).toEqual([ROOM, AREA, AREA]);
 
-    // App Center's own close lands on the room in one press.
+    // BotApp Center's own close lands on the room in one press.
     const fromApps = await closeOn(browser);
     expect(fromApps).toEqual({ label: "Back to Vera", target: ROOM });
     browser.finish(fromApps.target);
@@ -171,19 +171,19 @@ describe("the apps area's close", () => {
   });
 
   it("entered directly, leaves for the home's chats", async () => {
-    // A pasted address of an app, or of App Center.
+    // A pasted address of an app, or of BotApp Center.
     const browser = tab(`${AREA}/cats`);
     expect(await closeOn(browser, `${AREA}/cats`)).toEqual({ label: "Back to Mercbot", target: "/w/you" });
     const fromApps = tab(AREA);
     expect(await closeOn(fromApps)).toEqual({ label: "Back to Mercbot", target: "/w/you" });
-    // App Center entered directly, then an app: the app's close goes back to App Center.
+    // BotApp Center entered directly, then an app: the app's close goes back to BotApp Center.
     fromApps.push(`${AREA}/cats`);
-    expect(await closeOn(fromApps, `${AREA}/cats`)).toEqual({ label: "Back to App Center", target: AREA });
+    expect(await closeOn(fromApps, `${AREA}/cats`)).toEqual({ label: "Back to BotApp Center", target: AREA });
   });
 });
 
-// A close goes back one level (D-158): an app opened from App Center goes back to App Center, whose close goes to the
-// chat App Center was opened from; an app opened from a chat goes straight back to it.
+// A close goes back one level (D-158): an app opened from BotApp Center goes back to BotApp Center, whose close goes to the
+// chat BotApp Center was opened from; an app opened from a chat goes straight back to it.
 describe("going back one level", () => {
   /** Where the close goes, and its words, with `trail` behind the page; `app` when the page is an app. */
   async function closing(trail, app) {
@@ -198,12 +198,12 @@ describe("going back one level", () => {
     return { to: shell.finished[0], label: shell.closed.label() };
   }
 
-  it("leaves an app opened from App Center for App Center, as it was", async () => {
+  it("leaves an app opened from BotApp Center for BotApp Center, as it was", async () => {
     expect(await closing(["/w/you?chat=7", "/w/you/apps?tab=apps", `${BASE}/list`], BASE))
-      .toEqual({ to: "/w/you/apps?tab=apps", label: "Back to App Center" });
+      .toEqual({ to: "/w/you/apps?tab=apps", label: "Back to BotApp Center" });
   });
 
-  it("leaves App Center for the chat it was opened from", async () => {
+  it("leaves BotApp Center for the chat it was opened from", async () => {
     expect(await closing(["/w/you?chat=7", "/w/you/apps"])).toEqual({ to: "/w/you?chat=7", label: "Back to Vera" });
   });
 

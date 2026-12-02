@@ -109,7 +109,7 @@ const show = (row, tables = []) => ({
   // In the app's draft (D-139): changed or new there and not live yet, or taken away there.
   ...(row.draft ? { draft: row.removed ? "removed" : "changed" } : {})
 });
-// What App Center's Scripts tab and the home's recurring tasks read of a script and of its app (scripts.overview): never
+// What BotApp Center's Scripts tab and the home's recurring tasks read of a script and of its app (scripts.overview): never
 // its code and tests, which only the Logic tab shows.
 const LISTED_FIELDS = Object.freeze(["appId", "key", "kind", "summary", "settings", "enabled", "nextRunAt"]);
 const APP_LOOK = Object.freeze(["slug", "name", "icon", "color", "picture"]);

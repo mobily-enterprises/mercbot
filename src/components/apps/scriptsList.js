@@ -1,6 +1,6 @@
 import { whenWords } from "../mercbot/recurringTasksView.js";
 
-// App Center's Scripts tab (D-35, D-202): the home's scripts as a list grouped by app, and each one's last run in a
+// BotApp Center's Scripts tab (D-35, D-202): the home's scripts as a list grouped by app, and each one's last run in a
 // person's words.
 
 /**

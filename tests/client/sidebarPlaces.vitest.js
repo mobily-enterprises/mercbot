@@ -5,7 +5,7 @@ import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 
-// The sidebar's App Center and Home files rows (D-158): full-width rows like a chat's, named, each selected while its
+// The sidebar's BotApp Center and Home files rows (D-158): full-width rows like a chat's, named, each selected while its
 // page is open, and each opening its page.
 const place = vi.hoisted(() => ({ path: "/w/you", pushed: [] }));
 vi.mock("vue-router", () => ({ useRoute: () => ({ path: place.path }), useRouter: () => ({ push: (to) => place.pushed.push(to) }) }));
@@ -32,8 +32,8 @@ async function rowAt(component, path) {
 }
 
 describe("the sidebar's places", () => {
-  it("names App Center and Home files as rows, not icons", async () => {
-    expect(await rowAt(MercbotAppsEntry, "/w/you")).toEqual({ name: "App Center", words: "App Center", selected: false });
+  it("names BotApp Center and Home files as rows, not icons", async () => {
+    expect(await rowAt(MercbotAppsEntry, "/w/you")).toEqual({ name: "BotApp Center", words: "BotApp Center", selected: false });
     expect(await rowAt(MercbotFilesEntry, "/w/you")).toEqual({ name: "Home files", words: "Home files", selected: false });
   });
 

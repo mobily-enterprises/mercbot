@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lastRunLine, scriptGroups } from "../../src/components/apps/scriptsList.js";
 
-// App Center's Scripts tab (D-35, D-202): a list grouped by app, in its name's order, each script with what it does, its
+// BotApp Center's Scripts tab (D-35, D-202): a list grouped by app, in its name's order, each script with what it does, its
 // kind and when it last ran, in a person's words.
 const script = (id, app, extra = {}) => ({ id, key: `s${id}`, summary: `Does ${id}`, kind: "job", app, lastRun: null, ...extra });
 const BUDGET = { slug: "budget", name: "Budget" };

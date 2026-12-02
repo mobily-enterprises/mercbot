@@ -131,7 +131,7 @@ function writeOpenApps(home, state, storage = globalThis.localStorage) {
   }
 }
 
-// readable-check: allow module-state - shared resource: the home's open apps, which the shell's panel or bar shows and the sidebar, an app's menu and App Center open into
+// readable-check: allow module-state - shared resource: the home's open apps, which the shell's panel or bar shows and the sidebar, an app's menu and BotApp Center open into
 const homes = new Map();
 
 /**
@@ -165,7 +165,7 @@ export function useOpenApps(home) {
 }
 
 /**
- * Whether a click on a link to an app (an App Center tile) opens it here, the one way: not when a control inside took
+ * Whether a click on a link to an app (an BotApp Center tile) opens it here, the one way: not when a control inside took
  * the click (the tile's menu), nor when it asks the browser for another tab or window, which opens the app's address.
  * @param {MouseEvent} event
  */
@@ -173,7 +173,7 @@ export const opensInPlace = (event) => !event.defaultPrevented && event.button =
   !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 
 /**
- * The one way to open an app (D-202): wherever it's opened from (the sidebar, App Center, a chat's card, Settings), it
+ * The one way to open an app (D-202): wherever it's opened from (the sidebar, BotApp Center, a chat's card, Settings), it
  * goes on show on its own screen, its icon in the bar at the foot of the home's page, at `path` (a screen inside it,
  * such as its draft) or its last screen; the home's page comes up when this isn't it.
  */
