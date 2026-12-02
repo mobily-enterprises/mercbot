@@ -643,9 +643,9 @@
     },
     "social-post-calendar": {
       "date": "2026-12-02",
-      "commit": "9b127ef9",
-      "behaviour": "288fd6f5044c18b7",
-      "template": "eaff7a0106548092",
+      "commit": "20803966",
+      "behaviour": "1a344dfc3ac20aa9",
+      "template": "313776716ede9b4c",
       "models": {
         "premium": "together deepseek-ai/DeepSeek-V4.1-Flash",
         "economy": "deepinfra deepseek-ai/DeepSeek-V4.1-Flash"
@@ -653,7 +653,7 @@
       "passed": true,
       "reasons": [],
       "turns": 6,
-      "questionsFirst": 1,
+      "questionsFirst": 0,
       "runs": {
         "passed": 2,
         "of": 2

@@ -7414,3 +7414,29 @@ Checked on the real AI (`npm run check:templates`, 2 Dec):
 - **Pantry passed** 2 of 2 runs, asking only about allergies before its first plan.
 - **Chorus first failed.** Asked to "write three posts about our new menu", it asked which channels and what was on the menu before writing anything. It now never holds up the work for facts only the person knows: it drafts at once with clearly marked blanks ("[new dish]") and asks for them alongside the drafts, and it writes for the desk's channels, or Instagram and Facebook until told. Then it passed 2 of 2.
 - **Bots that need a connected app** (the GitHub ones) are skipped by the check, whose home can't connect one.
+## D-204 — An app's chat answers, and setting up is the bot's own chat's offer (2026-12-02)
+
+*The owner, from a phone: "Random unwanted questions insistently over the content … I answered a question I didn't
+want to answer with absolutely NO clear indication of what the result of that was … the questions should come from the
+straight bot, NOT from the in-app one. And there should be no questions -- just an offer to set it up. User can say no
+and that's fine too."*
+
+- **A card answered in an app's chat gets its reply** (`AppBotChat.vue`). The chat asked for the bot's reply without
+  saying it followed a card (`afterCard`), so the server looked for a person's message still unanswered, found none,
+  and nothing came back: the owner's two answers in the Publishing desk's chat were met with silence.
+- **The suggested questions show only until the person first writes in the chat,** in one row that slides sideways.
+  Shown always, they made the floating box tall enough to sit over the conversation.
+- **The bot inside an app never asks setup questions** (`botAgent.js` `appInstructions`). There it only helps with the
+  app and what's on screen: no question cards to set itself or the app up, no Getting started, no routine offers. If
+  something needs setting up first, it does what it can and says in one line that it can set it up in its own chat.
+- **Setting up is an offer, in the bot's own chat.** Chorus offers once, in a yes-or-no card, to set up an empty
+  Publishing desk. On yes, it sets it up without asking anything (the brand from the home and what was said, the
+  channels mentioned or Instagram and Facebook), shows a line per channel and says it can all be changed in Settings.
+  "Not now" is fine, and it isn't offered again. The end-to-end check (D-79, D-203) counts that one-card offer as needed,
+  and its AI-played person says yes to it.
+- **The sidebar's app rows** (a cut-off name, then the app chat's last line) are D-202's to fix: the app's whole name and
+  at most an unread dot.
+
+Proved by `tests/client/appBotChatReply.vitest.js` (a card's answer asks for the reply to the card; the chips go once the
+person writes; both fail without the change) and the bot tests. Seen in Preview: the chips go once the person writes,
+and the reply comes with no setup question.

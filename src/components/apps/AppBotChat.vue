@@ -108,14 +108,15 @@ async function loadOlder() {
   merge(page.messages);
 }
 
-async function reply(afterMessageId) {
+/** The bot's reply to the latest message, or (`afterCard`) to the card just answered, as the shell asks for it (D-204). */
+async function reply(afterMessageId, { afterCard = false } = {}) {
   status.value = "Thinking it over";
   try {
-    let result = await chatsApi.reply(chat.value.id, afterMessageId);
+    let result = await chatsApi.reply(chat.value.id, afterMessageId, { afterCard });
     const giveUpAt = Date.now() + REPLY_GIVE_UP_MS;
     while (result.pending && Date.now() < giveUpAt) {
       await sleep(REPLY_POLL_MS);
-      result = await chatsApi.reply(chat.value.id, afterMessageId);
+      result = await chatsApi.reply(chat.value.id, afterMessageId, { afterCard });
     }
     merge(result.messages || []);
     markRead();
@@ -155,12 +156,14 @@ function retry(message) {
 async function answer({ message, selected, repository = null }) {
   const result = await chatsApi.answer(chat.value.id, message.id, selected, repository);
   merge(result.messages);
-  await reply(latestId());
+  await reply(latestId(), { afterCard: true });
 }
 
 const columnWidth = computed(() => Math.max(240, props.width - 24));
-// Only while the box is empty: a chip fills it with the question, ready to change or send.
-const chips = computed(() => chipsFor(draft.value, props.suggestions));
+// Only until the person first writes here, and while the box is empty: a chip fills it with the question, ready to change
+// or send. Once they've written, the chips would only sit over the conversation (D-204).
+const wrote = computed(() => messages.value.some((message) => message.role === "user"));
+const chips = computed(() => (wrote.value ? [] : chipsFor(draft.value, props.suggestions)));
 watch(draft, readSees);
 watch(() => props.slug, () => {
   stopNews?.();
@@ -280,12 +283,17 @@ watch(() => props.slug, () => {
   text-overflow: ellipsis;
 }
 /* The suggested questions are 32dp chips with 48dp targets (material-web): rows 16px apart, where the targets meet. */
+/* One row that slides sideways, so the box keeps its place above the conversation (D-204). */
 .app-bot-chat__chips {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   column-gap: 8px;
-  row-gap: 16px;
   padding: 8px 4px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.app-bot-chat__chip {
+  flex: none;
 }
 .app-bot-chat__chip:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));

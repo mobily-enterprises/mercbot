@@ -123,7 +123,7 @@ export function aiPlayers(env) {
     `You just added the bot "${template.name}": ${template.description}`,
     `Your first message asked it: "${openingOf(template)}"`,
     "Answer its questions briefly and naturally, as a real person would, with plausible made-up details that stay consistent. Never use real people's names, email addresses or phone numbers; if one is needed, make one up at example.com.",
-    "Don't ask it for anything more. When it offers to do this regularly or to set up a routine, say not now, thanks.",
+    "Don't ask it for anything more. When it offers, in one yes-or-no card, to set its app up for you, say yes. When it offers to do this regularly or to set up a routine, say not now, thanks.",
     `When it has given you what you asked for, or a first piece of it, and asks you nothing more, reply with exactly ${DONE}.`
   ].join("\n");
   return {
@@ -149,7 +149,7 @@ export function aiPlayers(env) {
         JUDGE,
         "workedOn: true when the bot started on the person's request (gave them what they asked for, a first piece of it, or a draft of it), not only asked questions or explained what it would do.",
         "questionsBefore: how many questions the bot asked before it first gave the person something they asked for (a question card counts as one; a question in the same message as the work doesn't count).",
-        "unneeded: each question the bot asked that the request didn't need, by its Getting started skill: one about a fact the skill says to notice as it goes or to assume a default for. A question about a fact the skill says it must know before acting, asked before the task that needs it, was needed, and so was an offer to do the job regularly after the work.",
+        "unneeded: each question the bot asked that the request didn't need, by its Getting started skill: one about a fact the skill says to notice as it goes or to assume a default for. A question about a fact the skill says it must know before acting, asked before the task that needs it, was needed, and so were a one-card offer to set up its app (a yes or no, as its skill says) and an offer to do the job regularly after the work.",
         "Reply with JSON only: {\"workedOn\": true or false, \"questionsBefore\": a number, \"unneeded\": [each unneeded question, in the bot's words], \"why\": one short sentence}."
       ].join("\n");
       const text = await ask(system, `Getting started:\n${setupSkillOf(template).instructions}\n\nThe person's first message: ${openingOf(template)}\n\nConversation:\n${transcript}`);

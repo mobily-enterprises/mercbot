@@ -1,0 +1,66 @@
+import { createSSRApp, h } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createVuetify } from "vuetify";
+import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { describe, expect, it, vi } from "vitest";
+import { theme } from "../../src/theme/index.js";
+
+// An app's chat (D-147, D-204): a card answered there gets the bot's reply to the card, as the shell's chats ask for it,
+// and the suggested questions go once the person has written, so they never sit over the conversation. The chats' API
+// and the chat view are stand-ins; the chat's own answer is called as the card's answer calls it.
+const calls = vi.hoisted(() => ({ replies: [] }));
+vi.mock("@/components/mercbot/chatsApi.js", () => ({
+  chatsApi: {
+    answer: async (chatId, messageId, selected) => ({ messages: [{ id: String(messageId), kind: "choice", role: "bot", body: { chosen: selected } }] }),
+    reply: async (chatId, afterMessageId, options) => {
+      calls.replies.push([chatId, afterMessageId, options]);
+      return { messages: [] };
+    },
+    markRead: async () => {}
+  },
+  sleep: async () => {}
+}));
+vi.mock("@/components/mercbot/MercbotChatPanel.vue", async () => {
+  const { defineComponent } = await import("vue");
+  return { default: defineComponent({ name: "MercbotChatPanel", setup: () => () => null }) };
+});
+vi.mock("@/components/mercbot/MercbotAvatar.vue", async () => {
+  const { defineComponent } = await import("vue");
+  return { default: defineComponent({ name: "MercbotAvatar", setup: () => () => null }) };
+});
+const { default: AppBotChat } = await import("../../src/components/apps/AppBotChat.vue");
+
+/** Runs `act` on the chat's own state and functions, with its chat open. */
+async function inChat(act) {
+  const app = createSSRApp({ render: () => h(AppBotChat, { slug: "desk", bot: { name: "Chorus" }, suggestions: ["What goes out today?"], snapshot: () => ({}) }) });
+  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+  app.mixin({
+    async serverPrefetch() {
+      if (this.$.type !== AppBotChat) return;
+      this.$.setupState.chat = { id: "36" };
+      await act(this.$.setupState);
+    }
+  });
+  await renderToString(app);
+}
+
+describe("an app's chat", () => {
+  it("asks for the bot's reply to a card answered there", async () => {
+    calls.replies = [];
+    await inChat(async (chat) => {
+      chat.messages = [{ id: "632", kind: "choice", role: "bot", body: { question: "Which brands?" } }];
+      await chat.answer({ message: { id: "632" }, selected: ["Just World of Dark Comedy"] });
+    });
+    expect(calls.replies).toEqual([["36", "632", { afterCard: true }]]);
+  });
+
+  it("offers its suggested questions only until the person first writes", async () => {
+    const seen = [];
+    await inChat(async (chat) => {
+      seen.push(chat.chips);
+      chat.messages = [{ id: "630", kind: "text", role: "user", body: { text: "How does this app work?" } }];
+      seen.push(chat.chips);
+    });
+    expect(seen).toEqual([["What goes out today?"], []]);
+  });
+});

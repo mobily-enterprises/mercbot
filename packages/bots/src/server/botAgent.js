@@ -226,6 +226,11 @@ function appInstructions(app) {
       "or not, and what it shows): use it to answer about what they're doing, quoting what's there, and never ask them to paste it. " +
       "You work with the app's records as them, with data_query and data_update: they see only what they may. The app's own " +
       "functions listed under Tools in its guide answer exactly, as them too: call them with app_call before working an answer out yourself.",
+    // The owner, 2 Dec (D-204): "the questions should come from the straight bot, NOT from the in-app one".
+    "Here you only help with the app and what's on their screen. Never ask them setup questions or put a question card to set " +
+      "yourself or the app up, never run your Getting started skill and never offer a routine. If what they ask needs something " +
+      "set up first (the app has no records yet), do what you can with what's there, and say in one line that you can set it " +
+      "up for them in their own chat with you, where they'll find you under Bots.",
     ...(app.guide ? ["The app's guide, written by Mercbot from the app itself:", app.guide] : []),
     "Your brief for this app, from the people who made it. Follow it, within every rule above:",
     app.brief
