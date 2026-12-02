@@ -452,3 +452,72 @@ test("the Builder's app_data_upgrade runs the steps on the app's tables, a dry r
   const refused = await run(asKim, { app: lab.app.slug, steps, dry_run: true });
   assert.equal(refused.error, "Only the home's owners and admins can move an app's records: ask one of them to.");
 });
+
+// A table everyone shared becomes each person's own with an own step (the review's Q20, Journal's and Workouts'): the
+// update gives the table its Whose field first, then, in its transaction, each record to the person of the home who made
+// it, one made by a bot or a job to the person updating, and only then is the table personal.
+const MINE = Object.freeze({ id: "mine", note: "Each thing is its maker's own.", steps: [{ own: { table: "lab_things" } }] });
+
+/** The lab's next version, whose things are each person's own, and Kim, a member, beside Pat. */
+async function personalLab(context, slug) {
+  const lab = await labHome(context, slug);
+  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const [kim] = await lab.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
+  const kimId = String(kim.id ?? kim);
+  lab.cleanup.after(() => lab.knex("users").where({ id: kimId }).del());
+  await lab.knex("workspace_memberships").insert({ workspace_id: lab.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
+  const asKim = { options: lab.memberOptions(kimId, lab.workspace, { role: "member", permissions: [] }), actor: { type: "person", id: kimId, name: "Kim" }, via: { kind: "data" } };
+  const release = () => {
+    lab.template.tables = lab.template.tables.map((table) => (table.key === "lab_things" ? { ...table, personal: true } : table));
+    lab.template.upgrades = [MINE];
+  };
+  const names = async (ctx) => (await lab.capability.gate.read(ctx, "lab_things", { page: { size: 50 } })).records.map((record) => record.id);
+  return { ...lab, kimId, asKim, release, names };
+}
+
+test("an own step gives each record to the person who made it, one a bot made to the person updating, and the table is theirs alone", async (context) => {
+  const lab = await personalLab(context, "upg-own");
+  const milk = await lab.add("lab_things", { name: "Milk" });
+  const tea = await lab.capability.gate.create(lab.asKim, "lab_things", { name: "Tea" });
+  const bread = await lab.capability.gate.create({ ...lab.ctx, actor: { type: "bot", id: "1", name: "Helper" } }, "lab_things", { name: "Bread" });
+  assert.deepEqual((await lab.names(lab.asKim)).sort(), [milk.id, tea.id, bread.id].sort(), "everyone's before");
+  lab.release();
+  const { upgrades } = await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
+  assert.deepEqual(upgrades, [{ id: "mine", note: MINE.note, steps: [{ own: "Lab things", owned: 3, givenToYou: 1 }] }]);
+  assert.deepEqual((await lab.names(lab.ctx)).sort(), [milk.id, bread.id].sort(), "Pat's own, and the bot's");
+  assert.deepEqual(await lab.names(lab.asKim), [tea.id], "Kim's own");
+  const things = (await lab.capability.registry.loadTables(lab.options)).find((table) => table.key === "lab_things");
+  assert.deepEqual(things.fields.filter((field) => field.key === "whose").map((field) => [field.label, field.type, field.options.owner]), [["Whose", "person", true]]);
+  // A thing Kim adds now is hers, and the next update runs nothing again.
+  const jam = await lab.capability.gate.create(lab.asKim, "lab_things", { name: "Jam" });
+  assert.deepEqual((await lab.names(lab.asKim)).sort(), [tea.id, jam.id].sort());
+  assert.deepEqual((await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug)).upgrades, []);
+  const trail = await lab.knex("audit_events").where({ workspace_id: lab.workspaceId, table_id: things.id, action: "schema" }).whereRaw("changes \\? 'madePersonal'").select("changes");
+  assert.deepEqual(trail.map((entry) => entry.changes.madePersonal.table), ["Lab things"], "in the home's Activity, once");
+});
+
+test("an install onto a table everyone shared makes it each person's own, as its update would", async (context) => {
+  const lab = await personalLab(context, "upg-own-install");
+  const milk = await lab.add("lab_things", { name: "Milk" });
+  const tea = await lab.capability.gate.create(lab.asKim, "lab_things", { name: "Tea" });
+  lab.release();
+  await lab.capability.installTemplate(lab.ctx, lab.template.key, { again: true });
+  assert.deepEqual(await lab.names(lab.ctx), [milk.id]);
+  assert.deepEqual(await lab.names(lab.asKim), [tea.id]);
+});
+
+test("an own step is refused, and nothing changes, while a stored total adds the table up onto one everyone shares", async (context) => {
+  const lab = await personalLab(context, "upg-own-rollup");
+  const veg = await lab.add("lab_groups", { name: "Veg" });
+  const carrots = await lab.add("lab_things", { name: "Carrots", group: veg.id });
+  await lab.capability.registry.addField(lab.ctx.actor, "lab_groups", { key: "things", type: "number", rollup: { from: "lab_things", link: "group", measure: "count" } }, lab.options);
+  const before = await lab.appRow();
+  lab.release();
+  const error = await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug).catch((thrown) => thrown);
+  assert.equal(error.code, "apps_template_upgrade_failed");
+  assert.equal(error.params.why, "Lab groups' Things adds up Lab things, a stored total everyone sees, so Lab things can't be each person's own: remove that roll-up first.");
+  assert.deepEqual(await lab.appRow(), before);
+  assert.deepEqual(await lab.names(lab.asKim), [carrots.id], "still everyone's");
+  const things = (await lab.capability.registry.loadTables(lab.options)).find((table) => table.key === "lab_things");
+  assert.deepEqual(things.fields.filter((field) => field.key === "whose").map((field) => [field.type, Boolean(field.options.owner)]), [["person", false]], "its Whose field made first, empty, for the next try");
+});

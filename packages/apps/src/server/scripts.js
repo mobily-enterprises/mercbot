@@ -465,12 +465,15 @@ export function createScripts({
       ...(row.kind === "job" ? { person: row.runsAsUserId ?? null, everyone: true } : {})
     };
     const started = Date.now();
-    // Its today() is the home's day, whatever started it: a screen, a button, a job or a bot's app_call (D-166, amended).
+    // Its today() is the home's day, whatever started it: a screen, a button, a job or a bot's app_call (D-166, amended),
+    // and homeDay() a date and time's day in the home's time zone.
     const today = await homeZone.today(ctx.options);
+    const timeZone = await homeZone.zoneOf(ctx.options);
     const start = () => pool.run({
       code: row.code,
       input,
       today,
+      timeZone,
       cpuMs: limits.cpuMs,
       memory: limits.memory,
       wallMs: limits.wallMs,

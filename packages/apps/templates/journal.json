@@ -7,10 +7,11 @@
   "audiences": [
     "personal"
   ],
-  "description": "A private diary: a few lines a day, your mood and what you're grateful for, on a calendar. Best kept private.",
+  "description": "A private diary: a few lines a day, your mood and what you're grateful for, on a calendar. Each person's entries are their own.",
   "tables": [
     {
       "key": "journal_entries",
+      "personal": true,
       "fields": [
         {
           "key": "day",
@@ -331,5 +332,18 @@
         "entry": "Long day of meetings. Cooked something simple and slept early."
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "each-persons-own",
+      "note": "Each entry becomes only its writer's to see, and one a bot wrote becomes yours.",
+      "steps": [
+        {
+          "own": {
+            "table": "journal_entries"
+          }
+        }
+      ]
+    }
+  ]
 }

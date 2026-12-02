@@ -15,7 +15,7 @@ const props = defineProps({
 });
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
-const { cards, loading, fieldOf, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped } = useBoardCards(props, runtime);
+const { cards, loading, shownNote, fieldOf, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped } = useBoardCards(props, runtime);
 
 const today = homeDay(new Date().toISOString());
 const cursor = ref(mondayOf(today));
@@ -114,6 +114,7 @@ function drop(day) {
       </div>
       <div v-if="!bars.length" class="mb-text-12 text-on-surface-variant py-4">Nothing in these four weeks.</div>
     </div>
+    <p v-if="shownNote" class="mb-text-12 text-on-surface-variant mt-2 mb-0">{{ shownNote }}</p>
   </v-card>
 </template>
 

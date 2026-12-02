@@ -651,9 +651,28 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
     return table;
   }
 
+  /**
+   * A table's Whose field (a person, "whose") made its owner field, so the table is each person's own (D-145; the review's
+   * Q20): only for a template's upgrade that has given every record its person first, in the same transaction
+   * (dataUpgrades.js own), whose caller drops the cached tables once that commits. Audited; one already the owner stays.
+   */
+  async function makeOwner(actor, tableId, fieldId, txOptions) {
+    const record = await appFields.get(String(fieldId), {}, { ...txOptions, missing: "skip" });
+    if (!record || record.obsoleteAt || record.tableId !== tableId || record.key !== OWNER_KEY || record.type !== "person") {
+      throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
+    }
+    if (record.options?.owner === true) return toField(record);
+    const options = { ...record.options, owner: true };
+    const table = await tableOf(tableId, txOptions);
+    await appFields.patch(record.id, { options, label: "Whose" }, { ...txOptions, returning: "none" });
+    await audit(actor, record.tableId, { madePersonal: { id: record.id, key: record.key, table: table.label } }, txOptions);
+    return toField({ ...record, options, label: "Whose" });
+  }
+
   return Object.freeze({
     loadTables: tablesOf,
     chooseAccess,
+    makeOwner,
     changed,
     createTable,
     addField,

@@ -1,0 +1,109 @@
+diff --git a/node_modules/@marcbachmann/cel-js/lib/functions.js b/node_modules/@marcbachmann/cel-js/lib/functions.js
+index 0000000..0000000 100644
+--- a/node_modules/@marcbachmann/cel-js/lib/functions.js
++++ b/node_modules/@marcbachmann/cel-js/lib/functions.js
+@@ -140,6 +140,13 @@
+   }
+ }
+ 
++// How string.matches() compiles its pattern: JavaScript's own RegExp, unless an application gives another engine
++// (Mercbot's server gives a linear-time one, re2, so a pattern can't backtrack for minutes).
++let compileRegExp = (source) => new RegExp(source)
++export function useRegExpEngine(compile) {
++  compileRegExp = compile || ((source) => new RegExp(source))
++}
++
+ export function registerFunctions(registry) {
+   const sync = {async: false}
+   const functionOverload = (sig, handler) => registry.registerFunctionOverload(sig, handler, sync)
+@@ -355,7 +362,7 @@
+ 
+   functionOverload('string.matches(string): bool', (a, b) => {
+     try {
+-      return new RegExp(b).test(a)
++      return compileRegExp(b).test(a)
+     } catch (_err) {
+       throw evaluationError('invalid_regular_expression', `Invalid regular expression: ${b}`)
+     }
+diff --git a/node_modules/@marcbachmann/cel-js/lib/index.d.ts b/node_modules/@marcbachmann/cel-js/lib/index.d.ts
+index 0000000..0000000 100644
+--- a/node_modules/@marcbachmann/cel-js/lib/index.d.ts
++++ b/node_modules/@marcbachmann/cel-js/lib/index.d.ts
+@@ -329,6 +329,17 @@
+ export function serialize(ast: ASTNode): string
+ 
+ /**
++ * Sets how string.matches() compiles its pattern (JavaScript's RegExp by default; null goes back to it).
++ */
++export function useRegExpEngine(compile: ((source: string) => {test(text: string): boolean}) | null): void
++
++/**
++ * Sets whether two values are ordered at all before <, <=, > or >= compares them (always by default; null goes back to
++ * it): a guard answering false makes the comparison false.
++ */
++export function useOrderGuard(guard: ((left: any, right: any, ast: ASTNode | undefined) => boolean) | null): void
++
++/**
+  * Structural limits for parsing and evaluating CEL expressions.
+  * All limits default to the minimums required by the CEL specification.
+  */
+diff --git a/node_modules/@marcbachmann/cel-js/lib/index.js b/node_modules/@marcbachmann/cel-js/lib/index.js
+index 0000000..0000000 100644
+--- a/node_modules/@marcbachmann/cel-js/lib/index.js
++++ b/node_modules/@marcbachmann/cel-js/lib/index.js
+@@ -1,9 +1,11 @@
+ import {ParseError, EvaluationError, TypeError} from './errors.js'
+ import {parse, evaluate, check, Environment} from './evaluator.js'
+ import {serialize} from './serialize.js'
++import {useRegExpEngine} from './functions.js'
++import {useOrderGuard} from './overloads.js'
+ import {Optional} from './optional.js'
+ 
+-export {parse, evaluate, check, Environment, ParseError, EvaluationError, TypeError, serialize, Optional}
++export {parse, evaluate, check, Environment, ParseError, EvaluationError, TypeError, serialize, Optional, useRegExpEngine, useOrderGuard}
+ 
+ export default {
+   parse,
+@@ -14,5 +16,7 @@
+   EvaluationError,
+   TypeError,
+   serialize,
+-  Optional
++  Optional,
++  useRegExpEngine,
++  useOrderGuard
+ }
+diff --git a/node_modules/@marcbachmann/cel-js/lib/overloads.js b/node_modules/@marcbachmann/cel-js/lib/overloads.js
+index 0000000..0000000 100644
+--- a/node_modules/@marcbachmann/cel-js/lib/overloads.js
++++ b/node_modules/@marcbachmann/cel-js/lib/overloads.js
+@@ -2,6 +2,14 @@
+ import {evaluationError} from './errors.js'
+ import {isArray, hasOwn, objKeys, MIN_UINT, MIN_INT, MAX_INT} from './globals.js'
+ 
++// Whether two values are ordered at all, before <, <=, > or >= compares them: always, unless an application gives a
++// guard(left, right, ast) (Mercbot's formulas: an empty field is neither before nor after anything).
++let orderGuard = null
++export function useOrderGuard(guard) {
++  orderGuard = guard || null
++}
++const ordered = (a, b, ast) => orderGuard === null || orderGuard(a, b, ast)
++
+ export function registerOverloads(registry) {
+   const unaryOverload = (op, t, h, ret) => registry.unaryOverload(op, t, h, ret, false)
+   const binaryOverload = (l, op, r, h, ret) => registry.binaryOverload(l, op, r, h, ret, false)
+@@ -184,10 +192,10 @@
+     ['uint', 'int'],
+     ['uint', 'double']
+   ]) {
+-    binaryOverload(left, '<', right, (a, b) => a < b)
+-    binaryOverload(left, '<=', right, (a, b) => a <= b)
+-    binaryOverload(left, '>', right, (a, b) => a > b)
+-    binaryOverload(left, '>=', right, (a, b) => a >= b)
++    binaryOverload(left, '<', right, (a, b, ast) => ordered(a, b, ast) && a < b)
++    binaryOverload(left, '<=', right, (a, b, ast) => ordered(a, b, ast) && a <= b)
++    binaryOverload(left, '>', right, (a, b, ast) => ordered(a, b, ast) && a > b)
++    binaryOverload(left, '>=', right, (a, b, ast) => ordered(a, b, ast) && a >= b)
+   }
+ }
+ 

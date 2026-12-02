@@ -19,6 +19,7 @@ evaluations is `docs/agent-loop.md`.
 - `migrations/20261122120000_chats_core.cjs`
 - `packages/bots/src/server/records/thoughtRepository.js`
 - `migrations/20261213120000_bot_thoughts.cjs`
+- `migrations/20261218120000_agent_goals_indexes.cjs`
 
 ## Public contract
 
@@ -69,6 +70,10 @@ evaluations is `docs/agent-loop.md`.
   the app adds that key, and columns of its own, in its own migrations: Mercbot's runtime conversation is a bot's
   seat in a chat (`chat_bots.id`) for runs, goals and commands, and the chat itself (`conversations.id`) for
   summaries and their queue, each with a foreign key that cascades (`migrations/20261122120000_chats_core.cjs`).
+  Finished goals are kept, and the engine indexes only each seat's open goal, so `agent_goals` is also indexed by its
+  seat and its bot (`ix_agent_goals_conversation`, `ix_agent_goals_bot`,
+  `migrations/20261218120000_agent_goals_indexes.cjs`): a seat or a bot deleted finds its goals without reading every
+  home's.
 - Default tools: `defaultTools({ root, commands, knex, conversationId, post, goals, tables })` gives
   `list_files`, `find_files`, `search`, `read_file`, `write_file`, `edit_file` (`fileTools`, confined
   to the workspace `root`, links followed), `run_command`, `check_command`, `read_command_output`
@@ -89,6 +94,7 @@ evaluations is `docs/agent-loop.md`.
 
 - `tests/server/botThoughts.test.js`, `tests/server/replyUsage.integration.test.js` (thoughts kept, D-178)
 - `tests/server/leakedMarkup.test.js`
+- `tests/server/agentGoalsIndexes.integration.test.js` (a seat's and a bot's goals found by an index, Q13)
 - `tests/server/turnContext.test.js`
 - `tests/server/stoppedShort.test.js`
 - `tests/server/compaction.test.js`

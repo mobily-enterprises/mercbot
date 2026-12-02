@@ -471,7 +471,13 @@ was last seen, whether it is alive and how many computers it holds awake.
 Teaching: `startRecording` and `stopRecording` run on the owner. While
 recording, every tab gets a page script that reports clicks, typed values (never
 password or card fields) and Enter presses, Chrome reports page changes, and the
-computer stays awake; recordings stop counting after 10 minutes and hold at most
+computer stays awake. The script runs in an isolated world of its own
+(`mercbot-recorder`, `Page.addScriptToEvaluateOnNewDocument` with its `worldName`, run at once on the page already
+open), and only that world has the binding it reports through (`Runtime.addBinding` with its `executionContextName`):
+a page's own script can't call it or see it, and events a page fakes (`el.click()`, `dispatchEvent`) aren't trusted
+and aren't reported. What the binding receives is still read as untrusted: a click, typed value or Enter keeps only
+its tag (20 characters), role (40), label (80), link (300) and, but for a click, value (200); any other field, kind or
+non-JSON is dropped, and the page's address is the server's own; recordings stop counting after 10 minutes and hold at most
 400 events. The live view's teach banner offers Start recording; while
 recording it shows a counting timer chip that stops it, a red outline, and an ×
 that throws the recording away and removes the banner; a live view closed while recording starts throws it away too,

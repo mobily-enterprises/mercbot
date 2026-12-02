@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import path from "node:path";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
 import { createMeter, currentWork } from "../../packages/account/src/server/meter.js";
@@ -16,9 +14,9 @@ import { memberOptions } from "../support/botRecords.mjs";
 // the chat's order: a bot the message calls answers it and can't pass; any other first decides, in a call of its own
 // with no tools (here a stand-in model that answers what the test says and records what it read, and for whom), and
 // only on REPLY takes a turn, which may still PASS; nothing of a bot that passed is posted or shown, and no judge is
-// asked. Off, it's as before: only a bot that is called answers, and nothing else calls the model. New chats start on,
-// and the migration turns it on for every chat made before. A paused home decides nothing; the statements don't grow
-// with the chat; a decision costs a fraction of a turn.
+// asked. Off, it's as before: only a bot that is called answers, and nothing else calls the model. New chats start on
+// (no test runs the migration that turned it on for every chat made before: no test migrates). A paused home decides
+// nothing; the statements don't grow with the chat; a decision costs a fraction of a turn.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -26,8 +24,6 @@ const MANAGE = ["workspace.settings.update"];
 // A bot's decision (joiningIn.js), and D-115's one-bot judge, which D-129 removed, by their instructions' first words.
 const DECIDING = "You decide whether you reply to a message in a chat that several people share.";
 const JUDGING = "You decide whether one of the bots in a shared conversation";
-const require = createRequire(import.meta.url);
-const MIGRATION = path.resolve(import.meta.dirname, "..", "..", "migrations", "20261124120000_bots_join_in_on.cjs");
 
 /**
  * One model call as the stand-in got it: its instructions, what it read, its tools, its options, whose work it ran in,
@@ -593,15 +589,4 @@ test("a new chat starts on, as the app makes one and by the column's own default
   assert.equal(await joinIn(made.id), true);
   const [row] = await knex("conversations").insert({ workspace_id: homeId, kind: "public", title: "Written elsewhere", made_by: pat }).returning("id");
   assert.equal(await joinIn(String(row.id ?? row)), true, "a chat that names no setting starts on");
-});
-
-// Last: the migration changes every chat in this file's own copy of the test database. The one test that migrates: its
-// change to chats made before D-129 can't be seen any other way (review 2026-12-02 asks whether to keep it).
-test("the migration turns on every chat made before it (D-129)", async (context) => {
-  const { knex, pat, kim, chatOf } = await setup(context);
-  const room = await chatOf([pat, kim], { botsJoinIn: false });
-  const alone = await chatOf([pat], { botsJoinIn: false });
-  await require(MIGRATION).up(knex);
-  const joinIn = async (chatId) => (await knex("conversations").where({ id: chatId }).first()).bots_join_in;
-  assert.deepEqual([await joinIn(room), await joinIn(alone)], [true, true], "every chat made before is on");
 });

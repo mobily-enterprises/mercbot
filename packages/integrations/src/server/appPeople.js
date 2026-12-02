@@ -8,7 +8,8 @@ import { ConnectionError } from "./oauth.js";
 // themselves once an owner or admin of the home confirmed it (an owner's or admin's own pick is confirmed at once: they
 // hold the organisation's credentials anyway). Nobody is confirmed as a user another person of the home has by address,
 // nor as one already confirmed for someone else; a person found neither way is no one there, and their bots read nothing.
-// Picks are kept in plugin_account_people, each for the organisation the credentials were for (`org`).
+// Picks are kept in plugin_account_people, each for the organisation the credentials were for (`org`), and go with
+// their person when they leave the home (departures.js).
 
 const LINK_FIELDS = ["id", "accountId", "userId", "org", "appUserId", "appUserName", "status"];
 

@@ -100,3 +100,26 @@ test("a script's today() is the day in the home's time zone, and its tests give 
   const appId = (await apps.find("days", options)).id;
   assert.equal(await scripts.runNamed("source", appId, "day", {}, { kind: "tool" }, null, options), todayIn(zone));
 });
+
+// A date and time is kept in UTC, so its first ten characters are UTC's day; homeDay() gives the day it falls on in the
+// home's time zone (D-166, amended), as a moment's day in formulas is. Perth is UTC+8 all year, so 20:30 UTC on 1 Dec is
+// already 2 Dec there; a script's own tests run in UTC.
+test("a script's homeDay() is the day a date and time falls on in the home's time zone, and homeDay() alone is today()", async (context) => {
+  const home = await appsHome(context, { slug: "apps-script-home-day" });
+  const { options, userId } = home;
+  const { apps, scripts, homeZone } = home.apps;
+  const person = { type: "person", id: userId, name: "Pat" };
+  await homeZone.chooseZone(person, "Australia/Perth", options);
+  await apps.createApp(person, { name: "Days" }, options);
+  const code = 'async function main() { return [homeDay("2026-12-01T20:30:00.000Z"), homeDay("2026-12-01"), homeDay(""), homeDay(null), homeDay() === today()] }';
+  const script = {
+    key: "days", kind: "source", summary: "Days", code,
+    tests: [{ name: "in UTC", input: {}, today: "2026-12-01", expect: ["2026-12-01", "2026-12-01", "", "", true] }]
+  };
+  assert.deepEqual((await scripts.save(person, "days", script, options)).errors, []);
+  const definition = { home: "s", screens: { s: { data: { days: { script: "days" } }, content: [{ type: "text", value: "=data.days" }] } } };
+  assert.deepEqual((await apps.saveDraft(person, "days", definition, "v1", options)).errors, []);
+  await apps.publish(person, "days", {}, options);
+  const appId = (await apps.find("days", options)).id;
+  assert.deepEqual(await scripts.runNamed("source", appId, "days", {}, { kind: "tool" }, null, options), ["2026-12-02", "2026-12-01", "", "", true]);
+});

@@ -91,7 +91,7 @@ Every account connected in **Connect apps** belongs to the home it was connected
 - **Who changes it:** the person who added it, and the home's owners and admins, rename it, sign it in again, choose its pace and remove it. Removing asks "Remove it for everyone in *home*?" first.
 - **Emails still say whose they are.** A draft card shows which mailbox it's sent from, and nothing goes until someone answers it, as with any card.
 - **Sign-in codes stay with their owner.** A bot that reads a mailbox someone else connected doesn't see the sign-in codes or sign-in links in it.
-- **Someone who leaves takes their accounts.** When a person is removed from the home, the accounts they connected there are removed too, and the **Activity** tab in **Apps** lists each one.
+- **Someone who leaves takes their accounts.** When a person is removed from the home, the accounts they connected there are removed too, and the **Activity** tab in **Apps** lists each one. Who they were in Sedna is forgotten too, so that Sedna user is free for someone else in the home.
 
 When several accounts fit a request (two Gmail accounts), the bot asks which one and keeps to your answer in that chat. Switching actions on and off in an app's **Tools** applies to the whole home, and only its owners and admins can.
 

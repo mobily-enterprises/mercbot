@@ -7,10 +7,11 @@
   "audiences": [
     "personal"
   ],
-  "description": "Runs, rides, swims and gym sessions: minutes and distance week by week, and how hard each felt.",
+  "description": "Runs, rides, swims and gym sessions: minutes and distance week by week, and how hard each felt. Each person's workouts are their own.",
   "tables": [
     {
       "key": "workouts",
+      "personal": true,
       "fields": [
         {
           "key": "on",
@@ -416,5 +417,18 @@
         "effort": "Easy"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "each-persons-own",
+      "note": "Each workout becomes only its logger's to see, and one a bot logged becomes yours.",
+      "steps": [
+        {
+          "own": {
+            "table": "workouts"
+          }
+        }
+      ]
+    }
+  ]
 }

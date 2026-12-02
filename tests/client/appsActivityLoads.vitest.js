@@ -59,4 +59,12 @@ describe("the activity list as its filters change", () => {
     expect(list.setup.where({ via: { kind: "data" } })).toBe("My data");
     list.unmount();
   });
+
+  // An app's update made a table everyone shared each person's own (D-145; the review's Q20, Journal and Workouts).
+  it("says a table was made each person's own", async () => {
+    const list = bareMount(AppsActivity);
+    await settle();
+    expect(list.setup.summary({ action: "schema", tableId: "t", changes: { madePersonal: { id: "f", key: "whose", table: "Journal entries" } } })).toBe("made Journal entries each person's own");
+    list.unmount();
+  });
 });

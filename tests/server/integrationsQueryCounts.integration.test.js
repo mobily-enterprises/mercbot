@@ -14,7 +14,8 @@ import { separateHome } from "./testHome.js";
 
 // What Connect apps costs as a home's accounts grow (D-111), against the disposable test database: its list, Remove from
 // this home, and the accounts someone leaving a home takes with them send as many statements for a home of a few accounts
-// as for one of tens. Each account's sign-in is still withdrawn on its own, at its app: that is one call an account.
+// as for one of tens, and their picks of who they are at an app go with them. Each account's sign-in is still withdrawn
+// on its own, at its app: that is one call an account.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -61,6 +62,7 @@ async function setup(context) {
   const departures = createDepartures({
     accounts,
     connections,
+    links: resources.pluginAccountPeople,
     activeMemberIds: (id, options) => memberships.activeMemberIds(id, passedOn(options)),
     namesOf: integrations.namesOf,
     appName: integrations.appName,
@@ -85,7 +87,13 @@ async function setup(context) {
     })));
     return (await knex("plugin_accounts").insert(rows).returning("id")).map((row) => String(row.id));
   }
-  return { knex, pat, homeId, integrations, departures, withdrawn, people, connect, owner: inHome(pat, homeId) };
+  /** Each of `userIds` picked, on `accountId`, the app's user "u<their id>" as themselves (appPeople.js), confirmed. */
+  async function pick(accountId, userIds) {
+    await knex("plugin_account_people").insert(userIds.map((userId) => ({
+      workspace_id: homeId, account_id: accountId, user_id: userId, org: "acme", app_user_id: `u${userId}`, app_user_name: `User ${userId}`, status: "confirmed"
+    })));
+  }
+  return { knex, pat, homeId, integrations, departures, withdrawn, people, connect, pick, owner: inHome(pat, homeId) };
 }
 
 test("Connect apps' list sends the same statements for 2 accounts of 1 person as for 60 of 20 people", async (context) => {
@@ -119,13 +127,17 @@ test("Remove from this home sends the same statements for an app of 2 accounts a
 });
 
 test("the accounts of people who left go in the same statements for 1 person's 2 as for 10 people's 30, each in the home's Activity", async (context) => {
-  const { knex, homeId, departures, withdrawn, people, connect } = await setup(context);
-  const staying = await connect(await people(5), ["gmail", "outlook"]);
+  const { knex, homeId, departures, withdrawn, people, connect, pick } = await setup(context);
+  const stayers = await people(5);
+  const staying = await connect(stayers, ["gmail", "outlook"]);
+  const sedna = staying[0];
+  const picked = () => knex("plugin_account_people").where({ workspace_id: homeId }).orderBy("user_id").pluck("user_id").then((ids) => ids.map(String));
   const leave = (userIds) => knex("workspace_memberships").where({ workspace_id: homeId }).whereIn("user_id", userIds).del();
   const departed = () => knex("audit_events").where({ workspace_id: homeId, action: "settings" }).count().first().then((row) => Number(row.count));
 
   const one = await people(1);
   const two = await connect(one, ["gmail", "github"]);
+  await pick(sedna, [...stayers, ...one]);
   await leave(one);
   const few = await queriesDuring(knex, () => departures.withdrawDeparted(homeId));
   assert.deepEqual(withdrawn.sort(), two.sort());
@@ -134,10 +146,24 @@ test("the accounts of people who left go in the same statements for 1 person's 2
   withdrawn.length = 0;
   const ten = await people(10);
   const thirty = await connect(ten, ["gmail", "outlook", "github"]);
+  await pick(sedna, ten);
   await leave(ten);
   const many = await queriesDuring(knex, () => departures.withdrawDeparted(homeId));
   assert.deepEqual(withdrawn.sort(), thirty.sort(), "one withdrawal an account, at its app");
   assert.equal(await departed(), 32);
   assert.deepEqual((await knex("plugin_accounts").where({ workspace_id: homeId }).select("id")).map((row) => String(row.id)).sort(), staying.sort());
+  assert.deepEqual(await picked(), stayers, "who the 11 who left were at an app is forgotten with them; the 5 who stay keep theirs");
   assert.equal(many, few);
+});
+
+test("someone who leaves a home with no account of their own still has their pick of who they are at an app forgotten", async (context) => {
+  const { knex, homeId, departures, withdrawn, people, connect, pick } = await setup(context);
+  const [ada, ben] = await people(2);
+  // Ada connected Sedna for the home; Ben confirmed as user "u<Ben>" there, with no account of his own.
+  const [sedna] = await connect([ada], ["sedna"]);
+  await pick(sedna, [ada, ben]);
+  await knex("workspace_memberships").where({ workspace_id: homeId, user_id: ben }).del();
+  assert.deepEqual(await departures.withdrawDeparted(homeId), [], "Ben had no account to take with him");
+  assert.deepEqual(withdrawn, []);
+  assert.deepEqual(await knex("plugin_account_people").where({ workspace_id: homeId }).pluck("app_user_id"), [`u${ada}`], "his pick is forgotten, Ada's stays");
 });

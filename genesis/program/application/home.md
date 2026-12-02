@@ -50,6 +50,7 @@ to account controls.
 - `src/components/mercbot/accent.js`
 - `src/components/mercbot/MercbotTimeline.css`
 - `src/components/mercbot/MercbotTimelineCards.css`
+- `src/components/mercbot/MercbotChatPanel.css`
 
 ## Public contract
 
@@ -76,7 +77,9 @@ each onboarding step's delay, then asks the server to advance; a reload resumes 
 The chat shows rich bot replies (markdown with raw HTML disabled), accent
 user bubbles, timestamps after 20-minute gaps, a "new" divider above unread
 messages, routine event lines, a "Learn from demonstration" chip on the
-taught-task message, skill links that open the skill in Connect apps, and in
+taught-task message, skill links that open the skill in Connect apps, a link into a connected app as a chip with
+its logo (served by Mercbot) and any other link as its words alone (no site icon is fetched, so opening a chat
+contacts no linked site), and in
 a chat of several people or bots (`messageAuthors.js`) the person's own messages on the right and everyone else's on
 the left, each run of one author's bubbles with their name above the first and their face (a bot's) or initials (a
 person's) beside the last, the name they wrote under once they've left (R2), mention tokens, a status line showing
@@ -86,7 +89,8 @@ reply, more) beside the bubble at every width, so nothing but "Not sent." ever
 takes a line under a message, right-click menus (on a message Reply, Copy and Copy request ID,
 under a row of six reactions on a bot's or another person's; on a picture or chart Copy image, as PNG, and Save
 image; a link or selected text keeps the browser's own menu; each menu takes the keyboard as it
-opens, holding an arrow typed before it shows for its first or last row, and gives focus back as it closes), a growing composer with attachments and quote tokens (its lines counted at the width the field has beside its buttons, again as its text or its laid-out width changes, and once more as it moves above its buttons or back, `useComposerLines.js`; its mention and skill tokens drawn by a layer behind the masked field with the field's own glyph widths), find in chat
+opens, holding an arrow typed before it shows for its first or last row, and gives focus back as it closes), a growing composer with attachments (each a file card whose remove cross shows on hover or focus, and always on a
+touch screen, `@media (hover: none)`) and quote tokens (its lines counted at the width the field has beside its buttons, again as its text or its laid-out width changes, and once more as it moves above its buttons or back, `useComposerLines.js`; its mention and skill tokens drawn by a layer behind the masked field with the field's own glyph widths), find in chat
 with highlights, an add-to-chat pill for selections, and a microphone error
 popover. Scrolled up, the chat stays where it is as messages arrive: the
 round scroll-down button turns into an "N new messages" pill counting what came after the

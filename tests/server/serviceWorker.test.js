@@ -2,20 +2,25 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
+import { releaseOf, stampWorker } from "../../server/lib/workerRelease.js";
 
 // Mercbot's service worker (src/public/sw.js, D-133), run as the browser runs it, around a stand-in of the worker's
 // world: its caches, its windows and the network. What it keeps and never keeps, the offline page, a pushed
 // notification and its icon count, opening one at its chat, and what another app shares.
 
 const ORIGIN = "https://mercbot.example.test";
-const source = await readFile(new URL("../../src/public/sw.js", import.meta.url), "utf8");
+const unbuilt = await readFile(new URL("../../src/public/sw.js", import.meta.url), "utf8");
+// The worker as a release's build writes it (vite.config.mjs, server/lib/workerRelease.js): named by its built files.
+const RELEASE_FILES = ["assets/app-abc123.js", "assets/app-def456.css", "index.html"];
+const source = stampWorker(unbuilt, RELEASE_FILES);
+const ASSETS = `mercbot-assets-${releaseOf(RELEASE_FILES)}`;
 
 /**
  * The worker in a world of its own: `online` says whether the network answers. The network marks a built file
  * `immutable`, as a release's server does for the files Vite names by their content, except the paths in `changing`,
  * as a development server serves its bundle.
  */
-function startWorker({ online = true, windows = [], changing = [] } = {}) {
+function startWorker({ online = true, windows = [], changing = [], worker = source } = {}) {
   const listeners = new Map();
   const stores = new Map();
   const shown = [];
@@ -79,7 +84,7 @@ function startWorker({ online = true, windows = [], changing = [] } = {}) {
     Set,
     console
   });
-  vm.runInContext(source, context);
+  vm.runInContext(worker, context);
   /** Fires an event at the worker and waits for what it said it's doing (waitUntil, respondWith). */
   async function fire(type, fields) {
     const pending = [];
@@ -126,7 +131,7 @@ test("offline, a page shows the offline page; the API, public pages and the Cons
   const online = startWorker();
   await online.fire("fetch", fetchEvent("/w/home"));
   await online.fire("fetch", fetchEvent("/assets/app-abc123.js", { mode: "cors" }));
-  assert.deepEqual([...online.stores.keys()], ["mercbot-assets-v2"], "a page is never kept; a built file is");
+  assert.deepEqual([...online.stores.keys()], [ASSETS], "a page is never kept; a built file is");
   await online.fire("fetch", fetchEvent("/assets/app-abc123.js", { mode: "cors" }));
   assert.deepEqual(online.fetched, ["/w/home", "/assets/app-abc123.js"], "a built file kept is read from the cache");
 });
@@ -140,11 +145,38 @@ test("a file the server doesn't mark immutable, a development bundle's, is never
   await worker.fire("fetch", fetchEvent("/assets/index.js", { mode: "cors" }));
   await worker.fire("fetch", fetchEvent("/assets/index.js", { mode: "cors" }));
   assert.deepEqual(worker.fetched.filter((path) => path.startsWith("/assets/")), ["/assets/index.js", "/assets/index.js"], "each load asks the server");
-  assert.equal(worker.stores.get("mercbot-assets-v2")?.size ?? 0, 0);
+  assert.equal(worker.stores.get(ASSETS)?.size ?? 0, 0);
 
   worker.stores.set("mercbot-assets", new Map([[`${ORIGIN}/assets/index.js`, new Response("old code")]]));
   await worker.fire("activate", {});
   assert.equal(worker.stores.has("mercbot-assets"), false, "the stale copies are dropped");
+});
+
+// Each release's built files have names of their own, so a cache kept across releases grows by a release's files
+// (about 5 MB) with every one. The build names the worker's cache by its release, which also makes each release's
+// worker a new one the browser installs; activating, it drops the last release's.
+test("a new release's worker, activating, drops the built files the last release's kept", async () => {
+  const last = startWorker();
+  await last.fire("install", {});
+  await last.fire("activate", {});
+  await last.fire("fetch", fetchEvent("/assets/app-abc123.js", { mode: "cors" }));
+  assert.equal(last.stores.get(ASSETS)?.size, 1);
+
+  const nextFiles = ["assets/app-fed987.js", "assets/app-def456.css", "index.html"];
+  const next = `mercbot-assets-${releaseOf(nextFiles)}`;
+  const worker = startWorker({ worker: stampWorker(unbuilt, nextFiles) });
+  for (const [name, entries] of last.stores) worker.stores.set(name, entries);
+  await worker.fire("install", {});
+  await worker.fire("activate", {});
+  assert.deepEqual([...worker.stores.keys()].sort(), ["mercbot-offline-v1"]);
+  await worker.fire("fetch", fetchEvent("/assets/app-fed987.js", { mode: "cors" }));
+  assert.deepEqual([...worker.stores.keys()].sort(), [next, "mercbot-offline-v1"]);
+});
+
+test("a release's worker is named by its built files: the same files give the same worker, others a new one", () => {
+  assert.equal(stampWorker(unbuilt, [...RELEASE_FILES].reverse()), source);
+  assert.notEqual(stampWorker(unbuilt, ["assets/app-fed987.js", "assets/app-def456.css", "index.html"]), source);
+  assert.notEqual(source, unbuilt);
 });
 
 test("offline, the offline page's own script and icon come from the worker's copy, so its Try again works there", async () => {

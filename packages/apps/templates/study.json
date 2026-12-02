@@ -3772,7 +3772,7 @@
                     "type": "notice",
                     "tone": "primary",
                     "title": "Change anything, any time",
-                    "text": "Edit what you want to learn or say what should change, and press Plan again. Lessons that keep their title keep your progress, new ones are written for you, and ones the new plan leaves out are put away."
+                    "text": "Edit what you want to learn or say what should change, and press Plan again. Lessons that keep their title keep your progress, new ones are written for you, and ones the new plan leaves out are put away. You can plan again while lessons are still being written, say if the writing seems stuck: a lesson still being written may then be written twice."
                   },
                   {
                     "type": "form",
@@ -3795,8 +3795,8 @@
                         "label": "Plan again",
                         "icon": "idea",
                         "emphasis": "primary",
-                        "confirm": "Plan the course again? Lessons that keep their title keep your progress.",
-                        "disabled": "=!form.valid || data.course.status == \"Planning\" || data.course.status == \"Writing\"",
+                        "confirm": "Plan the course again? Lessons that keep their title keep your progress, and a lesson still being written may be written twice.",
+                        "disabled": "=!form.valid || data.course.status == \"Planning\"",
                         "do": [
                           {
                             "update": {

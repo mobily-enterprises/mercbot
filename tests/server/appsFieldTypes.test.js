@@ -138,6 +138,47 @@ test("!= finds an empty field as formulas read it: \"\" or 0 differs from any ot
   assert.equal(ofEmpty('=!(status != "Resolved")'), false);
 });
 
+// An ordering comparison (<, <=, >, >=) leaves an empty field out (D-205, amended): SQL compares null with nothing, and
+// a formula reads an empty field as neither before nor after anything, though it is 0 or "" to arithmetic and ==, so
+// "due before" lists, scripts' tests and watches agree that an undated record isn't due.
+test("an order comparison leaves an empty field out, in formulas as in SQL", () => {
+  const knex = knexLib({ client: "pg" });
+  const variables = { hours: "double", due: "string", params: {} };
+  const slots = { hours: "number_2", due: "date_1" };
+  const types = { hours: "number", due: "date" };
+  const sql = (where) => knex("records")
+    .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables, values: { params: {} } }, (field) => `records.${slots[field]}`, knex))
+    .toSQL().toNative().sql;
+  const empty = Object.fromEntries(Object.entries(types).map(([key, type]) => [key, formulaValue({ type }, null)]));
+  const ofEmpty = (where) => evaluateFormula(variables, where, { params: {}, ...empty });
+  const where = (text) => `select * from "records" where ${text}`;
+
+  assert.equal(ofEmpty("=hours < 5.0"), false);
+  assert.equal(sql("=hours < 5.0"), where('("records"."number_2" < $1)'));
+  assert.equal(ofEmpty("=hours >= 0.0"), false);
+  assert.equal(ofEmpty("=5.0 > hours"), false);
+  assert.equal(ofEmpty('=due < "2026-12-01"'), false);
+  assert.equal(sql('=due < "2026-12-01"'), where('("records"."date_1" < $1)'));
+  assert.equal(ofEmpty('="2026-12-01" > due'), false);
+  // As a screen's or a watch's row reads it, too.
+  assert.equal(evaluateFormula({ row: { hours: "double", due: "string" } }, '=row.hours <= 5.0 || row.due <= "2026-12-01"', { row: empty }), false);
+  // A filled field compares as ever, a 0 typed in included; and an empty one is still 0 to arithmetic and ==.
+  assert.equal(evaluateFormula(variables, "=hours < 5.0", { params: {}, hours: formulaValue({ type: "number" }, 0), due: "" }), true);
+  assert.equal(evaluateFormula(variables, '=due < "2026-12-01"', { params: {}, hours: 0, due: formulaValue({ type: "date" }, "2026-11-30") }), true);
+  assert.equal(ofEmpty("=hours == 0.0 && hours + 2.0 == 2.0"), true);
+});
+
+test("a 0 typed as -0 is a 0, never an empty field: it compares as any 0 does", () => {
+  const table = { id: "t", key: "timesheets", label: "Timesheets", fields: [
+    { id: "f_h", key: "hours", label: "Hours", type: "number", options: {} },
+    { id: "f_a", key: "amount", label: "Amount", type: "money", options: {} }
+  ] };
+  const cleaned = cleanRecord(table, { hours: "-0", amount: -0 });
+  assert.ok(Object.is(cleaned.f_h, 0) && Object.is(cleaned.f_a, 0), `${Object.is(cleaned.f_h, -0)} ${Object.is(cleaned.f_a, -0)}`);
+  const variables = { hours: "double", params: {} };
+  assert.equal(evaluateFormula(variables, "=hours < 5.0", { params: {}, hours: formulaValue({ type: "number" }, -0) }), true);
+});
+
 test("a negated in, contains, comparison or tag finds an empty field as formulas read it", () => {
   const knex = knexLib({ client: "pg" });
   const variables = { status: "string", hours: "double", due: "string", tags: "list<string>", params: {} };
@@ -162,30 +203,30 @@ test("a negated in, contains, comparison or tag finds an empty field as formulas
   assert.equal(sql('=!status.startsWith("x")'), where('((not ("records"."string_1" like $1) or "records"."string_1" is null))'));
   assert.equal(ofEmpty('=!("urgent" in tags)'), true);
   assert.equal(sql('=!("urgent" in tags)'), where('((not (jsonb_exists("records"."json_1"::jsonb, $1)) or "records"."json_1" is null))'));
-  // 0 isn't more than 5, and "" comes before every date.
+  // An empty field is neither before nor after anything (D-205, amended), so a negated order comparison keeps it.
   assert.equal(ofEmpty("=!(hours > 5.0)"), true);
   assert.equal(sql("=!(hours > 5.0)"), where('((not ("records"."number_2" > $1) or "records"."number_2" is null))'));
   assert.equal(ofEmpty("=!(hours <= -1.0)"), true);
   assert.equal(sql("=!(hours <= -1.0)"), where('((not ("records"."number_2" <= $1) or "records"."number_2" is null))'));
   assert.equal(ofEmpty('=!(due >= "2026-12-01")'), true);
   assert.equal(sql('=!(due >= "2026-12-01")'), where('((not ("records"."date_1" >= $1) or "records"."date_1" is null))'));
-  // Where the empty value itself matches ("" in the list, contains "", 0 under 5, "" before a date), the formula drops it,
-  // and so does the query.
+  // Where the empty value itself matches ("" in the list, contains ""), the formula drops it, and so does the query.
   assert.equal(ofEmpty('=!(status in ["", "Open"])'), false);
   assert.equal(sql('=!(status in ["", "Open"])'), where('(not ("records"."string_1" in ($1, $2)))'));
   assert.equal(ofEmpty("=!(hours in [0.0, 2.0])"), false);
   assert.equal(sql("=!(hours in [0.0, 2.0])"), where('(not ("records"."number_2" in ($1, $2)))'));
   assert.equal(ofEmpty('=!status.contains("")'), false);
   assert.equal(sql('=!status.contains("")'), where('(not ("records"."string_1" like $1))'));
-  assert.equal(ofEmpty("=!(hours < 5.0)"), false);
-  assert.equal(sql("=!(hours < 5.0)"), where('(not ("records"."number_2" < $1))'));
-  assert.equal(ofEmpty('=!(due < "2026-12-01")'), false);
-  assert.equal(sql('=!(due < "2026-12-01")'), where('(not ("records"."date_1" < $1))'));
+  assert.equal(ofEmpty("=!(hours < 5.0)"), true);
+  assert.equal(sql("=!(hours < 5.0)"), where('((not ("records"."number_2" < $1) or "records"."number_2" is null))'));
+  assert.equal(ofEmpty('=!(due < "2026-12-01")'), true);
+  assert.equal(sql('=!(due < "2026-12-01")'), where('((not ("records"."date_1" < $1) or "records"."date_1" is null))'));
   // A negated and or or is each part negated, so each finds the empty field as the formula does.
   assert.equal(ofEmpty('=!(status == "A" || hours > 3.0)'), true);
   assert.equal(sql('=!(status == "A" || hours > 3.0)'), where('((("records"."string_1" <> $1 or "records"."string_1" is null)) and ((not ("records"."number_2" > $2) or "records"."number_2" is null)))'));
-  assert.equal(ofEmpty('=!(status in ["", "A"] && hours < 3.0)'), false);
-  assert.equal(sql('=!(status in ["", "A"] && hours < 3.0)'), where('(((not ("records"."string_1" in ($1, $2))) or (not ("records"."number_2" < $3))))'));
+  assert.equal(ofEmpty('=!(status in ["", "A"] && hours < 3.0)'), true);
+  assert.equal(sql('=!(status in ["", "A"] && hours < 3.0)'), where('(((not ("records"."string_1" in ($1, $2))) or ((not ("records"."number_2" < $3) or "records"."number_2" is null))))'));
+  assert.equal(ofEmpty('=!(status in ["", "A"] && status.contains(""))'), false);
   assert.equal(ofEmpty('=!!(status == "A")'), false);
   assert.equal(sql('=!!(status == "A")'), sql('=status == "A"'));
 });

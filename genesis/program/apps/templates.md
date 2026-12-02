@@ -116,7 +116,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     100 for the bot, in 200 record calls; `plan_course` sends one batch, draws at most 5 covers and makes 200 record
     calls. A book or course that doesn't fit is put to Problem with a note saying why and what to press ("I read the
     other books added with it first: press Read it again to read this one.", "I planned the other courses asked for
-    with it first: press Plan again to plan this one."), so none stays waiting.
+    with it first: press Plan again to plan this one."), so none stays waiting. Plan again is off only while a course
+    plans, never while it writes: a writing whose AI work failed after its lessons were queued leaves the course at
+    Writing, and planning again sends the lessons still waiting to be written again (one still being written may be
+    written twice), as its notice and confirmation say (`appsTemplates.test.js`).
   - Contracts and renewals says "Notice by …" and warns "Give notice by … if you don't want it to renew." in the 60
     days before only for an active contract that renews by itself; one that ends or rolls on shows when it ends.
   - Staff records' private details page sits under Private (its Up and its navigation item).
@@ -246,9 +249,15 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   it's empty, to a constant or another field of the record, `where` a formula over the record's fields) or a `copy`
   (one record in `to` for each live `from` record `where` keeps, at most 10,000 a step, its values a `from` field's
   name, "id" or `{ value }`, links to records an earlier copy of the upgrade copied going to their copies, `markSource`
-  constants on the records copied). `upgradesProblems` checks them as the server starts (a problem stops it, naming
+  constants on the records copied), or an `own` (a table of the template's that everyone shared made each person's own,
+  each record its maker's, `data.md`). `upgradesProblems` checks them as the server starts (a problem stops it, naming
   the template, upgrade and step) against the tables the template makes and the catalog's: tables and fields that
-  exist, values that fit, written tables the template's own, never a personal one. An app keeps the ids it has run
+  exist, values that fit, written tables the template's own, never a personal one copied, an own step's table with
+  its Whose person field. Journal and Workouts are each person's own (`journal_entries`, `workouts` personal, the
+  review's Q20) and their apps installed before take it with their update's `each-persons-own` upgrade: the update's
+  tables first add the plain `whose` field (`prepareTables`, for a template table now personal that the home has
+  shared), the upgrade gives each record its writer and makes the field the owner. An install onto a shared table the
+  template makes personal (an app removed and installed again) runs the same own step as it installs. An app keeps the ids it has run
   (`apps.template_upgrades`); an install records all of its template's; the version hash takes them only when there
   are some. `updateFromTemplate` makes its tables first (each in its own transaction, as AnyAPI gives slots in one of
   its own and the registry's reads are outside the caller's: only ever added, found by the next try), then, in one

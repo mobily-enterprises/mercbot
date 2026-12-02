@@ -96,7 +96,9 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
   wait for them, for the bots the message is for, marks the chat unread for its other people and tells open pages.
   Answers `{ messages, chat }`.
 - `POST …/messages/:messageId/activity`: the reaction of the first bot the message is for (none when no bot is, or the
-  model doesn't answer), with a few words the page no longer shows: the status line says the run's own step (D-155). `PUT …/messages/:messageId/reaction {emoji}`: one
+  model doesn't answer), with a few words the page no longer shows: the status line says the run's own step (D-155). It's
+  an AI call, so only the message's own author asks it; anyone else, a reader of a public room too, and any bot's message
+  is a 403 (`bots_activity_not_yours`). `PUT …/messages/:messageId/reaction {emoji}`: one
   reaction per person or bot on a message (`body.reactions`, keyed `user:ID` or `bot:ID`), a person's on a bot's or
   another person's text message, never their own, Mercbot's lines or a card such as a discussion or a bot's question
   (400 `bots_reaction_not_allowed`, as the page offers React on text messages alone, `messageAuthors.js` `mayReact`),
@@ -386,7 +388,9 @@ its seat's start (`chat_bots.reads_from_message_id`, the 30th-newest message the
 other seat), as `genesis/program/bots/chats.md` says. A person's turn reads the chat after its summary only when the
 summary was written at or past the seat's start, else from the start with no summary; routines, watches and
 follow-ups read as before. Its state note then says "You read this chat from <time>: N earlier messages aren't in your
-view. If someone asks you to read further back, call read_further_back." `read_further_back` (`roomsMemoryTools.js`, a
+view. If someone asks you to read further back, call read_further_back.", N counted up to 1,001 and said as "1,000+"
+past 1,000, as the rooms memory says it, so a long room's note costs every turn what a short one's does.
+`read_further_back` (`roomsMemoryTools.js`, a
 person's turn, defined the same in every chat so the cached prefix is too, R5) takes `messages` (1 to 200, 100 when
 left out) and moves the speaking bot's start back by that many of this chat's messages from its next turn on (one
 count, one read of the new start, one write), answering how many more it now reads and how many are still before

@@ -53,9 +53,10 @@ test("a home's spending report reads its own totals, however many other homes ha
 
   await writeTotals([HOME, ...others(0, 2)]);
   const few = await reportsAndReads();
+  // Its 3 kinds are 2 lines: the premium and the economy AI are one "AI" line (Q32).
   assert.deepEqual(
     [few.days.report.byBot.length, few.days.report.byPerson.length, few.days.report.byKind.length, few.days.report.byDay.length],
-    [5, 4, 3, 15]
+    [5, 4, 2, 15]
   );
   await writeTotals(others(2, 18));
   assert.deepEqual(await reportsAndReads(), few, "beside ten times the other homes' totals: the same reports, statements and rows read");

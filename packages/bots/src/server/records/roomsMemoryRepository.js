@@ -286,9 +286,11 @@ export function createRoomsMemoryRepository(resources) {
     .select(messages.raw("?? ->> 'text' as text", [messages.column("body", alias)]))
     .select(messages.raw("?? ->> 'authorName' as speaker", [messages.column("body", alias)]))
     .select(messages.raw("?? -> 'mentionedPeople' as people", [messages.column("body", alias)]));
+  // Written as ix_messages_words's condition is, values and all (migrations/20261219120000), so a read of a chat's words
+  // newest first goes through that index and stops where it's told.
   const wordsOnly = (query, alias) => query
-    .where(messages.column("kind", alias), "text")
-    .whereNot(messages.column("role", alias), "system")
+    .whereRaw("?? = 'text'", [messages.column("kind", alias)])
+    .whereRaw("?? <> 'system'", [messages.column("role", alias)])
     .whereRaw("coalesce(?? ->> 'text', '') <> ''", [messages.column("body", alias)])
     .whereRaw("?? ->> 'lead' is null", [messages.column("body", alias)]);
   // Where each chat is read from: past where the digest read it, or past the home's newest message when it was made.
@@ -325,16 +327,20 @@ export function createRoomsMemoryRepository(resources) {
     return { query };
   }
 
-  /** How many lines a chat (alias "c") has past where its digest read it, counted up to `cap`: a subquery of its row. */
-  // Knex: subquery - a bounded count of a chat's lines past its digest, over a derived table of at most `cap` rows
+  /**
+   * How many lines a chat (alias "c") has past where its digest read it, counted up to `cap`: a subquery of its row
+   * that counts those from the `cap`-th newest of them on (all of them when there are fewer), so both its reads are
+   * ranges of the chat's (conversation_id, id) index of about `cap` rows however long the chat. Not a count(*) over a
+   * capped derived table joined back to the messages: PostgreSQL can plan that join to read every message (D-113).
+   */
+  // Knex: subquery - a bounded count of a chat's lines past its digest, from the cap-th newest of them on
   async function countOfChat(read, cap, options) {
-    const { query: some } = await messages.scopedQuery({ alias: "k" }, passedOn(options));
-    pastRead(wordsOnly(some, "k"), "k", read)
-      .whereColumn(messages.column("conversationId", "k"), conversations.column("id", "c"))
-      .limit(Number(cap))
-      .select(messages.column("id", "k"));
+    const lines = (query, alias) => pastRead(wordsOnly(query, alias), alias, read)
+      .whereColumn(messages.column("conversationId", alias), conversations.column("id", "c"));
+    const { query: nth } = await messages.scopedQuery({ alias: "n" }, passedOn(options));
+    lines(nth, "n").orderBy(messages.column("id", "n"), "desc").offset(Number(cap) - 1).limit(1).select(messages.column("id", "n"));
     const { query } = await messages.scopedQuery({ alias: "q" }, passedOn(options));
-    query.join(some.as("y"), "y.id", messages.column("id", "q")).select(messages.raw("count(*)"));
+    lines(query, "q").where(messages.column("id", "q"), ">=", messages.raw("coalesce((?), 0)", [nth])).select(messages.raw("count(*)"));
     return { query };
   }
 
@@ -447,8 +453,8 @@ export function createRoomsMemoryRepository(resources) {
    * How many more of the bot's chats the caller reads have new lines, and how many lines, each counted up to 1,001:
    * the bounded tail of "since then", which names only the counts. Two statements.
    */
-  // Knex: report - bounded counts of the bot's other chats with new lines and of their lines, over derived tables of
-  // at most 1,001 rows each, which no aggregate's filters express
+  // Knex: report - bounded counts of the bot's other chats with new lines (over a derived table of at most 1,001) and
+  // of their lines (from the 1,001st newest on), which no aggregate's filters express
   async function restOf(botId, besides, read, options) {
     // Knex: subquery - the bot's other chats the caller reads with new lines, at most 1,001 of them
     const restChats = async () => {
@@ -466,13 +472,20 @@ export function createRoomsMemoryRepository(resources) {
     };
     const { query: chats } = await conversations.scopedQuery({ alias: "r" }, passedOn(options));
     const [chatCount] = await chats.join((await restChats()).query.as("y"), "y.id", conversations.column("id", "r")).select(conversations.raw("count(*) as n"));
-    const { query: some } = await messages.scopedQuery({ alias: "m" }, passedOn(options));
-    pastRead(wordsOnly(some, "m"), "m", read)
-      .whereIn(messages.column("conversationId", "m"), (await restChats()).query)
-      .limit(1001)
-      .select(messages.column("id", "m"));
-    const { query: counting } = await messages.scopedQuery({ alias: "t" }, passedOn(options));
-    const [lineCount] = await counting.join(some.as("z"), "z.id", messages.column("id", "t")).select(messages.raw("count(*) as n"));
+    // Their lines, counted from the 1,001st newest of them on, as countOfChat counts a chat's. Answered inside an
+    // object: a Knex builder an async function answers is awaited, and runs.
+    // Knex: subquery - the bot's other chats' lines past their digest, for a bounded count from the 1,001st newest on
+    const lines = async (alias) => {
+      const { query } = await messages.scopedQuery({ alias }, passedOn(options));
+      pastRead(wordsOnly(query, alias), alias, read).whereIn(messages.column("conversationId", alias), (await restChats()).query);
+      return { query };
+    };
+    const { query: nth } = await lines("n");
+    nth.orderBy(messages.column("id", "n"), "desc").offset(1000).limit(1).select(messages.column("id", "n"));
+    const { query: counting } = await lines("t");
+    const [lineCount] = await counting
+      .where(messages.column("id", "t"), ">=", messages.raw("coalesce((?), 0)", [nth]))
+      .select(messages.raw("count(*) as n"));
     return { chats: Number(chatCount?.n || 0), lines: Number(lineCount?.n || 0) };
   }
 

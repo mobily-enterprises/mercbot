@@ -234,14 +234,19 @@ export function createBotChat({ records, model, integrations, goals, replies, se
 
   /**
    * A few words for the status line, and the reaction of the first bot the message is for (R3). A message no bot of the
-   * chat is for has neither.
+   * chat is for has neither. It's an AI call, so only the message's own author asks it (the page asks right after they
+   * send it): anyone else, a reader of a public room too, is refused, as is a bot's message.
    */
   async function describeWork(chatId, messageId, options) {
+    const me = String(resolveActorId(options.context) ?? "");
     const message = isMessageId(String(messageId)) ? await history.messageIn(String(chatId), String(messageId), options) : null;
     if (!message) throw new BotsError(404, "Message not found.", { code: "bots_message_not_found" });
+    if (!me || message.role !== "user" || String(message.author_user_id) !== me) {
+      throw new BotsError(403, "Only the person who wrote a message can ask what the bots are doing with it.", { code: "bots_activity_not_yours" });
+    }
     const [people, bots] = await Promise.all([records.chats.people(String(chatId), options), records.chats.bots(String(chatId), options)]);
     const present = { people, bots };
-    const [first] = message.role === "user" ? addressedBots(message, present) : [];
+    const [first] = addressedBots(message, present);
     if (!first) return { status: "", messages: [] };
     const bot = await records.bots.get(String(first.bot_id), options);
     const result = await activity(bot, toMessage(message));

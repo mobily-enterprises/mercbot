@@ -500,3 +500,25 @@ test("Appointments and Visitor sign-in promise only the notices they send", () =
     "We've let the office know you're here. Please take a seat."
   ]);
 });
+
+// A course can stay at Writing for good when the AI fails after its lessons were queued (the review's Q24), so Plan again
+// is pressable while it writes, a lesson still being written perhaps written twice; only while it plans is it off.
+test("Study's Plan again can be pressed while the course is writing, and not while it plans", () => {
+  const study = TEMPLATES.find((template) => template.key === "study");
+  const functions = withNamedFormulas(study.definition.formulas, null);
+  // Wherever it sits (on the course's Change the course tab), the one button so named.
+  const found = [];
+  const walk = (value) => {
+    if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === "object") {
+      if (value.type === "button" && value.label === "Plan again") found.push(value);
+      Object.values(value).forEach(walk);
+    }
+  };
+  walk(study.definition.screens);
+  assert.equal(found.length, 1);
+  const [button] = found;
+  const off = (status) => evaluateFormula({ form: "map", data: "map" }, button.disabled, { form: { valid: true }, data: { course: { status } } }, functions);
+  assert.deepEqual(["Planning", "Writing", "Problem", "Ready"].map(off), [true, false, false, false]);
+  assert.equal(evaluateFormula({ form: "map", data: "map" }, button.disabled, { form: { valid: false }, data: { course: { status: "Writing" } } }, functions), true);
+});

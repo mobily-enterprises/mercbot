@@ -31,8 +31,11 @@ const NEARLY_FULL_BYTES = 1024 ** 3;
  * @param {import("./types.js").DriveStorage} dependencies.drive
  * @param {ReturnType<typeof import("./fileMoves.js").createFileMoves>} dependencies.moves moving the files when the
  *   home chooses other storage
+ * @param {boolean} [dependencies.webdav] whether this copy offers WebDAV storage (D-208, `webdavStorage` in
+ *   config/public.js, which a copy built on Mercbot turns off in config/extensions.js). Off, choosing it is refused,
+ *   before its address is reached; a home already on it keeps its files there until it chooses another place.
  */
-export function createStorageSettings({ fileStorage, systemContext, env, mounts, drive, moves }) {
+export function createStorageSettings({ fileStorage, systemContext, env, mounts, drive, moves, webdav = true }) {
   /** The bots' files run on no request, so they open the home's storage in that home's own context. */
   const inHome = (homeId) => ({ context: systemContext("open a home's own file storage for its bots' files and commands").forWorkspace(String(homeId)) });
 
@@ -181,7 +184,8 @@ export function createStorageSettings({ fileStorage, systemContext, env, mounts,
 
   /**
    * Where the home keeps its files, for Settings → Files and the Files page, with the Google Drive
-   * accounts the request's person could choose, and its latest move (`moveOf`). A Drive says whose it is, Mercbot's
+   * accounts the request's person could choose, its latest move (`moveOf`), and whether this copy offers WebDAV
+   * storage (`webdav`, D-208). A Drive says whose it is, Mercbot's
    * folder there, whether it's signed in, whether this person can sign it in again (one they added, or any for the home's
    * owners and admins), whether the folder is in Drive's bin, and the Drive's space (driveState).
    * @param {object} options the request's, in the home
@@ -211,12 +215,13 @@ export function createStorageSettings({ fileStorage, systemContext, env, mounts,
         // As Connect apps: the person who added it, and the home's owners and admins (D-111).
         canSignIn: Boolean(account) && (account.userId === person || hasPermission(options.context.permissions || [], "workspace.settings.update")),
         driveAccounts,
-        move
+        move,
+        webdav
       };
     }
     return settings?.kind === "webdav"
-      ? { kind: "webdav", url: settings.url, user: settings.user, vendor: settings.vendor, driveAccounts, move }
-      : { kind: "mercbot", driveAccounts, move };
+      ? { kind: "webdav", url: settings.url, user: settings.user, vendor: settings.vendor, driveAccounts, move, webdav }
+      : { kind: "mercbot", driveAccounts, move, webdav };
   }
 
   /** Whether two choices are the same place: then saving changes settings only, and nothing moves. */
@@ -252,6 +257,11 @@ export function createStorageSettings({ fileStorage, systemContext, env, mounts,
    * @param {object} options the request's, in that home
    */
   async function choose(homeId, input, options) {
+    if (input.kind === "webdav" && !webdav) {
+      throw new FilesError(403, "This copy of Mercbot doesn't keep files in a home's own storage. Choose Mercbot's storage or Google Drive.", {
+        code: "files_storage_webdav_off"
+      });
+    }
     const found = await row(options, ["kind", "settings", "moveStatus"]);
     if (GOING.includes(found?.moveStatus)) throw alreadyMoving();
     const previous = found && vaultKey(env) ? opened(found) : null;

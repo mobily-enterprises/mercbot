@@ -51,6 +51,7 @@ any bot's memory.
 - `packages/bots/src/server/botChat.js`
 - `migrations/20261122140000_bot_memory.cjs`
 - `migrations/20261123140000_rooms_memory_common_knowledge.cjs`
+- `migrations/20261219120000_messages_words_index.cjs`
 - `src/components/mercbot/MercbotRoomsMemorySection.vue`
 - `src/components/mercbot/MercbotRoomsMemorySection.css`
 - `src/components/mercbot/useRoomsMemory.js`
@@ -133,7 +134,10 @@ any bot's memory.
   chat (not a routine's, a request's run or a discussion's turn, D-115) also has the bot's digest between
   `<<rooms memory>>` and `<<end of rooms memory>>`, and "since then": its other chats the turn's chat may read with lines past where the digest read
   them, newest activity first, 12 chats, 8 lines each (300 characters a line, 3,000 tokens in all), then counts of the
-  rest (to 1,000+). Every line the memory reads (digest input, "since then", recall, read_chat) names the people a
+  rest (to 1,000+). Its reads stop where their caps say however long a chat: each chat's newest lines and its count,
+  counted from the 1,001st newest line on, go newest first through `ix_messages_words`, an index of a chat's words alone
+  (`wordsOnly`'s condition, migrations/20261219120000), so a chat of 4,500 new lines reads as many rows as one of 1,500
+  (`roomsMemoryReach.integration.test.js`). Every line the memory reads (digest input, "since then", recall, read_chat) names the people a
   message mentions as "@Name", as the turns' chat lines do (`mentions.peopleNamed`, D-114).
 - **Tools** (`roomsMemoryTools.js`, a person's turn): `recall` (`words`, `chat`, `everywhere`; full-text search, any of the
   words, through `ix_messages_recall`; the bot's chats, one chat, or every chat the turn's chat may read; 10 lines,

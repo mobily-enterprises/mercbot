@@ -137,19 +137,37 @@ export function runFunction(quickjs, code, args, { cpuMs = 100, memory = 8 * 102
   }
 }
 
-/** A script's `today()`: the day it answers, "YYYY-MM-DD" (D-166, amended). */
-function addToday(context, day) {
+/** The day ("YYYY-MM-DD") a date and time falls on in a time zone; a date stays as it is; "" for none. */
+function dayIn(zone, value) {
+  const text = typeof value === "string" ? value : "";
+  if (/^\d{4}-\d{2}-\d{2}$/u.test(text)) return text;
+  const moment = new Date(text);
+  if (!text || Number.isNaN(moment.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(moment);
+}
+
+/**
+ * A script's `today()`: the day it answers, "YYYY-MM-DD" (D-166, amended); and `homeDay(value)`: the day a date and time
+ * falls on in the home's time zone `zone` (a date and time is kept in UTC, so its first ten characters are UTC's day),
+ * a date as it is, "" for none, and today() without a value.
+ */
+function addToday(context, day, zone) {
   const today = context.newFunction("today", () => context.newString(day));
   context.setProp(context.global, "today", today);
   today.dispose();
+  const homeDay = context.newFunction("homeDay", (...handles) =>
+    context.newString(handles.length && context.typeof(handles[0]) !== "undefined" ? dayIn(zone, context.dump(handles[0])) : day));
+  context.setProp(context.global, "homeDay", homeDay);
+  homeDay.dispose();
 }
 
 /**
  * A script run: `main(input)` may await the host's functions, given as { group: { name: true } }
  * (e.g. { records: { list: true } }) and served one at a time by `call(group, name, args)`. `today` is the day its
- * `today()` answers, "YYYY-MM-DD": the home's (scripts.js), or a test's own.
+ * `today()` answers, "YYYY-MM-DD": the home's (scripts.js), or a test's own; `timeZone` the zone its `homeDay()` is in:
+ * the home's, or UTC in a test.
  */
-export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 32 * 1024 * 1024, host = {}, call, today = null }) {
+export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 32 * 1024 * 1024, host = {}, call, today = null, timeZone = "UTC" }) {
   const runtime = limited(quickjs, { memory });
   const timer = clock(cpuMs);
   runtime.setInterruptHandler(() => timer.over());
@@ -183,7 +201,7 @@ export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 3
 
   try {
     addConsole(context, logs);
-    if (today) addToday(context, today);
+    if (today) addToday(context, today, timeZone);
     for (const [group, names] of Object.entries(host)) {
       const object = context.newObject();
       for (const name of Object.keys(names)) {

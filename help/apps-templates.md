@@ -94,8 +94,8 @@ Each template is listed once, under the kind of use it's mainly for.
 |---|---|---|
 | **Habit tracker** | The habits you're building: tick one off each day and watch the weeks fill up. | — |
 | **Job applications** | Roles you've applied for, from saved to offer, with your next step and date for each. | — |
-| **Journal** | A private diary: a few lines a day, your mood and what you're grateful for, on a calendar. Best kept private. | — |
-| **Workouts** | Runs, rides, swims and gym sessions: minutes and distance week by week, and how hard each felt. | — |
+| **Journal** | A private diary: a few lines a day, your mood and what you're grateful for, on a calendar. Each person's entries are their own. | — |
+| **Workouts** | Runs, rides, swims and gym sessions: minutes and distance week by week, and how hard each felt. Each person's workouts are their own. | — |
 
 Every home already has **Contacts** and **To-dos**, ready to use. Contacts, To-dos and CRM are built on the home's shared tables, so they share one list of contacts, and the CRM keeps each contact's sales details beside it rather than in a copy. **Gift ideas** keeps its wishes in the shared **List items** table, as its own kind of list. **Shopping** keeps its shops, items, list and purchases in shared tables of its own, and **Meal planner** adds to the same list. Below the templates, **Shared tables** lists every shared table, what it's for and whether your home has it.
 
@@ -150,6 +150,8 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 | New starter onboarding | Doorstep |
 | Meeting notes and actions | Minute Hand |
 
+A bot keeps its records in its app's tables, so what it does shows in the app and what you do in the app is what it reads: Sweep's rota is the Chores and points app's chores, Streak logs each habit's tick in the Habit tracker, Nest Egg puts each transaction from your statements in the Budget app, against each category's monthly limit. Where the app has no place for something the bot keeps, it has a table of its own beside the app's: Nest Egg's savings goals, Docket's bills and receipts (Quotes and invoices keeps the invoices you send), Shortlist's job openings.
+
 The other templates use your home's main bot. An app gets its template's bot when it's updated to a version that brings one, and the app's **Activity** says so ("Contact form now comes with Porchlight"). The bot introduces itself as it joins each person's chat with the app.
 
 ## Shopping: your list, your shops and the way round them
@@ -176,7 +178,7 @@ If your home had the old **Shopping list**, its things still to get come in once
 3. **Lessons and quizzes.** Courses, their lessons and quizzes are the whole home's, but each person's answers, stars and progress are their own, so two people can take the same course and each sees only how they're doing. **Continue** opens your next lesson. Each quiz shows one question at a time; a right answer gets a cheer, and finishing a lesson celebrates your score. Every right answer is a star. Your progress shows on the course, each unit and the **Progress** screen.
 4. **Pictures in lessons.** On a lesson, **Add a picture** lets you put in a picture of your own, or press **Draw one for me** and Learner draws one for that lesson. It shows under the lesson's title for everyone taking the course. **Change the picture** swaps it. Pictures are drawn only when you ask, as each one costs a little AI.
 5. **Archive a course.** A course you're done with goes off **Learn** with **Archive**, on its card or on its page, and your progress in it is kept. **Archived courses**, at the end of Learn, lists them, and **Unarchive** brings one back.
-6. **Change it any time.** On the course's **Change the course** tab, change what you want to learn or say what should change, and press **Plan again**: lessons that keep their title keep everyone's progress, new ones are written for you and show as **New**, and ones the new plan leaves out are put away. You can also change one lesson (it's written again with a new quiz and starts fresh as New for everyone), add a lesson (on its unit's page, **Add a lesson**) or a unit (**Add a unit**), move them up or down, or put them away.
+6. **Change it any time.** On the course's **Change the course** tab, change what you want to learn or say what should change, and press **Plan again**: lessons that keep their title keep everyone's progress, new ones are written for you and show as **New**, and ones the new plan leaves out are put away. **Plan again** works while lessons are still being written too, say if the writing seems stuck: a lesson still being written may then be written twice. You can also change one lesson (it's written again with a new quiz and starts fresh as New for everyone), add a lesson (on its unit's page, **Add a lesson**) or a unit (**Add a unit**), move them up or down, or put them away.
 
 Study keeps its books in the same **Books** table as **Reading list**, so a book on your reading list can be studied too once you add its file.
 

@@ -4,8 +4,8 @@ import test, { after, before } from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // A row deleted makes the database look up every row that names it (ON DELETE CASCADE or SET NULL), and PostgreSQL
-// indexes a foreign key's column only when a migration says so. The tables below keep their history (app jobs and bot
-// requests are never cleared), so each look-up an ordinary action makes (a bot taken out of a chat, a bot, a watch or a
+// indexes a foreign key's column only when a migration says so. The tables below keep their history (app jobs for 13
+// months, Q14, and bot requests for good), so each look-up an ordinary action makes (a bot taken out of a chat, a bot, a watch or a
 // sidebar section deleted, a request going with its chat) must use an index, never read every row of every home. On
 // rows of the test's own, at a realistic size, in a transaction that's rolled back.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");

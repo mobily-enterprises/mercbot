@@ -40,7 +40,8 @@ describe("apps screen helpers", () => {
 
   it("gives formulas typed values, links as their id", () => {
     const table = { fields: [{ key: "name", type: "text" }, { key: "amount", type: "money" }, { key: "active", type: "yesno" }, { key: "contact", type: "link" }] };
-    expect(formulaRecord(table, { id: 7, contact: { id: "3", label: "Carla" } })).toEqual({ id: "7", name: "", amount: 0, active: false, contact: "3" });
+    // An empty amount is -0: 0 to arithmetic and ==, but neither before nor after anything (D-205, amended).
+    expect(formulaRecord(table, { id: 7, contact: { id: "3", label: "Carla" } })).toEqual({ id: "7", name: "", amount: -0, active: false, contact: "3" });
   });
 
   it("shows app source as readable YAML", () => {

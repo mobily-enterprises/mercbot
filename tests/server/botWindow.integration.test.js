@@ -8,7 +8,7 @@ import { memberOptions } from "../support/botRecords.mjs";
 // A bot's history window, against the disposable test database, each test in a home of its own: a bot invited into a
 // room with more than 30 messages reads only the last 30 and what is said after it joined, with a line of Mercbot's
 // own saying so (none when there were 30 or fewer); its turns read from there, with a state note saying how much it
-// doesn't see; read_further_back moves its start back 100 at a time (200 at most), until it reads the whole chat; a bot
+// doesn't see (counted up to 1,001, said as 1,000+ past 1,000); read_further_back moves its start back 100 at a time (200 at most), until it reads the whole chat; a bot
 // invited again starts afresh; its memory's digest starts from the same point; and joining a long room makes no model
 // call over the history before its start (the stand-in model's calls, at 30 messages and at 2,000, are the same).
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
@@ -178,4 +178,25 @@ test("joining a long room makes no model call over the history before its start:
   assert.notEqual(long.start, null);
   assert.deepEqual({ ...long, start: null }, { ...short, start: null }, "the same model calls at 2,000 earlier messages as at 30");
   assert.deepEqual(long, { replies: 1, summaries: 0, queued: false, start: long.start }, "one reply, and no summary of what it doesn't read, nor one queued");
+});
+
+test("the state note counts the messages before a bot's start up to 1,000 and says 1,000+ past that, counting no further", async (context) => {
+  const { kit, ada, as, room, ids, startOf, ask } = await setup(context);
+  const seatOf = async (chatId) => ({ conversation_id: chatId, reads_from_message_id: await startOf(chatId) });
+
+  // 1,030 messages: Ada reads the last 30, and the 1,000 before them are counted exactly.
+  const exact = await room("Exact", 1030);
+  const said = await ids(exact);
+  await kit.chats.addBot(exact, ada, as);
+  assert.equal(await startOf(exact), said.at(-30));
+  assert.equal((await kit.records.chats.windowOf(await seatOf(exact), as)).earlier, 1000);
+  assert.match((await ask(exact)).state, /: 1,000 earlier messages aren't in your view\./u);
+
+  // 1,530: the count stops at 1,001, which the note says as 1,000+. Ada leaves Exact first, so this turn's "since then"
+  // has no long chat of hers to read besides.
+  await kit.chats.removeBot(exact, ada, as);
+  const past = await room("Past", 1530);
+  await kit.chats.addBot(past, ada, as);
+  assert.equal((await kit.records.chats.windowOf(await seatOf(past), as)).earlier, 1001, "counted no further than 1,001");
+  assert.match((await ask(past)).state, /: 1,000\+ earlier messages aren't in your view\./u);
 });

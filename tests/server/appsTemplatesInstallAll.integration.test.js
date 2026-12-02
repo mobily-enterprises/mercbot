@@ -11,7 +11,9 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 // Every ready-made app installs with its sample data, one after another in the same home, as a person trying the
 // catalogue would: each draft passes its save check on the tables it made or reused, and no sample record is refused.
 test("every template installs with its sample data, all of them in one home", async (context) => {
-  const { apps: capability, userId, ctx: ctxOf } = await appsHome(context, { slug: "apps-tpl-all" });
+  const { apps: capability, userId, workspaceId, knex, ctx: ctxOf } = await appsHome(context, { slug: "apps-tpl-all" });
+  // Someone of the home, as whoever installs is: a personal table's sample records (Journal's, Workouts') are theirs.
+  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
   const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
   const { __testables } = await import("../../packages/apps/src/server/templates.js");
   const problems = [];

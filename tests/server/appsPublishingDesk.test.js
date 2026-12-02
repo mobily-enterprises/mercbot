@@ -64,3 +64,20 @@ test("Copy to a channel's dialog asks which channel and when, and copies with bo
   const copy = form.buttons.find((button) => button.label === "Copy");
   assert.deepEqual(copy.do[0], { runScript: { script: "copy_post", input: { post: "=params.id", channel: "=form.channel", ideal_at: "=form.ideal_at" } } });
 });
+
+// A post's time is kept in UTC; its day is the one it falls on in the home's time zone (homeDay, D-166 amended). Perth
+// is UTC+8 all year: 20:30 UTC on 1 Dec is 2 Dec there, and 18:00 UTC on 2 Dec is already 3 Dec.
+test("a post's day is the day its time falls on in the home's time zone: the day it went out, and whether it's due", async (context) => {
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  const codeOf = (key) => desk().scripts.find((script) => script.key === key).code;
+  const inPerth = (key, input, call) => pool.run({
+    code: codeOf(key), input, cpuMs: 1000, memory: 32 * 1024 * 1024, wallMs: 5000,
+    host: { records: { get: true, list: true } }, call, today: "2026-12-02", timeZone: "Australia/Perth"
+  });
+  const posted = await inPerth("publishing_post_checks", { record: { title: "Out", text: "Out", status: "Posted", posted_at: "2026-12-01T20:30:00.000Z" } });
+  assert.equal(posted.value.set.posted_on, "2026-12-02");
+  const tonight = { id: "1", title: "Tonight", status: "Queued", ideal_at: "2026-12-02T18:00:00.000Z", channel: "5" };
+  const due = await inPerth("due_now", {}, async (group, name, [table]) => (table === "publishing_posts" ? [tonight] : []));
+  assert.deepEqual(due.value, [], "its time is tomorrow in Perth");
+});

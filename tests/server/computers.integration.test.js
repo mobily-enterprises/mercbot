@@ -555,10 +555,11 @@ test("refused, a coding run doesn't start: its computer can't open its time", as
   assert.deepEqual(await recorded(), { state: "asleep", error: PAUSED }, "it stays asleep, saying why");
 });
 
-// A computer is recorded for the time it's awake, once it sleeps (D-73). A server that stops (D-19) puts its computers
-// away without each going to sleep one by one, so the time of each still awake there is recorded as it stops, before
-// its shutdown is done: nothing a person is counted for lives only in a machine that's going.
-test("a computer's time awake is recorded for its chat's leader when it sleeps, and when its server stops while it's awake", async (context) => {
+// A computer is recorded for the time it's awake (D-73, D-206): each block as it renews, and the rest once it sleeps. A
+// server that stops (D-19) puts its computers away without each going to sleep one by one, so the rest of each still
+// awake there is recorded as it stops, before its shutdown is done: nothing a person is counted for lives only in a
+// machine that's going.
+test("a computer's time awake is recorded for its chat's leader as each block renews, when it sleeps, and when its server stops while it's awake", async (context) => {
   const knex = await connectTestDatabase();
   const notices = createNotices({ knex });
   const clock = moduleClock(context, "computer/src/server/computerTime.js");
@@ -566,6 +567,7 @@ test("a computer's time awake is recorded for its chat's leader when it sleeps, 
   const recorder = {
     ...FREE_RECORDER,
     startComputerTime: async (computer) => ({ computerId: computer.computerId, botId: computer.botId }),
+    renewComputerTime: async (ticket, seconds) => recorded.push([ticket.computerId, ticket.botId, seconds, "renewed"]) > 0,
     finishComputerTime: async (ticket, seconds) => recorded.push([ticket.computerId, ticket.botId, seconds])
   };
   // A desktop that opens its computer's time as it wakes, as the real one does (computerManager's withTime), and,
@@ -611,9 +613,11 @@ test("a computer's time awake is recorded for its chat's leader when it sleeps, 
   // jskit-test: fixed-wait - not a wait: computers.sleep puts the chat's computer to sleep; the clock is the test's
   await computers.sleep(String(slept.conversation_id));
   assert.deepEqual(recorded, [[String(slept.conversation_id), String(slept.id), 90]], "the one put to sleep, its 90 seconds");
+  await clock.advance(540_000);
+  assert.deepEqual(recorded.slice(1), [[String(left.conversation_id), String(left.id), 600, "renewed"]], "the one still awake, its block as it renews");
   await clock.advance(30_000);
   await computers.shutdown();
-  assert.deepEqual(recorded.slice(1), [[String(left.conversation_id), String(left.id), 120]], "the one still awake as its server stopped, its 120 seconds");
+  assert.deepEqual(recorded.slice(2), [[String(left.conversation_id), String(left.id), 60]], "and as its server stopped, the 60 seconds since");
 });
 
 test("a server shut down while it registers starts nothing after: it hears no notices, keeps no timer and leaves no row", async (context) => {

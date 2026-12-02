@@ -16,7 +16,9 @@ const DAY_MS = 86_400_000;
 /** The longest range a report covers: a year and a day, so any calendar year fits. */
 const MOST_DAYS = 366;
 const CSV_COLUMNS = Object.freeze(["Bot", "Person", "Kind", "Uses", "Pictures", "Seconds", "Spent (USD)"]);
-const KIND_NAMES = Object.freeze({ premium: "Premium AI", economy: "Economy AI", images: "Pictures", computer: "Computer time", computation: "Commands" });
+// The premium and the economy AI (D-72) are one "AI" line, priced by what each piece of work cost (Q32); work keeps its
+// kind in the totals, as routing needs it.
+const KIND_NAMES = Object.freeze({ premium: "AI", economy: "AI", images: "Pictures", computer: "Computer time", computation: "Commands" });
 const NANO_PER_DOLLAR = 1_000_000_000n;
 /** What work nobody in the home asked for is spent by: a chat's computer, a bot tidying its memory. */
 const BOTS_OWN_WORK = "Bots' own work";
@@ -182,9 +184,28 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
   }
 
   /**
-   * The same range as a CSV, streamed a page of totals at a time: one line per day, bot, person and kind, or, for a
-   * month older than the daily totals, per bot, person and kind. Each line is one totals row, as those are its keys.
-   * The file name, and the stream of its lines.
+   * Totals rows of one day (or month), bot and person, one per kind name: kinds with one name (the premium and the
+   * economy AI's "AI") are added up into the first's place.
+   */
+  function byKindName(rows) {
+    const lines = new Map();
+    for (const row of rows) {
+      const name = kindNames[row.kind] || row.kind;
+      const line = lines.get(name);
+      if (!line) {
+        lines.set(name, { ...row, name, spent: BigInt(String(row[spend] ?? 0)) });
+        continue;
+      }
+      for (const measure of ["calls", "images", "seconds"]) line[measure] = (Number(line[measure]) || 0) + (Number(row[measure]) || 0);
+      line.spent += BigInt(String(row[spend] ?? 0));
+    }
+    return [...lines.values()];
+  }
+
+  /**
+   * The same range as a CSV, streamed a page of totals at a time: one line per day, bot, person and kind name, or, for
+   * a month older than the daily totals, per bot, person and kind name. A line adds up the totals rows of its keys
+   * whose kinds share a name (the AI's two, Q32), however the pages fall. The file name, and the stream of its lines.
    * @param {string} homeId
    * @param {{ userId: string, manages: boolean, from?: string, to?: string }} reader
    */
@@ -198,21 +219,38 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
       fields: [period, "botId", "botName", "userId", "kind", "calls", "images", "seconds", spend],
       sort: [period, "botId", "userId", "kind"]
     };
+    const keyOf = (row) => `${String(row[period]).slice(0, 10)} ${row.botId} ${row.userId}`;
+    /** Rows of whole keys as CSV lines: a line per kind name of each. */
+    async function written(rows) {
+      if (!rows.length) return "";
+      const names = await namesOf([...new Set(rows.map((row) => row.userId))]);
+      const groups = [];
+      for (const row of rows) {
+        if (groups.at(-1)?.key === keyOf(row)) groups.at(-1).rows.push(row);
+        else groups.push({ key: keyOf(row), rows: [row] });
+      }
+      return groups.flatMap((group) => byKindName(group.rows)).map((row) => [
+        String(row[period]).slice(0, range.daysKept ? 10 : 7),
+        row.botName || (Number(row.botId) > 0 ? "A deleted bot" : "Not for a bot"),
+        Number(row.userId) > 0 ? names.get(String(row.userId)) || "Someone who left" : BOTS_OWN_WORK,
+        row.name,
+        Number(row.calls) || 0,
+        Number(row.images) || 0,
+        Number(row.seconds) || 0,
+        csvDollars(row.spent)
+      ].map(csvCell).join(",")).join("\r\n") + "\r\n";
+    }
     async function* lines() {
       yield `${[range.daysKept ? "Day" : "Month", ...CSV_COLUMNS].map(csvCell).join(",")}\r\n`;
+      // The rows sort by their keys, so the last key of a page may go on in the next: it's held until it's whole.
+      let held = [];
       for await (const page of rowPages(handle, params, options)) {
-        const names = await namesOf([...new Set(page.map((row) => row.userId))]);
-        yield page.map((row) => [
-          String(row[period]).slice(0, range.daysKept ? 10 : 7),
-          row.botName || (Number(row.botId) > 0 ? "A deleted bot" : "Not for a bot"),
-          Number(row.userId) > 0 ? names.get(String(row.userId)) || "Someone who left" : BOTS_OWN_WORK,
-          kindNames[row.kind] || row.kind,
-          Number(row.calls) || 0,
-          Number(row.images) || 0,
-          Number(row.seconds) || 0,
-          csvDollars(row[spend])
-        ].map(csvCell).join(",")).join("\r\n") + (page.length ? "\r\n" : "");
+        const rows = [...held, ...page];
+        const lastKey = rows.length ? keyOf(rows.at(-1)) : null;
+        held = rows.filter((row) => keyOf(row) === lastKey);
+        yield await written(rows.filter((row) => keyOf(row) !== lastKey));
       }
+      yield await written(held);
     }
     return { fileName: `mercbot-spending-${range.from}-to-${range.to}.csv`, stream: Readable.from(lines()) };
   }

@@ -111,9 +111,9 @@ test("a formula that fails shows nothing, and so do the fields worked out from i
   const record = withCalculated(table, { id: "1", f_item: "Mug", f_quantity: 3 });
   assert.deepEqual([record.f_subtotal, record.f_total, record.f_big], [null, null, null]);
   assert.equal(record.f_label, "Mug × 3", "a field that doesn't use it still works");
-  // Inside a formula, such a value is its type's empty value, as an empty field is.
+  // Inside a formula, such a value is its type's empty value, as an empty field is (a number's is -0, D-205 amended).
   const values = calculate(table, formulaRecord(table, { id: "1", item: "Mug", quantity: 3 }), { asFormulas: true });
-  assert.deepEqual([values.subtotal, values.big], [0, false]);
+  assert.deepEqual([values.subtotal, values.big], [-0, false]);
 });
 
 test("a browser's table works too: fields without ids, formulas by names", () => {

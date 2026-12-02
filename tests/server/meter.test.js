@@ -208,7 +208,7 @@ test("a computer's time and a command's computation are recorded for whom they n
       renewComputation: async (ticket) => (recorded.push(["renew", ticket.id]), true),
       finishComputation: async (ticket, seconds) => recorded.push(["finish", ticket.id, seconds]),
       startComputerTime: async (computer) => (recorded.push(["start time", computer]), { id: "8" }),
-      renewComputerTime: async (ticket) => (recorded.push(["renew time", ticket.id]), false),
+      renewComputerTime: async (ticket, seconds) => (recorded.push(["renew time", ticket.id, seconds]), false),
       finishComputerTime: async (ticket, seconds) => recorded.push(["finish time", ticket.id, seconds]),
       release: async (ticket) => recorded.push(["release", ticket.id])
     }
@@ -219,7 +219,7 @@ test("a computer's time and a command's computation are recorded for whom they n
   await block.settle(42);
   const awake = await meter.startComputerTime({ computerId: "4", botId: "5", userId: null });
   assert.equal(awake.blockSeconds, 600, "a computer's time too");
-  assert.equal(await awake.renew(), false, "the recorder's answer: false puts it to sleep");
+  assert.equal(await awake.renew(600), false, "the recorder's answer: false puts it to sleep");
   await awake.settle(90);
   await (await meter.startComputerTime({ computerId: "6", botId: "5" })).release();
   assert.deepEqual(recorded, [
@@ -227,7 +227,7 @@ test("a computer's time and a command's computation are recorded for whom they n
     ["renew", "7"],
     ["finish", "7", 42],
     ["start time", { computerId: "4", botId: "5", userId: null }],
-    ["renew time", "8"],
+    ["renew time", "8", 600],
     ["finish time", "8", 90],
     ["start time", { computerId: "6", botId: "5" }],
     ["release", "8"]

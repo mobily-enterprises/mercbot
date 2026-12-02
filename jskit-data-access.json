@@ -92,7 +92,7 @@
     },
     {
       "feature": "mercbot.apps",
-      "systemScope": "check app watches, run due scripts, prune old script runs and clear unused practice copies of drafts in every home"
+      "systemScope": "check app watches, run due scripts, prune old script runs and finished app jobs and clear unused practice copies of drafts in every home"
     },
     {
       "feature": "mercbot.integrations",

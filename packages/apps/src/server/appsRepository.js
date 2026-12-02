@@ -149,7 +149,25 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
     return Number(row.waiting);
   }
 
+  // Knex: report - who made the record the column `id` names (a runtime table's, in the query that embeds this): the
+  // actor of its first create in the home's trail, a person (ix_audit_events_record), for an upgrade's own step that
+  // gives each record of a table everyone shared to its maker, reading the actor's id (dataUpgrades.js own, D-145)
+  // Answered as `{ query }`, never the builder itself, which awaiting would run.
+  async function recordMaker(tableId, id, options) {
+    const { query } = await auditEvents.scopedQuery({ alias: "e" }, options);
+    query
+      .select(audit("actor"))
+      .where(audit("tableId"), String(tableId))
+      .where(audit("action"), "create")
+      .whereRaw("?? ->> 'type' = 'person'", [audit("actor")])
+      .whereRaw("?? = ??::text", [audit("recordId"), id])
+      .orderBy(audit("id"))
+      .limit(1);
+    return { query };
+  }
+
   return Object.freeze({
+    recordMaker,
     waitingTasks,
     watchesWithNews,
     watchingScriptsWithNews,

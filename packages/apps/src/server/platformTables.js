@@ -154,6 +154,14 @@ const appJobSearch = Object.freeze({
       query.where(column("status"), "running").whereIn(column("chatBotId"), ids.map(String));
     }
   },
+  // A finished job (done or failed) due and finished before a moment: what the prune deletes (Q14). Its status and due
+  // time are read by ix_app_jobs_due (status, run_after).
+  finishedBefore: {
+    type: "dateTime",
+    applyFilter(query, before, { column }) {
+      query.whereIn(column("status"), ["done", "failed"]).where(column("runAfter"), "<", before).where(column("finishedAt"), "<", before);
+    }
+  },
   // A running job whose server stopped renewing its lease (the bots' app job runner takes it over).
   stalled: {
     type: "boolean",

@@ -157,7 +157,10 @@ job context in that home, reads its active members, withdraws (`connections.with
 someone no longer in it added, and records each in the home's Activity trail through `mercbot.apps`' `activity.record`
 (actor Mercbot, via `settings`, `changes.departedAccount: { app, account, person }`; Apps' Activity reads "removed
 <app> <account>, which <person> connected, as they're no longer in the home"). It reads the home as it is, so any end
-of a membership is covered; a failure is logged and done at the home's next change of people. The apps they added stay.
+of a membership is covered; a failure is logged and done at the home's next change of people. Their picks of who they
+are at an app connected with the home's API credentials (`plugin_account_people`, `appPeople.js`) go first, in one
+statement (`userIdNot`, their account or none), so the app's user they were isn't shown as taken, or refused, to those
+who stay. The apps they added stay.
 Nothing here refuses a removal: a Drive holding the home's files goes too (D-80's `storage.heldInTheirDrive` counts the
 Drive accounts the person added, for a host that refuses such a removal first).
 

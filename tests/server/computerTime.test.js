@@ -4,8 +4,8 @@ import { TIME_REFUSED, createComputerTime } from "../../packages/computer/src/se
 import { refuseWork } from "../../packages/account/src/server/meter.js";
 
 // A bot's computer is recorded for the time it's awake (D-73): a first block opened as it starts, the next before each
-// runs out while it's awake, and the seconds it was awake once it sleeps; one that couldn't start counts nothing (D-206), and
-// one whose next block isn't allowed goes to sleep.
+// runs out while it's awake, each renewal recording the seconds since the last record, and the rest once it sleeps; one
+// that couldn't start counts nothing (D-206), and one whose next block isn't allowed goes to sleep.
 
 const BLOCK_SECONDS = 600;
 
@@ -19,8 +19,9 @@ function keptTime(context) {
       kept.events.push(`${computerId} opened`);
       return {
         blockSeconds: BLOCK_SECONDS,
-        renew: async () => {
-          kept.events.push(`${computerId} renewed`);
+        renew: async (seconds) => {
+          if (kept.failRenew) throw new Error("The database is unreachable.");
+          kept.events.push(`${computerId} renewed, ${seconds} s`);
           return !kept.refuse.has(computerId);
         },
         settle: async (seconds) => kept.events.push(`${computerId} ${seconds} s`),
@@ -42,18 +43,19 @@ function keptTime(context) {
   return kept;
 }
 
-test("a computer's time is the seconds it was awake, its next block opened before each runs out", async (context) => {
+test("a computer's time is recorded as each block renews, the seconds since the last record, and the rest when it sleeps", async (context) => {
   const kept = keptTime(context);
   const { time } = kept;
   await time.withTime("1", async () => time.changed("1", "waking"));
   time.changed("1", "awake");
   await kept.pass(BLOCK_SECONDS);
+  await kept.pass(BLOCK_SECONDS);
   await kept.pass(150);
   time.changed("1", "asleep");
-  assert.deepEqual(kept.events, ["1 opened", "1 renewed", "1 750 s"], "750 seconds awake, over two blocks");
+  assert.deepEqual(kept.events, ["1 opened", "1 renewed, 600 s", "1 renewed, 600 s", "1 150 s"], "1350 seconds awake, over three blocks");
   await kept.pass(BLOCK_SECONDS);
   time.changed("1", "asleep");
-  assert.equal(kept.events.length, 3, "an asleep computer is neither renewed nor recorded again");
+  assert.equal(kept.events.length, 4, "an asleep computer is neither renewed nor recorded again");
 });
 
 test("a computer whose next block isn't allowed goes to sleep, saying so, and is recorded the time it was awake", async (context) => {
@@ -62,7 +64,25 @@ test("a computer whose next block isn't allowed goes to sleep, saying so, and is
   kept.refuse.add("2");
   await kept.pass(BLOCK_SECONDS);
   assert.deepEqual(kept.slept, [["2", TIME_REFUSED]]);
-  assert.deepEqual(kept.events, ["2 opened", "2 renewed", `2 ${BLOCK_SECONDS} s`]);
+  assert.deepEqual(kept.events, ["2 opened", "2 renewed, 600 s", "2 0 s"], "its block recorded as it renewed, nothing after");
+});
+
+test("a block whose renewal couldn't be recorded is still owed, and recorded when the computer sleeps", async (context) => {
+  const kept = keptTime(context);
+  await kept.time.withTime("3", async () => {});
+  kept.failRenew = true;
+  await kept.pass(BLOCK_SECONDS);
+  assert.deepEqual(kept.slept, [["3", TIME_REFUSED]]);
+  assert.deepEqual(kept.events, ["3 opened", "3 600 s"]);
+});
+
+test("a server that stops records each awake computer's seconds since its last renewal", async (context) => {
+  const kept = keptTime(context);
+  await kept.time.withTime("4", async () => {});
+  await kept.pass(BLOCK_SECONDS);
+  await kept.pass(45);
+  await kept.time.stop();
+  assert.deepEqual(kept.events, ["4 opened", "4 renewed, 600 s", "4 45 s"]);
 });
 
 test("a computer that couldn't start has its first block let go, uncounted, and refused work doesn't start it", async (context) => {

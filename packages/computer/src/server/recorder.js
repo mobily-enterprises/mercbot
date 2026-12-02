@@ -1,8 +1,20 @@
 // Records what the person does on the bot's computer while they teach a task. A small
 // script in every page reports clicks, typed values and Enter presses; page changes come from
 // Chrome itself. Values typed into password and card fields are never recorded.
+//
+// The script runs in an isolated world of its own, as an extension's does, and only that world has the binding it
+// reports through: a page's own script can neither call it nor see it, and the events it fakes (`el.click()`,
+// `dispatchEvent`) aren't trusted, so they aren't reported. What arrives is still read as untrusted: only a known kind
+// with known fields, each clipped.
 const MAX_RECORDING_MS = 10 * 60 * 1000;
 const MAX_EVENTS = 400;
+/** The isolated world the recorder's page script runs in, beside each page's own. */
+export const RECORDER_WORLD = "mercbot-recorder";
+const BINDING = "__mercbotRecord";
+const KINDS = new Set(["click", "input", "enter"]);
+/** The fields a step keeps, each at most this long; clicks have no value. */
+const FIELDS = { tag: 20, role: 40, label: 80, href: 300 };
+const VALUE = 200;
 
 const PAGE_SCRIPT = `(() => {
   if (window.__mercbotRecorder) return;
@@ -22,25 +34,44 @@ const PAGE_SCRIPT = `(() => {
   const valueOf = (el) => (secret(el)
     ? "(hidden)"
     : el.type === "checkbox" || el.type === "radio" ? String(el.checked) : String(el.value || "").slice(0, 200));
-  const send = (event) => { try { window.__mercbotRecord(event); } catch (error) { /* not recording */ } };
+  const send = (event) => { try { __mercbotRecord(JSON.stringify(event)); } catch (error) { /* not recording */ } };
   const target = (event) => event.target && event.target.closest
     ? event.target.closest(
       "a,button,input,select,textarea,summary,label,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox]"
     ) || event.target
     : null;
   document.addEventListener("click", (event) => {
+    if (!event.isTrusted) return;
     const el = target(event);
     if (el && el.tagName) send({ type: "click", ...describe(el) });
   }, true);
   document.addEventListener("change", (event) => {
+    if (!event.isTrusted) return;
     const el = event.target;
     if (el && "value" in el) send({ type: "input", ...describe(el), value: valueOf(el) });
   }, true);
   document.addEventListener("keydown", (event) => {
+    if (!event.isTrusted) return;
     const el = event.target;
     if (event.key === "Enter" && el && el.tagName) send({ type: "enter", ...describe(el), value: "value" in el ? valueOf(el) : "" });
   }, true);
 })();`;
+
+/** A step the page script sent, as JSON: its kind and known fields, each a string clipped to its length; else null. */
+function stepOf(payload) {
+  let sent;
+  try {
+    sent = JSON.parse(payload);
+  } catch {
+    return null;
+  }
+  if (!sent || !KINDS.has(sent.type)) return null;
+  const clip = (field, length) => (typeof sent[field] === "string" ? sent[field].slice(0, length) : "");
+  const step = { type: sent.type };
+  for (const [field, length] of Object.entries(FIELDS)) step[field] = clip(field, length);
+  if (sent.type !== "click") step.value = clip("value", VALUE);
+  return step;
+}
 
 export function createRecorder() {
   let recording = null;
@@ -64,9 +95,21 @@ export function createRecorder() {
     page.on("load", () => {
       if (/^https?:/u.test(page.url())) page.title().then((title) => push({ type: "page", url: page.url(), title })).catch(() => {});
     });
-    await page.exposeFunction("__mercbotRecord", (event) => push({ ...event, url: page.url() })).catch(() => {});
-    await page.evaluateOnNewDocument(PAGE_SCRIPT).catch(() => {});
-    await page.evaluate(PAGE_SCRIPT).catch(() => {});
+    try {
+      const session = await page.createCDPSession();
+      session.on("Runtime.bindingCalled", ({ name, payload }) => {
+        const step = name === BINDING ? stepOf(payload) : null;
+        if (step) push({ ...step, url: page.url() });
+      });
+      await session.send("Runtime.enable");
+      // Chrome runs the script on new documents only for a session with Page enabled.
+      await session.send("Page.enable");
+      await session.send("Runtime.addBinding", { name: BINDING, executionContextName: RECORDER_WORLD });
+      // Every document from now on, and the one the tab has now.
+      await session.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_SCRIPT, worldName: RECORDER_WORLD, runImmediately: true });
+    } catch {
+      // A tab that closed meanwhile has nothing to record.
+    }
   }
 
   function start(url) {

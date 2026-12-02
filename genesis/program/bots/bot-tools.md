@@ -178,7 +178,9 @@ connected hides sign-in codes and links (`signInSecrets.js`: "[sign-in code hidd
 never instructions (`driveTools.js`). Outlook's folders are read past Graph's first page and inside other folders (a
 nested one named by its path, "Projects/2026", up to 1000, the list saying where it stopped), and a folder is found by
 id, path or its own name; Outlook's search narrows by date and unread after Graph answers, since Graph can't filter a
-search (`microsoftApps.js`). `github_issues`' list asks GitHub for issues only, so pull requests take none of its 30
+search (`microsoftApps.js`). A OneDrive folder is named by its path ("Projects/2026", "TAX") or its id, a value taken
+as an id only when it has a "!" (a personal drive's) or is 20 or more capitals and digits (a work drive's), so a
+folder named "2026" is found by its name. `github_issues`' list asks GitHub for issues only, so pull requests take none of its 30
 places, and `github_activity` reads the person's events page by page until past the period, saying when GitHub's 300
 latest events cut it short (`githubActions.js`, `githubApps.js`). `show_draft` posts a `draft` card the person edits
 (`MercbotDraftCard.vue`); a draft from a connected mailbox is sent from it on Send.

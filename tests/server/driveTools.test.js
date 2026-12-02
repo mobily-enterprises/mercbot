@@ -79,6 +79,29 @@ test("OneDrive: a folder by path, a file made from text, a PDF conversion, and n
   await assert.rejects(microsoft.listComments(KEY, "A3"), /this is for Google Drive/u);
 });
 
+test("OneDrive: a folder named 2026 or TAX is found by its path, and a value is an id only with a ! or 20+ characters", async (context) => {
+  const calls = fakeApi(context, {
+    "/drive/root:/2026:/children": [200, { value: [{ id: "A1", name: "january.txt" }] }],
+    "/drive/root:/TAX:/children": [200, { value: [{ id: "A2", name: "return.pdf" }] }],
+    "/drive/root:/A1B2C3D4E5F6G7H8J9K:/children": [200, { value: [{ id: "A3", name: "nineteen.txt" }] }],
+    "/drive/items/D4648F06C91D9D3D!54927/children": [200, { value: [{ id: "A4", name: "personal.txt" }] }],
+    "/drive/items/01BYE5RZ6QN3ZWBTUFOFD3GSPGOHDJD36K/children": [200, { value: [{ id: "A5", name: "work.txt" }] }]
+  });
+  const names = async (folder) => (await microsoft.listFolder(KEY, folder)).map((item) => item.name);
+  assert.deepEqual(await names("2026"), ["january.txt"], "a year is a folder's name");
+  assert.deepEqual(await names("TAX"), ["return.pdf"], "so are capitals");
+  assert.deepEqual(await names("A1B2C3D4E5F6G7H8J9K"), ["nineteen.txt"], "19 characters without a ! are a name");
+  assert.deepEqual(await names("D4648F06C91D9D3D!54927"), ["personal.txt"], "a personal OneDrive's id has a !");
+  assert.deepEqual(await names("01BYE5RZ6QN3ZWBTUFOFD3GSPGOHDJD36K"), ["work.txt"], "a work OneDrive's id is 34 characters");
+  assert.deepEqual(calls.map((call) => call.url.replace(/^.*?\/drive\//u, "/drive/")), [
+    "/drive/root:/2026:/children?$top=50",
+    "/drive/root:/TAX:/children?$top=50",
+    "/drive/root:/A1B2C3D4E5F6G7H8J9K:/children?$top=50",
+    "/drive/items/D4648F06C91D9D3D!54927/children?$top=50",
+    "/drive/items/01BYE5RZ6QN3ZWBTUFOFD3GSPGOHDJD36K/children?$top=50"
+  ]);
+});
+
 test("each drive action is its own switch, and sharing or commenting asks unless the person asked for it", () => {
   const shared = { attempt: async () => ({}), attempted: [], failed: (error) => ({ error: error.message }), account: () => undefined, pickDrive: async () => ({}), inTime: (work) => work };
   const all = buildDriveTools({ ...shared, removed: [], keep: async () => "/files/chat/Drive/x" });

@@ -13,6 +13,8 @@ import { driveNotices, keptIn, moveGoing, moveProgress, spaceLine } from "./stor
 // Owners and admins choose; members see the choice. A Drive that needs signing in again says so,
 // with Sign in again for whoever can. Opening it has Mercbot look at the Drive: its space, and
 // Mercbot's folder put in the bin or deleted, with Choose again (a new folder in the same Drive).
+// A copy built on Mercbot can turn WebDAV storage off (D-208; the route answers `webdav: false`): the home's own storage
+// isn't offered then, and a home already on it sees it as where its files are, no longer offered, with nothing to change.
 const emit = defineEmits(["failure", "notify", "connect"]);
 const current = ref(null);
 const kind = ref("mercbot");
@@ -55,6 +57,7 @@ onBeforeUnmount(() => {
   clearTimeout(following);
 });
 
+const webdavOffered = computed(() => current.value?.webdav !== false);
 const savedDrive = computed(() => (current.value?.kind === "drive" ? current.value : null));
 const notices = computed(() => driveNotices(savedDrive.value, "settings"));
 // The person's own Google Drive accounts and the home's; the saved one too when it's someone else's.
@@ -173,14 +176,15 @@ async function cancelMove() {
           <button type="button" class="mb-files-set__link" @click="emit('connect', 'google-drive')">Connect Google Drive</button>
         </p>
       </div>
-      <label class="mb-set-row mb-files-set__choice">
+      <label v-if="webdavOffered || current.kind === 'webdav'" class="mb-set-row mb-files-set__choice">
         <input v-model="kind" type="radio" value="webdav">
         <span class="mb-set-row__text">
           <span class="mb-set-row__label">In the home's own storage</span>
-          <span class="mb-set-row__description">Nextcloud or any storage with a WebDAV address. The bots' files live there, in a Mercbot folder.</span>
+          <span v-if="webdavOffered" class="mb-set-row__description">Nextcloud or any storage with a WebDAV address. The bots' files live there, in a Mercbot folder.</span>
+          <span v-else class="mb-set-row__description">This copy of Mercbot no longer offers it. The files stay there until you choose another place.</span>
         </span>
       </label>
-      <div v-if="kind === 'webdav'" class="mb-set-row mb-files-set__form">
+      <div v-if="kind === 'webdav' && webdavOffered" class="mb-set-row mb-files-set__form">
         <label class="mb-files-set__field">
           <span>Address</span>
           <input v-model="url" placeholder="https://cloud.example.com/remote.php/dav/files/you/" autocomplete="url">
@@ -220,7 +224,7 @@ async function cancelMove() {
     <p v-if="!manager" class="mb-files-set__note mb-files-set__note--alone">The home's owners and admins choose this.</p>
     <div v-else class="mb-files-set__actions">
       <span class="mb-files-set__note">Saving another place moves all this home's files there, replacing what's in it.</span>
-      <button type="button" class="mb-set-pill mb-set-pill--dark" :disabled="saving || moving || (kind === 'drive' && !driveAccount)" @click="save()">
+      <button type="button" class="mb-set-pill mb-set-pill--dark" :disabled="saving || moving || (kind === 'drive' && !driveAccount) || (kind === 'webdav' && !webdavOffered)" @click="save()">
         {{ saving ? "Checking…" : "Save" }}
       </button>
     </div>

@@ -28,8 +28,10 @@ import { createStorageSettings } from "./storageSettings.js";
  * @param {import("@local/account/server/types").Meter} [dependencies.meter] what the commands run is recorded through
  * @param {import("@local/account/server/types").MediaCheck | null} dependencies.mediaCheck a copy's checker (D-90), or null
  * @param {import("@local/integrations/server/types").Integrations} dependencies.integrations a Google Drive's account (D-80)
+ * @param {{ webdavStorage?: { enabled?: boolean } }} [dependencies.config] the app's configuration: whether this copy
+ *   offers WebDAV storage (D-208)
  */
-export function createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck }) {
+export function createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck, config = {} }) {
   const drive = createDriveStorage({ integrations, systemContext, env });
   // A Google Drive mount's keys come through the home's storage choice, so a mount the home left gets none.
   const mounts = createRemoteMounts({ env, driveKey: (homeId, settings, why) => storage.driveKey(homeId, settings, why) });
@@ -47,7 +49,8 @@ export function createFilesRuntime({ resources, systemContext, env, meter, integ
   });
   // Choosing other storage moves every file there first (D-80).
   const moves = createFileMoves({ fileStorage: resources.fileStorage, systemContext, env, store, mounts, drive, runs });
-  const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts, drive, moves });
+  const webdav = config.webdavStorage?.enabled !== false;
+  const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts, drive, moves, webdav });
   const media = createMediaChecks({ guard: createMediaGuard(mediaCheck), mediaChecks: resources.mediaChecks, systemContext, store });
   const apps = createOfficeApps({ store, env });
   // With a separate sandbox user (D-49) this server writes group-writable files too, so the

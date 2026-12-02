@@ -181,8 +181,9 @@ never lose their website sign-ins when a machine goes.
 - *Still single-server (2026-12-02, D-206): a computer's time awake lives in its server's memory
   (`computerTime.js`) until it sleeps or its server stops, so a server that crashes loses the time of every computer
   awake there, and a stretch awake across midnight (UTC) is all counted on the day it sleeps. To fix: record each ten-
-  minute block's seconds as it's renewed, so at most one block is lost and each block lands on its own day. Open
-  question for the person; not built.*
+  minute block's seconds as it's renewed, so at most one block is lost and each block lands on its own day.* *Done
+  2026-12-02 (question 30, D-206): each block is recorded as it renews, on the day it fell; a crash loses at most one
+  block.*
 
 ## D-20 — Office apps on every server, bot files on JuiceFS (2026-10-25)
 
@@ -1265,6 +1266,10 @@ a picture says pictures aren't set up on this copy.
   kinds and every other key, each with what is off without it. Startup logs one line per missing key, and a copy built
   on Mercbot can read the same list.
 
+*Amended 2026-12-02 (review, question 7): a DeepInfra Flex call that is refused or waits too long and is answered by
+Standard is recorded once, as the call that answered (`aiFetch` records around DeepInfra's own sending,
+`createMeteredFetch`'s `send`). Proved by `tests/server/modelRouting.test.js`.*
+
 ## D-73 — What work uses is recorded with what it cost; no plans (2026-11-11, 2026-11-12, 2026-11-20)
 
 There are no plans. What work uses is recorded with what it cost at its providers: every AI call, a bot's computer for
@@ -1316,6 +1321,11 @@ a day (since D-197 a chat's computer, counted for its leader) and the computatio
   Row counts and sizes at 400,000 people are in docs/usage-tracking-design.md, from the load test.
 - **No plan or tier wording anywhere:** the account menu, Settings and the help centre say what was used and what it
   cost.
+
+*Amended 2026-12-02 (review, question 32): Settings → Spending, its CSV and the reports show the premium and the economy
+AI's work as one "AI" line, its cost and its AI calls; the stored kinds and D-72's settings keep both, as routing needs
+them. Pictures, Computer time and Commands stay their own lines. Proved by `tests/server/usage.integration.test.js` and
+`tests/client/spending.vitest.js`.*
 
 ## D-74 — Pages are HTML with their own scripts, sealed, and the home's (2026-11-11)
 
@@ -3684,6 +3694,12 @@ answerable only by recall, and a clever question that must not reveal a private 
 Amended by D-119: the home's notes are now Bots' common knowledge, in Settings, and a bot's memory is its Rooms
 memory; their tables, code and routes are renamed so.
 
+*Amended 2026-12-02 (review): "since then" reads as many rows for a chat of 4,500 new lines as for one of 1,500. Its
+newest lines and its counts (to 1,000+) go newest first through `ix_messages_words`, an index of a chat's words alone
+(migrations/20261219120000, `wordsOnly`'s condition written as the index's), counting from the 1,001st newest line on
+rather than joining a capped subquery back to the messages, which PostgreSQL could plan to read every message (once 93
+s). 10,537 and 22,537 rows read before, 4,211 at both sizes after. Proved by `roomsMemoryReach.integration.test.js`.*
+
 ## D-114 — People in chats: their files, mentions, reactions, and Continue with others (2026-11-22)
 
 *Phase B3 of the chats rebuild (D-112). Amends D-90: a person's upload in a chat is checked as theirs in that chat,
@@ -4339,7 +4355,7 @@ whose one-bot judge it removes.
   message for one, the other passing with nothing posted or shown; people chatting, every bot passing, no judge; a
   called bot that can't pass, by name, @, reply and everyone; Off exactly as before; a paused home; failures; a busy bot
   deciding once free; a call answered after a pass; the same statements at 4 and 40 messages; the PASS decision's
-  tokens against a turn's; the switch's rights; new chats on and the migration), `tests/server/botsTogether.test.js`,
+  tokens against a turn's; the switch's rights; new chats on), `tests/server/botsTogether.test.js`,
   `tests/server/chatsTogether.integration.test.js`, `tests/server/roomsMemoryWall.integration.test.js`,
   `tests/server/standInRooms.test.js` and `tests/e2e/chats-together.spec.ts`.
 
@@ -4598,6 +4614,11 @@ in a browser by `tests/e2e/installed-app.spec.ts`. Once the worker has a page it
 a browser test's `page.route` never sees, so a spec that holds back or empties the page's scripts runs without one
 (Playwright's `serviceWorkers: "block"`, `tests/e2e/startup.spec.ts`).
 
+*Amended 2026-12-02 (review, question 12): the service worker's built-files cache is named by the release, which the
+build writes into `sw.js` (`server/lib/workerRelease.js`, from the built files' names), so each release's worker is a
+new one the browser installs, and activating drops every other release's cache; one cache across releases grew by every
+release's files. Proved by `tests/server/serviceWorker.test.js`.*
+
 ## D-134 — A paused watch runs nothing, and its limit counts the tasks it has waiting (2026-11-25)
 
 From 2026-11-25 a watch's run counts once its bot works (D-132). That left its limit of 30 runs an hour counting only
@@ -4786,6 +4807,13 @@ Proved by the tests of each: `appsScriptValues`, `appsLinkChoices`, `appsLists`,
 `appsWhoActed`, `appsLines`, `appsRollups`, `appsBoards`, `appsForms`, `appsDocs` and `appsWholeRuns` (database, in
 `tests/server`), with `appsDates.test.js`, `appsLines.test.js`, `appsBoards.test.js`, `appsForms.test.js`,
 `appsDocs.test.js`, `appsSandbox.test.js`, `appsWhere.test.js` and `builderInstructions.test.js`.
+
+*Amended 2026-12-02 (review, question 1): people's patterns run on the server on RE2's linear-time engine (`re2js`
+2.10.0, a JavaScript port with no native build; `packages/apps/src/server/patterns.js`): a field's pattern and
+`.matches()` in formulas (through the cel-js patch's `useRegExpEngine`). A field's pattern must also compile on RE2: one
+that looks ahead or behind is refused ("a pattern can't look ahead or behind."). Browsers keep their own RegExp for the
+as-you-type warning, which only the person typing waits on; the server decides what is saved. Proved by
+`tests/server/appsForms.test.js` and `tests/server/appsWhere.test.js`.*
 
 ## D-141 — A big template catalogue, pictures that fit, and one shared list table (2026-11-28)
 
@@ -5001,6 +5029,23 @@ totalled, a script writing someone else's, a job without whose, a visitor, a rol
 removal, Activity, a watch, and a read's cost with 40 other records), `appsStudy.integration.test.js` (two people on one
 course), `appsTemplates.test.js` and `builderInstructions.test.js`.
 
+*Amended 2026-12-02 (review, question 20): Journal and Workouts read as each person's own, yet every member of the home
+saw them. `journal_entries` and `workouts` are personal now. An app made before takes it with its update's
+`each-persons-own` upgrade, through a third kind of upgrade step (changes D-169's "two kinds"), `own: { table }`:*
+
+- The update's tables-first step adds an empty plain Whose field (`prepareTables`).
+- In the update's transaction, each record without one becomes the person's who created it (the actor of its first
+  create in the audit trail, `appsRepository.recordMaker`); one made by a bot or a job becomes the person's pressing
+  Update.
+- Then `registry.makeOwner` makes the field the owner field, audited `madePersonal`, and the cached tables are dropped
+  once it commits.
+- It is refused (`apps_upgrade_own_rollup`) while a roll-up on a shared table adds the table up.
+- An install onto a shared table its template makes personal runs the same step.
+- A table still never becomes personal by adding the field by hand.
+
+Proved by `appsUpgrades.test.js`, `appsUpgrades.integration.test.js`, `appsJournalTemplate.integration.test.js`,
+`appsWorkoutsTemplate.integration.test.js` and `tests/client/appsActivityLoads.vitest.js`, each seen to fail first.
+
 ## D-146 — Apps run programs on their bot's computer; Learn to program and Make your own LLM (2026-11-28)
 
 *Amends D-145: an app's job watching a personal table hears every person's changes, as its run already reads them.*
@@ -5188,6 +5233,19 @@ Proved by `appsTemplates.test.js` (the pairs; each bot's own app comes with it; 
 `appsTemplateBots.integration.test.js` (two apps, one Billfold; following brings the bot with one Activity note; the
 introduction), `appBotChats.integration.test.js` (`joined`), `appsBotTools.integration.test.js` (`comesWith`),
 `templateChecks.test.js` and `teams.integration.test.js` (made once).
+
+*Amended 2026-12-02 (review, question 19): a bot keeps its records in its app's tables. Sweep, Joist, Minute Hand,
+Docket, Tickler, Shortlist, Satchel and Pantry ignored their app's tables, Streak logged check-ins in a table of its
+own, and Nest Egg kept a `budget` beside the app's `monthly_limit`. Each now declares the app tables it works in, stored
+fields exactly as the app has them and labelled by their names in the home, and its words name them. A table of its own
+stays only where the app has no place for it: Nest Egg's Savings goals, Docket's Receipts, Shortlist's Job openings.
+Proved by `templateChecks.test.js` (`KEPT_IN`). Their Tested badges reset until `npm run check:templates` runs.*
+
+*Amended 2026-12-02 (review, question 21): Tender keeps naming Quotes and invoices as its app (`appTemplate`), though
+that app's own bot is Docket, as Keel and Par Level keep naming CRM and Stock: both bots work the same app's tables,
+Tender the quotes and their lines (`quotes`, `quote_lines`, with a price list of its own) and Docket the invoices and
+their lines. So Add bots still offers Quotes and invoices with Tender, and installing the app brings Docket, never a
+second bot. Nothing changes.*
 
 ## D-149 — Owners and admins can remove an app, and bring it back as it was (2026-11-28)
 
@@ -5799,6 +5857,11 @@ Amended (2026-11-29, Senior review). Fixed, each red first:
   overdue 16 days on a 10-day gap: still suggested), red before.
 - **Shop run's icon** is a cart (`cart`, new among the parts' icons), not "opens elsewhere".
 
+*Amended 2026-12-02 (review, question 23): beside `today()`, scripts have `homeDay(value)`, the day a date and time
+falls on in the home's time zone (a date as it is, "" for none, `homeDay()` = `today()`); a script's tests work it out
+in UTC. The Publishing desk takes a post's day so. Proved by `tests/server/appsDates.integration.test.js` and
+`tests/server/appsPublishingDesk.test.js`.*
+
 ## D-167 — Screens that make sense: Material 3 lists, chips, a FAB, the shell's Up in apps, one purpose a screen (2026-11-29)
 
 The owner, on the Shopping template's Settings > Items > an item: one long page with an edit form (Save and "← Items"
@@ -6036,6 +6099,9 @@ fails and a draft that doesn't fit each leave the app not forked, at its old ver
 person's warning and the Builder's turn; template_update's words), `tests/server/appsTemplates.integration.test.js`
 (the repair unforks an app with no change of its own and keeps one changed by a version, a script saved or a script
 removed a fork) and `tests/client/appUpdateDialog.vitest.js`, each seen to fail first.*
+
+*Amended 2026-12-02 (review, question 20, D-145): a third kind of step, `own: { table }`, makes a template's table each
+person's own in an app installed before.*
 
 ## D-170 — An app's screens in Material 3's canonical layouts, actions in the bar, and dialogs in Mercbot's frame (2026-11-30)
 
@@ -7457,6 +7523,14 @@ Checked on the real AI (`npm run check:templates`, 2 Dec):
 - **Pantry passed** 2 of 2 runs, asking only about allergies before its first plan.
 - **Chorus first failed.** Asked to "write three posts about our new menu", it asked which channels and what was on the menu before writing anything. It now never holds up the work for facts only the person knows: it drafts at once with clearly marked blanks ("[new dish]") and asks for them alongside the drafts, and it writes for the desk's channels, or Instagram and Facebook until told. Then it passed 2 of 2.
 - **Bots that need a connected app** (the GitHub ones) are skipped by the check, whose home can't connect one.
+
+*Amended 2026-12-02 (review, question 16): a bot on the General template (the home's main bot, or a New bot made with no
+template) still ends its first greeting with one choice card, "Where should I start helping?" (`onboarding.js`
+`intro-ask`, written by the model, or standard options when it can't, with "Something else" to type). Kept: it offers
+first tasks, answered with one tap or ignored, not a setup interview. Nothing is asked before work starts and nothing
+from it is saved. "A bot's greeting asks nothing" is about the library templates' greetings, and General has none of its
+own.*
+
 ## D-204 — An app's chat answers, and setting up is the bot's own chat's offer (2026-12-02)
 
 *The owner, from a phone: "Random unwanted questions insistently over the content … I answered a question I didn't
@@ -7514,6 +7588,14 @@ same formula worked out on a record (a script's test, a watch) now agree on an e
   value, and not from itself", which checks each filter's SQL against the formula worked out on an empty record, and
   `tests/server/appsWhere.test.js` for `!(status == "Lost")`.
 
+*Amended 2026-12-02 (review, question 25): an ordering comparison (`<`, `<=`, `>`, `>=`) leaves an empty field out, in
+formulas as in SQL. SQL compares null with nothing; formulas now read an empty field as neither before nor after
+anything (`formulas.js` guard through the cel-js patch's `useOrderGuard`; an empty number or amount reads `-0`, still 0
+to arithmetic and `==`; a -0 typed or read back is a 0, `validate.js` and `formulaValue`). So `due < today()` leaves undated records out of lists, scripts' tests and watches alike, and
+its negation finds them (`(not … or slot is null)`, `sqlPlan.js` `emptyKept`). Arithmetic over an empty field
+(`compareExpr`) is unchanged. Proved by `tests/server/appsFieldTypes.test.js`, "an order comparison leaves an empty
+field out, in formulas as in SQL".*
+
 ## D-206 — A chat's computer is counted by its time awake, not by the day (2026-12-02)
 
 *Recorded in review: the owner made this change upstream (40a2074e, "Replace computer day tracking with time-based
@@ -7521,27 +7603,33 @@ computerTime module") without a decision; the code cited D-73. Changes D-73's **
 
 - **What's counted.** A chat's computer (D-197: for its leader) is counted by the seconds it's awake, as commands'
   computation is, no longer once per UTC day however often it woke. A first ten-minute block is opened before it starts
-  (computerManager's `withTime`), renewed before each runs out while it's awake, and its seconds are recorded once, when
-  it sleeps or when its server stops (D-19: the review's fix, `computerTime.js` `stop()`), measured on a clock that only
-  moves forward. A frozen computer (D-199) is awake, so its time counts. A wake that fails lets its block go
+  (computerManager's `withTime`), renewed before each runs out while it's awake, and its seconds are recorded as each block renews and the rest when
+  it sleeps or when its server stops ("Recorded as it goes" below; D-19: the review's fix, `computerTime.js` `stop()`),
+  measured on a clock that only moves forward. A frozen computer (D-199) is awake, so its time counts. A wake that fails lets its block go
   (`release`) and records nothing: no row and no totals (fixed in review; it had written a 0-second row, which
   Spending showed as a $0 "Bots' own work" line).
 - **What's charged.** Nothing: Mercbot's own recorder (`usage.js` `finishComputerTime`) counts the seconds with
   `cost_nano` 0, as it counted a computer's day. In the totals a computer's `calls` are now 0 and its `seconds` the
-  time awake (until 2 Dec 2026, `calls` held its days). Each time a computer was awake keeps its own `usage_events`
+  time awake (until 2 Dec 2026, `calls` held its days). Each block a computer was awake keeps its own `usage_events`
   row for the 14 days detail is kept. Reports call the kind "Computer time" (was "Computer days"), and work for nobody
   in particular is "Bots' own work"; `createReports` takes `kindNames`, so a copy may name kinds its way and kinds with
   one name are one line.
 - **A break for copies with their own recorder** (`mercbot.usage-recorder`, `types.js` `UsageRecorder`):
   `startComputerDay`, `countComputerDay` and `computerDay` are gone, and the meter's `startComputerDay` and
   `computerDay` with them. A copy's recorder must now answer `startComputerTime(computer)` (may refuse with
-  `refuseWork`), `renewComputerTime(ticket)` every ten minutes awake (false puts the computer to sleep, saying
+  `refuseWork`), `renewComputerTime(ticket, seconds)` every ten minutes awake (false puts the computer to sleep, saying
   `TIME_REFUSED`) and `finishComputerTime(ticket, seconds)`, and `release(ticket)` for one that couldn't start. A copy
   that still has only the old methods fails every wake.
 - **`computer_days`** is no longer written or read; the table stays (migrations only add), as do its resource and
   filter.
-- **Still single-server** (recorded in D-19): the time awake lives in the server's memory until it sleeps or the
-  server stops, so a crash loses it, and time across midnight counts on the day it sleeps.
+- **Recorded as it goes (2026-12-02, question 30).** Each ten-minute renewal records the whole seconds awake since the
+  last record (`renewComputerTime(ticket, seconds)`) and the sleep or server stop only the rest
+  (`finishComputerTime(ticket, seconds)`, 0 or more), so a server that crashes loses at most one block per computer
+  awake there. Mercbot's recorder counts each part on the UTC day it fell (a block across midnight is two rows) and
+  writes nothing for 0 seconds. Seconds a renewal couldn't record stay owed and are recorded with the rest. A copy's
+  recorder must take `seconds` in `renewComputerTime` and count them then; its `finishComputerTime` now gets only the
+  rest. Proved by `computerTime.test.js`, `usage.integration.test.js` ("a computer's block that crosses midnight (UTC)
+  counts each part on the day it fell") and `computers.integration.test.js`.
 
 Proved by `tests/server/computerTime.test.js`, `tests/server/meter.test.js`, `tests/server/usage.integration.test.js`
 and `tests/server/computers.integration.test.js` ("a computer's time awake is recorded for its chat's leader when it
@@ -7565,3 +7653,34 @@ apps and Get apps.
 Proved by `tests/client/chatDirectory.vitest.js`, `tests/client/chatList.vitest.js`, `tests/client/chatDrag.vitest.js`,
 `tests/client/drawer.vitest.js` and `tests/client/sidebarPlaces.vitest.js`; `tests/e2e/pinned-chats.spec.ts` follows
 the new layout but wasn't run for this change.
+
+## D-208 — A copy built on Mercbot can turn WebDAV storage off (2026-12-02)
+
+Mercbot Online offers no WebDAV storage (the person, 2 Dec, question 3). Mercbot keeps it for a person's own copy, at
+any address, private and local ones included (a NAS at home).
+
+- **The switch:** `webdavStorage: { enabled: false }` in `config/extensions.js`, merged into `config/public.js`
+  (`webdavStorage`, on in Mercbot), the seam a copy already uses (as for invitations). FilesFeature reads it from
+  `runtime.config`.
+- **Off:** choosing WebDAV storage is refused before its address is reached (403 `files_storage_webdav_off`, "This copy
+  of Mercbot doesn't keep files in a home's own storage. Choose Mercbot's storage or Google Drive."), and Settings →
+  Files doesn't offer it (the storage route answers `webdav: false`).
+- **A home already on WebDAV** keeps its files there, and its bots keep using them, until it chooses another place.
+  Settings → Files shows it as the home's choice, "This copy of Mercbot no longer offers it. The files stay there until
+  you choose another place.", with no settings to change. Moving away works as before.
+
+Proved by `tests/server/toolbox/webdavStorage.test.js` (against a stand-in WebDAV server) and
+`tests/client/filesSettingsWebdav.vitest.js`.
+
+## D-209 — Teaching records only what the person does (2026-12-02)
+
+A page could add steps to a skill being taught: the recorder's script ran in the page's own world, where the page's
+scripts could call its reporting function (question 2). The recorder's script now runs in an isolated world of its own
+(`mercbot-recorder`), the only one with the binding it reports through (`Runtime.addBinding` with
+`executionContextName`), so a page can neither see nor call it. It ignores events a page fakes (not `isTrusted`). What
+it sends is still untrusted: only a click, typed value or Enter is kept, with tag (20 characters), role (40), label
+(80), link (300) and, except for a click, value (200); any other field or kind is dropped, and the page's address is the
+server's own (`recorder.js`).
+
+Proved by `tests/server/recorderChrome.test.js`, in a real Chromium: a page's own script can't add steps, and a
+step from the recorder's world keeps only its known fields, each clipped.

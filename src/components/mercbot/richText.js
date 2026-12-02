@@ -52,23 +52,25 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, self) => {
   token.attrSet("target", "_blank");
   token.attrSet("rel", "noopener noreferrer");
   token.attrJoin("class", "mb-link");
-  let icon = "";
-  try {
-    const url = new URL(token.attrGet("href"));
-    // A link into a connected app (a repository, a calendar event) is a chip with the app's logo.
-    const app = APP_HOSTS[url.hostname];
-    if (app) {
-      token.attrJoin("class", "mb-link--app");
-      return `${self.renderToken(tokens, index, options)}<img class="mb-link__app" src="/api/plugins/${app}/logo.svg?tile=1" alt="" width="14" height="14">`;
-    }
-    if (url.protocol === "https:" || url.protocol === "http:") {
-      icon = `<img class="mb-link__icon" src="${escapeHtml(`${url.origin}/favicon.ico`)}" alt="" width="16" height="16" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`;
-    }
-  } catch {
-    // Relative or malformed links get no icon.
+  // A link into a connected app (a repository, a calendar event) is a chip with the app's logo, which Mercbot serves.
+  // Any other link is its words alone: no site icon, since fetching one would tell each linked site that the chat was
+  // opened, before anyone follows the link.
+  const app = APP_HOSTS[linkHost(token.attrGet("href"))];
+  if (app) {
+    token.attrJoin("class", "mb-link--app");
+    return `${self.renderToken(tokens, index, options)}<img class="mb-link__app" src="/api/plugins/${app}/logo.svg?tile=1" alt="" width="14" height="14">`;
   }
-  return `${self.renderToken(tokens, index, options)}${icon}`;
+  return self.renderToken(tokens, index, options);
 };
+
+/** A link's host name; "" for a relative or malformed one. */
+function linkHost(href) {
+  try {
+    return new URL(href).hostname;
+  } catch {
+    return "";
+  }
+}
 
 export function renderRichText(text) {
   return markdown.render(String(text || ""));

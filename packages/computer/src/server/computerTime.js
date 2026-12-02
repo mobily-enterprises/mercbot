@@ -1,16 +1,18 @@
 // A bot's computer is recorded for the time it's awake (D-206), as commands' computation is: a first block opened
-// before it starts (computerManager's `withTime`), let go if it couldn't start, so it counts nothing,
-// the next opened before each runs out while it's awake, and the seconds it was awake recorded once it sleeps. One
-// whose next block isn't allowed goes to sleep, saying so. A server that stops (D-19) records the time of each computer
-// still awake there before its shutdown is done, as it puts them away without each going to sleep.
+// before it starts (computerManager's `withTime`), let go if it couldn't start, so it counts nothing, and the next
+// opened before each runs out while it's awake, each renewal recording the whole seconds since the last record, so a
+// server that crashes loses at most one block; the rest is recorded once it sleeps. One whose next block isn't allowed
+// goes to sleep, saying so. A server that stops (D-19) records the rest of each computer still awake there before its
+// shutdown is done, as it puts them away without each going to sleep.
 
 /** What a computer whose next block isn't allowed says as it goes to sleep. */
 export const TIME_REFUSED = "Its time ran out: the next ten minutes weren't allowed.";
 
 /**
  * @param {object} dependencies
- * @param {(computerId: string) => Promise<{ blockSeconds: number, renew: () => Promise<boolean>, settle: (seconds: number) => Promise<unknown>, release: () => Promise<unknown> }>} dependencies.start
- *   opens a computer's first block before it starts (refused: it throws)
+ * @param {(computerId: string) => Promise<{ blockSeconds: number, renew: (seconds: number) => Promise<boolean>, settle: (seconds: number) => Promise<unknown>, release: () => Promise<unknown> }>} dependencies.start
+ *   opens a computer's first block before it starts (refused: it throws); `renew(seconds)` records the whole seconds
+ *   awake since the last record and opens the next block, `settle(seconds)` records the rest
  * @param {(computerId: string, why: string) => Promise<unknown>} dependencies.sleep puts a computer to sleep, saying why
  * @param {() => number} [dependencies.now] the time, in milliseconds, on a clock that only moves forward
  */
@@ -18,10 +20,18 @@ export function createComputerTime({ start, sleep, now = () => performance.now()
   const awake = new Map();
   const recording = new Set();
 
-  /** Opens an awake computer's next block; one that isn't allowed puts it to sleep. */
+  /**
+   * Records an awake computer's whole seconds since its last record and opens its next block; one that isn't allowed
+   * puts it to sleep. Seconds a renewal couldn't record are still owed, and recorded with the rest.
+   */
   async function renew(computerId, entry) {
     if (awake.get(computerId) !== entry) return;
-    const renewed = await entry.hold.renew().catch(() => false);
+    const seconds = Math.floor((now() - entry.since) / 1000);
+    entry.since += seconds * 1000;
+    const renewed = await entry.hold.renew(seconds).catch(() => {
+      entry.since -= seconds * 1000;
+      return false;
+    });
     if (!renewed && awake.get(computerId) === entry) await sleep(computerId, TIME_REFUSED).catch(() => {});
   }
 
@@ -46,7 +56,7 @@ export function createComputerTime({ start, sleep, now = () => performance.now()
     awake.set(id, entry);
   }
 
-  /** Records an awake computer's time, the seconds it was awake, once. */
+  /** Records the rest of an awake computer's time, the seconds since its last record, once. */
   function record(id) {
     const entry = awake.get(id);
     if (!entry) return;
@@ -58,12 +68,12 @@ export function createComputerTime({ start, sleep, now = () => performance.now()
     recording.add(done);
   }
 
-  /** A computer's new state: one that isn't waking or awake has its time recorded, the seconds it was awake. */
+  /** A computer's new state: one that isn't waking or awake has the rest of its time recorded. */
   function changed(computerId, state) {
     if (state !== "waking" && state !== "awake") record(String(computerId));
   }
 
-  /** The server is stopping: each computer still awake here has its time recorded, up to now, and every record is written. */
+  /** The server is stopping: each computer still awake here has the rest of its time recorded, up to now, and every record is written. */
   async function stop() {
     for (const id of [...awake.keys()]) record(id);
     await Promise.all([...recording]);

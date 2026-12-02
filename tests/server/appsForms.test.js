@@ -3,6 +3,7 @@ import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { limitProblem, patternProblem } from "../../packages/apps/src/shared/fieldChecks.js";
+import { cleanRecord } from "../../packages/apps/src/server/validate.js";
 
 // Better forms (D-140): a field's min, max and pattern as the browser and the data gate check them, the patterns a
 // field may have, and buttons that branch (`if`) or ask first (`confirm`), checked, translated and kept to on public
@@ -33,6 +34,34 @@ test("a pattern can't be one that could take very long", () => {
   // The rest is the JavaScript engine's own words for what's wrong.
   assert.match(patternProblem("[a-"), /^that isn't a pattern: Invalid regular expression: /u);
   assert.equal(patternProblem("a".repeat(201)), "a pattern is 1 to 200 characters.");
+});
+
+test("the data gate checks a field's pattern on a linear-time engine: a stacked repeat answers 800 characters at once, and ordinary patterns match as before", () => {
+  const table = {
+    id: "t_things",
+    key: "things",
+    label: "Things",
+    fields: [
+      field("f_c", "code", "text", { pattern: "\\d*\\d*\\d*\\d*x" }),
+      field("f_p", "postcode", "text", { pattern: "[0-9]{4}", patternMessage: "a 4-digit postcode" })
+    ]
+  };
+  const started = performance.now();
+  assert.throws(() => cleanRecord(table, { code: "1".repeat(800) }), { message: "code: isn't in the form this field takes." });
+  const took = performance.now() - started;
+  // JavaScript's own engine backtracks for about 34 seconds on this value.
+  assert.ok(took < 1000, `took ${Math.round(took)} ms`);
+  assert.deepEqual(cleanRecord(table, { code: `${"1".repeat(800)}x`, postcode: "6000" }), { f_c: `${"1".repeat(800)}x`, f_p: "6000" });
+  assert.throws(() => cleanRecord(table, { postcode: "600" }), { message: "postcode: should be a 4-digit postcode." });
+  assert.throws(() => cleanRecord(table, { postcode: "6000x" }), { message: "postcode: should be a 4-digit postcode." });
+});
+
+test("a pattern that looks ahead or behind is refused, as the server's engine can't run it", () => {
+  for (const pattern of ["[0-9]+(?=x)", "[0-9]+(?!x)", "(?<=x)[0-9]+", "(?<!x)[0-9]+"]) {
+    assert.equal(patternProblem(pattern), "a pattern can't look ahead or behind.", pattern);
+  }
+  // Brackets that only look alike are fine.
+  assert.equal(patternProblem("[(?=]+"), "");
 });
 
 const tables = [{

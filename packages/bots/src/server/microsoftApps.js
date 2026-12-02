@@ -592,11 +592,18 @@ export async function searchFiles(key, words, limit = 15) {
   return value.map(toItem);
 }
 
+/**
+ * An item's id, as OneDrive writes one: a personal drive's has a "!" ("D4648F06C91D9D3D!54927"), a work drive's is 34
+ * characters; either way capitals and digits, and at least 20 of them or a "!", so a folder named "2026" or "TAX" is a
+ * name.
+ */
+const isItemId = (value) => /^[A-Z0-9!]+$/u.test(value) && (value.includes("!") || value.length >= 20);
+
 /** A folder by its id, its path from the top ("Projects/2026") or "" for the top. */
 const folderPath = (folder) =>
   !folder || /^(root|top)$/iu.test(folder)
     ? "/drive/root"
-    : /^[A-Z0-9!]+$/u.test(folder)
+    : isItemId(folder)
       ? ITEM(folder)
       : `/drive/root:/${folder.split("/").map(encodeURIComponent).join("/")}:`;
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { __testables } from "../../packages/apps/src/server/templates.js";
 import { ownCopy } from "../../packages/apps/src/server/templateCopies.js";
-import { STEPS_MAX, UPGRADES_MAX, pendingUpgrades, upgradesProblems } from "../../packages/apps/src/server/dataUpgrades.js";
+import { STEPS_MAX, UPGRADES_MAX, pendingUpgrades, stepWords, upgradesProblems } from "../../packages/apps/src/server/dataUpgrades.js";
 
 // A template's upgrades (D-169): a short list of fills and copies, checked before the server starts. Each problem is a
 // sentence naming the template, the upgrade and the step.
@@ -81,7 +81,7 @@ test("upgrade ids are unique and never reused, each has a note, and there are at
   assert.deepEqual(upgradesProblems(many), ['Template "pantry": its upgrades are a list of at most 20.']);
   const long = one(...Array.from({ length: STEPS_MAX + 1 }, () => fill()));
   assert.deepEqual(upgradesProblems(long), ['Template "pantry", upgrade "one", its steps are a list of 1 to 5.']);
-  assert.deepEqual(upgradesProblems(one({ fill: fill().fill, copy: {} })), ['Template "pantry", upgrade "one", step 1: a step is { "fill": { … } } or { "copy": { … } }.']);
+  assert.deepEqual(upgradesProblems(one({ fill: fill().fill, copy: {} })), ['Template "pantry", upgrade "one", step 1: a step is { "fill": { … } }, { "copy": { … } } or { "own": { … } }.']);
 });
 
 test("a template's upgrades are part of its version only when it has some, and an app runs those it hasn't", () => {
@@ -100,4 +100,25 @@ test("a fresh copy's upgrades work on its own tables", () => {
     { fill: { table: "pantry_things_copy_2", field: "kind", value: "Food" } },
     { copy: { from: "list_items", to: "pantry_notes_copy_2", values: { text: "title" } } }
   ]);
+  assert.deepEqual(ownCopy(withUpgrades([{ id: "b", note: "B.", steps: [{ own: { table: "pantry_mine" } }] }]), 2).upgrades[0].steps, [{ own: { table: "pantry_mine_copy_2" } }]);
+});
+
+// A table everyone shared becomes each person's own (the review's Q20): a template that makes one of its tables personal
+// gives the apps installed before an own step, which only a table with its Whose person field can take.
+test("an own step makes a table of the template's each person's own, only one with its Whose field", () => {
+  assert.deepEqual(upgradesProblems(one({ own: { table: "pantry_mine" } })), []);
+  assert.deepEqual(upgradesProblems(one({ own: { table: "pantry_things" } })), ['Template "pantry", upgrade "one", step 1: pantry_things has no Whose field (a person, "whose") to keep whose each record is: make the table personal first.']);
+  assert.deepEqual(upgradesProblems(one({ own: { table: "contacts" } })), ['Template "pantry", upgrade "one", step 1: Contacts isn\'t one of this template\'s tables, so its upgrades can\'t change it.']);
+  assert.deepEqual(upgradesProblems(one({ own: { table: "pantry_mine", where: "=name != ''" } })), ['Template "pantry", upgrade "one", step 1: an own step has no "where".']);
+  assert.equal(stepWords({ own: { table: "pantry_mine" } }), "make pantry_mine each person's own");
+});
+
+// Journal and Workouts read as each person's own, and are (the review's Q20): new apps make their tables personal, and an
+// app installed before makes them so with its update, each record its writer's.
+test("Journal and Workouts are each person's own, and their apps installed before become so with their update", () => {
+  for (const [key, table] of [["journal", "journal_entries"], ["workouts", "workouts"]]) {
+    const template = TEMPLATES.find((entry) => entry.key === key);
+    assert.equal(template.tables.find((entry) => entry.key === table).personal, true, `${key}: ${table} is personal`);
+    assert.deepEqual(template.upgrades.map((upgrade) => upgrade.steps), [[{ own: { table } }]], `${key}: its upgrade`);
+  }
 });

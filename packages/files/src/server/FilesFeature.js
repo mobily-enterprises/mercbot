@@ -58,6 +58,7 @@ const FilesFeature = defineFeature({
     storage: "runtime.storage",
     integrations: "mercbot.integrations",
     env: "runtime.env",
+    config: "runtime.config",
     meter: "mercbot.meter",
     sweeps: "mercbot.account.sweeps",
     apps: "mercbot.apps"
@@ -77,6 +78,8 @@ const FilesFeature = defineFeature({
    * @param {import("@jskit-ai/storage-runtime/server/types").RuntimeStorage} capabilities.storage
    * @param {import("@local/integrations/server/types").Integrations} capabilities.integrations
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} capabilities.env
+   * @param {import("@jskit-ai/kernel/server/types").RuntimeConfig} capabilities.config the app's configuration, whose
+   *   `webdavStorage` says whether this copy offers WebDAV storage (D-208)
    * @param {import("@local/account/server/types").Meter} capabilities.meter what the bots' commands run is recorded through (D-73)
    * @param {{ useFilesSync: (sync: object | null) => void }} capabilities.sweeps the account's sweeps, whose usage archive
    *   is kept in the files bucket when there is one (D-91)
@@ -87,8 +90,10 @@ const FilesFeature = defineFeature({
    * @param {Record<string, any>} capabilities.resources this feature's handles
    * @param {(reason: string) => object} capabilities.systemContext
    */
-  async setup({ records, http, fastify, uploads, storage, integrations, env, meter, sweeps, apps, mediaCheck, resources, systemContext }) {
-    const runtime = createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck });
+  async setup({
+    records, http, fastify, uploads, storage, integrations, env, config, meter, sweeps, apps, mediaCheck, resources, systemContext
+  }) {
+    const runtime = createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck, config });
     // Copy to… and Move to… between the places a person can open: chats and bots are the records' (D-120).
     const files = Object.freeze({ ...runtime, transfer: createFileTransfer({ files: runtime, records }) });
     sweeps.useFilesSync(files.volume.sync);

@@ -4,6 +4,8 @@ import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { isCalculated, isRollup } from "../shared/calculated.js";
 import { LONGTEXT_MAX, TEXT_MAX } from "../shared/formulas.js";
 import { limitProblem } from "../shared/fieldChecks.js";
+// People's patterns run on re2 everywhere on the server, from the first module the gate loads.
+import "./patterns.js";
 
 /** A refusal of a value, a record or an app action, which the apps routes answer with its status, message and code. */
 export class GateError extends AppError {
@@ -76,12 +78,12 @@ export function cleanValueOf(field, value) {
     case "number": {
       const number = typeof value === "number" ? value : Number(String(value).trim());
       if (!Number.isFinite(number)) fail("must be a number.", "apps_value_number_invalid");
-      return number;
+      return number + 0; // + 0: a "-0" typed is 0, not the -0 formulas read as empty (formulaValue)
     }
     case "money": {
       const cents = typeof value === "number" ? value : Number(String(value).trim());
       if (!Number.isSafeInteger(cents)) fail("must be a whole number of cents.", "apps_value_cents_invalid");
-      return cents;
+      return cents + 0;
     }
     case "date": {
       const text = String(value).trim();

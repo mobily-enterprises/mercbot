@@ -35,6 +35,8 @@ card in the chat with a viewer and a download (D-20, D-21).
 - `migrations/20261113120000_baseline.cjs`
 - `src/components/mercbot/MercbotSettingsFiles.vue`
 - `packages/files/package.json`
+- `config/public.js`
+- `config/extensions.js`
 - `scripts/install-tools.sh`
 - `scripts/tools-store.sh`
 - `scripts/serve.sh`
@@ -198,6 +200,12 @@ files are kept.
   they're read and pushed every 2 seconds. `store.settle(home)` waits
   until what changed there has reached the storage (at most 30 s); a reply that saved
   files waits for it before it's done, and shutdown settles every home's copy.
+  Any address may be chosen, private and local ones too (a home's NAS). A copy built on Mercbot can turn WebDAV
+  storage off (D-208): `webdavStorage: { enabled: false }` in `config/extensions.js`, merged into `config/public.js`
+  (`webdavStorage`, on in Mercbot), which FilesFeature reads from `runtime.config` (`storageSettings` `webdav`). Off,
+  choosing it is refused before its address is reached, and Settings → Files doesn't offer it; a home already on it
+  keeps its files there, its bots using them, until it chooses another place, and Settings → Files shows it as its
+  choice, "no longer offered", with no settings to change.
 
 - Or in a Google Drive account connected in Connect apps (D-26, D-80; `driveStorage`):
   one of the home's (`google-drive` plugin), as every account is (D-111). Choosing it
@@ -336,7 +344,7 @@ widened, the person's own doing):
 - `GET …/files/storage` answers `{kind: "mercbot"}`, `{kind: "webdav", url,
   user, vendor}` or `{kind: "drive", accountId, account, folder, folderState, space,
   signedIn, gone, canSignIn}` for the home, each with `driveAccounts` (`[{id, label}]`, the home's
-  connected Google Drive accounts). `canSignIn`: as in Connect apps, the person added the account, or they
+  connected Google Drive accounts) and `webdav`, whether this copy offers WebDAV storage (D-208). `canSignIn`: as in Connect apps, the person added the account, or they
   may change the home's settings (D-111).
   `folderState` is `here`, `bin` or `missing` (null before Mercbot looked), and
   `space` `{used, limit, free, nearlyFull, at}` in bytes (`limit` and `free`
@@ -357,7 +365,9 @@ widened, the person's own doing):
   `files_storage_drive_account_unknown` for an account the person doesn't
   reach, 409 `files_storage_sign_in_again` when it needs signing in again);
   WebDAV storage is checked
-  first (400 with the reason when it can't be reached or refuses the sign-in); `withoutFiles: true` switches without
+  first (400 with the reason when it can't be reached or refuses the sign-in), and refused where this copy turned it
+  off (403 `files_storage_webdav_off`, "This copy of Mercbot doesn't keep files in a home's own storage. Choose
+  Mercbot's storage or Google Drive.", nothing reached or changed); `withoutFiles: true` switches without
   the files. `DELETE …/files/storage/move` (owners and admins, else 403) cancels the running move (409
   `files_storage_move_none` when there's none).
 - `GET …/files/preview?path=` answers `{kind: "pages", pages,

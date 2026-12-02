@@ -24,7 +24,7 @@ Every home builds on a small set of shared tables, so there's one list of contac
 - **Deals**, and **CRM contacts**: each contact's sales stage, value and next step
 - **List items**: the items of simple lists any app keeps, such as shopping, packing and wishes
 
-A bot adds a shared table the first time it needs one, with the tables it links to, and says so in a line. It asks you first before adding a field, or an extension: a table that holds more about each record of another, one row per record, such as a contact's sales details. A bot never makes a second table for something a shared table is for, and never keeps records in a spreadsheet unless you ask for one. More generally, a bot makes a file of any kind (a spreadsheet, a document, a presentation, a PDF) only when you ask for one, or a routine you said yes to does. Its notes document, where it keeps your setup answers and preferences, is the one it keeps without asking. **Get BotApps** lists the shared tables, what each is for, and whether your home has it yet.
+A bot adds a shared table the first time it needs one, with the tables it links to, and says so in a line. It asks you first before adding a field, or an extension: a table that holds more about each record of another, one row per record, such as a contact's sales details. A bot never makes a second table for something a shared table is for, and never keeps records in a spreadsheet unless you ask for one. More generally, a bot makes a file of any kind (a spreadsheet, a document, a presentation, a PDF) only when you ask for one, or a routine you said yes to does. Its notes document, where it keeps what it learns about you and your preferences, is the one it keeps without asking: its template says what goes in it. **Get BotApps** lists the shared tables, what each is for, and whether your home has it yet.
 
 Every home starts with two apps on them, **Contacts** and **To-dos**, empty, ready to use.
 
@@ -99,7 +99,7 @@ A list can also compare two of a record's fields, such as items whose quantity i
 A field can check what goes into it, however a record is saved (an app's form, My data, an import, a bot or a public form):
 
 - **Smallest and largest**, for numbers, amounts and dates: an age of at least 18, a due date in this year.
-- **A pattern**, for text and phone numbers: a 4-digit postcode, an order number like AB-1234.
+- **A pattern**, for text and phone numbers: a 4-digit postcode, an order number like AB-1234. A pattern can't look ahead or behind, or refer back to what it matched.
 - **Unique**, for text, emails, phone numbers, web addresses and numbers: no two records may share one. Capital letters don't make a difference.
 
 Forms warn as you type. Ask the Builder to add checks, for example "member emails must be unique". If two records already share a value, the Builder tells you which, so you can change one first. Records saved before a check was added keep their values until they're next changed.
@@ -214,7 +214,7 @@ Some things belong to each person rather than to the whole home: their answers i
 - A bot working for you sees only yours. An app's own jobs work for everyone, so they can see everyone's records, for example to tidy them up.
 - A public app's visitors can't reach such a table, and the **Activity** trail shows what was in someone's records only to that person.
 
-My data marks such a table **Each person's own**. It can't be changed into a shared table, or back, later.
+My data marks such a table **Each person's own**. You can't change it into a shared table, or back, yourself. The one exception is a template's update: **Journal** and **Workouts** are each person's own now, and an older copy of either, where everyone saw every entry, becomes so when an owner or admin presses **Update**: each entry or workout becomes the person's who added it, and one a bot added becomes the person's who pressed Update. While another table keeps a stored total of it, the update stops and says which, so nothing changes.
 
 ## Who can see a table
 

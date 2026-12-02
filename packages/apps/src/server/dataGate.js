@@ -91,7 +91,8 @@ const joined = (ctx, given) => (given && !ctx.txOptions ? { ...ctx, txOptions: g
  * it changed is added to `practice.changes` for the call to report.
  * @param {object} dependencies
  * @param {{ auditEvents: import("@jskit-ai/resource-runtime/server/types").ResourceHandle }} dependencies.resources
- * @param {{ nextActor: (afterId: string | null, options: object) => Promise<object | null> }} dependencies.repository
+ * @param {{ nextActor: (afterId: string | null, options: object) => Promise<object | null>,
+ *   recordMaker: (tableId: string, id: string, options: object) => Promise<{ query: object }> }} dependencies.repository
  * @param {import("./types.js").Anyapi} dependencies.anyapi
  * @param {import("./types.js").Registry} dependencies.registry
  * @param {import("./types.js").Practices} dependencies.practices
@@ -683,7 +684,9 @@ export function createDataGate({
     tableFor,
     canReach: guard.can,
     // An app's data moved with a new version of it (D-169): fills and copies, all or nothing, held to the fences.
-    upgrade: gateUpgrades({ registry, guard, apiFor, withTransaction, auditEvents, auditRow, dataChanged, followed, uniqueTakenIn }),
+    upgrade: gateUpgrades({
+      registry, repository, guard, apiFor, withTransaction, auditEvents, auditRow, dataChanged, followed, uniqueTakenIn
+    }),
     withTransaction
   });
 }

@@ -42,7 +42,11 @@
  * How what work uses is recorded (`mercbot.usage-recorder`; Mercbot's own is usage.js createUsageRecorder, which a copy
  * built on Mercbot may replace). The meter calls the recording methods around every AI call, a computer's time and a
  * command's computation: `open`, `startComputerTime` and `startComputation` may refuse the work before it starts by
- * throwing meter.js `refuseWork`, and `renewComputerTime` and `renewComputation` by answering false. `pausedMessage`
+ * throwing meter.js `refuseWork`, and `renewComputerTime` and `renewComputation` by answering false. A computer's time
+ * is recorded as it goes (D-206): `renewComputerTime(ticket, seconds)` is called each block (meter.js
+ * `COMPUTATION_BLOCK_SECONDS`) while it's awake with the whole seconds since its last record, which the recorder counts
+ * then, and `finishComputerTime(ticket, seconds)` when it sleeps, or its server stops, with only the rest (0 or more);
+ * the two add up to its time awake, and a crash loses at most one block. `pausedMessage`
  * is what a bot says instead of starting new work in a home (null: it starts), and `estimateNano` what some tokens of
  * an AI call would cost a home before any call is made, as the recorder would count them (a bot's Knowledge shows it,
  * D-107). A copy's own also answers what a home has spent (`spending`) and names the columns it adds to the daily

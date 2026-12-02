@@ -308,6 +308,46 @@ test("a template's own table that a ready-made app also makes agrees with the ap
   }
 });
 
+// A bot that comes with an app keeps its records in that app's tables (the review's Q19): these ten kept them beside the
+// app's, in tables of their own (Sweep's to-dos, Streak's check-ins, Nest Egg's budget beside the monthly limit) or in
+// none. Each declares the app's tables it works in, their fields as the app has them (its worked-out ones left to the
+// app), and a table of its own only for what its app has no place for; its words name each by its name in the home.
+const KEPT_IN = {
+  "family-chores-rota": { apps: ["chores"], tables: ["chores"] },
+  "habit-tracker": { apps: ["habits"], tables: ["habits", "habit_checks"] },
+  "home-maintenance-log": { apps: ["home_maintenance"], tables: ["contacts", "home_jobs"] },
+  "meeting-recap-writer": { apps: ["meetings"], tables: ["meetings", "meeting_actions"] },
+  // Savings goals: Budget keeps categories and what came in and went out, not what's being saved towards.
+  "money-check-in": { apps: ["budget"], tables: ["budget_categories", "transactions", "savings_goals"] },
+  // Receipts: Quotes and invoices keeps what the business invoices, not the bills and receipts it's given.
+  "receipts-and-invoices": { apps: ["invoices"], tables: ["organisations", "contacts", "invoices", "invoice_lines", "receipts"] },
+  // Job openings: Hiring keeps the candidates, each with the role they're for, not the roles' requirements.
+  "recruiting-coordinator": { apps: ["hiring"], tables: ["job_openings", "candidates"] },
+  "school-admin-helper": { apps: ["school"], tables: ["school_items"] },
+  "supplier-contract-tracker": { apps: ["contracts"], tables: ["organisations", "contracts"] },
+  "weekly-meal-planner": { apps: ["meal_planner", "recipes"], tables: ["meals", "recipes", "shopping_wants"] }
+};
+const tableName = (key) => key.replace(/_+/gu, " ").replace(/^./u, (first) => first.toUpperCase());
+
+test("a bot that comes with an app keeps its records in the app's tables, as the app has them, naming each", () => {
+  for (const [slug, { apps, tables }] of Object.entries(KEPT_IN)) {
+    const { template } = written.find((entry) => entry.template.slug === slug);
+    const theirs = apps.flatMap((key) => templatesOfApps.find((app) => app.key === key).tables);
+    const declared = (template.tables || []).map((table) => (typeof table === "string" ? table : table.key));
+    assert.deepEqual(declared, tables, `${slug}: its tables`);
+    const words = wordsOf(template);
+    for (const own of (template.tables || []).filter((table) => typeof table === "object")) {
+      const app = theirs.find((table) => table.key === own.key);
+      if (app) {
+        const stored = app.fields.filter((field) => !field.formula && !field.rollup);
+        assert.deepEqual(own.fields, stored, `${slug}: ${own.key}'s fields, as its app has them`);
+        assert.equal(own.label, tableName(own.key), `${slug}: ${own.key} by its name in the home`);
+      }
+      assert.match(words, new RegExp(`\\b${own.label}\\b[^.\\n]{0,60}\\btables?\\b`, "u"), `${slug}: names the ${own.label} table`);
+    }
+  }
+});
+
 test("the results file is well formed and names only Mercbot's templates", () => {
   const results = readResults();
   const slugs = new Set(written.map(({ template }) => template.slug));

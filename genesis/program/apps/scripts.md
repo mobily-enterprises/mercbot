@@ -160,11 +160,16 @@ everything they read or write goes through the data gate, audited as the script.
   screen to pass a day. `execute()` works it out once a run (`inHomeZone`, kept a minute per home) and hands it to the
   sandbox (`runScript`'s `today`, through the pool and the worker); a script's test gives its own day as `today`
   ("YYYY-MM-DD", checked), else the day in UTC as it runs. The script guide (`scriptWriter.js`) and the Builder's skill
-  say to use it, never `new Date()`.
+  say to use it, never `new Date()`. Beside it, `homeDay(value)` is the day a date and time falls on in the home's time
+  zone (`execute()` passes the zone, `homeZone.zoneOf`; `sandbox.js` `dayIn` works it out in the worker), a date as it
+  is, "" for none, and `today()` with no value: a date and time is kept in UTC, so its first ten characters are UTC's
+  day. A script's tests work it out in UTC. The Publishing desk takes a post's day so (`posted_on` when it goes out,
+  its ideal time's day in `channel_week` and `due_now`; `tests/server/appsPublishingDesk.test.js`).
 
 ## Proved by
 
 - `tests/server/appsDates.integration.test.js`
+- `tests/server/appsPublishingDesk.test.js`
 - `tests/server/appsSandbox.test.js`
 - `tests/server/appsScripts.integration.test.js`
 - `tests/server/appsScriptDrafts.integration.test.js`

@@ -17,6 +17,7 @@ notifications on their devices when a bot has news (D-133).
 - `migrations/20261129120000_push_notifications.cjs`
 - `src/public/manifest.webmanifest`
 - `src/public/sw.js`
+- `server/lib/workerRelease.js`
 - `src/public/offline.html`
 - `src/public/offline.js`
 - `src/public/app-icons/apple-touch-icon.png`
@@ -45,7 +46,9 @@ The web app manifest (`/manifest.webmanifest`) installs Mercbot as a standalone 
 theme colours, shortcuts (`/?go=new-chat`, `/?settings=recurring-tasks`, `/?settings=files`) and a share target
 (`POST /share`, multipart: title, text, url, files). The service worker (`/sw.js`, scope `/`) answers a page that can't
 load with `/offline.html`, never for `/api`, `/a`, `/p` or `/console`, and the offline page's script and icon from
-its own copy when the network can't give them; it keeps the built files under `/assets/` that the server marks `immutable` (a release's, named by their content; never a development server's bundle, D-160) and nothing else, and turns a share into `/?go=share&key=<key>`, where the shell asks **Send to a chat**: the share, kept an hour under
+its own copy when the network can't give them; it keeps the built files under `/assets/` that the server marks `immutable` (a release's, named by their content; never a development server's bundle, D-160) and nothing else, in a cache
+named by its release, which the build writes into the worker (`server/lib/workerRelease.js`, `vite.config.mjs`) so
+each release's worker is installed anew and, activating, drops the last release's cache, and turns a share into `/?go=share&key=<key>`, where the shell asks **Send to a chat**: the share, kept an hour under
 its one-time key, is read once a chat is chosen and goes into that chat's message box once it's the chat open, or says
 it's gone (`sharedIn.js`).
 

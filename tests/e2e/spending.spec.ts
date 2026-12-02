@@ -161,8 +161,10 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
     const spending = settings.getByTestId("spending");
     await expect(spending.getByTestId("report-total")).toHaveText("$1.88");
     await expect(spending.locator(".mb-report__line").filter({ hasText: "Otto" }).first()).toContainText("$1.88");
-    await expect(spending.locator(".mb-report__line").filter({ hasText: "Premium AI" })).toContainText("$1.23");
-    await expect(spending.locator(".mb-report__line").filter({ hasText: "Economy AI" })).toContainText("$0.45");
+    // The premium and the economy AI are one "AI" line (Q32).
+    const ai = spending.locator(".mb-report__line").filter({ has: page.locator(".mb-report__name", { hasText: /^AI$/u }) });
+    await expect(ai).toHaveCount(1);
+    await expect(ai).toContainText("$1.68");
     await expect(spending.locator(".mb-report__line").filter({ hasText: "Pictures" })).toContainText("2 pictures");
     await expect(spending.locator(".mb-report__line").filter({ hasText: "Pictures" })).toContainText("$0.20");
     await expect(spending.locator(".mb-report__line").filter({ hasText: "Computer time" })).toContainText("1 h 30 min awake");
@@ -198,7 +200,7 @@ test("the person reads what was spent by day, week and range, and downloads it a
     const settings = await openSpending(page);
     const report = settings.getByTestId("spending");
     await expect(report.getByTestId("report-total")).toHaveText("$21.00");
-    await expect(report.locator(".mb-report__line").filter({ hasText: "Premium AI" })).toContainText("$15.00");
+    await expect(report.locator(".mb-report__line").filter({ has: page.locator(".mb-report__name", { hasText: /^AI$/u }) })).toContainText("$19.45");
     await expect(report.locator(".mb-report__line").filter({ hasText: "Pictures" })).toContainText("10 pictures");
     await expect(report.locator(".mb-report__line").filter({ hasText: use.bot.name })).toContainText("$21.00");
     await expect(report.getByTestId("report-person")).toHaveCount(2);
@@ -248,11 +250,13 @@ test("the person reads what was spent by day, week and range, and downloads it a
     expect(csv[0]).toBe("Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD)");
     const lines = csv.slice(1).filter((line) => line.includes(`,${use.bot.name},`));
     expect(lines).toHaveLength(3);
-    const lineOf = (kind: string) => lines.find((line) => line.includes(`,${kind},`));
     const bot = use.bot.name;
-    expect(lineOf("Premium AI")).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},[^,]+,Premium AI,30,0,0,15$`, "u"));
-    expect(lineOf("Pictures")).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},[^,]+,Pictures,10,10,0,1\\.55$`, "u"));
-    expect(lineOf("Economy AI")).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},Bots' own work,Economy AI,40,0,0,4\\.45$`, "u"));
+    // The premium and the economy AI are each "AI" (Q32): nobody's, then the person's, one line each.
+    expect(lines.filter((line) => line.includes(",AI,"))).toEqual([
+      expect.stringMatching(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},Bots' own work,AI,40,0,0,4\\.45$`, "u")),
+      expect.stringMatching(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},(?!Bots' own work)[^,]+,AI,30,0,0,15$`, "u"))
+    ]);
+    expect(lines.find((line) => line.includes(",Pictures,"))).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},[^,]+,Pictures,10,10,0,1\\.55$`, "u"));
 
     // A month older than the day-by-day totals: its monthly totals, described as the whole month, without a chart.
     for (let back = 0; back < 14; back += 1) await report.getByRole("button", { name: "Earlier" }).click();

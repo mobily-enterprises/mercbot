@@ -1,4 +1,4 @@
-// readable-check: allow no-direct-knex - infrastructure: an upgrade's fill and its marks are one UPDATE of a home's AnyAPI runtime table each (no table resource describes those tables), through AnyAPI's own storage adapter
+// readable-check: allow no-direct-knex - infrastructure: an upgrade's fill, its marks and an own step's owners are one UPDATE of a home's AnyAPI runtime table each (no table resource describes those tables), through AnyAPI's own storage adapter (an own step's with its records' makers, the apps repository's subquery)
 // readable-check: allow no-transaction-reader - infrastructure: those UPDATEs run in the transaction of the update they belong to, which AnyAPI takes as its own Knex transaction
 import { CATALOG, needsOf } from "./tableCatalog.js";
 import { OBSOLETE, STORAGE_TYPES } from "./anyapi.js";
@@ -7,6 +7,7 @@ import { GateError, cleanRecord, cleanValueOf } from "./validate.js";
 import { refuse } from "./visitorAccess.js";
 import { celSchema } from "../shared/formulas.js";
 import { compileWhere, planToIds } from "../shared/where.js";
+import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
 
 // Moving an app's data along with a new version of it (D-169): the owner, "not full on migrations etc -- this is simple
 // stuff. But it needs to be simple and bullet proof." A template's `upgrades` are a short list, in order, each
@@ -18,6 +19,10 @@ import { compileWhere, planToIds } from "../shared/where.js";
 //   for a link to it) or a constant (`{ "value": … }`, or any number or yes/no); a link is carried over by id, and a
 //   link to a record an earlier copy of the same upgrade copied goes to its copy. `markSource` sets constants on the
 //   source records copied (done: yes).
+// - own: `{ own: { table } }` makes a table everyone shared each person's own (D-145; the review's Q20, for Journal and
+//   Workouts): each record becomes the person's of the home who made it (its audit trail's create), one made by a bot
+//   or a job the person's running the upgrade, and the table's Whose field, made empty by the update's tables first,
+//   becomes its owner field. Refused while a stored total adds the table up onto one everyone shares.
 // Every step goes through the data gate's fences (the home, private tables the person may not change, each person's own
 // tables) and is checked against the tables before anything runs; a run is one transaction, all or nothing.
 
@@ -167,8 +172,8 @@ export function stepProblems(steps, tables, { at = "", writable = () => null, fr
     const where = `${at}step ${index + 1}`;
     const fail = (problem) => problems.push(`${where}: ${problem}`);
     const kinds = step && typeof step === "object" ? Object.keys(step) : [];
-    if (kinds.length !== 1 || !["fill", "copy"].includes(kinds[0]) || !step[kinds[0]] || typeof step[kinds[0]] !== "object") {
-      fail('a step is { "fill": { … } } or { "copy": { … } }.');
+    if (kinds.length !== 1 || !["fill", "copy", "own"].includes(kinds[0]) || !step[kinds[0]] || typeof step[kinds[0]] !== "object") {
+      fail('a step is { "fill": { … } }, { "copy": { … } } or { "own": { … } }.');
       return;
     }
     const table = (key) => tables.get(String(key ?? ""));
@@ -176,6 +181,18 @@ export function stepProblems(steps, tables, { at = "", writable = () => null, fr
       const why = writable(target);
       if (why) fail(why);
     };
+    if (kinds[0] === "own") {
+      const { table: key, ...extra } = step.own;
+      if (Object.keys(extra).length) return fail(`an own step has no "${Object.keys(extra)[0]}".`);
+      const target = table(key);
+      if (!target) return fail(`there's no table "${key}".`);
+      const why = writable(target);
+      if (why) return fail(why);
+      if (target.fields.get(OWNER_KEY)?.type !== "person") {
+        fail(`${tableWords(target)} has no Whose field (a person, "${OWNER_KEY}") to keep whose each record is: make the table personal first.`);
+      }
+      return;
+    }
     if (kinds[0] === "fill") {
       const { table: key, field: fieldKey, value, from, where: filter, ...extra } = step.fill;
       if (Object.keys(extra).length) return fail(`a fill has no "${Object.keys(extra)[0]}".`);
@@ -310,17 +327,26 @@ export const pendingUpgrades = (template, done = []) => (template.upgrades || []
 export function renamedUpgrades(upgrades, rename) {
   return (upgrades || []).map((upgrade) => ({
     ...upgrade,
-    steps: upgrade.steps.map((step) => (step.fill
-      ? { fill: { ...step.fill, table: rename(step.fill.table) } }
-      : { copy: { ...step.copy, from: rename(step.copy.from), to: rename(step.copy.to) } }))
+    steps: upgrade.steps.map((step) => {
+      if (step.fill) return { fill: { ...step.fill, table: rename(step.fill.table) } };
+      if (step.own) return { own: { ...step.own, table: rename(step.own.table) } };
+      return { copy: { ...step.copy, from: rename(step.copy.from), to: rename(step.copy.to) } };
+    })
   }));
 }
 
-/** A step in words, for the person and the Builder: "fill Shopping items' Unit", "copy List items to Shopping items". */
+/**
+ * A step in words, for the person and the Builder: "fill Shopping items' Unit", "copy List items to Shopping items",
+ * "make Journal entries each person's own".
+ */
 export function stepWords(step, tables = new Map()) {
   const words = (key) => (tables.get(key) ? tableWords(tables.get(key)) : key);
+  if (step.own) return `make ${words(step.own.table)} each person's own`;
   return step.fill ? `fill ${words(step.fill.table)}'s ${step.fill.field}` : `copy ${words(step.copy.from)} to ${words(step.copy.to)}`;
 }
+
+/** A label as its owner's: "Lab groups'", "Budget's". */
+const whoseWords = (label) => (/s$/u.test(label) ? `${label}'` : `${label}'s`);
 
 /** A new record's audit changes: each value set, from nothing. */
 const fromNothing = (values) =>
@@ -348,8 +374,16 @@ class DryRun extends Error {
  * @param {Function} gate.audited a change's audit entries and notice, many at once: (ctx, table, rows, txOptions)
  * @param {Function} gate.followed roll-ups over records just written
  * @param {Function} gate.uniqueTakenIn new records' unique values against each other and the table
+ * @param {object} gate.owning an own step's parts (dataUpgrades.js own)
+ * @param {Function} gate.owning.makeOwner a table's Whose field made its owner field, in the run's transaction:
+ *   (ctx, table, field, txOptions)
+ * @param {Function} gate.owning.tablesChanged the home's cached tables dropped once a run that made one personal
+ *   committed: (options)
+ * @param {Function} gate.owning.makerOf who made a record, `{ query }`: a subquery of its maker's actor, for the record the
+ *   column `id` names: (ctx, table, id)
  */
-export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn }) {
+export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn, owning }) {
+  const { makeOwner, tablesChanged, makerOf } = owning;
   /** The live table of the call's home by key, held to the person's fences (403 for a private one they can't change). */
   async function tableOf(ctx, tables, key, forWrite) {
     const table = tables.find((entry) => !entry.obsolete && entry.key === key);
@@ -456,6 +490,49 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
   }
 
   /**
+   * One own step (D-145, the review's Q20): each record without a person of its own (put away ones too) becomes the
+   * person's who made it, by its audit trail's create, in one statement; those no person made (a bot's, a job's, an
+   * import's before audits named people) the person's running it, in another; then the Whose field becomes the table's
+   * owner field. A stored total adding the table up onto a table everyone shares would show everyone a sum of each
+   * person's own, so it's refused first (as making such a roll-up is, apps_rollup_personal).
+   */
+  async function own(ctx, tables, step) {
+    const table = await tableOf(ctx, tables, step.table, true);
+    const total = tables
+      .filter((other) => !other.obsolete && other.id !== table.id && !isPersonal(other))
+      .flatMap((other) => other.fields.filter((field) => !field.obsolete && field.options?.rollup?.from === table.id)
+        .map((field) => ({ other, field })))[0];
+    if (total) {
+      const sum = `${whoseWords(total.other.label)} ${total.field.label} adds up ${table.label}, a stored total everyone sees`;
+      throw new GateError(409, `${sum}, so ${table.label} can't be each person's own: remove that roll-up first.`, {
+        code: "apps_upgrade_own_rollup",
+        params: { table: table.label, from: total.other.label, field: total.field.label }
+      });
+    }
+    const { person } = await guard.whoOf(ctx);
+    if (!person) {
+      throw new GateError(403, `Only someone of this home makes ${table.label} each person's own.`, { code: "apps_upgrade_own_nobody", params: { table: table.label } });
+    }
+    const field = fieldOf(table, OWNER_KEY);
+    const api = await apiFor(ctx, tables, table);
+    const db = ctx.txOptions.trx;
+    const adapter = api.knex.helpers.getStorageAdapter(table.id);
+    const slot = adapter.translateColumn(field.id);
+    const { query: maker } = await makerOf(ctx, table, `r.${adapter.getIdColumn()}`);
+    const unowned = () => adapter.buildBaseQuery({ transaction: db, tableAlias: "r" }).whereNull(`r.${slot}`);
+    const returned = [{ id: adapter.getIdColumn() }, { whose: slot }];
+    const made = await unowned().whereExists(maker)
+      .update({ [slot]: db.raw("(?) ->> 'id'", [maker]) })
+      .returning(returned);
+    const rest = await unowned().update({ [slot]: person }).returning(returned);
+    const rows = [...made, ...rest];
+    const changes = rows.map((row) => ({ id: String(row.id), changes: { [field.id]: [null, String(row.whose)] } }));
+    await audited(ctx, table, changes, ctx.txOptions);
+    await makeOwner(ctx, table, field, ctx.txOptions);
+    return { own: table.label, owned: rows.length, givenToYou: rest.length };
+  }
+
+  /**
    * Runs `steps` on the home's records as the ctx's person, in order, in the ctx's transaction (`ctx.txOptions`) or one
    * of its own: all of them, or, at the first that fails, none (a GateError naming the step and why, with what the steps
    * before it did, `params.done`). They're checked against the home's tables first, and `writable` (a table → why it
@@ -481,7 +558,9 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
       const carried = new Map();
       for (const [index, step] of steps.entries()) {
         try {
-          done.push(step.fill ? await fill(inside, tables, shapes, step.fill) : await copy(inside, tables, shapes, step.copy, carried));
+          if (step.own) done.push(await own(inside, tables, step.own));
+          else if (step.fill) done.push(await fill(inside, tables, shapes, step.fill));
+          else done.push(await copy(inside, tables, shapes, step.copy, carried));
         } catch (error) {
           const why = error?.message || String(error);
           throw new GateError(Number.isInteger(error?.statusCode) && error.statusCode < 500 ? error.statusCode : 409, `Step ${index + 1} (${stepWords(step, shapes)}) failed: ${why}`, {
@@ -494,7 +573,11 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
       return { steps: done };
     };
     try {
-      return ctx.txOptions && !dryRun ? await work(ctx.txOptions) : await withTransaction(ctx, work);
+      if (ctx.txOptions && !dryRun) return await work(ctx.txOptions);
+      const ran = await withTransaction(ctx, work);
+      // A table made personal reads so only once its run committed (in a caller's transaction, the caller drops them).
+      if (steps.some((step) => step.own)) await tablesChanged(ctx.options);
+      return ran;
     } catch (error) {
       if (error instanceof DryRun) return { dryRun: true, steps: error.done };
       throw error;
@@ -507,9 +590,11 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
 /**
  * The data gate's `upgrade(ctx, steps, how)` (createDataUpgrades' run), given the gate's own parts: never a visitor's,
  * nor on a draft's practice copy. Each change's audit entries are written together, and its table's notice once.
- * @param {object} gate registry, guard, apiFor, withTransaction, auditEvents, auditRow, dataChanged, followed, uniqueTakenIn
+ * @param {object} gate registry, repository, guard, apiFor, withTransaction, auditEvents, auditRow, dataChanged, followed,
+ *   uniqueTakenIn
  */
-export function gateUpgrades({ registry, guard, apiFor, withTransaction, auditEvents, auditRow, dataChanged, followed, uniqueTakenIn }) {
+export function gateUpgrades(gate) {
+  const { registry, repository, guard, apiFor, withTransaction, auditEvents, auditRow, dataChanged, followed, uniqueTakenIn } = gate;
   async function audited(ctx, table, rows, txOptions) {
     if (!rows.length) return;
     const entries = rows.map((row) => auditRow(ctx, table.id, row.id, row.action || "update", row.changes));
@@ -517,7 +602,12 @@ export function gateUpgrades({ registry, guard, apiFor, withTransaction, auditEv
     await dataChanged(txOptions, ctx, table);
   }
   const loadTables = (options) => registry.loadTables(options);
-  const upgrades = createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn });
+  const owning = {
+    makeOwner: (ctx, table, field, txOptions) => registry.makeOwner(ctx.actor, table.id, field.id, txOptions),
+    tablesChanged: (options) => registry.changed(options),
+    makerOf: (ctx, table, id) => repository.recordMaker(table.id, id, ctx.options)
+  };
+  const upgrades = createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn, owning });
   return function upgrade(ctx, steps, how) {
     refuse(ctx);
     if (ctx.practice) throw new GateError(409, "An upgrade moves the home's own records, never a draft's practice copy.", { code: "apps_upgrade_practice" });

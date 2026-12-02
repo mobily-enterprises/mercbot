@@ -37,6 +37,7 @@
         "runtime.uploads",
         "runtime.storage",
         "runtime.env",
+        "runtime.config",
         "runtime.resources",
         "mercbot.bots.records",
         "mercbot.meter",

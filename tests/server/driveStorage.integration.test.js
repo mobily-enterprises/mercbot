@@ -148,7 +148,7 @@ test("an owner or admin keeps the home's files in any Google Drive of the home, 
   assert.equal(folder.mimeType, "application/vnd.google-apps.folder");
   assert.deepEqual({ ...chosen, driveAccounts: undefined }, {
     kind: "drive", accountId: patDrive.id, account: "pat@example.com", folder: "Mercbot – Drive test", signedIn: true, gone: false, canSignIn: true, driveAccounts: undefined,
-    folderState: "here", space: { used: 0, limit: 15 * 1024 ** 3, free: 15 * 1024 ** 3, nearlyFull: false, at: chosen.space?.at }, move: null
+    folderState: "here", space: { used: 0, limit: 15 * 1024 ** 3, free: 15 * 1024 ** 3, nearlyFull: false, at: chosen.space?.at }, move: null, webdav: true
   });
   const saved = await stored();
   assert.deepEqual([saved.kind, saved.settings], ["drive", {

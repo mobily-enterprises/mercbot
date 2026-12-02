@@ -77,6 +77,11 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   its own declared before them), and no text of it tells the bot to make a spreadsheet unless the person asks for one.
   Every way a bot is made on one (adding from a template, New bot, Change template, teams and suggestions) makes its
   tables once the bot is made, as the person adding it (`templateTables`; a failure is logged and the bot kept).
+  A bot that comes with an app (D-148) keeps its records in that app's tables (the review's Q19): it declares the
+  app's tables it works in, their stored fields exactly as the app has them and labelled by their names in the home
+  ("Chores", "Habit checks"), so either side makes them and the other reuses them, and a table of its own only for what
+  its app has no place for (Nest Egg's Savings goals, Docket's Receipts, Shortlist's Job openings); its words name each
+  (`templateChecks.test.js`, `KEPT_IN`).
 - **Tested badge (D-43, D-79):** `npm run check:templates [-- <slug> ...]` adds each template's bot
   as a new person through the routes and plays first contact (D-203): an AI-played person asks for the first thing the
   greeting suggests, answers briefly and says "not now" to a regular job, and an AI judge fails a greeting that asks

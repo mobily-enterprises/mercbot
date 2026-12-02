@@ -37,7 +37,8 @@ test("LIKE patterns escape the person's own % and _", () => {
 test("comparisons, lists, not, and literals on either side", () => {
   assert.equal(sql('=status in ["New", "Proposal"] && amount >= state.min', { min: 100 }).text, '("records"."status" in ($1, $2)) and ("records"."amount" >= $3)');
   assert.equal(sql("=1000.0 < amount", {}).text, '"records"."amount" > $1');
-  assert.equal(sql('=!(amount < 5.0)', {}).text, 'not ("records"."amount" < $1)');
+  // An empty amount is neither under 5 nor not (D-205, amended): its negation finds it.
+  assert.equal(sql('=!(amount < 5.0)', {}).text, '(not ("records"."amount" < $1) or "records"."amount" is null)');
   // Not equal is !=, which keeps a record with no value (appsFieldTypes.test.js).
   assert.equal(sql('=!(status == "Lost")', {}).text, '("records"."status" <> $1 or "records"."status" is null)');
 });
@@ -50,6 +51,17 @@ test("field-free parts fold through the whole formula", () => {
   // Brackets inside quoted text don't confuse the slicing.
   const quoted = sql('=!(state.search == "a)(b") && name == "x"', { search: "z" });
   assert.equal(quoted.text, '"records"."name" = $1');
+});
+
+test("matches() in a filter runs on a linear-time engine: a stacked repeat answers 800 characters at once, and ordinary patterns match as before", () => {
+  const started = performance.now();
+  assert.equal(sql('=state.search.matches("^[0-9]*[0-9]*[0-9]*[0-9]*x$") || name == "a"', { search: "1".repeat(800) }).text, '"records"."name" = $1');
+  const took = performance.now() - started;
+  // JavaScript's own engine backtracks for about 34 seconds on this value.
+  assert.ok(took < 1000, `took ${Math.round(took)} ms`);
+  assert.equal(sql('=state.search.matches("^[0-9]{4}$") || name == "a"', { search: "6000" }).text, 'select * from "records"', "every record");
+  assert.equal(sql('=state.search.matches("[0-9]{4}") && name == "a"', { search: "PO 6000 WA" }).text, '"records"."name" = $1', "anywhere in the text, as CEL's matches() finds it");
+  assert.equal(sql('=state.search.matches("^[0-9]{4}$") && name == "a"', { search: "600" }).text, "false");
 });
 
 test("comparing with an empty value uses IS NULL", () => {

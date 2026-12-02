@@ -177,7 +177,9 @@ export function createBotTurns({
     if (!seat.chat_bot_id || seat.reads_from_message_id == null) return [];
     const window = await records.chats.windowOf({ conversation_id: seat.chat_id, reads_from_message_id: seat.reads_from_message_id }, call);
     if (!window?.earlier) return [];
-    const earlier = `${window.earlier} earlier ${window.earlier === 1 ? "message isn't" : "messages aren't"} in your view`;
+    // Counted up to 1,001 (seatWindows.js EARLIER_COUNTED): past 1,000 it's "1,000+", as the rooms memory says it.
+    const count = window.earlier > 1000 ? "1,000+" : window.earlier.toLocaleString("en");
+    const earlier = `${count} earlier ${window.earlier === 1 ? "message isn't" : "messages aren't"} in your view`;
     return [
       `- You read this chat from ${describeRun(window.from, timeZone)}: ${earlier}. If someone asks you to read further ` +
         "back, call read_further_back."

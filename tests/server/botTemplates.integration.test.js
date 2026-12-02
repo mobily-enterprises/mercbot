@@ -234,7 +234,10 @@ test("adding, making, changing to or adding a team of templates asks for the tab
   const { display_name: annaName } = await knex("users").where({ id: annaId }).first("display_name");
   assert.ok(annaName, "the test database's first user has a name");
   assert.deepEqual(kit.calls.tableActors.splice(0), [1, 2, 3].map(() => ({ type: "person", id: annaId, name: annaName })));
+  // Pantry keeps its records in its apps' tables too: Meal planner's Meals, Family recipes' Recipes and the Shopping list.
   await kit.templates.addFromTemplate("weekly-meal-planner", "Anna", as("anna"));
+  assert.deepEqual(kit.calls.tables.splice(0), ["meals", "recipes", "shopping_wants"]);
+  await kit.templates.addFromTemplate("appointment-bookings", "Anna", as("anna"));
   assert.deepEqual(kit.calls.tables.splice(0), [], "none declared, none asked for");
   const made = await kit.templates.createBot({ name: "Chase", shape: "cloud", color: "#14C16F", template: { library: "customer-follow-up" } }, as("anna"));
   assert.deepEqual(kit.calls.tables.splice(0), ["contacts", "organisations", "crm_contacts", "deals"]);

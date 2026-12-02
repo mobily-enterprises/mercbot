@@ -15,7 +15,7 @@ const props = defineProps({
 });
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
-const { cards, loading, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped } = useBoardCards(props, runtime);
+const { cards, loading, shownNote, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped } = useBoardCards(props, runtime);
 const display = useDisplay();
 
 const today = homeDay(new Date().toISOString());
@@ -121,6 +121,7 @@ function drop(day) {
         />
       </section>
     </div>
+    <p v-if="shownNote" class="mb-text-12 text-on-surface-variant mt-2 mb-0">{{ shownNote }}</p>
   </v-card>
 </template>
 

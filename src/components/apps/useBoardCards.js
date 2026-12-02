@@ -4,7 +4,8 @@ import { FIELD_REFERENCE, showValue } from "./appRuntime.js";
 
 // What a board, a calendar and a timeline (D-140) share: the part's records as cards, their words, a card's click, and
 // moving a card, which the server makes as an edit of its record (runtime.move); the lists are read again either way,
-// so a refused move goes back where it was, with the reason in the screen's snackbar.
+// so a refused move goes back where it was, with the reason in the screen's snackbar. Each shows its query's first page
+// (100 records unless the query's limit says), and one with more says so, as a list does: "The first 100 of 250."
 
 /** Whole days from one day (YYYY-MM-DD) to another. */
 export const daysApart = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -24,6 +25,11 @@ export function useBoardCards(props, runtime) {
   const table = computed(() => runtime.queryTable(queryName.value));
   const cards = computed(() => (Array.isArray(runtime.data[queryName.value]) ? runtime.data[queryName.value] : []));
   const loading = computed(() => runtime.loading.has(queryName.value));
+  const total = computed(() => runtime.lists?.[queryName.value]?.total ?? null);
+  /** Whether the part shows only some of its query's records: its counts are then not the whole table's. */
+  const partial = computed(() => !loading.value && Number.isInteger(total.value) && total.value > cards.value.length);
+  /** "The first N of M." under a part that shows only some of its records; "" when it shows them all. */
+  const shownNote = computed(() => (partial.value ? `The first ${cards.value.length} of ${total.value}.` : ""));
   /** The part's field named by a setting (groupBy, date, start, end), or null. */
   const fieldOf = (key) => table.value?.fields.find((field) => !field.obsolete && field.key === props.node[key]) || null;
   const words = (setting, record) => {
@@ -48,5 +54,5 @@ export function useBoardCards(props, runtime) {
     dragged.value = null;
     return record;
   };
-  return { table, cards, loading, fieldOf, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped };
+  return { table, cards, loading, partial, shownNote, fieldOf, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped };
 }

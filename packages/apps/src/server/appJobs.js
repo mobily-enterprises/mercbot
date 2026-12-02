@@ -28,6 +28,19 @@ const JOB_FIELDS = Object.freeze([
 export const AI_KINDS = new Set(["ai_batch", "ai_picture"]);
 
 /**
+ * Finished jobs are kept for this month and the twelve before it, as recurring tasks' days are (Q14, account's
+ * retention.js `DAILY_MONTHS`); queued and running ones for as long as they wait or run.
+ */
+export const JOBS_KEPT_MONTHS = 13;
+/** Finished jobs deleted at a time, so no delete holds many rows at once. */
+const JOBS_PER_DELETE = 1000;
+
+/** The first moment (UTC) of the oldest month finished jobs are kept for, as of `at`. */
+export function jobsKeptFrom(at) {
+  return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - (JOBS_KEPT_MONTHS - 1), 1)).toISOString();
+}
+
+/**
  * App jobs (D-15): tasks apps queue for bots (queueTask), which the bots' app job runner claims on
  * every server and runs once, in its own system context. A running job holds a lease its server
  * renews; a job whose server stopped (its lease lapsed) is taken over by another server under a new
@@ -176,6 +189,22 @@ export function createAppJobs({ appJobs }) {
   const fail = (job, error, options) =>
     changeRun(job, { status: "failed", error: String(error).slice(0, 1000), finishedAt: new Date().toISOString(), leaseUntil: null }, options);
 
+  /**
+   * Deletes, in every home the options reach, the finished jobs (done or failed) from before the months they're kept
+   * (jobsKeptFrom), a batch at a time, read by ix_app_jobs_due; a queued or running job never. Answers how many it
+   * deleted. The apps' hourly prune runs it (AppsFeature).
+   * @param {object} options a system context's
+   */
+  async function prune(options) {
+    const before = jobsKeptFrom(new Date());
+    let deleted = 0;
+    for (;;) {
+      const old = await appJobs.queryAll({ filters: { finishedBefore: before }, fields: ["id"], take: JOBS_PER_DELETE }, passedOn(options));
+      if (old.length) deleted += Number(await appJobs.deleteWhere({ id: old.map((job) => String(job.id)) }, { ...passedOn(options), returning: "count" })) || 0;
+      if (old.length < JOBS_PER_DELETE) return deleted;
+    }
+  }
+
   return Object.freeze({
     withTransaction,
     claimNext,
@@ -188,6 +217,7 @@ export function createAppJobs({ appJobs }) {
     askStops,
     stopAsked,
     anyRunningIn,
-    isAiWork
+    isAiWork,
+    prune
   });
 }

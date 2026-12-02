@@ -5,7 +5,7 @@ import { callFigures } from "./meter.js";
 // Mercbot's own recorder (D-56, D-73): every AI call, a computer's time awake and its commands' computation are counted
 // for their home, person and bot, with what the call cost at its provider. It never refuses work. Each finished piece of
 // work adds to its day's and its month's totals, so reports cost the same however busy a home is; an AI call and each
-// time a computer was awake also keep their own row for DETAIL_DAYS days. A copy built on Mercbot may record work its
+// block of a computer's time awake (D-206) also keep their own row for DETAIL_DAYS days. A copy built on Mercbot may record work its
 // own way instead (`mercbot.usage-recorder`, types.js).
 
 /** Per-call detail is kept this many days (D-73), in daily partitions. */
@@ -300,18 +300,42 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
     return { ...(await whoFor(work)), computerId: Number(computerId), kind: "computer", purpose: "computer" };
   }
 
-  /** An awake computer carries on: Mercbot never puts one to sleep for what it uses. */
-  async function renewComputerTime() {
+  /**
+   * Counts seconds a computer was awake, up to now, each part on the UTC day it fell (D-206): a block that crossed
+   * midnight is two. No seconds, no row.
+   * @param {Awaited<ReturnType<typeof startComputerTime>>} ticket
+   * @param {number} seconds
+   */
+  async function countAwake(ticket, seconds) {
+    const total = Math.max(0, Math.round(seconds || 0));
+    if (!total) return true;
+    const end = now();
+    const from = end.getTime() - total * 1000;
+    const before = Math.min(total, Math.max(0, Math.ceil((Date.parse(`${dayOf(end)}T00:00:00.000Z`) - from) / 1000)));
+    const parts = [[before, new Date(from)], [total - before, end]].filter(([part]) => part > 0);
+    await inTransaction("count a computer's time awake in its home's usage", async (txOptions) => {
+      for (const [part, at] of parts) await count({ ...ticket, state: "done", seconds: part, servedBy: "mercbot", costNano: 0, at }, txOptions);
+    });
     return true;
   }
 
   /**
-   * Counts a computer's time when it sleeps: the seconds it was awake.
+   * An awake computer's next block: counts the seconds since its last record (the block that ran out), and carries on,
+   * as Mercbot never puts one to sleep for what it uses.
+   * @param {Awaited<ReturnType<typeof startComputerTime>>} ticket
+   * @param {number} seconds
+   */
+  async function renewComputerTime(ticket, seconds) {
+    return countAwake(ticket, seconds);
+  }
+
+  /**
+   * Counts the rest of a computer's time when it sleeps: the seconds since its last block was counted.
    * @param {Awaited<ReturnType<typeof startComputerTime>>} ticket
    * @param {number} seconds
    */
   async function finishComputerTime(ticket, seconds) {
-    return counted({ ...ticket, state: "done", seconds: Math.max(0, Math.round(seconds || 0)), servedBy: "mercbot", costNano: 0, at: now() });
+    return countAwake(ticket, seconds);
   }
 
   /**

@@ -1,4 +1,4 @@
-import { Environment } from "@marcbachmann/cel-js";
+import { Environment, useOrderGuard } from "@marcbachmann/cel-js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -90,7 +90,7 @@ function startOfMonth(text) {
 
 /** Money is stored in whole cents; this shows 123456 as "1,234.56". */
 function formatMoney(cents) {
-  const value = Number(cents) / 100;
+  const value = Number(cents) / 100 + 0; // + 0: an empty amount (-0, formulaValue) shows as 0.00
   return Number.isFinite(value) ? value.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "";
 }
 
@@ -149,6 +149,14 @@ export function homeDay(value) {
 /** Today's date (YYYY-MM-DD, like date fields) in the home's time zone, and the current moment (ISO 8601). */
 const today = () => fixedDay() || homeDay(new Date().toISOString());
 const now = () => (fixedDay() ? `${fixedDay()}T12:00:00.000Z` : new Date().toISOString());
+
+// An empty field is neither before nor after anything (D-205, amended): `hours < 5.0` and `due < "2026-12-01"` leave a
+// record without one out, as SQL's comparison with null does, and so their negations keep it. It is still 0 or "" to
+// arithmetic and ==. A field read (`hours`, `row.due`) is empty when it reads "" or -0, which formulaValue gives an empty
+// number or amount so it can be told from a 0 typed in.
+const READS = new Set(["id", ".", ".?", "[]"]);
+const emptyRead = (value, node) => (value === "" || Object.is(value, -0)) && READS.has(node?.op);
+useOrderGuard((left, right, ast) => !emptyRead(left, ast?.args?.[0]) && !emptyRead(right, ast?.args?.[1]));
 
 // Every formula runs in a copy of this environment: CEL plus our few functions. Its size is bounded and it always
 // finishes, but list macros and matches can still take long on long values (calculated fields refuse them, D-78).
@@ -274,15 +282,17 @@ export function plainValue(value) {
 
 /**
  * A field's value as formulas see it: empty values typed (0, false or ""), numbers as numbers,
- * links as the linked record's id. Server and screens build formula records with this.
+ * links as the linked record's id. Server and screens build formula records with this. An empty number or amount is
+ * -0: 0 to arithmetic, == and what's shown, but not before or after anything (useOrderGuard above).
  */
 export function formulaValue(field, value) {
   if (field.type === "tags") return Array.isArray(value) ? value.map(String) : [];
   // A file as formulas see it: its name ("" for none); its path is for screens, not formulas.
   if (isFileField(field)) return value?.name ? String(value.name) : "";
   const plain = value && typeof value === "object" ? value.id : value;
-  if (plain === null || plain === undefined) return ["number", "money"].includes(field.type) ? 0 : field.type === "yesno" ? false : "";
-  return ["number", "money"].includes(field.type) ? Number(plain) : plain;
+  if (plain === null || plain === undefined) return ["number", "money"].includes(field.type) ? -0 : field.type === "yesno" ? false : "";
+  // + 0: a stored value is never the -0 that means empty.
+  return ["number", "money"].includes(field.type) ? Number(plain) + 0 : plain;
 }
 
 /**

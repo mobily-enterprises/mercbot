@@ -48,8 +48,8 @@ const emptyIn = (slot) => (/(?:^|\.)number_\d+$/u.test(String(slot)) ? 0 : /(?:^
 /**
  * The slot of a plan part's field when a record whose field is empty doesn't match the part as formulas read it (so its
  * negation keeps the record), else null: an `in` list without the empty value, a contains, starts or ends with
- * something, a tag, or an order comparison the empty value fails. A record's id is never empty; arithmetic over fields
- * (compareExpr) matches an empty one neither way.
+ * something, a tag, or any order comparison (an empty field is neither before nor after anything, D-205 amended). A
+ * record's id is never empty; arithmetic over fields (compareExpr) matches an empty one neither way.
  */
 function emptyKept(item, value, column) {
   if (!item.field || item.field.name === "id" || item.field.trim) return null;
@@ -61,17 +61,10 @@ function emptyKept(item, value, column) {
     const list = value(item.value);
     return Array.isArray(list) && list.length && !list.includes(empty) ? slot : null;
   }
-  if (item.kind !== "compare" || !ORDER[item.op]) return null;
-  const operand = value(item.value);
-  return typeof operand === typeof empty && !ORDER[item.op](empty, operand) ? slot : null;
+  return item.kind === "compare" && ORDER.has(item.op) ? slot : null;
 }
 
-const ORDER = Object.freeze({
-  "<": (a, b) => a < b,
-  "<=": (a, b) => a <= b,
-  ">": (a, b) => a > b,
-  ">=": (a, b) => a >= b
-});
+const ORDER = new Set(["<", "<=", ">", ">="]);
 
 const TRUE = { kind: "true" };
 const FALSE = { kind: "false" };

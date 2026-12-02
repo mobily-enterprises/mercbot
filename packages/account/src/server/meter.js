@@ -156,16 +156,17 @@ export function createMeter({ recorder, recordError }) {
 
   /**
    * Opens a first block of a bot's computer's time before it starts, for whom `computer` names or else the work in
-   * progress. Throws the recorder's refusal (refuseWork) when it won't have it. Answers the block: renew() it each block
-   * (blockSeconds) while the computer is awake (false: put it to sleep), and settle(seconds) when it sleeps, with the
-   * seconds it was awake; one that couldn't start is let go with release(), and counts nothing (D-206).
+   * progress. Throws the recorder's refusal (refuseWork) when it won't have it. Answers the block: renew(seconds) it
+   * each block (blockSeconds) while the computer is awake, with the whole seconds awake since the last record, which the
+   * recorder counts then (false: put it to sleep), and settle(seconds) when it sleeps, with the rest; one that couldn't
+   * start is let go with release(), and counts nothing (D-206).
    * @param {{ computerId: string, botId?: string, userId?: string, workspaceId?: string }} computer
    */
   async function startComputerTime(computer) {
     const ticket = await recorder.startComputerTime({ ...currentWho(), ...computer });
     return Object.freeze({
       blockSeconds: COMPUTATION_BLOCK_SECONDS,
-      renew: () => recorder.renewComputerTime(ticket),
+      renew: (seconds) => recorder.renewComputerTime(ticket, seconds),
       settle: (seconds) => recorder.finishComputerTime(ticket, seconds),
       release: async () => recorder.release(ticket)
     });
@@ -211,6 +212,9 @@ async function trace(dir, init, response) {
   );
 }
 
+/** The network, as it is when a call goes out (tests put a stand-in in its place). */
+const network = (input, init) => fetch(input, init);
+
 /**
  * fetch for AI clients: each call is recorded through the meter tracking the work in progress. Every kind of AI's
  * requests come through here (providers/index.js, aiFetch). A call outside tracked work belongs to no one, so it goes
@@ -219,9 +223,11 @@ async function trace(dir, init, response) {
  * @param {string} provider which provider these calls go to (a provider layer's id)
  * @param {{ kind?: string, purpose?: string }} [recorded] the kind of AI they are recorded as, and what they're for
  *   (aiFetch's work); without them, the provider's kind and the work in progress
+ * @param {typeof fetch} [send] how each call goes out: the network, or the provider's own sending (DeepInfra's Flex,
+ *   whose attempts that didn't answer are no call of their own: the call recorded is the one that answered, Q7)
  */
-export function createMeteredFetch(env, provider, recorded = {}) {
-  return (input, init) => meteredFetch(env.MERCBOT_TRACE_DIR, provider, recorded, input, init);
+export function createMeteredFetch(env, provider, recorded = {}, send = network) {
+  return (input, init) => meteredFetch(env.MERCBOT_TRACE_DIR, provider, recorded, send, input, init);
 }
 
 // What an AI provider's failure keeps: its own words, short, without the key or anything shaped like part of one.
@@ -405,14 +411,15 @@ const PICTURES = /"candidateCount"\s*:\s*(\d+)/u;
  * @param {string | undefined} traceDir
  * @param {string | undefined} provider
  * @param {{ kind?: string, purpose?: string }} recorded
+ * @param {typeof fetch} send
  * @param {Parameters<typeof fetch>[0]} input
  * @param {Parameters<typeof fetch>[1]} init
  */
-async function meteredFetch(traceDir, provider, recorded, input, init) {
+async function meteredFetch(traceDir, provider, recorded, send, input, init) {
   const store = context.getStore();
   if (!store?.recorder) {
     console.warn(`An AI call to ${provider || "the provider"} was made outside tracked work, so it isn't recorded for anyone.`);
-    const response = await fetch(input, init);
+    const response = await send(input, init);
     await trace(traceDir, init, response).catch((error) => console.warn("Tracing a model request failed; the request carries on.", error));
     return response;
   }
@@ -442,7 +449,7 @@ async function meteredFetch(traceDir, provider, recorded, input, init) {
   const ticket = { opened, heard };
   let response;
   try {
-    response = await fetch(input, init);
+    response = await send(input, init);
   } catch (error) {
     await settle(recorder, ticket, { state: "cut" });
     throw error;

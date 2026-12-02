@@ -7,6 +7,7 @@ import VueRouter from "vue-router/vite";
 import { createJskitClientBootstrapPlugin } from "@jskit-ai/kernel/client/vite";
 import { testConcurrency } from "@jskit-ai/jskit-catalog/test-budget";
 import { fromVitePage } from "./server/lib/vitePage.js";
+import { workerRelease } from "./server/lib/workerRelease.js";
 
 const configuredDevPort = Number.parseInt(String(process.env.VITE_DEV_PORT || "").trim(), 10);
 const devPort = Number.isInteger(configuredDevPort) && configuredDevPort > 0 ? configuredDevPort : 3001;
@@ -105,7 +106,9 @@ export default defineConfig({
           .replace(/\/src\/main\.js/g, clientEntry);
       }
     },
-    ownPageThroughVite(apiProxyTarget)
+    ownPageThroughVite(apiProxyTarget),
+    // The service worker names its built files' cache by the release (src/public/sw.js, D-133).
+    workerRelease()
   ],
   test: {
     include: ["tests/client/**/*.vitest.js"],

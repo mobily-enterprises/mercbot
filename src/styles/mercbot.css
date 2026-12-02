@@ -102,13 +102,6 @@
   text-underline-offset: 3px;
 }
 
-.mb-rich .mb-link__icon {
-  width: 16px;
-  height: 16px;
-  margin: 0 4px -3px 2px;
-  border-radius: 3px;
-}
-
 /* A link into a connected app: a chip with the app's logo first. */
 .mb-rich .mb-link--app {
   display: inline-flex;

@@ -4,6 +4,7 @@ import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { canShare, canStartFresh, ownCopy } from "./templateCopies.js";
 import { CATALOG } from "./tableCatalog.js";
+import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
 import { homeShapes, pendingUpgrades, stepWords, upgradeIds, upgradesProblems } from "./dataUpgrades.js";
 
 // The ready-made apps (D-35, stage 3), kept as JSON next to the package: tables and fields, the app
@@ -82,6 +83,10 @@ async function prepareTables({ registry, catalog }, ctx, template) {
       await registry.createTable(actor, made, options);
     } else {
       for (const field of lacking.filter((wanted) => !wanted.rollup)) await registry.addField(actor, table.key, field, options);
+      // A table everyone shared that its template now makes each person's own gets its Whose field, empty and not yet
+      // its owner field: the template's own upgrade gives each record its person and makes it so (dataUpgrades.js own).
+      const whose = existing.fields.some((field) => !field.obsolete && (field.key === OWNER_KEY || field.options?.owner === true));
+      if (table.personal && !whose) await registry.addField(actor, table.key, { key: OWNER_KEY, type: "person", label: "Whose" }, options);
     }
   }
   // A roll-up of a roll-up (a course's stars, adding up its lessons' stars) comes after the one it adds up (D-143).
@@ -132,6 +137,14 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
   const copy = made.length && fresh ? made.length + 1 : null;
   template = ownCopy(named, copy);
   await prepareTables({ registry, catalog }, ctx, template);
+  // A table the home has already, everyone's, that the template makes each person's own (an app removed and installed
+  // again, or a copy sharing an app's tables before its update): made so now, as the update would (dataUpgrades.js own).
+  const tables = await registry.loadTables(options);
+  const everyones = (table) => tables.some((entry) => !entry.obsolete && entry.key === table.key && !isPersonal(entry));
+  const shared = template.tables.filter((table) => table.personal && everyones(table));
+  if (shared.length) {
+    await gate.upgrade({ ...ctx, via: { kind: "upgrade", template: template.key } }, shared.map((table) => ({ own: { table: table.key } })));
+  }
   const app = await apps.createApp(actor, { name, icon: template.glyph || template.icon, color: template.color }, options);
   // Its scripts first: the draft's save check needs the scripts it calls.
   const scriptErrors = await saveScripts(scripts, actor, app.slug, template, options);
@@ -262,7 +275,7 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
   // Its home is told once, in its Activity, as the app takes it ("Budget now comes with Nest Egg", D-148).
   const bot = found.template.bot && !before.app.botId && connected ? await connected().appBot(found.template.bot, options) : null;
   const pending = pendingUpgrades(template, before.app.templateUpgrades);
-  return gate.withTransaction(ctx, async (txOptions) => {
+  const updated = await gate.withTransaction(ctx, async (txOptions) => {
     const inside = { ...ctx, options: txOptions, txOptions, via: { kind: "upgrade", app: before.app.slug, template: template.key } };
     const upgrades = [];
     for (const upgrade of pending) {
@@ -295,6 +308,9 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
     if (then) await then(txOptions);
     return { app: before.app, template: template.key, errors, previous: before.definition, upgrades, tests };
   });
+  // A table an upgrade made each person's own reads so once the update committed: the home's cached tables go.
+  if (pending.some((upgrade) => upgrade.steps.some((step) => step.own))) await registry.changed(options);
+  return updated;
 }
 
 /**

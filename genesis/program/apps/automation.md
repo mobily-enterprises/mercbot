@@ -14,6 +14,7 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
 - `migrations/20261122120000_chats_core.cjs`
 - `packages/bots/src/server/backgroundRuns.js`
 - `packages/apps/src/server/registerRoutes.js`
+- `packages/apps/src/server/appJobs.js`
 
 ## Public contract
 
@@ -58,6 +59,10 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
   on which every other server's runner claims them straight away.
   A task tried three times is given up as failed. Tasks left running before leases existed have
   none and are never taken over.
+- A finished task (done or failed) is kept for this month and the twelve before it, as recurring tasks' days are
+  (Q14): the apps' hourly prune (the watch loop's, `appJobs.js` `prune`, on the server that claims shared work)
+  deletes older ones in every home, a thousand at a time, by the `finishedBefore` filter, which `ix_app_jobs_due`
+  (status, due time) serves. A queued or running task is never pruned, however old.
   The chat shows "Watch: …" or "Task from …", then the bot's reply. Record values reach the bot
   as data only, never instructions; public visitors' values are marked untrusted. Writes made in
   a watch run are audited `via { kind: "watch", watchId }`, in a task `via { kind: "task" }`.
@@ -66,6 +71,7 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
 
 - `tests/server/appsWatches.integration.test.js`
 - `tests/server/appsJobs.integration.test.js`
+- `tests/server/appJobsPrune.integration.test.js` (finished tasks past 13 months pruned, Q14)
 - `tests/server/appsHandoff.integration.test.js`
 - `tests/server/backgroundPerson.integration.test.js`
 - `tests/server/archiveBots.integration.test.js`

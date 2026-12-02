@@ -441,7 +441,8 @@ export function createWatches({ resources, repository, systemContext, registry, 
 
   /**
    * The loop: every few seconds, claim watches until none has news, then `also` (scripts' jobs).
-   * Once an hour, `prune` clears what has run out (scripts' old runs and unused practice copies of drafts).
+   * Once an hour, `prune` clears what has run out (scripts' old runs, finished app jobs past their months and unused
+   * practice copies of drafts).
    * @param {{ prune: () => Promise<void>, also: () => Promise<unknown> }} work
    */
   function start({ prune, also }) {

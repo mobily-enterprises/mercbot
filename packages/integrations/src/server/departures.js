@@ -1,6 +1,10 @@
+import { passedOn } from "@jskit-ai/resource-runtime/server";
+
 // Someone who leaves a home, or is removed from it, takes the accounts they connected there with them (D-111): every
 // account of a home is everyone's in it, so one whose person is gone would go on reading and sending as them. Each is
-// withdrawn at its app and the hub, as its bin does, then deleted, and the home's Activity trail says so.
+// withdrawn at its app and the hub, as its bin does, then deleted, and the home's Activity trail says so. Who they
+// picked as themselves at an app connected with the home's API credentials (appPeople.js) is forgotten with them, so
+// that user isn't shown as taken, or refused, to those who stay.
 
 /**
  * The Activity trail's entry for an account taken away with its person, by Mercbot.
@@ -21,6 +25,7 @@ function departedEntry(account, app, person) {
  * @param {object} dependencies
  * @param {import("./types.js").Accounts} dependencies.accounts
  * @param {{ withdraw: (account: object, options: object) => Promise<void> }} dependencies.connections
+ * @param {object} dependencies.links the plugin_account_people handle: the home's people's picks (appPeople.js)
  * @param {(homeId: string, options: object) => Promise<Array<string | number>>} dependencies.activeMemberIds
  * @param {(userIds: string[], options: object) => Promise<Map<string, string>>} dependencies.namesOf
  * @param {(pluginId: string) => string} dependencies.appName
@@ -28,16 +33,18 @@ function departedEntry(account, app, person) {
  *   trail, in one write
  * @param {(reason: string) => object} dependencies.systemContext
  */
-export function createDepartures({ accounts, connections, activeMemberIds, namesOf, appName, recordActivities, systemContext }) {
+export function createDepartures({ accounts, connections, links, activeMemberIds, namesOf, appName, recordActivities, systemContext }) {
   /**
-   * Withdraws and removes every account of the home that someone no longer in it added. Run whenever the home's people
-   * change, it reads the home as it is, so a removal, a leave, or anything else that ends a membership is the same.
+   * Withdraws and removes every account of the home that someone no longer in it added, and forgets their picks at its
+   * apps, in one statement. Run whenever the home's people change, it reads the home as it is, so a removal, a leave,
+   * or anything else that ends a membership is the same.
    * @param {string} homeId
    * @returns {Promise<string[]>} the ids of the accounts removed
    */
   async function withdrawDeparted(homeId) {
     const options = { context: systemContext("withdraw and remove the accounts someone no longer in a home connected there").forWorkspace(homeId) };
     const active = (await activeMemberIds(homeId, options)).map(String);
+    await links.deleteWhere({ userIdNot: active }, { ...passedOn(options), returning: "none" });
     const gone = await accounts.reachable(options, { filters: { userIdNot: active }, tokens: true });
     if (!gone.length) return [];
     const names = await namesOf([...new Set(gone.map((account) => account.userId))], options);

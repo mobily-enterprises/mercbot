@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { nanoMoney, refusedWork, saidByServer, workRefusals } from "../../src/components/mercbot/accountApi.js";
 import {
-  barWidths, daysKeptFrom, duration, kindAmount, periodRange, rangeProblem, stepPeriod
+  barWidths, daysKeptFrom, duration, kindAmount, kindRows, periodRange, rangeProblem, stepPeriod
 } from "../../src/components/mercbot/spendingView.js";
 
 // Settings → Spending and its reports (D-73, D-76). Dollars are written the way the machine's own
@@ -58,6 +58,21 @@ describe("a month's spending", () => {
     expect(kindAmount({ kind: "computation", seconds: 42 })).toBe("42 s running");
     expect(duration(3600)).toBe("1 h");
     expect(duration(150)).toBe("3 min");
+  });
+
+  it("shows the premium and the economy AI's work as one AI line, its cost and its AI calls, the other kinds their own", () => {
+    const rows = kindRows([
+      { kind: "economy", calls: 2, images: 0, seconds: 0, spentNano: 250 },
+      { kind: "images", calls: 1, images: 1, seconds: 0, spentNano: 125 },
+      { kind: "premium", calls: 3, images: 0, seconds: 0, spentNano: 500 },
+      { kind: "computation", calls: 0, images: 0, seconds: 42, spentNano: 0 },
+      { kind: "computer", calls: 0, images: 0, seconds: 0, spentNano: 0 }
+    ]);
+    expect(rows.map((row) => [row.name, row.spentNano, kindAmount(row)])).toEqual([
+      ["AI", 750, "5 AI calls"],
+      ["Pictures", 125, "1 picture"],
+      ["Commands", 0, "42 s running"]
+    ]);
   });
 
   it("draws each row's bar against the largest, with a sliver for anything spent", () => {

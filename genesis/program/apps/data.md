@@ -58,6 +58,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/server/periodTotals.js`
 - `packages/apps/src/server/calculatedTotals.js`
 - `packages/apps/src/shared/fieldChecks.js`
+- `packages/apps/src/server/patterns.js`
 - `packages/apps/src/shared/tableAccess.js`
 - `migrations/20261204120000_app_settings_time_zone.cjs`
 - `migrations/20261205150000_app_tables_access.cjs`
@@ -94,7 +95,12 @@ home, with every change audited and nothing ever deleted (D-35).
   record with no status, as `(slot <> value or slot is null)`, unless the field is compared with what an empty field
   reads as itself (`""` for text, `0` for a number, No for a yes/no: `sqlPlan.js` `emptyIn`), which it doesn't differ
   from. `!(a == b)` is written as `a != b` and `!(a != b)` as `a == b`, so they agree with SQL too; other negations
-  stay a SQL `not`. An empty value the formula
+  stay a SQL `not`. An order comparison (`<`, `<=`, `>`, `>=`) leaves an empty field out, in formulas as in SQL
+  (D-205, amended): SQL compares null with nothing, and a formula reads an empty field (`""`, or `-0` for an empty
+  number or amount, `formulaValue`) as neither before nor after anything (`formulas.js`'s guard, through
+  `patches/@marcbachmann+cel-js+8.0.0.patch`'s `useOrderGuard`), though it is still 0 or `""` to arithmetic and `==`.
+  So `due < today()` leaves undated records out, in a list, a script's test and a watch alike, and its negation finds
+  them (`(not … or slot is null)`, `emptyKept`). An empty value the formula
   reads (a signed-out visitor's email, a missing `params.id`, `me.id` for a bot) is compared as it is,
   so `owner == visitor.email` never reaches every record nobody owns.
 - Each table has a fixed number of AnyAPI slots for each kind of value (`schema.js`'s `SLOTS`: 10 for tags, files
@@ -169,6 +175,13 @@ home, with every change audited and nothing ever deleted (D-35).
   once) and roll-ups follow. A step that fails throws `apps_upgrade_step_failed` naming the step, why and what came
   before, and nothing of the run stays; a dry run runs them and rolls them back, answering the same counts. Its
   statements are as many for 500 records as for 5. The scripts' rules on saving don't run for an upgrade's records.
+  A third kind, `own` (`{ own: { table } }`, a template's, the review's Q20), makes a table everyone shared each
+  person's own: refused 409 `apps_upgrade_own_rollup` while a roll-up of a shared table adds it up, then two UPDATEs give
+  each record without a `whose` (put away ones too) the person who made it, the actor of its first create in the trail
+  (`appsRepository.recordMaker`'s subquery, `ix_audit_events_record`), and the rest (a bot's, a job's) the person
+  running it (`givenToYou`), each audited; then `registry.makeOwner` makes the table's plain `whose` person field its
+  owner field, labelled Whose, in the same transaction (audited `madePersonal`), and the home's cached tables are
+  dropped once it commits (`registry.changed`, by the run or by `updateFromTemplate`).
 - Reads hide obsolete records unless asked; filters are CEL formulas compiled to SQL on AnyAPI's
   slots through a row policy; totals use `aggregate()` under the same policy. A page holds up to
   `PAGE_MAX` (200, `@local/apps/shared`) records, and each home's AnyAPI is given the same cap
@@ -235,10 +248,16 @@ home, with every change audited and nothing ever deleted (D-35).
   up at most. Nobody sets one (400 `apps_field_rollup`; imports skip it). `registry.addField` checks it
   (`apps_rollup_invalid`, `apps_rollup_new_table` in `createTable`) and works it out for every record.
 - **Field checks (D-140, `shared/fieldChecks.js`):** `min`/`max` (number, money in cents, date), `pattern` with
-  `patternMessage` (text, phone; `patternProblem` refuses back-references, nested repeats and over 200 characters) and
+  `patternMessage` (text, phone; `patternProblem` refuses back-references, nested repeats, look-around and over 200
+  characters) and
   `unique` (text without case, email, phone, url, number), kept on every save, change and import (400
   `apps_value_out_of_range`, 409 `apps_value_unique_taken` under the same locks as a unique link). `registry.changeChecks`
-  changes them (`apps_field_check_invalid`, `apps_field_unique_shared` while two live records share a value).
+  changes them (`apps_field_check_invalid`, `apps_field_unique_shared` while two live records share a value). The
+  server runs people's patterns, and `.matches()` in formulas, on RE2's linear-time engine (re2js, a JavaScript port with no native build; `patterns.js`, loaded by
+  `validate.js`; `.matches()` through `patches/@marcbachmann+cel-js+8.0.0.patch`'s `useRegExpEngine`), so no pattern
+  holds it up whatever the value: JavaScript's own took 34 s for `\d*\d*\d*\d*x` on 800 characters. A pattern must
+  compile on RE2 as well as in a browser. Browsers keep their own RegExp, which only checks what
+  their own person types (`fieldChecks.js` `usePatternEngine`).
 - **Each person's own (D-145, `tableGuard.js` `mineWhere`, `reaches`, `ownerOfNew`; `shared/tableAccess.js`
   `ownerFieldOf`, `isPersonal`):** a table made with `personal: true` has a `whose` field (a person, `options.owner`,
   indexed) the gate alone sets: a new record is the acting person's whatever was sent, and it never changes. Every read
@@ -246,6 +265,7 @@ home, with every change audited and nothing ever deleted (D-35).
   `whose == <the acting person>`; a change or put-away of another's answers 404. A job's run (`everyone`) reaches all and
   names `whose` on what it adds, else 400. Visitors, a bot's watch, a roll-up onto a shared table and removing `whose` are
   refused; Activity shows a personal table's values only to who made the change. `data_tables` and the Data tab say so.
+  A table everyone shared becomes personal only through a template's `own` upgrade (above), never by adding the field.
 - **Private tables (D-138):** `app_tables.access` { read, change, people } (null is everyone), set by owners and admins
   (`registry.chooseAccess`, `PUT /app-data/tables/:key/access`, 403 `apps_table_access_forbidden` for others, before
   anything is read; change never wider than read,

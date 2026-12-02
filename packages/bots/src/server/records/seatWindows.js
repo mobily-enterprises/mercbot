@@ -1,4 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
+import { countBefore } from "./messageRepository.js";
 
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} CallOptions */
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} ResourceHandle */
@@ -6,6 +7,9 @@ import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 // How many of a room's latest messages a bot invited into it reads (and its memory starts from); the rest it reads
 // further back only when asked (read_further_back).
 export const BOT_WINDOW = 30;
+// How far the state note counts the messages before a seat's start, every turn: past 1,000 it says "1,000+", as the
+// rooms memory does (roomsMemory.js), so a long room's count costs the same as a short one's.
+export const EARLIER_COUNTED = 1001;
 
 /**
  * Where a bot's seat reads its chat from (`chat_bots.reads_from_message_id`): a bot invited into a room with a long
@@ -58,8 +62,8 @@ export function createSeatWindows({ messages, chatBots }) {
   }
 
   /**
-   * How much of a chat a bot's seat leaves out (when its start was written, and how many messages are before it), or
-   * null when it reads the whole chat: the turn's state note. Two reads.
+   * How much of a chat a bot's seat leaves out (when its start was written, and how many messages are before it,
+   * counted up to EARLIER_COUNTED), or null when it reads the whole chat: the turn's state note. Two reads.
    * @param {{ conversation_id: string, reads_from_message_id: string | null }} seat
    * @param {CallOptions} options
    * @returns {Promise<{ from: string, earlier: number } | null>}
@@ -69,9 +73,7 @@ export function createSeatWindows({ messages, chatBots }) {
     const start = String(seat.reads_from_message_id);
     const first = await messages.get(start, { fields: ["createdAt"] }, { ...passedOn(options), missing: "skip" });
     if (!first) return null;
-    const filters = { conversationId: String(seat.conversation_id), beforeId: start };
-    const [totals] = await messages.aggregate({ measures: { earlier: { count: "*" } }, filters }, passedOn(options));
-    return { from: first.createdAt, earlier: Number(totals?.earlier || 0) };
+    return { from: first.createdAt, earlier: await countBefore(messages, seat.conversation_id, start, EARLIER_COUNTED, options) };
   }
 
   return Object.freeze({

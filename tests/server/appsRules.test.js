@@ -79,3 +79,13 @@ test("the apps rules never speak of a home without a Builder", () => {
     assert.ok(!/has no Builder|no Builder (yet|set)|Main bot and Builder/u.test(instructions), isBuilder ? "the Builder's" : "another bot's");
   }
 });
+
+// A general bot (the home's main bot among them) has no Getting started skill (D-203), so the notes rule every bot gets
+// points at its template, whatever that is, never at a skill it may not have.
+test("every bot keeps its notes document as its template says, and a bot with no Getting started skill is never told to follow one", () => {
+  for (const template of [null, catsTemplate]) {
+    const instructions = instructionsFor(bot({ template }));
+    assert.ok(instructions.includes("Your notes document is the one exception: keep what you learn about the person and their preferences there, as your template says."), template ? "cats" : "no template");
+    assert.equal(instructions.includes("Getting started"), false, template ? "cats" : "no template");
+  }
+});

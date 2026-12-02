@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
+import { seedChat, seedMessage, seedMessages } from "../support/chatFixtures.mjs";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
 
 // A bot's rooms memory reaches its other chats (D-113; B2's test 2): Chef in Kitchen answers from what was said in
 // Garden, through its digest, through "since then" for what came after it, and through recall for an exact line; and
@@ -110,4 +110,40 @@ test("\"since then\" costs the same for a few chats as for many, and names only 
   assert.deepEqual(since.rest, rest());
   assert.equal(since.rest.chats, 22);
   assert.equal(farPast, past, `${past} statements with 2 more chats, ${farPast} with 22`);
+});
+
+test("\"since then\" reads as many rows for a chat of 1,500 new lines as for one of 4,500: its counts stop at 1,001", async (context) => {
+  const kit = await startChatTurns(context, { writeMemory: async () => "" });
+  const { homeId, people: [anna, ben] } = await homeOfPeople(kit, ["Anna", "Ben"]);
+  const [chef] = await botsOf(kit, homeId, anna, ["Chef"]);
+  const kitchen = await seedChat(kit.knex, { homeId, title: "Kitchen", people: [anna, ben], bots: [chef] });
+  const reader = { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchen.id, askerId: anna }) };
+  const limits = ROOMS_MEMORY_LIMITS.since;
+  // Its chats in full, each with a line, and two more past them, each with many: one counted in a chat's total, the
+  // other in the rest's.
+  for (let index = 0; index < limits.chats; index += 1) {
+    const chat = await seedChat(kit.knex, { homeId, title: `Chat ${index}`, people: [anna, ben], bots: [chef] });
+    await seedMessage(kit.knex, { homeId, chatId: chat.id, userId: ben, body: { text: `A line of chat ${index}`, authorName: "Ben" } });
+  }
+  const busy = await seedChat(kit.knex, { homeId, title: "Busy", people: [anna, ben], bots: [chef] });
+  const lines = async (count) => {
+    for (let at = 0; at < count; at += 500) {
+      await seedMessages(kit.knex, { homeId, chatId: busy.id, rows: Array.from({ length: 500 }, (_, line) => ({ userId: ben, body: { text: `Busy line ${at + line}`, authorName: "Ben" } })) });
+    }
+    await kit.knex.raw("ANALYZE messages");
+  };
+  let since = null;
+  const rowsRead = async () => {
+    const plans = await plansDuring(kit.knex, async () => { since = await kit.records.roomsMemory.sinceThen(chef, kitchen.id, { covers: {} }, limits, reader); });
+    return plans.reduce((sum, plan) => sum + plan.rowsRead, 0);
+  };
+
+  await lines(1500);
+  const fewer = await rowsRead();
+  // Busy is the newest, so among its chats, counted up to 1,001; the first chat made is the rest's one line.
+  assert.equal(since.chats.find((chat) => chat.id === String(busy.id)).total, 1001);
+  assert.deepEqual(since.rest, { chats: 1, lines: 1 });
+  await lines(3000);
+  const more = await rowsRead();
+  assert.equal(more, fewer, `${fewer} rows read with 1,500 lines in a chat, ${more} with 4,500`);
 });

@@ -10,7 +10,14 @@ import { ACTION_SWITCH_FILTERS, createIntegrationsService } from "./integrations
 import { PROVIDERS, createOAuth } from "./oauth.js";
 import { registerRoutes } from "./registerRoutes.js";
 import { createSednaCredentials } from "./sednaCredentials.js";
-import { TABLE_RESOURCES, oauthStateResource, pluginAccountResource, pluginActionsOffResource, userSkillResource } from "./tableResources.js";
+import {
+  TABLE_RESOURCES,
+  oauthStateResource,
+  pluginAccountPersonResource,
+  pluginAccountResource,
+  pluginActionsOffResource,
+  userSkillResource
+} from "./tableResources.js";
 
 /**
  * Outside staging and production only (APP_ENV, D-87): the Test Preview's stand-in Google Drive
@@ -68,6 +75,8 @@ export function homeDirectory({ memberships, profiles }) {
 /** Each owned table's search entries, by resource. */
 const OWNS_ENTRIES = new Map([
   [pluginAccountResource, { searchSchema: ACCOUNT_FILTERS }],
+  // The picks of anyone no longer in the home, which their departure forgets (departures.js).
+  [pluginAccountPersonResource, { searchSchema: { userIdNot: ACCOUNT_FILTERS.userIdNot } }],
   [oauthStateResource, { searchSchema: SIGN_IN_STATE_FILTERS }],
   [pluginActionsOffResource, { searchSchema: ACTION_SWITCH_FILTERS }],
   // A person's own skills reach the model only in a private chat whose one person they are (the bots' rule, D-112).
@@ -139,6 +148,7 @@ const IntegrationsFeature = defineFeature({
     const departures = createDepartures({
       accounts,
       connections,
+      links: resources.pluginAccountPeople,
       activeMemberIds: (homeId, options) => memberships.activeMemberIds(homeId, passedOn(options)),
       namesOf: integrations.namesOf,
       appName: integrations.appName,

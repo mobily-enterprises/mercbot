@@ -1,11 +1,16 @@
 // Mercbot's service worker (D-133): what makes Mercbot an app people install from the website. It keeps the offline
 // page and the built files Vite names by their content, so the app starts at once and an outage shows a page of its
-// own; it never keeps a page, the API, an event stream or an upload. It shows the notifications the server pushes and
-// opens their chat, and receives what another app shares into Mercbot. A new release takes over as soon as it loads.
+// own; it never keeps a page, the API, an event stream or an upload, nor an earlier release's built files. It shows
+// the notifications the server pushes and opens their chat, and receives what another app shares into Mercbot. A new
+// release takes over as soon as it loads.
 
+// The release this worker came with: a release's build writes it here (server/lib/workerRelease.js), so each release's
+// worker is a new one, which the browser installs. Its built files are kept in a cache of that release's own, and
+// activating drops every other: each release's file names are new, so a cache kept across releases would grow by
+// every release's files. Unbuilt (a development server) it stays "development".
+const RELEASE = "development";
 const OFFLINE_CACHE = "mercbot-offline-v1";
-// v2: the first kept every file under /assets/, development bundles' too, whose names don't change with their content.
-const ASSETS_CACHE = "mercbot-assets-v2";
+const ASSETS_CACHE = `mercbot-assets-${RELEASE}`;
 // The page reads shares from the same cache (src/components/mercbot/sharedIn.js): the two names stay alike.
 const SHARED_CACHE = "mercbot-shared";
 const OFFLINE_PAGE = "/offline.html";

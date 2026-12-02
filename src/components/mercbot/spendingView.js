@@ -1,13 +1,15 @@
 // The words and figures of Settings → Spending (D-73, D-76): what each kind of use is called, how much of it there was
 // and the periods a report covers (UTC's days, as the totals are kept).
 
+// The premium and the economy AI (D-72) are one "AI" line, priced by what each piece of work cost (Q32).
 export const KIND_LABELS = Object.freeze({
-  premium: "Premium AI",
-  economy: "Economy AI",
+  premium: "AI",
+  economy: "AI",
   images: "Pictures",
   computer: "Computer time",
   computation: "Commands"
 });
+const KIND_ORDER = Object.keys(KIND_LABELS);
 
 const plural = (count, one, many) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
@@ -40,6 +42,27 @@ export function kindAmount(row) {
   }
   if (row.kind === "computation") return `${duration(row.seconds)} running`;
   return plural(row.calls, "AI call", "AI calls");
+}
+
+/**
+ * A report's kinds as its lines, in Spending's order: those with nothing used left out, and kinds with one name (the
+ * report's, else Spending's own) added up into one line, so the premium and the economy AI are one "AI" line.
+ * @param {Array<{ kind: string, name?: string, spentNano: number, calls?: number, images?: number, seconds?: number }>} byKind
+ */
+export function kindRows(byKind) {
+  const lines = new Map();
+  for (const row of byKind || []) {
+    if (!(row.spentNano > 0 || row.calls > 0 || row.seconds > 0)) continue;
+    const name = row.name || KIND_LABELS[row.kind] || row.kind;
+    const line = lines.get(name);
+    if (!line) {
+      lines.set(name, { ...row, name });
+      continue;
+    }
+    for (const measure of ["spentNano", "calls", "images", "seconds"]) line[measure] = (Number(line[measure]) || 0) + (Number(row[measure]) || 0);
+  }
+  const at = (kind) => (KIND_ORDER.includes(kind) ? KIND_ORDER.indexOf(kind) : KIND_ORDER.length);
+  return [...lines.values()].sort((a, b) => at(a.kind) - at(b.kind));
 }
 
 /** Each row's share of the largest, as a bar's width in percent (at least a sliver for anything spent). */

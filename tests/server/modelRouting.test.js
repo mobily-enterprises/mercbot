@@ -150,6 +150,39 @@ test("a reply that's stopped doesn't go again at Standard", async () => {
   assert.equal(calls, 1);
 });
 
+// A Flex call that doesn't answer was never charged (refused) or isn't the one that answered (given up on): only the
+// call that answered is recorded, so a home's spending counts the call once (Q7).
+const STANDARD_ANSWER = () => answer({ usage: { estimated_cost: 0.001 } });
+
+test("a Flex call DeepInfra refuses is recorded once, as the Standard call that answered", async () => {
+  const recorder = keptCalls();
+  const tiers = [];
+  const send = flexSend(async (_url, init) => {
+    tiers.push(JSON.parse(init.body).service_tier);
+    return tiers.length === 1 ? new Response("{}", { status: 429 }) : STANDARD_ANSWER();
+  });
+  await createMeter({ recorder }).track({ userId: "1", work: "background" }, () => send("u", REQUEST));
+  assert.deepEqual(tiers, ["flex", undefined]);
+  assert.deepEqual(recorder.calls.map((call) => [call.call.kind, call.outcome.state, call.outcome.reportedCost]), [["economy", "done", 0.001]]);
+});
+
+test("a Flex call that waits too long is recorded once, as the Standard call that answered", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const recorder = keptCalls();
+  const tiers = [];
+  const send = flexSend((_url, init) => {
+    tiers.push(JSON.parse(init.body).service_tier);
+    if (tiers.length > 1) return Promise.resolve(STANDARD_ANSWER());
+    return new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted"))));
+  });
+  const reply = createMeter({ recorder }).track({ userId: "1", work: "background" }, () => send("u", REQUEST));
+  for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(2 * 60 * 1000);
+  assert.equal((await reply).status, 200);
+  assert.deepEqual(tiers, ["flex", undefined]);
+  assert.deepEqual(recorder.calls.map((call) => [call.call.kind, call.outcome.state, call.outcome.reportedCost]), [["economy", "done", 0.001]]);
+});
+
 test("a call is written down before it goes out, and recorded with who served it and what it really cost", async () => {
   const recorder = keptCalls();
   const meter = createMeter({ recorder });
@@ -163,7 +196,8 @@ test("a call is written down before it goes out, and recorded with who served it
   assert.equal(recorder.calls[0].call.provider, "deepinfra");
   assert.equal(recorder.calls[0].call.work, "background");
   assert.equal(recorder.calls[0].call.kind, "economy", "recorded as the kind of AI its work runs on");
-  assert.equal(recorder.calls[0].call.requestChars, sent[0].chars, "the request's size is kept for an estimate");
+  const { reasoning_effort: _thinking, service_tier: _tier, ...asked } = sent[0].body;
+  assert.equal(recorder.calls[0].call.requestChars, JSON.stringify(asked).length, "the request's size, as Mercbot asked it before DeepInfra's additions, is kept for an estimate");
   assert.equal(recorder.calls[0].outcome.tier, "flex");
   assert.equal(recorder.calls[0].outcome.reportedCost, 0.00042);
   assert.equal(recorder.calls[0].outcome.state, "done");

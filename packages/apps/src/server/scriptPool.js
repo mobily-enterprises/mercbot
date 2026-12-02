@@ -58,9 +58,9 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
   /**
    * Runs `code` with `input`; the script's host calls are answered by `call(group, name, args)`. The wall clock stops
    * while a call of an `untimed` group is answered (a program on the computer, which keeps its own limit, D-146).
-   * `today` is the day the script's `today()` answers ("YYYY-MM-DD").
+   * `today` is the day the script's `today()` answers ("YYYY-MM-DD"), `timeZone` the zone its `homeDay()` is in.
    */
-  async function run({ code, input, cpuMs, memory, host, call, wallMs, today = null, untimed = UNTIMED }) {
+  async function run({ code, input, cpuMs, memory, host, call, wallMs, today = null, timeZone = "UTC", untimed = UNTIMED }) {
     const nested = Boolean(inScript.getStore());
     const worker = await take(nested);
     return new Promise((resolve, reject) => {
@@ -118,7 +118,7 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
       worker.on("message", onMessage);
       worker.once("error", onFailure);
       worker.once("exit", onFailure);
-      worker.postMessage({ run: { code, input, cpuMs, memory, host, today } });
+      worker.postMessage({ run: { code, input, cpuMs, memory, host, today, timeZone } });
     });
   }
 

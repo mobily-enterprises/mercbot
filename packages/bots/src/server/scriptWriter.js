@@ -34,6 +34,9 @@ Record functions ` +
 - today() → "YYYY-MM-DD": today's date in the home's time zone (Apps → Look), the day screens' today() is, whatever runs ` +
   `the script (a button, a screen, a job, a bot's app_call); use it, never new Date(), for "today" (a function script has ` +
   `none: its formula passes today() in). A test gives its day as today: "2026-11-29" (else the day in UTC as it runs).
+- homeDay(value) → "YYYY-MM-DD": the day a date and time ("2026-12-01T20:30:00.000Z") falls on in the home's time zone, ` +
+  `a date as it is, "" for none (homeDay() alone is today()); a date and time is kept in UTC, so never take its day ` +
+  `with .slice(0, 10). In a test it's UTC's day.
 - await records.create(table, { field: value }) → record; await records.update(table, id, ` +
   `{ field: value }) → record; await records.markObsolete(table, id)
 Records are by field name: links are the linked record's id, ` +

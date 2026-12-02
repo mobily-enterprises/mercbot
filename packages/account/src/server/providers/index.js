@@ -222,7 +222,8 @@ export function kindOfProvider(id) {
 
 /**
  * The fetch every request for this kind of work goes through: recorded as its kind of AI (meter.js, through its
- * recorder), with the provider's own needs added (DeepInfra's thinking and Flex), and its failures handed to the
+ * recorder), once, as it answered, with the provider's own needs added (DeepInfra's thinking and Flex, whose attempt
+ * that didn't answer isn't recorded), and its failures handed to the
  * meter's recordError. A kind that isn't set up, its type or its key missing, fails at once, naming the settings
  * (aiSettingsNeeded), and nothing is sent. On a stand-in (aiKind's `standIn`), it sends only to the stand-in's address
  * and refuses any other at once, so nothing the copy asks of its AI can reach a provider (D-83).
@@ -240,9 +241,12 @@ export function aiFetch(env, work) {
       throw new Error(message);
     };
   }
-  const metered = createMeteredFetch(env, ai.layer.id, { kind: route.kind, purpose: work });
-  const send = Object.hasOwn(ai.layer, "wrapFetch") ? ai.layer.wrapFetch(metered, route.tier) : metered;
-  const kept = keepingErrors(send, { kind: route.kind, provider: ai.layer.id, secret: ai.apiKey });
+  // Recorded around the provider's own sending: a call DeepInfra's Flex sends again at Standard is one call, the one
+  // that answered (Q7).
+  const network = (input, init) => fetch(input, init);
+  const send = Object.hasOwn(ai.layer, "wrapFetch") ? ai.layer.wrapFetch(network, route.tier) : network;
+  const metered = createMeteredFetch(env, ai.layer.id, { kind: route.kind, purpose: work }, send);
+  const kept = keepingErrors(metered, { kind: route.kind, provider: ai.layer.id, secret: ai.apiKey });
   return ai.standIn ? onlyUnder(ai.layer.baseURL, kept) : kept;
 }
 

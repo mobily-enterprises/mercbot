@@ -246,6 +246,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - **Boards, calendars and timelines (D-140, `shared/boards.js`):** over a list query of a table's records; moving a
   card (`runtime.move`, `POST …/apps/:slug/move`) changes its record through the gate as an edit, a board's to a
   column's choice, a calendar's or a timeline's by whole days; `move: false` keeps cards still; a view only shows them.
+  Each shows its query's first page (100 unless its limit says); one with more says "The first N of M." under it, as a
+  list does, and a board's column counts then read "· N+", never standing for the column's whole (`useBoardCards.js`).
 - **Buttons (D-140):** `if { when, then, else }`, `set` (a declared screen value from a formula, applied by the browser,
   visitors too), `confirm` (the browser asks first) and "=row" as a row action's record. A create form's file and
   picture fields go onto the record once its button made it (`created`; a visitor's only for that record, 3 files of
@@ -339,6 +341,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `tests/server/appsListParts.test.js`
 - `tests/server/appsQuickActions.integration.test.js`
 - `tests/client/appLists.vitest.js`
+- `tests/client/appBoardCards.vitest.js`
 - `tests/client/appSnapshot.vitest.js`
 - `tests/client/appBotChat.vitest.js`
 - `tests/client/appBotChatReply.vitest.js`

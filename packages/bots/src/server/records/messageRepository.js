@@ -14,6 +14,34 @@ const PREVIEW_KINDS = Object.freeze(["text", "choice", "connect", "handover", "f
 export const MADE_KINDS = Object.freeze(["files", "page", "chart", "pictures", "view"]);
 // What search finds among them by name; views are the home's, found among its apps (D-55).
 const SEARCHED_MADE = Object.freeze(MADE_KINDS.filter((kind) => kind !== "view"));
+
+/**
+ * How many of a chat's messages are before `start`, counted up to `cap`, however long the chat (a bot's window,
+ * seatWindows.js): the count of those from the `cap`-th newest of them on (all of them when there are fewer), so both
+ * reads are ranges of the chat's index (ix_messages_conversation) of at most `cap` rows. Not a count(*) over a capped
+ * derived table joined back to the scoped table: PostgreSQL can plan that join to take a minute.
+ * @param {ResourceHandle} messages the messages handle
+ * @param {string} chatId
+ * @param {string} start a message id
+ * @param {number} cap
+ * @param {CallOptions} options
+ * @returns {Promise<number>}
+ */
+// Knex: report - a count of a chat's messages before one, bounded by the cap-th newest of them as a subquery, which no
+// aggregate's filters express
+export async function countBefore(messages, chatId, start, cap, options) {
+  const before = (query, alias) => query
+    .where(messages.column("conversationId", alias), String(chatId))
+    .where(messages.column("id", alias), "<", String(start));
+  const { query: nth } = await messages.scopedQuery({ alias: "n" }, passedOn(options));
+  before(nth, "n").orderBy(messages.column("id", "n"), "desc").offset(Number(cap) - 1).limit(1).select(messages.column("id", "n"));
+  const { query } = await messages.scopedQuery({ alias: "k" }, passedOn(options));
+  const [counted] = await before(query, "k")
+    .where(messages.column("id", "k"), ">=", messages.raw("coalesce((?), 0)", [nth]))
+    .select(messages.raw("count(*) as n"));
+  return Number(counted?.n || 0);
+}
+
 /**
  * A chat's messages (D-15, D-48, D-112): written, paged, caught up on, previewed, searched and read back for a reply.
  * A message is a person's (author_user_id), a bot's (author_bot_id) or Mercbot's own (neither); role says which.

@@ -89,15 +89,16 @@ test("every AI call, computer's time and command is recorded with what it cost a
   const summary = await knex("usage_events").where({ workspace_id: homeId }).orderBy("id", "desc").first("bot_id", "user_id");
   assert.deepEqual([String(summary.bot_id), summary.user_id], [botId, null], "the bot's, for no one");
 
-  // A computer's time is never stopped for what it uses, and is counted in seconds awake, at no cost of its own.
+  // A computer's time is never stopped for what it uses, and is counted in seconds awake, at no cost of its own: each
+  // block as it renews, and the rest when it sleeps.
   const computer = await recorder.startComputerTime({ computerId: "1", botId });
-  for (let block = 0; block < 2; block += 1) assert.equal(await recorder.renewComputerTime(computer), true);
-  assert.equal(await recorder.finishComputerTime(computer, 1250), true);
+  for (let block = 0; block < 2; block += 1) assert.equal(await recorder.renewComputerTime(computer, 600), true);
+  assert.equal(await recorder.finishComputerTime(computer, 50), true);
   assert.equal(await recorder.release(await recorder.startComputerTime({ computerId: "2", botId })), true, "one that couldn't start is let go (D-206)");
   assert.equal(await sum(knex, "usage_daily", "seconds", { workspace_id: homeId, kind: "computer" }), 1250);
   assert.equal(await sum(knex, "usage_daily", "calls", { workspace_id: homeId, kind: "computer" }), 0);
   assert.equal(await sum(knex, "usage_daily", "cost_nano", { workspace_id: homeId, kind: "computer" }), 0);
-  assert.deepEqual((await knex("usage_events").where({ workspace_id: homeId, kind: "computer" }).orderBy("id")).map((row) => row.seconds), [1250], "a row for each time it was awake, none for one that couldn't start");
+  assert.deepEqual((await knex("usage_events").where({ workspace_id: homeId, kind: "computer" }).orderBy("id")).map((row) => row.seconds), [600, 600, 50], "a row for each block it was awake and the rest, none for one that couldn't start");
 
   // A command's computation is never stopped for what it uses, and is counted in seconds, without a row of its own.
   const command = await recorder.startComputation({ botId, userId: memberId });
@@ -118,6 +119,21 @@ test("every AI call, computer's time and command is recorded with what it cost a
   const largest = await recorder.open({ userId: memberId, botId, provider: "together", requestChars: 3e9, mostOutput: 1e9 });
   assert.equal(await recorder.finish(largest, { state: "failed" }), true);
   assert.equal(await recorder.pausedMessage(homeId), null);
+});
+
+test("a computer's block that crosses midnight (UTC) counts each part on the day it fell", async (context) => {
+  const { knex, recorder: make, homeId, botId } = await setup(context);
+  const midnight = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+  const recorder = make(() => new Date(midnight.getTime() + 4 * 60 * 1000));
+  const computer = await recorder.startComputerTime({ computerId: "3", botId });
+  assert.equal(await recorder.renewComputerTime(computer, 600), true);
+  const days = await knex("usage_daily").where({ workspace_id: homeId, kind: "computer" }).orderBy("day")
+    .select(knex.raw("to_char(day, 'YYYY-MM-DD') as day"), "seconds");
+  const yesterday = new Date(midnight.getTime() - 1).toISOString().slice(0, 10);
+  assert.deepEqual(days.map((row) => [row.day, Number(row.seconds)]), [
+    [yesterday, 360],
+    [midnight.toISOString().slice(0, 10), 240]
+  ]);
 });
 
 test("work a routine or a watch runs is counted for its task too: its AI calls and commands, never a computer's time", async (context) => {
@@ -227,7 +243,7 @@ test("owners and admins see the whole home's spending; a member sees their own u
 
   const whole = await reports.report(homeId, owner);
   assert.equal(whole.totalNano, 7.5e8 + pictures);
-  assert.deepEqual(whole.byKind.map((row) => [row.kind, row.spentNano, row.images]).sort(), [["economy", 2.5e8, 0], ["images", pictures, 2], ["premium", 5e8, 0]]);
+  assert.deepEqual(whole.byKind.map((row) => [row.name, row.spentNano, row.images]), [["AI", 7.5e8, 0], ["Pictures", pictures, 2]], "the premium and the economy AI, one line (Q32)");
   assert.deepEqual(whole.byBot, [{ botId, name: "Scout", spentNano: 7.5e8 + pictures, calls: 3 }]);
   assert.deepEqual(whole.byPerson.map((row) => [row.name, row.spentNano]), [["Olive", 5e8], ["Max", 2.5e8 + pictures]]);
   assert.deepEqual(whole.byDay.filter((day) => day.spentNano).map((day) => day.day), [new Date().toISOString().slice(0, 10)], "days are UTC's");
@@ -237,15 +253,16 @@ test("owners and admins see the whole home's spending; a member sees their own u
   const { stream } = reports.exportCsv(homeId, owner);
   const lines = (await text(stream)).trim().split("\r\n");
   assert.equal(lines[0], "Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD)");
-  assert.ok(lines.includes(`${new Date().toISOString().slice(0, 10)},Scout,Olive,Premium AI,1,0,0,0.5`), lines.join("\n"));
+  assert.ok(lines.includes(`${new Date().toISOString().slice(0, 10)},Scout,Olive,AI,1,0,0,0.5`), lines.join("\n"));
   assert.equal(lines.length, 4);
 
-  // A copy built on Mercbot names the kinds its way: kinds given one name are one line, and the CSV says that name.
-  const named = createReports({ resources, systemContext, profiles, kindNames: { premium: "AI", economy: "AI", images: "Pictures" } });
-  const merged = await named.report(homeId, owner);
-  assert.deepEqual(merged.byKind.map((row) => [row.name, row.spentNano, row.calls]).sort(), [["AI", 7.5e8, 2], ["Pictures", pictures, 1]]);
+  // A copy built on Mercbot names the kinds its way: kinds given their own names are their own lines, and the CSV
+  // says those names.
+  const named = createReports({ resources, systemContext, profiles, kindNames: { premium: "Quick AI", economy: "Patient AI", images: "Pictures" } });
+  const apart = await named.report(homeId, owner);
+  assert.deepEqual(apart.byKind.map((row) => [row.name, row.spentNano, row.calls]).sort(), [["Patient AI", 2.5e8, 1], ["Pictures", pictures, 1], ["Quick AI", 5e8, 1]]);
   const namedLines = (await text(named.exportCsv(homeId, owner).stream)).trim().split("\r\n");
-  assert.ok(namedLines.includes(`${new Date().toISOString().slice(0, 10)},Scout,Olive,AI,1,0,0,0.5`), namedLines.join("\n"));
+  assert.ok(namedLines.includes(`${new Date().toISOString().slice(0, 10)},Scout,Olive,Quick AI,1,0,0,0.5`), namedLines.join("\n"));
   assert.equal(await knex("usage_events").where({ workspace_id: homeId }).count({ n: "*" }).first().then((row) => Number(row.n)), 3);
 });
 
@@ -304,17 +321,17 @@ test("a report adds up any range of days by day, kind, bot and person from the t
   assert.equal(csv.fileName, `mercbot-spending-${today}-to-${today}.csv`);
   assert.deepEqual((await read(csv)).split("\r\n"), [
     "Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD)",
-    `${today},Scout,Olive,Premium AI,1,0,0,0.5`,
-    `${today},"'=HYPERLINK(""x"")",Max,Economy AI,1,0,0,0.25`,
+    `${today},Scout,Olive,AI,1,0,0,0.5`,
+    `${today},"'=HYPERLINK(""x"")",Max,AI,1,0,0,0.25`,
     ""
   ]);
   assert.deepEqual((await read(reports.exportCsv(home.id, { ...member, from: today, to: today }))).split("\r\n").slice(1), [
-    `${today},"'=HYPERLINK(""x"")",Max,Economy AI,1,0,0,0.25`,
+    `${today},"'=HYPERLINK(""x"")",Max,AI,1,0,0,0.25`,
     ""
   ], "a member's CSV is their own use");
   assert.deepEqual((await read(reports.exportCsv(home.id, { ...owner, from: `${oldMonth}-01`, to: oldLast }))).split("\r\n"), [
     "Month,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD)",
-    `${oldMonth},Scout,Olive,Premium AI,4,0,0,3`,
+    `${oldMonth},Scout,Olive,AI,4,0,0,3`,
     ""
   ], "an older month, a line per bot, person and kind");
   // A CSV longer than a page reads every row once, in order.
@@ -325,6 +342,48 @@ test("a report adds up any range of days by day, kind, bot and person from the t
   assert.deepEqual(long, Array.from({ length: 250 }, (_, index) => `${today},Bot ${index},Olive,Pictures,1,1,0,1`));
   assert.deepEqual([csvDollars(1), csvDollars("123456789012"), csvDollars(-5e8), csvDollars(0)], ["0.000000001", "123.456789012", "-0.5", "0"]);
   assert.deepEqual([csvCell("+1"), csvCell("@a"), csvCell("-2"), csvCell(-2), csvCell("a,b"), csvCell(null)], ["'+1", "'@a", "'-2", "-2", "\"a,b\"", ""]);
+});
+
+test("the premium and the economy AI's work is one \"AI\" line in a report and in its CSV, the other kinds their own", async (context) => {
+  const { knex, resources, systemContext, profiles, homeId, ownerId, botId } = await setup(context);
+  const reports = createReports({ resources, systemContext, profiles });
+  const today = new Date().toISOString().slice(0, 10);
+  const row = (kind, calls, costNano, extra = {}) => ({ workspace_id: homeId, day: today, bot_id: botId, user_id: ownerId, kind, bot_name: "Scout", calls, cost_nano: costNano, ...extra });
+  await knex("usage_daily").insert([
+    row("premium", 3, 0.5 * NANO),
+    row("economy", 2, 0.25 * NANO),
+    row("images", 1, 0.125 * NANO, { images: 1 }),
+    row("computation", 0, 0, { seconds: 42 })
+  ]);
+  const owner = { userId: ownerId, manages: true, from: today, to: today };
+  const { byKind } = await reports.report(homeId, owner);
+  assert.deepEqual(byKind.map((line) => [line.name, line.calls, line.spentNano]), [
+    ["Commands", 0, 0],
+    ["AI", 5, 0.75 * NANO],
+    ["Pictures", 1, 0.125 * NANO]
+  ]);
+  let text = "";
+  for await (const chunk of reports.exportCsv(homeId, owner).stream) text += chunk;
+  assert.deepEqual(text.split("\r\n"), [
+    "Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD)",
+    `${today},Scout,Olive,Commands,0,0,42,0`,
+    `${today},Scout,Olive,AI,5,0,0,0.75`,
+    `${today},Scout,Olive,Pictures,1,1,0,0.125`,
+    ""
+  ]);
+
+  // A bot's AI line whose economy row ends a page and premium row starts the next is still one line.
+  const size = resources.usageDaily.pageLimits().request;
+  await knex("usage_daily").where({ workspace_id: homeId }).del();
+  await knex("usage_daily").insert([
+    ...Array.from({ length: size - 1 }, (_, index) => row("images", 1, NANO, { bot_id: 100_000 + index, bot_name: `Bot ${index}`, images: 1 })),
+    row("economy", 2, 0.25 * NANO, { bot_id: 200_000, bot_name: "Last" }),
+    row("premium", 3, 0.5 * NANO, { bot_id: 200_000, bot_name: "Last" })
+  ]);
+  text = "";
+  for await (const chunk of reports.exportCsv(homeId, owner).stream) text += chunk;
+  const lines = text.split("\r\n").slice(1, -1);
+  assert.deepEqual([lines.length, lines.at(-1)], [size, `${today},Last,Olive,AI,5,0,0,0.75`]);
 });
 
 test("daily totals older than 13 months are archived by home range once, by servers sweeping together, then dropped", async (context) => {

@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { accountApi, nanoMoney } from "./accountApi.js";
 import { homeChanges } from "./homesApi.js";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
-import { KIND_LABELS, PERIODS, barWidths, daysKeptFrom, isoDay, kindAmount, periodRange, rangeProblem, stepPeriod } from "./spendingView.js";
+import { PERIODS, barWidths, daysKeptFrom, isoDay, kindAmount, kindRows, periodRange, rangeProblem, stepPeriod } from "./spendingView.js";
 
 // A spending report (D-76): a day, a week, a month or any range up to a year, as a chart by day and the totals by
 // kind, by bot and, for owners and admins, by person; the whole home for its owners and admins, a member's own use
@@ -26,10 +26,7 @@ const atLatest = computed(() => period.value !== "custom" && periodRange(period.
 const atEarliest = computed(() => ["day", "week"].includes(period.value)
   && periodRange(period.value, stepPeriod(period.value, anchor.value, -1)).from < daysKeptFrom());
 
-const ORDER = Object.keys(KIND_LABELS);
-const kinds = computed(() => (report.value?.byKind || [])
-  .filter((row) => row.spentNano > 0 || row.calls > 0 || row.seconds > 0)
-  .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)));
+const kinds = computed(() => kindRows(report.value?.byKind));
 const bots = computed(() => report.value?.byBot || []);
 const people = computed(() => report.value?.byPerson || []);
 const botWidths = computed(() => barWidths(bots.value));
@@ -101,8 +98,8 @@ defineExpose({ load });
           </div>
           <p v-else-if="!report.daysKept" class="mb-set-row mb-report__hint">Day-by-day totals are kept 13 months; older months keep only their monthly totals, so there's no chart.</p>
           <p class="mb-set-row mb-report__part">By kind</p>
-          <div v-for="row in kinds" :key="row.kind" class="mb-set-row mb-report__line">
-            <span class="mb-report__name">{{ row.name || KIND_LABELS[row.kind] || row.kind }}</span>
+          <div v-for="row in kinds" :key="row.name" class="mb-set-row mb-report__line">
+            <span class="mb-report__name">{{ row.name }}</span>
             <span class="mb-report__detail">{{ kindAmount(row) }}</span>
             <span class="mb-report__amount">{{ nanoMoney(row.spentNano) }}</span>
           </div>

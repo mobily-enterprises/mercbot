@@ -17,9 +17,9 @@ const AppsFeature = defineFeature({
   domain: "apps",
   // The apps tables (tableResources.js), with the filters platformTables.js declares; the runtime tables are AnyAPI's.
   owns: withPlatformSearch(TABLE_RESOURCES),
-  // The watch loop, due scripts, the pruning of scripts' old runs and the sweep of unused practice
-  // copies of drafts run over every home.
-  systemScope: "check app watches, run due scripts, prune old script runs and clear unused practice copies of drafts in every home",
+  // The watch loop, due scripts, the pruning of scripts' old runs and finished app jobs, and the sweep of unused
+  // practice copies of drafts run over every home.
+  systemScope: "check app watches, run due scripts, prune old script runs and finished app jobs and clear unused practice copies of drafts in every home",
   requires: {
     records: "mercbot.bots.records",
     http: "runtime.http",
@@ -60,6 +60,9 @@ const AppsFeature = defineFeature({
     const connected = () => capabilities.connectedApps;
     const apps = createAppsRuntime({ resources, systemContext, records, anyapi, notices, env, homes: workspaces, connected });
     const reports = createAppsRepository(resources);
+    // app_jobs: queued by apps (queueTask), claimed by the bots' app job runner in its system context, and finished
+    // ones past their months pruned here (Q14).
+    const jobs = createAppJobs({ appJobs: resources.appJobs });
     // Only a web server that is serving checks watches (D-15, D-131); on shutdown it finishes the
     // claim in hand (D-19).
     let watchLoop = null;
@@ -68,6 +71,7 @@ const AppsFeature = defineFeature({
       watchLoop = apps.watches.start({
         prune: async () => {
           await apps.scripts.prune();
+          await jobs.prune({ context: systemContext("prune finished app jobs") });
           await apps.practices.sweep();
         },
         also: () => apps.scripts.runDue({ matchChanges: apps.watches.matchChanges })
@@ -129,7 +133,7 @@ const AppsFeature = defineFeature({
         // How an upload of a record's file is read ({ receive, limit }, or null before the files feature plugs in).
         recordUploads: apps.recordUploads,
         // app_jobs: queued by apps (queueTask), claimed by the bots' app job runner in its system context.
-        jobs: createAppJobs({ appJobs: resources.appJobs }),
+        jobs,
         // The home's Activity trail, for what other features record there (an unlinked copy, D-31): an
         // entry `{ actor, via, action, changes }` in the call's home; recordEach writes several in one statement.
         activity: Object.freeze({

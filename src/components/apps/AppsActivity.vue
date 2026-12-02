@@ -103,6 +103,8 @@ function summary(event) {
   if (c.changedFormula) return `changed how ${c.changedFormula.key} is calculated`;
   if (c.renamedField) return `renamed ${c.renamedField.from?.label} to ${c.renamedField.to?.label || c.renamedField.to?.key}`;
   if (c.removedField) return `removed the field ${c.removedField.label || ""}`;
+  // A table everyone shared, made each person's own by its app's update (D-145).
+  if (c.madePersonal) return `made ${c.madePersonal.table || tableById.value.get(event.tableId)?.label || "a table"} each person's own`;
   if (c.createdApp) return `created the app ${c.createdApp.name}`;
   if (c.publishedVersion) return `published version ${c.publishedVersion.number}${c.publishedVersion.summary ? `: ${c.publishedVersion.summary}` : ""}`;
   if (c.builder) return `made ${c.builder.name} the Builder`;

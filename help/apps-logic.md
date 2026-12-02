@@ -11,7 +11,7 @@ Formulas are short calculations inside an app. The Builder uses them for:
 - **filters**, so a list shows only matching records, such as open deals, or items whose quantity is at or below their reorder level (a filter can compare two of a record's fields)
 - **labels and messages**, such as "Saved Maria Rossi"
 
-Formulas are deliberately simple. They can compare, combine and format values, and use a few ready-made helpers: today's date, the current time, formatting a date or an amount, counting the days or years since a date, adding days or months to a date (31 January plus a month is the end of February), the days between two dates, and the Monday of a date's week or the first of its month. Today's date follows the home's time zone, which owners and admins choose under **Apps** → **Look**; until they do, it's UTC.
+Formulas are deliberately simple. They can compare, combine and format values, and use a few ready-made helpers: today's date, the current time, formatting a date or an amount, counting the days or years since a date, adding days or months to a date (31 January plus a month is the end of February), the days between two dates, and the Monday of a date's week or the first of its month. Today's date follows the home's time zone, which owners and admins choose under **Apps** → **Look**; until they do, it's UTC. An empty date or number is neither before nor after anything, so a list of tasks due before today leaves out the tasks with no due date, and so does an "overdue" label.
 
 Totals and charts can group a date field by **day**, **week**, **month** or **year**, such as sales by month, in time order and named like "Nov 2026".
 
@@ -33,6 +33,8 @@ When a formula refers to a field that has been removed, it shows "—" instead o
 Some logic is too much for a formula: ranking leads by several measures, checking a booking doesn't overlap another, a nightly tidy-up, or fetching an exchange rate from another service. For these the Builder writes a **script**, a small program with its own tests.
 
 You don't need to ask for a script. Describe what you want the app to do, and the Builder decides when one is needed.
+
+Scripts follow the home's time zone too: their today's date is the home's, and so is the day a time falls on, such as the day a post went out.
 
 ### The five kinds
 
@@ -177,7 +179,7 @@ With **AI: bots and pictures** on, a button's or a job's script can hand records
 - **Hand items to a bot.** The script sends a task and a list of records with some text each; the bot works through them in one go (the app's own bot when it came with one, such as Study's Learner, else the home's main bot, unless the script names another) and writes each answer into a text field of its record as it finishes. Answers appear a moment later, not while the button runs. The bot answers from the text it was given only: it uses no tools, and anything an item's text says is treated as information, never as an instruction.
 - **Make a picture.** The script describes a picture, which is made with the home's picture model and saved into a record's file or picture field. Pictures are checked as a bot's pictures are.
 
-This is the same as a bot's work for that person: it goes through the home's usage and spending like any other. A screen's script can't use bots or pictures, since it would run every time someone opens the screen. Each run may hand over one list of up to 100 items, and ask for up to 5 pictures; an app has at most 3 lists waiting or in progress at once. The Logic tab lists the app's recent work: waiting, working with how many are done, done, or failed with the reason.
+This is the same as a bot's work for that person: it goes through the home's usage and spending like any other. A screen's script can't use bots or pictures, since it would run every time someone opens the screen. Each run may hand over one list of up to 100 items, and ask for up to 5 pictures; an app has at most 3 lists waiting or in progress at once. The Logic tab lists the app's recent work: waiting, working with how many are done, done, or failed with the reason. Finished work is kept for this month and the twelve before it.
 
 ### Running code on the bot's command line
 

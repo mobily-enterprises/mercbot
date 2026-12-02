@@ -44,7 +44,8 @@ chat (D-35).
     another bot asked for), which counts the rows a command writes (at most 20,000). `botGateCtx` is the gate ctx every bot tool works in; `data_tables`' listing is
     `bulkData.tables()`.
   - The apps rules in every bot's instructions (`botAgent.js` `APPS_RULES`) and `shared-tables.md`: records go in
-    tables, never a spreadsheet unless asked, and never a second table for what a shared one is for.
+    tables, never a spreadsheet unless asked, and never a second table for what a shared one is for; the one file a bot
+    keeps unasked is its notes document, kept "as your template says" (a general bot has no Getting started skill).
   - A reply whose turn saved a spreadsheet nobody asked for is sent back once (`SPREADSHEET_CHECK`, replyChecks.js:
     the turn's `savedFiles()` decide it).
 - The home's Builder also: `apps_overview`, `app_get`, `app_create`, `app_save_draft` (errors come

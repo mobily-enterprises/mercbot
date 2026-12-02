@@ -15,7 +15,7 @@ You don't need to stay on the page. The bot keeps working on Mercbot's servers, 
 
 ### Attach files
 
-Select **+** beside the message box, then **Attach files**. You can attach several files at once. Each file appears above the message box; remove one with its cross. You can send files on their own or add a note.
+Select **+** beside the message box, then **Attach files**. You can attach several files at once. Each file appears above the message box; remove one with its cross, which shows when you point at the file on a computer and is always there on a phone or tablet. You can send files on their own or add a note.
 
 Attached files are kept in the chat's folder, so its bots can read them now and later in the conversation. See [Files, documents and pictures](/help/files) for what bots can read and the size limits.
 

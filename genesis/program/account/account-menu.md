@@ -92,8 +92,8 @@ Vault's photos, and the files feature for the rest (`files/files.md`).
 Metering (D-56, D-73): work done for someone runs inside `track({ userId, botId, workspaceId })` from
 `@local/account/meter`. Bots routes, routine runs and computer work forwarded to another server run inside it. Every AI
 request (bot replies, rules, status lines, compaction, scripts, Stagehand, pictures and the Vault's photos) goes through
-`aiFetch(env, work)` (`@local/account/model`), whose `createMeteredFetch(env, provider, { kind, purpose })` records it
-as the kind of AI its work runs on: the meter's recorder opens the call before it goes out (with its size, the longest
+`aiFetch(env, work)` (`@local/account/model`), whose `createMeteredFetch(env, provider, { kind, purpose }, send)` records it
+as the kind of AI its work runs on, once, around the provider layer's own sending (`send`): the meter's recorder opens the call before it goes out (with its size, the longest
 reply it asks for and the pictures it asks for: Gemini's image output, `candidateCount` of them), and the call doesn't
 go out when opening it fails; then the meter reads the provider's own figures (cache-hit, cache-miss and output tokens
 in DeepSeek's, the OpenAI-style or the Anthropic form, Gemini's `usageMetadata` and its pictures, or a stream's last
@@ -104,21 +104,24 @@ it ends, and nothing else the same person or bot does meanwhile: a discussion's 
 A call made outside tracked work belongs to no one: it goes out unrecorded, with a warning. A computer's time is
 opened ten minutes at a time as it wakes (computerManager's `withTime`, `meter.startComputerTime`), and one that can't
 start lets it go (`release`) and counts nothing; `computerTime.js` renews it before each block runs out while it's
-awake (frozen too, D-199), puts it to sleep when a renewal is refused (`TIME_REFUSED`), and records the seconds it was
-awake once it sleeps, or when its server stops (`stop()`, D-19), for every computer still awake there (D-206; until
-2 Dec 2026 a computer was counted a day at a time). Until then the time lives in the server's memory: a crash loses
-it, and a stretch across midnight is counted on the day it sleeps (D-19's open note).
+awake (frozen too, D-199), each renewal recording the whole seconds since the last record
+(`renewComputerTime(ticket, seconds)`), puts it to sleep when a renewal is refused (`TIME_REFUSED`; seconds a renewal
+couldn't record stay owed), and records the rest once it sleeps, or when its server stops (`stop()`, D-19), for every
+computer still awake there (`finishComputerTime(ticket, seconds)`, D-206; until 2 Dec 2026 a computer was counted a day
+at a time). A server that crashes loses at most one block of each computer awake there.
 Commands' computation is opened ten minutes at a time (`meter.startComputation`, `COMPUTATION_BLOCK_SECONDS`);
 `shell.js` renews it while a command runs, stops the command when a renewal is refused, and records the seconds it ran.
 
 Mercbot's own recorder (`usage.js`, `createUsageRecorder`) counts each finished piece of work for its home, person and
 bot (a bot's home, maker and name are read once every ten minutes) and never refuses or stops any: opening always
-answers, a command's renewal always says yes, and `pausedMessage` is null for every home. An AI call's cost
+answers, a command's or a computer's renewal always says yes, and `pausedMessage` is null for every home. A
+computer's renewal and its finish each count the seconds they're given (none: no row), each part on the UTC day it
+fell, so a block across midnight is two. An AI call's cost
 (`cost_nano`, whole nanodollars in bigint) is what its provider reported (DeepInfra's `estimated_cost`), else its tokens
 at the provider's list prices (`providerCostNano` in `cost.js`: Gemini's picture model's for pictures, its reading
 model's, `readingPrices`, for the rest); a computer's and a command's seconds are counted as use with no cost. Each
 finished piece of work adds to `usage_daily` (by home, day, bot, person and kind, kept 13 months) and `usage_monthly`
-(by month, kept for good), and an AI call and each time a computer was awake keep their own row in `usage_events` (kept 14 days in
+(by month, kept for good), and an AI call and each block of a computer's time awake keep their own row in `usage_events` (kept 14 days in
 daily partitions), in one transaction, again if a first use of a row raced another server's. `computer_days` kept the
 day each computer was last counted while computers were counted by the day; nothing writes it now. The measures are
 calls (none for a computer or commands; a computer's days before 2 Dec 2026), estimated calls, cache-hit, cache-miss and output tokens, images, seconds and
@@ -141,7 +144,9 @@ meter's `spentSince` and `pausedMessage` are its (D-206: `startComputerDay`, `co
 gone, and a copy's recorder with only those fails every wake). Its `open`, `startComputerTime` and `startComputation`
 may refuse work before it starts by throwing `refuseWork(message, { code, notice })` (`@local/account/meter`: a 402
 carrying `params.notice`, what a bot says in place of the work), and its `renewComputerTime` and `renewComputation` by
-answering false. Its `spending` (`summary`,
+answering false. Its `renewComputerTime(ticket, seconds)` gets, each block, the whole seconds awake since the last
+record, to count then, and its `finishComputerTime(ticket, seconds)` only the rest (0 or more): the two add up to the
+time awake. Its `spending` (`summary`,
 `report`, `exportCsv`, `tasks`) answers the spending routes in the same shapes, which it may add to, and its
 `archivedColumns` are the whole-number columns it adds to `usage_daily`, archived after Mercbot's own and summed in the
 archive's check. `createSpending` and `createReports` take `spend`, the totals' measure that is what was spent
@@ -169,12 +174,15 @@ that opens Settings → Spending; null, false and null in Mercbot's own). `GET �
 366 days, `{ scope, from, to, daysKept, totalNano, byDay, byKind, byBot, byPerson }`, each row with `spentNano`, by day,
 kind, bot and, for owners and admins, person: from `usage_daily` within its 13 months, and a whole older month from
 `usage_monthly`, without days; any other range older than 13 months is 400 `report_range_too_old`. Each `byKind` row
-has its `name`; a copy built on Mercbot may name the kinds its way (`createReports`' `kindNames`), and kinds given one
+has its `name`: **AI** (the premium and the economy AI, D-72, one row, its cost what each piece of work cost and its
+`calls` the AI calls, Q32; the totals keep the two kinds apart, as routing needs), **Pictures**, **Computer time** and
+**Commands**. A copy built on Mercbot may name the kinds its way (`createReports`' `kindNames`), and kinds given one
 name are one row. Work no person asked for (a chat's computer, a bot tidying its memory) is the person row named
 **Bots' own work**, which the report explains under it.
 `GET …/spending/export?from=&to=` is the same as a CSV, one line per day, or per month for an older month, bot, person
-and kind, with the columns Bot, Person, Kind, Uses, Pictures, Seconds and Spent (USD), streamed a page of totals at a
-time, formula-like names prefixed with an apostrophe. No route answers a bot's spending on its own, and no bot shows a
+and kind name (the two AI kinds' rows added up into one **AI** line, even across a page), with the columns Bot, Person,
+Kind, Uses, Pictures, Seconds and Spent (USD), streamed a page of totals at a time, formula-like names prefixed with an
+apostrophe. No route answers a bot's spending on its own, and no bot shows a
 price (D-73, the owner, 2026-11-20): what each bot cost is the report's `byBot`.
 
 Retention (`retention.js`), every server each hour: `mercbot_charge_partitions()` (the migration's) makes the
@@ -377,8 +385,9 @@ open General; the palette's section commands and See spending open their section
     (docs/architecture.md §3.1 rule 2), so the card form's two photo buttons stay
     disabled and say why.
 - **Spending (D-73, D-76):** this month (`AccountSettingsUsageSection.vue`, which the account page's Spending shows
-  too), a report of a Day, a Week, a Month or a Custom range of up to a year with a chart by day and the totals by kind,
-  bot and, for owners and admins, person, with Download CSV (`MercbotSpendingReport.vue`, `MercbotSpendingChart.vue`,
+  too), a report of a Day, a Week, a Month or a Custom range of up to a year with a chart by day and the totals by kind
+  (one **AI** line, then Pictures, Computer time and Commands; `kindRows` adds up kinds of one name), bot and, for
+  owners and admins, person, with Download CSV (`MercbotSpendingReport.vue`, `MercbotSpendingChart.vue`,
   `spendingView.js`), and How spending is counted: the AI providers' cost of the copy's own keys' work, as each reports
   it or at its list prices, with a chat's computer's time awake and commands counted as use with no cost (D-206). When this month's
   spending can't be read it says "Your spending couldn't be loaded." with Try again.
@@ -390,7 +399,9 @@ open General; the palette's section commands and See spending open their section
   everyone or whose answer was yes (`listedSections`). Mercbot adds none.
 
 DeepInfra (D-58) serves the same model in the OpenAI style; its layer adds `reasoning_effort: high` to each call, because
-it doesn't think unless asked. A Flex call that's refused or waits 2 minutes goes again at Standard.
+it doesn't think unless asked. A Flex call that's refused or waits 2 minutes goes again at Standard. The meter records
+around the layer's sending (`createMeteredFetch`'s `send`), so such a call is recorded once, as the attempt that
+answered: the refused or given-up Flex attempt is never counted (Q7).
 
 ## Proved by
 

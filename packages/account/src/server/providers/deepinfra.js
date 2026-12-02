@@ -18,7 +18,8 @@ const FLEX_PATIENCE_MS = 2 * 60 * 1000;
 
 /**
  * Flex (0.8x the price): the same call at the back of the queue, for work nobody is waiting on (D-59).
- * If DeepInfra refuses it (never charged) or it waits too long, the call goes again at Standard.
+ * If DeepInfra refuses it (never charged) or it waits too long, the call goes again at Standard. The meter records
+ * around this (providers/index.js aiFetch), so only the attempt that answered is recorded (Q7).
  * @param {typeof fetch} send
  * @returns {typeof fetch}
  */
