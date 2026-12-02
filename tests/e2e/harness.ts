@@ -1,17 +1,18 @@
-import { readFileSync } from "node:fs";
 import knexLib from "knex";
 import type { Knex } from "knex";
 import { expect, test as base, type Browser, type BrowserContext, type Locator, type Page, type Request as PageRequest, type Route } from "@playwright/test";
 
-// The browser suite's `test`: when the run started its own Test Previews (globalSetup.mjs), each
-// worker uses its own, on its own database, signed in as the first saved Preview identity. On
-// Vibe64's managed run the one target comes from the config, as before.
-type Target = { baseURL: string; storageState: string; database: string };
-const targets: Target[] = process.env.MERCBOT_E2E_TARGETS ? JSON.parse(readFileSync(process.env.MERCBOT_E2E_TARGETS, "utf8")) : [];
-const target = (parallelIndex: number): Target | undefined => targets[parallelIndex];
-
 /** The header a test puts on an answer it makes up itself (route.fulfill), so the API guard leaves it alone. */
 export const MADE_UP = "x-e2e-made-up";
+
+/**
+ * A picture of the page for a person to look at, kept only when the run asks for them (SHOTS_DIR set, e.g. a UI pass):
+ * no test checks them, and taking them cost about 47 s a whole run. A test that checks a picture takes its own.
+ */
+export async function keepShot(target: { screenshot: (options: Record<string, unknown>) => Promise<unknown> }, path: string, options: Record<string, unknown> = {}) {
+  if (!String(process.env.SHOTS_DIR || "").trim()) return;
+  await target.screenshot({ path, ...options });
+}
 
 /** How long the API guard waits, once a test has ended, for the API calls its pages are still waiting on. */
 const SETTLE_MS = 10_000;
@@ -147,8 +148,6 @@ export const test = base.extend<Guard>({
     await context.addInitScript(noNotifyReminders);
     await use(context);
   },
-  baseURL: async ({ baseURL }, use, testInfo) => use(target(testInfo.parallelIndex)?.baseURL ?? baseURL),
-  storageState: async ({ storageState }, use, testInfo) => use(target(testInfo.parallelIndex)?.storageState ?? storageState),
   // A person's own copy takes a change only from its own page, by its Origin (D-81): the test's own requests
   // (page.request) say they come from it, as the page's own do.
   extraHTTPHeaders: async ({ extraHTTPHeaders, baseURL }, use) => use(baseURL ? { ...extraHTTPHeaders, origin: new URL(baseURL).origin } : extraHTTPHeaders),
@@ -345,11 +344,11 @@ export async function holdDraftReads(page: Page, path: string, which: (read: Rec
 }
 
 /**
- * The worker's test database: its own copy, or on a managed run the test target's, BROWSER_TEST_DB_NAME, which the host
- * gives the specs as the first app server's copy (TEST_DB_NAME where a run has no browser test database).
+ * The worker's test database: its own Test Preview's copy, which JSKIT's harness puts in the worker's environment from
+ * the prepare module's (tests/support/browserTestServers.mjs), a local run's and a host's alike.
  */
 export function testDatabaseName() {
-  return target(Number(process.env.TEST_PARALLEL_INDEX))?.database ?? (process.env.BROWSER_TEST_DB_NAME || process.env.TEST_DB_NAME);
+  return process.env.BROWSER_TEST_DB_NAME;
 }
 
 /** The fixtures' home: the personal home of the copy's one person (tests/support/fixtures.mjs). */

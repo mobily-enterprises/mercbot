@@ -32,175 +32,247 @@ async function openSettings(page: Page, section: string) {
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
 }
 
-/**
- * Account settings, from the fixture home's Settings as a person opens them (General's Account details), at `section`
- * (its title in the sections' list) when one is given: the Bots and Spending sections read the home the page is in.
- */
-async function openAccountSettings(page: Page, section = "") {
-  await openSettings(page, "general");
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Account details", exact: true }).click({ timeout: 10_000 });
-  await expect(page).toHaveURL(/\/account(?:[?#].*)?$/u);
-  if (!section) return;
-  // Each section is a link named by its title in the page's list (Profile and Preferences say what they hold under it).
-  await page.getByRole("main").getByRole("link", { name: section, exact: true }).click({ timeout: 10_000 });
-  await expect(page).toHaveURL(/\/account\/[a-z]+(?:[?#].*)?$/u);
+/** The open Settings at another of its sections, picked from its list as a person picks it (`title`, settingsSections.js). */
+async function settingsSection(page: Page, title: string) {
+  const row = page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: title, exact: true });
+  await row.click({ timeout: 10_000 });
+  await expect(row).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("dialog", { name: "Settings" }).locator(".mb-settings__title")).toHaveText(title);
 }
 
-/** A screen, opened, and the part of it whose texts are read (a dialog), else the whole screen. */
-type Screen = { name: string; open: (page: Page) => Promise<void>; scope?: (page: Page) => Locator };
+/**
+ * The account settings page open at another of its sections, `path`, by its link in the page's list beside it (a
+ * computer's width).
+ */
+async function accountSection(page: Page, section: string, path: string) {
+  // Each section is a link named by its title in the page's list (Profile and Preferences say what they hold under it).
+  await page.getByRole("main").getByRole("link", { name: section, exact: true }).click({ timeout: 10_000 });
+  await expect(page).toHaveURL(new RegExp(`/account/${path}(?:[?#].*)?$`, "u"));
+}
+
+/**
+ * A screen, opened, and the part of it whose texts are read (a dialog), else the whole screen; `leave` puts away what
+ * it opened over the next screen of its group.
+ */
+type Screen = { name: string; open: (page: Page) => Promise<void>; scope?: (page: Page) => Locator; leave?: (page: Page) => Promise<void> };
 const dialogNamed = (name: string) => (page: Page) => page.getByRole("dialog", { name });
 
-// Screens that only read the fixture home, its account and Mercbot's own pages.
-const SCREENS: Screen[] = [
-  {
-    name: "Vera's chat, with a view's card",
-    open: async (page) => {
-      await openShell(page, `?bot=${(await botNamed(page, "Vera")).id}`);
-      await expect(page.getByRole("button", { name: "Open view Contacts by stage" }).getByText("Total").first()).toBeVisible();
-    }
+/** A dialog of the shell, opened by `open`, read, then closed with Escape so the next one opens over the same shell. */
+const shellDialog = (name: string, open: (page: Page) => Promise<void>): Screen => ({
+  name,
+  open: async (page) => {
+    await open(page);
+    await expect(page.getByRole("dialog", { name })).toBeVisible();
   },
+  scope: dialogNamed(name),
+  leave: async (page) => {
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name })).toBeHidden();
+  }
+});
+
+// Groups of screens that only read the fixture home, its account and Mercbot's own pages. A group's first screen loads
+// the page; each next one is reached from it as a person reaches it (a section, a tab, a link, a dialog), so a group
+// loads Mercbot once. Each screen is read in each scheme and at each width all the same.
+const SETTINGS = [
+  ["general", "General"], ["computer", "Computer"], ["permissions", "Permissions"], ["files", "Files"], ["templates", "Templates"],
+  ["main-bot", "Main bot and Builder"], ["common-knowledge", "Bots' common knowledge"], ["recurring-tasks", "Recurring tasks"],
+  ["vault", "Vault"], ["usage", "Spending"], ["link", "Mercbot account"], ["about", "About"]
+] as const;
+const APPS_TABS = [["", "My BotApps"], ["activity", "Activity"], ["templates", "Get BotApps"], ["scripts", "Scripts"], ["look", "Look"]] as const;
+
+const GROUPS: Array<{ name: string; screens: Screen[] }> = [
   {
-    name: "Vera's card",
-    open: async (page) => {
-      await openShell(page, `?bot=${(await botNamed(page, "Vera")).id}`);
-      await shell.chat(page).getByRole("button", { name: "Vera details" }).click({ timeout: 10_000 });
-      await expect(shell.details(page, "Vera's card")).toBeVisible();
-    }
+    name: "Vera's chat, her card and the shell's dialogs",
+    screens: [
+      {
+        name: "Vera's chat, with a view's card",
+        open: async (page) => {
+          await openShell(page, `?bot=${(await botNamed(page, "Vera")).id}`);
+          await expect(page.getByRole("button", { name: "Open view Contacts by stage" }).getByText("Total").first()).toBeVisible();
+        }
+      },
+      {
+        name: "Vera's card",
+        open: async (page) => {
+          await shell.chat(page).getByRole("button", { name: "Vera details" }).click({ timeout: 10_000 });
+          await expect(shell.details(page, "Vera's card")).toBeVisible();
+        }
+      },
+      {
+        name: "Search",
+        open: async (page) => {
+          await page.keyboard.press("Control+k");
+          await expect(page.getByRole("dialog").getByRole("combobox").or(page.getByRole("dialog").getByRole("textbox")).first()).toBeVisible();
+        },
+        scope: (page) => page.getByRole("dialog"),
+        leave: async (page) => {
+          await page.keyboard.press("Escape");
+          await expect(page.getByRole("dialog")).toHaveCount(0);
+        }
+      },
+      shellDialog("Add bots", (page) => shell.section(page, "Bots").getByRole("button", { name: "Add bots", exact: true }).click({ timeout: 10_000 })),
+      shellDialog("New room", (page) => shell.section(page, "Rooms").getByRole("button", { name: "New room", exact: true }).click({ timeout: 10_000 })),
+      shellDialog("New home", async (page) => {
+        await shell.sidebar(page).getByRole("button", { name: /^Home: .+\. Switch home$/u }).click({ timeout: 10_000 });
+        await page.getByText("Create a home").click({ timeout: 10_000 });
+        await expect(page.getByRole("dialog", { name: "New home" }).getByRole("heading", { name: "New home" })).toBeVisible();
+      })
+    ]
   },
   {
     name: "Files",
-    open: async (page) => {
-      await page.goto(`${HOME}/files`);
-      await expect(page.locator(".mb-files")).toBeVisible();
-      await expect(page.locator(".mb-files__skeleton")).toHaveCount(0);
-    }
+    screens: [{
+      name: "Files",
+      open: async (page) => {
+        await page.goto(`${HOME}/files`);
+        await expect(page.locator(".mb-files")).toBeVisible();
+        await expect(page.locator(".mb-files__skeleton")).toHaveCount(0);
+      }
+    }]
   },
-  ...["", "?tab=activity", "?tab=templates", "?tab=scripts", "?tab=look"].map((tab): Screen => ({
-    name: `Apps${tab ? ` (${tab.slice(5)})` : ""}`,
-    open: async (page) => {
-      await page.goto(`${HOME}/apps${tab}`);
-      await expect(page.locator(".apps-home__main")).toBeVisible();
-    }
-  })),
+  {
+    name: "BotApp Center's tabs",
+    screens: APPS_TABS.map(([tab, title], at): Screen => ({
+      name: `Apps${tab ? ` (${tab})` : ""}`,
+      open: async (page) => {
+        if (at === 0) await page.goto(`${HOME}/apps`);
+        else await page.getByRole("tab", { name: title, exact: true }).click({ timeout: 10_000 });
+        await expect(page).toHaveURL(tab ? new RegExp(`[?&]tab=${tab}(&|$)`, "u") : new RegExp(`${HOME}/apps$`, "u"));
+        await expect(page.locator(".apps-home__main")).toBeVisible();
+      }
+    }))
+  },
   {
     name: "The Contacts app",
-    open: async (page) => {
-      await page.goto(`${HOME}/apps/contacts`);
-      await expect(page.locator("thead th").first()).toBeVisible();
-    }
+    screens: [{
+      name: "The Contacts app",
+      open: async (page) => {
+        await page.goto(`${HOME}/apps/contacts`);
+        await expect(page.locator("thead th").first()).toBeVisible();
+      }
+    }]
   },
   {
     name: "The Orders app",
-    open: async (page) => {
-      await page.goto(`${HOME}/apps/orders`);
-      await expect(page.locator("thead th").first()).toBeVisible();
-    }
+    screens: [{
+      name: "The Orders app",
+      open: async (page) => {
+        await page.goto(`${HOME}/apps/orders`);
+        await expect(page.locator("thead th").first()).toBeVisible();
+      }
+    }]
   },
   {
     name: "The Reports app",
-    open: async (page) => {
-      await page.goto(`${HOME}/apps/reports`);
-      await expect(page.locator(".app-node--totals strong").last()).toBeVisible();
-    }
+    screens: [{
+      name: "The Reports app",
+      open: async (page) => {
+        await page.goto(`${HOME}/apps/reports`);
+        await expect(page.locator(".app-node--totals strong").last()).toBeVisible();
+      }
+    }]
   },
   {
-    // The app's chat open (D-147), Ask in the bar drawn as open. Its bot is the home's main bot, which the shell makes
-    // as it first opens. On a computer the chat is beside the app and the whole screen is read; on a phone it lies over
-    // the app, a temporary drawer, and only it is read, as a dialog is (a locator found again at each read).
     name: "The Contacts app with its chat open",
-    open: async (page) => {
-      await openShell(page);
-      await page.goto(`${HOME}/apps/contacts`);
-      await expect(page.locator("thead th").first()).toBeVisible();
-      await page.locator(".app-ask-bot").click();
-      await expect(page.getByRole("region", { name: "Chat with Mercbot" })).toBeVisible();
-    },
-    scope: (page) => page.locator("body:not(:has(.app-frame__chat.v-navigation-drawer--temporary)), .app-frame__chat.v-navigation-drawer--temporary")
+    screens: [{
+      // The app's chat open (D-147), Ask in the bar drawn as open. Its bot is the home's main bot, which the shell makes
+      // as it first opens. On a computer the chat is beside the app and the whole screen is read; on a phone it lies over
+      // the app, a temporary drawer, and only it is read, as a dialog is (a locator found again at each read).
+      name: "The Contacts app with its chat open",
+      open: async (page) => {
+        await openShell(page);
+        await page.goto(`${HOME}/apps/contacts`);
+        await expect(page.locator("thead th").first()).toBeVisible();
+        await page.locator(".app-ask-bot").click();
+        await expect(page.getByRole("region", { name: "Chat with Mercbot" })).toBeVisible();
+      },
+      scope: (page) => page.locator("body:not(:has(.app-frame__chat.v-navigation-drawer--temporary)), .app-frame__chat.v-navigation-drawer--temporary")
+    }]
   },
   {
     name: "The Contacts table's data",
-    open: async (page) => {
-      await page.goto(`${HOME}/apps/data/contacts`);
-      await expect(page.locator(".apps-table")).toBeVisible();
-    }
-  },
-  ...["general", "computer", "permissions", "files", "templates", "main-bot", "common-knowledge", "recurring-tasks", "vault", "usage", "link", "about"]
-    .map((section): Screen => ({ name: `Settings: ${section}`, open: (page) => openSettings(page, section), scope: dialogNamed("Settings") })),
-  {
-    name: "Search",
-    open: async (page) => {
-      await openShell(page);
-      await page.keyboard.press("Control+k");
-      await expect(page.getByRole("dialog").getByRole("combobox").or(page.getByRole("dialog").getByRole("textbox")).first()).toBeVisible();
-    },
-    scope: (page) => page.getByRole("dialog")
+    screens: [{
+      name: "The Contacts table's data",
+      open: async (page) => {
+        await page.goto(`${HOME}/apps/data/contacts`);
+        await expect(page.locator(".apps-table")).toBeVisible();
+      }
+    }]
   },
   {
-    name: "Add bots",
-    open: async (page) => {
-      await openShell(page);
-      await shell.section(page, "Bots").getByRole("button", { name: "Add bots", exact: true }).click({ timeout: 10_000 });
-      await expect(page.getByRole("dialog", { name: "Add bots" })).toBeVisible();
-    },
-    scope: dialogNamed("Add bots")
+    // Settings, each section from its list, then account settings from General's Account details, as a person opens
+    // them, and each of its sections from the page's list: the Bots and Spending sections read the home the page is in.
+    name: "Settings and account settings",
+    screens: [
+      ...SETTINGS.map(([section, title], at): Screen => ({
+        name: `Settings: ${section}`,
+        open: (page) => (at === 0 ? openSettings(page, section) : settingsSection(page, title)),
+        scope: dialogNamed("Settings")
+      })),
+      {
+        name: "Account settings",
+        open: async (page) => {
+          await settingsSection(page, "General");
+          await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Account details", exact: true }).click({ timeout: 10_000 });
+          await expect(page).toHaveURL(/\/account(?:[?#].*)?$/u);
+        }
+      },
+      ...[["Profile", "profile"], ["Preferences", "preferences"], ["Bots", "bots"], ["Spending", "usage"]]
+        .map(([section, path]): Screen => ({ name: `Account settings: ${section}`, open: (page) => accountSection(page, section, path) }))
+    ]
   },
   {
-    name: "New room",
-    open: async (page) => {
-      await openShell(page);
-      await shell.section(page, "Rooms").getByRole("button", { name: "New room", exact: true }).click({ timeout: 10_000 });
-      await expect(page.getByRole("dialog", { name: "New room" })).toBeVisible();
-    },
-    scope: dialogNamed("New room")
-  },
-  {
-    name: "New home",
-    open: async (page) => {
-      await openShell(page);
-      await shell.sidebar(page).getByRole("button", { name: /^Home: .+\. Switch home$/u }).click({ timeout: 10_000 });
-      await page.getByText("Create a home").click({ timeout: 10_000 });
-      await expect(page.getByRole("dialog", { name: "New home" }).getByRole("heading", { name: "New home" })).toBeVisible();
-    },
-    scope: dialogNamed("New home")
-  },
-  ...["", "Profile", "Preferences", "Bots", "Spending"].map((section): Screen => ({
-    name: `Account settings${section ? `: ${section}` : ""}`,
-    open: (page) => openAccountSettings(page, section)
-  })),
-  {
-    name: "Help",
-    open: async (page) => {
-      await page.goto("/help");
-      await expect(page.locator(".mb-help__nav")).toContainText("Getting started");
-    }
-  },
-  {
-    name: "A help page",
-    open: async (page) => {
-      await page.goto("/help/own-copy");
-      await expect(page.locator(".mb-help h1")).toHaveText("Running your own copy of Mercbot");
-    }
+    name: "Help and a help page",
+    screens: [
+      {
+        name: "Help",
+        open: async (page) => {
+          await page.goto("/help");
+          await expect(page.locator(".mb-help__nav")).toContainText("Getting started");
+        }
+      },
+      {
+        name: "A help page",
+        open: async (page) => {
+          await page.locator(".mb-help__nav").getByRole("link", { name: "Running your own copy of Mercbot", exact: true }).click({ timeout: 10_000 });
+          await expect(page).toHaveURL(/\/help\/own-copy$/u);
+          await expect(page.locator(".mb-help h1")).toHaveText("Running your own copy of Mercbot");
+        }
+      }
+    ]
   },
   {
     name: "Templates",
-    open: async (page) => {
-      await page.goto("/templates");
-      await expect(page.locator(".mb-gallery")).toBeVisible();
-    }
+    screens: [{
+      name: "Templates",
+      open: async (page) => {
+        await page.goto("/templates");
+        await expect(page.locator(".mb-gallery")).toBeVisible();
+      }
+    }]
   },
   {
     name: "A template",
-    open: async (page) => {
-      await page.goto("/templates/weekly-meal-planner");
-      await expect(page.locator(".mb-tpage__name")).toBeVisible();
-    }
+    screens: [{
+      name: "A template",
+      open: async (page) => {
+        await page.goto("/templates/weekly-meal-planner");
+        await expect(page.locator(".mb-tpage__name")).toBeVisible();
+      }
+    }]
   }
 ];
 
-for (const screen of SCREENS) {
-  test(`every text on ${screen.name} is readable, light and dark, on a phone and a computer`, async ({ page }) => {
-    await screen.open(page);
-    await expectEveryTextReadable(page, screen.name, screen.scope?.(page));
+for (const group of GROUPS) {
+  test(`every text on ${group.name} is readable, light and dark, on a phone and a computer`, async ({ page }) => {
+    // A screen takes about 4 s, most of it its four reads: a group is bounded at 10 s a screen, a test's 60 s at least.
+    test.setTimeout(Math.max(60_000, 10_000 * group.screens.length));
+    for (const screen of group.screens) {
+      await screen.open(page);
+      await expectEveryTextReadable(page, screen.name, screen.scope?.(page));
+      await screen.leave?.(page);
+    }
   });
 }
 

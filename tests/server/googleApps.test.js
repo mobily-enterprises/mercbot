@@ -339,6 +339,32 @@ test("a calendar's changes come from a sync token, every page, and a forgotten t
   assert.ok(calls.every((entry) => entry.auth === "Bearer key-1"));
 });
 
+// Google answers a sync token only for a read asked as the first was (its events.list: "all other query parameters should
+// be the same as for the initial synchronization"): one event per occurrence of a repeating one, both times.
+test("a calendar's changes since a sync token are asked as its first read was, one event per occurrence", async (context) => {
+  const calls = fakeGoogle(context, {
+    "syncToken=t1": [200, { items: [], nextSyncToken: "t2" }],
+    "/calendars/family%40group/events?timeMin": [200, { items: [], nextSyncToken: "t1" }]
+  });
+  await google.calendarChanges(appKey("key-1"), { calendarId: "family@group" });
+  await google.calendarChanges(appKey("key-1"), { calendarId: "family@group", syncToken: "t1" });
+  const asked = calls.map((call) => Object.fromEntries(new URL(call.url).searchParams));
+  assert.deepEqual(asked.map(({ timeMin: _from, ...rest }) => rest), [
+    { singleEvents: "true", maxResults: "250" },
+    { syncToken: "t1", singleEvents: "true", maxResults: "250" }
+  ]);
+});
+
+// The Calendar app keeps the version Google answers a change with (D-215), so the change coming back is left alone.
+test("a changed Google event answers its new version", async (context) => {
+  fakeGoogle(context, {
+    "/calendarList/primary": [200, { timeZone: "UTC" }],
+    "/calendars/primary/events/e1": [200, { etag: "\"3181\"", summary: "Lunch", start: { dateTime: "2026-11-03T14:00:00Z", timeZone: "UTC" }, end: { dateTime: "2026-11-03T15:00:00Z" } }]
+  });
+  const changed = await google.changeCalendarEvent(appKey("key"), { eventId: "e1", start: "2026-11-03T14:00", timeZone: "UTC" });
+  assert.equal(changed.etag, '"3181"');
+});
+
 test("an app asks Google for a calendar's notices at its webhook, and stops them", async (context) => {
   const calls = fakeGoogle(context, {
     "/events/watch": [200, { id: "ch-1", resourceId: "res-9", expiration: String(Date.UTC(2030, 2, 11)) }],

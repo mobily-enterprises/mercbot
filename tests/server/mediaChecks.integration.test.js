@@ -73,7 +73,19 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     },
     checkText: async () => ({ verdict: "allow" })
   };
-  const server = () => createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: resources.mediaChecks, systemContext, store });
+  // The database's time each row was taken, read in the transaction that took it (its now(), which the lease counts
+  // from), by the row's path: a lease is then read whole, however long its check took to start.
+  const takenAt = new Map();
+  const mediaChecks = Object.freeze({
+    ...resources.mediaChecks,
+    async claim(query, options) {
+      const taken = await resources.mediaChecks.claim(query, options);
+      const [{ at }] = (await options.trx.raw("select now()::text as at")).rows;
+      for (const row of taken) takenAt.set(row.path, at);
+      return taken;
+    }
+  });
+  const server = () => createMediaChecks({ guard: createMediaGuard(copy), mediaChecks, systemContext, store });
   const checks = server();
   const cat = await save("cat.png", PICTURE);
   const dog = await save("dog.mp4", MP4);
@@ -316,8 +328,8 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
       if (started.length === 6) sixStarted();
       if (started.length === 8) allStarted();
       const [row] = await knex("media_checks").where({ workspace_id: home, path: item.path })
-        .select(knex.raw("round(extract(epoch from check_after - now()))::int as wait"));
-      leases.push(row?.wait ?? null);
+        .select(knex.raw("extract(epoch from check_after - ?::timestamptz)::float as lease", [takenAt.get(item.path)]));
+      leases.push(row?.lease ?? null);
       await held;
     };
     // Each wait fails within seconds, rather than hanging, when the servers don't share the rows as they should.

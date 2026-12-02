@@ -1,4 +1,4 @@
-import { HOME, botNamed, directChat, expect, expectRefusal, openShell, shell, test, type Page } from "./harness";
+import { HOME, botNamed, directChat, expect, expectRefusal, openShell, shell, test, type Page, keepShot } from "./harness";
 
 // The file browser (D-47, D-112 R6), on the Test Preview target: in Otto's direct chat, his card's Files opens at his
 // own files, with the places as a picker (the card is narrow); a file uploaded into This chat is moved to Home files
@@ -50,7 +50,7 @@ test("a file moves from a chat's folder to Home files, is renamed, copied, dragg
   await card.getByRole("button", { name: "Upload to This chat" }).click();
   await (await chooser).setFiles({ name, mimeType: "text/plain", buffer: Buffer.from("hello from the test") });
   await expect(row(page, name)).toBeVisible();
-  await page.screenshot({ path: info.outputPath("chat-files.png") });
+  await keepShot(page, info.outputPath("chat-files.png"));
 
   // Move it to Home files: the place picker, then Move here. Out of a private chat it asks first (D-120, 905ca08): the
   // server's 409 until Continue sends it again, confirmed.
@@ -69,7 +69,7 @@ test("a file moves from a chat's folder to Home files, is renamed, copied, dragg
   await expect(place(page, "Home files")).toHaveAttribute("aria-current", "true");
   await expect(place(page, "Otto")).toBeVisible();
   await expect(row(page, name)).toBeVisible();
-  await page.screenshot({ path: info.outputPath("home-files.png") });
+  await keepShot(page, info.outputPath("home-files.png"));
   await chooseFromMenu(page, name, "Rename");
   const renamed = `renamed-${name}`;
   await page.locator(".v-dialog input").fill(renamed);
@@ -102,6 +102,6 @@ test("a file moves from a chat's folder to Home files, is renamed, copied, dragg
   const desk = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".mb-files__place-picker")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("home-files-phone.png") });
+  await keepShot(page, info.outputPath("home-files-phone.png"));
   if (desk) await page.setViewportSize(desk);
 });

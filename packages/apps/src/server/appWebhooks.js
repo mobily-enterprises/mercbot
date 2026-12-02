@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { resolveLocalAuthConfig } from "@jskit-ai/auth-provider-local-core/server/lib/index";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { accessOf, isPersonal } from "../shared/tableAccess.js";
 
 // Webhooks for apps (D-213, the owner, 2 Dec 2026: "a generic way to listen to webhook urls, an app can define its own
 // … a script should be able to reply to webhooks, not a bot, or flooding would lead to loss of credit"). A script opens
@@ -23,6 +24,11 @@ const NAME = /^[a-z][a-z0-9_]{0,39}$/u;
 // What a call reads of its address, the home it is in included.
 const WEBHOOK_FIELDS = Object.freeze(["id", "workspaceId", "appId", "name", "tableId", "generation", "closedAt"]);
 
+/** Where another service calls an app's webhook. */
+export const WEBHOOK_PATH = "/api/hooks/:token";
+// What a call's body may be (the owner, 2 Dec 2026): JSON, or none, as Google's notices are.
+const JSON_TYPE = /^application\/(?:[\w.+-]+\+)?json$/u;
+
 /** An error a call is answered with: its status and words. */
 export class WebhookError extends Error {
   constructor(statusCode, message, code) {
@@ -30,6 +36,17 @@ export class WebhookError extends Error {
     this.statusCode = statusCode;
     this.code = code;
   }
+}
+
+/**
+ * Why a call's body is refused before anything reads it (D-213): a webhook takes JSON or no body, so a form, as some
+ * services send by default, or any other kind is answered 415 with words its sender can act on. Null when it's taken.
+ * @param {unknown} contentType the call's Content-Type header, if any
+ */
+export function bodyTypeRefusal(contentType) {
+  const type = String(contentType || "").split(";")[0].trim().toLowerCase();
+  if (!type || JSON_TYPE.test(type)) return null;
+  return new WebhookError(415, `A webhook takes a JSON body (application/json), or none: this call's is ${type.slice(0, 100)}.`, "apps_webhook_json_only");
 }
 
 /**
@@ -99,6 +116,10 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
         if (!table.fields.some((field) => !field.obsolete && field.key === "body" && ["text", "longtext"].includes(field.type))) {
           throw new Error(`${table.label} needs a "body" field (long text) for a webhook's calls`);
         }
+        // A call is written by nobody of the home, so a table only some may change, or each person's own, would refuse
+        // every one of them.
+        const closedTo = isPersonal(table) ? "each person's own" : accessOf(table).change !== "everyone" ? "private" : null;
+        if (closedTo) throw new Error(`${table.label} is ${closedTo}: a webhook's calls come from no one in the home, so only a table everyone may change takes them`);
         if (open && !open.closedAt && open.tableId === table.id) return addressOf(open);
         const values = { tableId: table.id, closedAt: null, generation: open ? open.generation + 1 : 1 };
         const saved = open
@@ -116,11 +137,11 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
     };
   }
 
-  /** The open address a token names, checked against its seal; null for any other. */
+  /** The open address of an app still in the home (not removed) a token names, checked against its seal; null for any other. */
   async function addressed(token, options) {
     const [id, seal, extra] = String(token || "").split(".");
     if (!/^\d{1,18}$/u.test(id || "") || !seal || extra !== undefined) return null;
-    const [row] = await appWebhooks.queryAll({ filters: { id }, fields: WEBHOOK_FIELDS }, options);
+    const [row] = await appWebhooks.queryAll({ filters: { id, appLive: true }, fields: WEBHOOK_FIELDS }, options);
     if (!row || row.closedAt) return null;
     const expected = Buffer.from(sealOf(row));
     const given = Buffer.from(seal);
@@ -153,17 +174,6 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
     if (await overLimit(row, home)) throw new WebhookError(429, "This webhook has taken as many calls as it can for now.", "apps_webhook_busy");
     const lower = Object.fromEntries(Object.entries(headers || {}).map(([name, value]) => [name.toLowerCase(), value]));
     const dedupeKey = callKey(lower, text);
-    const fresh = await appWebhookCalls.withTransaction(home, async (txOptions) => {
-      const [taken] = await appWebhookCalls.queryAll({ filters: { webhookId: row.id, dedupeKey }, take: 1 }, txOptions);
-      if (taken) return false;
-      await appWebhookCalls.create({ webhookId: row.id, dedupeKey }, { ...txOptions, returning: "none" });
-      return true;
-    }).catch((error) => {
-      // The same call at once on two servers: the unique key lets one in.
-      if (error?.code === "23505" || error?.cause?.code === "23505") return false;
-      throw error;
-    });
-    if (!fresh) return { statusCode: 200, answer: { received: true, repeat: true } };
     const ctx = {
       options: home,
       actor: { type: "system", id: null, name: `Webhook ${row.name}` },
@@ -172,17 +182,22 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
     };
     const table = (await gate.tableFor(row.tableId, home)).table;
     const has = (fieldKey) => table.fields.some((field) => !field.obsolete && field.key === fieldKey);
-    try {
-      await gate.create(ctx, table.id, {
-        body: text,
-        ...(has("headers") ? { headers: keptHeaders(lower) } : {}),
-        ...(has("received") ? { received: now().toISOString() } : {})
-      });
-    } catch (error) {
-      // No record, so the call isn't kept either: the service's retry is taken as new, never refused as a repeat.
-      await appWebhookCalls.deleteWhere({ webhookId: row.id, dedupeKey }, { ...home, returning: "none" });
+    // The call is kept, by its key and the server's time (the limits' and the 30 days' clock), and made a record in one
+    // transaction: one its table refuses is kept nowhere, so its service's retry is no repeat.
+    const receivedAt = now().toISOString();
+    const fresh = await appWebhookCalls.withTransaction(home, async (txOptions) => {
+      const [taken] = await appWebhookCalls.queryAll({ filters: { webhookId: row.id, dedupeKey }, take: 1 }, txOptions);
+      if (taken) return false;
+      await appWebhookCalls.create({ webhookId: row.id, dedupeKey, receivedAt }, { ...txOptions, returning: "none" });
+      const values = { body: text, ...(has("headers") ? { headers: keptHeaders(lower) } : {}), ...(has("received") ? { received: receivedAt } : {}) };
+      await gate.create(ctx, table.id, values, { txOptions });
+      return true;
+    }).catch((error) => {
+      // The same call at once on two servers: the unique key lets one in.
+      if (error?.code === "23505" || error?.cause?.code === "23505") return false;
       throw error;
-    }
+    });
+    if (!fresh) return { statusCode: 200, answer: { received: true, repeat: true } };
     return { statusCode: 202, answer: { received: true } };
   }
 

@@ -22,6 +22,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `packages/apps/templates/assets.json`
 - `packages/apps/templates/budget.json`
 - `packages/apps/templates/canary.json`
+- `packages/apps/templates/calendar.json`
 - `packages/apps/templates/car_log.json`
 - `packages/apps/templates/chores.json`
 - `packages/apps/templates/contact_form.json`
@@ -88,14 +89,17 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   on demand for the copy's runners (`GET /api/w/:home/apps-catalogue`, `POST …/refresh`). A new commit's
   `templates/*.json` (at most 200, 512 KB each) is checked as the bundled apps are (shape, save check on its own
   tables, upgrades, each script's checks and tests); only when all pass is it recorded live (`app_catalogues`, one live
-  at most) and taken in by every server (`useTemplates`, in place) within a minute. A refused commit is recorded with
-  its problems and not checked again; an unreachable repository changes nothing. Unset, `BUNDLED_TEMPLATES` are the
-  catalogue.
+  at most) and taken in by every server (`useTemplates`, in place) within a minute. A refused commit (an app failing a
+  check, more than 200 apps, a file over 512 KB or not JSON) is recorded with its problems and not read again; an
+  unreachable repository changes nothing. Two servers making the same commit live at once both answer it live (the
+  one-live index lets one in, and the other finds it live). Unset, `BUNDLED_TEMPLATES` are the catalogue.
 - **Calendar (D-214, D-215):** events on the shared `events`, with `cal_calendars`, the one-to-one extensions
   `cal_event_links` and `cal_event_details`, and `cal_pushes` for Google's notices. `change_event` and `remove_event`
   change a linked event in Google first; the rule `linked_change_here` refuses any other change to it;
   `link_calendar`, `take_google_news`, `sync_hourly`, `renew_channels` and `unlink_calendar` keep it in sync through
-  `calendar_info`'s `changes`, `watch` and `stop`. It comes with Planner.
+  `calendar_info`'s `changes` (each occurrence of a repeating event on its own, the first read and those from a sync
+  token alike), `watch` and `stop`; a changed Google event answers its `etag`, which `change_event` keeps, so the
+  change coming back is left alone. It comes with Planner.
 
 
 - 59 templates, one file each in `packages/apps/templates/` (D-141, D-143, D-146; D-162's amendments of 30 Nov merged
@@ -216,6 +220,15 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   `appBot`), so a home has one Pantry however many of its apps it has; the app remembers it (`apps.bot_id`,
   `migrations/20261207140000_apps_bot.cjs`). Study comes with Learner. Each person's answers and progress are theirs (`study_progress`, `study_answers`, personal tables, D-145); its
   button scripts never say whose, and its jobs put away everyone's progress in a lesson written again or put away.
+- **Calendar (D-214)** keeps events on the shared `events` table, with `cal_calendars`, `cal_event_links` (an event's
+  Google calendar and event id) and `cal_event_details`, one-to-one extensions of an event (D-130), and `cal_pushes`
+  for Google's calls (D-213). Its event page's Change and Remove run `change_event` and `remove_event`, which call
+  Google Calendar (`connected.run`, as the person pressing) for a linked event first, sending each time as the moment it
+  is (with its zone), and change the record only once Google answers `done`: a refusal (thrown) or a change waiting for
+  the person's yes leaves it as it was, with words saying why. Its rule `linked_change_here` refuses any other change
+  to a linked event's title, times, notes or status (a person's form or Data tab, a bot's record tools); a script's
+  changes go through. It comes with Planner, as Family calendar now does (D-212).
+  `appsCalendarTemplate.integration.test.js` proves both against the connected apps' real answers.
 - **Courses checked on the computer (D-146):** a template's definition may bring files for its scripts' programs
   (`computer.files`, read-only in `/work`, scripts.md). Learn to program (`prog_*`, with its bot Coach) has Coach plan
   and write a course to the person's wishes in Python or JavaScript, and runs each lesson's solution against its tests
@@ -317,6 +330,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsTemplateScripts.test.js`
 - `tests/server/appsCanaryTemplate.integration.test.js`
 - `tests/server/appsTemplatesInstallAll.integration.test.js`
+- `tests/server/appsTemplateTests.integration.test.js` (and 2 to 4: each template's fresh copy)
 - `tests/server/appsStudyTemplate.integration.test.js`
 - `tests/server/appsInvoicesTemplate.integration.test.js`
 - `tests/server/appsPetCareTemplate.integration.test.js`

@@ -47,7 +47,7 @@ export function aiKeysOf(env) {
 }
 
 /**
- * A Preview's and a Test Preview's AI (bin/develop.js, tests/support/start-test-app.mjs, D-83): Mercbot's stand-in
+ * A Preview's and a Test Preview's AI (bin/develop.js, tests/support/browserTestServers.mjs, D-83): Mercbot's stand-in
  * model (standInModel.mjs) on a local port, which the app is sent to with MERCBOT_TEST_AI_URL, for every kind `kept`
  * gives no key (aiKeysOf): such a kind names its provider, as it would with a key, and has none, so nothing it asks
  * reaches a provider and nothing waits on a real call failing. A Test Preview keeps no key, so all its AI is the

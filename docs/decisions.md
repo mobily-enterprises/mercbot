@@ -7662,8 +7662,8 @@ the new layout but wasn't run for this change.
 
 ## D-208 — A copy built on Mercbot can turn WebDAV storage off (2026-12-02)
 
-Mercbot Online offers no WebDAV storage (the person, 2 Dec, question 3). Mercbot keeps it for a person's own copy, at
-any address, private and local ones included (a NAS at home).
+A copy built on Mercbot that serves many people may offer no WebDAV storage (the person, 2 Dec, question 3). Mercbot
+keeps it for a person's own copy, at any address, private and local ones included (a NAS at home).
 
 - **The switch:** `webdavStorage: { enabled: false }` in `config/extensions.js`, merged into `config/public.js`
   (`webdavStorage`, on in Mercbot), the seam a copy already uses (as for invitations). FilesFeature reads it from
@@ -7678,17 +7678,18 @@ any address, private and local ones included (a NAS at home).
 Proved by `tests/server/toolbox/webdavStorage.toolbox.js` (against a stand-in WebDAV server) and
 `tests/client/filesSettingsWebdav.vitest.js`.
 
-*Amended 2026-12-02 (the person): question 3's answer is "public addresses only", not "no WebDAV": Mercbot Online keeps
-WebDAV storage, but never at an internal address. Recorded first as "no WebDAV" from an earlier message the person's
-follow-up ("No WebDAV at all? Or limited addresses?") had reopened, then built by mistake. A copy built on Mercbot that
-serves many people sets `webdavStorage: { privateAddresses: false }` (on in Mercbot, `config/public.js`): saving a
-WebDAV address that is, or whose name resolves to, a private, loopback or link-local one is refused before it is reached
-(400 `files_storage_webdav_private`, "That address is on a private network, which this copy of Mercbot doesn't reach.
-Use your storage's address on the internet."), through the same list of private ranges as Mercbot's other outside
-requests (`isPrivateAddress`). The check is at saving; the copy's own rclone resolves the name again when it connects,
-so a name its owner later points at a private address isn't caught there. `enabled: false` stays for a copy that offers
-no WebDAV at all. Proved by `tests/server/webdavAddresses.test.js`, seen failing first (the address was reached), and
-`toolbox/webdavStorage.toolbox.js` for a private address allowed on a person's own copy.*
+*Amended 2026-12-02 (the person): question 3's answer is "public addresses only", not "no WebDAV": a copy built on
+Mercbot that serves many people keeps WebDAV storage, but never at an internal address. Recorded first as "no WebDAV"
+from an earlier message the person's follow-up ("No WebDAV at all? Or limited addresses?") had reopened, then built by
+mistake. A copy built on Mercbot that serves many people sets `webdavStorage: { privateAddresses: false }` (on in
+Mercbot, `config/public.js`): saving a WebDAV address that is, or whose name resolves to, a private, loopback or
+link-local one is refused before it is reached (400 `files_storage_webdav_private`, "That address is on a private
+network, which this copy of Mercbot doesn't reach. Use your storage's address on the internet."), through the same list
+of private ranges as Mercbot's other outside requests (`isPrivateAddress`). The check is at saving; the copy's own
+rclone resolves the name again when it connects, so a name its owner later points at a private address isn't caught
+there. `enabled: false` stays for a copy that offers no WebDAV at all. Proved by `tests/server/webdavAddresses.test.js`,
+seen failing first (the address was reached), and `toolbox/webdavStorage.toolbox.js` for a private address allowed on a
+person's own copy.*
 
 ## D-209 — Teaching records only what the person does (2026-12-02)
 
@@ -7712,7 +7713,8 @@ Watches, watching jobs and chat catch-ups read what changed since a cursor, up t
 `pg_snapshot_xmin(pg_current_snapshot())`, and transaction IDs are the PostgreSQL server's, shared by every database on
 it, so any open transaction in any database held every reader back. Measured in the test pass: other runs' `DROP
 DATABASE … WITH (FORCE)` held it for 40–200 s, watch tests failed after 60 s and appsStudy hit its time bound; in
-production, where Mercbot Online shares a server, one home's long transaction would delay every home's watches.
+production, where a copy built on Mercbot that serves many people shares a server, one home's long transaction would
+delay every home's watches.
 
 - **The horizon is the lowest transaction ID that may still write this database:** the snapshot's open transactions,
   minus those shown to belong to another database (a live backend connected elsewhere, matched through its
@@ -7750,10 +7752,14 @@ same trap.
   opened by its own id sits under the app's first screen, as Study's and Learn to program's now do.
 - Existing apps keep working; a Builder save of one with an inner screen and no parent is refused until it has one,
   and the templates' new versions come through Has updates.
+- *The owner's choice, 2 Dec 2026:* a save that moves no screen doesn't ask for the parents an app saved before this
+  never had: a view's Update copy and the Builder's app_test_save (`saveDraft`'s `movesNoScreen`, checkApp's
+  `parents: false`) went through again, where both had been refused; a parent the app names is still checked.
 
 Proved by `appNavigation.vitest.js` (the move back), `appsMaterialScreens.test.js` (the refusal),
-`appsTemplates.test.js` (every template passes, Study and Learn to program failing first) and
-`tests/e2e/app-way-back.spec.ts` (unit, lesson, quiz to the end, Finish, Up: the unit).
+`appsTemplates.test.js` (every template passes, Study and Learn to program failing first),
+`views.integration.test.js` and `appsTestTools.integration.test.js` (an app saved before it takes its copy's update and
+keeps a test) and `tests/e2e/app-way-back.spec.ts` (unit, lesson, quiz to the end, Finish, Up: the unit).
 
 ## D-212 — One Planner changes the calendar (2026-12-02)
 *The owner, 2 Dec 2026: "There is no bot who is just a planner … several different bots, especially in the family
@@ -7763,12 +7769,14 @@ section, all very similar … I think we should have ONE planner bot whose job i
   invitations, in the connected calendars and the Calendar app (D-214), which it comes with. It also keeps the
   children's activities and writes the week ahead, which Kitbag did.
 - **A template another took over** says so (`"replacedBy": "planner"`): the gallery and teams leave it out, so no new
-  bots are made from it, and the library keeps it, so the bots made from it keep working. Kitbag is the first.
+  bots are made from it, and the library keeps it, so the bots made from it keep working. Kitbag is the first. No way of making a bot reaches it
+  (Add bots, a plan, New bot, Change template: `forNewBots`), and a plan naming it is told which took it over.
 - **Every other bot reads calendars but hands event changes to Planner** with message_bot, or offers to add Planner when
   the home has none, and makes the change itself only if the person asks it to. Seventeen templates say so, each with a
   change line; their end-to-end checks (D-79) need running again.
 
-Proved by `plannerTemplate.test.js` and the template checks.
+Proved by `plannerTemplate.test.js`, the template checks and the refusals in `botPlans.test.js`,
+`botPlans.integration.test.js` and `botTemplates.integration.test.js`.
 
 ## D-213 — Webhooks for apps, answered by scripts (2026-12-02)
 *The owner, 2 Dec 2026: "a generic way to listen to webhook urls, an app can define its own … a script should be able to
@@ -7783,8 +7791,19 @@ reply to webhooks, not a bot or flooding would lead to loss of credit."*
   authorizations, `received`) of the table the script named, and the app's watching job (D-131) takes the calls in
   batches. No call starts a bot or the AI.
 - `app_webhooks` and `app_webhook_calls` (migration `20261221120000`, expand only); calls are kept 30 days.
+- *Review, 2 Dec 2026:* a call is written as no one in the home, so an address opens only on a table everyone may
+  change: a private table or one that is each person's own would refuse every call, and opening one says so. A call is
+  kept and made its record in one transaction, so a call its table's rules refuse is kept nowhere and its service's
+  retry is taken, not answered as a repeat. Calls are kept at the server's time, the clock their limits and 30 days are
+  counted on. A person's own copy answers only its own computer (D-81), so another service reaches an app's webhook
+  only on a copy that serves many people.
+- *The owner's choices, 2 Dec 2026:* a removed app's addresses are closed: a call to one is refused as a closed
+  address is (404) and nothing of it is kept, since its job no longer runs (D-149); brought back, the app is as it was,
+  its addresses answering again. A call takes JSON, or no body: a form-encoded one, as some services send by default,
+  is refused 415 with words naming its type, before anything reads it. A call that says JSON and has no body, as
+  Google's notices do, is one with none.
 
-Proved by `appsWebhooks.integration.test.js`.
+Proved by `appsWebhooks.integration.test.js`, the route by `appsMemberRoutes.test.js` and `smoke.integration.test.js`.
 
 ## D-214 — The Calendar app: your events and your Google calendars, changed in Google first (2026-12-02)
 *The owner, 2 Dec 2026: "each event could have an ID and be managed by an external calendar (e.g. Google). Or I could
@@ -7796,12 +7815,14 @@ fails too) … Every record we keep, we ADD our own information thanks to 1:1 re
   (D-130): `cal_event_links` (its Google calendar, event id and version) and `cal_event_details` (whom it's for, tags,
   what to get ready). Calls from Google land in `cal_pushes` (D-213).
 - **A linked event changes in Google first**: its page's Change and Remove run scripts that call Google Calendar through
-  the home's connected app, and change the record only once Google took it; when Google refuses, nothing changes and
-  the person reads why. A rule refuses any other change to a linked event's details (a form, the Data tab, a bot's
+  the home's connected app, and change the record only once Google took it (its answer `done`); when Google refuses, or
+  the person's approval rules keep the change waiting for their yes, nothing changes here and the person reads why.
+  Each time goes to Google as the moment it is, with its zone, so Google keeps it whatever its calendar's zone. A rule refuses any other change to a linked event's details (a form, the Data tab, a bot's
   record tools), so the two never drift apart.
 - Planner comes with it; the Family calendar now comes with Planner too.
 
-Proved by the template's own script tests and the template checks.
+Proved by the template's own script tests (a connected app's refusal in a test, `{ "error": … }`, is thrown, as the
+real call throws it), `appsCalendarTemplate.integration.test.js` and the template checks.
 
 ## D-215 — The Calendar app keeps a Google calendar in sync, both ways (2026-12-02)
 *Amends D-214, from the same request: "Gmail could listen to events and move events accordingly."*
@@ -7817,9 +7838,14 @@ Proved by the template's own script tests and the template checks.
     `unlink_calendar` stops it, and the events stay as the home's own.
   - An event whose version is the one kept is left alone, so a change made here and coming back changes nothing.
   - Times go to Google whole and in UTC, so no time zone moves them.
+- *Review, 2 Dec 2026:* a read from a sync token is asked as the first was (`singleEvents`), as Google requires: without
+  it a change to a repeating event came back as its whole series. A changed event answers Google's `etag`, which Change
+  keeps: before, Google's answer had none, so every change made here came back as a change from Google.
 
-Proved by `googleApps.test.js` (a stand-in for Google) and the template's script tests; a real Google account is for
-the owner to try on Staging.
+Proved by `googleApps.test.js` (a stand-in for Google), `calendarInfo.test.js` (the sync calls through
+`calendar_info`), `appsCalendarTemplate.integration.test.js` (Link opens the app's webhook on Calendar news and a call
+to it lands there; notices on one channel sync once a batch) and the template's script tests; a real Google account is
+for the owner to try on Staging.
 
 ## D-216 — BotApps from their own repository, checked, without a redeploy (2026-12-02)
 *The owner, 2 Dec 2026: "Move botapps to an external repository, where updating the botapps doesn't mean
@@ -7839,5 +7865,10 @@ redeployment … A separate repository, checked etc."*
   which replaces the apps every reader sees, in place). Homes take an app's new version through Has updates (D-162).
 - Templates are data and scripts that run in the scripts' sandbox, as the Builder's apps do; nothing unchecked
   reaches a home, and the commit used is the one checked.
+- *Review, 2 Dec 2026:* a commit with more than 200 apps, a file over 512 KB or one that isn't JSON was answered as an
+  unreachable repository, recorded nowhere and read again every 10 minutes: it is refused and recorded as any other
+  problem. Every web server refreshes, so two may make the same commit live at once: the second found the one-live
+  index taken and failed; it now answers live too.
 
-Proved by `appsCatalogue.integration.test.js` (a stand-in for GitHub).
+Proved by `appsCatalogue.integration.test.js` (a stand-in for GitHub, a rule a test) and the routes' guard by
+`appsMemberRoutes.test.js`.

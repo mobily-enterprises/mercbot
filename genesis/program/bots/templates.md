@@ -209,6 +209,12 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   working one first (`newBotRepository.js` `onTemplate`, one read), or makes one through `make` as Add bots does (a
   race that made it first is used); apps reach it on `mercbot.app-connected`. `bot-templates/learner.json` is Study's,
   and `bot-templates/coach.json` is Learn to program's (D-146).
+- **A template another took over (D-212):** `"replacedBy": "<slug>"` (Kitbag's names Planner) leaves it out of the
+  gallery (`GALLERY`) and so of teams (`checkTeams` reads the gallery), the catalogue and the planning call, but not of
+  `LIBRARY`, so bots made on it keep working; no new bot is made or pointed at it (`forNewBots`: Add bots, New bot,
+  Change template; a plan naming it is told which took it over). `checkLibrary` refuses one naming a template that
+  isn't there or was itself taken over. Every other bot reading a calendar hands event changes to Planner with
+  message_bot (`plannerTemplate.test.js`).
 - **Teams (D-105):** `bot-templates/teams.json` (not a template: `templateFiles()` leaves it out) lists twelve teams,
   each `{ id, for, name, description, templates }`, checked at start (`teams.js` `checkTeams`: `for` home or work
   (D-109), every slug a library template, once per team; ids and names distinct). `GET /api/templates` lists them as `teams`. `GET

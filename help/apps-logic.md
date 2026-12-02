@@ -144,6 +144,8 @@ Some services can call an address whenever something changes there, instead of t
 - **Each call becomes one record** in that table, with what the service sent. A job watching the table picks the calls up in batches and does what they ask: a script, never a bot, so a flood of calls can't spend your credit on AI.
 - **Limits.** An address takes at most 60 calls a minute and 2,000 a day; past that, calls are turned away. A call the service sends twice is kept once, and one larger than 256 KB is turned away.
 - **Its address is its key.** Anyone with it can call it, so the script keeps it to itself and the service. Renewing it gives a new address and stops the old one; closing it stops it.
+- **JSON only.** A call's body is JSON, or empty. A service that sends a form instead is turned away with a message saying so: set it to send JSON.
+- **A removed app hears nothing.** While an app is removed, calls to its addresses are turned away and nothing is kept. Bring it back and they're taken again.
 
 The Calendar template uses one to hear about changes in your Google calendars.
 

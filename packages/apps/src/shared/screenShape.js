@@ -169,8 +169,9 @@ export const NO_PARENT = `has no "parent": below the top level every screen name
  * one step goes to its parent, or to a screen nearer the top level that opens it, is what the back arrow does (an edit
  * screen's Save going back to its record opens the record too, yet the record's Edit is no way back). `definition` is
  * the app as it runs, its records pieces expanded; `placeOf(node, path)` names a part a piece made where the piece wrote it.
+ * `parents: false` leaves out NO_PARENT, for a save that moves no screen on an app saved before D-211 (checkApp).
  */
-export function checkScreenPlaces(definition, { report, icons = [], readOnly = false, placeOf = (_node, path) => path }) {
+export function checkScreenPlaces(definition, { report, icons = [], readOnly = false, parents = true, placeOf = (_node, path) => path }) {
   // An action's icon never means a destination too (Material 3).
   checkActionIcons(definition, { report });
   const screens = isObject(definition?.screens) ? definition.screens : {};
@@ -178,7 +179,7 @@ export function checkScreenPlaces(definition, { report, icons = [], readOnly = f
   // Which screens are the top level is known only once the first screen and the navigation are right; until then
   // their own messages say what to fix, and no screen is told it lacks a parent because of them.
   const items = Array.isArray(definition?.navigation?.items) ? definition.navigation.items : [];
-  const placesKnown = !readOnly && isObject(screens[definition?.home]) && !screens[definition.home].copiedFrom && items.every((item) => isObject(item) && isObject(screens[item.screen])) && !Object.hasOwn(screens, "settings");
+  const placesKnown = parents && isObject(screens[definition?.home]) && !screens[definition.home].copiedFrom && items.every((item) => isObject(item) && isObject(screens[item.screen])) && !Object.hasOwn(screens, "settings");
   const openers = openersOf(screens);
   const depths = depthsFrom(top, openers);
   for (const [key, screen] of Object.entries(screens)) {
@@ -213,7 +214,7 @@ export function checkScreenPlaces(definition, { report, icons = [], readOnly = f
     if (top.has(key) || screen.public === true) continue;
     // Below the top level every screen says where it sits (the night of 2 Dec 2026: a lesson and its quiz had none):
     // the rail's destination and the Builder's model of the app follow it when the trail can't.
-    if (placesKnown && !screen.copiedFrom && screen.parent === undefined) report(`${base}.parent`, NO_PARENT);
+    if (placesKnown && !readOnly && !screen.copiedFrom && screen.parent === undefined) report(`${base}.parent`, NO_PARENT);
     const depth = depths.get(key) ?? Infinity;
     const above = [...(openers.get(key) || [])].filter((opener) => (depths.get(opener) ?? Infinity) < depth);
     const back = new Set([...above, ...(typeof screen.parent === "string" ? [screen.parent] : [])]);

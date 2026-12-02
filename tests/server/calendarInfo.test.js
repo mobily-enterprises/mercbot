@@ -111,3 +111,35 @@ test("a busy calendar is the tool's answer: when to try again, and not to keep t
   );
   assert.equal(calls.length, 2, "waited out once, then reported: never a loop");
 });
+
+// An app keeping a Google calendar in sync (D-215) reaches Google's sync calls through calendar_info, on the account it
+// names: what changed, a channel opened, one stopped; a channel asked for without what Google needs is refused in words.
+test("calendar_info's sync calls reach the named Google account, and say what a channel needs", async (context) => {
+  const calls = fakeApi(context, {
+    "syncToken=t1": [200, { items: [{ id: "e1", etag: "\"1\"", summary: "Swim", start: { dateTime: "2030-03-05T07:00:00Z" }, end: { dateTime: "2030-03-05T08:00:00Z" } }], nextSyncToken: "t2" }],
+    "/events/watch": [200, { id: "ch-1", resourceId: "res-1", expiration: String(Date.UTC(2030, 2, 12)) }],
+    "/channels/stop": [200, {}]
+  });
+  const integrations = {
+    reachableAccounts: async () => [{ id: "1", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" }],
+    connections: { accessToken: async () => accessOf("k") }
+  };
+  const { tools } = buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT }));
+  const info = (input) => tools.calendarInfo.execute({ account: "pat@example.com", calendarId: "swim@group", timezone: "UTC", ...input });
+  assert.deepEqual(await info({ action: "changes", syncToken: "t1" }), {
+    account: "pat@example.com",
+    expired: false,
+    events: [{ id: "e1", etag: "\"1\"", cancelled: false, title: "Swim", start: "2030-03-05T07:00:00Z", end: "2030-03-05T08:00:00Z", location: "", description: "" }],
+    syncToken: "t2",
+    more: false
+  });
+  assert.deepEqual(await info({ action: "watch", address: "https://copy.test/api/hooks/1.x", channelId: "ch-1" }), { account: "pat@example.com", error: "Give the address, channelId and channelToken." });
+  assert.deepEqual(await info({ action: "watch", address: "https://copy.test/api/hooks/1.x", channelId: "ch-1", channelToken: "secret" }), { account: "pat@example.com", channelId: "ch-1", resourceId: "res-1", ends: "2030-03-12T00:00:00.000Z" });
+  assert.deepEqual(await info({ action: "stop", channelId: "ch-1" }), { account: "pat@example.com", error: "Give the channelId and resourceId." });
+  assert.deepEqual(await info({ action: "stop", channelId: "ch-1", resourceId: "res-1" }), { account: "pat@example.com", stopped: true });
+  assert.deepEqual(calls.filter((url) => !url.includes("calendarList")).map((url) => new URL(url).pathname), [
+    "/calendar/v3/calendars/swim%40group/events",
+    "/calendar/v3/calendars/swim%40group/events/watch",
+    "/calendar/v3/channels/stop"
+  ]);
+});

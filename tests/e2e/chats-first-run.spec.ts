@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import type { Locator, TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeApi, openShell, shell, sidebarEntry, skipPause, test, type Page } from "./harness";
+import { connectTestDb, expect, homeApi, openShell, shell, sidebarEntry, skipPause, test, type Page, keepShot } from "./harness";
 
 // A person's first visit to a new home (plan 4.1, D4, D-109, D-112), on the Test Preview target, in a home of the test's
 // own. Their welcome chat is made at once: their direct chat with the home's main bot, Mercbot, made with it, Private,
@@ -56,13 +56,13 @@ async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () 
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await page.screenshot({ path: testInfo.outputPath(`${name}-${scheme}.png`), animations: "disabled" });
+    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`), { animations: "disabled" });
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await atPhone?.();
-  await page.screenshot({ path: testInfo.outputPath(`${name}-phone.png`), animations: "disabled" });
+  await keepShot(page, testInfo.outputPath(`${name}-phone.png`), { animations: "disabled" });
   if (size) await page.setViewportSize(size);
 }
 

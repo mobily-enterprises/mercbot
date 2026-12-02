@@ -335,7 +335,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     return mapBots(definition, (id) => names.get(String(id)) ?? "(removed bot)").definition;
   }
 
-  async function saveDraft(actor, slugOrId, definition, summary = "", options, { fromTemplate = false, builder = false } = {}) {
+  async function saveDraft(actor, slugOrId, definition, summary = "", options, { fromTemplate = false, builder = false, movesNoScreen = false } = {}) {
     const tables = await registry.loadTables(options);
     const bots = await botsOf(options);
     const app = await find(slugOrId, options);
@@ -352,7 +352,9 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     }));
     const before = builder ? (await get(app.id, { version: "draft" }, options)).definition : undefined; // pieces (D-177)
     const errors = [
-      ...checkApp(expanded, tables, { bots: bots.map((bot) => bot.name), scripts, views, before }),
+      // A save that moves no screen (a view's copy updated, a test kept) doesn't ask an app saved before D-211 for the
+      // parents it never had; the Builder's own saves do.
+      ...checkApp(expanded, tables, { bots: bots.map((bot) => bot.name), scripts, views, before, parents: !movesNoScreen }),
       // Every save keeps an app's style off the platform's parts and on the theme's colours (D-179).
       ...checkStyle(expanded?.style, { rails: true }).errors
     ];

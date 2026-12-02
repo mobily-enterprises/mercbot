@@ -73,6 +73,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Budget** | What comes in and goes out, by category against a monthly limit, month by month. | Personal |
 | **Calendar** | Your own events and your Google calendars side by side, on Today, Week, Month and Agenda. Change a linked event here and it changes in Google too; if Google says no, nothing changes. | Personal, Small business |
 | **Chores and points** | Chores on a board for each child; a grown-up approves what's done, and the points add up. | — |
+| **Calendar** | Your own events and your Google calendars side by side, on the home's shared events. Change or remove a linked event here and it changes in Google first: if Google says no, nothing changes here, and you're told why. | Business, Personal |
 | **Family calendar** | Everyone's plans on one month and week calendar, on the home's shared events, so other apps see them too. | — |
 | **Family health** | Each person's appointments, vaccinations, prescriptions and results, with what's due next. Best kept private. | Personal |
 | **Family recipes** | The family's recipes with photos, ingredients, method and ratings, searchable and sorted by course. | Personal |

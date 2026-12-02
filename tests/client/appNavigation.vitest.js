@@ -3,6 +3,7 @@ import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
 import { theme } from "../../src/theme/index.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppNavigation from "../../src/components/apps/AppNavigation.vue";
@@ -193,15 +194,26 @@ describe("an app's dialog", () => {
 });
 
 describe("a button's go back to where the person came from", () => {
-  // The router's resolve, for addresses as the frame makes them: a path, with or without a query.
-  const resolve = (location) => ({ path: String(typeof location === "string" ? location : location.path).split("?")[0] });
+  // The router's own resolve, as the frame's router resolves the trail's addresses and the screens' locations.
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/:rest(.*)*", component: { render: () => null } }] });
+  const resolve = (location) => router.resolve(location);
   const base = "/w/home/apps/study";
   it("leaves the screen when it goes to the trail's last page (a quiz's Finish to its lesson), so Up goes on to the unit", () => {
     expect(returnsToTop({ path: `${base}/lesson/7` }, { path: `${base}/lesson/7`, query: {} }, resolve)).toBe(true);
   });
-  it("opens a page of its own anywhere else: another lesson, a screen further back, or with no trail", () => {
+  it("leaves the screen when it goes to the trail's last page with the same params past the first (Learn to program's lesson)", () => {
+    expect(returnsToTop({ path: `${base}/lesson/7?mine=3` }, { path: `${base}/lesson/7`, query: { mine: "3" } }, resolve)).toBe(true);
+  });
+  it("leaves the screen when it goes to the trail's last page of a draft preview, or of an app kept open in a chat", () => {
+    expect(returnsToTop({ path: `${base}/lesson/7?version=draft` }, { path: `${base}/lesson/7`, query: { version: "draft" } }, resolve)).toBe(true);
+    expect(returnsToTop({ path: `${base}/lesson/7?in=chat&on=c1` }, { path: `${base}/lesson/7`, query: {} }, resolve)).toBe(true);
+  });
+  it("opens a page of its own when it goes to another lesson, a screen further back, or the trail's last screen with other params", () => {
     expect(returnsToTop({ path: `${base}/lesson/7` }, { path: `${base}/lesson/8`, query: {} }, resolve)).toBe(false);
     expect(returnsToTop({ path: `${base}/lesson/7` }, { path: `${base}/unit/3`, query: {} }, resolve)).toBe(false);
+    expect(returnsToTop({ path: `${base}/lesson/7?mine=3` }, { path: `${base}/lesson/7`, query: { mine: "4" } }, resolve)).toBe(false);
+  });
+  it("opens a page of its own with no trail (a screen opened from a link)", () => {
     expect(returnsToTop(undefined, { path: `${base}/lesson/7`, query: {} }, resolve)).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import { parseEnv } from "node:util";
 import { withoutCredentials } from "../../tools/previewAi.mjs";
 
@@ -91,22 +92,32 @@ export function setTestSettings(settings) {
 }
 
 /**
- * A Test Preview's environment in the browser suite's own run (tests/e2e/globalSetup.mjs): testServerEnv() with its
- * own database and data folder, and the run's `settings` (its Vault key, its template's migrations), never the rest of
- * the run's process. The Test Preview reads .env itself and empties every credential in it but a payment provider's
- * test-mode key (tests/support/start-test-app.mjs, D-116), as Vibe64's managed run starts it.
- * @param {{ database: string, dataDir: string, settings?: Record<string, string> }} where
+ * What a Test Preview's environment sets over the browser run's (tests/support/browserTestServers.mjs, which JSKIT's
+ * launcher gives a worker's server on top of its own environment): every credential `from` holds, the run's process
+ * with .env loaded, emptied, but a payment provider's test-mode key (withoutCredentials, D-116), so none reaches the
+ * server, nor a later load of .env there (.env never replaces a variable that is set, even to ""); the test database's
+ * connection, and its own copy of it, as DB_NAME and as each test database's name, which its server and the worker's
+ * specs open; and its own data folder, with its files and uploads in it.
+ * @param {{ database: string, dataDir: string, from?: Record<string, string | undefined> }} where
+ * @returns {Record<string, string>}
  */
-export const testPreviewEnv = ({ database, dataDir, settings = {} }) => testServerEnv({
-  ...settings,
-  // Its own copy, whichever name start-test-app.mjs reads first.
-  BROWSER_TEST_DB_NAME: database,
-  TEST_DB_NAME: database,
-  MERCBOT_TEST_DATA_DIR: dataDir,
-  MERCBOT_TEST_APP_BUILT: "1",
-  // A copy of the template prepareTestTemplate just checked against the migrations.
-  MERCBOT_TEST_DB_MIGRATED: "1"
-});
+export function testPreviewEnv({ database, dataDir, from = process.env }) {
+  const emptied = { ...from };
+  withoutCredentials(emptied);
+  const credentials = Object.keys(from).filter((name) => emptied[name] !== from[name]).map((name) => [name, ""]);
+  const connection = Object.entries(from).filter(([name, value]) => name.startsWith("DB_") && value !== undefined);
+  return {
+    ...Object.fromEntries(credentials),
+    ...Object.fromEntries(connection),
+    DB_NAME: database,
+    TEST_DB_NAME: database,
+    BROWSER_TEST_DB_NAME: database,
+    MERCBOT_DATA_DIR: dataDir,
+    MERCBOT_FILES_DIR: path.join(dataDir, "files"),
+    // Uploads such as avatars (JSKIT storage), apart from the development server's.
+    JSKIT_STORAGE_FS_BASE_PATH: path.join(dataDir, "storage")
+  };
+}
 
 /**
  * Keeps every outside service's settings out of a node suite's test processes (nodeRun.mjs's global setup, whose

@@ -170,6 +170,9 @@ export function readPlan(text, home) {
       const template = LIBRARY.get(slug);
       if (!template || template === GENERAL) {
         problems.push(`${label}: there's no library bot ${JSON.stringify(slug)}.`);
+      } else if (template.replacedBy) {
+        // One another took over makes no new bots (D-212): the call is told which to suggest.
+        problems.push(`${label}: ${JSON.stringify(slug)} was taken over by ${JSON.stringify(template.replacedBy)}: suggest that one.`);
       } else if (!seen.has(`library:${slug}`)) {
         seen.add(`library:${slug}`);
         bots.push({ library: slug, why });

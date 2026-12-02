@@ -71,7 +71,7 @@ judgement need the person or the Master pass to agree:
 | `botRequests` waits 200 ms for each retry, resume and next turn: 20 ms | 1-1.5 s |
 | `templateCheck` polls a busy reply every 1 s | 0-3 s |
 
-## Onto JSKIT's own test harness (node half done, 2 Dec; browser half next)
+## Onto JSKIT's own test harness (done, 2 Dec)
 
 Mercbot's node suites and browser suite ran on harnesses of their own (`tests/support/testRun.mjs`, `testFile.mjs`,
 `testDatabase.mjs`, `tests/e2e/globalSetup.mjs`, `start-test-app.mjs`), written before JSKIT had them. JSKIT now
@@ -88,9 +88,15 @@ ships each (its speed pass guide). A copy built on Mercbot that runs Mercbot's s
    `npm test`'s files.
 3. Time bounds (done): JSKIT's defaults (10 minutes a file, 45 a run, 10 s after a file's last test; none raised in a
    `test-time-bounds.json`) in place of `testFile.mjs`'s and `testRun.mjs`'s own, which went.
-4. Browser tests: `browserTestConfig()` (JSKIT's browser test server) builds the production frontend once and gives
-   each worker its own server, port and seeded database, in place of `globalSetup.mjs` starting Test Previews.
-5. The build: reused while its sources' digest is unchanged, where every browser run builds again (5.8 s).
+4. Browser tests (done): `browserTestConfig()` (JSKIT's browser test harness) gives each worker its own Test Preview
+   (`tests/support/start-test-app.mjs`), port and database, in place of `globalSetup.mjs` starting them; the Stack's
+   `test-app` target is `jskit browser-test-server {host} {port} {workers}`, so Vibe64's managed run uses a worker a
+   server too, where it ran one spec at a time. The prepare module (`tests/support/browserTestServers.mjs`) gives each
+   its copy of `BROWSER_TEST_DB_NAME` from JSKIT's snapshot, with the fixtures made once and copied (JSKIT's restore),
+   its data folder with the Test Preview's key, its stand-ins and its emptied credentials; the signIn module opens it
+   with its key. The template helpers in `testDatabase.mjs` went; `npm run check:templates` takes its own database
+   from JSKIT too (`<TEST_DB_NAME>_tc`).
+5. The build (done): JSKIT's, reused while its sources are unchanged, where every browser run built again.
 
 Each keeps every test and assertion, and each is measured before and after with one whole run of the part it changes.
 

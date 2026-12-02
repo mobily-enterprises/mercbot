@@ -85,9 +85,12 @@ const LIMITS = { screens: 40, nodes: 400, depth: 12, queries: 12, views: 6, rows
  * `bots`, when given, are the names of the home's bots, for hand-off steps. `scripts`, when given,
  * are the app's scripts ([{ key, kind, params }]): buttons and queries must name one of the right
  * kind, and formulas may call its functions. `views`, when given, are the home's views
- * ([{ key, params }]), for view parts. `readOnly` holds every screen to the parts of a view.
+ * ([{ key, params }]), for view parts. `readOnly` holds every screen to the parts of a view. `parents: false` asks no
+ * screen below the top level for its parent (NO_PARENT), for a save that changes no screen's place on an app saved
+ * before it had to name one (D-211): a view's copy taking its newer version, the Builder keeping a test.
  */
-export function checkApp(definition, tables, { bots = null, scripts = null, views = null, readOnly = false, before = undefined } = {}) {
+export function checkApp(definition, tables, options = {}) {
+  const { bots = null, scripts = null, views = null, readOnly = false, before = undefined, parents = true } = options;
   const errors = [];
   const report = (path, message) => errors.push({ path, message });
   const pieceNames = []; // the parts records pieces stand for, reported at the piece under its names (library.js)
@@ -158,7 +161,7 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
   }
   // Titles, parents and the back arrow the platform gives every screen below the top level (D-167).
   const placeOf = (node, path) => PIECE_ORIGINS.get(node)?.path ?? path; // a part a records piece made: the piece's
-  checkScreenPlaces(expandApp(definition, live), { report, icons: ICONS, readOnly, placeOf });
+  checkScreenPlaces(expandApp(definition, live), { report, icons: ICONS, readOnly, parents, placeOf });
   if (before !== undefined) refuseOverlappingScreens(definition, before, report); // the Builder's main screens (D-177)
   return errors.map((error) => ({ ...error, path: pieceNamed(error.path, pieceNames) }));
 }

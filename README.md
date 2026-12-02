@@ -123,8 +123,9 @@ The suites follow JSKIT's test rules: [Test files run in parallel](https://mobil
 [Test databases are prepared once](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-databases-are-prepared-once) and the
 [speed pass](https://mobily-enterprises.github.io/jskit-ai/guide/framework/speed-pass). What Mercbot adds is below.
 
-Every node test file gets a database of its own (JSKIT's database layer guide, [Integration test
-databases](https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/database-layer#integration-test-databases)):
+Every database test file (`<name>.integration.test.js`) gets a database of its own (JSKIT's database layer guide, [Integration test
+databases](https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/database-layer#integration-test-databases)); any other
+node test file gets none and may open none, so it leaves no copy to restore (`patches/`):
 `TEST_DB_NAME` or one of its numbered copies (`<TEST_DB_NAME>_1`, `_2`, …), one for each file running at once, as
 `DB_NAME` and `TEST_DB_NAME`, restored from JSKIT's stored snapshot (`<TEST_DB_NAME>_snapshot`) before a file takes it,
 so files never see each other's rows. The snapshot holds the migrations' schema and the three test users every database
@@ -139,30 +140,36 @@ file opens only its own copies: JSKIT's test database guard refuses any other na
 test that connects refuses unless `DB_NAME` is `TEST_DB_NAME` (`tests/support/testDatabase.mjs`), so a file never
 migrates or writes the development database.
 
-`npm run test:e2e` starts a Test Preview per worker (`tests/e2e/globalSetup.mjs`), each on its own copy of a
-database with the fixtures made (once a run, while the app builds), a port the system picks (or `PLAYWRIGHT_PORT`
-and the next ones, when set) and its own data folder in a temporary folder outside the source tree, opened with the
-key in that folder as its one person, as `mercbot open` opens a copy (`tools/preview-identity`). One that stops during the
-run, crashed or killed, says so in the suite's output, with its pid, its exit code or signal and its log's end, and its
-log is kept in `test-results/test-preview-<worker>.log` (`tests/support/testPreviewWatch.mjs`). The run gives each only
-the test database's connection, the machine's basics and its own settings (`testPreviewEnv`, `tests/support/testEnv.mjs`),
-never the rest of its own environment. A spec owns what it makes there: what it adds to the fixtures' home (an
+The browser tests run on JSKIT's browser test harness (`browserTestConfig()` in `playwright.config.mjs`, its guide's
+[Browser verification](https://mobily-enterprises.github.io/jskit-ai/guide/framework/ui-operations#browser-verification)):
+it builds the production frontend, reused while its sources are unchanged, and starts a Test Preview per worker
+(`tests/support/start-test-app.mjs`), on its own port, logging to `test-results/browser-test-servers/worker-<n>.log`;
+one that stops during the run ends it, naming its log. `npm run test:e2e` starts them itself, as many as half the
+machine's test budget and its memory allow; Vibe64's managed run (`vibe64-helper playwright --target test-app`) has the
+Stack's `test-app` target start them (`jskit browser-test-server {host} {port} {workers}`) and runs a worker on each,
+signed in with its Preview identity. Before they start, the suite's prepare module (`tests/support/browserTestServers.mjs`)
+gives each its own copy of the browser test database (`BROWSER_TEST_DB_NAME`, which the Stack's database resource binds,
+apart from the node tests' `TEST_DB_NAME`, and its numbered copies, restored from JSKIT's snapshot), with the fixtures
+made once a run (`tests/support/fixtures.mjs`, `test-results/browser-test-servers/fixtures.log`) and copied to the
+others; its own data folder in a temporary folder outside the source tree, holding the Test Preview's key
+(`.data-test/mercbot.key`), so each opens as its one person with it, as `mercbot open` opens a copy (the `signIn`
+module, `tests/support/browserTestSignIn.mjs`, and `tools/preview-identity .data-test` on a managed run); and its own
+stand-ins. A worker's specs get its Test Preview's environment, so the specs that seed or check their own rows open its
+database (`connectTestDb`, `tests/e2e/harness.ts`). A copy built on Mercbot adds its own settings and stand-ins in
+`tests/support/testPreviewExtensions.mjs`. A spec owns what it makes there: what it adds to the fixtures' home (an
 installed app, a room, a bot) it takes away when it ends (`tests/support/homeAdditions.mjs`), and one that would change
 the fixtures' own data makes its own beside them (`tests/support/ownViews.mjs`), so the next spec on the same Test
 Preview finds the home as the fixtures made it. A Test Preview clears every
-credential-shaped variable (`*_API_KEY`, `*_CLIENT_ID`, `*_CLIENT_SECRET`, `*_TOKEN` and the like), mail and the hub
-address, so no real model, mail or sign-in key reaches it; only a payment provider's test-mode key (`sk_test_…`,
-`rk_test_…`) stays, since it can't move money (D-116). Every kind of AI is Mercbot's stand-in model
-(`tools/standInModel.mjs`, D-83), served on a local port, so nothing a Test Preview asks of its AI reaches a
-provider: each kind names its provider, with no key. A Preview (`npm run develop`) does the same but keeps its AI keys
-(D-118): a kind of AI with its key in .env uses its provider, so its bots work for real; a kind without one is the
-stand-in. A test-mode payment key lets payments be tried there. Vibe64's managed run
-(`vibe64-helper playwright --target test-app`) uses its one Test Preview instead, one spec at a time, on the browser test
-database (`BROWSER_TEST_DB_NAME`, which the Stack's database resource binds, apart from the node tests' `TEST_DB_NAME`):
-the Test Preview serves it and the specs that seed or check their own rows open the same one. A Test Preview, as every
-process it starts and the client tests, reaches only this machine and the test database: JSKIT's test network guard,
-which `jskit test` gives its own processes, refuses any other host, naming it (`tests/support/start-test-app.mjs`,
-`tests/client/networkGuard.js`).
+credential-shaped variable the run or .env holds (`*_API_KEY`, `*_CLIENT_ID`, `*_CLIENT_SECRET`, `*_TOKEN` and the
+like; `testPreviewEnv`, `tests/support/testEnv.mjs`) and the hub address, so no real model, mail or sign-in key reaches
+it; only a payment provider's test-mode key (`sk_test_…`, `rk_test_…`) stays, since it can't move money (D-116). Every
+kind of AI is Mercbot's stand-in model (`tools/standInModel.mjs`, D-83), served on a local port, so nothing a Test
+Preview asks of its AI reaches a provider: each kind names its provider, with no key. A Preview (`npm run develop`)
+does the same but keeps its AI keys (D-118): a kind of AI with its key in .env uses its provider, so its bots work for
+real; a kind without one is the stand-in. A test-mode payment key lets payments be tried there. A Test Preview, as
+every process it starts, the fixtures and the client tests, reaches only this machine and the test database: JSKIT's
+test network guard, which `jskit test` and its browser test servers give their processes, refuses any other host,
+naming it (`tests/client/networkGuard.js` for the client tests).
 
 Every suite has coarse time bounds, so only something clearly broken trips them: a hang, a process that stays alive
 after its tests, minutes where seconds are normal. The node suites have JSKIT's (`jskit test`, its defaults, which
@@ -171,10 +178,11 @@ least two minutes), is stopped and named; one still alive 10 s after its last te
 open; and a run past 45 minutes fails. Each run records its files' times in
 `node_modules/.cache/jskit-test/file-times.json`, starts the longest first, and prints its ten slowest files and tests
 against the bounds. Playwright has its `timeout` and
-`globalTimeout`, which follows the workers the run gets, the command line's `--workers` or the config's own: each takes
+`globalTimeout`, which follows the workers the run gets (JSKIT's `browserTestWorkers()`): each takes
 its share of a bound on the tests' summed time (`playwright.config.mjs`). A browser test skips the page's own timed
-pauses on the page's clock (`skipPause` in `tests/e2e/harness.ts`) instead of waiting them out. Fix what got slow
-rather than raise a bound.
+pauses on the page's clock (`skipPause` in `tests/e2e/harness.ts`) instead of waiting them out, and the Test Preview's
+own (a files move's wait for saves on their way, `fileMoves.js`) on a clock the spec moves through the test database
+(`tests/support/testPreviewClock.mjs`). Fix what got slow rather than raise a bound.
 
 A server or feature a test starts gets `testServerEnv()` (or, made in the test's own process, `testFeatureEnv`, with
 what the test sets through `setTestSettings`), both in `tests/support/testEnv.mjs`, and logs warnings and errors only,

@@ -1,4 +1,4 @@
-import { HOME, MADE_UP, expect, test, type Page, type Route } from "./harness";
+import { HOME, MADE_UP, expect, test, type Page, type Route, keepShot } from "./harness";
 
 // Settings → Vault's Import from a CSV file and its contact form's Scan with camera and Upload a
 // photo (D-17), on the Test Preview target. The photo reader's answer is made up here (the target's stand-in
@@ -68,7 +68,7 @@ test("a password manager's CSV file is previewed with its secrets hidden, then i
   await expect(preview.locator("tbody tr").first().locator("td")).toHaveText(["2", `first-${stamp}.example`, "me@example.com", "••••••", ""]);
   await expect(dialog).not.toContainText("Second-secret-2");
   await expect(dialog.getByText("Row 4: A login needs a website and a password.")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("vault-import.png") });
+  await keepShot(page, info.outputPath("vault-import.png"));
   // A column can be left out: the preview drops it.
   const notes = dialog.locator("label", { hasText: /^\s*Notes/u }).locator("select");
   await expect(notes).toHaveValue("4");

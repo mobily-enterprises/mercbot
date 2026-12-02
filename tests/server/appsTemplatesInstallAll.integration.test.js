@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { __testables } from "../../packages/apps/src/server/templates.js";
 import { appsHome } from "../support/appsHome.mjs";
 
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-// Its own file (split from appsTemplates.integration.test.js, 30 Nov): installing every template, then every fresh copy,
-// is a minute of real work on its own (each template's scripts run their tests as they're saved), so it runs beside the
-// other template tests rather than after them in one file.
+// Its own file (split from appsTemplates.integration.test.js, 30 Nov): installing every template is half a minute of real
+// work on its own (each template's scripts run their tests as they're saved), so it runs beside the other template tests
+// rather than after them in one file. Each template's fresh copy (D-141) installs beside the template in the home its own
+// tests have (tests/support/templateTests.mjs), which pays for nothing but the copy.
 // Every ready-made app installs with its sample data, one after another in the same home, as a person trying the
 // catalogue would: each draft passes its save check on the tables it made or reused, and no sample record is refused.
 test("every template, all of them in one home", async (context) => {
@@ -15,7 +17,6 @@ test("every template, all of them in one home", async (context) => {
   // Someone of the home, as whoever installs is: a personal table's sample records (Journal's, Workouts') are theirs.
   await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
   const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
-  const { __testables } = await import("../../packages/apps/src/server/templates.js");
   const installed = [];
   await context.test("every template installs with its sample data, none of it refused", async () => {
     const problems = [];
@@ -40,22 +41,6 @@ test("every template, all of them in one home", async (context) => {
         ...(compared.otherSettingsChange ? ["its other settings changed"] : [])
       ];
       if (differences.length) problems.push(`${slug}: ${differences.slice(0, 4).join(", ")}`);
-    }
-    assert.deepEqual(problems, []);
-  });
-  // And each again as a copy that starts fresh (D-141): on tables of its own, the sample in them, none of the first's.
-  await context.test("each template that can installs again as a fresh copy, on tables of its own", async () => {
-    const problems = [];
-    const { canStartFresh } = await import("../../packages/apps/src/server/templateCopies.js");
-    const { CATALOG } = await import("../../packages/apps/src/server/tableCatalog.js");
-    for (const template of __testables.TEMPLATES.filter(canStartFresh)) {
-      const copy = await capability.installTemplate(ctx, template.key, { sample: true, again: true, fresh: true }).catch((error) => ({ errors: [error.message], skipped: 0 }));
-      if (copy.errors.length || copy.skipped) problems.push(`${template.key} copy: ${copy.skipped} skipped, ${JSON.stringify(copy.errors.slice(0, 2))}`);
-      if (!copy.app) continue;
-      // Its definition, by names, names none of the first app's own tables.
-      const named = JSON.stringify((await capability.apps.get(copy.app.slug, { version: "draft" }, ctx.options)).definition);
-      const firsts = template.tables.filter((table) => !CATALOG.has(table.key)).filter((table) => new RegExp(`"(from|table|record)":"${table.key}"`, "u").test(named)).map((table) => table.key);
-      if (firsts.length) problems.push(`${template.key} copy uses the first app's ${firsts.join(", ")}`);
     }
     assert.deepEqual(problems, []);
   });

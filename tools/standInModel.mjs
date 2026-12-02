@@ -1,6 +1,6 @@
 // Mercbot's stand-in model: a local stand-in for every kind of AI (D-72), answering deterministically, so nothing a test
 // copy asks of its AI reaches a provider and nothing waits on a real call failing (D-83). Every Preview and Test Preview
-// runs on it (previewAi.mjs, from bin/develop.js and tests/support/start-test-app.mjs), and so does the bot templates'
+// runs on it (previewAi.mjs, from bin/develop.js and tests/support/browserTestServers.mjs), and so does the bot templates'
 // end-to-end check in npm test (tests/server/templateCheck.integration.test.js). It lives in tools/, which a
 // composition of Mercbot keeps, so a Preview of one runs on it too. startStandInModel() serves it on a local port; with
 // MERCBOT_TEST_AI_URL naming that address, the app sends every kind's requests there instead of to its provider

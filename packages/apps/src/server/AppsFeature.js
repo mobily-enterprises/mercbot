@@ -5,7 +5,7 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { createAnyapi } from "./anyapi.js";
 import { createAppsRepository } from "./appsRepository.js";
 import { createAppsRuntime } from "./appsRuntime.js";
-import { registerRoutes } from "./registerRoutes.js";
+import { refuseBodyType, registerRoutes } from "./registerRoutes.js";
 import { createAppJobs } from "./appJobs.js";
 import { createAppCatalogue } from "./appCatalogue.js";
 import { withPlatformSearch } from "./platformTables.js";
@@ -107,6 +107,7 @@ const AppsFeature = defineFeature({
       catalogue.close();
     });
     registerRoutes(http, { appsRuntime: apps, notices, streams, uploads, catalogue, copyRunners });
+    refuseBodyType(fastify);
     return {
       apps: Object.freeze({
         anyapi: apps.anyapi,

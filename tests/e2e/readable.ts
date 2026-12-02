@@ -206,8 +206,15 @@ export async function expectReadable(page: Page, where: string, scope?: Locator)
  * Runs `check` in light and dark at each width, the page following each in place, as Mercbot follows the system's
  * scheme while it runs (main.js) and its layout the window's width: the app is seen to show the scheme before anything
  * is read, so a dark check never reads light again. Ends in light at the computer's width.
+ *
+ * The pointer leaves the page first, and every tooltip is seen closed: the click that opened the screen leaves it
+ * resting on a control, whose tooltip (MercbotTooltip, 330 ms after hovering) opened part way through a read when a
+ * resize brought that control back under it, and a tooltip's overlay, as big as the window, hides every text from axe
+ * (bgOverlap). A person reads a screen with the pointer at rest away from its controls.
  */
 export async function inEachSchemeAndWidth(page: Page, check: (where: string) => Promise<void>, widths: readonly number[] = WIDTHS) {
+  await page.mouse.move(-1, -1);
+  await expect(page.locator(".v-tooltip > .v-overlay__content").filter({ visible: true }), "no tooltip is left open").toHaveCount(0);
   for (const colorScheme of SCHEMES) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator(".v-application").first(), `the app shows ${colorScheme}`).toHaveClass(new RegExp(`\\bv-theme--(?:[a-z]+-)*${colorScheme}\\b`, "u"));

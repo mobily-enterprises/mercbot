@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
+import { WEBHOOK_BODY_LIMIT, WebhookError } from "../../packages/apps/src/server/appWebhooks.js";
 
 // Every member sees every app and view and changes every table (D-66): the routes that chose who may
 // are gone, so their addresses answer 404 like any address with no route. Every apps route needs
@@ -46,10 +47,36 @@ test("the routes that chose who may change a table, and the people to choose fro
   }
 });
 
-test("every apps route needs sign-in, and the live stream of table changes too", () => {
+test("every apps route needs sign-in, and the live stream of table changes too, but an app's webhook", () => {
   const members = registeredWith();
-  assert.deepEqual([...members].filter(([, options]) => options?.auth !== "required").map(([route]) => route), [], "every member route needs sign-in");
+  // Another service calls a webhook (D-213): with no session or CSRF token, only POST, its body up to the limit.
+  const hook = { auth: "public", csrfProtection: false, bodyLimit: WEBHOOK_BODY_LIMIT + 1024 };
+  assert.deepEqual([...members].filter(([, options]) => options?.auth !== "required"), [["POST /api/hooks/:token", hook]], "every member route needs sign-in");
+  assert.deepEqual([...members.keys()].filter((route) => route.includes("/hooks")), ["POST /api/hooks/:token"]);
   assert.deepEqual(members.get("GET /api/w/:workspaceSlug/apps-events"), { auth: "required", contextPolicy: "required", visibility: "workspace_user" });
+});
+
+test("a webhook call is answered with its status, a refusal with its words, and a failure without its cause", async () => {
+  const handlers = new Map();
+  let outcome = null;
+  const webhooks = { receive: async (call) => outcome(call) };
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { webhooks }, notices: {}, streams: new Set() });
+  async function call() {
+    const answered = {};
+    const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
+    await handlers.get("POST /api/hooks/:token")({ params: { token: "4.seal" }, headers: { "x-request-id": "r" }, body: { a: 1 } }, reply);
+    return answered;
+  }
+  outcome = (given) => ({ statusCode: 202, answer: { received: true, given } });
+  assert.deepEqual(await call(), { status: 202, body: { received: true, given: { token: "4.seal", headers: { "x-request-id": "r" }, body: { a: 1 } } } });
+  outcome = () => {
+    throw new WebhookError(429, "This webhook has taken as many calls as it can for now.", "apps_webhook_busy");
+  };
+  assert.deepEqual(await call(), { status: 429, body: { error: "This webhook has taken as many calls as it can for now.", code: "apps_webhook_busy" } });
+  outcome = () => {
+    throw new Error("connection to the database lost at 10.0.0.4");
+  };
+  assert.deepEqual(await call(), { status: 500, body: { error: "That webhook call didn't go through. Try again.", code: "apps_webhook_failed" } });
 });
 
 test("only the home's owners and admins choose the Builder; everyone reads which bot it is", async () => {
@@ -149,4 +176,49 @@ test("a screen's query, button, move and link choices never take an app the brow
     await handlers.get(`POST /api/w/:workspaceSlug/apps/:slug/${route}`)(request, reply);
   }
   assert.deepEqual(asked, ["query", "action", "move", "linkChoices"].map((name) => [name, { screen: "list", path: "content/0/do", slug: "notes" }]));
+});
+
+// The ready-made apps' catalogue (D-216): reading what it is and refreshing it from its repository are for whoever runs
+// this copy (mercbot.copy-runners) alone. Anyone else, an owner of a home included, and anyone on a copy that names no
+// runners, is refused with why, and the catalogue is neither read nor refreshed.
+function catalogueRoutes(copyRunners) {
+  const asked = [];
+  const catalogue = {
+    status: async () => (asked.push("status"), { repository: null, commit: null, apps: 3, bundled: true }),
+    refresh: async () => (asked.push("refresh"), { state: "bundled" })
+  };
+  const handlers = new Map();
+  const register = (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler);
+  registerRoutes({ router: { register } }, { appsRuntime: {}, notices: {}, streams: new Set(), catalogue, copyRunners });
+  async function call(key, userId) {
+    const answered = {};
+    const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
+    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: userId, displayName: "Ben" }, permissions: ["workspace.settings.update"], params: {}, callOptions: async () => ({}) };
+    await handlers.get(key)(request, reply);
+    return answered;
+  }
+  return { call, asked };
+}
+const CATALOGUE_ROUTES = ["GET /api/w/:workspaceSlug/apps-catalogue", "POST /api/w/:workspaceSlug/apps-catalogue/refresh"];
+const RUNNERS_ONLY = { error: "Only whoever runs this copy can see or refresh its ready-made apps.", code: "apps_catalogue_runners_only", params: {} };
+
+test("the apps catalogue's routes refuse a home's owner who doesn't run the copy, reading nothing", async () => {
+  const runners = { runsThisCopy: async (userId) => userId === "1" };
+  const { call, asked } = catalogueRoutes(runners);
+  for (const route of CATALOGUE_ROUTES) assert.deepEqual(await call(route, "2"), { status: 403, body: RUNNERS_ONLY }, route);
+  assert.deepEqual(asked, []);
+});
+
+test("the apps catalogue's routes refuse everyone on a copy that names no runners", async () => {
+  const { call, asked } = catalogueRoutes(null);
+  for (const route of CATALOGUE_ROUTES) assert.deepEqual(await call(route, "1"), { status: 403, body: RUNNERS_ONLY }, route);
+  assert.deepEqual(asked, []);
+});
+
+test("whoever runs the copy reads the apps catalogue and refreshes it", async () => {
+  const checked = [];
+  const { call, asked } = catalogueRoutes({ runsThisCopy: async (userId) => (checked.push(userId), userId === "1") });
+  assert.deepEqual(await call(CATALOGUE_ROUTES[0], "1"), { status: 200, body: { repository: null, commit: null, apps: 3, bundled: true } });
+  assert.deepEqual(await call(CATALOGUE_ROUTES[1], "1"), { status: 200, body: { state: "bundled" } });
+  assert.deepEqual([asked, checked], [["status", "refresh"], ["1", "1"]]);
 });

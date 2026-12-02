@@ -13,13 +13,18 @@ export const MOVES = Object.freeze({ go: "push", navigation: "replace" });
  * Whether a button's `go` returns to the screen the person came from (the night of 2 Dec 2026: finishing a quiz left
  * the lesson's Up going back into the quiz): its address is the trail's last page's, so the frame leaves the open
  * screen through JSKIT's `finish`, which replaces its entry and takes that page off the trail, rather than stacking
- * the screen it came from on top of it. `top` is the trail's last step, `resolve` the router's.
+ * the screen it came from on top of it. A screen's params past the first are its address's query, so the trail's page
+ * is the one the `go` names only when each of them is the same there too; the trail's page may carry more (a chat's
+ * `in`, which the frame adds as it opens). `top` is the trail's last step, `resolve` the router's.
  * @param {{ path: string } | undefined} top
  * @param {import("vue-router").RouteLocationRaw} target
- * @param {(location: any) => { path: string }} resolve
+ * @param {(location: any) => { path: string, query: Record<string, any> }} resolve
  */
 export function returnsToTop(top, target, resolve) {
-  return Boolean(top?.path) && resolve(top.path).path === resolve(target).path;
+  if (!top?.path) return false;
+  const from = resolve(top.path);
+  const to = resolve(target);
+  return from.path === to.path && Object.entries(to.query).every(([name, value]) => String(from.query[name] ?? "") === String(value ?? ""));
 }
 
 /**

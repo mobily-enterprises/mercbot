@@ -1,5 +1,5 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeApi, openShell, shell, test } from "./harness";
+import { connectTestDb, expect, homeApi, openShell, shell, test, keepShot } from "./harness";
 
 // Add bots' Describe what you need and Suggested bots (D-109) as a person meets it, on the Test Preview target, in a
 // home of the test's own. The target's AI is the stand-in model (tools/standInModel.mjs): it plans the library bots
@@ -22,13 +22,13 @@ const posted = (page: Page, path: RegExp) =>
 async function shots(page: Page, testInfo: TestInfo, name: string) {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await page.screenshot({ path: testInfo.outputPath(`${name}-${scheme}.png`) });
+    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`));
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".mb-ctemp--phone")).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath(`${name}-phone.png`) });
+  await keepShot(page, testInfo.outputPath(`${name}-phone.png`));
   if (size) await page.setViewportSize(size);
 }
 

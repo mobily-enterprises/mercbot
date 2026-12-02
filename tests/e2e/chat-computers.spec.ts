@@ -1,5 +1,5 @@
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, test, type Page, keepShot } from "./harness";
 
 // A chat's computer (D14, D16, D-197), on the Test Preview target, with a public chat of the test's own in the fixture
 // home with Otto and Vera in it. The chat has one computer, run by its leader (Otto, the first bot): Chat details →
@@ -18,13 +18,13 @@ async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () 
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await page.screenshot({ path: testInfo.outputPath(`${name}-${scheme}.png`), animations: "disabled" });
+    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`), { animations: "disabled" });
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await atPhone?.();
-  await page.screenshot({ path: testInfo.outputPath(`${name}-phone.png`), animations: "disabled" });
+  await keepShot(page, testInfo.outputPath(`${name}-phone.png`), { animations: "disabled" });
   if (size) await page.setViewportSize(size);
 }
 

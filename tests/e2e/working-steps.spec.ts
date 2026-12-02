@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, test, type Page } from "./harness";
+import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, test, type Page, keepShot } from "./harness";
 
 // R9 on the page: a bot working in a room shows the step its run is on (stepLine.js) on the status line of everyone in
 // the room, here the owner, who didn't ask: opened a minute into the run, the room reads the step with the chat (its
@@ -21,7 +21,7 @@ async function shots(page: Page, testInfo: TestInfo, name: string) {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await page.screenshot({ path: shotPath(testInfo, `${name}-${scheme}.png`), animations: "disabled" });
+    await keepShot(page, shotPath(testInfo, `${name}-${scheme}.png`), { animations: "disabled" });
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
 }

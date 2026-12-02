@@ -4,6 +4,7 @@ import puppeteer, { type Browser } from "puppeteer-core";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 
 // The status of each page the bot opens, in a real Chromium: the computer manager runs as on a server, through its
 // startBrowser and libraries seams, with a plain Chromium in place of the gVisor desktop. The site is a stand-in on this
@@ -155,13 +156,35 @@ test("a site that refuses the connection is still an error that says so", async 
   });
 });
 
-// Last in this file, as its page keeps the shared browser's tab busy for good.
+// Last in this file, as its page keeps the shared browser's tab busy for good. The page's limits (webPage.js, OPEN_LIMITS:
+// 8 s to settle, then 15 s to be read) pass on a clock the test moves, at their real length: every timer set in a call
+// webPage.js makes (its own, and the browser library's limit on a wait it asks for) and its own reading of the time.
 test("a page that stops answering is an error that says so, within its limit rather than the step's two minutes", async () => {
-  const run = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: manager, seat: SEAT }));
-  const started = Date.now();
-  expect(await run.tools.openWebPage.execute({ url: `${site}/stops-answering/` })).toEqual({
-    error: "Couldn't open that page: The page stopped answering before it could be read."
-  });
-  const took = Date.now() - started;
-  expect(took, `took ${took} ms`).toBeLessThan(40000);
+  const undo: Array<() => void> = [];
+  const forTheTest = { mock: { method: (object: object, name: string, implementation: unknown) => {
+    const owner = object as Record<string, unknown>;
+    const original = owner[name];
+    owner[name] = implementation;
+    undo.push(() => {
+      owner[name] = original;
+    });
+  } } };
+  const clock = moduleClock(forTheTest, "computer/src/server/webPage.js", { within: true, dates: true });
+  try {
+    const run = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: manager, seat: SEAT }));
+    let answer: unknown = null;
+    const opening = run.tools.openWebPage.execute({ url: `${site}/stops-answering/` }).then((said: unknown) => {
+      answer = said;
+    });
+    // A quarter of a second of the page's clock at a time, each after a real moment for the browser to answer what it can.
+    while (!answer) {
+      await clock.advance(250);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await opening;
+    expect(answer).toEqual({ error: "Couldn't open that page: The page stopped answering before it could be read." });
+    expect(clock.now(), `took ${clock.now()} ms on the page's clock`).toBeLessThan(40000);
+  } finally {
+    for (const step of undo.reverse()) step();
+  }
 });

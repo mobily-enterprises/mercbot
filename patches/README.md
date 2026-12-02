@@ -30,6 +30,15 @@ setup and deployment).
   there), which can't write this one's rows; the argument that every change is still seen exactly once is in the
   patched `changeHorizon.js` (D-210). The tests' `earlierTransactionsEnded` reads the same horizon.
 
+- `@jskit-ai+database-runtime+0.1.297.patch`: `jskit test --databases` gave every test file a database, so a unit file
+  (`<name>.test.js`, 195 of Mercbot's 468 node files) held a copy while it ran and left it to be restored after,
+  though it never opened it: about 40% of a run's restores, each a 19 MB copy the shared database server's disk writes in 1.2 to
+  9 s (Vibe64 ticket PR-Y73Q5NH6). The patch gives a database only to a database
+  test (`<name>.integration.test.js`, as `jskit test` names one); any other file's process may open none (its
+  `JSKIT_TEST_DATABASE_GUARD` names none), so one that tries fails, naming the name it should have
+  (`tests/server/testDatabaseNone.test.js`). 24 unit and 24 database files at 16 at once: 52 restores and 24-25 s of
+  files before, 28 restores and 11 s after.
+
 `patch-package` builds new patches with git, which this workspace's managed git
 doesn't allow, so write the diff by hand against the published package
 (`npm pack <pkg>@<version>`), then check it with `npx patch-package --reverse`

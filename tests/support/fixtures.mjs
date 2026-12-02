@@ -8,10 +8,10 @@ import { testServerEnv } from "./testEnv.mjs";
 
 const { tenantOf } = anyapiTestables;
 
-// Test Preview fixtures, run by start-test-app.mjs after it has checked that DB_NAME is the test
-// database. 1) The person (testPreviewExtensions.mjs testPreviewOwner): Mercbot's one person,
-// you@mercbot.localhost, made by a temporary API server's start and opened with its key, which gives
-// them their personal home. 2) That home gets fresh Apps data on every start: a Contacts table with
+// Test Preview fixtures, made once a browser run by its prepare module (browserTestServers.mjs) on the first worker's
+// copy of the browser test database, which every other worker's is made again from. 1) The person
+// (testPreviewExtensions.mjs testPreviewOwner): Mercbot's one person, you@mercbot.localhost, made by a temporary API
+// server's start and opened with its key, which gives them their personal home. 2) That home gets fresh Apps data: a Contacts table with
 // three people, a bot called Otto, and a published Contacts app pinned in the sidebar (a list with an "Ask Otto"
 // button, an edit screen, a chart of people by stage, and a public contact form with a thank-you
 // screen, not yet made public), plus an unpublished draft that adds a Notes column. A second app,

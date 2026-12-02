@@ -5,7 +5,7 @@ import { BotsError } from "./botsError.js";
 import { changeRefusal, mayChangeBot } from "./botAdditions.js";
 import { greetingWith, templateOf } from "./botTemplate.js";
 import { behaviourFingerprint, lastCheck, readResults, resultsFileFor, testedOn } from "./templateResults.js";
-import { CATEGORIES, GALLERY, GENERAL, LIBRARY, LIBRARY_TAGS, TAG, TEAM, details, freeTag, oneLine, setupNeeds, setupSkillOf, summary } from "./templates.js";
+import { CATEGORIES, GALLERY, GENERAL, LIBRARY, LIBRARY_TAGS, TAG, TEAM, details, forNewBots, freeTag, oneLine, setupNeeds, setupSkillOf, summary } from "./templates.js";
 import { checkedDraft, manageRefusal, managesTemplates, takenTags } from "./templateDrafts.js";
 import { templateBody } from "../shared/templateBody.js";
 import { TEAMS, teamSummary } from "./teams.js";
@@ -219,7 +219,8 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
       return { library_template: null, home_template_id: String(made.id) };
     }
     if (choice?.library !== undefined) {
-      const template = LIBRARY.get(String(choice.library));
+      // Never one another took over (D-212): its bots keep working, but no bot is newly pointed at it.
+      const template = forNewBots(choice.library);
       if (!template) throw noTemplate();
       return { library_template: template.slug, home_template_id: null };
     }

@@ -2,7 +2,7 @@ import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { BotsError } from "./botsError.js";
 import { lookOf } from "./botList.js";
 import { PLAN_LIMITS } from "./botPlans.js";
-import { GENERAL, LIBRARY } from "./templates.js";
+import { GENERAL, LIBRARY, forNewBots } from "./templates.js";
 import { teamById } from "./teams.js";
 import { createCallerReaders } from "./records/recordRows.js";
 
@@ -128,7 +128,8 @@ export function createBotTeams({ records, botList, templates, onboarding, notice
       throw new BotsError(400, "Each bot needs one template.", { code: "bots_add_template", params: { index } });
     }
     if (bot.library !== undefined) {
-      const template = LIBRARY.get(String(bot.library));
+      // Never one another took over (D-212): its bots keep working, but no new ones are made on it.
+      const template = forNewBots(bot.library);
       if (!template || template === GENERAL) {
         throw new BotsError(400, "There's no bot template by that name.", { code: "bots_add_template_unknown", params: { index } });
       }

@@ -61,3 +61,4 @@ instead of the live ones, so Save works in a preview without touching the live a
 - `tests/server/appsTemplateTests.integration.test.js`
 - `tests/server/appsTemplateTests2.integration.test.js`
 - `tests/server/appsTemplateTests3.integration.test.js`
+- `tests/server/appsTemplateTests4.integration.test.js`

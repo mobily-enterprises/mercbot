@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { composerFits, connectTestDb, expect, homeApi, homeWithBen, openShell, seedChat, seedMessages, shell, test, type Page } from "./harness";
+import { composerFits, connectTestDb, expect, homeApi, homeWithBen, openShell, seedChat, seedMessages, shell, test, type Page, keepShot } from "./harness";
 
 // People in chats (D-114, B3), on the Test Preview target, in a home of each test's own with a second person, Ben
 // Rossi, and the owner's bot Chef. A person's own copy has one person who signs in (D-81), so what Ben writes is seeded
@@ -23,14 +23,14 @@ async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () 
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await page.screenshot({ path: testInfo.outputPath(`${name}-${scheme}.png`), animations: "disabled" });
+    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`), { animations: "disabled" });
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await expect(page.locator(".v-application")).toHaveClass(/\bv-theme--(workspace-)?light\b/u);
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await atPhone?.();
-  await page.screenshot({ path: testInfo.outputPath(`${name}-phone.png`), animations: "disabled" });
+  await keepShot(page, testInfo.outputPath(`${name}-phone.png`), { animations: "disabled" });
   if (size) await page.setViewportSize(size);
 }
 
@@ -270,7 +270,7 @@ test("on a phone, the composer is as tall as Continue with others' note needs", 
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
       await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-      await page.screenshot({ path: testInfo.outputPath(`continue-tall-note-phone-${scheme}.png`), animations: "disabled" });
+      await keepShot(page, testInfo.outputPath(`continue-tall-note-phone-${scheme}.png`), { animations: "disabled" });
     }
   } finally {
     await home?.remove();

@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test, type Page, keepShot } from "./harness";
 
 // Bots together (D-115, D-129), on the Test Preview target, whose AI is the stand-in model (tools/standInModel.mjs): a
 // bot a message doesn't call replies when the message is a question nobody has answered yet and passes otherwise, and in
@@ -36,13 +36,13 @@ async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () 
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await page.screenshot({ path: shotPath(testInfo, `${name}-${scheme}.png`), animations: "disabled" });
+    await keepShot(page, shotPath(testInfo, `${name}-${scheme}.png`), { animations: "disabled" });
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await atPhone?.();
-  await page.screenshot({ path: shotPath(testInfo, `${name}-phone.png`), animations: "disabled" });
+  await keepShot(page, shotPath(testInfo, `${name}-phone.png`), { animations: "disabled" });
   if (size) await page.setViewportSize(size);
 }
 

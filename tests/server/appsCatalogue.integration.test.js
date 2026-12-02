@@ -1,82 +1,171 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after, before } from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { asCopyRunner, createAppCatalogue, repositoryOf } from "../../packages/apps/src/server/appCatalogue.js";
 import { BUNDLED_TEMPLATES, templateSummaries, useTemplates } from "../../packages/apps/src/server/templates.js";
 
 // BotApps from their own repository (D-216): a commit whose apps all pass goes live, and every reader of the ready-made
-// apps sees it without a redeploy; one with a failing app is refused and the last good stays; an unchanged commit does
-// nothing; an unreachable repository keeps the live catalogue. GitHub is a stand-in here.
+// apps sees it without a redeploy; one with a problem is refused, recorded with its problems and not read again, and
+// the last good stays; an unchanged commit does nothing; an unreachable repository changes nothing. GitHub is a
+// stand-in here, and each test names a repository of its own.
 
-const REPOSITORY = "https://github.com/example/botapps";
 const bundled = (key) => structuredClone(BUNDLED_TEMPLATES.find((template) => template.key === key));
 const sha = (n) => String(n).repeat(40).slice(0, 40);
+const names = () => templateSummaries().map((template) => template.name).sort();
 
-/** A stand-in for GitHub serving `commits` ({ sha: { file: app } }) with `head` as the ref's newest. */
+/**
+ * A stand-in for GitHub serving `state.commits` ({ sha: { file: app or its text } }) of `state.repo` with `state.head`
+ * as main's newest, or 503 while `state.down`; every URL it is asked for is kept in `state.asked`.
+ */
 function github(state) {
   return async (url) => {
+    state.asked.push(url);
     const answer = (status, body) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
     if (state.down) return answer(503, { message: "unavailable" });
-    let match = /\/commits\/main$/u.exec(url);
-    if (match) return answer(200, { sha: state.head });
-    match = /\/git\/trees\/([0-9a-f]{40})\?recursive=1$/u.exec(url);
-    if (match) return answer(200, { tree: Object.keys(state.commits[match[1]]).map((file) => ({ type: "blob", path: `templates/${file}`, size: 100 })) });
-    match = /raw\.githubusercontent\.com\/example\/botapps\/([0-9a-f]{40})\/templates\/(.+)$/u.exec(url);
-    if (match) return answer(200, JSON.stringify(state.commits[match[1]][match[2]]));
+    const repo = `example/${state.repo}`;
+    if (url === `https://api.github.com/repos/${repo}/commits/main`) return answer(200, { sha: state.head });
+    let match = new RegExp(`^https://api\\.github\\.com/repos/${repo}/git/trees/([0-9a-f]{40})\\?recursive=1$`, "u").exec(url);
+    if (match) {
+      const files = Object.keys(state.commits[match[1]]);
+      return answer(200, { tree: files.map((file) => ({ type: "blob", path: `templates/${file}`, size: state.sizes?.[file] ?? 100 })) });
+    }
+    match = new RegExp(`^https://raw\\.githubusercontent\\.com/${repo}/([0-9a-f]{40})/templates/(.+)$`, "u").exec(url);
+    if (match) {
+      const app = state.commits[match[1]][match[2]];
+      return answer(200, typeof app === "string" ? app : JSON.stringify(app));
+    }
     return answer(404, { message: "not found" });
   };
 }
 
-test("a repository's checked commit becomes the ready-made apps, a failing one is refused, and the last good stays", async (context) => {
+// The catalogue's table is the copy's, not a home's: the tests share one home for its handles, and each its own
+// repository, its rows and the apps it put in place taken away after it.
+let home;
+const homeCleanup = [];
+before(async () => {
+  home = await appsHome({ after: (work) => homeCleanup.push(work) }, { slug: "apps-catalogue" });
+});
+after(async () => {
+  while (homeCleanup.length) await homeCleanup.pop()();
+});
+
+/** A catalogue of `repo` with GitHub's stand-in at `head`, cleaned up after the test. */
+function catalogueOf(context, repo, commits, head = sha(1)) {
   const cleanup = cleanupStack(context);
-  const home = await appsHome(cleanup, { slug: "apps-catalogue" });
+  const state = { repo, head, commits, asked: [], down: false };
+  const config = { appsCatalogue: { repository: `https://github.com/example/${repo}` } };
+  const make = () => createAppCatalogue({ resources: home.handles, systemContext: () => home.systemContext, config, fetch: github(state) });
+  const catalogue = make();
   cleanup.after(async () => {
     useTemplates(null);
-    await home.knex("app_catalogues").where({ repository: REPOSITORY }).del();
+    await home.knex("app_catalogues").where({ repository: config.appsCatalogue.repository }).del();
   });
-  const renamed = { ...bundled("todos"), name: "To-dos, from the repository" };
-  const state = { head: sha(1), commits: { [sha(1)]: { "todos.json": renamed, "contacts.json": bundled("contacts") } } };
-  const config = { appsCatalogue: { repository: REPOSITORY } };
-  const catalogue = createAppCatalogue({ resources: home.handles, systemContext: () => home.systemContext, config, fetch: github(state) });
   cleanup.after(() => catalogue.close());
-  const names = () => templateSummaries().map((template) => template.name).sort();
+  return { catalogue, state, make, cleanup };
+}
 
-  assert.deepEqual(await createAppCatalogue({ resources: home.handles, systemContext: () => home.systemContext, config: {}, fetch: github(state) }).refresh(), { state: "bundled" });
-  assert.equal(templateSummaries().length, BUNDLED_TEMPLATES.length, "with no repository, the bundled apps");
+test("with no repository, the bundled apps are the catalogue", async () => {
+  const catalogue = createAppCatalogue({ resources: home.handles, systemContext: () => home.systemContext, config: {}, fetch: github({ asked: [] }) });
+  assert.deepEqual(await catalogue.refresh(), { state: "bundled" });
+  assert.equal(templateSummaries().length, BUNDLED_TEMPLATES.length);
+  assert.deepEqual(await catalogue.status(), { repository: null, commit: null, apps: BUNDLED_TEMPLATES.length, bundled: true });
+});
 
+test("a commit whose apps all pass becomes the ready-made apps, without a redeploy", async (context) => {
+  const renamed = { ...bundled("todos"), name: "To-dos, from the repository" };
+  const { catalogue } = catalogueOf(context, "live", { [sha(1)]: { "todos.json": renamed, "contacts.json": bundled("contacts") } });
   assert.deepEqual(await catalogue.refresh(), { state: "live", commit: sha(1) });
-  assert.deepEqual(names(), ["Contacts", "To-dos, from the repository"], "the commit's apps, without a redeploy");
-  assert.deepEqual(await catalogue.refresh(), { state: "same", commit: sha(1) }, "an unchanged commit does nothing");
-
-  // A commit with an app whose screen names a table it doesn't have: refused, saying why, and the live one stays.
-  const broken = bundled("contacts");
-  broken.definition.screens[broken.definition.home].content = [{ type: "table", rows: "=data.nothing", columns: [] }];
-  state.head = sha(2);
-  state.commits[sha(2)] = { "todos.json": bundled("todos"), "contacts.json": broken };
-  const refused = await catalogue.refresh();
-  assert.equal(refused.state, "refused");
-  assert.ok(refused.problems.some((problem) => problem.startsWith("contacts: ")), refused.problems.join("\n"));
-  assert.deepEqual(names(), ["Contacts", "To-dos, from the repository"], "the last good catalogue stays");
-  assert.deepEqual((await catalogue.refresh()).state, "refused", "and the same commit isn't checked again");
-
-  // A failing test in an app's script refuses it too.
-  const failing = bundled("study");
-  failing.scripts[0].tests[0].expect = "something else";
-  state.head = sha(3);
-  state.commits[sha(3)] = { "study.json": failing };
-  assert.match((await catalogue.refresh()).problems.join("\n"), /study: script .+'s test ".+" failed/u);
-
-  state.down = true;
-  assert.equal((await catalogue.refresh()).state, "unreachable");
   assert.deepEqual(names(), ["Contacts", "To-dos, from the repository"]);
-  assert.deepEqual(await catalogue.status(), { repository: REPOSITORY, commit: sha(1), apps: 2, bundled: false });
+  assert.deepEqual(await catalogue.status(), { repository: "https://github.com/example/live", commit: sha(1), apps: 2, bundled: false });
+});
+
+test("an unchanged commit does nothing, reading only which commit is newest", async (context) => {
+  const { catalogue, state } = catalogueOf(context, "same", { [sha(1)]: { "contacts.json": bundled("contacts") } });
+  await catalogue.refresh();
+  state.asked.length = 0;
+  assert.deepEqual(await catalogue.refresh(), { state: "same", commit: sha(1) });
+  assert.deepEqual(state.asked, ["https://api.github.com/repos/example/same/commits/main"]);
+});
+
+test("a commit with an app its save check refuses is refused, saying why, and the last good stays", async (context) => {
+  const broken = bundled("contacts");
+  broken.definition.screens[broken.definition.home].title = 5;
+  const { catalogue, state } = catalogueOf(context, "refused", { [sha(1)]: { "contacts.json": bundled("contacts") }, [sha(2)]: { "contacts.json": broken } });
+  await catalogue.refresh();
+  state.head = sha(2);
+  assert.deepEqual(await catalogue.refresh(), {
+    state: "refused",
+    commit: sha(2),
+    problems: ['contacts: screens.people.title: is the screen\'s title in its top bar: words (at most 80 characters), or a formula such as "=data.item.name".']
+  });
+  assert.deepEqual(names(), ["Contacts"]);
+  assert.deepEqual(await catalogue.status(), { repository: "https://github.com/example/refused", commit: sha(1), apps: 1, bundled: false });
+});
+
+test("a refused commit is recorded with its problems and never read again", async (context) => {
+  const failing = bundled("budget");
+  failing.scripts[0].tests[0].expect = "something else";
+  const { catalogue, state } = catalogueOf(context, "again", { [sha(3)]: { "budget.json": failing } }, sha(3));
+  const first = await catalogue.refresh();
+  assert.deepEqual(first, { state: "refused", commit: sha(3), problems: ['budget: script month_categories\'s test "each spending category, income and last year left out" failed'] });
+  const rows = await home.knex("app_catalogues").where({ repository: "https://github.com/example/again" }).select("commit_sha", "state", "problems");
+  assert.deepEqual(rows, [{ commit_sha: sha(3), state: "refused", problems: first.problems }]);
+  state.asked.length = 0;
+  assert.deepEqual(await catalogue.refresh(), first);
+  assert.deepEqual(state.asked, ["https://api.github.com/repos/example/again/commits/main"]);
+});
+
+test("a commit whose app isn't JSON is refused and recorded, not taken for an unreachable repository", async (context) => {
+  const { catalogue, state } = catalogueOf(context, "notjson", { [sha(4)]: { "todos.json": "{ not json" } }, sha(4));
+  const expected = { state: "refused", commit: sha(4), problems: ["templates/todos.json isn't JSON"] };
+  assert.deepEqual(await catalogue.refresh(), expected);
+  state.asked.length = 0;
+  assert.deepEqual(await catalogue.refresh(), expected);
+  assert.deepEqual(state.asked, ["https://api.github.com/repos/example/notjson/commits/main"], "and not read again");
+});
+
+test("a commit with an app file over 512 KB is refused before it is read", async (context) => {
+  const { catalogue, state } = catalogueOf(context, "large", { [sha(5)]: { "todos.json": bundled("todos") } }, sha(5));
+  state.sizes = { "todos.json": 512 * 1024 + 1 };
+  assert.deepEqual(await catalogue.refresh(), { state: "refused", commit: sha(5), problems: ["templates/todos.json is larger than 512 KB"] });
+  assert.ok(!state.asked.some((url) => url.startsWith("https://raw.githubusercontent.com/")), "no app file was read");
+});
+
+test("a commit with more than 200 apps is refused before any is read", async (context) => {
+  const many = Object.fromEntries(Array.from({ length: 201 }, (_, n) => [`app_${n}.json`, {}]));
+  const { catalogue, state } = catalogueOf(context, "many", { [sha(6)]: many }, sha(6));
+  assert.deepEqual(await catalogue.refresh(), { state: "refused", commit: sha(6), problems: ["the repository holds 201 apps, more than 200"] });
+  assert.ok(!state.asked.some((url) => url.startsWith("https://raw.githubusercontent.com/")), "no app file was read");
+});
+
+test("an unreachable repository changes nothing, and says why", async (context) => {
+  const { catalogue, state } = catalogueOf(context, "down", { [sha(1)]: { "contacts.json": bundled("contacts") } });
+  await catalogue.refresh();
+  state.down = true;
+  assert.deepEqual(await catalogue.refresh(), { state: "unreachable", commit: "", problems: ["GitHub answered 503 for https://api.github.com/repos/example/down/commits/main"] });
+  assert.deepEqual(names(), ["Contacts"]);
+  assert.equal((await home.knex("app_catalogues").where({ repository: "https://github.com/example/down" }).count({ rows: "*" }))[0].rows, "1");
+});
+
+// Every web server refreshes the catalogue (D-15): two that check the same new commit at once both answer it live, and
+// one row is live.
+test("two servers taking the same new commit at once both answer it live, and one catalogue is live", async (context) => {
+  const { catalogue, make, cleanup } = catalogueOf(context, "race", { [sha(7)]: { "contacts.json": bundled("contacts") } }, sha(7));
+  const other = make();
+  cleanup.after(() => other.close());
+  assert.deepEqual(await Promise.all([catalogue.refresh(), other.refresh()]), [{ state: "live", commit: sha(7) }, { state: "live", commit: sha(7) }]);
+  const rows = await home.knex("app_catalogues").where({ repository: "https://github.com/example/race" }).select("state");
+  assert.deepEqual(rows, [{ state: "live" }]);
 });
 
 test("a repository is named by its GitHub address, and nothing else", () => {
   assert.equal(repositoryOf({}), null);
-  assert.deepEqual(repositoryOf({ appsCatalogue: { repository: "https://github.com/example/botapps.git" } }), { owner: "example", name: "botapps", address: REPOSITORY, ref: "main" });
-  assert.throws(() => repositoryOf({ appsCatalogue: { repository: "https://evil.example/botapps" } }), /a GitHub repository's address/u);
+  assert.deepEqual(repositoryOf({ appsCatalogue: { repository: "https://github.com/example/botapps.git" } }), { owner: "example", name: "botapps", address: "https://github.com/example/botapps", ref: "main" });
+  assert.deepEqual(repositoryOf({ appsCatalogue: { repository: "https://github.com/example/botapps/", ref: "v2" } }).ref, "v2");
+  assert.throws(() => repositoryOf({ appsCatalogue: { repository: "https://evil.example/botapps" } }), {
+    message: 'appsCatalogue.repository is a GitHub repository\'s address, such as https://github.com/<owner>/<repo>: "https://evil.example/botapps" isn\'t.'
+  });
   assert.throws(() => repositoryOf({ appsCatalogue: { repository: "https://github.com/../../x" } }), /a GitHub repository's address/u);
 });
 
@@ -90,8 +179,7 @@ test("only whoever runs the copy sees or refreshes the catalogue: anyone else, o
 
 test("the loop's turn never waits for a refresh, and starts one at a time", async (context) => {
   const cleanup = cleanupStack(context);
-  const home = await appsHome(cleanup, { slug: "apps-catalogue-tick" });
-  cleanup.after(() => useTemplates(null));
+  const repository = "https://github.com/example/slow";
   let reads = 0;
   let release = null;
   const slow = async () => {
@@ -99,11 +187,18 @@ test("the loop's turn never waits for a refresh, and starts one at a time", asyn
     await new Promise((resolve) => { release = resolve; });
     return new Response(JSON.stringify({ message: "unavailable" }), { status: 503 });
   };
-  const catalogue = createAppCatalogue({ resources: home.handles, systemContext: () => home.systemContext, config: { appsCatalogue: { repository: REPOSITORY } }, fetch: slow });
+  const catalogue = createAppCatalogue({ resources: home.handles, systemContext: () => home.systemContext, config: { appsCatalogue: { repository } }, fetch: slow });
+  cleanup.after(async () => {
+    useTemplates(null);
+    await home.knex("app_catalogues").where({ repository }).del();
+  });
   cleanup.after(() => catalogue.close());
+  let refreshed = null;
+  const outcome = new Promise((resolve) => { refreshed = resolve; });
   const at = Date.now();
-  await catalogue.tick(at);
-  await catalogue.tick(at + 11 * 60_000);
+  await catalogue.tick(at, refreshed);
+  await catalogue.tick(at + 11 * 60_000, refreshed);
   assert.equal(reads, 1, "the first refresh still running, the next turn starts none");
   release();
+  assert.deepEqual(await outcome, { state: "unreachable", commit: "", problems: ["GitHub answered 503 for https://api.github.com/repos/example/slow/commits/main"] });
 });

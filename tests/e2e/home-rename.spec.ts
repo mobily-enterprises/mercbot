@@ -1,4 +1,4 @@
-import { connectTestDb, expect, openShell, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, openShell, shell, test, type Page, keepShot } from "./harness";
 
 // Renaming a home (D-103) as a person does it, on the Test Preview target: in a home of their own, its owner opens
 // Settings → General, where Home name refuses a name of spaces, and saving a new one shows it at once in the sidebar and
@@ -51,7 +51,7 @@ test("a home's owner renames it in Settings → General, and the sidebar and the
     await field.fill("   ");
     await expect(settings.getByRole("alert").filter({ hasText: "A home needs a name." })).toBeVisible();
     await expect(settings.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-    await page.screenshot({ path: testInfo.outputPath("home-name-empty.png") });
+    await keepShot(page, testInfo.outputPath("home-name-empty.png"));
 
     // A new name: saved on JSKIT's route for the home, and shown at once where the home's name is.
     await field.fill(renamed);
@@ -65,7 +65,7 @@ test("a home's owner renames it in Settings → General, and the sidebar and the
     expect((await knex("workspaces").where({ id: homeId }).first()).name).toBe(renamed);
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`home-name-owner-${scheme}.png`) });
+      await keepShot(page, testInfo.outputPath(`home-name-owner-${scheme}.png`));
     }
     await page.emulateMedia({ colorScheme: "light" });
 
@@ -73,7 +73,7 @@ test("a home's owner renames it in Settings → General, and the sidebar and the
     await expect(settings).toBeHidden();
     await shell.sidebar(page).getByRole("button", { name: `Home: ${renamed}. Switch home` }).click();
     await expect(page.locator(".mb-home-menu__name", { hasText: renamed })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath("home-switcher-renamed.png") });
+    await keepShot(page, testInfo.outputPath("home-switcher-renamed.png"));
     await page.keyboard.press("Escape");
 
     // As a member of someone else's home: its name, and who changes it, with nothing to type in.
@@ -102,7 +102,7 @@ test("a home's owner renames it in Settings → General, and the sidebar and the
     await expect(asMember.getByText(`Kim's team ${stamp}`, { exact: true })).toBeVisible();
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: testInfo.outputPath(`home-name-member-${scheme}.png`) });
+      await keepShot(page, testInfo.outputPath(`home-name-member-${scheme}.png`));
     }
   } finally {
     if (page.url() !== "about:blank") await page.goto("about:blank");

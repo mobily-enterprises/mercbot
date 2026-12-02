@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, test, type Page } from "./harness";
+import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, test, type Page, keepShot } from "./harness";
 
 // Stop on the working line (D-172), on the page: in a room where Chef works, the owner sees Stop only while Chef works
 // for them, not while it works for Ben; it is a button reached from the keyboard and named for Chef, and pressing it
@@ -20,7 +20,7 @@ async function shots(page: Page, testInfo: TestInfo, name: string) {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await page.screenshot({ path: shotPath(testInfo, `${name}-${scheme}.png`), animations: "disabled" });
+    await keepShot(page, shotPath(testInfo, `${name}-${scheme}.png`), { animations: "disabled" });
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
 }

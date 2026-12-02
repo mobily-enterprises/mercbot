@@ -75,6 +75,8 @@ test("each template is a valid app on its own tables", () => {
       const bot = JSON.parse(readFileSync(new URL(`../../bot-templates/${template.bot}.json`, import.meta.url), "utf8"));
       const comingWith = TEMPLATES.filter((other) => other.bot === template.bot).map((other) => other.key);
       assert.ok(comingWith.includes(bot.appTemplate), `${template.key}: its bot ${template.bot} names ${bot.appTemplate}, not one of ${comingWith.join(", ")}`);
+      // Never one another took over (D-212), which makes no new bots: the one that took it over comes instead.
+      assert.equal(bot.replacedBy, undefined, `${template.key}: its bot ${template.bot} was taken over by ${bot.replacedBy}`);
     }
     assert.ok(template.name && template.description && template.icon && /^#[0-9A-F]{6}$/iu.test(template.color), `${template.key}: name, description, icon and colour`);
   }
@@ -140,6 +142,17 @@ test("each template's summary carries its picture, kinds of use and what its scr
   assert.deepEqual(byKey.event_signups.abilities, ["public", "sends"], "a public page that sends");
   assert.deepEqual(byKey.staff.abilities, ["private"], "staff records keep salaries in a table meant to be private");
   assert.ok(templateSummaries().every((entry) => entry.icon !== "star" || TEMPLATES.find((template) => template.key === entry.key).glyph === "star"), "no template falls back to the star");
+});
+
+// A course's unit, lesson and quiz are opened by their own ids, which aren't their course's or unit's, so they sit under
+// the app's first screen (D-211), where the rail and the Builder find them; the shell's Up still follows the trail.
+test("Study's and Learn to program's units, lessons and quizzes sit under the first screen", () => {
+  const parents = (key, screens) => {
+    const { definition } = TEMPLATES.find((template) => template.key === key);
+    return Object.fromEntries(screens.map((screen) => [screen, definition.screens[screen].parent]));
+  };
+  assert.deepEqual(parents("study", ["course", "unit", "lesson", "quiz"]), { course: "learn", unit: "learn", lesson: "learn", quiz: "learn" });
+  assert.deepEqual(parents("learn_to_program", ["course", "lesson", "quiz"]), { course: "learn", lesson: "learn", quiz: "learn" });
 });
 
 // Every app has a bot to talk to (D-147): the courses tell theirs how to help, and the most-used templates offer

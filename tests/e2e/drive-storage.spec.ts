@@ -1,17 +1,19 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { connectTestDb, expect, expectRefusal, openShell, test, type Page } from "./harness";
+import { SETTLE_MS } from "../../packages/files/src/server/fileMoves.js";
+import { FILE_MOVES, passTestPreviewTimeout } from "../support/testPreviewClock.mjs";
+import { connectTestDb, expect, expectRefusal, openShell, test, type Page, keepShot } from "./harness";
 
 // A home's files kept in Google Drive (D-80), on the Test Preview target, whose Google is a local stand-in
 // (tests/support/fakeDrive.mjs): from Settings → Files the owner connects a Google Drive account in Connect apps and
 // moves the home's files there; once the account needs signing in again, Settings and the Files page say so, and
 // Sign in again brings it back. The mount itself, and a refused renewal signing the account out, are proven in the
-// server tests (driveMount.test.js, driveStorage.integration.test.js).
+// server and toolbox tests (driveStorage.integration.test.js, tests/server/toolbox/driveMount.toolbox.js).
 const HOME = "/w/you";
 const ACCOUNT = "pat@example.com";
 // Every move runs rclone, which the Test Preview takes from the toolbox, else from PATH (remoteMounts.js): without it a
 // move stops at once ("couldn't read the files where they are now"), so this test waits for a host with it, as
-// fileMoves.integration.test.js and driveMount.test.js do.
+// the toolbox's fileMoves.toolbox.js and driveMount.toolbox.js do.
 const RCLONE = [path.resolve(process.env.MERCBOT_TOOLS_DIR || ".tools", "bin"), ...String(process.env.PATH || "").split(path.delimiter)]
   .some((dir) => Boolean(dir) && existsSync(path.join(dir, "rclone")));
 test.describe.configure({ mode: "serial" });
@@ -37,8 +39,6 @@ async function signInAtStandIn(page: Page, click: () => Promise<void>) {
 
 test("a home's files go to Google Drive, and a Drive that needs signing in again says so until it's signed in", async ({ page }, info) => {
   test.skip(!RCLONE, "rclone isn't installed: not in the toolbox (npm run tools:install), nor on PATH");
-  // Moving the home's files back from the Drive first waits 15 s for saves on their way through mounts (fileMoves.js).
-  test.setTimeout(120_000);
   const knex = connectTestDb();
   const home = knex("workspaces").select("id").where({ slug: "you" });
   const { csrfToken } = await (await page.request.get("/api/session")).json();
@@ -66,19 +66,19 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
     await expect(modal).toBeHidden();
 
     // Chosen and saved: the home's files move to Mercbot's folder in that Drive, the screen following the move as it
-    // copies and checks them (fileMoves.integration.test.js).
+    // copies and checks them (tests/server/toolbox/fileMoves.toolbox.js).
     settings = await openFilesSettings(page);
     await settings.getByText("In Google Drive", { exact: true }).click();
     await expect(settings.getByRole("button", { name: "Google Drive account" })).toContainText(ACCOUNT);
     await settings.getByRole("button", { name: "Save" }).click();
     await expect(settings.getByText(`Moving this home's files from Mercbot to Google Drive (${ACCOUNT})`)).toBeVisible();
     await expect(settings.getByRole("button", { name: "Save" })).toBeDisabled();
-    await page.screenshot({ path: info.outputPath("drive-moving.png") });
+    await keepShot(page, info.outputPath("drive-moving.png"));
     await expect(page.getByText(`This home's files are now kept in Google Drive (${ACCOUNT})`)).toBeVisible({ timeout: 60000 });
     await expect(settings.getByText(`In the folder “Mercbot – `)).toContainText(`of ${ACCOUNT}'s Google Drive.`);
     // The Drive's space, looked at once the move ends, as when the page opens: the stand-in's 15 GiB (fakeDrive.mjs).
     await expect(settings.getByText(`In the folder “Mercbot – `)).toContainText(/ \d+\.\d GB free of 15\.0 GB\./u);
-    await page.screenshot({ path: info.outputPath("drive-chosen.png") });
+    await keepShot(page, info.outputPath("drive-chosen.png"));
 
     // Google refused the next renewal (driveStorage.integration.test.js): the account needs signing in again.
     await knex("plugin_accounts").where({ plugin_id: "google-drive", label: ACCOUNT }).update({ status: "needs-auth", tokens: null, connected_at: null });
@@ -89,7 +89,7 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
     const signInLink = page.locator(".mb-files__sign-in");
     await expect(page.getByText("This home's files are in Google Drive, which needs signing in again.")).toBeVisible();
     await expect(signInLink).toHaveText("Sign in again");
-    await page.screenshot({ path: info.outputPath("files-sign-in-again.png") });
+    await keepShot(page, info.outputPath("files-sign-in-again.png"));
 
     // Settings → Files says so too; the choice is kept.
     await openShell(page);
@@ -115,6 +115,9 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
     await settings.getByText("On Mercbot", { exact: true }).click();
     await settings.getByRole("button", { name: "Save" }).click();
     await expect(settings.getByText(`Moving this home's files from Google Drive (${ACCOUNT}) to Mercbot`)).toBeVisible();
+    // Moving them from the Drive first waits SETTLE_MS (15 s) for saves on their way through other servers' mounts
+    // (fileMoves.js): the Test Preview's clock passes it (testPreviewClock.mjs).
+    await passTestPreviewTimeout(knex, FILE_MOVES, SETTLE_MS);
     await expect(page.getByText("This home's files are now kept on Mercbot")).toBeVisible({ timeout: 60000 });
   } finally {
     await knex("file_storage").whereIn("workspace_id", home).del();

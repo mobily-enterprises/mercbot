@@ -11,7 +11,7 @@ import { withTemplateState } from "./templateFollow.js";
 import { CATALOG, needsOf } from "./tableCatalog.js";
 import { GateError } from "./validate.js";
 import { sendingOf } from "./appSending.js";
-import { WEBHOOK_BODY_LIMIT } from "./appWebhooks.js";
+import { WEBHOOK_BODY_LIMIT, WEBHOOK_PATH, bodyTypeRefusal } from "./appWebhooks.js";
 import { asCopyRunner } from "./appCatalogue.js";
 
 /**
@@ -88,9 +88,9 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   registerCatalogueRoutes(router, { home, testsFirst, catalogue, copyRunners });
 
   // A call to an app's webhook (D-213, appWebhooks.js): no session, its address is its key; a record in the app's
-  // table at once, or 404, 413, 429 or a repeat's 200, never a bot or the AI.
+  // table at once, or 404, 413, 415 (refuseBodyType), 429 or a repeat's 200, never a bot or the AI.
   const hook = Object.freeze({ auth: "public", csrfProtection: false, bodyLimit: WEBHOOK_BODY_LIMIT + 1024 });
-  router.register("POST", "/api/hooks/:token", hook, async (request, reply) => {
+  router.register("POST", WEBHOOK_PATH, hook, async (request, reply) => {
     try {
       const call = { token: request.params.token, headers: request.headers, body: request.body };
       const { statusCode, answer } = await webhooks.receive(call);
@@ -665,6 +665,19 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     home,
     handle((request, ctx) => watches.remove({ id: String(request.params.id) }, ctx.options))
   );
+}
+
+/**
+ * A webhook call whose body isn't JSON (bodyTypeRefusal) is answered 415 with its words, as the route answers its
+ * refusals, before its body is read: Fastify's own answer would only say "Unsupported Media Type".
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeFastify} fastify
+ */
+export function refuseBodyType(fastify) {
+  fastify.addHook("onRequest", async (request, reply) => {
+    if (request.method !== "POST" || request.routeOptions?.url !== WEBHOOK_PATH) return;
+    const refusal = bodyTypeRefusal(request.headers["content-type"]);
+    if (refusal) return reply.code(refusal.statusCode).send({ error: refusal.message, code: refusal.code });
+  });
 }
 
 /**

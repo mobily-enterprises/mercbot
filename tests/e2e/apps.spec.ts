@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { HOME, botNamed, connectTestDb, deleteBot, directChat, expect, holdDraftReads, homeApi, homeWithBen, makeBot, openShell, seedMessage, shell, test, textContrast, type Page } from "./harness";
+import { HOME, botNamed, connectTestDb, deleteBot, directChat, expect, holdDraftReads, homeApi, homeWithBen, makeBot, openShell, seedMessage, shell, test, textContrast, type Page, keepShot } from "./harness";
 import type { FrameLocator } from "@playwright/test";
 import { homeAdditions } from "../support/homeAdditions.mjs";
 
@@ -268,7 +268,7 @@ test("a chart shows the totals of a query", async ({ page }, testInfo) => {
   // The bars come most first (dataGate.js totals); stages with as many contacts may come either way round.
   const label = String(await chart.getAttribute("aria-label")).replace(/^Bar chart of People by stage: /u, "");
   expect(label.split(", ").sort()).toEqual([...counts].map(([stage, count]) => `${stage} ${count}`).sort());
-  await page.screenshot({ path: testInfo.outputPath("chart.png") });
+  await keepShot(page, testInfo.outputPath("chart.png"));
 });
 
 test("a button hands a task to a bot, which works on it in the presser's direct chat with it", async ({ page }) => {
@@ -292,7 +292,7 @@ test("the home's look applies to its apps", async ({ page }, testInfo) => {
   // Its primary colour is Material 3's light primary tone of the look's colour (the whole scheme is made from that one
   // colour); Vuetify's theme variable is its red, green and blue.
   expect(await themed.evaluate((element) => getComputedStyle(element).getPropertyValue("--v-theme-primary").trim())).toBe("27,107,81");
-  await page.screenshot({ path: testInfo.outputPath("themed-app.png") });
+  await keepShot(page, testInfo.outputPath("themed-app.png"));
 });
 
 
@@ -310,7 +310,7 @@ test("a template installs as a draft and can be published", async ({ page }, tes
     const { templates } = await (await homeApi(page, home.path)).get("/apps-templates");
     expect(templates.length).toBeGreaterThan(8);
     await expect(page.locator("[data-template]")).toHaveCount(templates.length);
-    await page.screenshot({ path: testInfo.outputPath("templates.png") });
+    await keepShot(page, testInfo.outputPath("templates.png"));
     await crm.getByRole("button", { name: "With sample data" }).click();
     // The draft opens at once on its own screen, above the bar (D-202), where it's previewed and published.
     const frame = page.locator('[data-testid^="switcher-frame-crm"]');
@@ -356,7 +356,7 @@ test("scripts: a formula function, data worked out by a script, a button and a r
   await page.getByRole("row", { name: /Fay Moss/u }).first().getByRole("button", { name: "Promote" }).click();
   await expect(snackbar(page)).toHaveText("Promoted Fay Moss");
   await expect(page.getByRole("row", { name: /Fay Moss/u }).first()).toContainText("Won");
-  await page.screenshot({ path: testInfo.outputPath("scripts-app.png") });
+  await keepShot(page, testInfo.outputPath("scripts-app.png"));
 
   // The rule refuses a score over 100, wherever the change comes from, and fills in references.
   const tableResponse = await page.request.get(`/api${HOME}/app-data/tables/leads/records?size=50`);
@@ -390,7 +390,7 @@ test("scripts: a formula function, data worked out by a script, a button and a r
   await expect(promote.getByText("Off", { exact: true })).toBeVisible();
   await promote.getByRole("button", { name: "Turn on" }).click();
   await expect(promote.getByText("Off", { exact: true })).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath("logic-tab.png") });
+  await keepShot(page, testInfo.outputPath("logic-tab.png"));
 
   // The Scripts tab: every script of the home, grouped by app, each with its key, its kind and its last run (D-202), and
   // the addresses scripts may call.
@@ -407,7 +407,7 @@ test("scripts: a formula function, data worked out by a script, a button and a r
   await page.getByRole("button", { name: "Save" }).click();
   await expect(snackbar(page)).toHaveText("Saved. Scripts can call these addresses.");
   await expect(page.getByLabel("Secret kept (type to replace)")).toHaveValue("");
-  await page.screenshot({ path: testInfo.outputPath("scripts-tab.png") });
+  await keepShot(page, testInfo.outputPath("scripts-tab.png"));
 });
 
 test("Ask Builder opens the app's own chat with the home's Builder, the same one every time", async ({ page }, testInfo) => {
@@ -426,7 +426,7 @@ test("Ask Builder opens the app's own chat with the home's Builder, the same one
   expect(chat.bots.map((bot: { botId: string }) => String(bot.botId))).toEqual([String(otto.id)]);
   await expect(shell.chat(page).getByRole("button", { name: "Contacts details" })).toContainText("Public");
   await expect(shell.composer(page)).toHaveValue(/^About the app "Contacts" \(contacts\), screen "list": $/u);
-  await page.screenshot({ path: testInfo.outputPath("app-chat.png") });
+  await keepShot(page, testInfo.outputPath("app-chat.png"));
 
   // The second time the same chat opens, and the home still has one chat for the app.
   await page.goto(`${HOME}/apps/contacts`);
@@ -449,7 +449,7 @@ test("an app's own CSS restyles its area, and only its area", async ({ page }, t
   await expect(page.locator(".x-banner .app-text--title")).toHaveCSS("text-transform", "uppercase");
   await expect(page.locator(".app-frame__bar")).not.toHaveCSS("background-color", tint);
   await expect(area).toHaveCSS("contain", "paint");
-  await page.screenshot({ path: testInfo.outputPath("styled-app.png") });
+  await keepShot(page, testInfo.outputPath("styled-app.png"));
 });
 
 test("a calculated total shows in the list, the totals and the form, follows an edit, and a named formula shows with it", async ({ page }, testInfo) => {
@@ -461,7 +461,7 @@ test("a calculated total shows in the list, the totals and the form, follows an 
   const totals = page.locator(".app-node--totals");
   await expect(totals).toContainText("250.00");
   await expect(totals).toContainText("300.00"); // the grand total, summed from the records' worked-out totals
-  await page.screenshot({ path: testInfo.outputPath("orders-list.png") });
+  await keepShot(page, testInfo.outputPath("orders-list.png"));
 
   // The edit form shows the total read-only, works it out as the person types, and never sends it.
   await mug.click();
@@ -472,7 +472,7 @@ test("a calculated total shows in the list, the totals and the form, follows an 
   await expect(total.locator("input")).toHaveAttribute("readonly", "");
   await page.locator(".app-form").getByLabel("Quantity").fill("6");
   await expect(total.locator("input")).toHaveValue("75.00");
-  await page.screenshot({ path: testInfo.outputPath("orders-form.png") });
+  await keepShot(page, testInfo.outputPath("orders-form.png"));
   await page.locator(".app-form").getByRole("button", { name: "Save" }).click();
   await expect(snackbar(page)).toHaveText("Saved Mug");
   await expect(page.getByRole("row", { name: /Mug/u }).first()).toContainText("75.00");
@@ -494,7 +494,7 @@ test("a calculated total shows in the list, the totals and the form, follows an 
   await expect(dialog).toContainText("Calculated: =price * quantity");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("row", { name: /Pen/u })).toContainText("6.00");
-  await page.screenshot({ path: testInfo.outputPath("orders-data.png") });
+  await keepShot(page, testInfo.outputPath("orders-data.png"));
 
   // Fields says what a calculated field can't do: group a list, or filter or sort one unless it's arithmetic. Removing a field the total is worked out
   // from lists the apps using it and warns about the total too.
@@ -518,5 +518,5 @@ test("on a phone the Data tab's buttons all fit, New record included", async ({ 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   await page.getByRole("button", { name: "New record" }).click();
   await expect(page.locator(".v-overlay--active .v-card").getByLabel("Item *")).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("data-tab-phone.png") });
+  await keepShot(page, testInfo.outputPath("data-tab-phone.png"));
 });

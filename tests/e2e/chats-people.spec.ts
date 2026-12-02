@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, expectRefusal, homeApi, homeWithBen, openShell, seedChat, seedMessages, shell, sidebarEntry, test, type Page } from "./harness";
+import { connectTestDb, expect, expectRefusal, homeApi, homeWithBen, openShell, seedChat, seedMessages, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // Chats with people in them (D-112), on the Test Preview target, in a home of each test's own with a second person, Ben
 // Rossi, and two bots, Chef and Shopper, besides its main bot, Mercbot, made by its first Team list (D-169). A person's own copy has one person who signs in (D-81), so Ben is a member of the
@@ -39,13 +39,13 @@ async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () 
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await page.screenshot({ path: testInfo.outputPath(`${name}-${scheme}.png`), animations: "disabled" });
+    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`), { animations: "disabled" });
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await atPhone?.();
-  await page.screenshot({ path: testInfo.outputPath(`${name}-phone.png`), animations: "disabled" });
+  await keepShot(page, testInfo.outputPath(`${name}-phone.png`), { animations: "disabled" });
   if (size) await page.setViewportSize(size);
 }
 

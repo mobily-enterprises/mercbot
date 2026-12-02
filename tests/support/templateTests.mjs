@@ -1,12 +1,16 @@
-// Two kinds of template test share this module. Every template that carries tests (D-175) installed in a home of its own
-// and its tests run, so a change to a template that breaks one of them fails the suite, as it would fail the person's
-// app on its next save or update: they're shared among a few files (appsTemplateTests*.integration.test.js), each
-// taking every `parts`th template from its `part`, so each file runs beside the others well inside the database
-// suite's file bound instead of one file running them all one after another. And an app made from a template as it
-// was, which then takes the template's update (`oldTemplateApp`, the apps*Template.integration.test.js files).
+// Two kinds of template test share this module. Every template installed in a home of its own, as a person's first app
+// from it: one that carries tests (D-175) has them run, so a change to a template that breaks one of them fails the
+// suite, as it would fail the person's app on its next save or update; and one whose copy can start fresh (D-141) installs
+// again beside it as a fresh copy, on tables of its own, the copy's install paying for nothing but itself. They're shared
+// among a few files (appsTemplateTests*.integration.test.js), each taking every `parts`th template from its `part`, so
+// the files run beside each other instead of one file running them all one after another. And an app made from a
+// template as it was, which then takes the template's update (`oldTemplateApp`, the apps*Template.integration.test.js
+// files).
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { CATALOG } from "../../packages/apps/src/server/tableCatalog.js";
+import { canStartFresh } from "../../packages/apps/src/server/templateCopies.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
 import { NO_CONNECTED_APPS } from "./appsFeatures.mjs";
 import { appsHome } from "./appsHome.mjs";
@@ -20,13 +24,15 @@ const { TEMPLATES } = __testables;
 export const TEMPLATES_WITH_TESTS = TEMPLATES.filter((template) => template.definition.tests?.length);
 
 /**
- * Registers one test per template that carries tests, for the templates at `part`, `part + parts` and so on.
+ * Registers one test per template, for the templates at `part`, `part + parts` and so on in the catalogue's order: the
+ * template installed in a home of its own, then its tests run, when it carries them, and a fresh copy of it installed,
+ * when it can start fresh.
  * @param {number} part
  * @param {number} parts
  */
 export function templateTests(part, parts) {
-  for (const template of TEMPLATES_WITH_TESTS.filter((_, index) => index % parts === part)) {
-    test(`${template.name}: its ${template.definition.tests.length} tests pass on a fresh install`, async (context) => {
+  for (const template of TEMPLATES.filter((_, index) => index % parts === part)) {
+    test(`${template.name}, installed in a home of its own`, async (context) => {
       const cleanup = cleanupStack(context);
       const home = await appsHome(cleanup, { slug: `tpl-tests-${template.key}`.slice(0, 40) });
       // Its person is a member, as a home's owner always is, so "the person using it" (me) can be named in a record.
@@ -34,16 +40,32 @@ export function templateTests(part, parts) {
       const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
       const { app, errors } = await home.apps.installTemplate(ctx, template.key);
       assert.deepEqual(errors, []);
-      const outcome = await home.apps.appTests.run(ctx, { slug: app.slug });
-      assert.deepEqual(
-        outcome.results.map((result) => [result.name, result.ok ? "passes" : result.why]),
-        template.definition.tests.map((entry) => [entry.name, "passes"])
-      );
-      assert.equal(outcome.passed, true);
-      assert.equal(outcome.line, `Tests: ${template.definition.tests.length} of ${template.definition.tests.length} pass`);
-      // They are the app's own once installed, stored by ids and shown by names again, and Publish lets them through.
-      assert.deepEqual((await home.apps.apps.get(app.slug, { version: "draft" }, home.options)).definition.tests, template.definition.tests);
-      assert.equal((await home.apps.publishDraft(ctx, app.slug, { canManage: true })).number, 1);
+      const tests = template.definition.tests ?? [];
+      if (tests.length) {
+        await context.test(`its ${tests.length} tests pass on a fresh install`, async () => {
+          const outcome = await home.apps.appTests.run(ctx, { slug: app.slug });
+          assert.deepEqual(
+            outcome.results.map((result) => [result.name, result.ok ? "passes" : result.why]),
+            tests.map((entry) => [entry.name, "passes"])
+          );
+          assert.equal(outcome.passed, true);
+          assert.equal(outcome.line, `Tests: ${tests.length} of ${tests.length} pass`);
+          // They are the app's own once installed, stored by ids and shown by names again, and Publish lets them through.
+          assert.deepEqual((await home.apps.apps.get(app.slug, { version: "draft" }, home.options)).definition.tests, tests);
+          assert.equal((await home.apps.publishDraft(ctx, app.slug, { canManage: true })).number, 1);
+        });
+      }
+      // Installed again as a copy that starts fresh (D-141): on tables of its own, its sample in them, none of the first's.
+      if (canStartFresh(template)) {
+        await context.test("it installs again as a fresh copy with its sample, none of it refused, on tables of its own", async () => {
+          const copy = await home.apps.installTemplate(ctx, template.key, { sample: true, again: true, fresh: true });
+          assert.deepEqual([copy.errors, copy.skipped], [[], 0]);
+          // Its definition, by names, names none of the first app's own tables.
+          const named = JSON.stringify((await home.apps.apps.get(copy.app.slug, { version: "draft" }, home.options)).definition);
+          const firsts = template.tables.filter((table) => !CATALOG.has(table.key)).filter((table) => new RegExp(`"(from|table|record)":"${table.key}"`, "u").test(named)).map((table) => table.key);
+          assert.deepEqual(firsts, [], "the copy uses none of the first app's tables");
+        });
+      }
     });
   }
 }

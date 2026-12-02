@@ -1,4 +1,4 @@
-import { HOME, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, seedMessage, shell, test, type MadeBot, type Page } from "./harness";
+import { HOME, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, seedMessage, shell, test, type MadeBot, type Page, keepShot } from "./harness";
 
 // Rich HTML pages (D-74), on the Test Preview target, under the API guard. Each test makes its own bot,
 // puts a page in its own folder's Pages (uploaded as it is, /files/bot: everyone in the home can open it, D-112 R6)
@@ -79,7 +79,7 @@ test("a page's card opens the page in place of the chat; ticks are saved in it; 
   const card = page.locator(".mb-page-card");
   await expect(card).toBeVisible();
   await expect(card.frameLocator("iframe").getByRole("heading", { name: "Probe page" })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("card.png") });
+  await keepShot(page, info.outputPath("card.png"));
 
   await card.getByRole("button", { name: "Open page Probe page" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("page"), "the open page is in the address").toBe(PAGE);
@@ -100,7 +100,7 @@ test("a page's card opens the page in place of the chat; ticks are saved in it; 
   await expect(sealed(page).getByText("1 of 2 done")).toBeVisible();
   const file = await (await page.request.get(`/api${HOME}/files/content?path=${encodeURIComponent(PAGE)}&bot=${bot.id}`)).text();
   expect(file).toMatch(/<li>First thing<\/li><li data-done="">Second thing<\/li>/u);
-  await page.screenshot({ path: info.outputPath("viewer.png") });
+  await keepShot(page, info.outputPath("viewer.png"));
 
   // Reloaded, the page is still open and still ticked.
   await page.reload();

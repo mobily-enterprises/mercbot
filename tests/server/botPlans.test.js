@@ -115,10 +115,17 @@ test("what a plan can't be is listed, for the call to put right", () => {
     `bots[1]: a new bot's "description", one line of at most ${PLAN_LIMITS.description} characters.`
   ]);
   const library = ["habit-tracker", "plant-care", "money-check-in", "job-search-helper", "language-practice-partner", "family-chores-rota", "weekly-meal-planner",
-    "school-admin-helper", "kids-activities-planner"];
+    "school-admin-helper", "planner"];
   assert.deepEqual(problems({ bots: library.map((slug) => ({ library: slug })) }), ["9 bots: suggest at most 8."]);
   const five = Array.from({ length: 5 }, (_, index) => ({ new: { name: `Helper ${index}`, tag: `helper${index}`, description: "Helps." } }));
   assert.deepEqual(problems({ bots: five }), ["5 new bots: at most 4; use library bots for the rest."]);
+});
+
+// A template another took over (D-212) makes no new bots: a plan naming it is told which took it over.
+test("a plan naming a template another took over is told to suggest the one that took it over", () => {
+  assert.deepEqual(readPlan(JSON.stringify({ bots: [{ library: "kids-activities-planner" }] }), HOME).problems, [
+    "bots[0]: \"kids-activities-planner\" was taken over by \"planner\": suggest that one."
+  ]);
 });
 
 test("the plan before a change is told only as the server knows its bots", () => {

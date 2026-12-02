@@ -471,7 +471,10 @@ export function createScriptChecks({ pool, ready }) {
               if (group === "connected") {
                 const key = operation === "actions" ? "actions" : `${args[0]}.${args[1]}`;
                 if (!Object.hasOwn(test.connected || {}, key)) throw new Error(`no connected answer for ${key} in this test`);
-                return test.connected[key];
+                const answer = test.connected[key];
+                // As the real call answers it (appConnected.js run): an answer with an error is the app's refusal, thrown.
+                if (answer && typeof answer === "object" && !Array.isArray(answer) && "error" in answer) throw new Error(String(answer.error));
+                return answer;
               }
               return fake[operation](...args);
             }

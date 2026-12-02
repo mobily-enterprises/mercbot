@@ -1,5 +1,5 @@
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, deleteBot, expect, HOME, homeApi, makeBot, openShell, seedMessage, shell, test, type Page } from "./harness";
+import { connectTestDb, deleteBot, expect, HOME, homeApi, makeBot, openShell, seedMessage, shell, test, type Page, keepShot } from "./harness";
 
 // Archiving a whole bot (D-108 under D-112: a member of the home who has left), on the Test Preview target: a bot in
 // the sidebar's Bots is archived from its card's Archive section, after the question; it leaves Bots for its folded
@@ -27,7 +27,7 @@ async function openArchived(page: Page) {
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 const card = (page: Page, name: string) => shell.details(page, `${name}'s card`);
-const shot = (page: Page, info: TestInfo, name: string) => page.screenshot({ path: info.outputPath(name), animations: "disabled" });
+const shot = (page: Page, info: TestInfo, name: string) => keepShot(page, info.outputPath(name), { animations: "disabled" });
 
 /**
  * A bot of the fixtures' home made for one test: its direct chat with the person, past its introduction, with two

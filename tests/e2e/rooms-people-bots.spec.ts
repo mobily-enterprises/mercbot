@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, expectRefusal, homeApi, openShell, seedChat, seedMessage, shell, sidebarEntry, test, type Page } from "./harness";
+import { connectTestDb, expect, expectRefusal, homeApi, openShell, seedChat, seedMessage, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // Rooms, People and Bots (D-117), on the Test Preview target, in a home of each test's own with a second person, Ben
 // Rossi, and two bots, Chef and Shopper. A person's own copy has one person who signs in (D-81), so Ben never opens a
@@ -259,7 +259,7 @@ const sidebarRows = (page: Page) => shell.sidebar(page).evaluate((nav) => {
 });
 
 async function densityShot(page: Page, testInfo: TestInfo, name: string) {
-  await page.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: "disabled" });
+  await keepShot(page, testInfo.outputPath(`${name}.png`), { animations: "disabled" });
   const counted = await sidebarRows(page);
   testInfo.annotations.push({ type: "sidebar rows", description: `${name}: ${counted.visible} of ${counted.rows} rows in view, each at most ${counted.tallest}px` });
   return counted;

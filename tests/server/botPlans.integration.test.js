@@ -234,12 +234,14 @@ test("Add N bots is all or none, within its limits, and refuses what isn't a bot
   await refused({ bots: [{ draft: draftOf(fresh(), { greeting: "Hello." }), ...look("Rota") }] }, { statusCode: 422, code: "bots_template_draft_invalid" });
   await refused({ bots: [] }, { statusCode: 400, code: "bots_add_empty" });
   const nine = ["habit-tracker", "plant-care", "money-check-in", "job-search-helper", "language-practice-partner", "family-chores-rota", "weekly-meal-planner",
-    "school-admin-helper", "kids-activities-planner"].map((slug) => ({ library: slug }));
+    "school-admin-helper", "planner"].map((slug) => ({ library: slug }));
   await refused({ bots: nine }, { statusCode: 400, code: "bots_add_too_many" });
   await refused({ bots: Array.from({ length: 5 }, (_, index) => ({ draft: draftOf(`${tag}${index}`), ...look(`New ${index}`) })) },
     { statusCode: 400, code: "bots_add_too_many_new" });
   await refused({ bots: [{ library: "dog-walker" }] }, { statusCode: 400, code: "bots_add_template_unknown" });
   await refused({ bots: [{ library: "general" }] }, { statusCode: 400, code: "bots_add_template_unknown" });
+  // A template another took over (D-212) makes no new bots.
+  await refused({ bots: [{ library: "kids-activities-planner" }] }, { statusCode: 400, code: "bots_add_template_unknown" });
   await refused({ bots: [{ library: "habit-tracker", home: "1" }] }, { statusCode: 400, code: "bots_add_template" });
   await refused({ bots: [{ home: String(theirs.id), ...look("Theirs") }] }, { statusCode: 404, code: "bots_template_not_found" });
   await refused({ bots: [{ draft: draftOf(fresh()), name: "Rota", shape: "cloud", color: "#123456" }] }, { statusCode: 400, code: "bots_colour_unknown" });

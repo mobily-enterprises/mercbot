@@ -1,5 +1,5 @@
 import type { TestInfo } from "@playwright/test";
-import { expect, HOME, homeApi, makeBot, openShell, shell, sidebarEntry, test, type Page } from "./harness";
+import { expect, HOME, homeApi, makeBot, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // A home's templates made and changed by drafting (D-98, amended 20 November; D-109): Add bots' new bot suggested for
 // what One bot's search found nothing for, its template changed on Edit, and added to the home's Bots; Change template's Start
@@ -26,7 +26,7 @@ async function cleanUp(page: Page, botIds: string[], tags: string[]) {
   for (const template of templates.filter((entry: { tag: string }) => tags.includes(entry.tag))) await api.del(`/home-templates/${template.id}`);
 }
 
-const shot = (page: Page, info: TestInfo, name: string) => page.screenshot({ path: info.outputPath(name) });
+const shot = (page: Page, info: TestInfo, name: string) => keepShot(page, info.outputPath(name));
 
 test("Add bots: Describe the bot you need, then Edit its template: Ask for changes, Undo, Use this; Add makes the template and the bot", async ({ page }, info) => {
   const botIds: string[] = [];

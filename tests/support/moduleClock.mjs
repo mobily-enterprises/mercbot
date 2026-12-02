@@ -8,22 +8,35 @@ const HELPER = import.meta.filename;
  * `advance(ms)` passes their time, and answers its own performance.now() with the moved clock; every other timer and
  * reading (the database driver's, the test's own) runs as usual. A held timer answers unref, ref and hasRef as Node's
  * do, and clearing it takes it away. The mocks end with the test.
- * @param {import("node:test").TestContext} context
+ *
+ * With `within`, the timers a library sets while the module calls it are the module's too (a browser library's limit on
+ * a wait the module asks for, set as the module calls it); with `dates`, the module's own Date.now() reads the moved
+ * clock as well, from the real time when the clock was made.
+ * @param {{ mock: { method: (object: object, name: string, implementation: Function) => unknown } }} context
  * @param {string} file
+ * @param {{ within?: boolean, dates?: boolean }} [options]
  */
-export function moduleClock(context, file) {
-  const real = { setTimeout, setInterval, clearTimeout, clearInterval, now: performance.now.bind(performance) };
+export function moduleClock(context, file, { within = false, dates = false } = {}) {
+  const real = { setTimeout, setInterval, clearTimeout, clearInterval, now: performance.now.bind(performance), date: Date.now };
   const pending = new Set();
   const made = [];
   const held = new WeakSet();
+  const startedAt = real.date();
   let now = 0;
-  // The module set it itself, not code it called into: the first frame past this helper and Node's own.
-  const ours = () =>
-    String(new Error().stack)
-      .split("\n")
-      .slice(1)
-      .find((line) => !line.includes(HELPER) && !line.includes("node:"))
-      ?.includes(file) ?? false;
+  // The frames of a call, past this helper and Node's own: `depth` of them, else as many as a stack has.
+  const frames = (depth = Error.stackTraceLimit) => {
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = depth;
+    try {
+      return String(new Error().stack).split("\n").slice(1).filter((line) => !line.includes(HELPER) && !line.includes("node:"));
+    } finally {
+      Error.stackTraceLimit = limit;
+    }
+  };
+  // The module called it itself, not code it called into: the first frame.
+  const own = () => frames()[0]?.includes(file) ?? false;
+  // A timer is the module's when it set it itself or, `within`, when it's set anywhere in a call the module made.
+  const ours = within ? () => frames(60).some((line) => line.includes(file)) : own;
 
   function hold(work, ms, args, repeats) {
     const delay = Math.max(1, Number(ms) || 0);
@@ -46,7 +59,8 @@ export function moduleClock(context, file) {
   context.mock.method(globalThis, "setInterval", (work, ms, ...args) => (ours() ? hold(work, ms, args, true) : real.setInterval(work, ms, ...args)));
   context.mock.method(globalThis, "clearTimeout", clear(real.clearTimeout));
   context.mock.method(globalThis, "clearInterval", clear(real.clearInterval));
-  context.mock.method(performance, "now", () => (ours() ? now : real.now()));
+  context.mock.method(performance, "now", () => (own() ? now : real.now()));
+  if (dates) context.mock.method(Date, "now", () => (own() ? startedAt + now : real.date()));
 
   const due = (end) => [...pending].filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
   const timeouts = () => [...pending].filter((timer) => !timer.every);
@@ -69,6 +83,8 @@ export function moduleClock(context, file) {
     made,
     /** How many of its setTimeouts wait now. */
     timeouts: () => timeouts().length,
+    /** How far the clock has moved. */
+    now: () => now,
     advance,
     /**
      * Waits, a turn of the event loop at a time, until the module has set a timeout (a wait it begins next), then moves

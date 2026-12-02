@@ -248,7 +248,7 @@ export function createViews({ resources, records, systemContext, registry, apps,
     if (!view) throw new RegistryError(404, "That copy's original isn't available any more.", { code: "apps_view_original_gone" });
     const copy = { ...view.body, copiedFrom: { view: view.key, version: view.number } };
     const next = { ...definition, screens: { ...definition.screens, [screen]: copy } };
-    const { errors } = await apps.saveDraft(actor, slug, next, `Updated its copy of the view ${view.title} to version ${view.number}`, options);
+    const { errors } = await apps.saveDraft(actor, slug, next, `Updated its copy of the view ${view.title} to version ${view.number}`, options, { movesNoScreen: true });
     if (errors.length) {
       throw new RegistryError(409, `This app can't take the new version yet: ${errors[0].path}: ${errors[0].message} Ask the Builder.`, { code: "apps_view_copy_refused" });
     }

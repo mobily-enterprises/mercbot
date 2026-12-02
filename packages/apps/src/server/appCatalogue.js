@@ -23,6 +23,9 @@ const MOST_FILE_BYTES = 512 * 1024;
 const REPOSITORY = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/u;
 const KEY = /^[a-z][a-z0-9_]{1,39}$/u;
 
+/** A problem of a commit's own (too many apps, one too large, one not JSON): refused, never taken for unreachable. */
+class CommitProblem extends Error {}
+
 /** The repository a configuration names, as its owner and name; null for none, and an error for one not on GitHub. */
 export function repositoryOf(config) {
   const given = String(config?.appsCatalogue?.repository || "").trim().replace(/\.git$/u, "").replace(/\/+$/u, "");
@@ -171,15 +174,15 @@ export function createAppCatalogue({
   async function appsAt(repository, commit) {
     const tree = await read(`https://api.github.com/repos/${repository.owner}/${repository.name}/git/trees/${commit}?recursive=1`);
     const files = (tree.tree || []).filter((entry) => entry.type === "blob" && /^templates\/[a-z0-9_]+\.json$/u.test(entry.path));
-    if (files.length > MOST_APPS) throw new Error(`the repository holds ${files.length} apps, more than ${MOST_APPS}`);
+    if (files.length > MOST_APPS) throw new CommitProblem(`the repository holds ${files.length} apps, more than ${MOST_APPS}`);
     const large = files.find((entry) => Number(entry.size) > MOST_FILE_BYTES);
-    if (large) throw new Error(`${large.path} is larger than ${MOST_FILE_BYTES / 1024} KB`);
+    if (large) throw new CommitProblem(`${large.path} is larger than ${MOST_FILE_BYTES / 1024} KB`);
     return Promise.all(files.map(async (entry) => {
       const text = await read(`https://raw.githubusercontent.com/${repository.owner}/${repository.name}/${commit}/${entry.path}`, "text");
       try {
         return JSON.parse(text);
       } catch {
-        throw new Error(`${entry.path} isn't JSON`);
+        throw new CommitProblem(`${entry.path} isn't JSON`);
       }
     }));
   }
@@ -196,6 +199,7 @@ export function createAppCatalogue({
     const live = await liveRow();
     let commit = "";
     let templates = [];
+    let problems = [];
     try {
       commit = String((await read(`https://api.github.com/repos/${repository.owner}/${repository.name}/commits/${encodeURIComponent(repository.ref)}`)).sha || "");
       if (!/^[0-9a-f]{40}$/u.test(commit)) throw new Error("GitHub gave no commit for the ref");
@@ -204,17 +208,24 @@ export function createAppCatalogue({
       if (tried?.state === "refused") return { state: "refused", commit, problems: tried.problems };
       templates = await appsAt(repository, commit);
     } catch (error) {
-      return { state: "unreachable", commit, problems: [String(error.message || error)] };
+      if (!(error instanceof CommitProblem)) return { state: "unreachable", commit, problems: [String(error.message || error)] };
+      problems = [error.message];
     }
-    const problems = await catalogueProblems(templates, scriptChecks);
+    if (!problems.length) problems = await catalogueProblems(templates, scriptChecks);
     if (problems.length) {
       await appCatalogues.create({ repository: repository.address, commitSha: commit, templates: [], state: "refused", problems: problems.slice(0, 50) }, { ...options(), returning: "none" });
       return { state: "refused", commit, problems };
     }
-    await appCatalogues.withTransaction(options(), async (txOptions) => {
-      if (live) await appCatalogues.patch(live.id, { state: "old" }, { ...txOptions, returning: "none" });
-      await appCatalogues.create({ repository: repository.address, commitSha: commit, templates, state: "live", problems: [] }, { ...txOptions, returning: "none" });
-    });
+    try {
+      await appCatalogues.withTransaction(options(), async (txOptions) => {
+        if (live) await appCatalogues.patch(live.id, { state: "old" }, { ...txOptions, returning: "none" });
+        await appCatalogues.create({ repository: repository.address, commitSha: commit, templates, state: "live", problems: [] }, { ...txOptions, returning: "none" });
+      });
+    } catch (error) {
+      // Every web server refreshes (D-15): another that checked the same commit at once made it live first.
+      const now = await liveRow();
+      if (!(now && now.repository === repository.address && now.commitSha === commit)) throw error;
+    }
     await follow();
     return { state: "live", commit };
   }

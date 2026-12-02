@@ -47,7 +47,9 @@ Records are by field name: links are the linked record's id, ` +
   `app's answer: the connected apps (Gmail, Outlook, calendars, drives, GitHub, Sedna, …) this app's owners allowed, as the ` +
   `person the run is for (buttons, screens' data and jobs only; at most 5 calls a run). Only a button changes anything ` +
   `(drafts, sending, events, files); a screen's data and a job only read. A change the person's approval rules ask about ` +
-  `isn't made yet: the answer is { status: "waiting_for_approval" } and the person is asked to confirm it. Gmail's and ` +
+  `isn't made yet: the answer is { status: "waiting_for_approval" } and the person is asked to confirm it; one made is ` +
+  `{ status: "done", result }. A refusal (the app said no, it isn't connected or allowed) throws, its reason the error's ` +
+  `message; a test answers one with { "error": "the reason" }. Gmail's and ` +
   `Outlook's mail_drafts.create and update also take attach: [{ table, id, field }] (up to 3 files of records, 3 MB each).
 - await people.me() → { id, name, role } (buttons, screens' data and jobs: the person pressing, opening or the job's ` +
   `person; null for a public app's visitor). A test gives it as me: { id, name, role }.

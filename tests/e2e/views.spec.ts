@@ -1,4 +1,4 @@
-import { HOME, botNamed, connectTestDb, expect, expectRefusal, holdDraftReads, openShell, shell, test, type Page } from "./harness";
+import { HOME, botNamed, connectTestDb, expect, expectRefusal, holdDraftReads, openShell, shell, test, type Page, keepShot } from "./harness";
 import { makeOwnViews } from "../support/ownViews.mjs";
 
 // Views (D-55), on the Test Preview target. The file makes its own views in the fixtures' home and removes them when
@@ -63,7 +63,7 @@ test("a view's card opens it, and it shows a change made elsewhere without a rel
   const card = page.getByRole("button", { name: `Open view ${own.mine.title}` });
   await expect(card).toContainText("How many contacts at each stage");
   await expect(card.getByText("Total").first()).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("card.png") });
+  await keepShot(page, testInfo.outputPath("card.png"));
   await card.click();
 
   const viewer = page.getByRole("dialog", { name: own.mine.title });
@@ -72,7 +72,7 @@ test("a view's card opens it, and it shows a change made elsewhere without a rel
   await expect(viewer.locator("tbody tr")).toHaveCount(2);
   const before = Number(await total.locator("strong").last().innerText());
   expect(before).toBe((await contacts(page)).length);
-  await page.screenshot({ path: testInfo.outputPath("viewer.png") });
+  await keepShot(page, testInfo.outputPath("viewer.png"));
 
   await addContact(page, "Zoe Live");
   await expect(total.locator("strong").last()).toHaveText(String(before + 1));
@@ -106,7 +106,7 @@ test("an app shows a shared view and its own copy, and asks before the copy take
   await expect(charts).toHaveCount(2);
   await expect(charts.nth(0).locator(".app-node--totals strong").last()).toBeVisible();
   await expect(charts.nth(1).locator(".app-node--totals strong").last()).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("reports.png") });
+  await keepShot(page, testInfo.outputPath("reports.png"));
 
   // A parameter comes from the screen around the view.
   await page.locator(".app-list .v-list-item", { hasText: "Ben Okafor" }).first().click();
@@ -147,7 +147,7 @@ test("an app shows a shared view and its own copy, and asks before the copy take
   // The question is one line above the app, which still shows.
   expect((await asking.boundingBox())?.y).toBeLessThan(200);
   await expect(page.locator(".app-node--view")).toHaveCount(2);
-  await page.screenshot({ path: testInfo.outputPath("asking.png") });
+  await keepShot(page, testInfo.outputPath("asking.png"));
   await page.getByRole("button", { name: "Update" }).click();
   await expect(page).toHaveURL(/version=draft/u);
   await expect(page.getByRole("button", { name: "Publish" })).toBeVisible();
@@ -182,7 +182,7 @@ test("on a phone the card, the viewer and its actions all fit", async ({ page },
   await expect(page.getByText("Total").first()).toBeVisible();
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(await overflow()).toBeLessThanOrEqual(1);
-  await page.screenshot({ path: testInfo.outputPath("phone-page.png") });
+  await keepShot(page, testInfo.outputPath("phone-page.png"));
   // A link naming a bot (?bot=) opens the person's direct chat with it.
   await page.goto(`${HOME}?bot=${(await botNamed(page, "Vera")).id}`);
   const card = page.getByRole("button", { name: `Open view ${own.mine.title}` });
@@ -193,7 +193,7 @@ test("on a phone the card, the viewer and its actions all fit", async ({ page },
   await expect(viewer.getByText("Total").first()).toBeVisible();
   await expect(viewer.getByRole("button", { name: "Close" })).toBeInViewport();
   await expect(viewer.getByRole("button", { name: "Versions" })).toBeInViewport();
-  await page.screenshot({ path: testInfo.outputPath("phone-viewer.png") });
+  await keepShot(page, testInfo.outputPath("phone-viewer.png"));
 });
 
 test("a view shared by an app can't be retired; one that isn't can", async ({ page }) => {

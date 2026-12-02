@@ -89,3 +89,37 @@ test("a copy invites nobody: JSKIT serves none of the invitation routes, and a h
     assert.equal((await app.inject({ method, url, headers })).statusCode, 404, `${method} ${url}`);
   }
 });
+
+// Another service calls an app's webhook (D-213) with no session and no CSRF token: the route answers it itself, only to
+// POST, and a body past the limit is refused before anything reads it. The calls an open address takes are proved in
+// appsWebhooks.integration.test.js.
+test("an app's webhook answers a call from outside itself: an unknown address 404, another method refused, a body too large 413", async () => {
+  const unknown = await app.inject({ method: "POST", url: "/api/hooks/4.not-a-seal", payload: { changed: 1 } });
+  assert.deepEqual([unknown.statusCode, unknown.json()], [404, { error: "There is no webhook at this address.", code: "apps_webhook_missing" }]);
+  const empty = await app.inject({ method: "POST", url: "/api/hooks/4.not-a-seal" });
+  assert.deepEqual([empty.statusCode, empty.json().code], [404, "apps_webhook_missing"], "a call with no body, as Google's are");
+  // GET is no route; a change by another method, with no session's CSRF token, JSKIT refuses before any route.
+  const others = [];
+  for (const method of ["GET", "PUT", "PATCH", "DELETE"]) others.push((await app.inject({ method, url: "/api/hooks/4.not-a-seal" })).statusCode);
+  assert.deepEqual(others, [404, 403, 403, 403]);
+  const large = await app.inject({ method: "POST", url: "/api/hooks/4.not-a-seal", payload: { text: "x".repeat(258 * 1024) } });
+  assert.deepEqual([large.statusCode, large.json().code], [413, "FST_ERR_CTP_BODY_TOO_LARGE"]);
+});
+
+// Google's notices of a calendar's changes (D-215) say they are JSON and carry no body (Content-Type
+// "application/json; utf-8", Content-Length 0): such a call reaches the route as one with no body.
+test("an app's webhook takes a call that says it is JSON and has no body, as Google's notices are", async () => {
+  const headers = { "content-type": "application/json; utf-8", "content-length": "0", "x-goog-channel-id": "ch-1", "x-goog-resource-state": "exists" };
+  const notice = await app.inject({ method: "POST", url: "/api/hooks/4.not-a-seal", headers, payload: "" });
+  assert.deepEqual([notice.statusCode, notice.json()], [404, { error: "There is no webhook at this address.", code: "apps_webhook_missing" }]);
+});
+
+// A webhook takes JSON (the owner, 2 Dec 2026): a form-encoded call, as some services send by default, is refused with
+// words its sender can act on, before any address is looked up.
+test("an app's webhook refuses a form-encoded call: 415, saying it takes JSON", async () => {
+  const form = await app.inject({ method: "POST", url: "/api/hooks/4.not-a-seal", headers: { "content-type": "application/x-www-form-urlencoded" }, payload: "payload=%7B%7D" });
+  assert.deepEqual([form.statusCode, form.json()], [415, {
+    error: "A webhook takes a JSON body (application/json), or none: this call's is application/x-www-form-urlencoded.",
+    code: "apps_webhook_json_only"
+  }]);
+});

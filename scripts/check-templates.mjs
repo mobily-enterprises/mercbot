@@ -8,9 +8,11 @@
 //
 // It needs the two text kinds of AI (D-72): AI_PREMIUM_PROVIDER and AI_PREMIUM_API_KEY, AI_ECONOMY_PROVIDER and
 // AI_ECONOMY_API_KEY (development keys, in .env). Without them, or where APP_ENV is staging or production, it refuses and
-// writes nothing. It runs Mercbot in this process on a fresh copy of the test database (TEST_DB_NAME's template, as the
-// test suites do) and a temporary folder for its files, both gone at the end, as a test copy with APP_ENV=test, as
-// `jskit test` runs tests: every send is logged, not sent (D-69, D-87), and the check hears each one.
+// writes nothing. It runs Mercbot in this process on a test database of its own, `<TEST_DB_NAME>_tc`, restored afresh
+// from a snapshot of the migrations and the test users as the test suites' are (JSKIT's prepareTestDatabases(), knexfile.js's
+// testDatabaseSchema), apart from theirs, since a check runs for many minutes, and kept for the next check, and a
+// temporary folder for its files, gone at the end; as a test copy with APP_ENV=test, as `jskit test` runs tests: every
+// send is logged, not sent (D-69, D-87), and the check hears each one.
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -62,10 +64,14 @@ for (const [work, kind] of [["chat", "premium"], ["build", "economy"]]) {
   }
 }
 
-const { copyTestTemplate, dropTestCopies, prepareTestTemplate, testCopyName } = await import("../tests/support/testDatabase.mjs");
-const base = { ...process.env };
-await prepareTestTemplate(base);
-const database = await copyTestTemplate(testCopyName(process.pid, "templates", base), base);
+const { prepareTestDatabases } = await import("@jskit-ai/database-runtime/server/testDatabases");
+const { default: knexConfig, testDatabaseSchema } = await import("../knexfile.js");
+const checkDatabase = (name) => `${name}_tc`;
+const { databases: [database] } = await prepareTestDatabases({
+  knexConfig,
+  environment: { ...process.env, TEST_DB_NAME: checkDatabase(process.env.TEST_DB_NAME.trim()) },
+  schema: testDatabaseSchema
+});
 const dataDir = await mkdtemp(path.join(os.tmpdir(), "mercbot-template-check-"));
 let app;
 const counts = { passed: 0, failed: 0, skipped: 0 };
@@ -111,6 +117,5 @@ try {
 } finally {
   await app?.close();
   await rm(dataDir, { recursive: true, force: true });
-  await dropTestCopies(process.pid, base);
 }
 process.exit(counts.failed ? 1 : 0);

@@ -5,7 +5,7 @@ const SCREEN = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0P
 
 /**
  * Outside staging and production only (APP_ENV, D-87), with MERCBOT_TEST_DESKTOPS=stand-in: computers that only pretend,
- * for the Test Preview (tests/support/start-test-app.mjs), so a browser test can wake a chat's computer, take it over and
+ * for the Test Preview (tests/support/browserTestServers.mjs), so a browser test can wake a chat's computer, take it over and
  * hand it back, browse, sign in and teach on it with no desktop, browser or sandbox started on the test host. Null
  * otherwise, and computers are real.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env

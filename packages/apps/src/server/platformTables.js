@@ -10,6 +10,7 @@ import {
   appWatcheResource,
   appWebAccessResource,
   appWebhookCallResource,
+  appWebhookResource,
   auditEventResource
 } from "./tableResources.js";
 
@@ -105,20 +106,23 @@ const appFieldSearch = Object.freeze({
   type: { type: "string", actualField: "type", filterOperator: "=" }
 });
 
+// The rows of apps still in the home (`appLive: true`): a removed app's scripts don't run (D-149) and its webhooks
+// take no calls (D-213), again once it's brought back. Through the apps' own join source, so a read across homes reads
+// each row's app.
+const appLive = Object.freeze({
+  type: "boolean",
+  joinSources: { app: ({ owned }) => owned.apps },
+  applyFilter(query, live, { column, joinSource }) {
+    const app = joinSource("app");
+    const removed = app.query.whereRaw("?? = ??", [app.column("id"), column("appId")]).whereNotNull(app.column("retiredAt"));
+    if (live) query.whereNotExists(removed);
+    else query.whereExists(removed);
+  }
+});
+
 const appScriptSearch = Object.freeze({
   enabled,
-  // The scripts of apps still in the home (`appLive: true`): a removed app's jobs and rules don't run (D-149), and run
-  // again once it's brought back. Through the apps' own join source, so a claim across homes reads each script's app.
-  appLive: {
-    type: "boolean",
-    joinSources: { app: ({ owned }) => owned.apps },
-    applyFilter(query, live, { column, joinSource }) {
-      const app = joinSource("app");
-      const removed = app.query.whereRaw("?? = ??", [app.column("id"), column("appId")]).whereNotNull(app.column("retiredAt"));
-      if (live) query.whereNotExists(removed);
-      else query.whereExists(removed);
-    }
-  },
+  appLive,
   // The app's draft's scripts (D-139), or its live ones.
   draft: { type: "boolean", actualField: "draft", filterOperator: "=" },
   due: hasCome("nextRunAt"),
@@ -247,6 +251,8 @@ const PLATFORM_OWNS = Object.freeze([
       createdBefore: { type: "dateTime", actualField: "createdAt", filterOperator: "<" }
     }
   },
+  // An app's webhook addresses (appWebhooks.js): a removed app's answer no more.
+  { resource: appWebhookResource, searchSchema: { appLive } },
   // A webhook's calls (appWebhooks.js): those since a moment, which its limits count, and those past 30 days, removed.
   {
     resource: appWebhookCallResource,

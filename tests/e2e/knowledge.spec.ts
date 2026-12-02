@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, deleteBot, expect, homeApi, makeBot, makeChat, openShell, shell, test, textContrast, type MadeBot, type Page } from "./harness";
+import { connectTestDb, deleteBot, expect, homeApi, makeBot, makeChat, openShell, shell, test, textContrast, type MadeBot, type Page, keepShot } from "./harness";
 
 // What a bot knows (D-107): the Knowledge section of its card's Details tab (beside its direct chat,
 // D-112), under its Instructions. Each test makes its own bot in the owner's fixture home, its direct chat with no
@@ -27,7 +27,12 @@ const GUIDE = [
 /** The bot's direct chat, past the first-run introduction a new account sees once, with its card open at Knowledge. */
 async function openKnowledge(page: Page, bot: MadeBot) {
   await openShell(page, `?chat=${bot.chatId}`);
-  await shell.chat(page).getByRole("button", { name: `${bot.name} details` }).click();
+  await showKnowledge(page, bot);
+}
+
+/** The card's Knowledge on the page as it is: the card opened from the chat's header when it isn't showing. */
+async function showKnowledge(page: Page, bot: MadeBot) {
+  if (!(await card(page, bot).isVisible())) await shell.chat(page).getByRole("button", { name: `${bot.name} details` }).click();
   await card(page, bot).getByRole("tab", { name: "Details" }).click();
   // Loaded: its sentence while it knows nothing, else the list of what it knows (dfc16f7).
   await expect(section(page, bot).locator(".mb-knowledge__sentence, .mb-knowledge__list")).toBeVisible();
@@ -184,16 +189,19 @@ test("Knowledge looks like the rest of the app, on a desktop and a phone, light 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light" });
     await openKnowledge(page, bot);
-    await page.screenshot({ path: shot(info, "knowledge-empty-desktop-light.png") });
+    await keepShot(page, shot(info, "knowledge-empty-desktop-light.png"));
     const api = await homeApi(page);
     for (const data of [{ title: "Opening hours", text: "We open at 9am on Saturdays." }, { title: "Shop guide", text: GUIDE }]) {
       await api.post(`/bots/${bot.id}/knowledge`, data);
     }
+    // Read again once, with what was added; each width and scheme is then the same page, resized and repainted in place.
+    await openKnowledge(page, bot);
     for (const [width, height, device] of [[1440, 900, "desktop"], [390, 844, "phone"]] as const) {
+      await page.setViewportSize({ width, height });
       for (const scheme of ["light", "dark"] as const) {
-        await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme: scheme });
-        await openKnowledge(page, bot);
+        await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
+        await showKnowledge(page, bot);
         await expect(piece(page, bot, "Shop guide")).toContainText("Searched first");
         // The section's summary reads clearly in each scheme (WCAG's 4.5:1 for body text).
         const summary = section(page, bot).locator(".mb-knowledge__summary p").first();
@@ -201,13 +209,13 @@ test("Knowledge looks like the rest of the app, on a desktop and a phone, light 
         expect(await textContrast(summary), `the summary reads clearly (${device}, ${scheme})`).toBeGreaterThanOrEqual(4.5);
         const box = await section(page, bot).boundingBox();
         expect(box && box.x >= 0 && box.x + box.width <= width + 1, `the section fits the ${device}'s width`).toBe(true);
-        await page.screenshot({ path: shot(info, `knowledge-${device}-${scheme}.png`) });
+        await keepShot(page, shot(info, `knowledge-${device}-${scheme}.png`));
         await section(page, bot).getByRole("button", { name: "Add text" }).click();
         await editor(page).getByRole("textbox", { name: "Text" }).fill("Our returns policy: 30 days with a receipt.");
         // The shot is of the editor where it settles, its opening transition (the dialog's and its scrim's) over.
         const opening = page.locator(".v-overlay--active").filter({ has: page.locator(".mb-kedit") });
         await expect.poll(() => opening.evaluate((overlay) => overlay.getAnimations({ subtree: true }).filter((one) => one.playState === "running").length)).toBe(0);
-        await page.screenshot({ path: shot(info, `knowledge-editor-${device}-${scheme}.png`) });
+        await keepShot(page, shot(info, `knowledge-editor-${device}-${scheme}.png`));
         await page.keyboard.press("Escape");
         await expect(editor(page)).toBeHidden();
       }

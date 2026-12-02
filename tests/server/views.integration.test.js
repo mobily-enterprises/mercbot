@@ -374,3 +374,27 @@ test("a bot makes a view with one card per reply; a refusal says where; no tool 
   });
   assert.equal(failing.status, "saved", "an empty record isn't a failure");
 });
+
+// An app saved before every screen below the top level had to name its parent (D-211) keeps working: taking its copy's
+// newer version (Update copy) changes no screen's place, so the parent the app never had doesn't stop it.
+test("an app saved before its inner screens named their parents takes its copy's newer version", async (context) => {
+  const f = await fixture(context);
+  const { view } = await f.views.save(f.ctx, { title: "Deals", definition: definition() }, { userId: f.maker });
+  const crm = await f.apps.createApp(f.ctx.actor, { name: "CRM" }, f.options);
+  const app = {
+    home: "main",
+    screens: {
+      main: { content: [{ type: "view", view: view.key, copy: true }, { type: "button", label: "About", do: [{ go: { screen: "about" } }] }] },
+      about: { parent: "main", content: [{ type: "text", value: "Deals the team is working on." }] }
+    }
+  };
+  assert.deepEqual((await f.apps.saveDraft(f.ctx.actor, crm.slug, app, "", f.options)).errors, []);
+  await f.apps.publish(f.ctx.actor, crm.slug, {}, f.options);
+  // As it was saved before D-211: its inner screen names no parent.
+  await f.knex("app_versions").where({ app_id: crm.id }).update({ definition: f.knex.raw("definition #- '{screens,about,parent}'") });
+  await f.views.save(f.ctx, { view: view.key, title: "Deals", definition: definition("pie") }, { userId: f.maker });
+  const screen = `view-${view.key}`;
+  assert.deepEqual(await f.views.updateCopy(f.ctx.actor, crm.slug, screen, f.options), { draft: true });
+  const { definition: draft } = await f.apps.get(crm.slug, { version: "draft" }, f.options);
+  assert.deepEqual([draft.screens[screen].content[0].kind, draft.screens.about.parent], ["pie", undefined]);
+});

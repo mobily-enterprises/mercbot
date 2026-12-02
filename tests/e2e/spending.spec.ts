@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, shell, sidebarEntry, test, type Page } from "./harness";
+import { connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // Spending (D-73, D-76) on the Test Preview target: what the home's work cost at its AI providers, by kind, bot and
 // person, for any period and as a CSV; no bot shows a price beside it. Nothing is held and no work is ever refused: a
@@ -116,7 +116,7 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
     const sidebar = shell.sidebar(page);
     const otto = await sidebarEntry(page, "Bots", "Otto");
     await otto.hover();
-    await page.screenshot({ path: testInfo.outputPath("sidebar-hover.png") });
+    await keepShot(page, testInfo.outputPath("sidebar-hover.png"));
     // Onto Otto's chat with the keyboard, from whatever comes before it.
     await otto.focus();
     await page.keyboard.press("Shift+Tab");
@@ -147,7 +147,7 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
     await expect(menu).toContainText("$1.88");
     await expect(menu.locator(".mb-spending__note")).toHaveText("Everyone in this home");
     await expect(menu.locator(".v-list-item")).toHaveText(["See spending"]);
-    await page.screenshot({ path: testInfo.outputPath("menu.png") });
+    await keepShot(page, testInfo.outputPath("menu.png"));
     await menu.getByText("See spending", { exact: true }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
     await expect(settings.getByRole("heading", { name: "Spending", exact: true })).toBeVisible();
@@ -172,11 +172,11 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
     await expect(spending.getByText("Bots' own work is what nobody asked for at the time", { exact: false })).toBeVisible();
     await expect(settings.getByText("Spending is what your own keys' work costs at the AI providers, as each provider reports it", { exact: false })).toBeVisible();
     await expect(settings.getByText("The time chats' computers are awake and bots' commands run is counted as use, with no cost.", { exact: false })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath("spending-wide.png") });
+    await keepShot(page, testInfo.outputPath("spending-wide.png"));
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(spending).toBeVisible();
     expect(await fitsTheWidth(page)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath("spending-phone.png"), fullPage: true });
+    await keepShot(page, testInfo.outputPath("spending-phone.png"), { fullPage: true });
   } finally {
     await use.remove();
   }
@@ -205,7 +205,7 @@ test("the person reads what was spent by day, week and range, and downloads it a
     await expect(report.getByTestId("report-person").filter({ hasText: "$4.45" })).toHaveCount(1);
     await expect(report.getByRole("img", { name: /^Bar chart of spending by day/u })).toBeVisible();
     await report.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: testInfo.outputPath("report-month.png") });
+    await keepShot(page, testInfo.outputPath("report-month.png"));
 
     // The same day alone, its week, then a range of days.
     await settings.getByRole("button", { name: "Period" }).click();
@@ -263,7 +263,7 @@ test("the person reads what was spent by day, week and range, and downloads it a
     await expect(report.getByText("Day-by-day totals are kept 13 months; older months keep only their monthly totals, so there's no chart.")).toBeVisible();
     await expect(report.getByRole("img", { name: /^Bar chart of spending by day/u })).toHaveCount(0);
     await report.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: testInfo.outputPath("report-old-month.png") });
+    await keepShot(page, testInfo.outputPath("report-old-month.png"));
     for (let back = 0; back < 14; back += 1) await report.getByRole("button", { name: "Later" }).click();
     await expect(report.getByTestId("report-total")).toHaveText("$21.00");
     await expect(report).toContainText("Everyone in this home, by day in UTC.");
@@ -271,7 +271,7 @@ test("the person reads what was spent by day, week and range, and downloads it a
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(report).toBeVisible();
     expect(await fitsTheWidth(page)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath("phone-report.png") });
+    await keepShot(page, testInfo.outputPath("phone-report.png"));
   } finally {
     // Left first, so the page doesn't go on reading the bot once it's gone (the API guard would see that).
     await page.goto("about:blank");
@@ -297,7 +297,7 @@ test("the person sees how much of the home's internet its bots' commands used to
     await expect(internet.getByTestId("internet-ways")).toHaveText("Received 1.5 GB, sent 512.0 MB. It starts again at midnight UTC.");
     await expect(internet).toContainText("Each command may receive 2.0 GB and send 200.0 MB, and each bot may open 120 new connections a minute.");
     await internet.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: testInfo.outputPath("internet-today.png") });
+    await keepShot(page, testInfo.outputPath("internet-today.png"));
 
     // The whole day used: the bar is full, and it says when commands reach the internet again.
     await knex("internet_days").where({ workspace_id: row.id, day: today }).update({ bytes_in: 19.5 * GB, bytes_out: 0.5 * GB });

@@ -1,13 +1,20 @@
 import { SINGLE_USER_EMAIL } from "../../packages/account/src/server/thisCopy.js";
 import { loadKey } from "../../packages/single-user/src/server/key.js";
 
-// What a copy built on Mercbot adds to its Test Preview (start-test-app.mjs) and the browser suite's fixtures
-// (fixtures.mjs): the settings it needs and the stand-ins for the outside services it reaches, started before the app
-// loads and given back as variables for its environment (the app's address is in APP_PUBLIC_URL once its port is
-// known, after this returns), the person whose home the fixtures fill, and what it adds to that home. Mercbot itself
-// adds nothing and has one person; a copy puts its own file in place of this one in its test support.
+// What a copy built on Mercbot adds to its Test Previews and the browser suite's fixtures (fixtures.mjs): the settings
+// it needs and the stand-ins for the outside services it reaches, the person whose home the fixtures fill, and what it
+// adds to that home. Mercbot itself adds nothing and has one person; a copy puts its own file in place of this one in
+// its test support.
 
-/** @returns {Promise<Record<string, string>>} */
+/**
+ * A worker's own settings and stand-ins. The browser suite's prepare module (browserTestServers.mjs) calls it once for
+ * each worker, in JSKIT's launcher process, after it has started Mercbot's own stand-ins and before it makes the
+ * fixtures: `await testPreviewExtensions({ worker, baseUrl, env })`, with the worker's index, its server's address and
+ * the environment prepared for it so far (its database, data folder, Mercbot's stand-ins, APP_PUBLIC_URL). A stand-in it
+ * starts serves from that process until the run ends. What it answers goes on top of that environment, for the worker's
+ * server, the fixtures (worker 0's) and the worker's specs.
+ * @returns {Promise<Record<string, string>>}
+ */
 export async function testPreviewExtensions() {
   return {};
 }
@@ -19,7 +26,7 @@ export async function testPreviewExtensions() {
  * @returns {Promise<string>}
  */
 export async function testPreviewOwner() {
-  // Loaded only here: start-test-app.mjs imports this file before it sets the environment the server reads.
+  // Loaded only here: the prepare module imports this file in JSKIT's launcher, which runs no server.
   const { startServer } = await import("../../server.js");
   const api = await startServer({ host: "127.0.0.1", port: 0, role: "web" });
   try {

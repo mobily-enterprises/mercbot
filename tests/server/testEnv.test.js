@@ -51,22 +51,27 @@ test("a test's server logs warnings and errors only, unless the run asks for mor
   assert.equal(buildLoggerOptions(testServerEnv()).level, "debug");
 });
 
-// A Test Preview the browser suite starts (tests/e2e/globalSetup.mjs) takes the test database's connection and the
-// machine's basics from the run's process, and the run's own settings (its Vault key, its template's migrations), and
-// nothing else of it: whatever the shell or a session gives the run never reaches the Preview.
-test("a Test Preview the browser suite starts takes none of the run's process's settings", (context) => {
-  const before = Object.assign({}, process.env);
-  context.after(() => {
-    for (const name of Object.keys(process.env)) if (!(name in before)) delete process.env[name];
-    Object.assign(process.env, before);
+// A Test Preview (the browser suite's prepare module, tests/support/browserTestServers.mjs, gives each worker's server
+// this over the run's own environment): every credential the run's process or .env holds emptied, a payment provider's
+// test-mode key aside (D-116), the test database's connection, its own copy of the database under each name a server
+// or spec opens it by, and its own data folder.
+test("a Test Preview's environment empties the run's credentials and names its own database and data folder", () => {
+  const from = { ...PARENT, PATH: "/bin", DB_HOST: "db.test", DB_PORT: "5432", DB_NAME: "development", TEST_DB_NAME: "node_test", STRIPE_PUBLISHABLE_KEY: "pk_live_x", PAY_KEY: "sk_live_parent" };
+  assert.deepEqual(testPreviewEnv({ database: "browser_1", dataDir: "/run/worker-1", from }), {
+    AI_PREMIUM_API_KEY: "",
+    TURNSTILE_SECRET_KEY: "",
+    GOOGLE_CLIENT_SECRET: "",
+    MERCBOT_FILES_S3_SECRET_ACCESS_KEY: "",
+    PAY_KEY: "",
+    DB_HOST: "db.test",
+    DB_PORT: "5432",
+    DB_NAME: "browser_1",
+    TEST_DB_NAME: "browser_1",
+    BROWSER_TEST_DB_NAME: "browser_1",
+    MERCBOT_DATA_DIR: "/run/worker-1",
+    MERCBOT_FILES_DIR: "/run/worker-1/files",
+    JSKIT_STORAGE_FS_BASE_PATH: "/run/worker-1/storage"
   });
-  Object.assign(process.env, PARENT, { DB_HOST: "db.test", DB_NAME: "development", TEST_DB_NAME: "copy_1", MERCBOT_VAULT_KEY: "parent-vault" });
-  const env = testPreviewEnv({ database: "copy_e0", dataDir: "/run/data-0", settings: { MERCBOT_VAULT_KEY: "run-vault", MERCBOT_TEST_PACKAGE_MIGRATIONS: "[]" } });
-  assert.deepEqual(Object.keys(PARENT).filter((name) => name in env), [], "no setting of the run's process");
-  assert.deepEqual(
-    [env.DB_HOST, env.DB_NAME, env.BROWSER_TEST_DB_NAME, env.TEST_DB_NAME, env.MERCBOT_TEST_DATA_DIR, env.MERCBOT_VAULT_KEY, env.MERCBOT_TEST_PACKAGE_MIGRATIONS],
-    ["db.test", "development", "copy_e0", "copy_e0", "/run/data-0", "run-vault", "[]"]
-  );
 });
 
 // A node suite's test processes (its global setup, nodeRun.mjs) take from .env only the test database's connection, where
@@ -116,7 +121,7 @@ test("this test process holds no credential", () => {
 
 // Child processes running the project's own scripts and tools get the test process's environment with their own
 // settings on top (each blanks what it must); a server or feature a test starts, in its own process or another, and the
-// browser suite's Test Previews (testPreviewEnv), never do.
+// browser suite's Test Previews, never do.
 const SCRIPT_RUNS = new Set([
   "tests/agent-evals/hard/notes-api/judge.mjs",
   "tests/server/hostingScript.test.js",
@@ -138,8 +143,9 @@ function testFiles(folder) {
 }
 
 // testEnv.mjs reads this process's environment to keep what it may; publicUrl.test.js tests resolveRuntimeEnv itself;
-// start-test-app.mjs is the Test Preview server, which hands its own, already stripped, environment to the steps it runs.
-const READS_THE_WHOLE = new Set(["tests/support/testEnv.mjs", "tests/server/publicUrl.test.js", "tests/support/start-test-app.mjs"]);
+// browserTestServers.mjs, in JSKIT's launcher, hands the fixtures its process's environment with every credential in it
+// emptied (testPreviewEnv), as JSKIT hands a worker's server.
+const READS_THE_WHOLE = new Set(["tests/support/testEnv.mjs", "tests/server/publicUrl.test.js", "tests/support/browserTestServers.mjs"]);
 
 test("no test starts a server or feature on the test process's whole environment", () => {
   // Spread, read whole, or handed over as a feature's own environment (the process's whole env as `env` or `runtimeEnv`).

@@ -81,7 +81,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 ## Public contract
 
 - **Every inner screen has a parent (D-211):** below the top level, a screen that isn't public, a view or a view's copy
-  names its `parent` (`screenShape.js` `NO_PARENT`), checked once the first screen and the navigation are right. A
+  names its `parent` (`screenShape.js` `NO_PARENT`), checked once the first screen and the navigation are right, on
+  the Builder's saves and templates; a save that moves no screen (`saveDraft`'s `movesNoScreen`: a view's copy taking
+  its newer version, the Builder keeping a test) doesn't ask an app saved before D-211 for the parents it never had. A
   button's or script's `go` to the page the person came from (the trail's last) leaves the open screen through JSKIT's
   `finish` (`appNavigation.js` `returnsToTop`), so Up goes on from there. A records calendar passes `span` (week).
 
@@ -106,7 +108,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   `appNavigation.js` `MOVES`), else the route's parent, the app's first screen (`[slug]/[[...path]].vue`: `parent:
   "/apps/:slug"`), which from a Settings screen the frame's route guard turns into the Settings page (`upInstead`).
   `parent` in a definition is the Builder's model, the save check's, and the rail's way to the destination a screen
-  belongs to with no trail (`destinationOf`). The bar's control, title and navigation are the shown screen's (`shownKey`): during a move they stay the one before's until the next screen shows. In a draft's preview a
+  belongs to with no trail (`destinationOf`). Below the top level every screen names its `parent` (D-211, `screenShape.js` `NO_PARENT`), which has the screen's params; the save check refuses one without once the first screen and the navigation are right, and exempts a public screen and a view's copy. A `go` to the trail's last page, with the same params, leaves the open screen through JSKIT's `finish` (`appNavigation.js` `returnsToTop`, `AppFrame.vue` `moveTo`), so Up goes on from there (a quiz's Finish to its lesson, then Up to its unit); any other `go` pushes. The bar's control, title and navigation are the shown screen's (`shownKey`): during a move they stay the one before's until the next screen shows. In a draft's preview a
   move within the app keeps `?version=draft` (`onBeforeRouteUpdate`), so Up to the declared parent, which knows no
   draft, stays in the draft; only Publish goes live. A dialog holding a form fills a phone's screen (`AppDialog.vue`) with Close, its title and the form's main button;
   every app dialog opens over the page, never inside the app's area, whose `contain: paint` would hold it to the area
@@ -331,6 +333,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `tests/server/appsRuntime.integration.test.js`
 - `tests/client/apps.vitest.js`
 - `tests/client/appExit.vitest.js`
+- `tests/client/appNavigation.vitest.js` (a `go` back to the trail's last page leaves the open screen, D-211)
+- `tests/e2e/app-way-back.spec.ts` (Study: a lesson's quiz finished, Up goes to its unit)
 - `tests/e2e/apps.spec.ts`
 - `tests/e2e/app-exit.spec.ts`
 - `tests/server/appsLinkChoices.integration.test.js`

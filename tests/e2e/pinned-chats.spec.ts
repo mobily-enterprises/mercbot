@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, focusRing, homeApi, homeWithBen, openShell, seedChat, seedMessage, shell, test, textContrast, type Page } from "./harness";
+import { connectTestDb, expect, focusRing, homeApi, homeWithBen, openShell, seedChat, seedMessage, shell, test, textContrast, type Page, keepShot } from "./harness";
 
 // Pinned rooms in the sidebar (D-112, D-135, D-189, D-207), on the Test Preview target, in a home of each test's own.
 // The person's pinned rooms are in Rooms, under the everyone chat and above every other room: each a row like any other,
@@ -289,7 +289,7 @@ async function shots(page: Page, testInfo: TestInfo, name: string) {
       // The pointer off the sidebar, so nothing in it shows hovered.
       const { width = 1280, height = 720 } = page.viewportSize() ?? {};
       await page.mouse.move(width - 2, height / 2);
-      await page.screenshot({ path: testInfo.outputPath(`${name}-${scheme}-${phone ? "phone" : "desktop"}.png`), animations: "disabled" });
+      await keepShot(page, testInfo.outputPath(`${name}-${scheme}-${phone ? "phone" : "desktop"}.png`), { animations: "disabled" });
     }
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });

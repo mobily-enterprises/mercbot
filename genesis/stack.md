@@ -124,7 +124,7 @@
 - Mode: `interactive`
 - Data: `test`
 - Runtimes: `nodejs`
-- Run `Start on the test database`: `node` `tests/support/start-test-app.mjs` `{host}` `{port}`
+- Run `Serve the built app on the test database`: `node_modules/.bin/jskit` `browser-test-server` `{host}` `{port}` `{workers}`
 
 #### Presentation
 

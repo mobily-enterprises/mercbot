@@ -1,5 +1,5 @@
 import type { TestInfo } from "@playwright/test";
-import { composerFits, connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test, type Page } from "./harness";
+import { composerFits, connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test, type Page, keepShot } from "./harness";
 
 // The composer's text (D-114), on the Test Preview target, in a home of each test's own with a second person, Ben Rossi,
 // and the owner's bot Chef, and with scrollbars as a desktop draws them, taking room beside the text they scroll (the
@@ -97,7 +97,7 @@ async function composerShots(page: Page, testInfo: TestInfo, name: string) {
       const left = Math.max(0, box.x - 16);
       const top = Math.max(0, box.y - 16);
       const clip = { x: left, y: top, width: Math.min(view.width, box.x + box.width + 16) - left, height: Math.min(view.height, box.y + box.height + 16) - top };
-      await page.screenshot({ path: testInfo.outputPath(`${name}${phone ? "-phone" : ""}-${scheme}.png`), clip, animations: "disabled" });
+      await keepShot(page, testInfo.outputPath(`${name}${phone ? "-phone" : ""}-${scheme}.png`), { clip, animations: "disabled" });
     }
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });

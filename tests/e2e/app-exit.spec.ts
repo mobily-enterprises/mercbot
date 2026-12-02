@@ -1,4 +1,4 @@
-import { HOME, botNamed, connectTestDb, deleteBot, directChat, expect, homeApi, makeChat, openShell, shell, test, type Page } from "./harness";
+import { HOME, botNamed, connectTestDb, deleteBot, directChat, expect, homeApi, makeChat, openShell, shell, test, type Page, keepShot } from "./harness";
 import { homeAdditions } from "../support/homeAdditions.mjs";
 
 // Leaving an app and BotApp Center (D-106, D-123, D-202), on the Test Preview target: its fixtures give the owner's home
@@ -84,13 +84,13 @@ test("BotApp Center's close goes to the chat it was entered from, Ctrl+[ too, an
   await expect(page).toHaveURL(new RegExp(`${HOME}/apps$`, "u"));
   await expectClose(page, "Back to Vera");
   await showName(page, "Back to Vera");
-  await page.screenshot({ path: testInfo.outputPath("app-exit-light.png"), animations: "disabled" });
+  await keepShot(page, testInfo.outputPath("app-exit-light.png"), { animations: "disabled" });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-  await page.screenshot({ path: testInfo.outputPath("app-exit-dark.png"), animations: "disabled" });
+  await keepShot(page, testInfo.outputPath("app-exit-dark.png"), { animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(close(page)).toBeInViewport();
   await showName(page, "Back to Vera");
-  await page.screenshot({ path: testInfo.outputPath("app-exit-phone-dark.png"), animations: "disabled" });
+  await keepShot(page, testInfo.outputPath("app-exit-phone-dark.png"), { animations: "disabled" });
   // The pointer off the close, and no tooltip open when Ctrl+[ is pressed.
   await page.mouse.move(8, 400);
   await expect(page.locator(".v-overlay--active")).toHaveCount(0);

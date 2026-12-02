@@ -206,12 +206,67 @@ test("a screen's title is words or a formula of its records, and its parent anot
   parented.screens.list.parent = "item";
   parented.screens.item.parent = "list";
   assert.deepEqual(messages(parented), ["screens.list.parent: a screen in the navigation has no back arrow, so it has no parent: leave parent out."]);
-  const orphan = app();
-  orphan.screens.shop = { content: [{ type: "text", value: "Shop" }] };
-  assert.deepEqual(messages(orphan), [`screens.shop.parent: ${NO_PARENT}`], "below the top level, a screen says where it sits");
   const needs = app();
   needs.screens.shop = { content: [{ type: "text", value: "Shop" }], parent: "item" };
   assert.deepEqual(messages(needs), ['screens.shop.parent: "item" needs "id", which this screen doesn\'t have: a parent opens with this screen\'s own params.']);
+});
+
+// Below the top level every screen names its parent (D-211); the top level, a public screen and a view's copy don't, and
+// until the first screen and the navigation are right no screen is told it lacks one.
+const NO_PARENT_WORDS = 'has no "parent": below the top level every screen names the screen it sits under, which the app\'s navigation and the Builder follow to know where it is (a lesson\'s parent is the screen listing it). Give the screen its parent\'s params too: a parent opens with them.';
+const withShop = (shop = {}) => {
+  const definition = app();
+  definition.screens.shop = { content: [{ type: "text", value: "Shop" }], ...shop };
+  return definition;
+};
+test("below the top level, a screen without a parent is refused, in these words", () => {
+  assert.equal(NO_PARENT, NO_PARENT_WORDS);
+  assert.deepEqual(messages(withShop()), [`screens.shop.parent: ${NO_PARENT_WORDS}`]);
+});
+test("the app's first screen needs no parent when the navigation doesn't list it", () => {
+  const definition = withShop();
+  definition.navigation.items = [{ screen: "shop", label: "Shop", icon: "shop" }];
+  assert.deepEqual(messages(definition), []);
+});
+test("a screen in the navigation needs no parent", () => {
+  const definition = withShop();
+  definition.navigation.items.push({ screen: "shop", label: "Shop", icon: "shop" });
+  assert.deepEqual(messages(definition), []);
+});
+test("a public screen needs no parent", () => {
+  const definition = withShop({ public: true });
+  definition.public = { home: "shop" };
+  assert.deepEqual(messages(definition), []);
+});
+test("a view's copy needs no parent", () => {
+  const definition = app();
+  definition.screens["view-deals"] = { copiedFrom: { view: "deals", version: 1 }, content: [{ type: "text", value: "Deals" }] };
+  definition.screens.list.content.push({ type: "view", screen: "view-deals" });
+  assert.deepEqual(messages(definition), []);
+});
+// A save that moves no screen on an app saved before D-211 (a view's copy updated, a test kept): checkApp's
+// `parents: false` asks for no missing parent, while a parent the app names is still checked.
+test("a save that moves no screen asks for no missing parent, yet still refuses a parent that names no screen", () => {
+  const unasked = (definition) => checkApp(definition, tables, { parents: false }).map((error) => `${error.path}: ${error.message}`);
+  assert.deepEqual(unasked(withShop()), []);
+  assert.deepEqual(unasked(withShop({ parent: "nowhere" })), ["screens.shop.parent: must name another screen of this app, where its back arrow goes: list, item."]);
+});
+test("until the first screen and the navigation are right, only they are refused, never a screen's missing parent", () => {
+  const cases = [
+    [(definition) => (definition.home = "nowhere"), ['home: "nowhere" must name one of the screens: list, item, shop.']],
+    [(definition) => definition.navigation.items.push({ screen: "gone", label: "Gone", icon: "shop" }), ['navigation.items[1].screen: screen "gone" doesn\'t exist.']],
+    [(definition) => definition.navigation.items.push("shop"), ['navigation.items[1]: is a destination of the navigation: { "screen": "<a screen>", "label": "<its name>", "icon": "<an icon>" }.']],
+    [(definition) => (definition.screens.settings = { content: [{ type: "text", value: "Settings" }] }), ['screens.settings: is the platform\'s own Settings page (/apps/<app>/settings), which lists the screens your navigation marks "settings": true: give this screen another name, and mark it "settings": true in the navigation.']],
+    [(definition) => {
+      definition.screens["view-deals"] = { copiedFrom: { view: "deals", version: 1 }, content: [{ type: "text", value: "Deals" }] };
+      definition.home = "view-deals";
+    }, ["home: a copy of a view can't be the app's first screen."]]
+  ];
+  for (const [change, expected] of cases) {
+    const definition = withShop();
+    change(definition);
+    assert.deepEqual(messages(definition), expected);
+  }
 });
 
 test("a list's row formulas and steps, and a screen's title, are stored by field ids and shown by names", () => {

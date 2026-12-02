@@ -1,5 +1,5 @@
 import type { Page, TestInfo } from "@playwright/test";
-import { HOME, expect, test, textContrast } from "./harness";
+import { HOME, expect, test, textContrast, keepShot } from "./harness";
 
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts). The
 // page's scripts are this spec's to hold back or empty (page.route), so it has no service worker to answer them in
@@ -77,7 +77,7 @@ async function screenshot(page: Page, testInfo: TestInfo, name: string) {
       animation.currentTime = 700;
     }
   });
-  await page.screenshot({ path: testInfo.outputPath(name) });
+  await keepShot(page, testInfo.outputPath(name));
 }
 
 /** Opening has taken its 10 seconds: the reveal's own CSS animations, which wait them out, run to their end at once. */

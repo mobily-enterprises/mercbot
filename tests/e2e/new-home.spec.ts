@@ -1,5 +1,5 @@
 import type { Locator, TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeApi, openShell, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, homeApi, openShell, shell, test, type Page, keepShot } from "./harness";
 
 // New home (D-36, D-109, D-112) as a person meets it, on the Test Preview target. Create a home opens New home, which
 // asks only the home's name: no choice of who it's for or of how bots are shared, no teams, no cards, nothing that says
@@ -30,13 +30,13 @@ const newHomeDialog = (page: Page) => page.getByRole("dialog", { name: "New home
 async function shots(page: Page, testInfo: TestInfo, name: string, ready?: Locator, atPhone?: () => Promise<unknown>) {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await page.screenshot({ path: testInfo.outputPath(`${name}-${scheme}.png`) });
+    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`));
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   if (ready) await expect(ready).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath(`${name}-phone.png`) });
+  await keepShot(page, testInfo.outputPath(`${name}-phone.png`));
   await atPhone?.();
   if (size) await page.setViewportSize(size);
 }

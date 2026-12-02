@@ -1,4 +1,4 @@
-import { expect, openShell, test, type Page } from "./harness";
+import { expect, openShell, test, type Page, keepShot } from "./harness";
 
 // Mercbot's one font (docs/ui-style.md, section 2), the system UI stack, for body text and headings alike, in light and
 // dark. Vuetify declares the theme's font variables, --v-font-heading and --v-font-body, on every element that carries
@@ -47,7 +47,7 @@ test("Material 3's type classes compute Mercbot's system font inside the app and
       await expect(title).toBeVisible();
       expect.soft(await title.evaluate((node) => getComputedStyle(node).fontFamily), `the shortcuts sheet's title, ${scheme}`).toBe(SYSTEM_FONT);
       expect.soft(await fontsIn(page, ".v-overlay--active .v-overlay__content"), `in a dialog, ${scheme}`).toEqual(everywhere(SYSTEM_FONT));
-      await page.screenshot({ path: testInfo.outputPath(`shortcuts-${scheme}.png`), animations: "disabled" });
+      await keepShot(page, testInfo.outputPath(`shortcuts-${scheme}.png`), { animations: "disabled" });
       await page.keyboard.press("Escape");
       await expect(title).toBeHidden();
     }

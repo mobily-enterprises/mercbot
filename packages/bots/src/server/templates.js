@@ -187,6 +187,15 @@ function load() {
     // Its fingerprint ties a check's result to the template as it was then (D-79).
     return checkTemplate({ ...written, creator: TEAM, fingerprint: templateFingerprint(written) }, file);
   });
+  return checkLibrary(templates);
+}
+
+/**
+ * The library's templates checked together, answered as given: each slug and tag once (GENERAL's tag among them), and a
+ * template another took over (D-212) naming one that wasn't itself taken over. Throws naming the first problem.
+ * @param {ReadonlyArray<{ slug: string, tag: string, replacedBy?: string }>} templates
+ */
+export function checkLibrary(templates) {
   const slugs = new Set();
   const tags = new Set([GENERAL.tag]);
   for (const template of templates) {
@@ -227,6 +236,16 @@ export const GALLERY = FILES.filter((template) => !template.replacedBy);
  * template another took over keeps working.
  */
 export const LIBRARY = new Map([...FILES, GENERAL].map((template) => [template.slug, template]));
+
+/**
+ * The library's template a new bot may be made on, by its slug: GENERAL or one of the gallery's, never one another took
+ * over (D-212), whose bots keep working (LIBRARY) but which makes no new ones. Undefined otherwise.
+ * @param {unknown} slug
+ */
+export const forNewBots = (slug) => {
+  const template = LIBRARY.get(String(slug));
+  return template && !template.replacedBy ? template : undefined;
+};
 
 /**
  * A tag for a home's new template (D-98), from a word or a name: its letters and digits, lowercase, starting with a

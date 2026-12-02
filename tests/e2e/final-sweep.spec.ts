@@ -26,7 +26,6 @@ type Made = {
 // A new bot for one test and the person's direct chat with it, past its first greeting, deleted afterwards (its chat
 // goes with it).
 async function withBot(page: Page, label: string, run: (made: Made) => Promise<void>) {
-  await openShell(page);
   const api = await homeApi(page);
   const bot = await makeBot(page, `${label} ${Date.now().toString(36)}`);
   const knex = connectTestDb();
@@ -247,9 +246,11 @@ test("a person's messages have nothing under them on a phone, and short ones, lo
       ["text", "user", { text: "The report", attachments: [{ name: "Quarterly_report_for_the_whole_family_budget_2026_final.pdf", type: "application/pdf", size: 120_000 }] }]
     ]);
     const [short, wideId, link, withPicture, withBigPicture, reply, report] = ids;
+    // One load: each width is the same page, resized.
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto(`${HOME}?chat=${made.chat.id}`);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.goto(`${HOME}?chat=${made.chat.id}`);
       for (const id of ids) await expect(chat(page).locator(`[data-message-id="${id}"] .mb-bubble`)).toBeVisible();
       await expect.poll(() => chat(page).locator(".mb-bubble__picture").evaluateAll((images: HTMLImageElement[]) => images.map((image) => image.naturalWidth))).toEqual([160, 480]);
       const { timeline, parts, sideways } = await layout(page, [...ids, `stamp-${wideId}`]);

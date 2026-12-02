@@ -148,6 +148,26 @@ test("a script's saved tests sort a list as a live run does, a sort given as a l
   assert.deepEqual(results, [{ name: "text", passed: true }, { name: "list", passed: true }]);
 });
 
+// A saved test's answer from a connected app is the real call's (appConnected.js run): an answer with an error is the
+// app's refusal, which the script sees thrown, its reason the error's message, as a live run does (D-136).
+test("a script's saved test of a connected app's refusal throws it, as a live run does", async (context) => {
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  const { runTests } = createScriptChecks({ pool, ready: null });
+  const code = `async function main() {
+  try {
+    return await connected.run("google-calendar", "delete_calendar_event", { eventId: "g-1" });
+  } catch (error) {
+    return { refused: error.message };
+  }
+}`;
+  const results = await runTests({ kind: "action", code, tests: [
+    { name: "refused", input: {}, connected: { "google-calendar.delete_calendar_event": { error: "Not allowed" } }, expect: { refused: "Not allowed" } },
+    { name: "done", input: {}, connected: { "google-calendar.delete_calendar_event": { status: "done" } }, expect: { status: "done" } }
+  ] }, []);
+  assert.deepEqual(results, [{ name: "refused", passed: true }, { name: "done", passed: true }]);
+});
+
 // A program on the computer (D-146) keeps its own time limit: while a script waits for one, its wall clock stands still,
 // and it runs on once the answer comes; any other call's wait counts.
 test("a script's wall clock stops while the computer runs its program", async (context) => {

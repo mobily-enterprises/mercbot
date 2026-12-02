@@ -133,4 +133,21 @@ test("the Builder's test tools", async (context) => {
       "app_test_save", "app_save_draft", "app_save_draft", "app_save_draft", "app_save_draft"
     ], "every call of a changing tool is noted for the reply check, refused ones too");
   });
+
+  // An app saved before every screen below the top level had to name its parent (D-211): keeping a test and running
+  // them change no screen's place, so the parent the app never had doesn't stop either.
+  await context.test("on an app saved before its inner screens named their parents, a test is kept and they run", async () => {
+    const old = structuredClone(PANTRY);
+    old.screens.list.content.push({ type: "button", label: "About", do: [{ go: { screen: "about" } }] });
+    old.screens.about = { parent: "list", content: [{ type: "text", value: "What we keep in the pantry." }] };
+    assert.equal((await run(builder.appCreate, { name: "Old pantry" })).slug, "old-pantry");
+    assert.equal((await run(builder.appSaveDraft, { slug: "old-pantry", definition: old, summary: "Before D-211" })).status, "draft saved");
+    const { app } = await apps.apps.get("old-pantry", { version: "draft" }, call);
+    await knex("app_versions").where({ app_id: app.id }).update({ definition: knex.raw("definition #- '{screens,about,parent}'") });
+    const kept = await run(builder.appTestSave, { slug: "old-pantry", name: ADD.name, steps: ADD.steps, expect: ADD.expect });
+    assert.deepEqual([kept.status, kept.errors], ["test saved", undefined]);
+    const ran = await run(builder.appTestRun, { slug: "old-pantry" });
+    assert.deepEqual([ran.status, ran.line], ["all pass", "Tests: 1 of 1 pass"]);
+    assert.equal((await apps.apps.get("old-pantry", { version: "draft" }, call)).definition.screens.about.parent, undefined);
+  });
 });

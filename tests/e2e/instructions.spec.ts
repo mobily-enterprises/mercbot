@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { TestInfo } from "@playwright/test";
-import { deleteBot, expect, expectRefusal, HOME, homeApi, makeBot, openShell, shell, test, type MadeBot, type Page } from "./harness";
+import { deleteBot, expect, expectRefusal, HOME, homeApi, makeBot, openShell, shell, test, type MadeBot, type Page, keepShot } from "./harness";
 
 // A bot's Instructions (D-98): in the Details of its card (beside its direct chat, D-112), the template it
 // points at (read-only, with Change template) and its own additions, which the bot also changes on a card in a chat
@@ -147,36 +147,38 @@ test("Instructions, the tag and Change template look like the rest of the app, o
     const api = await homeApi(page);
     await api.put(`/bots/${bot.id}/template`, { library: "weekly-meal-planner" });
     await api.patch(`/bots/${bot.id}`, { additions: "We're vegetarian, and Thursday is pizza night.\nKeep the shopping list grouped by aisle." });
+    // One load: each width and scheme is the same page, resized and repainted in place.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openShell(page, `?chat=${bot.chatId}`);
+    await expect(shell.chat(page).getByText("Now a meals bot")).toBeVisible();
     for (const [width, height, device] of [[1440, 900, "desktop"], [390, 844, "phone"]] as const) {
+      await page.setViewportSize({ width, height });
       for (const scheme of ["light", "dark"] as const) {
-        await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme: scheme });
-        if (device === "desktop") {
-          await openShell(page, `?chat=${bot.chatId}`);
-          await expect(shell.chat(page).getByText("Now a meals bot")).toBeVisible();
-        }
-        await openDetails(page, bot);
+        await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
+        if (!(await card(page, bot).isVisible())) await showCard(page, bot);
         const panel = card(page, bot);
+        await panel.getByRole("tab", { name: "Details" }).click();
         // Its tag beside its name on its card.
         await expect(panel.getByRole("button", { name: "Template meals from Mercbot's library, with additions. Open its instructions" })).toBeVisible();
         const box = await panel.boundingBox();
         expect(box && box.x >= 0 && box.x + box.width <= width + 1, `the card fits the ${device}'s width`).toBe(true);
-        await page.screenshot({ path: shot(info, `instructions-${device}-${scheme}.png`) });
+        await keepShot(page, shot(info, `instructions-${device}-${scheme}.png`));
         await additions(page, bot).click();
         await panel.getByRole("button", { name: "Save" }).scrollIntoViewIfNeeded();
-        await page.screenshot({ path: shot(info, `instructions-editing-${device}-${scheme}.png`) });
+        await keepShot(page, shot(info, `instructions-editing-${device}-${scheme}.png`));
         await panel.getByRole("button", { name: "Cancel" }).click();
         await panel.getByRole("button", { name: "Change template" }).click();
         const dialog = page.getByRole("dialog", { name: `Change ${bot.name}'s template` });
         await expect(dialog.locator("[data-template-entry]").first()).toBeVisible();
-        await page.screenshot({ path: shot(info, `change-template-picker-${device}-${scheme}.png`) });
+        await keepShot(page, shot(info, `change-template-picker-${device}-${scheme}.png`));
         await dialog.getByRole("searchbox", { name: "Search templates" }).fill("bills");
         await dialog.locator("[data-template-entry]").first().click();
         await expect(dialog.getByText("Its instructions", { exact: true })).toBeVisible();
         // The confirm slides in over the picker, which fades out: the shot is of where they settle.
         await expect(dialog.locator(".mb-ctemp__picker")).toHaveCSS("opacity", "0");
         await expect(dialog.locator(".mb-ctemp__step")).toHaveCSS("opacity", "1");
-        await page.screenshot({ path: shot(info, `change-template-confirm-${device}-${scheme}.png`) });
+        await keepShot(page, shot(info, `change-template-confirm-${device}-${scheme}.png`));
         await page.keyboard.press("Escape");
         await page.keyboard.press("Escape");
         await expect(dialog).toBeHidden();
@@ -184,17 +186,17 @@ test("Instructions, the tag and Change template look like the rest of the app, o
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light" });
-    await openDetails(page, bot);
+    if (!(await card(page, bot).isVisible())) await showCard(page, bot);
     await say(page, bot, "Change your additions to: We're vegetarian.\nKeep the shopping list grouped by aisle.");
     const choice = shell.chat(page).locator(".mb-choice").filter({ hasText: "Shall I change my additions to this?" });
     await expect(choice).toBeVisible();
-    await choice.screenshot({ path: shot(info, "additions-card-desktop-light.png") });
+    await keepShot(choice, shot(info, "additions-card-desktop-light.png"));
     await page.emulateMedia({ colorScheme: "dark" });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await expect(choice).toBeVisible();
     await choice.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: shot(info, "additions-card-phone-dark.png") });
+    await keepShot(page, shot(info, "additions-card-phone-dark.png"));
   } finally {
     await deleteBot(page, bot.id);
   }

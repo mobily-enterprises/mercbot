@@ -1,5 +1,5 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeApi, openShell, shell, test } from "./harness";
+import { connectTestDb, expect, homeApi, openShell, shell, test, keepShot } from "./harness";
 
 // Add bots' A ready-made set (D-105, D-109) as a person meets it, on the Test Preview target, in a home of the test's
 // own. Bots' + (Add bots) opens on its two ways to choose; A ready-made set lists the sets under For home and life and
@@ -29,13 +29,13 @@ const teamAdded = (page: Page) =>
 async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await page.screenshot({ path: testInfo.outputPath(`${name}-${scheme}.png`) });
+    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`));
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".mb-ctemp--phone")).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath(`${name}-phone.png`) });
+  await keepShot(page, testInfo.outputPath(`${name}-phone.png`));
   await atPhone?.();
   if (size) await page.setViewportSize(size);
 }
@@ -91,7 +91,7 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
       const lastApp = dialog.getByRole("checkbox", { name: /^Also set up its .+ app/u }).last();
       await lastApp.scrollIntoViewIfNeeded();
       await expect(lastApp, "the last app box clears the foot").toBeInViewport({ ratio: 1 });
-      await page.screenshot({ path: testInfo.outputPath("add-a-team-detail-phone-end.png") });
+      await keepShot(page, testInfo.outputPath("add-a-team-detail-phone-end.png"));
     });
     await dialog.getByRole("checkbox", { name: "Add Kindly" }).uncheck();
     await dialog.getByRole("checkbox", { name: "Add Rapport" }).uncheck();

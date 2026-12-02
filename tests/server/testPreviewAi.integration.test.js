@@ -9,7 +9,7 @@ import { checkCopyEnv, signUpPerson } from "../support/templateCheck.mjs";
 import { startPreviewAi } from "../../tools/previewAi.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
-// The Test Preview's AI, as start-test-app.mjs gives it to the app (tools/previewAi.mjs), never reaches a provider: every
+// The Test Preview's AI, as browserTestServers.mjs gives it to the app (tools/previewAi.mjs), never reaches a provider: every
 // model call goes to the stand-in model. A new bot's welcome is two of them, its greeting and its first question card
 // (onboarding.js), and the stand-in answers both. On 2026-11-12 the welcome went to Together AI with a key no provider
 // accepts, was refused with 401, and fell back to the standard words, so the browser suites passed only because a

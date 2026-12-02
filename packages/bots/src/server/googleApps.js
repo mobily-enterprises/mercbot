@@ -40,6 +40,8 @@ const toEvent = (calendar, event) => ({
 
 /** What a change left on the calendar, for the bot's report: times, zone, link and who's invited. */
 const booked = (event) => ({
+  // Its version, which an app keeping the calendar in sync keeps, so the change coming back is left alone (D-215).
+  ...(event.etag ? { etag: event.etag } : {}),
   title: event.summary,
   start: event.start?.dateTime || event.start?.date,
   end: event.end?.dateTime || event.end?.date,
@@ -534,8 +536,10 @@ const synced = (event) => ({
  * the token to ask from next time. `expired` when Google no longer knows the token (410): the app reads it all again.
  */
 export async function calendarChanges(key, { calendarId = "primary", syncToken = "" }) {
+  // A read from a sync token is asked as the first was, but for the window Google refuses with one: each occurrence of a
+  // repeating event on its own, both times.
   const query = new URLSearchParams(syncToken
-    ? { syncToken, maxResults: "250" }
+    ? { syncToken, singleEvents: "true", maxResults: "250" }
     : { timeMin: new Date(Date.now() - 30 * 86400000).toISOString(), singleEvents: "true", maxResults: "250" });
   const url = `${CALENDAR}/calendars/${encodeURIComponent(calendarId)}/events?${query}`;
   const events = [];

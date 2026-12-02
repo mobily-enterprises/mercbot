@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { connectTestDb, expect, openShell, test, type Page } from "./harness";
+import { connectTestDb, expect, openShell, test, type Page, keepShot } from "./harness";
 
 // One account workflow for every app (D-110), on the Test Preview target, whose Google is a local stand-in
 // (tests/support/fakeDrive.mjs) that signs in as pat@example.com at once. In Connect apps exactly one control starts a
@@ -81,7 +81,7 @@ test("one control starts a sign-in; its window closes by itself; the line says w
     await expect(step.getByRole("textbox", { name: "Label for the new account (optional)" })).toHaveValue("");
     await expect(step.getByRole("radiogroup")).toHaveCount(0);
     await expect(step.getByRole("radio")).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath("add-account-step.png") });
+    await keepShot(page, info.outputPath("add-account-step.png"));
 
     // Signed in in a window of its own, which closes by itself; this tab shows the account connected, the home's.
     const opened = page.context().waitForEvent("page");
@@ -96,7 +96,7 @@ test("one control starts a sign-in; its window closes by itself; the line says w
     await expect(modal.locator(".mb-apps-toast")).toContainText(`Google Drive is connected as ${ADDRESS}.`);
     const row = await knex("plugin_accounts").where({ user_id: aside.person, plugin_id: APP, label: ADDRESS }).first();
     expect(String(row.workspace_id)).toBe(aside.homeId);
-    await page.screenshot({ path: info.outputPath("account-line.png") });
+    await keepShot(page, info.outputPath("account-line.png"));
 
     // Added and connected: still nothing signs in until + Add account opens the step again.
     await expect.poll(() => signInControls(modal)).toEqual([0, 0]);
@@ -150,7 +150,7 @@ test("one control starts a sign-in; its window closes by itself; the line says w
     await expect(kims.getByRole("button", { name: "Rename kim@example.com" })).toBeDisabled();
     await expect(kims.getByRole("button", { name: STARTS_SIGN_IN })).toHaveCount(0);
     await expect(line.getByRole("button", { name: `Remove ${ADDRESS}` })).toBeVisible();
-    await page.screenshot({ path: info.outputPath("someone-elses-line.png") });
+    await keepShot(page, info.outputPath("someone-elses-line.png"));
     await page.unroute(list);
     await page.keyboard.press("Escape");
     await openDrive(page);
@@ -204,7 +204,7 @@ test("on a phone the sign-in takes the tab and comes back to the app, connected"
     await modal.locator(".mb-detail__head").getByRole("button", { name: "Add to this home", exact: true }).click();
     const step = modal.locator(".mb-add-account");
     await expect(step).toContainText("Google's sign-in opens here, then brings you back.");
-    await page.screenshot({ path: info.outputPath("phone-add-account-step.png") });
+    await keepShot(page, info.outputPath("phone-add-account-step.png"));
     let windows = 0;
     page.context().on("page", () => { windows += 1; });
     await step.getByRole("button", { name: "Sign in with Google" }).click();
@@ -212,7 +212,7 @@ test("on a phone the sign-in takes the tab and comes back to the app, connected"
     await expect(page.locator(".mb-apps-modal").getByTestId("account-line").filter({ hasText: ADDRESS })).toContainText("Connected", { timeout: 15_000 });
     await expect(page).toHaveURL(new RegExp(`${HOME}$`, "u"));
     expect(windows).toBe(0);
-    await page.screenshot({ path: info.outputPath("phone-back-connected.png") });
+    await keepShot(page, info.outputPath("phone-back-connected.png"));
   } finally {
     await aside.restore();
     await knex.destroy();
@@ -229,7 +229,7 @@ test("the page a sign-in ends on: Try again from where it began, else Close, whi
   await expect(page.getByRole("link", { name: "Try again" })).toHaveAttribute("href", "/account/connect?plugin=google-drive&home=you");
   await expect(page.getByRole("button", { name: "Close" })).toBeHidden();
   await expect(page.getByRole("link", { name: "Back to Mercbot" })).toHaveAttribute("href", "/");
-  await page.screenshot({ path: info.outputPath("ended-try-again.png") });
+  await keepShot(page, info.outputPath("ended-try-again.png"));
 
   // Nothing to try again: Close. This tab wasn't opened by a page, so the browser keeps it, and the page says so.
   await page.goto(ended);
@@ -240,7 +240,7 @@ test("the page a sign-in ends on: Try again from where it began, else Close, whi
   await expect(page.getByText("You can close this tab now.")).toBeVisible();
   await expect(close).toBeHidden();
   await expect(page.getByRole("link", { name: "Back to Mercbot" })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("ended-close-refused.png") });
+  await keepShot(page, info.outputPath("ended-close-refused.png"));
 
   // A window a page opened closes with Close.
   const opened = page.context().waitForEvent("page");
