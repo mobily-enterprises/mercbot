@@ -49,8 +49,8 @@ A good scenario becomes a reliable bot when its job is clear and stays clear. To
 1. **Give it one job.** Create a separate bot for each role with **Add bots**, and give it a name that says what it does. A bot that does one thing well is easier to trust than one that does everything.
 2. **Tell it the specifics once.** Explain who's involved, which accounts to use, what to avoid and how you like results presented. Rules it should always follow go in its **Additions**, and reference material, such as a price list, in its **Knowledge**, both on its card.
 3. **Run the job by hand first.** Ask for it a few times in the chat and correct anything that's off, until the result is what you want.
-4. **Save the method.** Ask the bot to save what it did as a skill, or teach it by recording yourself doing the task on its computer.
-5. **Then make it repeat.** Ask for a routine, such as "every Friday at 4", in the chat where the results should go. The bot tells you when it will run, with your time zone, and you can pause or edit it under **Routines** in **Chat details**, or on the bot's card.
+4. **Save the method.** Ask the bot to save what it did as a skill, or teach it by recording yourself doing the task on the computer of a chat it leads.
+5. **Then make it repeat.** Ask for a routine, such as "every Friday at 4", in the chat where the results should go, one the bot leads: only a chat's leader runs routines there. The bot tells you when it will run, with your time zone, and you can pause or edit it under **Routines** in **Chat details**, or on the bot's card.
 6. **Set your limits.** In **Settings**, add rules for what the bot may do on its own and what it should always ask about first.
 
 You don't have to start from scratch. The **Bot templates** gallery at [/templates](/templates) has ready-made bots, each with one clear job, made by the Mercbot team for families, small businesses and companies. Each template starts by asking about you, shows you its full instructions, skills and routines before you add it, creates its routines paused until you say yes, and asks before it sends anything.

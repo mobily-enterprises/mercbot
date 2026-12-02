@@ -227,7 +227,7 @@ test("a direct chat's details are its bot's card: its tabs read each, and it ren
   // Its instructions, and its routines in this chat.
   await expect.poll(() => calls.filter((call) => /\/(instructions|routines)$/u.test(call)).sort()).toEqual(["GET /bots/:id/instructions", "GET /chats/:id/routines"]);
   calls.length = 0;
-  for (const [tab, call] of [["Files", "GET /files"], ["Library", "GET /bots/:id/library"], ["Computer", "GET /bots/:id/computer"]]) {
+  for (const [tab, call] of [["Files", "GET /files"], ["Library", "GET /bots/:id/library"], ["Computer", "GET /chats/:id/computer"]]) {
     await details.getByRole("tab", { name: tab }).click();
     await expect(details.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
     await expect.poll(() => calls).toContain(call);

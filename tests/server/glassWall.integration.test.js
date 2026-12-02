@@ -57,7 +57,7 @@ async function rossiHome(knex, context) {
     await knex("bot_routines").insert({ workspace_id: homeId, chat_bot_id: seat, made_by: people[0], name: said("routine"), schedule: "every day", instructions: said("instructions") });
     await knex("bot_requests").insert({ workspace_id: homeId, user_id: people[0], from_chat_bot_id: seat, to_bot_id: shopper, conversation_id: chat.id, brief: said("request") });
     await knex("connect_follow_ups").insert({ workspace_id: homeId, message_id: todo, chat_bot_id: seat, user_id: people[0], plugin_id: said("followup") });
-    await knex("bot_computers").insert({ workspace_id: homeId, chat_bot_id: seat, server_id: "s1", url: `https://example.test/${said("computer")}` });
+    await knex("chat_computers").insert({ workspace_id: homeId, conversation_id: chat.id, server_id: "s1", url: `https://example.test/${said("computer")}` });
     await knex("shell_runs").insert({ workspace_id: homeId, chat_bot_id: seat, user_id: people[0], script: `echo ${said("shell")}`, server: "s1" });
     chats[name] = { id: chat.id, seat, people, kind: shape.kind ?? (shape.direct ? "private" : "public"), direct: Boolean(shape.direct) };
   }
@@ -84,7 +84,7 @@ async function reached({ records, handles, computer, files, integrations }, chat
   const read = [];
   const keep = async (work) => read.push(await work.catch((error) => ({ refused: error.statusCode ?? error.message })));
   for (const name of BOTS_TABLES) await keep(handles[name].queryAll({}, options));
-  await keep(computer.botComputers.queryAll({}, options));
+  await keep(computer.chatComputers.queryAll({}, options));
   await keep(files.shellRuns.queryAll({}, options));
   await keep(integrations.userSkills.queryAll({}, options));
   const planning = records.turns.planning(options);
@@ -98,7 +98,7 @@ async function reached({ records, handles, computer, files, integrations }, chat
     await keep(records.chats.chatBot(chat.seat, options));
     await keep(records.work.routinesOf(chat.seat, options));
     await keep(records.followUps.startableIn(chat.seat, options));
-    await keep(records.directory.computerOf(chat.seat, options));
+    await keep(records.directory.seatPlaceOf(chat.seat, options));
     await keep(planning.currentTodos(chat.seat));
     await keep(planning.jobNotes(chat.seat));
   }

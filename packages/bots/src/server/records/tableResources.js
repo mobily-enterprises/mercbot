@@ -54,6 +54,9 @@ export const conversationResource = defineTableResource({
     directUserId: { type: "id", nullable: true, search: true },
     everyone: { type: "boolean", search: true },
     kind: { type: "string", maxLength: 8, noTrim: true, required: true, search: true },
+    // The bot in the chat chosen to lead it (its chat_bots id), which alone uses its computer and runs its routines;
+    // none, or one gone, and the first bot in the chat leads (leader.js).
+    leadChatBotId: { type: "id", nullable: true },
     lastActivityAt: { type: "dateTime" },
     madeBy: { type: "id", nullable: true, search: true },
     onboardingStep: { type: "string", maxLength: 32, noTrim: true, nullable: true },
@@ -233,14 +236,16 @@ export const botRequestResource = defineTableResource({
 });
 
 /** bot_routines
- * a routine of a bot in a chat (chat_bot_id), run as the person who made it (made_by), paused once they leave
+ * a routine of a bot in a chat (chat_bot_id), run as the person who made it (made_by), paused once they leave; one whose
+ * chat has no bot left waits there (conversation_id, set only then), paused, for the next bot that joins (D-197)
  */
 export const botRoutineResource = defineTableResource({
   name: "botRoutines",
   tableName: "bot_routines",
   ownership: "workspace",
   schema: {
-    chatBotId: { type: "id", required: true, search: true },
+    chatBotId: { type: "id", nullable: true, search: true },
+    conversationId: { type: "id", nullable: true, search: true },
     createdAt: { type: "dateTime" },
     cron: { type: "string", maxLength: 120, noTrim: true, nullable: true },
     enabled: { type: "boolean" },

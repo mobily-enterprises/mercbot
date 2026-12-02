@@ -5,8 +5,9 @@ import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 
-// A file shown large, with Edit on computer: when the bot's computer can't open it, the file stays shown and the
-// computer's answer is said beside the button. Opening it on the computer is a stand-in that refuses.
+// A file shown large, with Edit on computer, which opens it on its chat's computer (D-197): when the computer can't open
+// it, the file stays shown and the computer's answer is said beside the button. Opening it on the computer is a
+// stand-in that refuses.
 vi.mock("../../src/components/mercbot/filesApi.js", async (importOriginal) => ({
   ...(await importOriginal()),
   openOnComputer: async () => { throw new Error("The computer is asleep."); }
@@ -17,7 +18,7 @@ describe("Edit on computer in the file viewer", () => {
   it("keeps the file shown and says why the computer couldn't open it, beside the button", async () => {
     const opened = [];
     const app = createSSRApp({
-      render: () => h(MercbotFileViewer, { botId: "7", chatId: "5", file: { path: "/files/report.pdf", name: "report.pdf" }, onOpened: (where) => opened.push(where) })
+      render: () => h(MercbotFileViewer, { botId: "7", chatId: "5", file: { path: "/files/chat/report.pdf", name: "report.pdf" }, onOpened: (where) => opened.push(where) })
     });
     app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
     app.mixin({
@@ -34,5 +35,22 @@ describe("Edit on computer in the file viewer", () => {
     expect(html).not.toContain("mb-viewer__problem");
     const bar = html.slice(html.indexOf("mb-viewer__bar"), html.indexOf("mb-viewer__body"));
     expect(bar).toContain("The computer is asleep.");
+  });
+
+  const offered = async (props) => {
+    const app = createSSRApp({ render: () => h(MercbotFileViewer, props) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    return (await renderToString(app)).includes("Edit on computer");
+  };
+  const file = (path) => ({ path, name: path.split("/").pop() });
+
+  it("is offered in a chat for a file in its folder or the home's, whichever bot it came through", async () => {
+    expect(await offered({ chatId: "5", file: file("/files/chat/report.pdf") }), "a chat's folder, no bot").toBe(true);
+    expect(await offered({ botId: "7", chatId: "5", file: file("/files/shared/plan.docx") }), "the home's folder").toBe(true);
+  });
+
+  it("isn't offered for a file in a bot's own folder, which the chat's computer doesn't reach, or outside a chat", async () => {
+    expect(await offered({ botId: "7", chatId: "5", file: file("/files/bot/notes.docx") }), "the bot's own folder").toBe(false);
+    expect(await offered({ botId: "7", file: file("/files/chat/report.pdf") }), "outside a chat").toBe(false);
   });
 });

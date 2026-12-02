@@ -5,13 +5,14 @@ import { refusedWork, saidByServer } from "./accountApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { afterStateChange, computerApi, useComputerStream } from "./computerApi.js";
 
-// Live view of a bot's whole desktop in a chat (D-13, D14, D16): the computer belongs to the chat, and anyone who can
-// open the chat can watch it, take it over and hand it back. Taking over and handing back are the shell's (they post
-// the chat's lines); `inControl` says whether this person has it now.
+// Live view of a chat's computer, its whole desktop (D-13, D14, D16, D-197): the computer belongs to the chat, and
+// anyone who can open the chat can watch it, take it over and hand it back. Taking over and handing back are the
+// shell's (they post the chat's lines); `inControl` says whether this person has it now.
 const props = defineProps({
-  bot: { type: Object, required: true },
+  // The bot the view speaks of: the one being taught, else the chat's leader, which uses the computer; null with none.
+  bot: { type: Object, default: null },
   chatId: { type: String, required: true },
-  // What this computer is and who may use it (chatView.js computerLine).
+  // Who runs this computer, what it is and who may use it (chatView.js leaderLine and computerLine).
   whose: { type: String, default: "" },
   inControl: { type: Boolean, default: false },
   handover: { type: Boolean, default: false },
@@ -22,15 +23,14 @@ const props = defineProps({
 const emit = defineEmits(["close", "done", "taught", "take-over", "hand-back", "failure", "minimise", "restore"]);
 
 const active = ref(true);
-const target = computed(() => ({ id: String(props.bot.id), chat: props.chatId }));
-const { state, error } = useComputerStream(target, active);
+const { state, error } = useComputerStream(computed(() => props.chatId), active);
 
 // Why this view's wake failed: the computer went from waking back to asleep with its reason, or the wake itself was
 // refused. The screen shows it with Try again instead of "Starting the desktop…", and nothing wakes it again by itself.
 const problem = ref("");
 function wake() {
   problem.value = "";
-  computerApi.wake(target.value).catch((failure) => {
+  computerApi.wake(props.chatId).catch((failure) => {
     // A wake the copy refused is counted (accountApi.js refusedWork).
     if (!refusedWork(failure)) problem.value = saidByServer(failure, "Try again in a moment.");
   });
@@ -50,6 +50,10 @@ const connected = ref(false);
 // during a recording it throws the recording away. Recording stops by itself after 10 minutes.
 const MAX_SECONDS = 600;
 const teachState = ref(props.teach ? "ready" : "off");
+// Teaching a bot on the computer already open shows the banner on the same view.
+watch(() => props.teach, (teach) => {
+  if (teach && teachState.value === "off") teachState.value = "ready";
+});
 const elapsed = ref(0);
 let startedAt = 0;
 let ticker = null;
@@ -118,12 +122,12 @@ onBeforeUnmount(() => {
     class="mb-live"
     :class="{ 'mb-live--mini': minimised }"
     :role="minimised ? 'region' : 'dialog'"
-    :aria-label="`${bot.name}'s computer`"
+    aria-label="This chat's computer"
   >
     <!-- Minimised: a small card with the live screen, what the person is doing with it, Restore and Close. -->
     <div v-if="minimised" class="mb-live__mini-bar">
       <span class="mb-live__mini-text">
-        <span class="mb-live__name">{{ bot.name }}'s computer</span>
+        <span class="mb-live__name">This chat's computer</span>
         <span class="mb-live__whose">{{ inControl ? "You have control" : "Watching" }}</span>
       </span>
       <button type="button" class="mb-live__icon" aria-label="Restore the live view" title="Restore" @click="emit('restore')">
@@ -135,7 +139,7 @@ onBeforeUnmount(() => {
     </div>
     <template v-else>
       <p class="mb-live__title">
-        <span class="mb-live__name">{{ bot.name }}'s computer</span>
+        <span class="mb-live__name">This chat's computer</span>
         <span v-if="whose" class="mb-live__whose">{{ whose }}</span>
       </p>
       <button type="button" class="mb-live__icon mb-live__minimise" aria-label="Minimise the live view" title="Minimise: keep chatting" @click="emit('minimise')">
@@ -146,7 +150,7 @@ onBeforeUnmount(() => {
       </button>
     </template>
 
-    <div v-if="teachState !== 'off'" v-show="!minimised" class="mb-teach" role="region" aria-label="Teach a task">
+    <div v-if="bot && teachState !== 'off'" v-show="!minimised" class="mb-teach" role="region" aria-label="Teach a task">
       <span class="mb-teach__text">
         {{ teachState === "recording"
           ? `Recording. Go through the whole task, then press the timer to stop and hand it to ${bot.name}.`
@@ -186,7 +190,7 @@ onBeforeUnmount(() => {
       :class="{ 'mb-live__stage--control': inControl, 'mb-live__stage--recording': teachState === 'recording' }"
     >
       <MercbotVncScreen
-        :bot-id="target"
+        :chat-id="chatId"
         :awake="state === 'awake'"
         :problem="problem"
         :control="inControl && !minimised"
@@ -196,12 +200,12 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <button v-if="minimised" type="button" class="mb-live__restore" :aria-label="`Show ${bot.name}'s computer full size`" @click="emit('restore')" />
+    <button v-if="minimised" type="button" class="mb-live__restore" aria-label="Show this chat's computer full size" @click="emit('restore')" />
 
     <v-theme-provider v-show="!minimised" theme="light" with-background class="mb-live__control">
       <template v-if="inControl">
         <v-icon icon="$arrowSelectorTool" size="16" />
-        <span class="mb-live__label">You have control. {{ bot.name }} waits until you hand it back.</span>
+        <span class="mb-live__label">You have control. {{ bot ? `${bot.name} waits` : "Its bots wait" }} until you hand it back.</span>
         <button v-if="handover" type="button" class="mb-live__button mb-live__button--dark" @click="emit('done')">I'm done</button>
         <button v-else-if="!teach" type="button" class="mb-live__button" @click="emit('hand-back')">Hand back</button>
       </template>

@@ -2,6 +2,10 @@
 
 What's new in Mercbot, newest first. To see which version you're using, open the account menu, choose **Help and support**, then **About Mercbot**. You can also ask any bot "What's new in Mercbot?"
 
+## 2 December 2026
+
+- **One computer for each chat:** each chat now has one computer, "This chat's computer", run by the bot that leads the chat: the first bot in it, or the one you choose with **Make leader** (the star beside a bot) in **Chat details**. Only the leader uses the computer, for web pages, sign-ins and coding, and the other bots in the chat ask it with an @mention when a step needs it. **Chat details** has one **Computer** tab with that one computer, and **Settings** → **Computer** resets your chats' computers. Only the leader runs routines in its chat, so choosing a leader, or the leader leaving, moves the chat's other routines to it, with a line in the chat.
+
 ## 1 December 2026
 
 - **Bots keep listening after you call them:** in a chat where bots don't join in, a bot you call now keeps listening for 30 minutes after its last reply, so you can carry on without naming it each time. After that it's asleep: **Chat details** shows it, and the chat tells you once that it's asleep and to @-mention it to wake it up.
@@ -43,7 +47,7 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 - **Pinned apps in the sidebar:** the apps you pin are a list of their own above **People**, each with its picture and name, so your home's name has room again.
 - **Remove an app:** owners and admins can remove an app they no longer use, after a confirmation. Its records stay, and it comes back as it was from **Removed** in Apps.
 
-See [Apps](/help/apps#ask-the-app-s-bot), [App templates](/help/apps-templates) and [Logic: formulas, scripts and automations](/help/apps-logic#running-code-on-the-bot-s-computer).
+See [Apps](/help/apps#ask-the-app-s-bot), [App templates](/help/apps-templates) and [Logic: formulas, scripts and automations](/help/apps-logic#running-code-on-the-bot-s-command-line).
 
 ## 25 November 2026
 

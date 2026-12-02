@@ -56,7 +56,7 @@ export function registerRoutes(http, { files, records, uploads }) {
     if ([chatId, botId].some((id) => id !== null && !/^\d+$/u.test(id))) throw notFound();
     if (chatId && botId) {
       const seat = await records.directory.chatBotOf(botId, chatId, options);
-      const found = seat && await records.directory.computerOf(seat.id, options);
+      const found = seat && await records.directory.seatPlaceOf(seat.id, options);
       if (!found) throw notFound();
       return store.widened(store.placeFor({ homeId, chatId, chatKind: found.chatKind, botId }));
     }

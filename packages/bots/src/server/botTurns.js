@@ -22,6 +22,45 @@ function builderLine(builder, seat) {
 }
 
 /**
+ * The state note's lines on the chat's computer for its leader (D-197), which alone uses it: how it is, and the
+ * hand-over waiting on it.
+ * @param {{ state: string, url?: string, control?: { name: string } } | null} status
+ * @param {{ waiting_task?: string | null }} seat
+ */
+function computerLines(status, seat) {
+  return [
+    `- This chat's computer: you lead this chat, so you alone use it. It's ${
+      !status
+        ? "not started yet: it starts as soon as you use it"
+        : status.control
+          ? `in ${status.control.name}'s hands: wait until they hand it back`
+          : status.state === "awake"
+            ? `awake, showing ${status.url || "a blank page"}`
+            // Asleep is no reason not to use it (the person, 1 Dec: a bot said it couldn't, without trying).
+            : "asleep: it wakes by itself as soon as you use it, so being asleep is never a reason not to"
+    }. Everyone who can open this chat can use what it's signed in to.`,
+    `- Hand-over: ${
+      seat.waiting_task
+        ? `waiting for the person to: ${seat.waiting_task}`
+        : "none pending. The person can't reach your screen right now; if they want it, call ask_for_help, because saying it in words does nothing"
+    }.`
+  ];
+}
+
+/**
+ * The state note's line on the chat's computer for a bot that doesn't lead the chat (D-197): who does, and how to get
+ * a step done on it. A request's bot from outside the chat (O22) says what's needed in its answer.
+ * @param {{ botName: string } | null} leader
+ * @param {{ chat_bot_id?: string | null }} seat
+ */
+function elsewhereLine(leader, seat) {
+  if (!seat.chat_bot_id) return "- This chat's computer: you aren't in this chat, so you don't use it. Say in your answer anything that needs doing on it.";
+  if (!leader) return "- This chat's computer: no bot here can use it right now.";
+  return `- This chat's computer: ${leader.botName} leads this chat and alone uses it. For anything on it (a web page, a sign-in, ` +
+    `coding), mention @${leader.botName} and say exactly what's needed; never say you can't, and never pretend you did it.`;
+}
+
+/**
  * What a bot is told and given for one turn (D-14): the current state the server writes for the model, the pictures
  * it sees, its tools, and the vault passwords blanked from what it says. Each takes the turn's call
  * options (`call`) last: the model's reader (records.readers.forBot) for the bot in its chat and the person it works for.
@@ -174,10 +213,13 @@ export function createBotTurns({
    *   (turnTools), so the turn reads it once; read here when it isn't given
    * @param {object} call the model's reader
    */
-  async function currentState(seat, history, { timeZone, language = "", turnedOff = [], known = null, present = null, remembers = false, builder }, call) {
+  async function currentState(seat, history, { timeZone, language = "", turnedOff = [], known = null, present = null, remembers = false, builder, leader }, call) {
     const latest = [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body?.text || "";
-    const status = seat.chat_bot_id ? await computer.status(String(seat.chat_bot_id)) : null;
-    const routines = seat.chat_bot_id ? await records.work.routinesOf(seat.chat_bot_id, call) : [];
+    // Only the chat's leader uses its computer and runs its routines (D-197).
+    const lead = leader === undefined ? await records.directory.leaderOf(seat.chat_id, call) : leader;
+    const leads = Boolean(seat.chat_bot_id) && lead?.chatBotId === String(seat.chat_bot_id);
+    const status = leads ? await computer.status(String(seat.chat_id)) : null;
+    const routines = leads ? await records.work.routinesOf(seat.chat_bot_id, call) : [];
     const skills = await integrations.skillNames(call, { limit: SKILLS_SHOWN });
     // An app's chat with the Builder (owner, 2026-10-30).
     const chatApp = seat.chat.app_id ? await apps.apps.findApp(String(seat.chat.app_id), call) : null;
@@ -202,21 +244,7 @@ export function createBotTurns({
       `- Their time zone: ${timeZone}. It's now ${describeRun(new Date(), timeZone)} there.`,
       ...(language ? [`- Their language: ${language}. Reply in it unless they write to you in another language.`] : []),
       ...(chatApp ? [`- This chat is for the app "${chatApp.name}" (slug ${chatApp.slug}); work on that app here.`] : []),
-      `- Your computer in this chat: ${
-        !status
-          ? "not here yet; using it adds you to this chat"
-          : status.control
-            ? `${status.control.name} has control of it: wait until they hand it back`
-            : status.state === "awake"
-              ? `awake, showing ${status.url || "a blank page"}`
-              // Asleep is no reason not to use it (the person, 1 Dec: a bot said it couldn't, without trying).
-              : "asleep: it wakes by itself as soon as you use it, so being asleep is never a reason not to"
-      }. Everyone who can open this chat can use what it's signed in to.`,
-      `- Hand-over: ${
-        seat.waiting_task
-          ? `waiting for the person to: ${seat.waiting_task}`
-          : "none pending. The person can't reach your screen right now; if they want it, call ask_for_help, because saying it in words does nothing"
-      }.`,
+      ...(leads ? computerLines(status, seat) : [elsewhereLine(lead, seat)]),
       `- Waiting for their approval: ${approvals.length ? approvals.join("; ") : "nothing"}.`,
       `- Secure form: ${
         history.some((message) => message.kind === "secure_form" && message.body.status === "pending" && String(message.authorBotId) === String(seat.id))
@@ -244,7 +272,7 @@ export function createBotTurns({
       `- Your folders here: ${folders}.`,
       `- Recent files you can open, kept by Mercbot (not a Google Drive or ` +
         `OneDrive; use list_drive_files for those): ${await recentFiles(seat)}.`,
-      `- Your routines in this chat: ${
+      leads ? `- Your routines in this chat: ${
         routines.length
           ? routines
             .map((routine) => `${routine.name} (${routine.enabled ? routine.schedule : "paused"}${
@@ -252,7 +280,7 @@ export function createBotTurns({
             })`)
             .join("; ")
           : "none"
-      }.`,
+      }.` : `- Routines: only the chat's leader runs routines here${lead ? `; ask @${lead.botName} to set one up` : ""}.`,
       // The job's open to-do list and the bot's notes (D-48), so they outlast summaries and restarts.
       ...(seat.chat_bot_id ? await planningNotes(records.turns.planning(call), seat.chat_bot_id) : []),
       // As it changes with every message: what its searched knowledge says about the latest one (D-107).
@@ -305,8 +333,7 @@ export function createBotTurns({
 
   /**
    * A bot's tools for one turn in one chat, for the person it works for (R4): the home's accounts, vault and apps in
-   * any chat, its computer the chat's (D14). A request's bot that isn't in the asking chat (O22) has no seat until its
-   * computer is first used: `join` seats it then and answers its chat_bots id. A turn that `remembers` searches and
+   * any chat, and the chat's computer when it leads the chat (`leader`, D-197, which it answers). A turn that `remembers` searches and
    * reads its other chats (recall, read_chat), and one that `tells` (the person's own) may ask to tell everyone (D-113).
    * One that doesn't `handsOver` has no ask_for_help (D-153).
    */
@@ -321,7 +348,6 @@ export function createBotTurns({
       appsVia = null,
       place = null,
       post,
-      join = null,
       goalOperations = null,
       inbox = null,
       remembers = false,
@@ -343,6 +369,8 @@ export function createBotTurns({
     const known = await knowledge.forTurn(seat, call);
     // A person's own chat with an app's bot (D-147): the app's name, guide and brief, for the cached start of its prompt.
     const app = seat.chat?.bot_app_id ? await apps.appBots.forTurn(String(seat.chat.bot_app_id), call) : null;
+    // Only the chat's leader uses its computer (D-197).
+    const leader = await records.directory.leaderOf(seat.chat_id, call);
     const run = buildTools({
       call,
       records,
@@ -354,7 +382,7 @@ export function createBotTurns({
       computer,
       files,
       seat,
-      join,
+      leadsChat: Boolean(seat.chat_bot_id) && leader?.chatBotId === String(seat.chat_bot_id),
       routineRun,
       routine,
       botSkills: template?.skills || [],
@@ -382,7 +410,7 @@ export function createBotTurns({
         withoutSecrets: (text) => withoutSecrets(text, call)
       })
     });
-    return { run, isBuilder, builder, toolSwitches, template, knowledge: known, app };
+    return { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app };
   }
 
   /**

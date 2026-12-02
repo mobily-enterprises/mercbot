@@ -80,16 +80,21 @@ test("Ask Builder opens the app's one chat with the Builder, made the first time
   assert.equal((await knex("conversations").where({ workspace_id: workspaceId, app_id: app.id })).length, 1);
 
   // A new Builder (O26): seated in every app's chat after the bots there, each chat with a line; the old one stays a
-  // member until someone removes it. An app without a chat yet gets none, and choosing the same Builder again changes
-  // nothing.
+  // member until someone removes it. The new one leads each app's chat (D-197), with the routines there. An app without a
+  // chat yet gets none, and choosing the same Builder again changes nothing.
   const [next] = await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Cleo", color: "#1E86FC" }).returning("id");
   const nextId = String(next.id ?? next);
   const other = await apps.createApp(person, { name: "Orders" }, options);
   const lines = () => knex("messages").where({ conversation_id: chat.id, role: "system" }).orderBy("id").pluck("body");
+  const beaSeat = String((await knex("chat_bots").where({ conversation_id: chat.id, bot_id: builderId }).first()).id);
+  await knex("bot_routines").insert({ workspace_id: workspaceId, chat_bot_id: beaSeat, made_by: userId, name: "Stock check", schedule: "every day", instructions: "x" });
   await apps.setBuilder(person, nextId, options);
   const seated = await knex("chat_bots").where({ conversation_id: chat.id }).orderBy("position").pluck("bot_id");
   assert.deepEqual(seated.map(String), [builderId, nextId], "Cleo joins after Bea, who stays");
-  assert.deepEqual((await lines()).map((body) => body.text), ["Cleo is the Builder now."]);
+  assert.deepEqual((await lines()).map((body) => body.text), ["Cleo is the Builder now, and leads this chat: it uses its computer and runs its routines."]);
+  const cleoSeat = String((await knex("chat_bots").where({ conversation_id: chat.id, bot_id: nextId }).first()).id);
+  assert.equal(String((await knex("conversations").where({ id: chat.id }).first()).lead_chat_bot_id), cleoSeat, "Cleo leads the app's chat");
+  assert.equal(String((await knex("bot_routines").where({ name: "Stock check", workspace_id: workspaceId }).first()).chat_bot_id), cleoSeat, "with its routines");
   assert.equal((await knex("conversations").where({ workspace_id: workspaceId, app_id: other.id })).length, 0, "no chat is made for an app");
   await apps.setBuilder(person, nextId, options);
   assert.equal((await lines()).length, 1, "the same Builder again: no line");

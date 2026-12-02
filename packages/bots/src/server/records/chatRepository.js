@@ -523,6 +523,8 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   const rename = (chatId, title, options) => changeChat(chatId, { title: String(title ?? "").trim().slice(0, 80) || null }, options);
   /** Whether a chat's bots join in when useful (D-115); never a direct chat's, which has one person. */
   const switchJoinIn = (chatId, on, options) => changeChat(chatId, { botsJoinIn: Boolean(on) }, options);
+  /** The bot in the chat (its chat_bots id) chosen to lead it: alone it uses the chat's computer and runs its routines. */
+  const chooseLeader = (chatId, chatBotId, options) => changeChat(chatId, { leadChatBotId: String(chatBotId) }, options);
 
   /** A chat archived (read-only for everyone in it) or unarchived. */
   async function setArchived(chatId, archived, options) {
@@ -703,7 +705,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     appBotChatNews,
     putAwayAppChats,
     bringBackAppChats,
-    changeAppBuilder: builderChanger(conversations, chatBots, personOrNull),
+    changeAppBuilder: builderChanger(conversations, chatBots, resources.botRoutines, personOrNull),
     addPerson,
     joinByWriting,
     addBot,
@@ -713,6 +715,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     removeBot,
     rename,
     switchJoinIn,
+    chooseLeader,
     archive,
     unarchive,
     remove,

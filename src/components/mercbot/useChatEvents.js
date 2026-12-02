@@ -7,23 +7,23 @@ import { heardTyping } from "./useChatTyping.js";
 /**
  * News from any server about this person's chats and their home (D-15, D-112): a chat's new messages, someone in it
  * typing (useChatTyping.js), its bots starting and finishing work, a change to the chat itself or its members, a person taking over or handing back a
- * bot's computer, the home's bots and people changing. `store` holds the chats and messages (useChatMessages), `work`
+ * chat's computer, the home's bots and people changing. `store` holds the chats and messages (useChatMessages), `work`
  * the status lines and moods (useChatWork), `team` the home's members (useTeam).
  * @param {{
  *   store: import("../../types.js").ChatMessages,
  *   work: import("../../types.js").ChatWork,
  *   team: ReturnType<typeof import("./useTeam.js").useTeam>,
  *   onDropped: (chatId: string) => void,
- *   onComputer: (news: { chatId: string, botId: string, control: string | null }) => void,
+ *   onComputer: (news: { chatId: string, control: string | null }) => void,
  *   onRooms: () => void
  * }} options `onDropped` hears of a chat gone for this person, after it's off the list; `onComputer` of who has a
- *   bot's computer in a chat now (a person's id, or null for its bot); `onRooms` of any chat's change, and of a
+ *   chat's computer now (a person's id, or null for its leader); `onRooms` of any chat's change, and of a
  *   reconnect, so the public rooms the person isn't in are read again
  */
 export function useChatEvents({ store, work, team, onDropped, onComputer, onRooms }) {
   let events = null;
   const { current: here, load: loadHomes } = useHomes();
-  // Counts each bot's computer news in each chat ("<chatId> <botId>" → n), so an open computer panel reads it again.
+  // Counts each chat's computer news (chat id → n), so an open computer panel reads it again.
   const computerNews = ref({});
 
   function drop(chatId) {
@@ -114,13 +114,13 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
       else if (change === "created" && !store.knowsChat(String(chatId))) chatNews(String(chatId)).catch(() => {});
       else readChat(String(chatId));
     });
-    // Someone took over a bot's computer in a chat, or handed it back (D16): its panel reads it again.
+    // Someone took over a chat's computer, or handed it back (D16): its panel reads it again.
     events.addEventListener("computer", (event) => {
       // `control` is who has it now, `{ userId, since, name }`, or null (computerControl.js tell): passed on as their id.
-      const { chatId, botId, control = null } = JSON.parse(event.data);
-      const key = `${chatId} ${botId}`;
+      const { chatId, control = null } = JSON.parse(event.data);
+      const key = String(chatId);
       computerNews.value = { ...computerNews.value, [key]: (computerNews.value[key] || 0) + 1 };
-      onComputer({ chatId: String(chatId), botId: String(botId), control: control?.userId == null ? null : String(control.userId) });
+      onComputer({ chatId: key, control: control?.userId == null ? null : String(control.userId) });
     });
     // The home's bots changed (made, changed, archived, unarchived, deleted): told to everyone in the home. A listed
     // chat holding the bot shows its name and face too (its row, a direct chat's title), so then the list is read again.

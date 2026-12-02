@@ -232,11 +232,11 @@ describe("a card waiting for someone else", () => {
     expect(item(bens, form)).toContain(">Open<");
   });
 
-  it("names the bot's computer, which anyone in the chat may still take over (D16)", async () => {
+  it("names the chat's computer, which anyone in the chat may still take over (D16, D-197)", async () => {
     const handover = card("handover", "7", { status: "pending", task: "Sign in to the bank", ...forBen });
     const html = await timeline({ chat: KITCHEN, messages: [handover] });
     const part = item(html, handover);
-    expect(part).toContain("Chef's computer");
+    expect(part).toContain("This chat's computer");
     expect(part).toContain("Ben's turn");
     expect(part).toContain("Waiting for Ben");
     expect(part).toContain("Take over");
@@ -247,7 +247,7 @@ describe("a card waiting for someone else", () => {
 });
 
 describe("every address in a chat", () => {
-  it("names the chat, and the bot whose files, screenshots and computer they are", async () => {
+  it("names the chat, the bot whose files they are, and the chat's computer for screenshots and its screen", async () => {
     const picture = said(ANNA, "", { body: { text: "", attachments: [{ name: "cat.png", type: "image/png", size: 3, path: "/files/chat/Uploads/cat.png" }] } });
     const pictures = card("pictures", "7", { images: [{ path: "/files/chat/Pictures/menu.png", title: "Menu", caption: "The menu" }] });
     const chart = card("chart", "8", { path: "/files/bot/Charts/costs.png", title: "Costs", caption: "Costs" });
@@ -259,10 +259,10 @@ describe("every address in a chat", () => {
     expect(item(html, picture)).toContain('src="/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2FUploads%2Fcat.png&chat=9"');
     expect(item(html, pictures)).toContain('src="/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2FPictures%2Fmenu.png&chat=9&bot=7"');
     expect(item(html, chart)).toContain('src="/api/w/rossi/files/content?path=%2Ffiles%2Fbot%2FCharts%2Fcosts.png&chat=9&bot=8"');
-    expect(item(html, shots)).toContain('src="/api/w/rossi/bots/7/screenshots/shot-1.png?chat=9"');
+    expect(item(html, shots)).toContain('src="/api/w/rossi/chats/9/computer/screenshots/shot-1.png"');
     expect(opened.audio).toEqual(["/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2FVoice%2Fmemo.webm&chat=9&bot=8"]);
-    expect(item(html, handover)).toContain('src="/api/w/rossi/bots/7/screenshots/turn.png?chat=9"');
-    expect(opened.streams).toEqual(["/api/w/rossi/bots/7/computer/stream?chat=9"]);
+    expect(item(html, handover)).toContain('src="/api/w/rossi/chats/9/computer/screenshots/turn.png"');
+    expect(opened.streams).toEqual(["/api/w/rossi/chats/9/computer/stream"]);
   });
 });
 

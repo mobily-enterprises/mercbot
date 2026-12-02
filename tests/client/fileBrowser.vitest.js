@@ -62,8 +62,8 @@ describe("the browser's places", () => {
     expect(items.map((item) => [item.label, item.group])).toEqual([
       ["This room", "here"], ["Home files", "home"], ["Database files", "home"], ["Chef", "bots"], ["Ledger", "bots"], ["Garden", "chats"], ["Old trip", "chats"]
     ]);
-    // The room's folder is reached through its bot, so the viewer can open a file on that bot's computer; the others name
-    // the bot or chat alone, and the home's neither.
+    // The room's folder is reached through its bot, so the bot's own files show beside it; the others name the bot or
+    // chat alone, and the home's neither.
     expect(items.map((item) => [item.key, item.botId, item.chat, item.root])).toEqual([
       ["chat:9", "4", "9", "/files/chat"], ["home", null, null, "/files/shared"], ["db", null, null, "/files/db"], ["bot:4", "4", null, "/files/bot"],
       ["bot:3", "3", null, "/files/bot"], ["chat:20", null, "20", "/files/chat"], ["chat:21", null, "21", "/files/chat"]

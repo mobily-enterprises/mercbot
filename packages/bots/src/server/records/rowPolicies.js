@@ -17,8 +17,9 @@ import { isId } from "./recordRows.js";
 // Bots are the home's, so every caller in the home but an anonymous one reads every bot.
 //
 // Other features' tables keyed to a bot in a chat (computers, browser state, tickets, shell runs, app watches and
-// jobs) narrow through `chatBotRule`, and a person's own rows (personal skills) through `personalRule`: both read this
-// feature's tables through their owners' join sources in the caller's own scope, so the same rule decides.
+// jobs) narrow through `chatBotRule`, those keyed to a chat (a chat's own computer) through `chatRule`, and a person's
+// own rows (personal skills) through `personalRule`: each reads this feature's tables through their owners' join
+// sources in the caller's own scope, so the same rule decides.
 
 // The model's reader is a job context carrying, under this module-private symbol, the bot and chat it reads for. Only
 // `readerFor` sets it, so no caller can claim to be a reader or name another chat; and since object spread keeps a
@@ -156,7 +157,21 @@ export function inReadableChat(args) {
   return narrowToChats(args, args.column("conversationId"));
 }
 
-/** bot_routines and connect_follow_ups: the rows of a bot in a chat the call may read. */
+/**
+ * bot_routines: the routines of a bot in a chat the call may read, and those waiting, with no bot, in a chat it may read
+ * (D-197).
+ */
+export function ofReadableRoutine(args) {
+  if (args.caller.kind === "anonymous") return false;
+  const seats = args.ownTable("chatBots").select("chat_bots.id");
+  const waiting = args.ownTable("conversations").select("conversations.id");
+  if (narrowToChats({ ...args, query: seats }, "chat_bots.conversation_id") === false) return false;
+  narrowToChats({ ...args, query: waiting }, "conversations.id");
+  args.query.where((either) => either.whereIn(args.column("chatBotId"), seats).orWhereIn(args.column("conversationId"), waiting));
+  return true;
+}
+
+/** connect_follow_ups: the rows of a bot in a chat the call may read. */
 export function ofReadableChatBot(args) {
   if (args.caller.kind === "anonymous") return false;
   const chatBots = args.ownTable("chatBots").select("chat_bots.id");
@@ -190,6 +205,21 @@ export function createChatRules(resources) {
   }
 
   /**
+   * A row keyed to a chat (`field`, its conversation id) is read only by a call that may read that chat: a chat's own
+   * computer, its saved browser and its screen tickets (a chat's computer is the chat's). Use it as a row policy: it
+   * returns false for an anonymous caller.
+   * @param {{ query: any, caller: any, column: (field: string) => string, options: any }} args
+   * @param {string} [field]
+   */
+  async function chatRule({ query, caller, column, options }, field = "conversationId") {
+    if (caller.kind === "anonymous") return false;
+    if (caller.kind === "system") return true;
+    const chats = await resources.conversations.joinSource({ alias: "readable_chats" }, options);
+    query.whereExists(chats.query.select(1).whereColumn(chats.column("id"), column(field)));
+    return true;
+  }
+
+  /**
    * A person's own row (`field`, their user id; a personal skill) is read by that person, and by the model's reader
    * only in a private chat whose one person they are: the only chat everyone who can open it can also open it from
    * (D-112). Ownership "user" or "workspace_user" already keeps it to its person for everyone else.
@@ -213,6 +243,7 @@ export function createChatRules(resources) {
 
   return Object.freeze({
     chatBotRule,
+    chatRule,
     personalRule
   });
 }

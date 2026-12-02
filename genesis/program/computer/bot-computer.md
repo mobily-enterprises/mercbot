@@ -1,13 +1,14 @@
 # Bot computer
 
-Gives each bot in each chat its own small desktop with a web browser that the chat's people can
-watch and take over (docs/architecture.md §3.5, decisions D-11 to D-14; D-112's D14 and D16).
+Gives each chat one small desktop with a web browser, run by the chat's leader bot, that the chat's people can watch
+and take over (docs/architecture.md §3.5, decisions D-11 to D-14; D-112's D14 and D16; D-197).
 
 ## Sources
 
 - `migrations/20261113120000_baseline.cjs`
 - `migrations/20261122120000_chats_core.cjs`
 - `migrations/20261122130000_computer_control.cjs`
+- `migrations/20261215120000_chat_computers.cjs`
 - Main: `packages/computer/src/server/ComputerFeature.js`
 - `packages/computer/src/server/registerRoutes.js`
 - `packages/computer/src/server/shellQuote.js`
@@ -50,59 +51,68 @@ watch and take over (docs/architecture.md §3.5, decisions D-11 to D-14; D-112's
 
 ## Public contract
 
-**One computer per bot in each chat** (D14, D-112). A bot's computer belongs to its seat in a chat: everyone who can
-open the chat can watch it and use what is signed in on it (a Public chat's computer is the whole home's), and nothing
-on it reaches another chat. A bot in three chats has three computers.
+**One computer per chat, run by its leader** (D14, D-112, D-197). A chat's computer belongs to the chat: everyone who
+can open the chat can watch it and use what is signed in on it (a Public chat's computer is the whole home's), and
+nothing on it reaches another chat. Only the chat's leader bot uses it (bots `records/leader.js`, `bots/bot-tools.md`):
+it has the computer's tools, is taught on it, gets a coding run's report and a held computer's warning, and its day is
+counted for it (`computerPlaces` `botPlaceOf`). Bots coming and going never put it to sleep; deleting the chat removes
+it.
 
-**Keying.** The computer service is keyed by `computerId`, the bot's seat (`chat_bots.id`). `bot_computers`,
-`bot_browser_state` (whose key it is) and `computer_tickets` hold `chat_bot_id`, and go with the seat (ON DELETE
-CASCADE): taking a bot out of a chat, or deleting the chat, the bot or the home, takes its computers there with it.
-`bot_computers.controlled_by` and `controlled_at` say which person has control now, and `bot_browser_state.sign_ins`
-lists what it is signed in to (`[{ label, kind, since }]`, kind `site`, `coding` or `sedna`;
-`migrations/20261122130000_computer_control.cjs`).
+**Keying.** The computer service is keyed by `computerId`, the chat's id. `chat_computers`, `chat_browser_state` and
+`chat_computer_tickets` hold `conversation_id`, and go with the chat (ON DELETE CASCADE). `chat_computers.controlled_by`
+and `controlled_at` say which person has control now, and `chat_browser_state.sign_ins` lists what it is signed in to
+(`[{ label, kind, since }]`, kind `site`, `coding` or `sedna`). `migrations/20261215120000_chat_computers.cjs` made
+them and ported the per-bot computers once (each chat took its bots' browser used last), dropping their tables.
 
-**Routes** (`/api/w/:workspaceSlug/bots/:botId/computer…?chat=<chatId>` and `…/screenshots/:name`): that bot's computer
-in that chat, for anyone who can open the chat; a chat they can't open, or a bot not in it, is 404
-`computer_not_found` ("That computer isn't here."). The page names the chat in every address (`chatPlace.js`
-`placeQuery`, `computerApi.js`). `GET …/computer` answers `{ state, url, error, control, signIns }`; `POST …/wake`,
-`…/ticket`, `…/open`, `…/take-over`, `…/hand-back` and `…/reset`, and `GET …/stream`. A computer's files are its chat's
-(`/files/chat`, `files.store.placeFor`), and `POST …/computer/open` opens a file from there. `POST …/computer/reset`
-starts one computer afresh, its saved browser and sign-ins gone, for anyone who can open its chat, as they all use it.
-`POST /api/w/:workspaceSlug/computers/reset` (Settings → Computer → Reset) resets the computers of the chats whose only
-person is the caller; a chat with other people keeps its computers, which are theirs too (their chat list a page of
-100 at a time, as `GET …/chats` reads it, then two reads). A paused home's wake answers 402.
+**Routes** (`/api/w/:workspaceSlug/chats/:chatId/computer…` and `…/computer/screenshots/:name`): that chat's computer,
+for anyone who can open the chat; a chat they can't open is 404 `computer_not_found` ("That computer isn't here.").
+`GET …/computer` answers `{ state, url, error, control, signIns }`; `POST …/wake`, `…/ticket`, `…/open`, `…/take-over`,
+`…/hand-back` and `…/reset`, and `GET …/stream`. A computer's files are its chat's and the home's (`/files/chat`,
+`/files/shared`, `files.store.placeFor` with no bot), and `POST …/computer/open` opens a file from there. `POST
+…/computer/reset` starts the chat's computer afresh, its saved browser and sign-ins gone, by the person who started the
+chat or the home's owners and admins. `POST /api/w/:workspaceSlug/computers/reset` (Settings → Computer → Reset) resets
+the computers there are (one that has run or has a saved browser, `computers.existing`) of the chats whose only person
+is the caller; a chat with other people keeps its computer, which is
+theirs too (their chat list a page of 100 at a time, as `GET …/chats` reads it, then three reads). A paused home's wake
+answers 402.
 
-**Taking over and handing back** (D16, `computerControl.js`): anyone who can open the chat takes a bot's computer over,
-from the bot or from another person, and anyone who can open it hands it back. Each posts a line in the chat ("<Name>
-took over <Bot>'s computer.", " from <Other>" when taken from someone; "<Name> handed <Bot>'s computer back.") and
-answers `{ messages, control }`; the chat's people hear a `messages` and a `computer` event on bot events, on any
-server. While a person has control the bot's own computer actions are refused (409 `computer_person_in_control`
-"<Name> has control of <Bot>'s computer. Wait until they hand it back."); a computer that goes to sleep is the bot's
-again. Each sign-in the bot makes there (a website's, a coding tool's, Sedna's) is noted in its sign-ins list, and the
+**Taking over and handing back** (D16, `computerControl.js`): anyone who can open the chat takes its computer over,
+from its leader or from another person, and anyone who can open it hands it back. Each posts a line in the chat
+("<Name> took over the chat's computer.", " from <Other>" when taken from someone; "<Name> handed the chat's computer
+back.", its `computer: { chatId, control }`) and answers `{ messages, control }`; the chat's people hear a `messages`
+and a `computer` event (`{ chatId, control }`) on bot events, on any server. While a person has control the leader's
+computer actions are refused (409 `computer_person_in_control` "<Name> has control of this chat's computer. Wait until
+they hand it back."); a computer that goes to sleep is its leader's again. Each sign-in the bot makes there (a website's, a coding tool's, Sedna's) is noted in its sign-ins list, and the
 chat gets D14's line, "Everyone who can open this chat can use this sign-in."
 
-**In the chat's details** (`MercbotChatComputers.vue`, `MercbotChatComputer.vue`): its Computers tab has one entry per
-bot, "<Bot>'s computer", with "It belongs to this chat. The chat is public, so everyone in <home> can watch it and use
-what's signed in on it." (or, Private, "Only the chat's members can watch it and use what's signed in on it."), its
-state ("Asleep", "Awake", "Starting up", with " · You have control" or " · <Name> has control"), "Signed in on it" (each
-sign-in, coding ones as "<label> (coding)", or "Nothing yet."), Watch and Take over, or Hand back while the person has
-control; Take over is greyed out while someone else has it. A bot's card opened beside another chat says "<Bot> has its
-own computer in each chat it's in. Open one from that chat's details." The live view (`MercbotLiveView.vue`) shows "Watching" with
-Take over, or "You have control. <Bot> waits until you hand it back." with Hand back ("I'm done" when the bot asked the
-person to do something there); Escape hands back. One computer is open at a time (D-185, `useLiveView.js`): opening
-another puts the open one away as closing it does (a person in control hands it back), and opening the one open brings
-it back full size. Minimise (beside the close) shrinks the same view, still connected, to a card at the chat's top
-right, below its header and left of the apps' panel and details (320 × 236, 208 × 166 on a phone): the screen scaled
-down, the bot's name, "Watching" or "You have control", Restore and Close. The screen takes no keys or clicks there
-(control waits), a click on it restores, and the shell's keys and Escape are the chats' again.
+**In the chat's details** (`MercbotChatComputers.vue`, `MercbotChatComputer.vue`): its Computer tab has one entry,
+"This chat's computer", with "Run by <Leader>" (the chat's leader, `chatView.js` `leaderLine`), "It belongs to this
+chat. The chat is public, so everyone in <home> can watch it and use what's signed in on it." (or, Private, "Only the
+chat's members can watch it and use what's signed in on it."), its state ("Asleep", "Awake", "Starting up", with " · You
+have control" or " · <Name> has control"), "Signed in on it" (each sign-in, coding ones as "<label> (coding)", or
+"Nothing yet."), Watch and Take over, Hand back while anyone has control, and Reset for whoever may reset it (asking
+first, "Reset this chat's computer?"); while someone else has it, "<Name> has control of this chat's computer. You can
+still take it over, or hand it back to <Leader>." A chat with no bots says "No bots in this chat, so its computer isn't
+used." A direct chat's bot card shows the same entry, under "<Bot> leads this chat and uses its computer."; a bot's card
+opened beside another chat says "Each chat has one computer, which the bot that leads it uses. Open one from that
+chat's details." and marks each shared chat it leads " · <Bot> leads it". The live view (`MercbotLiveView.vue`) is
+titled "This chat's computer", with "Run by <Leader> · <who can watch it>" under it (`MercbotShell.vue` `liveWhose`),
+and shows "Watching" with Take over, or "You have control. <Leader> waits until you hand it back." with Hand back ("I'm
+done" when the bot asked the person to do something there); Escape hands back. One computer is open at a time (D-185,
+`useLiveView.js`): opening another puts the open one away as closing it does (a person in control hands it back), and
+opening the one open brings it back full size. Minimise (beside the close) shrinks the same view, still connected, to a
+card at the chat's top right, below its header and left of the apps' panel and details (320 × 236, 208 × 166 on a
+phone): the screen scaled down, "This chat's computer", "Watching" or "You have control", Restore and Close. The screen
+takes no keys or clicks there (control waits), a click on it restores, and the shell's keys and Escape are the chats'
+again.
 
-**A chat deleted** (`chatRemoved({ homeId, chatId, chatBotIds })`): its computers go to sleep wherever they run (a
-notice every server hears) and its folder, its computers' folders and its command outputs go from where the home's
-files are kept; each step's failure is said and the rest go on. Every server sweeps at most hourly for computer
-folders whose seat is gone.
+**A chat deleted** (`chatRemoved({ homeId, chatId, chatBotIds })`): its computer goes to sleep wherever it runs (a
+notice every server hears) and its folder, its computer's folder and its bots' command outputs go from where the
+home's files are kept; each step's failure is said and the rest go on. Every server sweeps at most hourly for computer
+folders whose chat is gone.
 
 Everything a computer runs is in gVisor (D-49), and nothing listens on a TCP port but the server's
-own (D-68), which is all a published server may bind. Waking a bot's computer starts, on a free
+own (D-68), which is all a published server may bind. Waking a chat's computer starts, on a free
 display number picked at that moment: `Xvfb :N` (1280×800, no TCP, no shared memory), the desktop,
 `x11vnc` on that display listening only on a Unix socket of the server's own temporary folder
 (`x11vncArgs`: `-unixsock`, `-rfbport 0`, no IPv6, `-noshm`), and the computer's **desktop
@@ -165,22 +175,21 @@ The desktop (D-23, `desktop.js`) is written fresh into
 `<data>/computers/desktop-<bot>` on every wake: openbox with our theme (red,
 yellow and green buttons on the left, apps opening maximised), the wallpaper set
 by `hsetroot`, and two `tint2` bars: a translucent top bar ("Mercbot", the open
-windows, a clock) and a centred dock with Browser (a new window of the bot's
+windows, a clock) and a centred dock with Browser (a new window of the computer's
 Chrome) and the office apps, and a Terminal. Right-clicking the desktop shows the same apps. The
 office apps run in the desktop sandbox. The Terminal is an xterm attached to the
-seat's command-line session in the chat (`files/shell.md`): the bot's commands live above, the
-person's own shell below. Without `tint2` or `hsetroot` the desktop has no bars or wallpaper.
+leader's command-line session in the chat (`files/shell.md`, `botPlaceOf`), attached and ended by the leader's seat
+(never by the computer's id, which is the chat's): the leader's commands live above, the person's own shell below; a
+chat with no bot to lead it has no Terminal. Without `tint2` or `hsetroot` the desktop has no bars or wallpaper.
 Every xterm the server opens there (`xtermCommand`: the Terminal, a coding run's progress, a sign-in) runs, in
 Mercbot's own namespace (D-68), in a user namespace of its own as the host's own user (`asHostUser`): as that
 namespace's root, xterm gives its program root's groups before starting it, which a user namespace refuses, and the
 window closed at once. `tests/server/xtermWindow.test.js` starts one there with a real Xvfb and xterm.
-`POST …/computer/open?chat=` (`{path}`, a path in the chat's files) wakes the computer
+`POST …/computer/open` (`{path}`, a path in the chat's or the home's files) wakes the computer
 where it runs (the `open` operation is forwarded like the others) and opens that
 file in its app; the viewer's "Edit on computer" calls it, then opens the live
-view in control. An archived bot's computer (D-108) neither wakes nor opens a file: both answer 409
-`bots_bot_archived` ("<bot> is archived. Unarchive it to use its computer."), and archiving puts its awake computers to
-sleep through the capability's `sleepHome(home, among)`, which with `among` sleeps only those computers (without it,
-every computer of the home, as a move of its files does, D-80). An archived bot's computers stay asleep in every chat.
+view in control. Archiving or deleting a bot never puts a chat's computer to sleep (D-197: where it led, the next bot
+leads); `sleepHome(home)` puts every computer of the home to sleep when a move of its files starts (D-80).
 
 **Coding tools (`codingRuns.js`, `codingSandbox.js`, D-77).** Claude Code and
 Codex CLI, pinned in `scripts/coding-tools` (npm lock with integrity) and installed by
@@ -231,8 +240,8 @@ waking it).
   doesn't sleep. Putting one to sleep, or a server draining, first stops its run and sign-in and
   waits until the run's ending has been passed on (`stop(computer, "asleep")`); every ending
   (finished, failed, stopped, time, memory, sleep, a start that failed) removes the sandbox and its
-  folder. When a run ends, `onCodingEnd` listeners hear it with the computer's seat in its chat (`{ computerId,
-  place, run }`; the bots queue the report in that chat, `genesis/program/bots/bot-tools.md`).
+  folder. When a run ends, `onCodingEnd` listeners hear it with the computer's chat and its leader (`{ computerId,
+  place, run }`, `botPlaceOf`; the bots queue the report in that chat, `genesis/program/bots/bot-tools.md`).
 
 Downloads land in the chat's files (`HOME` is `/files/chat`, the apps' own settings in `/files/chat/.apps`); Mercbot's
 folders are not visible.
@@ -246,7 +255,7 @@ pending.
 bot's wake puts it to sleep; `hold(computerId, false)` (the person answered the card) or the hour ending lets it sleep
 when idle again, 5 idle minutes as any other. Viewers keep it awake as before, held or not. 5 minutes before the hour
 ends (`holdLimits.warningMs`), once per hold and only while it is awake, the computers' `onHoldEnding` listeners hear it with
-the computer's seat in its chat (`{ computerId, place }`; the bots give its bot a turn of its own,
+the computer's chat and its leader (`{ computerId, place }`, `botPlaceOf`; the bots give the leader a turn of its own,
 `genesis/program/bots/turns.md`), and the computer stays busy until every listener has answered, the turn's end; one
 answering false (its bot was still replying in that chat) is asked again at the idle timer's next round, 30 seconds
 later, while the hold lasts. The hold lives in memory on the server running the computer, as the computer does: a
@@ -269,21 +278,22 @@ Stagehand's connection when a wake stopped before Puppeteer connected, and saves
 closed: one that hasn't keeps the last saved profile rather than a half-written one.
 
 **The computer's files (D-50)** are kept with the bots' files, in
-`<files>/computers/<chat_bots id>/` (`store.computerFolder`), outside every chat's and bot's folders, and
+`<files>/rooms/<chat id>/` (`store.computerFolder`), outside every chat's and bot's folders, and
 never in the database or only on a server's own disk: with the files bucket (D-91) the folder here is
 a working copy, its own files pulled before they're read, a screenshot fetched alone
 (`store.computerFile`), and what's written sent to the bucket at once (`store.settleComputer`).
 While the files aren't available there are no screenshots and nothing is saved.
-- **Screenshots:** `screenshots/<chat_bots id>-<16 hex>.jpg`, served only for that computer, to whoever can open its
+- **Screenshots:** `screenshots/<chat id>-<16 hex>.jpg` (ported ones keep their bot's number), served only from that
+  computer's folder, to whoever can open its
   chat. With a copy
   built on Mercbot that checks pictures (D-90), only the ones a reply shows people are queued in `media_checks`, by
   that reply once its turn is over (bots' `botTools.js`), and checked within minutes; a blocked one is removed and
   then answers as missing. `storeScreenshot` queues none, so every other screenshot is kept unchecked.
-- **Lifetime:** a computer's folder goes with its seat. Each server looks, at most hourly
-  (`sweepFiles`), for folders whose seat is gone, whatever way it went.
+- **Lifetime:** a computer's folder goes with its chat. Each server looks, at most hourly
+  (`sweepFiles`), for folders whose chat is gone, whatever way it went.
 
-Disposable machines (D-19): each bot's browser is kept off the machine, as sealed files in that
-folder. `bot_browser_state` holds only which profile file is current, its sha256 and size, the
+Disposable machines (D-19): each chat's browser is kept off the machine, as sealed files in that
+folder. `chat_browser_state` holds only which profile file is current, its sha256 and size, the
 snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
 - **Saving:** when a computer sleeps or its server shuts down, which office apps its desktop has open is read first
   (D-181, below), then Chrome is closed and
@@ -362,7 +372,7 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
 - **No key:** without `MERCBOT_VAULT_KEY`, nothing is saved and a warning is logged.
 
 Several servers (D-15): each computer runs on one server, its owner, recorded in
-`bot_computers` with its state, address and last error. Servers record
+`chat_computers` with its state, address and last error. Servers record
 themselves in `mercbot_servers` when they start listening (`MERCBOT_SERVER_ID`,
 default host name and port; `MERCBOT_SERVER_URL`, the address other servers
 reach it on, default the machine's private IPv4 address when listening on every
@@ -377,7 +387,7 @@ wake or claim one) to the owner through `POST /api/internal/computer`, signed wi
 kept in `mercbot_settings`. A computer wakes again on its last server while that
 server is alive; otherwise the server that needs it claims it in one statement
 and restores its saved browser. Tickets live in
-`computer_tickets`; a server given another server's ticket relays the WebSocket
+`chat_computer_tickets`; a server given another server's ticket relays the WebSocket
 to that server, which uses the ticket up. State changes reach every server's
 open streams as PostgreSQL notices (`@local/notices`). A server that can't be
 reached at all counts as gone at once: its row is removed and the computer moves
@@ -479,6 +489,8 @@ for Stagehand's AI.
 - `tests/server/toolbox/codingSandbox.test.js`
 - `tests/server/codingHandoff.test.js`
 - `tests/server/chatComputers.integration.test.js`
+- `tests/server/computerPlaces.integration.test.js`
+- `tests/server/chatComputersPort.integration.test.js`
 - `tests/client/chatComputers.vitest.js`
 - `tests/client/liveControl.vitest.js`
 - `tests/e2e/chat-computers.spec.ts`

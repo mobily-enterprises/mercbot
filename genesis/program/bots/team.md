@@ -55,7 +55,7 @@ admins can replace the main bot."). An archived bot is refused (409 `bots_bot_ar
 it to continue."). `DELETE …/bots/:botId` deletes it for everyone in the home, by its maker and the home's owners and
 admins (403 `bots_delete_forbidden`), never the main bot (409 `bots_main_bot_delete` "Your main bot can't be
 deleted."). Its seats in every chat go with it, and so does each person's direct chat with it (those chats' computers
-and folders are removed, its other computers put to sleep); what it wrote elsewhere stays, its author gone. Everyone
+and folders are removed; where it led another chat, the next bot leads, with its routines there, D-197); what it wrote elsewhere stays, its author gone. Everyone
 in the home hears it, and each person who had a direct chat with it that the chat is gone. The page offers neither
 Delete nor Make main bot today.
 
@@ -65,7 +65,7 @@ home's owners and admins (403 `bots_archive_forbidden`, decided before anything 
 Settings first.") and the Builder (409 `bots_archive_builder` "… Make another bot the Builder in Settings first.")
 aren't archived.
 Archiving pauses its routines and watches in every chat it's in, the Private ones the person can't open too, with a
-"Paused while archived" line there, and puts its computers to sleep; archiving one already archived changes nothing.
+"Paused while archived" line there (where it led a chat, the next bot leads first, taking its routines there, D-197); archiving one already archived changes nothing.
 An archived bot never speaks, takes no requests, isn't added to chats and isn't offered in pickers; its direct chat
 shows "<Bot> has left <home>" with who archived it and Resume for whoever may (`MercbotArchivedBotBanner.vue`).
 Unarchiving brings it back in every chat it was in, as it was; its paused routines and watches wait for someone to
@@ -113,8 +113,10 @@ owners and admins, `MercbotBotMain.vue`, D-119, and Archive, `MercbotBotArchive.
 one short line or not shown, "Files" ("This chat" when opened from a chat and "<Bot>'s files", then "Home files →" to
 the Files page; Move to… still offers Home files, D-119), "Library" (Pinned, then each day, each
 item with Pin, and Open, Share… and Delete for a page; empty: "Anything <Bot> makes in the chats you can open, like
-pages, files and apps, will be kept here.") and "Computer" ("<Bot> has its own computer in each chat it's in. Open one
-from that chat's details." with the chats the person shares with it). Archive says in one line what it does ("Removes
+pages, files and apps, will be kept here.") and "Computer" (in the person's direct chat with the bot, "<Bot> leads this chat
+and uses its computer." over that chat's computer; opened beside another chat, "Each chat has one computer, which the bot
+that leads it uses. Open one from that chat's details." with the chats the person shares with it, each it leads marked
+" · <Bot> leads it", D-197). Archive says in one line what it does ("Removes
 <Bot> for everyone. Its chats stay."), asks first in the same words ("Removes it for everyone. Its chats stay.", `archiveBot.js`), and where the bot can't be archived says only
 why ("The main bot can't be archived. Make another bot main first.").
 

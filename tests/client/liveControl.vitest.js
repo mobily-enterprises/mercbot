@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-// A bot's computer has one person in control at a time (D16): when the server says someone else took over the computer
-// this person has open in control, the live view goes back to watching; their own take-over, or another computer's
+// A chat's computer (D-197) has one person in control at a time (D16): when the server says someone else took over the
+// computer this person has open in control, the live view goes back to watching; their own take-over, or another chat's
 // news, leaves it as it is.
 const api = vi.hoisted(() => ({ takeOver: async () => ({ messages: [], control: { userId: "2" } }), handBack: async () => ({ messages: [] }) }));
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({ computerApi: api }));
@@ -13,9 +13,10 @@ async function inControl() {
     store: { appendMessages: () => {}, updateChat: () => {} },
     work: { setWork: () => {}, requestReply: async () => {} },
     chatBotFace: () => ({ name: "Chef" }),
+    chatLeader: () => ({ id: "7", name: "Chef" }),
     reportFailure: (text, error) => { throw error || new Error(text); }
   });
-  await live.takeOver({ botId: "7", chatId: "9" });
+  await live.takeOver({ chatId: "9" });
   return live;
 }
 
@@ -27,43 +28,43 @@ describe("a take-over the server refuses", () => {
       store: { appendMessages: () => {} },
       work: {},
       chatBotFace: () => ({ name: "Chef" }),
+      chatLeader: () => ({ id: "7", name: "Chef" }),
       reportFailure: (text) => said.push(text)
     });
     const takeOver = api.takeOver;
     api.takeOver = async () => {
-      throw Object.assign(new Error("Chef's computer couldn't start. Try again in a minute."), { status: 409, code: "computer_not_started" });
+      throw Object.assign(new Error("This chat's computer couldn't start. Try again in a minute."), { status: 409, code: "computer_not_started" });
     };
     try {
-      expect(await live.takeOver({ botId: "7", chatId: "9" })).toBe(false);
+      expect(await live.takeOver({ chatId: "9" })).toBe(false);
     } finally {
       api.takeOver = takeOver;
     }
-    expect([said, live.liveView.value]).toEqual([["Chef's computer couldn't start. Try again in a minute."], null]);
+    expect([said, live.liveView.value]).toEqual([["This chat's computer couldn't start. Try again in a minute."], null]);
   });
 });
 
 describe("someone else taking over an open computer", () => {
   it("puts this person's live view back to watching, and says so", async () => {
     const live = await inControl();
-    expect(live.computerChanged({ chatId: "9", botId: "7", control: "5" }, "2")).toBe(true);
+    expect(live.computerChanged({ chatId: "9", control: "5" }, "2")).toBe(true);
     expect(live.liveView.value.inControl).toBe(false);
   });
 
-  it("leaves it alone for their own take-over and for another computer", async () => {
+  it("leaves it alone for their own take-over and for another chat's computer", async () => {
     const live = await inControl();
-    expect(live.computerChanged({ chatId: "9", botId: "7", control: "2" }, "2")).toBe(false);
-    expect(live.computerChanged({ chatId: "9", botId: "8", control: "5" }, "2")).toBe(false);
-    expect(live.computerChanged({ chatId: "10", botId: "7", control: "5" }, "2")).toBe(false);
+    expect(live.computerChanged({ chatId: "9", control: "2" }, "2")).toBe(false);
+    expect(live.computerChanged({ chatId: "10", control: "5" }, "2")).toBe(false);
     expect(live.liveView.value.inControl).toBe(true);
   });
 });
 
 // One computer is open at a time, and it can be minimised while the person chats (D-185).
-describe("a bot's computer minimised, and one open at a time", () => {
+describe("a chat's computer minimised, and one open at a time", () => {
   it("minimises and comes back full size as it was", async () => {
     const live = await inControl();
     live.minimise();
-    expect(live.liveView.value).toMatchObject({ botId: "7", chatId: "9", inControl: true, minimised: true });
+    expect(live.liveView.value).toMatchObject({ chatId: "9", inControl: true, minimised: true });
     live.restore();
     expect(live.liveView.value).toMatchObject({ inControl: true, minimised: false });
   });
@@ -71,11 +72,11 @@ describe("a bot's computer minimised, and one open at a time", () => {
   it("opening the computer already open, minimised, brings it back instead of starting again", async () => {
     const live = await inControl();
     live.minimise();
-    live.openComputer({ botId: "7", chatId: "9" });
-    expect(live.liveView.value).toMatchObject({ botId: "7", chatId: "9", inControl: true, minimised: false });
+    live.openComputer({ chatId: "9" });
+    expect(live.liveView.value).toMatchObject({ chatId: "9", inControl: true, minimised: false });
   });
 
-  it("opening another puts the open one away, handing it back to its bot when the person had control", async () => {
+  it("opening another chat's puts the open one away, handing it back when the person had control", async () => {
     const handedBack = [];
     const handBack = api.handBack;
     api.handBack = async (target) => {
@@ -85,18 +86,42 @@ describe("a bot's computer minimised, and one open at a time", () => {
     try {
       const live = await inControl();
       live.minimise();
-      live.openComputer({ botId: "8", chatId: "9" });
+      live.openComputer({ chatId: "10" });
       await Promise.resolve();
       expect([live.liveView.value, handedBack]).toEqual([
-        { botId: "8", chatId: "9", inControl: false, handover: null, teach: false, minimised: false },
-        [{ id: "7", chat: "9" }]
+        { botId: null, chatId: "10", inControl: false, handover: null, teach: false, minimised: false },
+        ["9"]
       ]);
       // Only watching, the one put away has nothing to hand back.
-      live.openComputer({ botId: "7", chatId: "10" });
+      live.openComputer({ chatId: "11" });
       await Promise.resolve();
       expect(handedBack).toHaveLength(1);
     } finally {
       api.handBack = handBack;
     }
+  });
+});
+
+describe("the bot a live view speaks of", () => {
+  const live = () => useLiveView({
+    store: { appendMessages: () => {} },
+    work: {},
+    chatBotFace: (chatId, botId) => ({ id: botId, name: botId === "8" ? "Shopper" : "Chef" }),
+    chatLeader: (chatId) => (chatId === "9" ? { id: "7", name: "Chef" } : null),
+    reportFailure: () => {}
+  });
+
+  it("is the chat's leader, which uses its computer, or none in a chat without one", () => {
+    const view = live();
+    view.openComputer({ chatId: "9" });
+    expect(view.liveBot.value).toEqual({ id: "7", name: "Chef" });
+    view.openComputer({ chatId: "10" });
+    expect(view.liveBot.value).toBeNull();
+  });
+
+  it("is the bot being taught while teaching", () => {
+    const view = live();
+    view.teach({ botId: "8", chatId: "9" });
+    expect(view.liveBot.value).toEqual({ id: "8", name: "Shopper" });
   });
 });

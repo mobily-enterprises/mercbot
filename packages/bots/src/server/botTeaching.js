@@ -5,9 +5,9 @@ import { demoHasSteps, demoLines, demoSummary } from "./teaching.js";
 import { BotsError } from "./botsError.js";
 
 /**
- * Teaching a bot a task from a recorded demonstration, in a chat: the person takes over the bot's computer there
- * (D16) and records themselves on it. Every method takes the call's options last; learning in the background keeps
- * the request's.
+ * Teaching a bot a task from a recorded demonstration, in a chat: the person takes over the chat's computer there
+ * (D16) and records themselves on it. Only the chat's leader uses that computer (D-197), so only it is taught there.
+ * Every method takes the call's options last; learning in the background keeps the request's.
  * @param {object} dependencies
  * @param {import("./types.js").BotRecords} dependencies.records mercbot.bots.records
  * @param {import("@local/computer/server/types").Computer} dependencies.computer
@@ -17,10 +17,20 @@ import { BotsError } from "./botsError.js";
  * @param {typeof import("./botWriting.js").writeSkillFromDemo} dependencies.writeSkill
  */
 export function createBotTeaching({ records, computer, integrations, notices, background, writeSkill }) {
-  /** The bot's seat in the chat, which the caller may open, or a 404. */
-  async function seatOf(chatId, botId, options) {
+  /**
+   * The bot's seat in the chat, which the caller may open, or a 404; with `leads`, a bot that doesn't lead the chat is
+   * refused (a recording under way still stops when the leader changed meanwhile).
+   */
+  async function seatOf(chatId, botId, options, { leads = false } = {}) {
     const seat = await records.directory.chatBotOf(String(botId), String(chatId), options);
     if (!seat) throw new BotsError(404, "That bot isn't in this chat.", { code: "bots_bot_not_in_chat" });
+    const leader = leads ? await records.directory.leaderOf(String(chatId), options) : null;
+    if (leads && leader?.chatBotId !== String(seat.id)) {
+      const who = leader?.botName ?? "the chat's leader";
+      throw new BotsError(409, `Only ${who} uses this chat's computer, so teach it there, or make this bot the leader in Chat details.`, {
+        code: "bots_not_leader"
+      });
+    }
     return seat;
   }
 
@@ -38,9 +48,9 @@ export function createBotTeaching({ records, computer, integrations, notices, ba
    * `{ recording: true, control }`, control as the take-over gave it.
    */
   async function startTeaching(chatId, botId, options) {
-    const seat = await seatOf(chatId, botId, options);
-    const { control } = await computer.takeOver(seat.id, options);
-    await computer.startRecording(seat.id);
+    await seatOf(chatId, botId, options, { leads: true });
+    const { control } = await computer.takeOver(String(chatId), options);
+    await computer.startRecording(String(chatId));
     return { recording: true, control };
   }
 
@@ -50,9 +60,9 @@ export function createBotTeaching({ records, computer, integrations, notices, ba
    * and posts no message. Answers `{ messages, control: null }`: the hand-back's line and the message.
    */
   async function stopTeaching(chatId, botId, { discard = false } = {}, options) {
-    const seat = await seatOf(chatId, botId, options);
-    const recording = await computer.stopRecording(seat.id);
-    const handed = await computer.handBack(seat.id, options);
+    await seatOf(chatId, botId, options);
+    const recording = await computer.stopRecording(String(chatId));
+    const handed = await computer.handBack(String(chatId), options);
     if (discard) return { messages: handed.messages, control: null };
     if (!recording) throw new BotsError(409, "There's no recording to stop.", { code: "bots_recording_missing" });
     const [finished] = await records.messages.append(String(chatId), [{

@@ -38,7 +38,7 @@ watch(homeChanges, load);
     <div class="mb-set-card mb-usage-block">
       <p class="mb-set-row mb-spend__hint">
         Spending is what your own keys' work costs at the AI providers, as each provider reports it or at its list prices.
-        A bot's computer days and its commands are counted as use, with no cost. Days and months are UTC's.
+        Chats' computer days and bots' commands are counted as use, with no cost. Days and months are UTC's.
       </p>
     </div>
   </section>

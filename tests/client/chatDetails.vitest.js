@@ -8,10 +8,10 @@ import { shellPreferences } from "../../src/components/mercbot/shellPreferences.
 
 // Chat details (plan 4.4): the chat's name, whether it's Public or Private and what that means, its people (you among
 // them, marked) and its bots; who may take whom out (its maker and the home's owners and admins, never themselves, and
-// no person out of the everyone chat); Leave, Archive, Unarchive and Delete chat as each is theirs; and its tabs, Chat,
-// Files and Computers; its routines, each with Delete for anyone in the chat, and Resume and Edit for its maker. The
+// no person out of the everyone chat); the bot that leads it (D-197) first, and Make leader on its other bots; Leave,
+// Archive, Unarchive and Delete chat as each is theirs; and its tabs, Chat, Files and Computer; its routines, each with Delete for anyone in the chat, and Resume and Edit for its maker. The
 // routines are a stand-in that answers what the server would; the parts other screens own (the chat's files and its
-// computers) are stand-ins that show the chat they were given.
+// computer) are stand-ins that show the chat they were given.
 // The chat's routines, as the server lists them.
 const routines = vi.hoisted(() => ({ listed: [] }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { routinesIn: async () => ({ routines: routines.listed }) } }));
@@ -56,6 +56,7 @@ const section = (html, label) => {
 };
 const membersIn = (html, label) => [...section(html, label).matchAll(/mb-chat-details__member-name">([\s\S]*?)<\/span>/gu)].map(([, name]) => text(name));
 const takeOuts = (html) => buttons(html).map((entry) => entry.label).filter((label) => label?.startsWith("Take "));
+const makeLeaders = (html) => buttons(html).map((entry) => entry.label).filter((label) => label?.startsWith("Make "));
 /** Each routine's row: its words, its switch (its label, and ", held" while it can't be switched) and its buttons. */
 const routineRows = (html) => [...section(html, "Routines").matchAll(/<li class="mb-chat-details__routine">([\s\S]*?)<\/li>/gu)].map(([, row]) => {
   const input = /<input[^>]*>/u.exec(row)?.[0] ?? "";
@@ -72,6 +73,8 @@ const ANNA = { userId: "1", name: "Anna Rossi" };
 const BEN = { userId: "2", name: "Ben Rossi" };
 const CARA = { userId: "3", name: "Cara Bianchi" };
 const CHEF = { chatBotId: "70", botId: "7", name: "Chef", color: "#E65100", shape: "cloud", archived: false };
+const SHOPPER = { chatBotId: "80", botId: "8", name: "Shopper", color: "#2E7D32", shape: "storm", archived: false };
+const ADA = { chatBotId: "90", botId: "9", name: "Ada", color: "#1E86FC", shape: "cloud", archived: true };
 const chatOf = (extra) => ({
   id: "9", kind: "public", title: "Kitchen reno", everyone: false, directBotId: null, archivedAt: null, visiting: false, madeBy: "1",
   people: [ANNA, BEN, CARA], bots: [CHEF], ...extra
@@ -103,6 +106,23 @@ describe("Chat details", () => {
     expect(text(/<p class="mb-chat-details__means">[\s\S]*?<\/p>/u.exec(secret)[0])).toBe(
       "Only its members can open it, and nothing in it reaches other chats."
     );
+  });
+
+  it("lists the bot that leads it first, marked as leading it", async () => {
+    const html = await details({ chat: chatOf({ botsJoinIn: true, bots: [CHEF, SHOPPER], leaderBotId: "8" }) });
+    expect(membersIn(html, "Bots")).toEqual(["Shopper · leads this chat", "Chef"]);
+  });
+
+  it("offers Make leader on each other bot in use to whoever may invite bots to it", async () => {
+    const team = chatOf({ botsJoinIn: true, bots: [CHEF, SHOPPER, ADA], leaderBotId: "8" });
+    expect(makeLeaders(await details({ chat: team, me: "2" })), "a public room, not its maker").toEqual(["Make Chef leader"]);
+    expect(makeLeaders(await details({ chat: { ...team, kind: "private" }, me: "2" })), "a private room they're in").toEqual(["Make Chef leader"]);
+  });
+
+  it("offers Make leader to no one who may not invite bots, nor in an archived chat", async () => {
+    const team = chatOf({ botsJoinIn: true, bots: [CHEF, SHOPPER], leaderBotId: "8" });
+    expect(makeLeaders(await details({ chat: { ...team, kind: "private", visiting: true }, me: "2" })), "a private room they aren't in").toEqual([]);
+    expect(makeLeaders(await details({ chat: { ...team, archivedAt: "2026-11-21T10:00:00.000Z" }, me: "1" })), "an archived room").toEqual([]);
   });
 
   it("lets the chat's maker take the others out of it, never themselves", async () => {
@@ -179,12 +199,25 @@ describe("Chat details", () => {
     ]);
   });
 
-  it("has the tabs Chat, Files and Computers, and opens the one kept on this device", async () => {
+  it("shows a routine waiting with no bot as waiting for one, held paused, and says who runs routines here (D-197)", async () => {
+    routines.listed = [{ id: "r4", name: "Bin day", botId: null, waitingForBot: true, schedule: "Every Monday", enabled: false, madeBy: "2", canResume: false }];
+    expect(routineRows(await details({ chat: chatOf({ bots: [] }), me: "2" }, { afterReads: true }))).toEqual([
+      { words: "Bin day Paused · Waiting for a bot to join", toggle: "Resume Bin day, held", buttons: ["Delete Bin day"] }
+    ]);
+    routines.listed = [];
+    const empty = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").replaceAll("&#39;", "'");
+    expect(empty(await details({ chat: chatOf({ leaderBotId: "7" }), me: "2" }, { afterReads: true }))).toContain(
+      "No routines run in this chat. Ask Chef to do something on a schedule: it runs this chat's routines."
+    );
+    expect(empty(await details({ chat: chatOf({ bots: [] }), me: "2" }, { afterReads: true }))).toContain("No routines run in this chat. A bot that joins it can run some.");
+  });
+
+  it("has the tabs Chat, Files and Computer, and opens the one kept on this device", async () => {
     const shown = {};
     for (const tab of ["details", "files", "computer"]) {
       shellPreferences.detailsTab = tab;
       const html = await details({ chat: KITCHEN });
-      expect(buttons(html).filter((entry) => entry.role === "tab").map((entry) => entry.text), tab).toEqual(["Chat", "Files", "Computers"]);
+      expect(buttons(html).filter((entry) => entry.role === "tab").map((entry) => entry.text), tab).toEqual(["Chat", "Files", "Computer"]);
       shown[tab] = [
         ...(section(html, "People") ? ["People"] : []),
         ...[...html.matchAll(/data-stub="([^"]*)" data-chat="([^"]*)"/gu)].map(([, name, chat]) => `${name} of chat ${chat}`)

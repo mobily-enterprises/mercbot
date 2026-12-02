@@ -15,19 +15,19 @@ Mercbot runs on your own Linux computer (Ubuntu 24.04 or Debian 12 on x86_64), f
 |---|---|
 | The application | A standard Node application (Node 26), run as your own service, `mercbot.service` |
 | PostgreSQL | One database holds everything: your homes, bots, chats, routines, approvals, the vault and Apps data |
-| Bots' computers | A bot has its own computer in each chat it's in. Each awake one is a small desktop on your computer: a virtual display (Xvfb), a window manager (openbox), Chrome and a screen-sharing server (x11vnc), all bound to the computer itself |
+| Chats' computers | Each chat has one computer, used by the bot that leads the chat. Each awake one is a small desktop on your computer: a virtual display (Xvfb), a window manager (openbox), Chrome and a screen-sharing server (x11vnc), all bound to the computer itself |
 | Bots' files | A folder in your copy's data folder, or an S3 bucket if you set one up. It also holds bots' saved browsers and screenshots |
 | Tools | The office apps bots use to make documents, spreadsheets, slides and PDFs, rclone for a home's own storage, and a sandbox, installed by Mercbot's own script without root |
 
 ### What your computer needs
 
 - Ubuntu 24.04 or Debian 12 on x86_64, and Node 26.
-- For bots' computers: Xvfb, openbox, x11vnc and `tar`. Two small programs draw the desktop's bars and wallpaper; Mercbot's install script unpacks them when the system lacks them.
-- A working sandbox. The office apps and the bots' browser only ever run sandboxed, which needs user namespaces. Ubuntu lets only programs it trusts make them, so the installer's one root step puts root's own copies of the two programs Mercbot needs in `/usr/local/lib/mercbot`, allowed just those. Mercbot never switches the restriction off for the whole computer. Without a working sandbox, the apps are unavailable and bots' computers don't start.
+- For chats' computers: Xvfb, openbox, x11vnc and `tar`. Two small programs draw the desktop's bars and wallpaper; Mercbot's install script unpacks them when the system lacks them.
+- A working sandbox. The office apps and the computers' browser only ever run sandboxed, which needs user namespaces. Ubuntu lets only programs it trusts make them, so the installer's one root step puts root's own copies of the two programs Mercbot needs in `/usr/local/lib/mercbot`, allowed just those. Mercbot never switches the restriction off for the whole computer. Without a working sandbox, the apps are unavailable and chats' computers don't start.
 
 Before starting, Mercbot checks the computer and says which command fixes anything missing, such as `sudo apt-get install xvfb x11vnc openbox`.
 
-As a rough guide, an awake bot computer used 310 to 460 MB of memory in Mercbot's own measurements, and each office app about 180 MB. Your copy keeps up to three computers awake at once unless you change it; idle ones go to sleep after five minutes.
+As a rough guide, an awake chat's computer used 310 to 460 MB of memory in Mercbot's own measurements, and each office app about 180 MB. Your copy keeps up to three computers awake at once unless you change it; idle ones go to sleep after five minutes.
 
 ## The `mercbot` command
 
@@ -46,7 +46,7 @@ Everything your copy keeps is in `~/.local/share/mercbot`: its releases, its dat
 
 The installer, which sets all this up in one go, is coming.
 
-When Mercbot stops, requests in progress finish, routine runs and background work get up to 20 seconds, and every bot computer is saved. It stops after at most 25 seconds. Pages retry sends and replies that were cut off for about 15 seconds without doubling them, then catch up.
+When Mercbot stops, requests in progress finish, routine runs and background work get up to 20 seconds, and every chat's computer is saved. It stops after at most 25 seconds. Pages retry sends and replies that were cut off for about 15 seconds without doubling them, then catch up.
 
 ## Settings
 
@@ -57,7 +57,7 @@ Settings are in `mercbot.env`. Keep their values private.
 | Where it answers | `HOST`, `PORT`, `APP_PUBLIC_URL` | `HOST` is `127.0.0.1` or `::1`, and `APP_PUBLIC_URL` your copy's own address on this computer, such as `http://localhost:3001`. Connected accounts build their links from it |
 | Database | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | The PostgreSQL connection |
 | Sessions | `AUTH_LOCAL_SESSION_SECRET` | Secures your browser's session |
-| AI | `AI_PREMIUM_PROVIDER=together` and `AI_PREMIUM_API_KEY`, `AI_ECONOMY_PROVIDER=deepinfra` and `AI_ECONOMY_API_KEY`, `AI_IMAGES_PROVIDER=gemini` and `AI_IMAGES_API_KEY` | Mercbot's three kinds of AI, each with its provider and key: the premium AI (Together AI) for chats and the bots' browser steps, the slower, cheaper AI (DeepInfra) for the Builder and background work such as routines, watches, long jobs and summaries, and images (Google Gemini) for pictures and for reading contact details from photos in the vault. Without the premium or the slower, cheaper AI, your bots don't work: each says your copy's AI isn't set up and which settings to add. Without images, bots say pictures aren't set up on your copy, and the vault's photo buttons say reading photos isn't. Keys stay in Mercbot and never enter a bot's computer |
+| AI | `AI_PREMIUM_PROVIDER=together` and `AI_PREMIUM_API_KEY`, `AI_ECONOMY_PROVIDER=deepinfra` and `AI_ECONOMY_API_KEY`, `AI_IMAGES_PROVIDER=gemini` and `AI_IMAGES_API_KEY` | Mercbot's three kinds of AI, each with its provider and key: the premium AI (Together AI) for chats and the bots' browser steps, the slower, cheaper AI (DeepInfra) for the Builder and background work such as routines, watches, long jobs and summaries, and images (Google Gemini) for pictures and for reading contact details from photos in the vault. Without the premium or the slower, cheaper AI, your bots don't work: each says your copy's AI isn't set up and which settings to add. Without images, bots say pictures aren't set up on your copy, and the vault's photo buttons say reading photos isn't. Keys stay in Mercbot and never enter a chat's computer |
 | Vault key | `MERCBOT_VAULT_KEY` | 32 random bytes. Seals vault secrets, connected-account tokens and bots' saved browsers |
 | Notifications | `MERCBOT_PUSH_SECRET` | Optional: any long random value. Lets people turn on notifications on their phones and browsers (see [Install Mercbot as an app](/help/install)); without it, Settings says they aren't set up. A test copy only logs them |
 | Hosting | `HOSTING_SCRIPT=scripts/hosting/local.sh` | The checks for your own computer, and where the root step's programs are (`MERCBOT_TRUSTED_DIR`, `/usr/local/lib/mercbot` by default) |
@@ -67,11 +67,11 @@ Settings are in `mercbot.env`. Keep their values private.
 | GitHub for bots' commands | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY` | Optional: your own GitHub App, so bots' commands can push to the repositories you allow. `GITHUB_CLIENT_ID` / `_SECRET` are then the App's. See [below](#with-your-own-registered-apps) |
 | Hub | `MERCBOT_HUB_URL` | Another Mercbot this copy may link to, to connect accounts through its apps. No default |
 
-An optional setting, `MERCBOT_MAX_COMPUTERS`, sets how many bots' computers are awake at once.
+An optional setting, `MERCBOT_MAX_COMPUTERS`, sets how many chats' computers are awake at once.
 
 ### Two settings you mustn't lose
 
-- **The vault key.** Anything sealed with it (vault items, connected-account tokens, saved browsers, a home's own storage password, where a home publishes its pages and that website's keys) can't be recovered with a different key. Without any vault key, logins and cards can't be saved and bots' browsers aren't kept when their computer sleeps. `mercbot backup` keeps it with the rest.
+- **The vault key.** Anything sealed with it (vault items, connected-account tokens, saved browsers, a home's own storage password, where a home publishes its pages and that website's keys) can't be recovered with a different key. Without any vault key, logins and cards can't be saved and computers' browsers aren't kept when they sleep. `mercbot backup` keeps it with the rest.
 - **The files passphrase,** if you keep files in an S3 bucket. Every file is sealed with a key it opens, kept in the bucket; without the passphrase the files can't be read.
 
 Mercbot starts without any of these keys: each one you leave out turns its feature off, the feature says so where it's used, and Mercbot's log names each missing key when it starts. Without `MERCBOT_FILES_PASSPHRASE` or any of the bucket's settings, files stay in the data folder.
@@ -119,7 +119,7 @@ Your copy is reached only on this computer, so it can't receive the provider's r
 - **In an S3 bucket:** with the bucket's settings and the files passphrase, files are kept in an S3 bucket (AWS's, or any store speaking the S3 API, at `MERCBOT_FILES_S3_ENDPOINT`), each sealed on your computer before it's sent, so the bucket's owner can't read them. Mercbot keeps a copy of the files it uses in its data folder and sends what changes to the bucket within seconds, and before it stops. While the bucket can't be reached or the passphrase doesn't open it, Mercbot says files are unavailable rather than writing them elsewhere.
 - **A home's own storage:** you can choose to keep a home's files in your own WebDAV storage, such as Nextcloud, or in a Google Drive account connected in Connect apps (which needs Google sign-in set up, or a linked hub). That storage needs the vault key; Mercbot reaches it through rclone, with no mount, and keeps a copy of what it uses. Google Drive asks Mercbot for each key, on Mercbot's own port, so the account's permission never leaves the app.
 
-While a bot's computer is awake, its browser profile lives in the data folder. When it sleeps or Mercbot stops, the profile is saved, sealed, with the bots' files, along with which office apps were open on its desktop; its cookies, open tabs and open apps are also saved every 30 seconds while awake, so it wakes again with its sign-ins, tabs and apps intact.
+While a chat's computer is awake, its browser profile lives in the data folder. When it sleeps or Mercbot stops, the profile is saved, sealed, with the bots' files, along with which office apps were open on its desktop; its cookies, open tabs and open apps are also saved every 30 seconds while awake, so it wakes again with its sign-ins, tabs and apps intact.
 
 Profile pictures are kept with the bots' files.
 
@@ -152,7 +152,7 @@ No. The hub only keeps the permission and hands your copy short-lived keys. Your
 
 ### What if my computer restarts?
 
-`mercbot start` keeps Mercbot starting with the computer. Bots' browsers are saved every 30 seconds while awake, so they come back with their sign-ins.
+`mercbot start` keeps Mercbot starting with the computer. Computers' browsers are saved every 30 seconds while awake, so they come back with their sign-ins.
 
 ## Related pages
 

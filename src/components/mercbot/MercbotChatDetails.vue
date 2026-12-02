@@ -7,14 +7,14 @@ import MercbotChatAvatar from "./MercbotChatAvatar.vue";
 import MercbotChatComputers from "./MercbotChatComputers.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import { chatQuestion, chatRights } from "./chatMenus.js";
-import { botFace, chatTitle, kindIcon, kindLabel, kindMeaning } from "./chatView.js";
+import { botFace, chatTitle, kindIcon, kindLabel, kindMeaning, leaderOf } from "./chatView.js";
 import { chatsApi } from "./chatsApi.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { initialsOf } from "./messageAuthors.js";
 import { asleepBots } from "./asleepNote.js";
 
 // Chat details (plan 4.4), for any chat but a direct one: who's in it (each opens their card), whether it's Public or
-// Private and what that means, its files, its bots' computers (D16) and routines, and leave, archive or delete. Every
+// Private and what that means, its files, its computer (D16, D-197) and routines, and leave, archive or delete. Every
 // change is a command for the shell, which the server refuses for anyone it isn't theirs to make.
 const props = defineProps({
   chat: { type: Object, required: true },
@@ -32,11 +32,11 @@ const title = computed(() => chatTitle(props.chat, props.me));
 const may = computed(() => chatRights(props.chat, { me: props.me, manages: props.manages }));
 const inIt = computed(() => !props.chat.visiting);
 
-// Its tabs: the chat itself, its folder, and its bots' computers; the one open is kept on this device.
+// Its tabs: the chat itself, its folder, and its computer; the one open is kept on this device.
 const TABS = [
   { value: "details", title: "Chat" },
   { value: "files", title: "Files" },
-  { value: "computer", title: "Computers" }
+  { value: "computer", title: "Computer" }
 ];
 const tab = computed({
   get: () => (TABS.some((entry) => entry.value === shellPreferences.detailsTab) ? shellPreferences.detailsTab : "details"),
@@ -61,6 +61,11 @@ const people = computed(() => [...props.chat.people].sort((a, b) =>
 // Its maker and the home's owners and admins take people out; the everyone chat has everyone in the home. A bot is
 // taken out by anyone in the home from a public room, by its people from a private one.
 const mayRemovePerson = (person) => may.value.removeMembers && !props.chat.everyone && String(person.userId) !== String(props.me);
+// Its bots, the one that leads it first (D-197): the leader uses the chat's computer and runs its routines. Whoever may
+// invite bots makes another bot in use the leader.
+const leads = (member) => String(member.botId) === String(props.chat.leaderBotId ?? "");
+const bots = computed(() => [...props.chat.bots].sort((a, b) => Number(leads(b)) - Number(leads(a))));
+const mayLead = (member) => may.value.addBots && !props.chat.archivedAt && !member.archived && !leads(member);
 // Whether its bots join in when useful (D-115): they and everyone else see it; they switch it.
 // Off, a bot that answers when called listens for AWAKE_MINUTES after its reply, then sleeps (D-174); the clock moves
 // once a minute, so a bot falls asleep while the details are open.
@@ -78,6 +83,13 @@ const joinInNote = computed(() => (may.value.joinIn
 // canResume), Edit through the chat for its maker too (only they change it, routineTools.js), and Delete, which is
 // anyone's who can open the chat.
 const routines = ref(null);
+// Only the chat's leader runs routines there (D-197): who to ask for one.
+const noRoutines = computed(() => {
+  const leader = leaderOf(props.chat);
+  return leader
+    ? `No routines run in this chat. Ask ${leader.name} to do something on a schedule: it runs this chat's routines.`
+    : "No routines run in this chat. A bot that joins it can run some.";
+});
 async function loadRoutines() {
   try {
     routines.value = (await chatsApi.routinesIn(props.chat.id)).routines || [];
@@ -178,10 +190,20 @@ function confirmAsked() {
         <h3>Bots</h3>
         <p v-if="!chat.bots.length" class="mb-chat-details__none">No bots in this chat.</p>
         <ul v-else class="mb-chat-details__members">
-          <li v-for="member in chat.bots" :key="member.botId">
+          <li v-for="member in bots" :key="member.botId">
             <button type="button" class="mb-chat-details__member" @click="emit('open-member', `bot:${member.botId}`)">
               <MercbotAvatar :bot="botFace(member)" :size="24" still />
-              <span class="mb-chat-details__member-name">{{ member.name }}<template v-if="member.archived"> · archived</template><template v-else-if="asleep.has(String(member.botId))"> · asleep</template></span>
+              <span class="mb-chat-details__member-name">{{ member.name }}<template v-if="leads(member)"> · leads this chat</template><template v-if="member.archived"> · archived</template><template v-else-if="asleep.has(String(member.botId))"> · asleep</template></span>
+            </button>
+            <button
+              v-if="mayLead(member)"
+              type="button"
+              class="mb-chat-details__lead"
+              :aria-label="`Make ${member.name} leader`"
+              title="Make leader: it uses the chat's computer and runs its routines"
+              @click="command('makeLeader', { chatId: chat.id, botId: String(member.botId) })"
+            >
+              <v-icon icon="$star" size="14" />
             </button>
             <button
               v-if="may.removeBots"
@@ -215,12 +237,12 @@ function confirmAsked() {
       <section class="mb-chat-details__group" aria-label="Routines">
         <h3>Routines</h3>
         <p v-if="routines === null" class="mb-chat-details__none">Loading…</p>
-        <p v-else-if="!routines.length" class="mb-chat-details__none">No routines run in this chat. Ask a bot here to do something on a schedule.</p>
+        <p v-else-if="!routines.length" class="mb-chat-details__none">{{ noRoutines }}</p>
         <ul v-else class="mb-chat-details__routines">
           <li v-for="routine in routines" :key="routine.id" class="mb-chat-details__routine">
             <span class="mb-chat-details__routine-text">
               <span class="mb-chat-details__routine-name">{{ routine.name }}</span>
-              <span class="mb-chat-details__routine-when">{{ routine.enabled ? routine.schedule : "Paused" }} · {{ botName(routine.botId) }}</span>
+              <span class="mb-chat-details__routine-when">{{ routine.enabled ? routine.schedule : "Paused" }} · {{ routine.waitingForBot ? "Waiting for a bot to join" : botName(routine.botId) }}</span>
             </span>
             <v-switch
               :model-value="routine.enabled"
@@ -325,7 +347,8 @@ function confirmAsked() {
 }
 
 .mb-chat-details__edit,
-.mb-chat-details__remove {
+.mb-chat-details__remove,
+.mb-chat-details__lead {
   display: inline-flex;
   flex: none;
   align-items: center;

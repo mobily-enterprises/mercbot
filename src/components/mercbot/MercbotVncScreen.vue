@@ -2,11 +2,11 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { computerApi, computerKey } from "./computerApi.js";
 
-// A bot's whole desktop over VNC (D-13), scaled to fit. View-only unless `control` is on;
+// A chat's computer's whole desktop over VNC (D-13, D-197), scaled to fit. View-only unless `control` is on;
 // in control, the person's mouse and keys go through the same connection.
 const props = defineProps({
-  // A bot and the chat whose computer it is ({ id, chat }), or a bot id for its computer in the open chat (D14).
-  botId: { type: [String, Object], required: true },
+  // The chat whose computer it is.
+  chatId: { type: String, required: true },
   awake: { type: Boolean, default: false },
   control: { type: Boolean, default: false },
   // Why the computer didn't start, when its last wake failed: shown with Try again, which asks for another (`retry`).
@@ -92,7 +92,7 @@ async function connect() {
   const started = generation;
   try {
     // noVNC (about 180 KB) loads with the first screen shown, not with every page of the home.
-    const [{ ticket }, { default: RFB }] = await Promise.all([withTimeout(computerApi.ticket(props.botId), TICKET_MS), import("@novnc/novnc")]);
+    const [{ ticket }, { default: RFB }] = await Promise.all([withTimeout(computerApi.ticket(props.chatId), TICKET_MS), import("@novnc/novnc")]);
     if (started !== generation) return;
     const scheme = window.location.protocol === "https:" ? "wss" : "ws";
     rfb = new RFB(target.value, socketChannel(`${scheme}://${window.location.host}/api/computer-vnc?ticket=${ticket}`));
@@ -145,8 +145,8 @@ watch(() => props.control, (control) => {
   if (control) rfb.focus();
 });
 
-// The same bot and chat in a fresh object is the same screen: starting over would black it out for a second or two.
-watch([() => computerKey(props.botId), () => props.awake], ([, awake]) => {
+// Only another chat's computer starts the screen over: doing it needlessly would black it out for a second or two.
+watch([() => computerKey(props.chatId), () => props.awake], ([, awake]) => {
   disconnect();
   failed.value = false;
   attempts = 0;

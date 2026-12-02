@@ -10,7 +10,7 @@ import { createComputerManager } from "../../packages/computer/src/server/comput
 import { attachVncBridge } from "../../packages/computer/src/server/vncBridge.js";
 import { testServerEnv } from "../support/testEnv.mjs";
 
-// A bot's live view (D-13) on a real screen. The computer manager wakes a computer as on a server, through its own
+// A chat's computer's live view (D-13, D-197) on a real screen. The computer manager wakes a computer as on a server, through its own
 // display, desktop and screen code: a real Xvfb, a real x11vnc on its Unix socket and a real Chromium drawing the bot's
 // pages on that display, in place of the browser's gVisor sandbox (`browser` and `cdp` lead to a plain Chromium, and
 // Stagehand, which needs AI, is a stand-in). The person's page shows the screen with noVNC, as MercbotVncScreen.vue
@@ -183,7 +183,7 @@ test.afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-test("the live view shows the bot's computer through x11vnc's Unix socket, follows its pages, and x11vnc opens no TCP port", async ({ page }) => {
+test("the live view shows the chat's computer through x11vnc's Unix socket, follows its pages, and x11vnc opens no TCP port", async ({ page }) => {
   await manager!.wake(COMPUTER);
   await manager!.browse(COMPUTER, `${site}/bot/left`);
   const { socketPath } = manager!.screen(COMPUTER)!;

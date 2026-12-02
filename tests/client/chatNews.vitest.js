@@ -144,19 +144,19 @@ describe("news that a chat changed (D-112)", () => {
   });
 });
 
-describe("news of the home's bots and of a bot's computer", () => {
-  it("reads the team's bots, not the chats, and counts each computer's news in each chat, with who has it now (D16)", () => {
+describe("news of the home's bots and of a chat's computer", () => {
+  it("reads the team's bots, not the chats, and counts each chat's computer news, with who has it now (D16, D-197)", () => {
     const { team, computers, computerNews, events } = listening(["4"]);
     events.send("bot", { botId: 9, change: "updated" });
     events.send("bot", { botId: 9, change: "deleted" });
     expect([team.loadBots.mock.calls.length, team.dropBot.mock.calls]).toEqual([1, [["9"]]]);
     expect([chatsApi.list.mock.calls.length, chatsApi.get.mock.calls.length]).toEqual([0, 0]);
-    events.send("computer", { chatId: 4, botId: 9, control: { userId: 2, since: "2026-11-22T10:00:00.000Z", name: "Ben Rossi" } });
-    events.send("computer", { chatId: 4, botId: 9, control: null });
-    events.send("computer", { chatId: 5, botId: 9 });
-    expect(computerNews.value).toEqual({ "4 9": 2, "5 9": 1 });
-    expect(computers, "a person's id, or null once its bot has it back").toEqual([
-      { chatId: "4", botId: "9", control: "2" }, { chatId: "4", botId: "9", control: null }, { chatId: "5", botId: "9", control: null }
+    events.send("computer", { chatId: 4, control: { userId: 2, since: "2026-11-22T10:00:00.000Z", name: "Ben Rossi" } });
+    events.send("computer", { chatId: 4, control: null });
+    events.send("computer", { chatId: 5 });
+    expect(computerNews.value).toEqual({ 4: 2, 5: 1 });
+    expect(computers, "a person's id, or null once its leader has it back").toEqual([
+      { chatId: "4", control: "2" }, { chatId: "4", control: null }, { chatId: "5", control: null }
     ]);
   });
 });

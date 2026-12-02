@@ -6,13 +6,15 @@ import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
  * The home's Builder moving into every app's chat (O26, D-112), for the chats' records (chatRepository.js).
  * @param {ResourceHandle} conversations
  * @param {ResourceHandle} chatBots
+ * @param {ResourceHandle} botRoutines
  * @param {(options: object) => string | null} personOrNull the caller's person, or null for work done for no one
  */
-export function builderChanger(conversations, chatBots, personOrNull) {
+export function builderChanger(conversations, chatBots, botRoutines, personOrNull) {
   /**
    * The home's Builder changed (O26, D-112): in every app's chat the new Builder (`toBotId`) is seated after the bots
-   * there, where it isn't already; the old one stays a member until someone removes it. Answers the ids of every app's
-   * chat, whose Builder each changed, for their lines. Three statements, however many apps.
+   * there, where it isn't already, and leads it (D-197: an app's chat is its Builder's), with the other bots' routines
+   * there; the old one stays a member until someone removes it. Answers the ids of every app's chat, whose Builder each
+   * changed, for their lines. Four reads and writes, then two for each app's chat.
    * @param {{ toBotId: string }} change
    */
   return async function changeAppBuilder({ toBotId }, txOptions) {
@@ -36,6 +38,17 @@ export function builderChanger(conversations, chatBots, personOrNull) {
         onConflict: { keys: ["conversationId", "workspaceId", "botId"], action: "ignore" },
         returning: "none"
       });
+    }
+    // In each app's chat, the new Builder's seat there leads it, and the other bots' routines there go to it: its seats
+    // in one read, then the chat and its routines changed, one statement each.
+    const builderSeats = await chatBots.queryAll({ filters: { conversationIds: ids, botId: String(toBotId) }, fields: ["conversationId"] }, passedOn(txOptions));
+    for (const seat of builderSeats) {
+      const chatId = String(seat.conversationId);
+      await conversations.patch(chatId, { leadChatBotId: String(seat.id) }, { ...passedOn(txOptions), returning: "none" });
+      const others = seats
+        .filter((entry) => String(entry.conversationId) === chatId && String(entry.botId) !== String(toBotId))
+        .map((entry) => String(entry.id));
+      if (others.length) await botRoutines.patchWhere({ chatBotIds: others }, { chatBotId: String(seat.id) }, { ...passedOn(txOptions), returning: "none" });
     }
     return ids;
   };

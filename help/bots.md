@@ -91,7 +91,7 @@ Open the bot's card: select the bot under **Bots** in the sidebar, and in your c
 - **Change its template.** Select **Change template** under the template. See below.
 - **Teach it.** Add text and files it should know, for everyone it talks with, under **Knowledge**, below Instructions. See [What a bot knows](#what-a-bot-knows).
 - **Look after its routines.** Each routine has an on/off switch. Right-click one for **Pause** or **Resume**, **Edit** and **Delete**. Only the person who set a routine up can resume or edit it. See [Skills, routines and watches](/help/skills-and-routines).
-- **Browse its files** on the **Files** tab: the file browser, open at the bot's own files, with every other place you can open (this chat, **Home files**, the other bots' files, your rooms) beside them, so you can copy or move a file to any of them (see [Files, documents and pictures](/help/files)). See what it made in the chats you can open on the **Library** tab. Its **Computer** tab shows its computer in the chat you opened the card from; it has one in each chat it's in.
+- **Browse its files** on the **Files** tab: the file browser, open at the bot's own files, with every other place you can open (this chat, **Home files**, the other bots' files, your rooms) beside them, so you can copy or move a file to any of them (see [Files, documents and pictures](/help/files)). See what it made in the chats you can open on the **Library** tab. Its **Computer** tab, in your chat with the bot, shows that chat's computer, which the bot uses as it leads the chat; opened beside another chat, it lists the chats you share with it and marks those it leads. Each chat has one computer, used by the bot that leads it.
 
 Only the person who made the bot and the home's owners and admins can rename it or change its additions or its template; everyone else in the home can read them. A bot's name, template and additions are the same for everyone in your home, so renaming a bot renames it for everybody.
 
@@ -249,8 +249,8 @@ The person who made the bot and the home's owners and admins. Some bots can't be
 - **It's listed under Archived bots**, at the end of **Bots** in the sidebar, with the day it left, such as "Bot · left 20 Nov". Its card says who archived it and when.
 - **It stays in its chats,** greyed out, with "left" by its name, and never answers, even when named. Everyone else in those chats carries on as before.
 - **Your chat with it says it has left,** for example "Ledger has left Rossi family. Resume it to talk again."
-- **Nothing runs.** Its routines and watches pause, with a **Paused while archived** line in each chat saying which. Work waiting to run, such as an answer for another bot, is dropped, and an app button that hands it a task says it's archived.
-- **It costs nothing.** Its computers go to sleep and can't be woken.
+- **Nothing runs.** In each chat it led, the next bot leads, with the chat's computer and the archived bot's routines there. Its other routines and its watches pause, with a **Paused while archived** line in each chat saying which. Work waiting to run, such as an answer for another bot, is dropped, and an app button that hands it a task says it's archived.
+- **It costs nothing.** It uses no chat's computer while it's archived.
 - **It's out of the way.** It isn't offered when you invite bots into a room, in **@** mentions, or to other bots that ask for help.
 - **Ready-made sets** and **Add bots**' suggestions count it as already in the home, marked **Archived in this home**, and don't add another: resume it instead.
 

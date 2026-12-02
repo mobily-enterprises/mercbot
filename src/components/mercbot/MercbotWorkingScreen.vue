@@ -3,28 +3,25 @@ import { computed } from "vue";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
 import { useComputerStream } from "./computerApi.js";
 
-// A working bot's computer in this chat, live under the status line while it works (D-187), so the person watches it
-// work however far the chat has moved on. Shown only while the computer is awake: a bot working without it shows none.
+// The chat's computer, live under the status line while its bots work (D-187, D-197), so the person watches the work
+// however far the chat has moved on. Shown only while the computer is awake: work without it shows none.
 const props = defineProps({
-  // The bot working: { id, name }.
-  bot: { type: Object, required: true },
   chatId: { type: String, required: true }
 });
 const emit = defineEmits(["open"]);
 
-const target = computed(() => ({ id: String(props.bot.id), chat: props.chatId }));
-const { state } = useComputerStream(target, computed(() => true));
+const { state } = useComputerStream(computed(() => props.chatId), computed(() => true));
 </script>
 
 <template>
   <section v-if="state === 'awake'" class="mb-working-screen">
-    <button type="button" class="mb-working-screen__label" @click="emit('open', String(bot.id))">
+    <button type="button" class="mb-working-screen__label" @click="emit('open')">
       <v-icon icon="$laptop" size="14" />
-      <span class="mb-working-screen__name">{{ bot.name }}'s computer</span>
+      <span class="mb-working-screen__name">This chat's computer</span>
       <v-icon icon="$expand" size="16" />
     </button>
     <div class="mb-working-screen__screen">
-      <MercbotVncScreen :bot-id="target" awake />
+      <MercbotVncScreen :chat-id="chatId" awake />
     </div>
   </section>
 </template>

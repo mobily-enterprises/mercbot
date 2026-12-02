@@ -1,6 +1,6 @@
 # Rooms, people and bots
 
-Everything you do in Mercbot happens in chats. A home's people and its bots are its members, and the sidebar lists them in three sections: **Rooms**, shared places to talk, **People**, everyone else in the home, and **Bots**, the home's bots. This page explains the sidebar, rooms, your private chats with a person or a bot, Public and Private rooms, who answers, mentioning people and reacting, what belongs to a chat, the bots' computers, inviting people and bots, continuing a chat with others, the everyone chat, organising the sidebar, and archiving.
+Everything you do in Mercbot happens in chats. A home's people and its bots are its members, and the sidebar lists them in three sections: **Rooms**, shared places to talk, **People**, everyone else in the home, and **Bots**, the home's bots. This page explains the sidebar, rooms, your private chats with a person or a bot, Public and Private rooms, who answers, mentioning people and reacting, what belongs to a chat, the chat's computer and its leader, inviting people and bots, continuing a chat with others, the everyone chat, organising the sidebar, and archiving.
 
 ## The sidebar
 
@@ -96,19 +96,21 @@ What a bot makes in a chat belongs to that chat: the files it saves go in the ch
 
 A bot never puts something where more people can open it by itself. From a Private chat, it asks you on a card before it saves anything in its own folder or the home's shared folder. See [Files, documents and pictures](/help/files).
 
-## The bots' computers
+## The chat's computer
 
-In a chat, each bot has its own computer. Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open **Chat details**, then its **Computers** tab: each bot's is listed on its own, as "Chef's computer", never merged with another's.
+Each chat has one computer, and one of its bots leads the chat and uses it. Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open **Chat details**, then its **Computer** tab: it shows "This chat's computer", with "Run by" and the bot that leads the chat. A chat with no bots says "No bots in this chat, so its computer isn't used."
 
-- **Who can use it.** Each one says it belongs to this chat. In a Public chat: "It belongs to this chat. The chat is public, so everyone in *your home* can watch it and use what's signed in on it." In a Private chat: "It belongs to this chat. Only the chat's members can watch it and use what's signed in on it."
+- **Who can use it.** It says it belongs to this chat. In a Public chat: "It belongs to this chat. The chat is public, so everyone in *your home* can watch it and use what's signed in on it." In a Private chat: "It belongs to this chat. Only the chat's members can watch it and use what's signed in on it."
 - **Signed in on it** lists the sites and accounts signed in on that computer, or **Nothing yet**. When a bot signs in to a site there, it says so in the chat: "Everyone who can open this chat can use this sign-in."
 - **Watch** opens the computer's screen to follow what the bot does.
-- **Take over** gives you control. While you have it, the bot doesn't act on that computer, and the screen says "You have control. Chef waits until you hand it back." Select **Hand back** when you're done (or press **Escape**).
-- The chat shows a line when someone takes over ("Anna took over Chef's computer.") and when they hand it back ("Anna handed Chef's computer back.").
-- **When someone else has control,** the computer says so, for example "Anna has control of Chef's computer. You can still take it over, or hand it back to Chef." Anyone who can open the chat can take it over from them or hand it back to the bot, and the chat's line names who it was taken from ("Ben took over Chef's computer from Anna."). You can also just watch.
-- **Reset** starts that computer afresh, after asking: its browser closes, and what's signed in on it and its website data are cleared. The chat and its files stay. The chat's maker and the home's owners and admins can reset a chat's computers, and in your chat with one bot, you can.
+- **Take over** gives you control. While you have it, no bot acts on that computer, and the screen says "You have control. Chef waits until you hand it back." Select **Hand back** when you're done (or press **Escape**).
+- The chat shows a line when someone takes over ("Anna took over the chat's computer.") and when they hand it back ("Anna handed the chat's computer back.").
+- **When someone else has control,** the computer says so, for example "Anna has control of this chat's computer. You can still take it over, or hand it back to Chef." Anyone who can open the chat can take it over from them or hand it back to the bot, and the chat's line names who it was taken from ("Ben took over the chat's computer from Anna."). You can also just watch.
+- **Reset** starts that computer afresh, after asking: its browser closes, and what's signed in on it and its website data are cleared. The chat and its files stay. The chat's maker and the home's owners and admins can reset a chat's computer, and in your chat with one bot, you can.
 
-In your chat with one bot, the bot's card has the same on its **Computer** tab. A bot's card opened from another chat says it has its own computer in each chat it's in, and lists the chats you share with it. See [The bots' computer and connected apps](/help/computer-and-apps).
+**The chat's leader.** The leader is the first bot in the chat, or the one chosen in **Chat details**, where it's listed first among the bots, marked "· leads this chat". Only the leader uses the chat's computer, and only it runs routines in the chat; other bots in the chat ask it with an @mention when a step needs the computer. Anyone who may invite bots to the chat can make another bot the leader with the star beside it, **Make *Chef* leader**, and the chat says "Chef leads this chat now: it uses the chat's computer and runs its routines." If the leader is taken out, archived or deleted, the next bot leads. Either way, the other bots' routines in the chat move to the new leader, with a line in the chat. Bots joining or leaving never put the computer to sleep.
+
+In your chat with one bot, the bot's card has the same on its **Computer** tab: "Chef leads this chat and uses its computer." A bot's card opened from another chat says each chat has one computer, which the bot that leads it uses, and lists the chats you share with it, marking those it leads. See [The bots' computer and connected apps](/help/computer-and-apps).
 
 ## Invite people and bots
 
@@ -149,7 +151,7 @@ To jump between chats, press **Ctrl+Alt+1** to **9** for the chats in sidebar or
 - **Unarchive**, from the chat's row under **Archived chats** or its **Chat details**, brings it back.
 - **A Private room isn't archived,** and neither is a private chat with a person or a bot. Each of a Private room's members puts it away for themselves with **Hide from sidebar**, on the room's row or in its **Chat details**, and it moves to their **Hidden chats**; the others' lists don't change. Your chat with a person or a bot isn't hidden: it's their row under **People** or **Bots**, which stays in your sidebar. Mercbot offers no **Archive** there, and asked to archive one, it answers: "A Private room isn't archived: hide it from your sidebar instead." or "A chat with a person or a bot isn't archived: it stays in your sidebar."
 - **The everyone chat** can't be archived at all.
-- **Delete** a chat to remove it for good: "This chat goes for everyone in it, with its whole history, its files and its bots' computers. Its bots stay in the home. This can't be undone."
+- **Delete** a chat to remove it for good: "This chat goes for everyone in it, with its whole history, its files and its computer. Its bots stay in the home. This can't be undone."
 
 The person who started a room, and the home's owners and admins, can archive a Public room, unarchive a chat and delete one. To put a room away only for yourself, hide it from your sidebar.
 

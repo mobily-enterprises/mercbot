@@ -1,13 +1,14 @@
 import type { TestInfo } from "@playwright/test";
 import { connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, test, type Page } from "./harness";
 
-// A chat's computers (D14, D16), on the Test Preview target, with a public chat of the test's own in the fixture home
-// with Otto and Vera in it. Each bot in a chat has its own computer, the chat's: Chat details → Computers lists
-// "Otto's computer" and "Vera's computer", each saying it belongs to this chat and who can watch it and use what's
-// signed in on it, its state, and what's signed in on it (Gmail and a coding tool on Otto's, as its saved browser
-// lists them; nothing yet on Vera's). Take over gives the person control: the live view says so, the server keeps it
-// and the chat has a line for it; Hand back gives it back, with its own line. Screenshots light, dark and phone of the
-// Computers tab, asleep and with the person in control, are the output. The test deletes the chat it makes, and the computers with it.
+// A chat's computer (D14, D16, D-197), on the Test Preview target, with a public chat of the test's own in the fixture
+// home with Otto and Vera in it. The chat has one computer, run by its leader (Otto, the first bot): Chat details →
+// Computer shows "This chat's computer", "Run by Otto", that it belongs to this chat and who can watch it and use what's
+// signed in on it, its state, and what's signed in on it (Gmail and a coding tool, as its saved browser lists them).
+// Take over gives the person control: the live view says so, the server keeps it and the chat has a line for it; Hand
+// back gives it back, with its own line. Make leader on Vera makes her run it, with its line. Screenshots light, dark
+// and phone of the Computer tab, asleep and with the person in control, are the output. The test deletes the chat it
+// makes, and its computer with it.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/chat-computers.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
@@ -27,7 +28,7 @@ async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () 
   if (size) await page.setViewportSize(size);
 }
 
-test("Chat details → Computers lists each bot's computer in the chat, and Take over then Hand back moves its control", async ({ page }, testInfo) => {
+test("Chat details → Computer shows the chat's one computer, run by its leader; Take over then Hand back moves its control; Make leader changes who runs it", async ({ page }, testInfo) => {
   const knex = connectTestDb();
   let chatId = "";
   try {
@@ -39,11 +40,10 @@ test("Chat details → Computers lists each bot's computer in the chat, and Take
     const title = `Errands ${Date.now().toString(36)}`;
     const made = await seedChat(knex, { homeId, title, people: [me], bots: [otto, vera], madeBy: me });
     chatId = made.id;
-    const ottoSeat = String(made.chatBotIds.get(otto));
-    // What Otto's saved browser in this chat lists as signed in: a website and a coding tool (C's sign_ins).
+    // What the chat's saved browser lists as signed in: a website and a coding tool (C's sign_ins).
     const since = new Date().toISOString();
-    await knex("bot_browser_state").insert({
-      chat_bot_id: ottoSeat,
+    await knex("chat_browser_state").insert({
+      conversation_id: chatId,
       workspace_id: homeId,
       sign_ins: JSON.stringify([{ label: "Gmail", kind: "site", since }, { label: "Claude Code", kind: "coding", since }])
     });
@@ -51,80 +51,91 @@ test("Chat details → Computers lists each bot's computer in the chat, and Take
     await openShell(page, `?chat=${chatId}`);
     await shell.chat(page).getByRole("button", { name: `${title} details`, exact: true }).click();
     const details = shell.details(page, "Chat details");
-    await details.getByRole("tab", { name: "Computers", exact: true }).click();
-    const computers = details.getByRole("region", { name: "Computers" });
+    await details.getByRole("tab", { name: "Computer", exact: true }).click();
+    const computer = details.getByRole("region", { name: "This chat's computer" });
 
-    // One computer for each bot in the chat, in the chat's order, each the chat's.
+    // One computer, the chat's, run by its leader.
     const line = `It belongs to this chat. The chat is public, so everyone in ${home.name} can watch it and use what's signed in on it.`;
-    await expect(computers.locator("li.mb-chat-computer")).toHaveCount(2);
-    const ottos = computers.getByRole("listitem", { name: "Otto's computer", exact: true });
-    const veras = computers.getByRole("listitem", { name: "Vera's computer", exact: true });
-    for (const [computer, bot] of [[ottos, "Otto"], [veras, "Vera"]] as const) {
-      await expect(computer.locator(".mb-chat-computer__name")).toHaveText(`${bot}'s computer`);
-      await expect(computer.locator(".mb-chat-computer__line")).toHaveText(line);
-      await expect(computer.locator(".mb-chat-computer__state")).toHaveText("Asleep");
-      await expect(computer.getByText("Signed in on it", { exact: true })).toBeVisible();
-      await expect(computer.getByRole("button", { name: "Watch", exact: true })).toBeEnabled();
-      await expect(computer.getByRole("button", { name: "Take over", exact: true })).toBeEnabled();
-    }
-    await expect(ottos.locator(".mb-chat-computer__signins li")).toHaveText(["Gmail", "Claude Code (coding)"]);
-    await expect(veras.locator(".mb-chat-computer__none")).toHaveText("Nothing yet.");
+    await expect(computer.locator(".mb-chat-computer")).toHaveCount(1);
+    await expect(computer.locator(".mb-chat-computer__name")).toHaveText("This chat's computer");
+    await expect(computer.locator(".mb-chat-computer__leader")).toHaveText("Run by Otto");
+    await expect(computer.locator(".mb-chat-computer__line")).toHaveText(line);
+    await expect(computer.locator(".mb-chat-computer__state")).toHaveText("Asleep");
+    await expect(computer.getByText("Signed in on it", { exact: true })).toBeVisible();
+    await expect(computer.locator(".mb-chat-computer__signins li")).toHaveText(["Gmail", "Claude Code (coding)"]);
+    await expect(computer.getByRole("button", { name: "Watch", exact: true })).toBeEnabled();
+    await expect(computer.getByRole("button", { name: "Take over", exact: true })).toBeEnabled();
     await shots(page, testInfo, "chat-computers", async () => {
-      if (!(await computers.isVisible())) await shell.chat(page).getByRole("button", { name: "Chat details" }).click();
-      await expect(computers.locator("li.mb-chat-computer")).toHaveCount(2);
+      if (!(await computer.isVisible())) await shell.chat(page).getByRole("button", { name: "Chat details" }).click();
+      await expect(computer.locator(".mb-chat-computer")).toHaveCount(1);
     });
 
-    // Take over Otto's: the live view says the person has control, and the server keeps it.
+    // Take it over: the live view says the person has control, and the server keeps it.
+    const computerPath = `/api${HOME}/chats/${chatId}/computer`;
     const tookOver = page.waitForResponse((response) => response.request().method() === "POST" &&
-      new URL(response.url()).pathname === `/api${HOME}/bots/${otto}/computer/take-over`);
-    await ottos.getByRole("button", { name: "Take over", exact: true }).click();
-    const taken = await tookOver;
-    expect(new URL(taken.url()).searchParams.get("chat")).toBe(chatId);
-    const { control } = await taken.json();
+      new URL(response.url()).pathname === `${computerPath}/take-over`);
+    await computer.getByRole("button", { name: "Take over", exact: true }).click();
+    const { control } = await (await tookOver).json();
     expect(String(control.userId)).toBe(me);
-    const live = page.getByRole("dialog", { name: "Otto's computer" });
+    const live = page.getByRole("dialog", { name: "This chat's computer" });
+    await expect(live.locator(".mb-live__whose")).toHaveText(`Run by Otto · ${line}`);
     await expect(live.getByText("You have control. Otto waits until you hand it back.")).toBeVisible();
-    const held = await knex("bot_computers").where({ chat_bot_id: ottoSeat }).first();
+    const held = await knex("chat_computers").where({ conversation_id: chatId }).first();
     expect(String(held.controlled_by)).toBe(me);
 
-    // Hand back, from the live view: the bot has it again, and Take over is offered again.
+    // Hand back, from the live view: its leader has it again, and Take over is offered again.
     const handedBack = page.waitForResponse((response) => response.request().method() === "POST" &&
-      new URL(response.url()).pathname === `/api${HOME}/bots/${otto}/computer/hand-back`);
+      new URL(response.url()).pathname === `${computerPath}/hand-back`);
     await live.getByRole("button", { name: "Hand back", exact: true }).click();
     expect((await (await handedBack).json()).control).toBeNull();
-    expect((await knex("bot_computers").where({ chat_bot_id: ottoSeat }).first()).controlled_by).toBeNull();
+    expect((await knex("chat_computers").where({ conversation_id: chatId }).first()).controlled_by).toBeNull();
     await expect(live.getByText("You have control. Otto waits until you hand it back.")).toHaveCount(0);
     if (await live.isVisible()) await live.getByRole("button", { name: "Close the live view" }).click();
-    await expect(ottos.getByRole("button", { name: "Take over", exact: true })).toBeEnabled();
-    await expect(ottos.getByRole("button", { name: "Hand back", exact: true })).toHaveCount(0);
+    await expect(computer.getByRole("button", { name: "Take over", exact: true })).toBeEnabled();
+    await expect(computer.getByRole("button", { name: "Hand back", exact: true })).toHaveCount(0);
 
-    // Taken over again (through the server, so no live view covers the panel): Otto's computer says who has control and
-    // offers Hand back in place of Take over, and Vera's is its own; Hand back there gives it back.
+    // Taken over again (through the server, so no live view covers the panel): it says who has control and offers Hand
+    // back in place of Take over; Hand back there gives it back.
     const api = await homeApi(page);
-    expect(String((await api.post(`/bots/${otto}/computer/take-over?chat=${chatId}`)).control.userId)).toBe(me);
-    await expect(ottos.locator(".mb-chat-computer__state")).toHaveText("Awake · You have control");
-    await expect(ottos.getByRole("button", { name: "Hand back", exact: true })).toBeVisible();
-    await expect(ottos.getByRole("button", { name: "Take over", exact: true })).toHaveCount(0);
-    await expect(veras.locator(".mb-chat-computer__state")).toHaveText("Asleep");
+    expect(String((await api.post(`/chats/${chatId}/computer/take-over`)).control.userId)).toBe(me);
+    await expect(computer.locator(".mb-chat-computer__state")).toHaveText("Awake · You have control");
+    await expect(computer.getByRole("button", { name: "Hand back", exact: true })).toBeVisible();
+    await expect(computer.getByRole("button", { name: "Take over", exact: true })).toHaveCount(0);
     await shots(page, testInfo, "computers-in-control", async () => {
-      if (!(await computers.isVisible())) await shell.chat(page).getByRole("button", { name: "Chat details" }).click();
-      await expect(ottos.locator(".mb-chat-computer__state")).toHaveText("Awake · You have control");
+      if (!(await computer.isVisible())) await shell.chat(page).getByRole("button", { name: "Chat details" }).click();
+      await expect(computer.locator(".mb-chat-computer__state")).toHaveText("Awake · You have control");
     });
     const rowHandBack = page.waitForResponse((response) => response.request().method() === "POST" &&
-      new URL(response.url()).pathname === `/api${HOME}/bots/${otto}/computer/hand-back`);
-    await ottos.getByRole("button", { name: "Hand back", exact: true }).click();
+      new URL(response.url()).pathname === `${computerPath}/hand-back`);
+    await computer.getByRole("button", { name: "Hand back", exact: true }).click();
     expect((await (await rowHandBack).json()).control).toBeNull();
-    await expect(ottos.locator(".mb-chat-computer__state")).toHaveText("Awake");
-    await expect(ottos.getByRole("button", { name: "Take over", exact: true })).toBeEnabled();
+    await expect(computer.locator(".mb-chat-computer__state")).toHaveText("Awake");
+    await expect(computer.getByRole("button", { name: "Take over", exact: true })).toBeEnabled();
+
+    // Make leader on Vera, from the chat's bots: she leads it now, listed first, and runs its computer.
+    await details.getByRole("tab", { name: "Chat", exact: true }).click();
+    const bots = details.getByRole("region", { name: "Bots" });
+    await expect(bots.locator(".mb-chat-details__member-name")).toHaveText(["Otto · leads this chat", "Vera"]);
+    await expect(bots.getByRole("button", { name: "Make Otto leader", exact: true })).toHaveCount(0);
+    const chosen = page.waitForResponse((response) => response.request().method() === "PUT" &&
+      new URL(response.url()).pathname === `/api${HOME}/chats/${chatId}/leader`);
+    await bots.getByRole("button", { name: "Make Vera leader", exact: true }).click();
+    expect(String((await (await chosen).json()).chat.leaderBotId)).toBe(vera);
+    await expect(bots.locator(".mb-chat-details__member-name")).toHaveText(["Vera · leads this chat", "Otto"]);
+    await details.getByRole("tab", { name: "Computer", exact: true }).click();
+    await expect(computer.locator(".mb-chat-computer__leader")).toHaveText("Run by Vera");
 
     // The chat has a line for each, as Mercbot's own.
     const lines = await knex("messages").where({ conversation_id: chatId, kind: "event" }).orderBy("id").select("role", "body");
-    const took = expect.stringMatching(/^.+ took over Otto's computer\.$/u);
-    const gave = expect.stringMatching(/^.+ handed Otto's computer back\.$/u);
-    expect(lines.map((row) => [row.role, String(row.body.text)])).toEqual([["system", took], ["system", gave], ["system", took], ["system", gave]]);
+    const took = expect.stringMatching(/^.+ took over the chat's computer\.$/u);
+    const gave = expect.stringMatching(/^.+ handed the chat's computer back\.$/u);
+    const leads = "Vera leads this chat now: it uses the chat's computer and runs its routines.";
+    expect(lines.map((row) => [row.role, String(row.body.text)])).toEqual([
+      ["system", took], ["system", gave], ["system", took], ["system", gave], ["system", leads]
+    ]);
   } finally {
     if (page.url() !== "about:blank") await page.goto("about:blank");
-    // Through the server first, so the computers it woke go to sleep with the chat (C); the rows go either way.
+    // Through the server first, so the computer it woke goes to sleep with the chat (C); the rows go either way.
     if (chatId) {
       await (await homeApi(page)).answer("DELETE", `/chats/${chatId}`).catch(() => null);
       await knex("conversations").where({ id: chatId }).del();

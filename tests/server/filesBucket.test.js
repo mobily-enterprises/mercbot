@@ -321,7 +321,7 @@ test("a computer's screenshot, a bot's command outputs in a chat, a profile pict
   assert.deepEqual(await two.store.computerIds(), ["5"]);
   await two.store.removeComputerFolder(5);
   assert.deepEqual(await one.store.computerIds(), []);
-  assert.ok(![...s3.objects.keys()].some((key) => key.startsWith("computers/")));
+  assert.ok(![...s3.objects.keys()].some((key) => key.startsWith("rooms/")));
 
   await writeFile(path.join(await one.store.runsFolder(9), "17.log"), "whole output");
   await one.store.settleRuns(9);

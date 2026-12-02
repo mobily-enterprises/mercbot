@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 
-// The bot computers' rows (D-15): which server runs each computer and its state (bot_computers),
-// the servers and when each was last seen (mercbot_servers), the servers' shared secret
-// (mercbot_settings) and one-time screen tickets (computer_tickets), who has control of each
-// computer and what's signed in on it (D16). Computers run on no request and pass between servers,
-// so every read and write here is in the computer feature's system context, by the computer's id,
-// its bot's chat_bots id (D14); a computer's rows are created in its chat's home. The database's
-// clock (now()) decides which servers are alive, as every server reads it.
+// The computers' rows (D-15): which server runs each computer and its state (chat_computers), the servers and when
+// each was last seen (mercbot_servers), the servers' shared secret (mercbot_settings), one-time screen tickets
+// (chat_computer_tickets), who has control of each computer and what's signed in on it (D16), and its saved browser
+// (chat_browser_state). A computer is its chat's (D-197), so its id is its chat's id. Computers run on no request and
+// pass between servers, so every read and write here is in the computer feature's system context, by the computer's
+// id; a computer's rows are created in its chat's home. The database's clock (now()) decides which servers are alive,
+// as every server reads it.
 
 const ALIVE_SECONDS = 45;
 const SERVER_DAYS = 1;
@@ -15,8 +15,8 @@ const TICKET_SECONDS = 30;
 // The most sign-ins a computer's panel lists: the newest.
 const SIGN_INS_KEPT = 30;
 
-/** The search entries the owns entries of bot_computers, mercbot_servers and computer_tickets add. */
-export const BOT_COMPUTER_FILTERS = Object.freeze({
+/** The search entries the owns entries of chat_computers, mercbot_servers and chat_computer_tickets add. */
+export const COMPUTER_FILTERS = Object.freeze({
   serverId: { type: "string", actualField: "server_id", filterOperator: "=" },
   awake: {
     type: "boolean",
@@ -45,7 +45,6 @@ export const TICKET_FILTERS = Object.freeze({
 
 // Nobody has control: the bot's own (D16).
 const NO_CONTROL = Object.freeze({ controlledBy: null, controlledAt: null });
-
 /** A computer row's control, `{ userId, since }`, or null. */
 const controlOf = (row) => (row?.controlledBy == null
   ? null
@@ -58,7 +57,7 @@ const controlOf = (row) => (row?.controlledBy == null
  * @param {(computerId: string, options: object) => Promise<string | null>} dependencies.homeOf the computer's chat's home
  */
 export function createComputerRecords({ resources, system, homeOf }) {
-  const { botComputers, botBrowserState, computerTickets, mercbotServers, mercbotSettings } = resources;
+  const { chatComputers: computers, chatBrowserState: browsers, chatComputerTickets: tickets, mercbotServers, mercbotSettings } = resources;
 
   /** The secret every server signs its calls to another with, made once (D-15). */
   async function sharedSecret() {
@@ -87,13 +86,13 @@ export function createComputerRecords({ resources, system, homeOf }) {
 
   /** The home's computers that aren't asleep, on any server. */
   async function awakeInHome(workspaceId) {
-    const found = await botComputers.queryAll({ filters: { workspaceId: String(workspaceId), awake: true }, fields: ["id"] }, system());
-    return found.map((computer) => String(computer.id));
+    const awake = await computers.queryAll({ filters: { workspaceId: String(workspaceId), awake: true }, fields: ["id"] }, system());
+    return awake.map((computer) => String(computer.id));
   }
 
   /** A server's computers after it restarted: all asleep, in every home, and nobody's in control of them any more. */
-  function putToSleep(serverId) {
-    return botComputers.patchWhere({ serverId }, { state: "asleep", url: "", ...NO_CONTROL }, { ...system(), returning: "none" });
+  async function putToSleep(serverId) {
+    await computers.patchWhere({ serverId }, { state: "asleep", url: "", ...NO_CONTROL }, { ...system(), returning: "none" });
   }
 
   /**
@@ -102,16 +101,18 @@ export function createComputerRecords({ resources, system, homeOf }) {
    */
   function withComputer(computerId, work) {
     const options = system();
-    return retryLostInsertRace(options, () => botComputers.withTransaction(options, async (txOptions) => {
-      const current = await botComputers.lock(computerId, { ...txOptions, missing: "skip", fields: ["serverId", "controlledBy", "controlledAt"] });
-      return work(current, txOptions);
+    const key = String(computerId);
+    return retryLostInsertRace(options, () => computers.withTransaction(options, async (txOptions) => {
+      const current = await computers.lock(key, { ...txOptions, missing: "skip", fields: ["serverId", "controlledBy", "controlledAt"] });
+      return work(current, txOptions, (changes) => computers.patch(key, changes, { ...txOptions, returning: "none" }));
     }));
   }
 
   async function createComputer(computerId, fields, txOptions) {
     const workspaceId = await homeOf(computerId, txOptions);
     if (!workspaceId) return false;
-    await botComputers.create({ id: computerId, workspaceId, ...fields }, { ...txOptions, returning: "none" });
+    const key = String(computerId);
+    await computers.create({ id: key, workspaceId, ...fields }, { ...txOptions, returning: "none" });
     return true;
   }
 
@@ -127,10 +128,10 @@ export function createComputerRecords({ resources, system, homeOf }) {
    */
   function recordState(computerId, serverId, { state, url, error }) {
     const key = String(computerId);
-    const write = () => withComputer(key, async (current, txOptions) => {
+    const write = () => withComputer(key, async (current, txOptions, patch) => {
       if (!current) return createComputer(key, { serverId, state, url, error }, txOptions);
       if (current.serverId !== serverId) return false;
-      await botComputers.patch(key, { state, url, error, ...(state === "asleep" ? NO_CONTROL : {}) }, { ...txOptions, returning: "none" });
+      await patch({ state, url, error, ...(state === "asleep" ? NO_CONTROL : {}) });
       return true;
     });
     const written = (writing.get(key) ?? Promise.resolve()).then(write);
@@ -158,10 +159,7 @@ export function createComputerRecords({ resources, system, homeOf }) {
    */
   async function liveServers() {
     const servers = await mercbotServers.queryAll({ filters: { seenWithinSeconds: ALIVE_SECONDS }, fields: ["id"] }, system());
-    const counts = await botComputers.aggregate(
-      { measures: { awake: { count: "id" } }, groupBy: ["serverId"], filters: { awake: true } },
-      system()
-    );
+    const counts = await computers.aggregate({ measures: { awake: { count: "id" } }, groupBy: ["serverId"], filters: { awake: true } }, system());
     const awake = new Map(counts.map((row) => [String(row.serverId), Number(row.awake) || 0]));
     return servers.map((server) => ({ id: String(server.id), awake: awake.get(String(server.id)) ?? 0 }));
   }
@@ -185,10 +183,10 @@ export function createComputerRecords({ resources, system, homeOf }) {
 
   /** Take the computer for the server given unless a live server already has it. */
   function claim(computerId, serverId) {
-    return withComputer(String(computerId), async (current, txOptions) => {
+    return withComputer(String(computerId), async (current, txOptions, patch) => {
       if (!current) return createComputer(String(computerId), { serverId }, txOptions);
       if (current.serverId !== serverId && await liveServer(current.serverId, txOptions)) return false;
-      await botComputers.patch(String(computerId), { serverId }, { ...txOptions, returning: "none" });
+      await patch({ serverId });
       return true;
     });
   }
@@ -198,7 +196,8 @@ export function createComputerRecords({ resources, system, homeOf }) {
    * `control` its controller's `{ userId, since }` or null.
    */
   async function owner(computerId) {
-    const found = await botComputers.get(String(computerId), { fields: ["serverId", "state", "url", "error", "controlledBy", "controlledAt"] }, { ...system(), missing: "skip" });
+    const key = String(computerId);
+    const found = await computers.get(key, { fields: ["serverId", "state", "url", "error", "controlledBy", "controlledAt"] }, { ...system(), missing: "skip" });
     const server = found ? await liveServer(found.serverId) : null;
     if (!server) return null;
     return {
@@ -213,7 +212,8 @@ export function createComputerRecords({ resources, system, homeOf }) {
 
   /** Who has control of the computer, `{ userId, since }`, or null; a computer that's asleep has none. */
   async function control(computerId) {
-    const found = await botComputers.get(String(computerId), { fields: ["controlledBy", "controlledAt"] }, { ...system(), missing: "skip" });
+    const key = String(computerId);
+    const found = await computers.get(key, { fields: ["controlledBy", "controlledAt"] }, { ...system(), missing: "skip" });
     return found ? controlOf(found) : null;
   }
 
@@ -223,17 +223,18 @@ export function createComputerRecords({ resources, system, homeOf }) {
    * the computer has no row.
    */
   function giveControl(computerId, userId) {
-    return withComputer(String(computerId), async (current, txOptions) => {
+    return withComputer(String(computerId), async (current, _txOptions, patch) => {
       if (!current) return null;
       const changes = userId == null ? NO_CONTROL : { controlledBy: String(userId), controlledAt: new Date().toISOString() };
-      await botComputers.patch(String(computerId), changes, { ...txOptions, returning: "none" });
+      await patch(changes);
       return { before: controlOf(current), control: controlOf(changes) };
     });
   }
 
   /** What's signed in on the computer's browser, newest first: [{ label, kind, since }]. */
   async function signIns(computerId) {
-    const found = await botBrowserState.get(String(computerId), { fields: ["signIns"] }, { ...system(), missing: "skip" });
+    const key = String(computerId);
+    const found = await browsers.get(key, { fields: ["signIns"] }, { ...system(), missing: "skip" });
     return Array.isArray(found?.signIns) ? found.signIns : [];
   }
 
@@ -242,50 +243,44 @@ export function createComputerRecords({ resources, system, homeOf }) {
    * kept. It goes with the saved browser (a reset forgets both).
    */
   function noteSignIn(computerId, { label, kind }) {
-    const id = String(computerId);
+    const key = String(computerId);
     const entry = { label: String(label).slice(0, 200), kind, since: new Date().toISOString() };
     const options = system();
-    return retryLostInsertRace(options, () => botBrowserState.withTransaction(options, async (txOptions) => {
-      const before = await botBrowserState.lock(id, { ...txOptions, missing: "skip", fields: ["signIns"] });
+    return retryLostInsertRace(options, () => browsers.withTransaction(options, async (txOptions) => {
+      const before = await browsers.lock(key, { ...txOptions, missing: "skip", fields: ["signIns"] });
       const kept = Array.isArray(before?.signIns) ? before.signIns : [];
       const others = kept.filter((one) => one.kind !== entry.kind || one.label !== entry.label);
       const listed = [entry, ...others].slice(0, SIGN_INS_KEPT);
       if (before) {
-        await botBrowserState.patch(id, { signIns: listed }, { ...txOptions, returning: "none" });
+        await browsers.patch(key, { signIns: listed }, { ...txOptions, returning: "none" });
         return listed;
       }
-      const workspaceId = await homeOf(id, txOptions);
+      const workspaceId = await homeOf(String(computerId), txOptions);
       if (!workspaceId) return [];
-      await botBrowserState.create({ id, workspaceId, signIns: listed }, { ...txOptions, returning: "none" });
+      await browsers.create({ id: key, workspaceId, signIns: listed }, { ...txOptions, returning: "none" });
       return listed;
     }));
   }
 
-  /** A one-time ticket for the computer's screen, valid for 30 seconds; expired ones go first. */
+  /** A one-time ticket for the computer's screen, kept with its chat, valid for 30 seconds; expired ones go first. */
   async function issueTicket(computerId, ticket) {
     const workspaceId = await homeOf(String(computerId), system());
     if (!workspaceId) throw new Error("This computer's chat is gone.");
-    await computerTickets.deleteWhere({ expiredBy: new Date().toISOString() }, system());
-    await computerTickets.create(
-      {
-        id: ticket,
-        chatBotId: String(computerId),
-        workspaceId,
-        expiresAt: new Date(Date.now() + TICKET_SECONDS * 1000).toISOString()
-      },
-      { ...system(), returning: "none" }
-    );
+    await tickets.deleteWhere({ expiredBy: new Date().toISOString() }, system());
+    const expiresAt = new Date(Date.now() + TICKET_SECONDS * 1000).toISOString();
+    await tickets.create({ id: ticket, conversationId: String(computerId), workspaceId, expiresAt }, { ...system(), returning: "none" });
   }
 
   /** The computer a live ticket is for, or null. */
   async function ticketFor(ticket) {
-    const found = await computerTickets.get(String(ticket || ""), { fields: ["chatBotId", "expiresAt"] }, { ...system(), missing: "skip" });
-    return found && new Date(found.expiresAt) > new Date() ? { ticket: String(found.id), computerId: String(found.chatBotId) } : null;
+    const found = await tickets.get(String(ticket || ""), { fields: ["conversationId", "expiresAt"] }, { ...system(), missing: "skip" });
+    if (!found || new Date(found.expiresAt) <= new Date()) return null;
+    return { ticket: String(found.id), computerId: String(found.conversationId) };
   }
 
   /** Uses a ticket up: true once, for whoever deleted it. */
   async function useTicket(ticket) {
-    return (await computerTickets.delete(String(ticket), { ...system(), missing: "skip" })) != null;
+    return (await tickets.delete(String(ticket), { ...system(), missing: "skip" })) != null;
   }
 
   /**
@@ -296,21 +291,32 @@ export function createComputerRecords({ resources, system, homeOf }) {
    */
   function saveBrowser(computerId, changes) {
     const options = system();
-    const id = String(computerId);
-    return retryLostInsertRace(options, () => botBrowserState.withTransaction(options, async (txOptions) => {
-      const before = await botBrowserState.lock(id, { ...txOptions, missing: "skip", fields: ["profileFile"] });
-      if (before) return { before, saved: await botBrowserState.patch(id, changes, txOptions) };
-      const workspaceId = await homeOf(id, txOptions);
-      return workspaceId ? { before: null, saved: await botBrowserState.create({ id, workspaceId, ...changes }, txOptions) } : null;
+    const key = String(computerId);
+    return retryLostInsertRace(options, () => browsers.withTransaction(options, async (txOptions) => {
+      const before = await browsers.lock(key, { ...txOptions, missing: "skip", fields: ["profileFile"] });
+      if (before) return { before, saved: await browsers.patch(key, changes, txOptions) };
+      const workspaceId = await homeOf(String(computerId), txOptions);
+      return workspaceId ? { before: null, saved: await browsers.create({ id: key, workspaceId, ...changes }, txOptions) } : null;
     }));
   }
 
   function savedBrowser(computerId) {
-    return botBrowserState.get(String(computerId), {}, { ...system(), missing: "skip" });
+    const key = String(computerId);
+    return browsers.get(key, {}, { ...system(), missing: "skip" });
   }
 
+  /** Which of the chats given have a computer: one that has run, or a saved browser. Two reads for them all. */
+  async function existing(chatIds) {
+    const ids = [...new Set(chatIds.map(String))];
+    if (!ids.length) return new Set();
+    const query = { filters: { id: ids }, fields: ["id"] };
+    const [ran, saved] = await Promise.all([computers.queryAll(query, system()), browsers.queryAll(query, system())]);
+    return new Set([...ran, ...saved].map((row) => String(row.id)));
+  }
+
+  /** Reset: the computer's saved browser goes. */
   function forgetBrowser(computerId) {
-    return botBrowserState.delete(String(computerId), { ...system(), missing: "skip" });
+    return browsers.delete(String(computerId), { ...system(), missing: "skip" });
   }
 
   return Object.freeze({
@@ -334,6 +340,7 @@ export function createComputerRecords({ resources, system, homeOf }) {
     useTicket,
     saveBrowser,
     savedBrowser,
-    forgetBrowser
+    forgetBrowser,
+    existing
   });
 }

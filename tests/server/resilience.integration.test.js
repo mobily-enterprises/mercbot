@@ -85,27 +85,27 @@ test("a bot's browser profile and newer cookies come back on another machine", a
   const machineA = await mkdtemp(path.join(os.tmpdir(), "mercbot-a-"));
   const machineB = await mkdtemp(path.join(os.tmpdir(), "mercbot-b-"));
   context.after(() => Promise.all([machineA, machineB, volume].map((dir) => rm(dir, { recursive: true, force: true }))));
-  const folder = path.join(volume, "computers", String(bot.chat_bot_id));
+  const folder = path.join(volume, "rooms", String(bot.conversation_id));
   await mkdir(path.join(machineA, "Default", "Cache"), { recursive: true });
   await writeFile(path.join(machineA, "Default", "Cookies"), "signed-in");
   await writeFile(path.join(machineA, "Default", "Cache", "big"), "x".repeat(10000));
   await writeFile(path.join(machineA, "SingletonLock"), "machine-a");
 
-  await state.save(String(bot.chat_bot_id), machineA, "https://example.com/inbox");
-  let row = await knex("bot_browser_state").where({ chat_bot_id: bot.chat_bot_id }).first();
+  await state.save(String(bot.conversation_id), machineA, "https://example.com/inbox");
+  let row = await knex("chat_browser_state").where({ conversation_id: bot.conversation_id }).first();
   assert.equal("profile" in row, false, "no profile bytes in the database");
   assert.ok(!(await readFile(path.join(folder, row.profile_file))).toString("latin1").includes("signed-in"), "the saved profile is sealed");
   // Saving again replaces the file, and only then removes the old one.
   const first = row.profile_file;
-  await state.save(String(bot.chat_bot_id), machineA, "https://example.com/inbox");
-  row = await knex("bot_browser_state").where({ chat_bot_id: bot.chat_bot_id }).first();
+  await state.save(String(bot.conversation_id), machineA, "https://example.com/inbox");
+  row = await knex("chat_browser_state").where({ conversation_id: bot.conversation_id }).first();
   assert.notEqual(row.profile_file, first);
   assert.deepEqual((await readdir(folder)).filter((name) => name.startsWith("profile-")), [row.profile_file]);
 
   // The snapshot is a second newer than the profile: the clock it reads is moved on, not waited for.
   context.mock.timers.enable({ apis: ["Date"], now: Date.now() + 1000 });
   try {
-    await state.snapshot(String(bot.chat_bot_id), {
+    await state.snapshot(String(bot.conversation_id), {
       cookies: [{ name: "session", value: "abc", domain: "example.com", path: "/" }],
       profileDir: machineA,
       url: "https://example.com/inbox"
@@ -113,7 +113,7 @@ test("a bot's browser profile and newer cookies come back on another machine", a
   } finally {
     context.mock.timers.reset();
   }
-  const restored = await state.restore(String(bot.chat_bot_id), machineB);
+  const restored = await state.restore(String(bot.conversation_id), machineB);
   assert.equal(await readFile(path.join(machineB, "Default", "Cookies"), "utf8"), "signed-in");
   await assert.rejects(stat(path.join(machineB, "Default", "Cache", "big")), "caches aren't kept");
   await assert.rejects(stat(path.join(machineB, "SingletonLock")), "the other machine's lock isn't kept");
@@ -124,10 +124,10 @@ test("a bot's browser profile and newer cookies come back on another machine", a
   await writeFile(path.join(folder, "cookies.sealed"), "tampered");
   const machineC = await mkdtemp(path.join(os.tmpdir(), "mercbot-c-"));
   context.after(() => rm(machineC, { recursive: true, force: true }));
-  assert.deepEqual((await state.restore(String(bot.chat_bot_id), machineC)).cookies, []);
+  assert.deepEqual((await state.restore(String(bot.conversation_id), machineC)).cookies, []);
 
-  await state.forget(String(bot.chat_bot_id));
-  assert.equal(await knex("bot_browser_state").where({ chat_bot_id: bot.chat_bot_id }).first(), undefined);
+  await state.forget(String(bot.conversation_id));
+  assert.equal(await knex("chat_browser_state").where({ conversation_id: bot.conversation_id }).first(), undefined);
   assert.deepEqual(await readdir(folder), []);
 });
 
@@ -489,7 +489,7 @@ test("a reply that asks to approve a web step holds its computer awake", async (
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Post it", clientId: "pending-ap" }, as(userId));
   const result = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
   assert.ok(result.messages.some((message) => message.kind === "choice" && message.body.action?.id === "use_web_page"));
-  assert.deepEqual(holds, [[String(bot.chat_bot_id), true]]);
+  assert.deepEqual(holds, [[String(bot.conversation_id), true]], "the chat's computer is held (D-197)");
 });
 
 test("a draft card sends only what the person approved, and Discard sends nothing", async (context) => {

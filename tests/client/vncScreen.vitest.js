@@ -5,7 +5,8 @@ import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 
-// A bot's screen over VNC: a ticket is asked for the bot shown, then noVNC opens the screen with it. A change of bot or of
+// A chat's computer's screen over VNC: a ticket is asked for the computer shown, then noVNC opens the screen with it. A
+// change of chat or of
 // whether its computer is awake (the screen's watch: disconnect, then connect again if awake), or leaving (disconnect),
 // while a ticket is on its way never opens the screen that ticket was for: the screen asked for since opens, or nothing
 // does. The ticket route, noVNC and the socket are stand-ins; the screen's own connect and disconnect are called as its
@@ -27,7 +28,7 @@ const { default: MercbotVncScreen } = await import("../../src/components/mercbot
 
 /** Renders the screen, awake, once `act(setup)` has run on its own state and functions. */
 async function screen(act) {
-  const app = createSSRApp({ render: () => h(MercbotVncScreen, { botId: "7", awake: true }) });
+  const app = createSSRApp({ render: () => h(MercbotVncScreen, { chatId: "9", awake: true }) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
   app.mixin({
     async serverPrefetch() {
@@ -53,7 +54,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("a bot's screen while its ticket is on its way", () => {
+describe("a computer's screen while its ticket is on its way", () => {
   it("opens the screen asked for since, with its own ticket, when the bot changes", async () => {
     await screen(async (setup) => {
       setup.connect();
@@ -77,9 +78,9 @@ describe("a bot's screen while its ticket is on its way", () => {
 
 // A computer that didn't start (the person, 28 Nov: "Starting the desktop…" stayed up through a failure) says why, with
 // Try again, which asks the live view for another wake; one still starting says so, as before.
-describe("a bot's screen while its computer starts", () => {
+describe("a computer's screen while it starts", () => {
   const shown = async (props) => {
-    const app = createSSRApp({ render: () => h(MercbotVncScreen, { botId: "7", ...props }) });
+    const app = createSSRApp({ render: () => h(MercbotVncScreen, { chatId: "9", ...props }) });
     app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
     return (await renderToString(app)).replaceAll("&#39;", "'").replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
   };

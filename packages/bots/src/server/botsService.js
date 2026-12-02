@@ -166,7 +166,7 @@ export function createBotsService({
   const archive = createBotArchive({
     records,
     apps,
-    computer,
+    notices,
     pauseWork: turns.pauseWork,
     tellHome: botList.tellHome,
     listedBot: botList.listedBot

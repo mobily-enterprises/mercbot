@@ -148,10 +148,9 @@ export function createBotReplies({
   /**
    * One bot's turn in one chat. `present` is who is in the chat, read once for the turns it decides; `followUp` a turn
    * of R3's follow-up round (another bot mentioned it: it may PASS); `briefOnly` a request's turn (O22), which reads no
-   * chat history, only its brief (the prompt) and its own steps on the request (`steps`, kept by `save`); `join` seats
-   * a request's bot in the asking chat when it first uses its computer. `discussion` is a turn of a discussion
-   * (discussions.js, D-115): it only talks, with no tools and none of the checks that send a reply back, answers no
-   * person's message, and may PASS; its message names the discussion and its round, and `signal` stops it.
+   * chat history, only its brief (the prompt) and its own steps on the request (`steps`, kept by `save`). `discussion`
+   * is a turn of a discussion (discussions.js, D-115): it only talks, with no tools and none of the checks that send a
+   * reply back, answers no person's message, and may PASS; its message names the discussion and its round, and `signal` stops it.
    * `holdEnding` is a held computer's warning turn (D-153), the waiting hand-over's task: it has no ask_for_help, so its
    * computer's hold can't start over.
    */
@@ -167,7 +166,6 @@ export function createBotReplies({
       appsVia = null,
       requestTurn = null,
       briefOnly = null,
-      join = null,
       human = false,
       goalTurn = false,
       followUp = false,
@@ -205,7 +203,7 @@ export function createBotReplies({
     // discussion's turn reads none of it, so the card's cap covers what it reads (D-115). Only the person's own turn
     // may ask to tell everyone in the home.
     const remembers = !routineRun && !briefOnly && !discussion;
-    const { run, isBuilder, builder, toolSwitches, template, knowledge: known, app } = await turns.turnTools(seat, {
+    const { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app } = await turns.turnTools(seat, {
       timeZone,
       language,
       turn,
@@ -215,7 +213,6 @@ export function createBotReplies({
       routine,
       appsVia,
       inbox,
-      join,
       handsOver: !holdEnding,
       // Goals for a bot in a chat (not a bot's request); only the person's own turn can open one, and a goal round can
       // work on it.
@@ -316,7 +313,8 @@ export function createBotReplies({
     try {
       await line.start();
       const turnedOff = toolSwitches?.turnedOff || [];
-      const state = await turns.currentState(seat, history, { timeZone, language, turnedOff, known, present, remembers, builder }, call);
+      const stateOf = { timeZone, language, turnedOff, known, present, remembers, builder, leader };
+      const state = await turns.currentState(seat, history, stateOf, call);
       const seen = await turns.withPictures(seat, history);
       const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: "", transcript: resumed, ...(prompt ? { trigger: prompt } : {}) } };
       const onReasoning = thinker(thoughts, seat, bot.name); // what it thinks at each step, across its passes (D-178)

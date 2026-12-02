@@ -164,7 +164,7 @@ export function createBotCards({
               botId: seat.id,
               chatId: seat.chat_id,
               chatBotId: seat.chat_bot_id,
-              computerId: seat.chat_bot_id,
+              computerId: String(seat.chat_id),
               files,
               place,
               // Rooms (chatMembers.js): start_room makes one as the person who said yes (D-122), and the bot its brief is
@@ -196,7 +196,7 @@ export function createBotCards({
     if (choice.body.purpose === "approval" && choice.body.action?.id === "use_web_page") {
       const seat = await seatFor(chat.id, choice, answerer(choice, options), options);
       if (seat.chat_bot_id && !seat.waiting_task) {
-        computer.hold(String(seat.chat_bot_id), false).catch((error) => console.warn("Letting the bot's computer sleep again failed.", error));
+        computer.hold(String(seat.chat_id), false).catch((error) => console.warn("Letting the bot's computer sleep again failed.", error));
       }
     }
     // An approval asked during a request (D-46): the bot carries on with it either way.
@@ -235,7 +235,7 @@ export function createBotCards({
     });
     if (seat.chat_bot_id) {
       computer
-        .hold(String(seat.chat_bot_id), false)
+        .hold(String(seat.chat_id), false)
         .catch((error) => console.warn("Letting the bot's computer sleep again failed; it sleeps when idle.", error));
     }
     await seats.tell(seat.chat_id, { type: "messages" }, options);
@@ -264,7 +264,7 @@ export function createBotCards({
       if (!values.code && !values.password) throw new BotsError(400, "Fill in the form first.", { code: "bots_form_empty" });
       let result;
       try {
-        result = await computer.fill(String(seat.chat_bot_id), { site: message.body.site, url: message.body.url, ...values });
+        result = await computer.fill(String(seat.chat_id), { site: message.body.site, url: message.body.url, ...values });
       } catch (error) {
         throw new BotsError(409, `It couldn't be filled in: ${error.message}`, {
           code: "bots_form_fill_failed",

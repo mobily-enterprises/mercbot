@@ -41,7 +41,7 @@ The sent message shows the skill with a book icon, and the bot uses it for that 
 
 ## While the bot works
 
-When you send a message, the bot gets to work and a status line at the end of the chat describes what it's doing in a few words. Its face changes too: it looks attentive, then thinks, works and concentrates, and looks happy when it's done. When a bot is waiting for you to do something, such as signing in on its computer, its chat shows **Waiting for you** in the sidebar, in amber.
+When you send a message, the bot gets to work and a status line at the end of the chat describes what it's doing in a few words. Its face changes too: it looks attentive, then thinks, works and concentrates, and looks happy when it's done. When a bot is waiting for you to do something, such as signing in on the chat's computer, its chat shows **Waiting for you** in the sidebar, in amber.
 
 Some things show up in the chat as small centred lines rather than messages, for example when a bot creates a routine or passes a job to another bot. They're a record of what actually happened.
 
@@ -68,7 +68,7 @@ While a bot is working for you, the status line ends with **Stop**. Select it an
 Stop works the same for a routine's run and a watch's run that's working for you. A routine that's stopped runs again at its next scheduled time.
 
 - Only the person a bot is working for sees **Stop** and can use it. Someone else's request keeps going.
-- What the bot already did stays done. A step that was already under way somewhere else, such as a page loading on its computer or a command running, finishes there, but the bot doesn't use its answer.
+- What the bot already did stays done. A step that was already under way somewhere else, such as a page loading on the chat's computer or a command running, finishes there, but the bot doesn't use its answer.
 - A request between bots stops with **Cancel** on its card, and a discussion with **Stop** on its card.
 
 ## Answer the bot's questions
@@ -122,13 +122,13 @@ A status line shows which bots are working, and each bot's name appears above it
 
 ## Hand work from one bot to another
 
-A bot that's in the chat with you is asked right there: the other bot mentions it with **@**, and it answers in the chat, so you see the whole conversation. For a bot that isn't in the chat, a bot can get it to do part of a job in two ways.
+A bot that's in the chat with you is asked right there: the other bot mentions it with **@**, and it answers in the chat, so you see the whole conversation. That's also how a bot gets a step done on the chat's computer: it asks the bot that leads the chat, which alone uses it. For a bot that isn't in the chat, a bot can get it to do part of a job in two ways.
 
 **Ask and wait.** When the bot needs the other bot's result to finish what you asked ("Get Otto to make an app for our plant watering, then tell me how to open it"):
 
 1. The bot sends the other bot a brief with the details it needs. Otto works from the brief alone: it doesn't read your chat or any other.
 2. A card **Asked Otto** appears in your chat. It shows the brief and how the request stands: **Working**, **Has a question**, **Waiting for your OK**, **Done**, **Couldn't finish** or **Cancelled**.
-3. Otto works on it and sends the result back. If Otto needs to know something, it asks the first bot, which answers or asks you. If Otto needs its computer, it joins your chat, with a line such as "Otto joined to work on a request", and uses its computer there. Your chat with one bot takes no other bot, so from there Otto does what it can without its computer.
+3. Otto works on it and sends the result back. If Otto needs to know something, it asks the first bot, which answers or asks you. Otto doesn't join your chat or use its computer: if a step needs a computer, Otto says in its answer what's needed.
 4. The first bot gets the answer, carries on with your request and tells you. The card shows the answer; **Show the whole answer** expands it.
 
 **Pass it on.** When you just want the other bot to deal with it ("Ask Ledger to check last month's invoices"), the bot passes it on with a **Passed to Ledger** card, and Ledger's answer comes back to the same chat.

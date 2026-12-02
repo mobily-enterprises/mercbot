@@ -5,9 +5,9 @@ import { hostOf } from "./webPage.js";
 // What a computer's sign-ins are (D16): a website's, a coding tool's, or Sedna's (D-93).
 const SIGN_IN_KINDS = new Set(["site", "coding", "sedna"]);
 
-// Taking over a chat's computer (D16). A bot's computer in a chat is the chat's (D14), so anyone who can open the chat
-// can take it over, from the bot or from another person, and anyone who can open it can hand it back. While a person
-// has control the bot doesn't act on it (`heldOff`); a computer that goes to sleep is the bot's again (computerRecords).
+// Taking over a chat's computer (D16). A chat's computer (D-197) is the chat's, so anyone who can open the chat can take
+// it over, from its leader or from another person, and anyone who can open it can hand it back. While a person has
+// control the bot doesn't act on it (`heldOff`); a computer that goes to sleep is its leader's again (computerRecords).
 // Each take-over and hand-back is a line in the chat, and the chat's people and whoever did it hear of it, on any
 // server: a "messages" event for the line and a "computer" event for the control, on bot-events, and the computer's own
 // notice for its screens.
@@ -25,8 +25,7 @@ function personOf(options) {
 /**
  * @param {object} dependencies
  * @param {import("./types.js").ComputerRecords} dependencies.records
- * @param {{ computerOf: Function }} dependencies.directory records.directory: a computer's bot in its chat, as the
- *   caller may read it
+ * @param {{ computerOf: Function }} dependencies.directory records.directory: a computer's chat, as the caller may read it
  * @param {{ names: Function, people: Function }} dependencies.chats records.chats
  * @param {{ append: Function }} dependencies.messages records.messages
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
@@ -35,9 +34,9 @@ function personOf(options) {
  *   run on no request
  */
 export function createComputerControl({ records, directory, chats, messages, notices, wake, system }) {
-  /** The computer as the caller may reach it: its bot in a chat they can open, or a 404. */
-  async function placeOf(chatBotId, options) {
-    const found = await directory.computerOf(String(chatBotId), options);
+  /** The computer as the caller may reach it, its chat's (`{ computerId, chatId, chatKind, workspaceId }`), or a 404. */
+  async function placeOf(computerId, options) {
+    const found = await directory.computerOf(String(computerId), options);
     if (!found) throw computerNotFound();
     return found;
   }
@@ -55,8 +54,8 @@ export function createComputerControl({ records, directory, chats, messages, not
     const to = [...new Set([...people, actorId])];
     await Promise.all([
       notices.publishEach("bots", to, { type: "messages", chatId: found.chatId }),
-      notices.publishEach("bots", to, { type: "computer", chatId: found.chatId, botId: found.botId, control }),
-      notices.publish("computer", found.chatBotId, {})
+      notices.publishEach("bots", to, { type: "computer", chatId: found.chatId, control }),
+      notices.publish("computer", found.computerId, {})
     ]).catch((error) => console.warn("Telling people a computer changed hands failed; they see it on their next read.", error));
   }
 
@@ -65,7 +64,7 @@ export function createComputerControl({ records, directory, chats, messages, not
     return {
       role: "system",
       kind: "event",
-      body: { text, icon: "computer", computer: { chatBotId: found.chatBotId, botId: found.botId, control: control?.userId ?? null } }
+      body: { text, icon: "computer", computer: { chatId: found.chatId, control: control?.userId ?? null } }
     };
   }
 
@@ -74,18 +73,18 @@ export function createComputerControl({ records, directory, chats, messages, not
    * another person names them; taking it again changes nothing. Answers `{ messages, control }`: the line posted and
    * who has control now.
    */
-  async function takeOver(chatBotId, options) {
-    const found = await placeOf(chatBotId, options);
+  async function takeOver(computerId, options) {
+    const found = await placeOf(computerId, options);
     const userId = personOf(options);
-    const current = await records.control(found.chatBotId);
+    const current = await records.control(found.computerId);
     if (current?.userId === userId) return { messages: [], control: await named(current, options) };
-    await wake(found.chatBotId);
-    const changed = await records.giveControl(found.chatBotId, userId);
-    if (!changed) throw new AppError(409, `${found.botName}'s computer couldn't start. Try again in a minute.`, { code: "computer_not_started" });
+    await wake(found.computerId);
+    const changed = await records.giveControl(found.computerId, userId);
+    if (!changed) throw new AppError(409, `This chat's computer couldn't start. Try again in a minute.`, { code: "computer_not_started" });
     const names = await chats.names([userId, changed.before?.userId].filter(Boolean), options);
     const control = { ...changed.control, name: names.get(userId) || "Someone" };
     const from = changed.before && changed.before.userId !== userId ? ` from ${names.get(changed.before.userId) || "someone"}` : "";
-    const posted = await messages.append(found.chatId, [line(found, `${control.name} took over ${found.botName}'s computer${from}.`, control)], options);
+    const posted = await messages.append(found.chatId, [line(found, `${control.name} took over the chat's computer${from}.`, control)], options);
     await tell(found, control, userId, options);
     return { messages: posted, control };
   }
@@ -94,14 +93,14 @@ export function createComputerControl({ records, directory, chats, messages, not
    * The caller hands the bot's computer back to it, whoever had control. With nobody in control nothing changes:
    * `{ messages: [], control: null }`.
    */
-  async function handBack(chatBotId, options) {
-    const found = await placeOf(chatBotId, options);
+  async function handBack(computerId, options) {
+    const found = await placeOf(computerId, options);
     const userId = personOf(options);
-    if (!(await records.control(found.chatBotId))) return { messages: [], control: null };
-    const changed = await records.giveControl(found.chatBotId, null);
+    if (!(await records.control(found.computerId))) return { messages: [], control: null };
+    const changed = await records.giveControl(found.computerId, null);
     if (!changed?.before) return { messages: [], control: null };
     const names = await chats.names([userId], options);
-    const posted = await messages.append(found.chatId, [line(found, `${names.get(userId) || "Someone"} handed ${found.botName}'s computer back.`, null)], options);
+    const posted = await messages.append(found.chatId, [line(found, `${names.get(userId) || "Someone"} handed the chat's computer back.`, null)], options);
     await tell(found, null, userId, options);
     return { messages: posted, control: null };
   }
@@ -110,13 +109,11 @@ export function createComputerControl({ records, directory, chats, messages, not
    * Refused while a person has control of the computer: what the bot is told, naming them, for each thing it would do
    * on it (D16). Read by the computer's id alone, as the bot's calls are made.
    */
-  async function heldOff(chatBotId) {
-    const control = await records.control(String(chatBotId));
+  async function heldOff(computerId) {
+    const control = await records.control(String(computerId));
     if (!control) return;
-    const found = await directory.computerOf(String(chatBotId), system());
     const names = await chats.names([control.userId], system()).catch(() => new Map());
-    const bot = found?.botName || "the bot";
-    throw new AppError(409, `${names.get(control.userId) || "A person"} has control of ${bot}'s computer. Wait until they hand it back.`, {
+    throw new AppError(409, `${names.get(control.userId) || "A person"} has control of this chat's computer. Wait until they hand it back.`, {
       code: "computer_person_in_control"
     });
   }

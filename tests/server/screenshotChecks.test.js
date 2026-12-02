@@ -39,7 +39,7 @@ function turn({ checking = true, queue = null, ...options } = {}) {
   return { run, queued, browse };
 }
 
-const queuedFor = (name) => ({ computerId: "9", name, workspaceId: "11", userId: "12", chatId: "14" });
+const queuedFor = (name) => ({ computerId: "14", name, workspaceId: "11", userId: "12" });
 
 test("only the screenshots a reply shows are queued for their check, the hand-over card's among them, once its turn is over", async () => {
   const { run, queued, browse } = turn();

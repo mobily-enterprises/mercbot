@@ -1,6 +1,6 @@
 # Security overview
 
-This page is for people reviewing Mercbot for security or compliance. It goes topic by topic through how Mercbot is built, how people and homes are kept apart, the bots' computers, connected accounts and their keys, approvals, the vault, where data is stored and what goes to the AI model, how bots handle untrusted content, what's recorded, and what Mercbot doesn't claim. Each topic is a short summary; the related pages have the detail. For direct answers to common questions, see [Security questions and answers](/help/security-questions).
+This page is for people reviewing Mercbot for security or compliance. It goes topic by topic through how Mercbot is built, how people and homes are kept apart, the chats' computers, connected accounts and their keys, approvals, the vault, where data is stored and what goes to the AI model, how bots handle untrusted content, what's recorded, and what Mercbot doesn't claim. Each topic is a short summary; the related pages have the detail. For direct answers to common questions, see [Security questions and answers](/help/security-questions).
 
 ## Architecture at a glance
 
@@ -9,7 +9,7 @@ Mercbot is a web application. People use it in a browser on a computer or phone.
 - **Your computer.** Mercbot runs as a Node server on your own computer, for you alone, and answers only there (see **Opening Mercbot** below).
 - **Database.** Everything people need lives in one PostgreSQL database: accounts, homes, bots, chats, routines, approvals, the vault, and Apps data. Bots' files, saved browser profiles and screenshots are kept with the bots' files instead (see below). Work that must happen once, such as a routine run, is claimed through the database so only one server does it.
 - **The AI model.** One AI model, at two providers: Together AI and DeepInfra (see [Data storage and the AI model](#data-storage-and-the-ai-model)). Every model call is made from the servers. The provider keys never leave them.
-- **Bots' computers.** Each awake bot computer is a small desktop running on your computer, with Chrome and the office apps in gVisor.
+- **Chats' computers.** Each awake chat's computer is a small desktop running on your computer, with Chrome and the office apps in gVisor.
 - **Files.** Bots' files are kept in an S3 bucket every server shares, each file sealed before it leaves the server, or in a folder on a single machine, or in a home's own WebDAV storage or Google Drive if its owners choose.
 - **Connected apps.** Mercbot calls Google, Microsoft, GitHub, Calendly, Notion and Todoist on people's behalf with keys they grant by signing in on the provider's own page.
 
@@ -29,10 +29,10 @@ Mercbot is a web application. People use it in a browser on a computer or phone.
 
 **Public screens.** An app's public screens reach only what its visitor access lists. Each table opened to visitors has its own read, add and edit rules, applied by the server to every query and write, so no screen or script reaches further.
 
-## The bots' computers
+## The chats' computers
 
-- **One computer per bot in each chat.** Each bot in a chat has its own computer and browser there, which belongs to that chat: everyone who can open the chat can use what's signed in on it, and the bot says so in one line at a sign-in. Files follow the same line: what a bot makes in a chat is in the chat's folder.
-- **Browser and office apps in gVisor.** On the computer's desktop, Chrome and the office apps run together in gVisor, which puts its own kernel between them and the server's. They see a fixed set of tools, the computer's screen, the browser's profile and the chat's file folders (the chat's, the bot's and the home's; in a Private chat the last two only to read), and nothing of Mercbot. A server without gVisor doesn't start bots' computers at all.
+- **One computer per chat.** Each chat has one computer and browser, which belongs to that chat and is used only by the bot that leads the chat: everyone who can open the chat can use what's signed in on it, and the bot says so in one line at a sign-in. Files follow the same line: what a bot makes in a chat is in the chat's folder.
+- **Browser and office apps in gVisor.** On the computer's desktop, Chrome and the office apps run together in gVisor, which puts its own kernel between them and the server's. They see a fixed set of tools, the computer's screen, the browser's profile and the chat's file folders (the chat's and the home's; in a Private chat the home's only to read), never one bot's own folder, and nothing of Mercbot. A server without gVisor doesn't start chats' computers at all.
 - **Internet only through a gateway.** The browser and apps have no network of their own. Their only way out is Mercbot's gateway, which connects only to public internet addresses, never to the server itself, its private network or cloud metadata addresses, and never to the ports used to send email.
 - **Office apps and voice memos outside the computer.** When a bot makes or reads a document with its document tools, draws a chart or records a voice memo, and when Mercbot shows a file's preview, the program runs in gVisor too, like the bot's commands, but with no network at all, and only that chat's file folders.
 - **The command line.** Bots' commands run in gVisor, which puts its own kernel between the command and the server's, so a flaw in the server's kernel isn't enough to get out. Each command:
@@ -43,7 +43,7 @@ Mercbot is a web application. People use it in a browser on a computer or phone.
   
   When one bot works for another, the chat's folder and the home's are read-only to its commands. Every command is recorded with its output and shown in the chat. The command line runs on the same servers as Mercbot itself; moving it to separate machines that hold no secrets is planned as use grows.
 - **Local-only ports.** The browser's debugging port and the screen-sharing server listen only on the machine itself.
-- **Live view.** People watch a bot's screen through the Mercbot servers with a one-time ticket that's valid for 30 seconds. Watching is view-only until the person presses **Take over**; while they have control, the bot doesn't act on that computer, and the chat gets a line when someone takes over and hands back. People can open the live view only for a computer in a chat they can open.
+- **Live view.** People watch a chat's computer through the Mercbot servers with a one-time ticket that's valid for 30 seconds. Watching is view-only until the person presses **Take over**; while they have control, no bot acts on that computer, and the chat gets a line when someone takes over and hands back. People can open the live view only for a computer in a chat they can open.
 - **No model key on the computer.** All model calls happen on the servers. The computer only receives concrete actions, such as a click or typing into a field, so a web page can't reach the model key.
 - **Saved browsers.** When a computer sleeps or its server stops, its browser profile is archived without caches, sealed with the vault key and kept with the bots' files, outside everyone's folders; the database records only which file is current and its checksum. **Settings**, **Computer**, **Reset** clears it for the computers of the chats whose only person is the one resetting.
 - **Screenshots** of the pages bots work on are files on the same volume, readable only by those who can open their chat, and deleted with it.
@@ -110,7 +110,7 @@ See [Approvals, safety and privacy](/help/approvals-and-privacy).
 ## What Mercbot doesn't claim
 
 - No security certifications or third-party audits.
-- No way to reach private company networks from bots' computers, and no published list of fixed outgoing addresses.
+- No way to reach private company networks from chats' computers, and no published list of fixed outgoing addresses.
 - No choice of model provider or processing region for a home.
 - No admin view of members' private chats, and no export of activity to outside security tools.
 - Bots' commands run on the same servers as Mercbot, inside gVisor, not on separate machines. On a server set up for launch, gVisor runs as a separate Linux user with no access to Mercbot's settings, database password or keys, so even a program that got out of gVisor couldn't reach them.

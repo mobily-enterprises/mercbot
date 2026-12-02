@@ -47,7 +47,7 @@ describe("a move of the home's files", () => {
 
   it("says how far it's got", () => {
     expect(moveProgress(move())).toBe("Copied 120 of 1,000 files (2.0 MB of 15.0 MB).");
-    expect(moveProgress(move({ stage: "waiting", files: null }))).toBe("Getting ready: the bots' computers go to sleep and their last saves finish.");
+    expect(moveProgress(move({ stage: "waiting", files: null }))).toBe("Getting ready: the chats' computers go to sleep and their last saves finish.");
     expect(moveProgress(move({ stage: "counting", files: null }))).toBe("Counting the files…");
     expect(moveProgress(move({ stage: "commands" }))).toBe("Waiting for the bots' commands that started before the move: they may still save files.");
     expect(moveProgress(move({ stage: "checking" }))).toBe("Checking the copy of 1,000 files…");

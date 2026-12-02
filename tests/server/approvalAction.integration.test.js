@@ -47,6 +47,6 @@ test("an approved computer step can write screenshots while it runs", async (con
   ]).finally(() => clearTimeout(guard));
   assert.equal(result.messages[0].body.chosen, "Go ahead");
   assert.match(result.messages[1].body.text, /Done on the web page/u);
-  assert.equal(String(actedOn), String(bot.chat_bot_id), "the computer is the bot's in this chat (D14)");
-  assert.deepEqual(holds, [[String(bot.chat_bot_id), false]], "answered, the card no longer holds the computer awake (D-187)");
+  assert.equal(String(actedOn), String(bot.conversation_id), "the computer is the chat's (D-197)");
+  assert.deepEqual(holds, [[String(bot.conversation_id), false]], "answered, the card no longer holds the computer awake (D-187)");
 });

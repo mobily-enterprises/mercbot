@@ -213,10 +213,12 @@ asked. Every path that builds a model's input is one row of `modelInputs.js` (R1
 `reader`, `public` (as a Public chat reads, for a template draft) or `none`. The bot's instructions start the same in
 every chat, so the cached prefix is shared (R5); the chat's own framing is in the state note the server writes before
 the latest message each turn (D-14): which chat it is and its kind, who is in it, who the bot works for now and that
-only they answer its cards, the time zone, the bot's computer in this chat, a pending hand-over, approvals and
+only they answer its cards, the time zone, the chat's computer (for its leader, how it is and a pending hand-over; for
+any other bot, who leads and to @mention it, D-197), approvals and
 secure form, the other bots of the home, which bot is the home's Builder ("This home's Builder: <name>", "You are
 this home's Builder." or "This home has no Builder set", from the read the turn's tools already make, D-122), the home's connected accounts and who connected each, the asker's own
-skills, the bot's folders and recent files, and its routines in this chat. History replays each reply's stored
+skills, the bot's folders and recent files, and its routines in this chat (the leader's; another bot is told only the
+leader runs routines there). History replays each reply's stored
 transcript (tool calls, results and text, results over 6,000 characters cut the same way every time), every message
 under its author's name. Each turn is metered to the asker and the speaking bot (R8); the Builder's own replies as
 `build` work; summaries to the chat's home and one of its bots with no person.
@@ -226,7 +228,7 @@ OK."; a card whose bot left the chat 409 `bots_card_closed`): `POST …/choices/
 card (no user message; a pick comes back as the person's reply), `…/handover/:messageId` records a hand-over done or
 skipped (the card and the seat's `waiting_task` are written together, and settling one clears both; a bot's new
 hand-over marks its open ones in the chat `replaced` in the same transaction, D-187, and the page shows one live screen
-of each bot's computer: under the working line while it works and its computer is awake, else in its newest open card,
+of the chat's computer: under the working line while it works and its computer is awake, else in its newest open card,
 the other open cards folded to their row, `liveScreens.js`),
 `…/secure-forms/:messageId {action: "submit", username, password | code, save} | {action: "close"}` fills the bot's
 page (reopening the card's sign-in page if the computer moved on), seals the login into the home's Vault when `save`
@@ -320,8 +322,8 @@ a bot that's present instead. Requests keep their own limits below, apart from t
 `bot_request` card in the asking chat showing Starting, Working, Has a question, Waiting for your OK, Done, Couldn't
 finish or Cancelled (`MercbotRequestCard.vue`). The asked bot works on the brief alone, with its own steps on the
 request, and never reads the asking chat; what it posts, its cards and its answer go to the asking chat, under that
-chat's readers (D12, D13). The first time it needs its computer it joins the asking chat with a "<Bot> joined to work
-on a request" line; a direct chat takes no other bot, so there it does without and suggests a chat with both. Next
+chat's readers (D12, D13). It never uses the asking chat's computer, which is that chat's leader's (D-197): its state note
+tells it to say in its answer what's needed there. Next
 steps are claimed with a 120-second lease and SKIP LOCKED by every serving server, woken by the `bots-requests`
 notice. A server that stops hands its step in progress over at once: its turn stops at its next step, the request is
 due again with its turns, attempts and reply as they were, and `bots-requests` has another server carry it on from the
@@ -385,7 +387,7 @@ are `genesis/program/bots/routines.md`.
 
 **Bot events** (`GET /api/w/:workspaceSlug/bot-events`, server-sent, from any server through PostgreSQL `NOTIFY`, `@local/notices` topic
 `bots`): `messages` and `working` (`{ chatId, botId, working, status, at }`) for a chat's people, `chat` (members, title,
-archive, deletion), `bot` (the home's bots changed), `computer` (who has a bot's computer in a chat) and
+archive, deletion), `bot` (the home's bots changed), `computer` (`{ chatId, control }`: who has the chat's computer) and
 `home-changed`. The stream ends with its page, so no subscription or keep-alive outlives it. Pages then read that chat
 again and catch up on its messages only if they're loaded (`useChatEvents.js`, `useChatMessages.js`), and put the
 "new" divider above the first message after the person's read point for that visit; the status line and moods are

@@ -146,7 +146,7 @@ The **ⓘ** button opens the app's details panel. It has six tabs: **Overview**,
 
 If several apps are being built at once, talking about all of them in one chat gets confusing. So each app has its own chat with the Builder: **Ask Builder** in an app opens it. It's made the first time anyone asks, named after the app, with the Builder and the person who asked in it. It's a Public room, so everyone in the home can read it. If someone else started it, just write in it: writing joins you.
 
-If the home picks another Builder later, the new one joins every app's chat by itself, and each chat shows a line saying so, for example "Chef is the Builder now, in place of Vera." The old Builder stays in the chat until someone removes it. See [Rooms, people and bots](/help/chats).
+If the home picks another Builder later, the new one joins every app's chat by itself and leads it, using its computer and running its routines, and each chat shows a line saying so, for example "Chef is the Builder now, and leads this chat: it uses its computer and runs its routines." The old Builder stays in the chat until someone removes it. See [Rooms, people and bots](/help/chats).
 
 ## What you can change yourself
 

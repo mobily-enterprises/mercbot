@@ -7,8 +7,8 @@ import { seedHome, startSurfaces } from "./surfaceKit.mjs";
 
 // A whole bot archived and unarchived (D-108), reworked onto chats as a member of the home who has left (D-112, plan
 // 5.1): who may and what's refused, a bot staying a member of its chats and shown as archived, its work paused in every
-// chat it's in and its computers put to sleep, the home hearing it, and the Team list's statements however many are
-// archived. The turns' pauseWork, which pauses the routines and watches and writes the lines, is proved with the turns.
+// chat it's in while the chats' computers carry on, a chat it led led by the next bot (D-197), the home hearing it, and
+// the Team list's statements however many are archived. The turns' pauseWork, which pauses the routines and watches and writes the lines, is proved with the turns.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -69,7 +69,7 @@ test("the home's main bot can't be deleted either, even by an owner; another bot
   assert.equal(await knex("bots").where({ id: chef }).first(), undefined, "an ordinary bot is deleted");
 });
 
-test("archiving pauses its work in every chat it's in, private ones too, and puts its computers to sleep, once", async (context) => {
+test("archiving pauses its work in every chat it's in, private ones too, once, and leaves the chats' computers as they are", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { homeId, anna, ben, as, bot } = await seedHome(knex, context);
   const chef = await bot("Chef");
@@ -80,7 +80,7 @@ test("archiving pauses its work in every chat it's in, private ones too, and put
 
   await kit.archive.archiveBot(chef, as("anna"));
   assert.deepEqual(kit.calls.paused, [{ seats, text: "Paused while archived" }], "every chat with it, Ben's private one too");
-  assert.deepEqual(kit.calls.sleeps, [{ homeId, chatBotIds: seats.map((seat) => seat.id) }], "and each of its computers sleeps");
+  assert.deepEqual(kit.calls.sleeps, [], "a chat's computer is the chat's: nothing puts it to sleep");
 
   // It stays a member of each chat, shown as archived: it has left, and never speaks there (R3).
   const shown = (await kit.chats.get(kitchen.id, as("ben"))).chat.bots;
@@ -88,7 +88,46 @@ test("archiving pauses its work in every chat it's in, private ones too, and put
 
   await kit.archive.archiveBot(chef, as("anna"));
   assert.equal(kit.calls.paused.length, 1, "archiving it again pauses nothing more");
-  assert.equal(kit.calls.sleeps.length, 1);
+});
+
+test("a bot archived or deleted where it leads passes the lead to the next bot, with its routines there; unarchived, it doesn't take it back", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { homeId, anna, as, bot } = await seedHome(knex, context);
+  const [chef, pulse, otto] = [await bot("Chef"), await bot("Pulse"), await bot("Otto")];
+  const kitchen = await seedChat(knex, { homeId, title: "Kitchen", people: [anna], bots: [chef, pulse, otto] });
+  const garden = await seedChat(knex, { homeId, title: "Garden", people: [anna], bots: [pulse, chef] });
+  const routine = (chat, botId, name) => knex("bot_routines").insert({
+    workspace_id: homeId, chat_bot_id: chat.chatBotIds.get(botId), made_by: anna, name, schedule: "every day", instructions: "x", enabled: true
+  });
+  await routine(kitchen, chef, "Prices");
+  await routine(garden, chef, "Water");
+  const lead = async (chat) => String((await knex("conversations").where({ id: chat.id }).first()).lead_chat_bot_id ?? "");
+  const lines = async (chat) => (await knex("messages").where({ conversation_id: chat.id, kind: "event" }).orderBy("id")).map((row) => row.body.text);
+  const whoseIs = async (name) => String((await knex("bot_routines").join("chat_bots", "chat_bots.id", "bot_routines.chat_bot_id").where("bot_routines.name", name).first("chat_bots.bot_id")).bot_id);
+
+  // Chef leads Kitchen (its first bot), not Garden (Pulse's). Archived: Pulse leads Kitchen, chosen, with Chef's routine there,
+  // and Kitchen's people hear of the change and its lines.
+  kit.calls.told.length = 0;
+  await kit.archive.archiveBot(chef, as("anna"));
+  const toldKitchen = kit.calls.told.filter((notice) => notice.topic === "bots" && notice.event.chatId === kitchen.id).map((notice) => notice.event.type);
+  assert.deepEqual([toldKitchen.includes("chat"), toldKitchen.includes("messages")], [true, true]);
+  assert.equal(await lead(kitchen), kitchen.chatBotIds.get(pulse));
+  assert.equal(await whoseIs("Prices"), pulse, "it runs on, as the new leader's");
+  assert.deepEqual((await lines(kitchen)).slice(0, 2), [
+    "Pulse leads this chat now: it uses the chat's computer and runs its routines.",
+    'The routine "Prices" runs as Pulse now, as it leads this chat.'
+  ]);
+  assert.equal(await lead(garden), "", "Garden's leader was Pulse all along");
+  assert.equal(await whoseIs("Water"), chef, "Chef's routine where it didn't lead stays, paused with it");
+  await kit.archive.unarchiveBot(chef, as("anna"));
+  assert.equal(await lead(kitchen), kitchen.chatBotIds.get(pulse), "back, Chef doesn't take the lead back");
+
+  // Pulse deleted: Chef, back and first in each chat, leads both, with Pulse's routines there; Otto's place is unchanged.
+  await kit.settings.deleteBot(pulse, as("anna"));
+  assert.equal(await lead(kitchen), kitchen.chatBotIds.get(chef));
+  assert.equal(await whoseIs("Prices"), chef);
+  assert.equal(await lead(garden), garden.chatBotIds.get(chef));
+  assert.ok(await knex("chat_bots").where({ id: kitchen.chatBotIds.get(otto) }).first());
 });
 
 test("the Team list reads the same statements however many bots are archived", async (context) => {
@@ -105,4 +144,41 @@ test("the Team list reads the same statements however many bots are archived", a
   const listed = (await kit.botList.listBots(as("anna"))).bots;
   assert.equal(listed.filter((entry) => entry.archivedAt).length, 12);
   assert.ok(listed.every((entry) => entry.archivedBy && entry.archivedBy !== "you"));
+});
+
+test("a deleted bot that was a room's only bot leaves its routines there waiting, paused, for the next bot (D-197)", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { homeId, anna, as, bot } = await seedHome(knex, context);
+  const solo = await bot("Solo");
+  const yard = await seedChat(knex, { homeId, title: "Yard", people: [anna], bots: [solo] });
+  const [made] = await knex("bot_routines").insert({
+    workspace_id: homeId, chat_bot_id: yard.chatBotIds.get(solo), made_by: anna, name: "Mow", schedule: "every day", instructions: "x", enabled: true
+  }).returning("id");
+  await kit.settings.deleteBot(solo, as("anna"));
+  const row = await knex("bot_routines").where({ id: made.id }).first("chat_bot_id", "conversation_id", "enabled");
+  assert.deepEqual(row, { chat_bot_id: null, conversation_id: yard.id, enabled: false }, "kept, with no bot, paused");
+});
+
+test("a bot unarchived where another bot led meanwhile doesn't take the lead back, and a leader taken out leaves the next one chosen (D-197)", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { homeId, anna, as, bot } = await seedHome(knex, context);
+  const [first, second, third] = [await bot("First"), await bot("Second"), await bot("Third")];
+  const porch = await seedChat(knex, { homeId, title: "Porch", people: [anna], bots: [first] });
+  const lead = async () => String((await knex("conversations").where({ id: porch.id }).first()).lead_chat_bot_id ?? "");
+  const seatOf = async (botId) => String((await knex("chat_bots").where({ conversation_id: porch.id, bot_id: botId }).first()).id);
+
+  // First, its only bot, archived: no bot to pass the lead to. Second joins, leads, and has a routine there.
+  await kit.archive.archiveBot(first, as("anna"));
+  await kit.chats.addBot(porch.id, second, as("anna"));
+  await knex("bot_routines").insert({ workspace_id: homeId, chat_bot_id: await seatOf(second), made_by: anna, name: "Sweep", schedule: "every day", instructions: "x" });
+  // First back: Second keeps leading, so its routine stays the leader's.
+  await kit.archive.unarchiveBot(first, as("anna"));
+  assert.equal(await lead(), await seatOf(second), "the one leading is chosen as First comes back");
+
+  // Third joins; Second, the leader, taken out: the next, First, is chosen, so a later change can't move it silently.
+  await kit.chats.addBot(porch.id, third, as("anna"));
+  await kit.chats.removeBot(porch.id, second, as("anna"));
+  assert.equal(await lead(), await seatOf(first));
+  const lines = (await knex("messages").where({ conversation_id: porch.id, kind: "event" }).orderBy("id")).map((row) => row.body.text);
+  assert.ok(lines.includes("First leads this chat now: it uses the chat's computer and runs its routines."));
 });

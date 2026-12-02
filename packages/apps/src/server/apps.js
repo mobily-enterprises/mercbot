@@ -515,7 +515,8 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       await audit({ actor, via: { kind: "app" }, action: "app", changes: { builder: { id: String(bot.id), name: bot.name } } }, txOptions);
       if (before?.id === String(bot.id)) return [];
       const chatIds = await records.chats.changeAppBuilder({ toBotId: String(bot.id) }, passedOn(txOptions));
-      const text = `${bot.name} is the Builder now.`;
+      // It leads each app's chat now (D-197), with the routines there (changeAppBuilder).
+      const text = `${bot.name} is the Builder now, and leads this chat: it uses its computer and runs its routines.`;
       for (const chatId of chatIds) await records.messages.append(chatId, [{ kind: "event", role: "system", body: { text } }], passedOn(txOptions));
       return chatIds;
     });

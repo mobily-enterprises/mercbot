@@ -173,6 +173,10 @@ export function buildWebTools({
   );
   async function useWebPage({ instruction, final: flagged, text = "", replace = false, file = "" }) {
     if (text && file) return { error: "Type text or upload a file in one step, not both." };
+    // The chat's computer has the chat's files and the home's, never one bot's own (D-197).
+    if (/^\/files\/bot(\/|$)/u.test(file)) {
+      return { error: "The chat's computer has /files/chat and /files/shared, not /files/bot: copy the file to /files/chat first, then upload it from there." };
+    }
     // Signing in is never a step to approve.
     const final = flagged && !/\b(log ?in|sign ?in|login|signin)\b/iu.test(instruction);
     // A password is only typed when the person the turn works for gave it in this chat, never one read on a page or
@@ -236,7 +240,7 @@ export function buildWebTools({
     Object.freeze({
       id: "use_web_page",
       description:
-        "Do exactly one thing on the page that's open in your browser: one click, typing into one field, pressing Enter or choosing one option. Describe it in plain words. A form takes one call per field. To type more than a few words (a post, a message, an address, anything with line breaks), put the exact text in text and name the field in instruction (\"the post's text box\"): it's typed key for key, line breaks included, and the result shows what the box then holds. Never put such text in instruction, where it's retyped and can come out cut short. To upload one of your files (a picture for a post, a document for a form), put its path in file (/files/…, as list_files shows it) and name the upload button or field in instruction; then look at the page to see it took it. Set final to true only if this step sends, buys, books, posts, deletes or saves a change for the person; signing in, searching and moving between pages are never final.",
+        "Do exactly one thing on the page that's open in your browser: one click, typing into one field, pressing Enter or choosing one option. Describe it in plain words. A form takes one call per field. To type more than a few words (a post, a message, an address, anything with line breaks), put the exact text in text and name the field in instruction (\"the post's text box\"): it's typed key for key, line breaks included, and the result shows what the box then holds. Never put such text in instruction, where it's retyped and can come out cut short. To upload one of your files (a picture for a post, a document for a form), put its path in file (/files/chat/… or /files/shared/…, as list_files shows it: the chat's computer has no /files/bot, so copy one from there to /files/chat first) and name the upload button or field in instruction; then look at the page to see it took it. Set final to true only if this step sends, buys, books, posts, deletes or saves a change for the person; signing in, searching and moving between pages are never final.",
       inputSchema: z.object({
         instruction: z.string().min(3).max(500),
         text: z
@@ -251,7 +255,7 @@ export function buildWebTools({
           .regex(/^\/files\//u)
           .max(1000)
           .optional()
-          .describe("One of your files to upload with the button or field instruction names: its path, /files/…"),
+          .describe("One of the chat's files to upload with the button or field instruction names: its path, /files/chat/… or /files/shared/…"),
         final: z
           .boolean()
           .describe(

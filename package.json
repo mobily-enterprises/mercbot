@@ -103,7 +103,7 @@
     "vue-router": "^5.3.1",
     "vuetify": "^4.3.0",
     "write-excel-file": "4.1.1",
-    "ws": "8.22.0",
+    "ws": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -123,5 +123,8 @@
     "fsevents@2.3.3": true,
     "vue-demi@0.14.10": true,
     "@jskit-ai/material-web": true
+  },
+  "overrides": {
+    "ws": "$ws"
   }
 }

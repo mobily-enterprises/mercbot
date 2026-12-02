@@ -281,7 +281,7 @@ export function createComputerManager({
       env: displayEnv,
       ready: async () => existsSync(`/tmp/.X11-unix/X${display}`)
     });
-    const profile = path.join(dataDir, "computers", `bot-${computer.computerId}`);
+    const profile = path.join(dataDir, "computers", `chat-${computer.computerId}`);
     await mkdir(profile, { recursive: true });
     // Before the sandbox starts, which shows Chrome the folder as it was then: one put there after was gone (D-19).
     const saved = await state.restore(computer.computerId, profile);
@@ -726,7 +726,7 @@ export function createComputerManager({
    */
   async function reset(computerId) {
     await putToSleep(computerId);
-    await rm(path.join(dataDir, "computers", `bot-${computerId}`), { recursive: true, force: true });
+    await rm(path.join(dataDir, "computers", `chat-${computerId}`), { recursive: true, force: true });
     await state.forget(computerId);
   }
 

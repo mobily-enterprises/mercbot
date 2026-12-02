@@ -1,18 +1,18 @@
 # The bots' computer and connected apps
 
-Bots do much of their work in two places. The first is their computer: a small desktop with a web browser and office apps, where a bot can open websites, fill in forms and work on documents. You can watch it live, and take over when a step needs you. The second is your connected apps: Gmail, Outlook, Google Calendar, Google Drive, OneDrive, Google Contacts and GitHub, which bots reach directly once you've signed in to them in **Connect apps**. This page explains both: how the computer works, when it sleeps, what to do when a bot hands you the screen, and how to connect, check and limit your apps.
+Bots do much of their work in two places. The first is the chat's computer: each chat has one, a small desktop with a web browser and office apps, where the bot that leads the chat can open websites, fill in forms and work on documents. You can watch it live, and take over when a step needs you. The second is your connected apps: Gmail, Outlook, Google Calendar, Google Drive, OneDrive, Google Contacts and GitHub, which bots reach directly once you've signed in to them in **Connect apps**. This page explains both: how the computer works, which bot uses it, when it sleeps, what to do when a bot hands you the screen, and how to connect, check and limit your apps.
 
 ## The computer your bots use
 
-In each chat, every bot has its own computer, labelled with its name, such as "Chef's computer". It's a small desktop that runs on Mercbot's servers, not on your device:
+Each chat has one computer, "This chat's computer", used by the bot that leads the chat (see [The chat's leader](#the-chat-s-leader)). It's a small desktop that runs on Mercbot's servers, not on your device:
 
 - a top bar with "Mercbot", the open windows and a clock;
 - a dock in the middle with **Browser** and the office apps for documents, spreadsheets, slides and PDFs (right-click the desktop for the same list);
 - windows that open full size, with red, yellow and green buttons on the left.
 
-A bot's computer belongs to the chat it's in. Everyone who can open the chat can watch it, take it over and use what's signed in on it, and the computer says so: "It belongs to this chat. The chat is public, so everyone in *your home* can watch it and use what's signed in on it.", or in a Private chat "It belongs to this chat. Only the chat's members can watch it and use what's signed in on it." In a chat with several bots, each one's computer is listed separately; a bot's computers in other chats are separate machines, with sign-ins of their own.
+The computer belongs to the chat. Everyone who can open the chat can watch it, take it over and use what's signed in on it, and the computer says so: "It belongs to this chat. The chat is public, so everyone in *your home* can watch it and use what's signed in on it.", or in a Private chat "It belongs to this chat. Only the chat's members can watch it and use what's signed in on it." Another chat's computer is a separate machine, with sign-ins of its own.
 
-The computer can see the chat's folder, the bot's own folder and your home's (see [Files, documents and pictures](/help/files)). Anything downloaded in its browser goes into the chat's folder. When a bot makes a document, you can open it from the file viewer with **Edit on computer**. The file opens in its app on the bot's desktop, and you're put in control.
+The computer can see the chat's folder and your home's, never one bot's own folder (see [Files, documents and pictures](/help/files)). Anything downloaded in its browser goes into the chat's folder. When a bot makes a document, you can open it from the file viewer with **Edit on computer**. The file opens in its app on the chat's computer, and you're put in control. **Edit on computer** isn't offered for files in a bot's own folder, which the computer can't see.
 
 ### What the computer is and isn't
 
@@ -22,46 +22,58 @@ The computer can see the chat's folder, the bot's own folder and your home's (se
 - **It isn't** a machine you install programs on, and it can't reach Mercbot's own folders.
 - **It doesn't** do things only you can do, such as approving a sign-in on your phone, using a passkey or passing a bank's security check. The bot hands those steps to you.
 
+### The chat's leader
+
+One bot in each chat leads it: the first bot in the chat, or the one chosen in **Chat details**. Only the leader uses the chat's computer, for web pages, sign-ins, coding and being taught a task, and only the leader runs routines in that chat. Its computer days are counted for it.
+
+- **Who leads.** In **Chat details**, the leader is listed first among the bots, marked "· leads this chat".
+- **Choosing another.** Anyone who may invite bots to the chat can select the star beside another bot, **Make *Chef* leader**. The chat says so: "Chef leads this chat now: it uses the chat's computer and runs its routines."
+- **When the leader leaves.** If the leader is taken out of the chat, archived or deleted, the next bot leads, with the same line in the chat.
+- **Routines go to the leader.** Choosing a leader, or the leader leaving, moves the other bots' routines in that chat to the new leader, and the chat says which, for example "The routine "Morning news" runs as Chef now, as it leads this chat."
+- **Other bots in the chat** ask the leader with an @mention when a step needs the computer.
+- **A bot asked from another chat** doesn't join your chat or use its computer: it says in its answer what needs the computer.
+- Bots joining or leaving never put the computer to sleep. Deleting the chat removes its computer.
+
 ## The command line
 
 Every bot also has its own Linux command line, for work on files. Bots use it by themselves when a job calls for it; you just ask in plain words, for example "Make a GIF of the first five seconds of this video", "What does this scanned invoice say?" or "Give me monthly totals from this spreadsheet".
 
 - **What's installed:** tools for video and audio, pictures, reading scanned pages (in English, French, German, Italian, Spanish and Portuguese), PDFs, converting documents, data and charts (Python with the usual data libraries), archives, programming (Node.js and Python, with git), and the office apps' own command-line versions.
-- **What it can see:** only the bot's folders in that chat, a scratch space and a working folder. The scratch space is emptied after each command, or, while the bot's computer is awake, when the computer goes to sleep.
+- **What it can see:** only the bot's folders in that chat, a scratch space and a working folder. The scratch space is emptied after each command, or, for the bot that leads the chat while its computer is awake, when the computer goes to sleep.
 - **Bots clean up after themselves:** a bot keeps its in-between files in its own working folder, which lasts from one command to the next, and through every round of a longer task, then empties itself when the job is done (anything left there is swept away after 7 days). You never see it: only the results the bot made for you show up in your files and under its reply. A reply that makes or changes more than three files in your folders goes back to the bot once, to keep only what you asked for. It can't see Mercbot itself, other chats or other people's files. Files in the folders are never started as programs, even ones downloaded or uploaded; scripts are run through Python, Node or bash.
 - **The internet:** commands reach public websites and services, as the browser does: for example to copy a public project from GitHub, download a file or install a package the job needs. They never reach private networks, Mercbot's own servers or email servers. Anything a command installs lasts only for that command; what it saves in the folders stays.
 - **Internet limits:** one command may download 2 GB and upload 200 MB, a bot may open 120 new connections a minute, and a home's commands may use 20 GB a day in all (UTC days). A copy of Mercbot may set other limits. A command that goes past one has its connections ended or refused, and its output ends with the reason, which the bot reads and you see with the command: for example "slow down, try again in 30 s", or when the home's internet starts again at midnight UTC. **Settings** → **Spending** shows how much of today's the home has used.
 - **Limits:** each command has limits on time, memory and file size. A command that takes more than two minutes carries on in the background, for up to 30 minutes, and the bot tells you when it's done.
 - **You can see what it ran:** a line in the chat, such as "Ran 3 commands: Making the GIF", opens to show each command and its output.
-- **The Terminal:** while the bot's computer is awake, the Terminal on its dock shows the bot's commands live in its top half, each with its output and then its exit code. In the bottom half you can type your own commands, on the same folders, with the same tools, internet and limits. Select **Take over** in the live view to type. A command the bot started keeps running if the computer goes to sleep.
+- **The Terminal:** while the chat's computer is awake, the Terminal on its dock shows the leader's commands live in its top half, each with its output and then its exit code. In the bottom half you can type your own commands, on the same folders, with the same tools, internet and limits. Select **Take over** in the live view to type. A command the bot started keeps running if the computer goes to sleep.
 - **The home's tables:** a bot's command can export, import and change many records with `mercbot-data`, with the same access and the same checks as the bot's own tools (see [Bots changing many records at once](/help/apps-data#bots-changing-many-records-at-once)). Such a command runs on its own rather than in the Terminal, works only while it runs, and nobody else's command or shell can use it; one command may write up to 20,000 rows and send up to 60 requests a minute.
 - **Asked by another bot:** when one bot works for another, its commands can read but not change the chat's files or the home's, and have no `mercbot-data`.
 - **GitHub:** with your permission on its card, a command can push a branch to one of your repositories and open a pull request. See [Pushing code from a bot's command line](#pushing-code-from-a-bot-s-command-line). Work another bot asked for never signs in to GitHub.
 
 ## Coding with your own coding account
 
-For coding work on a project in the chat's files, such as a website or an app in a folder, a bot can hand the job to a coding tool on its own computer: **Claude Code** or **Codex**. The tool works with your own account, never one Mercbot shares or sells, so what it uses is billed to that account by its maker, not by Mercbot. A bot hands work to it only when you ask, in any chat, never in a routine, a task from an app or work another bot asked for. The tool is signed in on the bot's computer in that chat, so everyone who can open the chat can use it: sign in from a Private chat with just you and the bot to keep it yours alone.
+For coding work on a project in the chat's files, such as a website or an app in a folder, the bot that leads the chat can hand the job to a coding tool on the chat's computer: **Claude Code** or **Codex**. The tool works with your own account, never one Mercbot shares or sells, so what it uses is billed to that account by its maker, not by Mercbot. A bot hands work to it only when you ask, in any chat, never in a routine, a task from an app or work another bot asked for. The tool is signed in on the chat's computer, so everyone who can open the chat can use it: sign in from a Private chat with just you and the bot to keep it yours alone.
 
-1. **Connect your own coding account, once.** Ask the bot, or it offers when a coding job comes up. It opens the tool's sign-in in a window on its computer and posts a **Your turn** card. Select **Take over** and sign in with your own Claude (or ChatGPT) account. Codex also shows a code you can enter on your own phone or computer instead. Select **I'm done** when you've finished. The sign-in stays on that bot's computer in this chat, kept with its browser's sign-ins, where only the coding tool reads it, and it's listed under **Signed in on it** as the tool's name followed by "(coding)".
+1. **Connect your own coding account, once.** Ask the bot, or it offers when a coding job comes up. It opens the tool's sign-in in a window on the chat's computer and posts a **Your turn** card. Select **Take over** and sign in with your own Claude (or ChatGPT) account. Codex also shows a code you can enter on your own phone or computer instead. Select **I'm done** when you've finished. The sign-in stays on this chat's computer, kept with its browser's sign-ins, where only the coding tool reads it, and it's listed under **Signed in on it** as the tool's name followed by "(coding)".
 2. **Ask for the work.** The bot writes a brief (the problem, the outcome you want and anything not to change) and starts the tool in the project's folder. A **Claude Code started working** (or **Codex started working**) line opens to show the brief.
-3. **Watch it if you like.** The tool works in a window on the bot's computer, so you can follow it in the live view.
+3. **Watch it if you like.** The tool works in a window on the chat's computer, so you can follow it in the live view.
 4. **The bot reports.** When the tool finishes, the bot checks what changed in the folder and tells you what was done and what's left. The changes stay in the folder for you to review. The bot tells the tool not to push, merge, publish or delete anything, but it can reach the internet, so check what changed before you use it.
 
-**What the tool can reach.** Each job, and each sign-in, runs in a fenced-in space of its own on the bot's computer, made for it and removed when it ends. The tool sees only the project's folder and its own sign-in: not the bot's other files, its browser or the sites you're signed in to there. It reaches the internet, to install packages or fetch a public repository, but never the bot's computer or Mercbot's servers.
+**What the tool can reach.** Each job, and each sign-in, runs in a fenced-in space of its own on the chat's computer, made for it and removed when it ends. The tool sees only the project's folder and its own sign-in: not the chat's other files, the computer's browser or the sites signed in there. It reaches the internet, to install packages or fetch a public repository, but never the computer itself or Mercbot's servers.
 
-One coding job runs at a time on each bot's computer, for up to two hours, and it's stopped if it uses more than 3 GB of memory. Ask the bot to stop it at any time. The computer stays awake while it works.
+One coding job runs at a time on each chat's computer, for up to two hours, and it's stopped if it uses more than 3 GB of memory. Ask the bot to stop it at any time. The computer stays awake while it works.
 
 ## Watch a bot work
 
 You can see a bot's screen at any time, even while it's working.
 
-1. Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open its details, then the **Computers** tab. In your chat with one bot, it's the **Computer** tab of the bot's card.
-2. Each bot's computer is listed by name, such as "Chef's computer", with whether it's **Asleep** or **Awake**, who has control, if anyone, and what's **Signed in on it**.
+1. Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open its details, then the **Computer** tab. In your chat with one bot, it's the **Computer** tab of the bot's card.
+2. It shows one entry, "This chat's computer", with "Run by" and the bot that leads the chat, whether it's **Asleep** or **Awake**, who has control, if anyone, and what's **Signed in on it**. A chat with no bots says "No bots in this chat, so its computer isn't used."
 3. Select **Watch** for the live view. An asleep computer wakes for it: you'll see **Starting the desktop…**, then the screen.
 
-The live view shows the bot's whole desktop: its tabs, address bar and windows, with the computer's name and the line saying who can use it at the top. At the bottom it says **Watching**, so you can follow along without getting in the way. Press **Escape** or select the collapse button at the top to close it. Closing the view doesn't stop the bot.
+The live view shows the computer's whole desktop: its tabs, address bar and windows. At the top it says "This chat's computer", with the bot that runs it and who can use it, such as "Run by Chef · It belongs to this chat. …". At the bottom it says **Watching**, so you can follow along without getting in the way. Press **Escape** or select the collapse button at the top to close it. Closing the view doesn't stop the bot.
 
-To keep an eye on it while you chat, select **Minimise** (next to the collapse button). The live view shrinks to a small window at the top right of the chat, still showing the screen, and you can type and use the rest of Mercbot as usual. Select the small window, or its expand button, to bring it back full size; its **X** closes it. If you have control, the bot keeps waiting while it's minimised. Only one computer is open at a time: opening another one puts the first away, handing it back to its bot if you had control.
+To keep an eye on it while you chat, select **Minimise** (next to the collapse button). The live view shrinks to a small window at the top right of the chat, still showing the screen, and you can type and use the rest of Mercbot as usual. Select the small window, or its expand button, to bring it back full size; its **X** closes it. If you have control, the bot keeps waiting while it's minimised. Only one computer is open at a time: opening another one puts the first away, handing it back if you had control.
 
 You don't need to watch to know what happened. When a bot has used its browser, its reply ends with a screenshot of each page it worked on. Select one to see it full size. A page that turned out not to exist, or that the site answered with an error, isn't among them: the bot is told, and finds its way through the site's own links instead.
 
@@ -71,13 +83,13 @@ If the live view shows **Couldn't reach the screen**, select **Try again**. Whil
 
 ### Take over yourself
 
-Select **Take over**, on the bot's computer in the chat's details or at the bottom of the live view. The bottom bar says "You have control. Chef waits until you hand it back.", and your mouse and keyboard now work on the bot's computer. Anyone who can open the chat can take over. While you have control, the bot doesn't act on that computer: if it tries, it's told who has control and waits. When you've finished, select **Hand back** or press **Escape**.
+Select **Take over**, on the chat's computer in the chat's details or at the bottom of the live view. The bottom bar says "You have control. Chef waits until you hand it back.", and your mouse and keyboard now work on the chat's computer. Anyone who can open the chat can take over. While you have control, no bot acts on that computer: if the leader tries, it's told "Anna has control of this chat's computer." and waits. When you've finished, select **Hand back** or press **Escape**.
 
-The chat shows a line when someone takes over ("Anna took over Chef's computer.") and when they hand back ("Anna handed Chef's computer back."). While someone else has control, the chat's details say so, for example "Anna has control of Chef's computer. You can still take it over, or hand it back to Chef." You can take it over from them ("Ben took over Chef's computer from Anna."), hand it back to the bot, or just watch.
+The chat shows a line when someone takes over ("Anna took over the chat's computer.") and when they hand back ("Anna handed the chat's computer back."). While someone else has control, the chat's details say so, for example "Anna has control of this chat's computer. You can still take it over, or hand it back to Chef." You can take it over from them ("Ben took over the chat's computer from Anna."), hand it back to the bot, or just watch.
 
 ### When a bot hands you the screen
 
-Some steps only you can do: signing in with a passkey, approving on your phone, a bank check, or entering card details at a checkout. When a bot reaches one, it opens the right page and posts a **Your turn** card in the chat, labelled with its computer ("Chef's computer"), saying what to do and asking you to hand the screen back afterwards. The card is for the person whose message started the work; others in the chat see "Waiting for Anna".
+Some steps only you can do: signing in with a passkey, approving on your phone, a bank check, or entering card details at a checkout. When a bot reaches one, it opens the right page and posts a **Your turn** card in the chat, labelled "This chat's computer", saying what to do and asking you to hand the screen back afterwards. The card is for the person whose message started the work; others in the chat see "Waiting for Anna".
 
 1. Select **Take over** on the card. The live view opens with you in control.
 2. Do the step, for example sign in.
@@ -85,7 +97,7 @@ Some steps only you can do: signing in with a passkey, approving on your phone, 
 
 If you'd rather not do it, select **Skip**. The bot hears that and works out what to do next. Either way, the card folds away to a one-line note, such as "Done · Sign in to example.com".
 
-A bot's screen shows live in one place at a time. While the bot is working, it's under the bot's status line at the bottom of the chat, so you can watch it work however far the chat has moved on. When the bot stops, its newest **Your turn** card shows it again. Older cards fold to a one-line note you can open, and a new **Your turn** card from the same bot replaces its older ones, which then read "Replaced". Select the screen's name to open the live view.
+The computer's screen shows live in one place at a time. While the bot is working, it's under the bot's status line at the bottom of the chat, so you can watch it work however far the chat has moved on. When the bot stops, its newest **Your turn** card shows it again. Older cards fold to a one-line note you can open, and a new **Your turn** card from the same bot replaces its older ones, which then read "Replaced". Select the screen's name to open the live view.
 
 While a hand-over is waiting, the chat's row in the sidebar turns amber and reads **Waiting for you:** followed by the task, so you can see it from any chat. The computer stays awake until you answer.
 
@@ -112,13 +124,13 @@ Bots stop before paying, ordering, booking, sending, cancelling, posting or invi
 
 ## Sleeping, waking and resetting
 
-A computer wakes when a bot needs it, or when you watch it or take it over. It goes to sleep after five minutes with nothing happening, unless someone is watching it or a hand-over is waiting. If it falls asleep while you have the live view open, it wakes again.
+A chat's computer wakes when its leader needs it, or when you watch it or take it over. It goes to sleep after five minutes with nothing happening, unless someone is watching it or a hand-over is waiting. If it falls asleep while you have the live view open, it wakes again.
 
 **Typing.** A bot types a post, a message or any long text exactly as given, line breaks included, and checks what the box holds afterwards, so ask it to "paste this into the post" and it goes in whole.
 
-**Uploading.** A bot can upload one of the chat's files to a website, such as a picture for a post or a document for a form, the way you'd choose it in the file picker. It can only upload the files you can see in Mercbot, never anything else on its computer.
+**Uploading.** A bot can upload one of the chat's files to a website, such as a picture for a post or a document for a form, the way you'd choose it in the file picker. It can upload the chat's files and the home's, never anything else on the computer. To upload one of its own files, the bot copies it to the chat's files first.
 
-**Waiting for your OK.** When a bot asks "Shall I go ahead?" before posting, sending or buying, its computer stays awake with the page as it is, so when you say yes the step happens on that same page. If the computer has slept since, the bot doesn't press anything on a page that's been reloaded: it says so, and you can ask again.
+**Waiting for your OK.** When a bot asks "Shall I go ahead?" before posting, sending or buying, the chat's computer stays awake with the page as it is, so when you say yes the step happens on that same page. If the computer has slept since, the bot doesn't press anything on a page that's been reloaded: it says so, and you can ask again.
 
 **Tabs.** A bot can open several pages at once, each in a tab of its own, and leave them open for you: ask it to "open these for me" or "put the tabs back", then take over and they're all there. It can also switch between its tabs and close ones it no longer needs. Before a bot tells you which tabs are open, it reads them from its browser, and a reply that names tabs its browser didn't list goes back to the bot to correct before you see it.
 
@@ -126,18 +138,18 @@ Sleeping doesn't lose anything. When a computer sleeps, its browser is saved, si
 
 Computers share the servers they run on. If every computer on a server is busy, waking one can take a little longer, and occasionally you'll see a message that all computers are in use and to try again in a moment.
 
-A computer counts one day when it first starts each day (UTC), however often it wakes that day, and a command counts the time it runs. Both show in **Settings** > **Spending**, as **Computer days** and **Commands**, at no cost.
+A computer counts one day when it first starts each day (UTC), however often it wakes that day, counted for the bot that leads the chat, and a command counts the time it runs. Both show in **Settings** > **Spending**, as **Computer days** and **Commands**, at no cost.
 
 ### Update and Reset
 
 Open **Settings** > **Computer**:
 
-- **Update** always shows **Up to date**. Your bots' browsers are kept up to date for you, and updating keeps their saved sign-ins.
-- **Reset** starts afresh the bots' computers in the chats of this home where you're the only person. Open pages close, and saved sign-ins and website data are cleared. Mercbot asks first. A chat with other people keeps its computers, because they're theirs too. Your chats, routines and skills stay, and so does the vault.
+- **Update** always shows **Up to date**. Your chats' computers' browsers are kept up to date for you, and updating keeps their saved sign-ins.
+- **Reset** starts afresh the computers of the chats of this home where you're the only person. Open pages close, and saved sign-ins and website data are cleared. Mercbot asks first. A chat with other people keeps its computer, because it's theirs too. Your chats, routines and skills stay, and so does the vault.
 
-Reset is useful when a website is stuck in a strange state, or when you want a bot to forget every website it's signed in to.
+Reset is useful when a website is stuck in a strange state, or when you want your chats' computers to forget every website they're signed in to.
 
-A single chat's computers have their own **Reset**, under **Computers** in **Chat details**. The person who started the chat and the home's owners and admins can reset them, and in your chat with one bot, you can.
+A single chat's computer has its own **Reset**, under **Computer** in **Chat details**. The person who started the chat and the home's owners and admins can reset it, and in your chat with one bot, you can.
 
 ## Connect apps
 
@@ -390,9 +402,9 @@ Yes, through its website. Ask the bot to do the job and it'll use its browser, s
 
 No. The live view only shows the screen. The bot carries on, and you can open the view again from the chat.
 
-### Why did my bot's computer forget its sign-ins?
+### Why did a chat's computer forget its sign-ins?
 
-Someone reset it: **Reset** in **Settings** > **Computer** clears the saved sign-ins and website data of the computers in the chats where the person who selects it is the only person. Sleeping and updates keep them. A bot's computers in its other chats are separate, with sign-ins of their own.
+Someone reset it: **Reset** in **Settings** > **Computer** clears the saved sign-ins and website data of the computers in the chats where the person who selects it is the only person. Sleeping and updates keep them. Each chat's computer is separate, with sign-ins of its own.
 
 ## Related pages
 

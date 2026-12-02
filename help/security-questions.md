@@ -14,11 +14,11 @@ They can read Public rooms, as everyone in the home can: every new room is Publi
 
 ### Does a bot ever work on my own computer?
 
-No. Bots work on their own computer in the cloud, a small desktop on one of Mercbot's servers. You can watch its screen and take over, but nothing runs on your device.
+No. Bots work on a computer in the cloud, a small desktop on one of Mercbot's servers: each chat has one, used by the bot that leads the chat. You can watch its screen and take over, but nothing runs on your device.
 
 ### What can a bot's browser reach?
 
-The web, its own profile and the chat's file folders: the chat's own, the bot's and the home's, the last two only to read in a Private chat. It runs in a sandbox that sees none of Mercbot's own folders and only the parts of the system a browser needs. Each bot has a separate computer and browser in each chat, so a sign-in stays in the chat it happened in. Everyone who can open that chat can use it, and the bot says so in one line when it signs in. Its only way out is Mercbot's gateway, which connects only to public internet addresses, never to the server itself, its private network or cloud metadata addresses, and never to the ports used to send email.
+The web, its own profile and the chat's file folders: the chat's own and the home's, the home's only to read in a Private chat, never one bot's own folder. It runs in a sandbox that sees none of Mercbot's own folders and only the parts of the system a browser needs. Each chat has its own computer and browser, so a sign-in stays in the chat it happened in. Everyone who can open that chat can use it, and the bot says so in one line when it signs in. Its only way out is Mercbot's gateway, which connects only to public internet addresses, never to the server itself, its private network or cloud metadata addresses, and never to the ports used to send email.
 
 ## Network and outside services
 
@@ -26,7 +26,7 @@ The web, its own profile and the chat's file folders: the chat's own, the bot's 
 
 - The AI model providers, Together AI and DeepInfra (see [Which AI model is used, and can we choose?](#which-ai-model-is-used-and-can-we-choose)).
 - Google, Microsoft, GitHub, Calendly, Notion and Todoist, for accounts people connect.
-- Websites and public services, through the bots' browsers and command lines.
+- Websites and public services, through the chats' computers' browsers and the bots' command lines.
 - Optionally, when they are set up: Google's Gemini for pictures and for reading contact details from a photo in the vault, a home's own WebDAV storage, and the hub a copy is linked to.
 
 ### Can Apps scripts call the internet?
@@ -35,7 +35,7 @@ Only HTTPS addresses on the home's list, which owners and admins choose. Scripts
 
 ### Can a bot's command line reach the internet?
 
-Yes, public internet addresses, through Mercbot's gateway, as the bots' browsers do. The gateway never connects to the server itself, its private network or cloud metadata addresses, and never to the ports used to send email. What a command installs lasts only for that command. There are limits too: one command may download 2 GB and upload 200 MB, a bot may open 120 new connections a minute, and a home's commands may use 20 GB a day. A command past one has its connections ended or refused, and its output says why.
+Yes, public internet addresses, through Mercbot's gateway, as the computers' browsers do. The gateway never connects to the server itself, its private network or cloud metadata addresses, and never to the ports used to send email. What a command installs lasts only for that command. There are limits too: one command may download 2 GB and upload 200 MB, a bot may open 120 new connections a minute, and a home's commands may use 20 GB a day. A command past one has its connections ended or refused, and its output says why.
 
 ### Do the office apps have network access?
 
@@ -87,7 +87,7 @@ Yes. It's a standard Node application on PostgreSQL that runs on your own Linux 
 
 Only when a provider stops accepting Mercbot's key, or a sign-in is cancelled or refused. The account then shows as needing sign-in in **Connect apps**. Google Drive accounts connected before Mercbot asked for full Drive access need to be signed in again to change files Mercbot didn't make.
 
-### What happens to a bot's computer when it shuts down?
+### What happens to a chat's computer when it shuts down?
 
 When it sleeps or its server stops, the browser profile is sealed with the vault key and saved with the bots' files, so sign-ins survive on any server. **Settings**, **Computer**, **Reset** clears it for the computers of the chats only you are in.
 

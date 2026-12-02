@@ -139,7 +139,7 @@ export function chatMenuItems({ chat, place, sections, me, manages, command, sta
 /**
  * What Archive, Leave and Delete ask first: Archive keeps the room readable for everyone in it; Leave takes a private
  * chat off the person's list (the last person leaving deletes it) and leaves a public room faded in Rooms; Delete takes
- * it from everyone, with its files and its bots' computers in it.
+ * it from everyone, with its files and its computer in it.
  * @param {"archive" | "leave" | "remove"} action
  * @param {import("../../types.js").Chat} chat
  * @param {string} title the chat's name as the list shows it
@@ -164,7 +164,7 @@ export function chatQuestion(action, chat, title) {
   }
   return {
     title: `Delete “${title}”?`,
-    text: "This chat goes for everyone in it, with its whole history, its files and its bots' computers. Its bots stay in " +
+    text: "This chat goes for everyone in it, with its whole history, its files and its computer. Its bots stay in " +
       "the home. This can't be undone.",
     confirmLabel: "Delete",
     danger: true

@@ -1,18 +1,20 @@
 import { BotsError } from "./botsError.js";
+import { leadershipPasses, leadershipStays, tellLeadChanges } from "./chatLeader.js";
 import { mayChangeBot } from "./botAdditions.js";
 import { createCallerReaders } from "./records/recordRows.js";
 
 /**
  * A whole bot archived, and unarchived as it was (D-108, D-112: a member of the home who has left). Archived, it stays a
- * member of every chat it's in, shown as left, and never speaks there (R3); its routines and watches pause with a line
- * where they were, its computers go to sleep, and nothing it does costs anything until someone unarchives it. Its chats
+ * member of every chat it's in, shown as left, and never speaks there (R3); in a chat it leads, the next bot leads, with
+ * the chat's computer and the bot's routines there (D-197); its other routines and its watches pause with a line where
+ * they were, and nothing it does costs anything until someone unarchives it. Its chats
  * and files are kept; its direct chats are read-only while it's away. Unarchived, it's back as it was, its work still
  * paused until someone resumes it, so nothing starts again unexpectedly. Whoever made it and the home's owners and
  * admins do either. Every method takes the call's options last: the person is its context, never an id it's given.
  * @param {object} dependencies
  * @param {import("./types.js").BotRecords} dependencies.records mercbot.bots.records
  * @param {import("@local/apps/server/types").Apps} dependencies.apps which bot builds the home's apps
- * @param {import("@local/computer/server/types").Computer} dependencies.computer an archived bot's computers sleep
+ * @param {import("@local/notices/server/types").Notices} dependencies.notices the chats whose lead passed hear of it
  * @param {(seats: Array<{ id: string, chatId: string }>, line: { text: string, detail: (paused: string) => string }, txOptions: object) => Promise<void>}
  *   dependencies.pauseWork the routines and watches of some bots in chats paused, with a line in each chat naming them
  *   (chatTurns.js)
@@ -20,7 +22,7 @@ import { createCallerReaders } from "./records/recordRows.js";
  *   hears a bot changed (botList.js)
  * @param {(botId: string, options: object) => Promise<object>} dependencies.listedBot the bot as Team lists it
  */
-export function createBotArchive({ records, apps, computer, pauseWork, tellHome, listedBot }) {
+export function createBotArchive({ records, apps, notices, pauseWork, tellHome, listedBot }) {
   const { bots, chats, archives } = records;
   const { personOf } = createCallerReaders();
 
@@ -52,26 +54,24 @@ export function createBotArchive({ records, apps, computer, pauseWork, tellHome,
   }
 
   /**
-   * Archives a bot for everyone in the home: in every chat it's in, the private ones the person can't open too, its
-   * routines and watches pause, a line there naming them, and its computers go to sleep. Archiving one already archived
+   * Archives a bot for everyone in the home: in every chat it's in, the private ones the person can't open too, the next
+   * bot leads where it led, and its routines and watches left there pause, a line there naming them. Archiving one already archived
    * changes nothing. Answers the bot as Team lists it; everyone in the home hears it, and the people of each chat with a
    * line in it hear that chat's news (pauseWork).
    */
   async function archiveBot(botId, options) {
-    const { bot, seats } = await chats.withTransaction(options, async (txOptions) => {
+    const { bot, passed } = await chats.withTransaction(options, async (txOptions) => {
       const found = await botTarget(botId, txOptions);
-      if (!(await archives.markBotArchived(found.id, true, txOptions))) return { bot: found, seats: [] };
+      if (!(await archives.markBotArchived(found.id, true, txOptions))) return { bot: found, passed: [] };
       const seats = await archives.seatsOf(found.id, txOptions);
+      const passed = await leadershipPasses(records, seats, archives.forEveryone(txOptions));
       await pauseWork(seats, {
         text: "Paused while archived",
         detail: (paused) => `${found.name} was archived, so its ${paused} paused. They stay paused when it's resumed: resume them here.`
       }, archives.forEveryone(txOptions));
-      return { bot: found, seats };
+      return { bot: found, passed };
     });
-    if (seats.length) {
-      await computer.sleepHome(String(bot.workspace_id), seats.map((seat) => seat.id))
-        .catch((error) => console.warn("Putting an archived bot's computers to sleep failed; they sleep when idle.", error?.message));
-    }
+    await tellLeadChanges(records, notices, passed, archives.forEveryone(options));
     await tellHome([bot.id], "archived", options);
     return { bot: await listedBot(String(bot.id), options) };
   }
@@ -83,6 +83,8 @@ export function createBotArchive({ records, apps, computer, pauseWork, tellHome,
   async function unarchiveBot(botId, options) {
     const bot = await chats.withTransaction(options, async (txOptions) => {
       const found = await botTarget(botId, txOptions, { unarchiving: true });
+      // Where another bot led while it was away, that bot keeps leading (D-197).
+      await leadershipStays(records, await archives.seatsOf(found.id, txOptions), archives.forEveryone(txOptions));
       return (await archives.markBotArchived(found.id, false, txOptions)) ? found : null;
     });
     if (bot) await tellHome([bot.id], "unarchived", options);

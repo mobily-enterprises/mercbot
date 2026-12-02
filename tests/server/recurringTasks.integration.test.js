@@ -205,10 +205,13 @@ test("the list costs the same queries for 5 routines or 200, but a page of costs
   for (let index = 0; index < 5; index += 1) await spent(knex, homeId, "routine", await routine(shared, olive, `Few ${index}`), olive, 1e6);
   const few = await count();
   assert.ok(few > 0, "it counts the list's queries");
-  // 195 more in one insert each, as a realistic home's.
+  // 195 more in one insert each, as a realistic home's: 45 of them waiting with no bot in a public room whose bots all
+  // left (D-197), which the list shows by their chat.
+  const [shed] = await knex("conversations").insert({ workspace_id: homeId, kind: "public", title: "Shed", made_by: olive }).returning("id");
   const steps = Array.from({ length: 50 }, (_, step) => ({ role: "assistant", content: `Step ${step} `.repeat(40) }));
   const rows = await knex("bot_routines").insert(Array.from({ length: 195 }, (_, index) => ({
-    workspace_id: homeId, chat_bot_id: shared.chatBotIds.values().next().value, made_by: olive, name: `Many ${index}`,
+    workspace_id: homeId, made_by: olive, name: `Many ${index}`,
+    ...(index < 45 ? { conversation_id: shed.id } : { chat_bot_id: shared.chatBotIds.values().next().value }),
     schedule: "Every day at 7:00 (UTC)", instructions: "Many", cron: "0 7 * * *", timezone: "UTC", run_steps: JSON.stringify(steps)
   }))).returning("id");
   await knex("usage_tasks_daily").insert(rows.map((row) => ({
@@ -218,6 +221,7 @@ test("the list costs the same queries for 5 routines or 200, but a page of costs
   assert.equal(await count(), few + 1, "the same queries, and one more page of costs");
   const { tasks } = await owner.list();
   assert.equal(tasks.length, 200);
+  assert.equal(tasks.filter((task) => task.name.startsWith("Many ") && Number(task.name.slice(5)) < 45 && task.where.chatTitle === "Shed").length, 45, "the waiting ones, by their chat");
   const reads = await statementsDuring(knex, () => owner.list(), /from "bot_routines"/u);
   assert.ok(reads.length, "it reads the routines");
   for (const { sql } of reads) assert.doesNotMatch(sql, /run_steps|"\*"|bot_routines"\.\*/u, "only the columns the list shows");

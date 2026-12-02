@@ -170,7 +170,7 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
     await expect(spending.getByTestId("report-person")).toHaveCount(2);
     await expect(spending.getByTestId("report-person").filter({ hasText: "Nobody in particular" })).toContainText("$0.45");
     await expect(settings.getByText("Spending is what your own keys' work costs at the AI providers, as each provider reports it", { exact: false })).toBeVisible();
-    await expect(settings.getByText("A bot's computer days and its commands are counted as use, with no cost.", { exact: false })).toBeVisible();
+    await expect(settings.getByText("Chats' computer days and bots' commands are counted as use, with no cost.", { exact: false })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("spending-wide.png") });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(spending).toBeVisible();

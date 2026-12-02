@@ -137,7 +137,16 @@ without a reload):
   left stays left while it's open; a chat's news, `messages` and `working`, goes only to its people, so a faded room
   sends nothing until it's joined, D-125), `…/leave`; `POST …/people {userId}` and
   `DELETE …/people/:userId`; `POST …/bots {botId}` and `DELETE …/bots/:botId` (an archived bot can be taken out). A bot
-  taken out of a chat takes its runs, computer, routines and watches there with it. A bot invited into a room reads it
+  taken out of a chat takes its runs and watches there with it; the chat's computer stays the chat's; where it led, the
+  next bot is chosen, with a line; and its routines there move first to the bot that leads once it's gone (`chatLeader.js` `botLeaves`; with no bot left they wait in
+  the chat, paused, for the next bot that joins, `genesis/program/bots/routines.md`). `PUT …/leader {botId}` chooses the chat's leader (D-197; by whoever may invite bots there; 404 `bots_not_in_chat`,
+  409 `bots_bot_archived`): the bot that alone uses the chat's computer and runs its routines, with a line "<Bot> leads
+  this chat now: it uses the chat's computer and runs its routines.", the others' routines moving to it (`routinesToLeader`,
+  "The routine(s) "…" run(s) as <Bot> now, as it leads this chat."). Without one chosen, or once the chosen one goes, the
+  chat's first bot that isn't archived leads (`records/leader.js` `leaderIn`); every chat view carries `leaderBotId`. A
+  bot archived or deleted where it leads passes the lead to the next bot, chosen so it keeps it (`leadershipPasses`),
+  and one coming back from the archive leaves the lead with the bot leading meanwhile (`leadershipStays`); the chats
+  whose lead passed hear `chat` and `messages` (`tellLeadChanges`). A bot invited into a room reads it
   from its seat's start (`chat_bots.reads_from_message_id`, `records/seatWindows.js`): the room's 30th-newest message,
   or its beginning (null) when it has 30 or fewer; when there were more, a line of Mercbot's own (no one's, so it marks
   nothing unread) says "<Bot> joined. It reads the last 30 messages; ask it to read further back.", in the same

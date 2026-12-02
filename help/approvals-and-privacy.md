@@ -125,7 +125,7 @@ A few more protections:
 - Bots never see a saved card's number or security code.
 - When you teach a bot a task by recording it, what you type into password and card fields isn't recorded.
 
-Bots work on their own computer in the cloud, never on your device, and you can watch or take control at any time. In a chat, each bot's computer belongs to the chat: everyone who can open the chat can watch it and use what's signed in there, and the bot says so in one line when it signs in. For a sign-in only you should use, sign in from a Private chat with just you and the bot.
+Bots work on a computer in the cloud, never on your device, and you can watch or take control at any time. Each chat has one computer, used by the bot that leads the chat, and it belongs to the chat: everyone who can open the chat can watch it and use what's signed in there, and the bot says so in one line when it signs in. For a sign-in only you should use, sign in from a Private chat with just you and the bot.
 
 ## What bots treat as untrusted
 
@@ -140,7 +140,7 @@ Approvals are the safety net behind this. Text on a page can't press Go ahead fo
 | A Public room, and what its bots make there | Everyone in the home, now and later, and the bots in every chat of the home, which remember it | Private rooms, and your chats with a bot or with another person: a bot in a Public room never uses one, and no bot's memory holds one |
 | Something you ask a bot to add to the bots' common knowledge | Everyone in the home and every bot, in every chat, once you say **Go ahead** on its card | Email addresses, phone and card numbers and passwords: it never holds them |
 | A Private chat, and what its bots make there | Its members, and bots in Private chats whose people are all its members | Everything else: nothing in it reaches a chat someone else can open |
-| A sign-in on a bot's computer in a chat | Everyone who can open that chat | Other chats' computers |
+| A sign-in on a chat's computer | Everyone who can open that chat | Other chats' computers |
 | A file in the shared folder | Everyone in the home and all its bots | Files in a Private chat's folder |
 | An account you connect in **Connect apps** | Everyone in the home and their bots, in any chat: they can read it and, for a mailbox, send from it | Its sign-in codes and sign-in links, which a bot sees only when you are the one asking; your accounts in your other homes |
 
@@ -155,9 +155,9 @@ Approvals are the safety net behind this. Text on a page can't press Go ahead fo
 | Who you are in Sedna | **Connect apps**, Sedna, **That's not me** (or **Undo** under **People**, for owners and admins) | Your bots read nothing in Sedna until you pick yourself again and it's confirmed |
 | One action of an app | **Connect apps**, the app's **Tools** (owners and admins) | No bot in the home can do it any more |
 | A login, card or contact | **Settings**, **Vault** | It's deleted |
-| Website sign-ins on bots' computers | **Settings**, **Computer**, **Reset** | The computers in the chats where you're the only person start afresh; open pages close and saved sign-ins and website data are cleared |
+| Website sign-ins on chats' computers | **Settings**, **Computer**, **Reset** | The computers in the chats where you're the only person start afresh; open pages close and saved sign-ins and website data are cleared |
 | A routine | The chat's details | Pause it, or delete it |
-| A chat | The chat's details, **Delete chat** (its maker, owners and admins) | The chat, its files and its bots' computers are gone for good, and its bots forget a Public chat at once |
+| A chat | The chat's details, **Delete chat** (its maker, owners and admins) | The chat, its files and its computer are gone for good, and its bots forget a Public chat at once |
 | Something in the bots' common knowledge | **Settings**, **Bots' common knowledge**, its bin (the person who asked for it, owners and admins) | Every bot stops reading it from its next reply |
 | A bot | Its card, **Archive** (its maker, owners and admins) | It leaves the home: it stays in its chats without answering, and nothing it has runs |
 
@@ -175,7 +175,7 @@ Records in Apps are never deleted: they're marked obsolete and can come back.
 - Keep personal files out of the shared folder.
 - Read a template's instructions and skills before you add it.
 - Review routines from time to time in each chat's details, and pause the ones you don't need.
-- Reset your bots' computers when you no longer want them signed in to websites.
+- Reset your chats' computers when you no longer want them signed in to websites.
 
 ## Sedna: a home's credentials, each person's own teams
 

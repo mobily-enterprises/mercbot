@@ -3,28 +3,24 @@ import { computed, ref } from "vue";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
 import { screenshotUrl, useComputerStream } from "./computerApi.js";
 
-// "Your turn" card when a bot needs the person on its computer, which belongs to this chat (D14, D16): it names that
-// bot's computer. Only the person it asked settles it (D-46); anyone who can open the chat may take the computer over.
+// "Your turn" card when a bot needs the person on the chat's computer (D14, D16, D-197). Only the person it asked
+// settles it (D-46); anyone who can open the chat may take the computer over.
 const props = defineProps({
-  // The bot whose computer it is, the card's author: { id, name }.
-  bot: { type: Object, required: true },
   chatId: { type: String, required: true },
   message: { type: Object, required: true },
   me: { type: String, default: "" },
-  // Whether this card shows the computer live: its bot's newest open card while the bot isn't working (D-187). An
-  // open card that isn't folds to its row, its screen under the status line or in the newer card.
+  // Whether this card shows the computer live: the chat's newest open card while no bot is working (D-187). An open
+  // card that isn't folds to its row, its screen under the status line or in the newer card.
   live: { type: Boolean, default: true }
 });
 const emit = defineEmits(["take-over", "settle"]);
 
 const pending = computed(() => props.message.body.status === "pending");
-const target = computed(() => ({ id: String(props.bot.id), chat: props.chatId }));
 const mine = computed(() => !props.message.body.for || String(props.message.body.for.id) === props.me);
 const shownLive = computed(() => pending.value && props.live);
-const { state } = useComputerStream(target, shownLive);
+const { state } = useComputerStream(computed(() => props.chatId), shownLive);
 const expanded = ref(false);
-const computerName = computed(() => `${props.bot.name}'s computer`);
-const image = computed(() => (props.message.body.screenshot ? screenshotUrl(String(props.bot.id), props.message.body.screenshot, props.chatId) : ""));
+const image = computed(() => (props.message.body.screenshot ? screenshotUrl(props.chatId, props.message.body.screenshot) : ""));
 const turn = computed(() => (mine.value ? "Your turn" : `${props.message.body.for.name}'s turn`));
 const outcome = computed(() => ({ pending: turn.value, skipped: "Skipped", replaced: "Replaced" })[props.message.body.status] || "Done");
 const summary = computed(() => `${outcome.value} · ${props.message.body.task}`);
@@ -33,12 +29,12 @@ const summary = computed(() => `${outcome.value} · ${props.message.body.task}`)
 <template>
   <section v-if="shownLive || expanded" class="mb-handover">
     <div class="mb-handover__body">
-      <p class="mb-handover__label"><v-icon icon="$laptop" size="14" /> {{ computerName }}</p>
+      <p class="mb-handover__label"><v-icon icon="$laptop" size="14" /> This chat's computer</p>
       <p class="mb-handover__title">{{ pending ? turn : summary }}</p>
       <p class="mb-handover__task">{{ message.body.task }}, then hand the screen back.</p>
     </div>
     <div class="mb-handover__screen">
-      <MercbotVncScreen v-if="shownLive && state === 'awake'" :bot-id="target" awake />
+      <MercbotVncScreen v-if="shownLive && state === 'awake'" :chat-id="chatId" awake />
       <img v-else-if="image" :src="image" alt="">
     </div>
     <div v-if="pending" class="mb-handover__actions">
@@ -55,7 +51,7 @@ const summary = computed(() => `${outcome.value} · ${props.message.body.task}`)
   </section>
   <button v-else type="button" class="mb-handover-row" @click="expanded = true">
     <v-icon icon="$laptop" size="14" />
-    <span class="mb-handover-row__label">{{ computerName }}</span>
+    <span class="mb-handover-row__label">This chat's computer</span>
     <span class="mb-handover-row__summary">{{ summary }}</span>
     <v-icon icon="$expand" size="16" />
   </button>

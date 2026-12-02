@@ -91,15 +91,15 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
   /**
    * A screenshot a reply shows people (its name in the computer's folder, computers.js storeScreenshot), queued once the
    * reply's turn is over (botTools.js close), after it was written, and taken about `screenshotWaitSeconds` later (by
-   * this server's clock: a new row's time can't be the database's). A computer's key is its bot's chat_bots id (D14).
-   * @param {{ computerId: string, name: string, workspaceId: string | null, userId?: string | null, chatId?: string | null }} screenshot
+   * this server's clock: a new row's time can't be the database's). A computer is its chat's (D-197), so its row names
+   * the chat.
+   * @param {{ computerId: string, name: string, workspaceId: string | null, userId?: string | null }} screenshot
    */
-  function screenshotLater({ computerId, name, workspaceId, userId = null, chatId = null }) {
+  function screenshotLater({ computerId, name, workspaceId, userId = null }) {
     return queue(workspaceId, [{
       origin: "screenshot",
       path: name,
-      chatBotId: String(computerId),
-      conversationId: chatId == null ? null : String(chatId),
+      conversationId: String(computerId),
       userId,
       checkAfter: new Date(Date.now() + screenshotWaitSeconds * 1000).toISOString()
     }]);
@@ -150,9 +150,10 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
       if (!SCREENSHOT_NAME.test(row.path)) return null;
       // Without the volume a screenshot is neither there nor gone: it waits.
       if (!(await store.available())) throw new Error("the files volume isn't available on this server");
-      const computer = Number(row.chatBotId);
+      const computer = String(row.conversationId);
       // Taken on another server, it's fetched from the files bucket first (D-91).
-      const real = (await store.computerFile(computer, `screenshots/${row.path}`)) ?? path.join(store.computersRoot, String(computer), "screenshots", row.path);
+      const real = (await store.computerFile(computer, `screenshots/${row.path}`))
+        ?? path.join(store.computersRoot, computer, "screenshots", row.path);
       async function remove() {
         await fs.rm(real, { force: true });
         await store.settleComputer(computer);
@@ -206,8 +207,8 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
       workspaceId: row.workspaceId,
       userId: row.userId,
       botId: row.place?.botId ?? null,
-      // A screenshot's computer, by its chat_bots id (screenshotFile); a saved file's chat.
-      conversationId: row.origin === "screenshot" ? row.chatBotId : row.conversationId,
+      // A screenshot's computer, its chat (screenshotFile), or a saved file's chat.
+      conversationId: row.conversationId,
       // A saved file's place; a screenshot's row has none.
       place: row.place ?? null,
       path: row.path,
@@ -222,15 +223,15 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
   }
 
   /**
-   * A computer's screenshot, by its name and its computer (a chat_bots id), as a check gave them: refused unless the
+   * A computer's screenshot, by its name and its computer (its chat's id), as a check gave them: refused unless the
    * name is one a computer gives a screenshot (storeScreenshot) and the computer an id. Answers its path here, or null
    * when it's gone.
    */
   async function screenshotFile(computerId, name) {
-    if (!SCREENSHOT_NAME.test(String(name)) || !/^\d+$/u.test(String(computerId))) {
+    if (!SCREENSHOT_NAME.test(String(name)) || !/^\d+$/u.test(String(computerId ?? ""))) {
       throw new FilesError(400, "That's not a computer's screenshot.", { code: "media_screenshot_invalid" });
     }
-    const computer = Number(computerId);
+    const computer = String(computerId);
     return { computer, real: await store.computerFile(computer, `screenshots/${name}`) };
   }
 
@@ -238,7 +239,7 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
    * Removes a file a check allowed, when a copy's own review judges it later (D-90). `item` is as that check gave it:
    * `{ origin, place, path, conversationId, workspaceId }`. An upload's or a saved file's is removed from its place,
    * writing, so it waits while the home's files are moved (D-80), and the home's files are settled; a screenshot's
-   * (`path` its name, `conversationId` its computer's chat_bots id) from its computer's folder, which is then settled. It answers
+   * (`path` its name, `conversationId` its computer) from its computer's folder, which is then settled. It answers
    * "removed", or "gone" when the file isn't there any more; and "not_kept_here", doing nothing, for any other origin,
    * whose item names no place (a Vault photo is never kept, a picture a bot makes is checked before it's kept, and a
    * profile picture is JSKIT's, removed through its users service). A path outside its place, a place in another home

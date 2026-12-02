@@ -105,8 +105,8 @@ test("the Team list, the chat list, a chat, search and the directory read only t
   assert.equal(await records.chats.find(theirs.chatId, home.options), null);
   assert.equal(await records.directory.chatBotOf(theirs.botId, theirs.chatId, home.options), null);
   assert.deepEqual(await records.directory.seatsOfBot(theirs.botId, home.options), []);
-  assert.equal(await records.directory.computerOf(theirs.chatBotId, home.options), null);
-  assert.deepEqual(await records.directory.computerOf(mine.chatBotId, home.options), {
+  assert.equal(await records.directory.seatPlaceOf(theirs.chatBotId, home.options), null);
+  assert.deepEqual(await records.directory.seatPlaceOf(mine.chatBotId, home.options), {
     chatBotId: mine.chatBotId,
     chatId: mine.chatId,
     chatKind: "public",

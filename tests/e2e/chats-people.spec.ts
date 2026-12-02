@@ -306,12 +306,12 @@ test("New room is Public unless Private is picked and needs a name; a private ro
     };
     await shots(page, testInfo, "chat-details-chat", detailsAtPhone);
 
-    // Its other tabs: the file browser at the room's own folder, and Chef's computer in it.
+    // Its other tabs: the file browser at the room's own folder, and its computer, run by Chef.
     await details.getByRole("tab", { name: "Files", exact: true }).click();
     await expect(details.locator(".mb-files__crumb--here")).toHaveText("This room");
     await shots(page, testInfo, "chat-details-files", detailsAtPhone);
-    await details.getByRole("tab", { name: "Computers", exact: true }).click();
-    await expect(details.getByRole("region", { name: "Computers" }).getByRole("listitem", { name: "Chef's computer", exact: true })).toBeVisible();
+    await details.getByRole("tab", { name: "Computer", exact: true }).click();
+    await expect(details.getByRole("region", { name: "This chat's computer" }).locator(".mb-chat-computer__leader")).toHaveText("Run by Chef");
     await expect(details.getByText("It belongs to this chat. Only the chat's members can watch it and use what's signed in on it.")).toBeVisible();
     await shots(page, testInfo, "chat-details-computers", detailsAtPhone);
   } finally {
@@ -504,7 +504,7 @@ test("leaving a public room leaves it faded, and writing there brings you back; 
     if (!(await details.isVisible())) await chip(page, title).click();
     await details.getByRole("button", { name: "Delete chat", exact: true }).click();
     await expect(question.locator(".mb-confirm__title")).toHaveText(`Delete “${title}”?`);
-    await expect(question.locator(".mb-confirm__text")).toHaveText("This chat goes for everyone in it, with its whole history, its files and its bots' computers. Its bots stay in the home. This can't be undone.");
+    await expect(question.locator(".mb-confirm__text")).toHaveText("This chat goes for everyone in it, with its whole history, its files and its computer. Its bots stay in the home. This can't be undone.");
     const deleted = page.waitForResponse((response) => response.request().method() === "DELETE" && new URL(response.url()).pathname === `/api${home!.path}/chats/${hello.id}`);
     await question.getByRole("button", { name: "Delete", exact: true }).click();
     expect((await deleted).ok()).toBe(true);

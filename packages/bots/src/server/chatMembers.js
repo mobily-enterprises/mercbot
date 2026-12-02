@@ -1,4 +1,6 @@
 import { mayChangeBot } from "./botAdditions.js";
+import { botLeaves, leaderChooser, routinesTakenOver, tellLeadChanges } from "./chatLeader.js";
+import { leaderIn } from "./records/leader.js";
 import { BotsError, directChatRefusal } from "./botsError.js";
 import { cleanName, cloudShape, isId, previewOf, toMessage, toSection } from "./botRows.js";
 import { isDirect } from "./records/chatRepository.js";
@@ -131,11 +133,12 @@ export function createChatMembers({ records, notices, computer, systemContext, p
    */
   async function viewsOf(rows, options) {
     const ids = rows.map((row) => String(row.id));
-    const [people, bots, latest, directPerson] = await Promise.all([
+    const [people, bots, latest, directPerson, waiting] = await Promise.all([
       chats.peopleOf(ids, options),
       chats.botsOf(ids, options),
       messages.latestPerConversation(ids, options),
-      otherPeople(rows, options)
+      otherPeople(rows, options),
+      records.work.waitingCounts(ids, options)
     ]);
     const working = await runs.working([...bots.values()].flat().map((bot) => bot.chat_bot_id));
     const latestOf = new Map(latest.map((row) => [String(row.conversation_id), row]));
@@ -153,6 +156,10 @@ export function createChatMembers({ records, notices, computer, systemContext, p
         botAppId: row.bot_app_id ?? null,
         madeBy: row.made_by == null ? null : String(row.made_by),
         botsJoinIn: Boolean(row.bots_join_in),
+        // The bot that leads it: alone it uses the chat's computer and runs its routines (leader.js).
+        leaderBotId: leaderIn(bots.get(String(row.id)) ?? [], row.lead_chat_bot_id)?.botId ?? null,
+        // Routines waiting there with no bot, which won't run until one joins (D-197).
+        waitingRoutines: waiting.get(String(row.id)) ?? 0,
         onboardingStep: row.onboarding_step ?? null,
         archivedAt: row.archived_at ?? null,
         lastActivityAt: row.last_activity_at,
@@ -367,6 +374,8 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     await requireMayInviteBots(chat, options);
     await chats.withTransaction(options, async (txOptions) => {
       const { seat, windowed } = await chats.addBot(chat.id, String(botId ?? ""), txOptions);
+      // Routines waiting there with no bot become its leader's (D-197).
+      await routinesTakenOver(records, chat.id, txOptions);
       if (!windowed) return;
       const [bot] = (await chats.bots(chat.id, txOptions)).filter((entry) => String(entry.chat_bot_id) === String(seat.id));
       const text = `${bot?.name || "The bot"} joined. It reads the last ${BOT_WINDOW} messages; ask it to read further back.`;
@@ -387,9 +396,13 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   async function removeBot(chatId, botId, options) {
     const chat = await openChat(chatId, options);
     await requireMayInviteBots(chat, options);
-    if (await chats.removeBot(chat.id, String(botId), options)) await told(chat.id, "members", options);
+    // Its people hear of the change and of its lines: a lead that passed, routines that moved or wait (D-197).
+    if (await botLeaves(records, chat.id, botId, options)) await tellLeadChanges(records, notices, [chat.id], options);
     return get(chat.id, options);
   }
+
+  // The bot that leads a chat (D-197), chosen by whoever may invite bots to it (chatLeader.js).
+  const chooseLeader = leaderChooser({ chats, work: records.work, messages, notices, tell, openChat, requireMayInviteBots, get });
 
   /** A chat's new title, by its maker or an owner or admin. */
   async function rename(chatId, title, options) {
@@ -614,6 +627,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     leave,
     addBot,
     removeBot,
+    chooseLeader,
     rename,
     change,
     archive,

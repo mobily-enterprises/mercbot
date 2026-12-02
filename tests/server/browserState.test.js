@@ -14,7 +14,7 @@ import { createBrowserState } from "../../packages/computer/src/server/browserSt
 // profile is saved and when one is brought back.
 
 /**
- * A computer's saved browser, with its record as the computers' records keep it (bot_browser_state), its volume
+ * A computer's saved browser, with its record as the computers' records keep it (chat_browser_state), its volume
  * folder, its vault key, and a machine of its own for each `name`.
  */
 async function savedBrowser(context, names) {

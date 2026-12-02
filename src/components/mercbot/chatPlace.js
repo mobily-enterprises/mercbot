@@ -1,8 +1,8 @@
-// Where a bot's files and computer are (D-112, R6, D14): a bot in a chat has its own computer and works in the chat's
-// folder, so every address for them names the chat (?chat=<id>); without one, a file address is the bot's own folder
+// Where a bot's files are (D-112, R6): a bot in a chat works in the chat's folder, so every address for them names the
+// chat (?chat=<id>); without one, a file address is the bot's own folder
 // (its Knowledge files, and pages shared there from a public chat). The shell says which chat is open (MercbotShell:
 // followOpenChat); an address for another chat names it.
-// readable-check: allow module-state - shared resource: the shell says once which chat is open; every file and computer address reads it
+// readable-check: allow module-state - shared resource: the shell says once which chat is open; every file address reads it
 let openChat = () => null;
 
 /** @param {() => string | null} chatOf the chat open on this page, or null while none is */

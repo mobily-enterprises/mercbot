@@ -97,6 +97,8 @@ export const chatsApi = {
   removePerson: (chatId, userId) => remove(chat(chatId, `/people/${encodeURIComponent(userId)}`)),
   addBot: (chatId, botId) => post(chat(chatId, "/bots"), { botId }),
   removeBot: (chatId, botId) => remove(chat(chatId, `/bots/${encodeURIComponent(botId)}`)),
+  // The bot that leads the chat (D-197): it uses the chat's computer and runs its routines → { chat }.
+  chooseLeader: (chatId, botId) => request(chat(chatId, "/leader"), { method: "PUT", body: { botId } }),
   // The person's own place in a chat: { pinned, sectionId, hidden, muted, unread }, each optional → { chat }.
   changePlace: (chatId, changes) => patch(chat(chatId, "/place"), changes),
   markRead: (chatId, messageId) => post(chat(chatId, "/read"), { messageId }),
@@ -142,7 +144,7 @@ export const chatsApi = {
   advance: (chatId, step) => post(chat(chatId, "/onboarding/advance"), { step }),
   chooseName: (chatId, name) => post(chat(chatId, "/onboarding/name"), { name }),
   voiceCall: (chatId, botId, seconds) => post(chat(chatId, `/bots/${botId}/voice-call`), { seconds }),
-  // Teaching a bot a task on its computer in this chat (D14: the chat's computer).
+  // Teaching a bot a task on the chat's computer (D14, D-197).
   teachStart: (chatId, botId) => post(chat(chatId, `/bots/${botId}/teach/start`)),
   teachStop: (chatId, botId, discard = false) => post(chat(chatId, `/bots/${botId}/teach/stop`), { discard }),
   // Routines belong to a bot in a chat: a chat's, and a bot's in the chats the person can open, each { routines }.

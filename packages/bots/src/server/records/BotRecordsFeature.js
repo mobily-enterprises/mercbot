@@ -25,6 +25,7 @@ import {
   createChatRules,
   inReadableChat,
   ofReadableChatBot,
+  ofReadableRoutine,
   chatReaderFor,
   homeReaderFor,
   readerFor,
@@ -63,7 +64,7 @@ const ROW_POLICIES = new Map([
   [chatBotResource, inReadableChat],
   [messageResource, inReadableChat],
   [botRequestResource, inReadableChat],
-  [botRoutineResource, ofReadableChatBot],
+  [botRoutineResource, ofReadableRoutine],
   [connectFollowUpResource, ofReadableChatBot],
   // A bot's rooms memory is made from public chats only, and the home's common knowledge is for everyone in the home
   // (D-113): the home's, as its bots are.

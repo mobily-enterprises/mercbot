@@ -6,11 +6,11 @@ import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
-// What a bot does belongs to the bot in a chat (R7, D14): its computer, saved browser and screen tickets, its command
-// runs, its watches and app jobs, its routines, its requests and sign-in follow-ups, and the agent engine's reply runs,
-// goals and commands are each keyed by its chat_bots row. Two bots in one chat have two of each, the same bot in another
-// chat has its own, and a bot leaving a chat takes what it had there and nothing else. On the migrated test database;
-// each test makes its own home, so it runs beside any other file.
+// What a bot does belongs to the bot in a chat (R7, D14): its command runs, its watches and app jobs, its routines, its
+// requests and sign-in follow-ups, and the agent engine's reply runs, goals and commands are each keyed by its chat_bots
+// row. Two bots in one chat have two of each, the same bot in another chat has its own, and a bot leaving a chat takes
+// what it had there and nothing else. The computer is the chat's (D-197), keyed by the chat: a bot leaving leaves it. On
+// the migrated test database; each test makes its own home, so it runs beside any other file.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -19,9 +19,6 @@ after(() => knex.destroy());
 
 // Each carrier and the column that names its bot in a chat.
 const CARRIERS = Object.freeze([
-  ["bot_computers", "chat_bot_id"],
-  ["bot_browser_state", "chat_bot_id"],
-  ["computer_tickets", "chat_bot_id"],
   ["shell_runs", "chat_bot_id"],
   ["app_watches", "chat_bot_id"],
   ["app_jobs", "chat_bot_id"],
@@ -45,15 +42,16 @@ test("every carrier of a bot's work is keyed by the bot in its chat, and goes wi
     assert.ok(key, `${table}.${column} references chat_bots`);
     assert.equal(key.onDelete, "c", `${table}.${column} is ON DELETE CASCADE`);
   }
-  // A bot has one computer in each chat: the computer's key is its bot's seat.
+  // A chat has one computer: its key is the chat (D-197), and no bot's own computer is kept.
   const [primary] = (await knex.raw(`
     select a.attname from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey)
-    where c.contype = 'p' and c.conrelid = 'bot_computers'::regclass`)).rows;
-  assert.equal(primary.attname, "chat_bot_id");
+    where c.contype = 'p' and c.conrelid = 'chat_computers'::regclass`)).rows;
+  assert.equal(primary.attname, "conversation_id");
+  const tables = new Set(await knex("information_schema.tables").where({ table_schema: "public" }).pluck("table_name"));
+  for (const gone of ["bot_computers", "bot_browser_state", "computer_tickets"]) assert.equal(tables.has(gone), false, `${gone} is gone`);
   // The old keys are gone: nothing is keyed by a bot alone, or by a whole chat, where its bot in the chat is meant.
   const columns = async (table) => new Set(await knex("information_schema.columns").where({ table_schema: "public", table_name: table }).pluck("column_name"));
-  for (const [table, gone] of [["bot_computers", ["conversation_id"]], ["bot_browser_state", ["conversation_id"]], ["computer_tickets", ["conversation_id"]],
-    ["shell_runs", ["bot_id", "conversation_id"]], ["app_watches", ["bot_id", "conversation_id"]], ["app_jobs", ["conversation_id"]]]) {
+  for (const [table, gone] of [["shell_runs", ["bot_id", "conversation_id"]], ["app_watches", ["bot_id", "conversation_id"]], ["app_jobs", ["conversation_id"]]]) {
     const has = await columns(table);
     for (const column of gone) assert.equal(has.has(column), false, `${table}.${column} is gone`);
   }
@@ -83,9 +81,6 @@ async function home(context) {
   const runs = {};
   for (const [name, seat] of Object.entries(seats)) {
     const keyed = { workspace_id: homeId, chat_bot_id: seat };
-    await knex("bot_computers").insert({ ...keyed, server_id: "s1", state: "asleep" });
-    await knex("bot_browser_state").insert(keyed);
-    await knex("computer_tickets").insert({ ...keyed, ticket: `t-${randomBytes(8).toString("hex")}`, expires_at: knex.raw("now() + interval '1 minute'") });
     await knex("app_watches").insert({ ...keyed, created_by: anna, name: `${name} watch`, table_id: "t1", on: "create", instructions: "x", cursor: knex.raw("pg_current_xact_id()") });
     await knex("app_jobs").insert({ ...keyed, kind: "watch", bot_id: botOf[name], title: `${name} job`, prompt: "x" });
     await knex("bot_routines").insert({ ...keyed, made_by: anna, name: `${name} routine`, schedule: "every day", instructions: "x" });
@@ -94,6 +89,7 @@ async function home(context) {
     await knex("agent_commands").insert({ conversation_id: seat, script: "true", server: "s1" });
     runs[name] = String((await knex("shell_runs").insert({ ...keyed, user_id: anna, script: `echo ${name}`, server: "s1" }).returning("id"))[0].id);
   }
+  for (const chat of [family, plans]) await knex("chat_computers").insert({ conversation_id: chat.id, workspace_id: homeId, server_id: "s1", state: "asleep" });
   return { homeId, anna, ben, chef, family, seats, runs };
 }
 
@@ -104,16 +100,14 @@ async function rowsOf(seat) {
   return counts;
 }
 
-test("two bots in one chat have their own computer and work, and a bot leaving a chat takes only its own there", async (context) => {
+test("two bots in one chat have their own work and share the chat's computer, and a bot leaving a chat takes only its own there", async (context) => {
   const { files, systemContext } = await startChatRecords(knex, context);
   const { homeId, anna, ben, chef, family, seats, runs } = await home(context);
   const as = (userId) => memberOptions({ userId, homeId });
 
-  // Each seat has its own computer: three rows for two bots, one per bot in each chat it's in (D14).
-  const computers = await knex("bot_computers").whereIn("chat_bot_id", Object.values(seats)).pluck("chat_bot_id");
-  assert.deepEqual(computers.map(String).sort(), Object.values(seats).sort());
-  await assert.rejects(knex("bot_computers").insert({ workspace_id: homeId, chat_bot_id: seats.familyChef, server_id: "s2", state: "asleep" }),
-    { constraint: "bot_computers_pkey" }, "a bot has one computer in a chat");
+  // Each chat has one computer, whichever bots are in it (D-197).
+  await assert.rejects(knex("chat_computers").insert({ conversation_id: family.id, workspace_id: homeId, server_id: "s2", state: "asleep" }),
+    { constraint: "chat_computers_pkey" }, "a chat has one computer");
 
   // A command run is read as its bot's in its chat: by that seat, by someone who can open the chat (R1).
   const shell = createShellRuns({ shellRuns: files.shellRuns, systemContext });
@@ -136,4 +130,5 @@ test("two bots in one chat have their own computer and work, and a bot leaving a
   assert.deepEqual(await rowsOf(seats.familyChef), every(0));
   assert.deepEqual(await rowsOf(seats.plansChef), every(1), "Chef's own work in Plans is Plans'");
   assert.deepEqual(await rowsOf(seats.familyShopper), { ...every(1), shell_runs: 2 }, "Shopper's in Family is Shopper's");
+  assert.ok(await knex("chat_computers").where({ conversation_id: family.id }).first(), "Family's computer stays Family's");
 });

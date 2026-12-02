@@ -248,7 +248,8 @@ export function startBotsService(cleanup, options) {
  * @param {object} options
  */
 export function turnDoubles(options) {
-  const filled = { env: TEST_ENV, model: createChatModel(process.env), ...options };
+  // The bot leads its chat, so it has the chat's computer (D-197), unless the test says it doesn't.
+  const filled = { env: TEST_ENV, model: createChatModel(process.env), leadsChat: true, ...options };
   for (const name of ["computer", "integrations", "files", "apps"]) filled[name] = complete(name, options[name]);
   for (const [name, make] of Object.entries({ ...turnNeutral, ...TURN })) if (options[name] === undefined || options[name] === null) filled[name] = make();
   return filled;

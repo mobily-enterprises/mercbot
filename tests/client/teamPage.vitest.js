@@ -11,7 +11,8 @@ import { canSwitchRoutine, routineMenuItems, useBotRoutines } from "../../src/co
 import { theme } from "../../src/theme/index.js";
 
 // A member's card (D3, plan 4.2): the card of a person and of a bot, with a bot's sections as they are now: no sharing,
-// notebook, rooms or groups; its files by chat; its computer in the chat, or beside another chat where to find one; its
+// notebook, rooms or groups; its files by chat; from its direct chat, that chat's computer, which it leads, or beside
+// another chat which of the chats you share it leads (D-197); its
 // routines by chat. The routes are a stand-in that records each call and answers what the server would; the parts other
 // screens own are stand-ins that show what they were given.
 const calls = vi.hoisted(() => []);
@@ -40,7 +41,7 @@ const stub = vi.hoisted(() => (vue, name, props = []) => ({
 // Links on the open home's surface.
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
 vi.mock("../../src/components/files/FileBrowser.vue", async () => stub(await import("vue"), "FileBrowser", ["botId", "chat"]));
-vi.mock("../../src/components/mercbot/MercbotChatComputers.vue", async () => stub(await import("vue"), "MercbotChatComputers", ["chat", "me", "homeName", "onlyBotId"]));
+vi.mock("../../src/components/mercbot/MercbotChatComputers.vue", async () => stub(await import("vue"), "MercbotChatComputers", ["chat", "me", "homeName"]));
 vi.mock("../../src/components/apps/MercbotAppsSection.vue", async () => stub(await import("vue"), "MercbotAppsSection", ["bot"]));
 vi.mock("../../src/components/apps/MercbotViewViewer.vue", async () => stub(await import("vue"), "MercbotViewViewer"));
 vi.mock("../../src/components/mercbot/MercbotChangeTemplateDialog.vue", async () => stub(await import("vue"), "MercbotChangeTemplateDialog"));
@@ -260,18 +261,25 @@ describe("a bot's card", () => {
     expect(inChat).toContain("data-bot-id=\"\"7\"\"");
   });
 
-  it("says beside another chat where its computers are, with the chats to open; from a chat, its computer there", async () => {
+  it("says beside another chat that each chat has one computer its leader uses, with the chats to open, marking those it leads", async () => {
     shellPreferences.detailsTab = "computer";
-    const team = await card();
-    expect(team).toContain("Chef has its own computer in each chat it's in. Open one from that chat's details.");
+    const team = await card({ chats: [{ ...kitchen, leaderBotId: "8" }, party, { ...direct, leaderBotId: "7" }] });
+    expect(team).toContain("Each chat has one computer, which the bot that leads it uses. Open one from that chat's details.");
+    expect([...team.matchAll(/mb-card__kind[^>]*>([^<]*(?:<!--[^>]*-->[^<]*)*)</gu)].map(([, kind]) => kind.replace(/<!--[^>]*-->/gu, "")))
+      .toEqual([" · Public", " · Public · Chef leads it"]);
     expect(team).toContain("aria-label=\"Open Kitchen reno\"");
     expect(team).toContain("aria-label=\"Open Chef\"");
     expect(team).not.toContain("data-stub=\"MercbotChatComputers\"");
-    const inChat = await card({ chat: kitchen });
+  });
+
+  it("from its direct chat, which it leads, says so and shows the chat's computer", async () => {
+    shellPreferences.detailsTab = "computer";
+    const inChat = await card({ chat: { ...direct, leaderBotId: "7" } });
+    expect(inChat).toContain("Chef leads this chat and uses its computer.");
     expect(inChat).toContain("data-stub=\"MercbotChatComputers\"");
-    expect(inChat).toContain("data-only-bot-id=\"\"7\"\"");
+    expect(inChat).toMatch(/data-chat="\{"id":"57"/u);
     expect(inChat).toContain("data-home-name=\"\"Casa\"\"");
-    expect(inChat).not.toContain("has its own computer in each chat");
+    expect(inChat).not.toContain("Each chat has one computer");
   });
 });
 

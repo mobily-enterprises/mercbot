@@ -1,4 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
+import { leaderIn } from "./leader.js";
 import { isId } from "./recordRows.js";
 
 // The bots' read-only directory for the features that need a bot, a chat or a bot in a chat but not the rest of the
@@ -13,9 +14,13 @@ import { isId } from "./recordRows.js";
  * @typedef {{ id: string, name: string, color: string, shape: string, madeBy: string | null, archivedAt: string | null }} DirectoryBot
  */
 /**
- * Where a bot's computer is (D-112): one bot in one chat. `chatKind` says who can open the chat, so who may use the
- * computer and what's signed in on it.
- * @typedef {{ chatBotId: string, chatId: string, chatKind: "public" | "private", botId: string, botName: string, workspaceId: string }} ComputerPlace
+ * Where a bot works in a chat (D-112): one bot in one chat. `chatKind` says who can open the chat.
+ * @typedef {{ chatBotId: string, chatId: string, chatKind: "public" | "private", botId: string, botName: string, workspaceId: string }} SeatPlace
+ */
+/**
+ * Where a chat's computer is (D-197): its chat, its leader the only bot using it. `computerId` is the chat's id;
+ * `chatKind` says who can open the chat, so who may use the computer and what's signed in on it.
+ * @typedef {{ computerId: string, chatId: string, chatKind: "public" | "private", archived: boolean, workspaceId: string }} ComputerPlace
  */
 
 const BOT_FIELDS = Object.freeze(["name", "color", "shape", "madeBy", "archivedAt"]);
@@ -129,13 +134,14 @@ export function createBotDirectory(resources) {
   }
 
   /**
-   * A computer's place: its bot in its chat (D-112), or null when the caller may not read that chat. Its home is the
-   * hidden workspaceId, read in the caller's context.
+   * A bot's seat in its chat as its work there is placed (D-112): `{ chatBotId, chatId, chatKind, botId, botName,
+   * workspaceId }`, or null when the caller may not read that chat. Its home is the hidden workspaceId, read in the
+   * caller's context.
    * @param {string} chatBotId
    * @param {CallOptions} options
-   * @returns {Promise<ComputerPlace | null>}
+   * @returns {Promise<SeatPlace | null>}
    */
-  async function computerOf(chatBotId, options) {
+  async function seatPlaceOf(chatBotId, options) {
     if (!isId(chatBotId)) return null;
     const seat = await chatBots.get(String(chatBotId), { fields: ["botId", "conversationId", "workspaceId"] }, { ...passedOn(options), missing: "skip" });
     if (!seat) return null;
@@ -154,10 +160,47 @@ export function createBotDirectory(resources) {
     };
   }
 
-  /** Which of the bots in chats still exist, read in the caller's context (the computers' sweep). */
-  async function liveChatBotIds(ids, options) {
+  /**
+   * A chat's computer's place (D-197): `{ computerId, chatId, chatKind, archived, workspaceId }`, its id the chat's, or
+   * null when the caller may not read the chat. Its home is the hidden workspaceId, read in the caller's context.
+   * @param {string} chatId
+   * @param {CallOptions} options
+   * @returns {Promise<ComputerPlace | null>}
+   */
+  async function computerOf(chatId, options) {
+    if (!isId(chatId)) return null;
+    const fields = ["kind", "archivedAt", "workspaceId"];
+    const chat = await conversations.get(String(chatId), { fields }, { ...passedOn(options), missing: "skip" });
+    if (!chat) return null;
+    const id = String(chat.id);
+    return { computerId: id, chatId: id, chatKind: chat.kind, archived: Boolean(chat.archivedAt), workspaceId: String(chat.workspaceId) };
+  }
+
+  /**
+   * The chat's leader (leader.js): `{ chatBotId, botId, botName }`, or null for a chat with no bot that isn't archived
+   * or one the caller may not read. Three reads: the chat, its bots in its order, and their names.
+   * @param {string} chatId
+   * @param {CallOptions} options
+   */
+  async function leaderOf(chatId, options) {
+    if (!isId(chatId)) return null;
+    const chat = await conversations.get(String(chatId), { fields: ["leadChatBotId"] }, { ...passedOn(options), missing: "skip" });
+    if (!chat) return null;
+    const seats = await chatBots.queryAll({ filters: { conversationId: String(chatId) }, sort: ["position", "id"], fields: ["botId"] }, passedOn(options));
+    if (!seats.length) return null;
+    const ids = [...new Set(seats.map((seat) => String(seat.botId)))];
+    const found = new Map((await bots.queryAll({ filters: { id: ids }, fields: ["name", "archivedAt"] }, passedOn(options))).map((bot) => [String(bot.id), bot]));
+    const inOrder = seats.filter((seat) => found.has(String(seat.botId))).map((seat) => {
+      const bot = found.get(String(seat.botId));
+      return { chat_bot_id: String(seat.id), bot_id: String(seat.botId), name: bot.name, archived_at: bot.archivedAt ?? null };
+    });
+    return leaderIn(inOrder, chat.leadChatBotId);
+  }
+
+  /** Which of the chats still exist, read in the caller's context (the computers' sweep). */
+  async function liveChatIds(ids, options) {
     if (!ids.length) return new Set();
-    const records = await chatBots.queryAll({ filters: { id: ids.map(String) }, fields: ["botId"] }, passedOn(options));
+    const records = await conversations.queryAll({ filters: { id: ids.map(String) }, fields: ["kind"] }, passedOn(options));
     return new Set(records.map((record) => String(record.id)));
   }
 
@@ -208,8 +251,10 @@ export function createBotDirectory(resources) {
     botNamed,
     botMaker,
     chatBotOf,
+    seatPlaceOf,
     computerOf,
-    liveChatBotIds,
+    leaderOf,
+    liveChatIds,
     botsInChat
   });
 }

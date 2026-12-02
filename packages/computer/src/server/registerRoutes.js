@@ -5,9 +5,9 @@ import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility
 const ID = /^\d+$/u;
 
 /**
- * Routes for the bots' computers, one per bot in each chat (D14): /bots/:botId/computer…?chat=<chatId> is that bot's
- * computer in that chat, for anyone who can open the chat; a chat they can't open, or a bot not in it, is a 404.
- * Any server can answer them; computers.js finds the server running the computer (D-15).
+ * Routes for the chats' computers, one per chat (D-197): /chats/:chatId/computer… is that chat's computer, for anyone
+ * who can open the chat; a chat they can't open is a 404. Any server can answer them; computers.js finds the server
+ * running the computer (D-15).
  * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} http
  * @param {object} capabilities
  * @param {import("./types.js").Computer} capabilities.computer
@@ -24,31 +24,22 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
   // Routes for things a home owns (D-36) live under /api/w/:workspaceSlug/…; JSKIT checks the
   // person belongs to that home and fills request.workspace before the handler runs.
   const home = Object.freeze({ auth: "required", contextPolicy: "required", visibility: checkRouteVisibility("workspace_user") });
-  const base = "/api/w/:workspaceSlug/bots/:botId";
-
-  /** The bot in the address, of the request's home, or null. */
-  function botOf(request, options) {
-    return ID.test(String(request.params.botId)) ? directory.findBot(String(request.params.botId), options) : null;
-  }
+  const base = "/api/w/:workspaceSlug/chats/:chatId";
 
   /**
-   * The computer a request is about: the bot in the address, in the chat the query names (?chat=), as the caller may
-   * read it (records.directory.computerOf's ComputerPlace), or a 404 sent and null.
+   * The computer a request is about: the chat in the address's, as the caller may read it (records.directory.computerOf's
+   * ComputerPlace), or a 404 sent and null.
    */
   async function placeOf(request, reply) {
-    const options = await request.callOptions();
-    const chatId = String(request.query?.chat ?? "");
-    const seat = ID.test(String(request.params.botId)) && ID.test(chatId)
-      ? await directory.chatBotOf(String(request.params.botId), chatId, options)
-      : null;
-    const found = seat && await directory.computerOf(seat.id, options);
+    const chatId = String(request.params.chatId);
+    const found = ID.test(chatId) ? await directory.computerOf(chatId, await request.callOptions()) : null;
     if (found) return found;
     reply.code(404).send({ error: "That computer isn't here.", code: "computer_not_found" });
     return null;
   }
 
   async function computerOf(request, reply) {
-    return (await placeOf(request, reply))?.chatBotId ?? null;
+    return (await placeOf(request, reply))?.computerId ?? null;
   }
 
   /** A refusal the computer answered (AppError) as the route's answer; anything else goes on. */
@@ -62,15 +53,20 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
   }
 
   /**
-   * A paused home wakes no computer (D-73), nor does an archived bot (D-108), whose computers were put to sleep: the
-   * answer says why. One already awake in a paused home stays as it is, for the work running on it.
+   * An archived chat is read-only (D-101), its computer too: it isn't woken, taken over, reset or given a file, and the
+   * answer says why; it can still be watched, and handed back. Answers whether it refused.
+   */
+  function refusedWhileArchived(found, reply) {
+    if (!found?.archived) return false;
+    reply.code(409).send({ error: "This chat is archived. Unarchive it to continue.", code: "bots_chat_archived" });
+    return true;
+  }
+
+  /**
+   * A paused home wakes no computer (D-73): the answer says why. One already awake stays as it is, for the work running
+   * on it.
    */
   async function refusedWhilePaused(request, reply, computerId) {
-    const bot = await botOf(request, await request.callOptions());
-    if (bot?.archivedAt) {
-      reply.code(409).send({ error: `${bot.name} is archived. Unarchive it to use its computer.`, code: "bots_bot_archived", params: { name: bot.name } });
-      return true;
-    }
     const paused = await meter.pausedMessage(request.workspace.id);
     if (!paused || (await computer.status(computerId))?.state === "awake") return false;
     reply.code(402).send({ error: paused, code: "work_paused" });
@@ -83,8 +79,9 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
   });
 
   router.register("POST", `${base}/computer/wake`, home, async function wakeComputer(request, reply) {
-    const computerId = await computerOf(request, reply);
-    if (!computerId || (await refusedWhilePaused(request, reply, computerId))) return;
+    const found = await placeOf(request, reply);
+    const computerId = found?.computerId;
+    if (!computerId || refusedWhileArchived(found, reply) || (await refusedWhilePaused(request, reply, computerId))) return;
     computer.wake(computerId).catch((error) => console.warn("Waking a computer failed; its screen shows it asleep.", error));
     reply.send(await computer.status(computerId));
   });
@@ -100,16 +97,15 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     reply.send({ ticket: await computer.issueTicket(computerId) });
   });
 
-  // One of the computer's files opened in its app on the bot's desktop (D-23), for the person to
-  // work on in the live view.
+  // One of the computer's files opened in its app on its desktop (D-23), for the person to work on in the live view.
   router.register("POST", `${base}/computer/open`, home, async function openFile(request, reply) {
     const found = await placeOf(request, reply);
-    const computerId = found?.chatBotId;
-    if (!computerId || (await refusedWhilePaused(request, reply, computerId))) return;
+    const computerId = found?.computerId;
+    if (!computerId || refusedWhileArchived(found, reply) || (await refusedWhilePaused(request, reply, computerId))) return;
     const virtualPath = String(request.body?.path || "");
     try {
-      // The file is one of the computer's chat's folders (R6).
-      const place = files.store.placeFor({ homeId: found.workspaceId, chatId: found.chatId, chatKind: found.chatKind, botId: found.botId });
+      // The file is one of the computer's folders: its chat's, or the home's (R6).
+      const place = files.store.placeFor({ homeId: found.workspaceId, chatId: found.chatId, chatKind: found.chatKind });
       await files.store.existingFile(place, virtualPath);
     } catch (error) {
       reply.code(error.statusCode || 400).send({ error: error.message, code: error.code, params: error.params });
@@ -129,8 +125,9 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
   // Taking over the computer and handing it back (D16): anyone who can open the chat. Each posts its line in the chat
   // and answers it with who has control now: { messages, control }.
   router.register("POST", `${base}/computer/take-over`, home, async function takeOver(request, reply) {
-    const computerId = await computerOf(request, reply);
-    if (!computerId || (await refusedWhilePaused(request, reply, computerId))) return;
+    const found = await placeOf(request, reply);
+    const computerId = found?.computerId;
+    if (!computerId || refusedWhileArchived(found, reply) || (await refusedWhilePaused(request, reply, computerId))) return;
     await answered(reply, async () => computer.takeOver(computerId, await request.callOptions()));
   });
   router.register("POST", `${base}/computer/hand-back`, home, async function handBack(request, reply) {
@@ -138,17 +135,17 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     if (computerId) await answered(reply, async () => computer.handBack(computerId, await request.callOptions()));
   });
 
-  // One computer starts afresh, its saved browser and sign-ins gone, which everyone who can open its chat uses: so only
-  // by the person who started the chat (a direct chat's person) or the home's owners and admins, as they manage it.
+  // A chat's computer starts afresh, its saved browser and sign-ins gone, which everyone who can open the chat uses: so
+  // only by the person who started the chat (a direct chat's person) or the home's owners and admins, as they manage it.
   router.register("POST", `${base}/computer/reset`, home, async function resetComputer(request, reply) {
     const found = await placeOf(request, reply);
-    const computerId = found?.chatBotId;
-    if (!computerId) return;
+    const computerId = found?.computerId;
+    if (!computerId || refusedWhileArchived(found, reply)) return;
     const chat = await chats.get(found.chatId, await request.callOptions());
     const starter = chat.direct_user_id ?? chat.made_by;
     if (!(starter != null && String(starter) === String(request.user.id)) && !hasPermission(request.permissions, "workspace.settings.update")) {
       reply.code(403).send({
-        error: "Only the person who started this chat and the home's owners and admins can reset its computers.",
+        error: "Only the person who started this chat and the home's owners and admins can reset its computer.",
         code: "computer_reset_forbidden"
       });
       return;
@@ -157,8 +154,9 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     reply.send(await computer.status(computerId));
   });
 
-  // Settings → Reset: the computers of the chats the person is alone in start fresh; a chat with other people keeps
-  // its computers, which are theirs too (D14). Their chat list a page at a time (ofPerson), then two reads.
+  // Settings → Reset: the computers of the chats the person is alone in start fresh, those there are (a chat whose
+  // computer never ran has nothing to reset); a chat with other people keeps its computer, which is theirs too (D14).
+  // Their chat list a page at a time (ofPerson), then three reads.
   router.register("POST", "/api/w/:workspaceSlug/computers/reset", home, async function resetComputers(request, reply) {
     const options = await request.callOptions();
     const ids = [];
@@ -169,14 +167,15 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     } while (page.next);
     const people = await chats.peopleOf(ids, options);
     const alone = ids.filter((id) => (people.get(id) ?? []).every((person) => String(person.user_id) === String(request.user.id)));
-    const own = [...(await chats.botsOf(alone, options)).values()].flat().map((seat) => String(seat.chat_bot_id));
-    const results = await Promise.allSettled(own.map((id) => computer.reset(String(id))));
+    const there = await computer.existing(alone);
+    const toReset = alone.filter((id) => there.has(id));
+    const results = await Promise.allSettled(toReset.map((id) => computer.reset(id)));
     const failed = results.filter((result) => result.status === "rejected").length;
     if (failed) {
-      reply.code(502).send({ error: `${failed} of ${own.length} computers couldn't be reset. Try again.` });
+      reply.code(502).send({ error: `${failed} of ${toReset.length} computers couldn't be reset. Try again.` });
       return;
     }
-    reply.send({ reset: own.length });
+    reply.send({ reset: toReset.length });
   });
 
   // The computer's state and address as server-sent events; the screen itself is VNC.
@@ -204,7 +203,7 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     else request.raw.on("close", stop);
   });
 
-  router.register("GET", `${base}/screenshots/:name`, home, async function screenshotFile(request, reply) {
+  router.register("GET", `${base}/computer/screenshots/:name`, home, async function screenshotFile(request, reply) {
     const computerId = await computerOf(request, reply);
     if (!computerId) return;
     const data = await computer.screenshotData(computerId, request.params.name);

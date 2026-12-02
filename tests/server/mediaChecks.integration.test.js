@@ -83,7 +83,7 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     const none = createMediaChecks({ guard: createMediaGuard(null), mediaChecks: resources.mediaChecks, systemContext, store });
     const statements = await statementsDuring(knex, async () => {
       await none.filesLater(turn(["cat.png", "dog.mp4"]));
-      await none.screenshotLater({ computerId: "77", name: `77-${"a".repeat(16)}.jpg`, workspaceId: home, chatId: "5" });
+      await none.screenshotLater({ computerId: "5", name: `5-${"a".repeat(16)}.jpg`, workspaceId: home });
       assert.equal(await none.sweep(), 0);
       none.startSweeping();
       none.stop();
@@ -170,23 +170,23 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
   });
 
   await context.test("a screenshot a reply shows is queued after it's written, checked 30 seconds later, and removed when blocked", async () => {
-    const name = "77-0123456789abcdef.jpg";
-    const shot = path.join(volume, "computers", "77", "screenshots", name);
+    const name = "5-0123456789abcdef.jpg";
+    const shot = path.join(volume, "rooms", "5", "screenshots", name);
     await fs.mkdir(path.dirname(shot), { recursive: true });
     await fs.writeFile(shot, JPEG);
-    // The computer of bot 41 in chat 5 is its seat there, 77 (D14).
-    await checks.screenshotLater({ computerId: "77", name, workspaceId: home, userId, chatId: "5" });
+    // Chat 5's computer is its chat's (D-197).
+    await checks.screenshotLater({ computerId: "5", name, workspaceId: home, userId });
     const [queued] = await rows();
-    assert.deepEqual([queued.origin, queued.path, String(queued.chat_bot_id), String(queued.conversation_id), queued.place, queued.wait], ["screenshot", name, "77", "5", null, 30]);
+    assert.deepEqual([queued.origin, queued.path, queued.chat_bot_id, String(queued.conversation_id), queued.place, queued.wait], ["screenshot", name, null, "5", null, 30]);
     assert.equal(await checks.sweep(), 0, "not before its 30 seconds");
     await due();
     verdicts = { [name]: { verdict: "block" } };
     assert.equal(await checks.sweep(), 1);
     assert.equal(existsSync(shot), false);
-    assert.deepEqual([asked.at(-1).mime, asked.at(-1).conversationId, asked.at(-1).place], ["image/jpeg", "77", null]);
+    assert.deepEqual([asked.at(-1).mime, asked.at(-1).conversationId, asked.at(-1).place], ["image/jpeg", "5", null]);
     assert.deepEqual(await rows(), []);
     // One that's gone by its time just leaves the queue, unchecked.
-    await checks.screenshotLater({ computerId: "77", name: `77-${"f".repeat(16)}.jpg`, workspaceId: home });
+    await checks.screenshotLater({ computerId: "5", name: `5-${"f".repeat(16)}.jpg`, workspaceId: home });
     await due();
     const before = asked.length;
     assert.equal(await checks.sweep(), 1);
@@ -246,17 +246,16 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     assert.equal(existsSync(late), false);
     assert.equal(await later.remove(checked), "gone");
 
-    // A screenshot: its name and its computer (its seat's chat_bots id).
-    const name = `77-${"c".repeat(16)}.jpg`;
-    const shot = path.join(volume, "computers", "77", "screenshots", name);
+    // A screenshot: its name and its computer (its chat's id).
+    const name = `5-${"c".repeat(16)}.jpg`;
+    const shot = path.join(volume, "rooms", "5", "screenshots", name);
     await fs.mkdir(path.dirname(shot), { recursive: true });
     await fs.writeFile(shot, JPEG);
-    const screenshot = kept({ origin: "screenshot", path: name, conversationId: "77", workspaceId: home });
+    const screenshot = kept({ origin: "screenshot", path: name, conversationId: "5", workspaceId: home });
     assert.equal(await later.remove(screenshot), "removed");
     assert.equal(existsSync(shot), false);
-    assert.deepEqual(computers, ["77"], "the computer's files are settled");
+    assert.deepEqual(computers, ["5"], "the computer's files are settled");
     assert.equal(await later.remove(screenshot), "gone");
-
     // Every other origin's file isn't kept where Mercbot removes it: nothing is done.
     const stays = await save("stays.png", PICTURE);
     for (const origin of ["vault_photo", "profile_picture", "picture"]) {
@@ -277,7 +276,7 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     }
     assert.deepEqual(await refusal(kept({ origin: "saved_file", place: null, path: "/files/chat/stays.png", workspaceId: home })), [400, "media_place_invalid"]);
     assert.deepEqual(await refusal(kept({ origin: "upload", place, path: "/files/chat/stays.png", workspaceId: `${home}0` })), [400, "media_place_invalid"]);
-    for (const [badName, computer] of [["../outside.png", "77"], [`77-${"c".repeat(15)}.jpg`, "77"], [name, "../77"], [name, null]]) {
+    for (const [badName, computer] of [["../outside.png", "5"], [`5-${"c".repeat(15)}.jpg`, "5"], [name, "../5"], [name, null]]) {
       assert.deepEqual(await refusal(kept({ origin: "screenshot", path: badName, conversationId: computer, workspaceId: home })), [400, "media_screenshot_invalid"], `${badName} on ${computer}`);
     }
     assert.ok(existsSync(outside) && existsSync(stays));

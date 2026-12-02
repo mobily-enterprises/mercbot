@@ -1,6 +1,6 @@
 # Settings and notifications
 
-Settings is where you choose how Mercbot looks and behaves for you, manage your home's files, reset the bots' computers in your chats, and keep the home's vault. This page goes through Settings section by section, then your account details and each bot's own options. It ends with how Mercbot shows that a bot needs you, its notifications, and how errors appear.
+Settings is where you choose how Mercbot looks and behaves for you, manage your home's files, reset your chats' computers, and keep the home's vault. This page goes through Settings section by section, then your account details and each bot's own options. It ends with how Mercbot shows that a bot needs you, its notifications, and how errors appear.
 
 ## Open and close Settings
 
@@ -75,7 +75,7 @@ Where the home keeps its bots' files:
 - **In Google Drive:** choose one of the Google Drive accounts connected in the home in Connect apps, and select **Save**. Mercbot makes one folder there, named after the home, and keeps the files in it. With no account connected yet, **Connect Google Drive** opens Connect apps. If the account needs signing in again, this section says so and, for whoever can (the person who connected it, and owners and admins), shows **Sign in again**. It also shows the Drive's free space and warns when less than 1 GB is free. If Mercbot's folder is in Drive's bin (or was deleted), it says so: what the bots save goes to the bin with it, and Google deletes the bin's files after 30 days. Take the folder out of the bin in Google Drive, or select **Choose again** to have Mercbot make a new folder in the same Drive and move the files into it.
 - **In the home's own storage:** Nextcloud or any storage with a WebDAV address. Fill in the **Address**, **Username** and **Password**, tick **It's Nextcloud** if it is, and select **Save**. Mercbot checks the storage before saving the choice, and the files live there in a Mercbot folder.
 
-Saving another place moves all the home's files there, every time, and the new place becomes an exact copy of them: whatever was there before is replaced. This section shows the move as it goes, with **Cancel** until it's done. Meanwhile the files can be read but not changed, and the bots' computers sleep; a command a bot started before the move is waited for (at most 30 minutes), as it may still save files. Once it's done, a Google Drive folder left behind goes to that Drive's bin, where Google keeps it for 30 days, and Mercbot's own copy is deleted; a copy in the home's own storage stays. A move that's cancelled or fails leaves the files where they were and says why. If the files can't be read where they are, for example in a Google Drive that needs signing in again, Mercbot says so and offers **Switch without the files**, which leaves them there.
+Saving another place moves all the home's files there, every time, and the new place becomes an exact copy of them: whatever was there before is replaced. This section shows the move as it goes, with **Cancel** until it's done. Meanwhile the files can be read but not changed, and the chats' computers sleep; a command a bot started before the move is waited for (at most 30 minutes), as it may still save files. Once it's done, a Google Drive folder left behind goes to that Drive's bin, where Google keeps it for 30 days, and Mercbot's own copy is deleted; a copy in the home's own storage stays. A move that's cancelled or fails leaves the files where they were and says why. If the files can't be read where they are, for example in a Google Drive that needs signing in again, Mercbot says so and offers **Switch without the files**, which leaves them there.
 
 Only owners and admins can change this. See [Files, documents and pictures](/help/files).
 
@@ -94,10 +94,10 @@ Each page you publish goes in a folder of its own there, at the address followed
 
 ### Computer
 
-Each bot has its own computer in each chat it's in, which belongs to that chat.
+**Your chats' computers.** Each chat has one computer, which belongs to that chat and is used by the bot that leads it.
 
-- **Update** shows **Up to date**. Your bots' browsers are kept up to date for you, and updating keeps their saved sign-ins.
-- **Reset** starts afresh the bots' computers in the chats only you are in. Open pages close, and saved sign-ins and website data are cleared. A chat with other people in it keeps its computers, as they're theirs too. Your chats, routines and skills stay. Mercbot asks first, then says how many computers it reset.
+- **Update** shows **Up to date**. Their browsers are kept up to date for you, all at once, and updating keeps their saved sign-ins.
+- **Reset** starts afresh the computers of the chats only you are in. Open pages close, and saved sign-ins and website data are cleared. A chat with other people in it keeps its computer, as it's theirs too. Your chats, routines and skills stay. Mercbot asks first, then says how many computers it reset.
 
 See [The bots' computer and connected apps](/help/computer-and-apps).
 
@@ -155,7 +155,7 @@ Each piece of work is counted once it's done, for the home, bot and person it wa
 
 - **An AI call** counts what the AI provider says it cost, or else what it used at that provider's list prices. A call that fails costs nothing. One cut off before it finishes, or that comes back without its own figures, is counted from its size, as an estimate.
 - **A picture**, or a photo read for the Vault, counts what the call to the pictures AI cost.
-- **A bot's computer** counts one day the first time it starts each day (UTC), however often it wakes that day. It costs nothing.
+- **A chat's computer** counts one day the first time it starts each day (UTC), however often it wakes that day, for the bot that leads the chat. It costs nothing.
 - **Commands** count the time they ran. They cost nothing.
 
 What your AI accounts have left is on each provider's own website.
@@ -199,9 +199,9 @@ A bot's own options are on its card: select the bot under **Bots** in the sideba
   - **Routines:** the bot's routines, each with its schedule, its chat and a switch, when it has some.
   - A **Main bot** or **Builder** chip when the bot is one, and for owners and admins a link to **Settings** > **Main bot and Builder**.
   - **Archive**, for the bot's maker and the home's owners and admins.
-- **Files** (the file browser, open at the bot's own files, with every other place you can open beside them), **Library** and **Computer** tabs.
+- **Files** (the file browser, open at the bot's own files, with every other place you can open beside them), **Library** and **Computer** (the chat's computer in your chat with the bot, else the chats you share and those it leads) tabs.
 
-A room's own options are in its **Chat details**: its people and bots, whether it's Public or Private, its files, its bots' computers and its routines, and **Leave chat**, **Archive** (a Public room) or **Hide from sidebar** (a Private one), and **Delete chat**. See [Rooms, people and bots](/help/chats).
+A room's own options are in its **Chat details**: its people and bots, whether it's Public or Private, its files, its computer, which of its bots leads it, and its routines, and **Leave chat**, **Archive** (a Public room) or **Hide from sidebar** (a Private one), and **Delete chat**. See [Rooms, people and bots](/help/chats).
 
 Connected apps, their accounts and their tool switches are in **Connect apps**, in the sidebar.
 
@@ -231,7 +231,7 @@ Mercbot can also tell you on your phone or computer, with notifications you turn
 - **In a form:** the problem shows beside it, such as a vault item or a storage address that couldn't be saved.
 - **A bot's job went wrong:** the bot says so in the chat. A reply that fails or runs out of time ends with the bot's own account of what it did and what's left. A routine that couldn't finish says it'll try again at the next scheduled time.
 - **A dropped connection:** Mercbot retries sending and waiting for replies by itself, so a brief drop usually goes unnoticed.
-- **The screen:** if a bot's computer can't be shown, the live view says **Couldn't reach the screen**, with **Try again**.
+- **The screen:** if a chat's computer can't be shown, the live view says **Couldn't reach the screen**, with **Try again**.
 - **Mercbot doesn't start:** the page explains, with a **Reload** link.
 
 For fixes, see [Fixing common problems](/help/troubleshooting).
@@ -248,7 +248,7 @@ The home's owners and admins. Members see the current storage choice.
 
 ### Does Reset delete my files or vault?
 
-No. It clears the bots' browsers only, in the chats only you are in: open pages, sign-ins and website data.
+No. It clears the computers' browsers only, in the chats only you are in: open pages, sign-ins and website data.
 
 ## Related pages
 

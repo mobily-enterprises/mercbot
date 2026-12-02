@@ -4,9 +4,10 @@ import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 
 // A request between bots carries nothing of the asking chat but its brief (O22): the asked bot, outside the asking
-// chat, works on the brief alone, its answer lands in the asking chat, and when it needs its computer it joins that
-// chat as a member, with a line, and uses its own computer there. Against the disposable test database, a scripted
-// reply in place of the model and a stand-in computer.
+// chat, works on the brief alone and its answer lands in the asking chat. It never uses the asking chat's computer,
+// which is the chat's leader's alone (D-197), nor joins the chat for it: its note says to put what's needed on the
+// computer in its answer. Against the disposable test database, a scripted reply in place of the model and a stand-in
+// computer.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -15,7 +16,7 @@ const FAST = { retryMs: 200, resumeMs: 200, nextTurnMs: 200 };
 const CANARY = /CANARY-[a-z-]+/gu;
 const BRIEF = "Look up the market's opening hours on its website.";
 
-test("the asked bot sees only the brief, answers in the asking chat, and joins it for its computer", async (context) => {
+test("the asked bot sees only the brief, answers in the asking chat, and never uses the asking chat's computer", async (context) => {
   const seen = [];
   const browsed = [];
   const ids = {};
@@ -33,7 +34,7 @@ test("the asked bot sees only the brief, answers in the asking chat, and joins i
         return { text: prompt ? "The market opens at 9." : "I've asked the Builder.", transcript: [] };
       }
       seen.push(JSON.stringify({ history, state, prompt }));
-      await tools.openWebPage.execute({ url: "https://market.example/hours" });
+      if (tools.openWebPage) await tools.openWebPage.execute({ url: "https://market.example/hours" });
       await tools.answerRequest.execute({ answer: "It opens 9 to 5, Monday to Saturday." });
       return { text: "Found it on the market's website.", transcript: [] };
     }
@@ -71,12 +72,10 @@ test("the asked bot sees only the brief, answers in the asking chat, and joins i
     assert.deepEqual(input.match(CANARY) ?? [], [], "nothing of the asking chat or the bot's other chats");
     assert.ok(input.includes(BRIEF), "the brief, whole");
   }
-  // Needing its computer, it joined the asking chat as a member, with a line, and used its own computer there.
-  const joined = await kit.knex("chat_bots").where({ conversation_id: chat, bot_id: ids.builder }).first();
-  assert.ok(joined, "a member of the asking chat");
-  assert.deepEqual([...new Set(browsed)], [String(joined.id)], "its computer in the asking chat");
-  const line = await kit.knex("messages").where({ conversation_id: chat, kind: "event" }).whereRaw("body->>'text' = ?", ["Builder joined to work on a request"]).first();
-  assert.ok(line, "the chat is told it joined");
+  // It had no computer: it didn't join the asking chat, and its note told it why.
+  assert.equal(await kit.knex("chat_bots").where({ conversation_id: chat, bot_id: ids.builder }).first(), undefined, "not a member of the asking chat");
+  assert.deepEqual(browsed, [], "nothing was opened on a computer");
+  for (const input of seen) assert.ok(input.includes("you aren't in this chat, so you don't use it"), "its note says so");
   // Its answer, and what it said, are in the asking chat; nothing of it went to its own direct chat.
   const request = await kit.knex("bot_requests").where({ conversation_id: chat }).first();
   assert.deepEqual([request.status, request.answer], ["done", "It opens 9 to 5, Monday to Saturday."]);

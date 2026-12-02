@@ -44,10 +44,11 @@ it joins it; whoever starts a room can choose Private instead, which only its me
 open, and a chat never changes kind. One rule decides what a bot may use: in a chat, only what everyone who
 can open that chat can also open, whether or not they have looked. What a bot makes in
 a chat (files, pages, notes, routines, watches) belongs to that chat; putting it where
-more people can open it takes a person's yes. Each bot has its own computer in each
-chat it works in, labelled with its name; everyone who can open the chat can watch it,
-take it over and hand it back, and use what is signed in on it, which the bot says in
-one line when it signs in. A person has one computer open at a time, and can shrink it to a small live picture
+more people can open it takes a person's yes. Each chat has one computer, run by
+the chat's leader bot (the first bot in it, or the one chosen; the next leads when it
+goes), and only the leader runs routines there; other bots ask it with a mention.
+Everyone who can open the chat can watch the computer, take it over and hand it back,
+and use what is signed in on it, which the bot says in one line when it signs in. A person has one computer open at a time, and can shrink it to a small live picture
 beside the chat while they carry on. When a home has several people, one chat holds everyone in
 it, pinned first for each of them, and nobody leaves it. An archived bot is a member
 who has left: it stays in its chats, greyed, never answers, its routines and watches

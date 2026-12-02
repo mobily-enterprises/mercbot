@@ -294,30 +294,6 @@ export function createBotRequests({
     messages.some((message) => message.kind === "choice" && message.body?.purpose === "approval" && !message.body?.chosen);
 
   /**
-   * The asked bot joins the asking chat the first time it needs its computer (O22), with a line; a direct chat takes no
-   * other bot (R2), so there it does without. Answers its chat_bots id.
-   */
-  function joinerFor(seat, options) {
-    return async () => {
-      if (seat.chat.direct_bot_id) {
-        throw new Error(
-          "You can't use your computer for this request: it came from a direct chat, which only its own bot is in. Do what you " +
-            "can without your computer, and suggest a chat with both bots for the rest."
-        );
-      }
-      const { seat: joined } = await records.chats.addBot(seat.chat_id, seat.id, options);
-      await seats.say(seat, [{
-        kind: "event",
-        role: "system",
-        body: { text: `${seat.name} joined to work on a request`, name: seat.name, detail: `${seat.name} joined this chat to use its computer for a request.` }
-      }], options);
-      await seats.tell(seat.chat_id, { type: "chat", change: "members" }, options);
-      await seats.tell(seat.chat_id, { type: "messages" }, options);
-      return String(joined.id);
-    };
-  }
-
-  /**
    * One step of one request, already leased to this server, in the request's home for its person: the asked bot's turn
    * on the brief, or the asking bot's turn with its answer, question or outcome.
    * @param {object} request a claimed request, with its workspaceId
@@ -405,7 +381,6 @@ export function createBotRequests({
             prompt,
             requestTurn: { working, viaBot: true },
             briefOnly: { steps: request.steps || [], save: (steps) => work.changeRequest(request.id, { steps }, options) },
-            join: seat.chat_bot_id ? null : joinerFor(seat, options),
             signal: control.signal,
             call
           }));

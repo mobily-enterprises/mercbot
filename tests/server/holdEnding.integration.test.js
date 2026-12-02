@@ -57,7 +57,7 @@ test("a held computer's bot gets a turn of its own to keep what's on its screen,
 test("a held computer's bot gets no turn once its hand-over is answered", async (context) => {
   const { turns, place, seat, chat, card, pat, homeId, as, passes, holds, said, drain } = await setup(context);
   await turns.chat.settleHandover(chat, card, "done", as(pat, homeId));
-  assert.deepEqual(holds, [[seat, false]], "answering it let the computer sleep when idle");
+  assert.deepEqual(holds, [[chat, false]], "answering it let the chat's computer sleep when idle (D-197)");
   assert.equal(await turns.holdEnding({ computerId: seat, place }), true);
   await drain();
   assert.deepEqual(passes, []);

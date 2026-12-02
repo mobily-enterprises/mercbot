@@ -2,48 +2,36 @@ import { createHttpClient } from "@jskit-ai/http-runtime/client";
 import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { homePath } from "./homeApi.js";
-import { placeQuery } from "./chatPlace.js";
 
-// A bot's computer in a chat (D14, D16): wake it, stream its screen, send the person's input, and a person taking it
-// over and handing it back. Each bot in a chat has its own computer, which belongs to that chat.
+// A chat's computer (D14, D16, D-197): wake it, stream its screen, send the person's input, and a person taking it over
+// and handing it back. Each chat has one computer, which its leader bot uses; its id is the chat's.
 const client = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
 
-// A computer is a bot's in a chat ({ id, chat }); a bare bot id means its computer in the open chat (chatPlace.js).
-const at = (target, path) => {
-  const { id, chat } = typeof target === "object" && target ? target : { id: target };
-  const where = placeQuery({ chat });
-  return homePath(`/bots/${id}${path}${where ? `?${where}` : ""}`);
-};
+const at = (chatId, path) => homePath(`/chats/${encodeURIComponent(chatId)}/computer${path}`);
 /**
- * Which computer a target names, as a string: two targets name the same one when their keys are equal, whatever objects
- * they are. A screen follows the key, so a fresh copy of the same bot and chat doesn't start it over.
- * @param {string | number | { id: string | number, chat?: string | number | null } | null | undefined} target
+ * Which computer a chat id names, as a string: two ids name the same one when their keys are equal, a number or a
+ * string. A screen follows the key, so a fresh copy of the same id doesn't start it over.
+ * @param {string | number | null | undefined} chatId
  */
-export const computerKey = (target) => {
-  if (target == null || target === "") return "";
-  return typeof target === "object" ? `${target.id}:${target.chat ?? ""}` : String(target);
-};
-const post = (target, path) => client.request(at(target, path), { method: "POST", body: {} });
+export const computerKey = (chatId) => (chatId == null || chatId === "" ? "" : String(chatId));
+const post = (chatId, path) => client.request(at(chatId, path), { method: "POST", body: {} });
 
 export const computerApi = {
   // { state, url, error, signIns: [{ label, kind: "site" | "coding" | "sedna", since }], control: { userId, name, since }
   // | null }: what's signed in on it, and the person who has taken it over, if anyone.
-  status: (target) => client.request(at(target, "/computer")),
-  wake: (target) => post(target, "/computer/wake"),
-  ticket: (target) => post(target, "/computer/ticket"),
+  status: (chatId) => client.request(at(chatId, "")),
+  wake: (chatId) => post(chatId, "/wake"),
+  ticket: (chatId) => post(chatId, "/ticket"),
   // A fresh start for this computer alone, for anyone who can open its chat: its status.
-  reset: (target) => post(target, "/computer/reset"),
-  // A person takes the computer over from its bot (or from another person), and the bot doesn't act on it until it's
-  // handed back (D16); each posts a line in the chat and answers { messages, control }. Handing back twice is no harm.
-  takeOver: (target) => post(target, "/computer/take-over"),
-  handBack: (target) => post(target, "/computer/hand-back")
+  reset: (chatId) => post(chatId, "/reset"),
+  // A person takes the computer over from its leader (or from another person), and no bot acts on it until it's handed
+  // back (D16); each posts a line in the chat and answers { messages, control }. Handing back twice is no harm.
+  takeOver: (chatId) => post(chatId, "/take-over"),
+  handBack: (chatId) => post(chatId, "/hand-back")
 };
 
-// A bot's screenshots are from its computer in the chat they were taken in.
-export const screenshotUrl = (botId, name, chat = undefined) => {
-  const where = placeQuery({ chat });
-  return homePath(`/bots/${botId}/screenshots/${encodeURIComponent(name)}${where ? `?${where}` : ""}`);
-};
+// Every screenshot is from the computer of the chat it was taken in.
+export const screenshotUrl = (chatId, name) => at(chatId, `/screenshots/${encodeURIComponent(name)}`);
 
 /**
  * What a live view does when its computer's state changes from `previous` to `current`: a wake that ended asleep with
@@ -57,12 +45,11 @@ export function afterStateChange(previous, current, error, failing) {
 }
 
 /**
- * Live state and address of a bot's computer while `active` is true. The screen is VNC.
- * @param {import("vue").Ref<string | { id: string, chat: string }>} botIdRef The bot and the chat whose computer it
- *   is, or a bot id for its computer in the open chat.
+ * Live state and address of a chat's computer while `active` is true. The screen is VNC.
+ * @param {import("vue").Ref<string>} chatIdRef The chat whose computer it is.
  * @param {import("vue").Ref<boolean>} activeRef Whether the screen is shown.
  */
-export function useComputerStream(botIdRef, activeRef) {
+export function useComputerStream(chatIdRef, activeRef) {
   const state = ref("asleep");
   const url = ref("");
   const error = ref("");
@@ -73,9 +60,9 @@ export function useComputerStream(botIdRef, activeRef) {
     source = null;
   }
 
-  function open(botId) {
+  function open(chatId) {
     close();
-    source = new EventSource(at(botId, "/computer/stream"));
+    source = new EventSource(at(chatId, "/stream"));
     source.addEventListener("state", (event) => {
       const data = JSON.parse(event.data);
       state.value = data.state;
@@ -85,8 +72,8 @@ export function useComputerStream(botIdRef, activeRef) {
     source.addEventListener("url", (event) => { url.value = JSON.parse(event.data).url; });
   }
 
-  watch([() => computerKey(botIdRef.value), activeRef], ([key, active]) => {
-    if (key && active) open(botIdRef.value);
+  watch([() => computerKey(chatIdRef.value), activeRef], ([key, active]) => {
+    if (key && active) open(key);
     else close();
   }, { immediate: true });
 

@@ -147,15 +147,41 @@ export function previewLine(chat, me = "") {
 export const waitingTaskOf = (chat) => (chat?.bots || []).find((bot) => bot.waitingTask)?.waitingTask || "";
 
 /**
- * What a bot's computer in a chat is (D14, D16), in one plain line: it belongs to the chat, and everyone who can open
- * the chat can watch it and use what's signed in on it.
+ * The bot that leads a chat (D-197), as the chat has it: it uses the chat's computer and runs its routines; null in a
+ * chat with no bot in use.
+ */
+export function leaderOf(chat) {
+  const id = chat?.leaderBotId;
+  return id == null ? null : (chat.bots || []).find((bot) => String(bot.botId) === String(id)) || null;
+}
+
+/** Who uses a chat's computer: "Run by Chef", or "" with no leader. */
+export function leaderLine(chat) {
+  const leader = leaderOf(chat);
+  return leader ? `Run by ${leader.name}` : "";
+}
+
+/**
+ * The room's notice of its routines that won't run (D-197): they wait, paused, with no bot left to run them, until one
+ * joins and takes them over. "" when none wait.
+ */
+export function waitingRoutinesLine(chat) {
+  const count = Number(chat?.waitingRoutines) || 0;
+  if (!count) return "";
+  const routines = count === 1 ? "1 routine here won't run" : `${count} routines here won't run`;
+  return `${routines}: there's no bot in this chat. Add a bot and it takes ${count === 1 ? "it" : "them"} over, still paused.`;
+}
+
+/**
+ * What a chat's computer is (D14, D16, D-197), in one plain line: it belongs to the chat, and everyone who can open the
+ * chat can watch it and use what's signed in on it.
  */
 export function computerLine(chat, homeName) {
   if (chat?.kind === "private") return "It belongs to this chat. Only the chat's members can watch it and use what's signed in on it.";
   return `It belongs to this chat. The chat is public, so everyone in ${homeName} can watch it and use what's signed in on it.`;
 }
 
-/** Who has a computer now: "You have control", "Anna has control", or "" while its bot does. */
+/** Who has a chat's computer now: "You have control", "Anna has control", or "" while its leader does. */
 export function controlLine(control, me = "") {
   if (!control) return "";
   return String(control.userId) === String(me) ? "You have control" : `${firstName(control.name)} has control`;

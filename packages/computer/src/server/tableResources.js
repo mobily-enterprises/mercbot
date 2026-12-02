@@ -2,17 +2,17 @@
 // and hooks go in the owner feature's `owns` entries.
 import { defineTableResource } from "@jskit-ai/resource-core/shared/tableResource";
 
-/** bot_computers
- * the computer of one bot in one chat (chat_bot_id, D-112): the chat's, used by whoever can open it
+/** chat_computers
+ * a chat's computer (conversation_id, D-197): the chat's, used by whoever can open it and run by its leader
  */
-export const botComputerResource = defineTableResource({
-  name: "botComputers",
-  tableName: "bot_computers",
+export const chatComputerResource = defineTableResource({
+  name: "chatComputers",
+  tableName: "chat_computers",
   ownership: "workspace",
-  idProperty: "chat_bot_id",
+  idProperty: "conversation_id",
   schema: {
-    id: { type: "id", primary: true, required: true, storage: { column: "chat_bot_id" } },
-    // The person who took over the computer and since when (D16): the bot doesn't act on it until it's handed back.
+    id: { type: "id", primary: true, required: true, storage: { column: "conversation_id" } },
+    // The person who took over the computer and since when (D16): no bot acts on it until it's handed back.
     controlledAt: { type: "dateTime", nullable: true },
     controlledBy: { type: "id", nullable: true },
     error: { type: "string", noTrim: true },
@@ -24,16 +24,16 @@ export const botComputerResource = defineTableResource({
   }
 });
 
-/** bot_browser_state
- * the saved browser of one bot's computer in one chat (chat_bot_id)
+/** chat_browser_state
+ * the saved browser of a chat's own computer (conversation_id)
  */
-export const botBrowserStateResource = defineTableResource({
-  name: "botBrowserState",
-  tableName: "bot_browser_state",
+export const chatBrowserStateResource = defineTableResource({
+  name: "chatBrowserState",
+  tableName: "chat_browser_state",
   ownership: "workspace",
-  idProperty: "chat_bot_id",
+  idProperty: "conversation_id",
   schema: {
-    id: { type: "id", primary: true, required: true, storage: { column: "chat_bot_id" } },
+    id: { type: "id", primary: true, required: true, storage: { column: "conversation_id" } },
     cookiesSavedAt: { type: "dateTime", nullable: true },
     cookiesSha256: { type: "string", maxLength: 64, noTrim: true, nullable: true },
     profileBytes: { type: "integer", nullable: true },
@@ -47,18 +47,18 @@ export const botBrowserStateResource = defineTableResource({
   }
 });
 
-/** computer_tickets
- * a screen ticket for one bot's computer in one chat (chat_bot_id)
+/** chat_computer_tickets
+ * a screen ticket for a chat's own computer (conversation_id)
  * a ticket redeemed without a home (desktop socket) is read in the computer's system scope
  */
-export const computerTicketResource = defineTableResource({
-  name: "computerTickets",
-  tableName: "computer_tickets",
+export const chatComputerTicketResource = defineTableResource({
+  name: "chatComputerTickets",
+  tableName: "chat_computer_tickets",
   ownership: "workspace",
   idProperty: "ticket",
   schema: {
     id: { type: "string", primary: true, maxLength: 64, noTrim: true, required: true, storage: { column: "ticket" } },
-    chatBotId: { type: "id", required: true, search: true },
+    conversationId: { type: "id", required: true, search: true },
     expiresAt: { type: "dateTime", required: true },
     workspaceId: { type: "id", hidden: true, search: true }
   }

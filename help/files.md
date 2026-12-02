@@ -35,7 +35,7 @@ Each file you attach is kept in the chat's **Uploads** folder, whoever else is i
 
 ## Share links
 
-Paste a link into your message and the bot can open it in the browser on its own computer and read the page. When a reply used the web, it ends with a screenshot of each page the bot worked on; select one to see it large or download it.
+Paste a link into your message and the bot that leads the chat can open it in the browser on the chat's computer and read the page. When a reply used the web, it ends with a screenshot of each page the bot worked on; select one to see it large or download it.
 
 If a page needs you to sign in, the bot uses a login you've saved in the vault, asks you through a secure form, or hands you its screen for that step. It never asks for passwords in the chat. See [The bots' computer and connected apps](/help/computer-and-apps) and [The vault: saved logins and secrets](/help/vault).
 
@@ -222,7 +222,7 @@ You can also ask a bot for files it made earlier, or any file in its folders, su
 - **Pictures** show as they are.
 - **Text files** show their text.
 - **Download** (the arrow at the top) saves the file to your device.
-- **Edit on computer** opens a document, spreadsheet, presentation or PDF in its app on the bot's computer in the file's chat, where you can change it yourself. See [The bots' computer and connected apps](/help/computer-and-apps).
+- **Edit on computer** opens a document, spreadsheet, presentation or PDF in its app on the computer of the file's chat, where you can change it yourself. It isn't offered for files in a bot's own folder, which the chat's computer can't see. See [The bots' computer and connected apps](/help/computer-and-apps).
 
 If a file can't be previewed, the viewer offers to download it instead.
 
@@ -294,7 +294,7 @@ No. A page runs sealed off from the rest of Mercbot: it can't read your account,
 
 ### Can I edit a document myself?
 
-Yes. Open it from its file card and select Edit on computer. It opens in its app on the bot's computer. Or download it and edit it on your own device, then send it back.
+Yes. Open it from its file card and select Edit on computer. It opens in its app on the chat's computer. Or download it and edit it on your own device, then send it back.
 
 ## Related pages
 

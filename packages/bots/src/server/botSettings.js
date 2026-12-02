@@ -3,13 +3,14 @@ import { BotsError, archivedBotRefusal } from "./botsError.js";
 import { cleanName } from "./botRows.js";
 import { additionsChange, changeRefusal, mayChangeBot } from "./botAdditions.js";
 import { createCallerReaders } from "./records/recordRows.js";
+import { leadershipPasses, tellLeadChanges } from "./chatLeader.js";
 
 /**
  * A bot's settings, the home's for everyone in it (D-112): its name, its additions (D-98) and whether it's the home's
  * main bot; and a bot deleted. Every method takes the call's options last.
  * @param {object} dependencies
  * @param {import("./types.js").BotRecords} dependencies.records mercbot.bots.records
- * @param {import("@local/computer/server/types").Computer} dependencies.computer a deleted bot's computers go with it
+ * @param {import("@local/computer/server/types").Computer} dependencies.computer a deleted bot's direct chats' computers go with them
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
  * @param {(botIds: string[], change: string, options: object) => Promise<void>} dependencies.tellHome everyone in the home
  *   hears a bot changed (botList.js)
@@ -58,13 +59,14 @@ export function createBotSettings({ records, computer, notices, tellHome, listed
   /**
    * Deletes a bot for everyone in the home, by whoever made it and the home's owners and admins (403 for anyone else),
    * never the main bot (409). Its seats in every chat go with it, and so does each person's direct chat with it
-   * (ON DELETE CASCADE): those chats' computers and folders are removed, its other computers put to sleep, and what it
-   * wrote elsewhere stays, its author gone. Everyone in the home hears it, and each person who had a direct chat with
-   * it that the chat is gone.
+   * (ON DELETE CASCADE): those chats' computers and folders are removed; in every other chat it led, the next bot leads,
+   * with the chat's computer and the bot's routines there (D-197), and where no bot is left its routines wait there,
+   * paused, for the next; and what it wrote elsewhere stays, its author gone.
+   * Everyone in the home hears it, and each person who had a direct chat with it that the chat is gone.
    */
   async function deleteBot(botId, options) {
     const person = personOf(options);
-    const { bot, seats, direct, people } = await chats.withTransaction(options, async (txOptions) => {
+    const { bot, seats, direct, people, passed } = await chats.withTransaction(options, async (txOptions) => {
       const bot = await bots.get(botId, txOptions);
       if (!mayChangeBot(bot.made_by, person, txOptions)) {
         throw new BotsError(403, `Only the person who made ${bot.name} and the home's owners and admins can delete it.`, {
@@ -79,26 +81,22 @@ export function createBotSettings({ records, computer, notices, tellHome, listed
         .filter((chat) => String(chat.direct_bot_id) === String(bot.id))
         .map((chat) => String(chat.id));
       const people = await chats.peopleOf(direct, everyone);
+      const passed = await leadershipPasses(records, seats.filter((seat) => !direct.includes(seat.chatId)), everyone, { leaving: true });
       await bots.remove(bot.id, txOptions);
-      return { bot, seats, direct, people };
+      return { bot, seats, direct, people, passed };
     });
     const homeId = String(bot.workspace_id);
-    const gone = new Set(direct);
     for (const chatId of direct) {
       const chatBotIds = seats.filter((seat) => seat.chatId === chatId).map((seat) => seat.id);
       await computer.chatRemoved({ homeId, chatId, chatBotIds })
-        .catch((error) => console.warn("Removing a deleted bot's chat computers failed; the hourly sweep removes them.", error?.message));
-    }
-    const kept = seats.filter((seat) => !gone.has(seat.chatId)).map((seat) => seat.id);
-    if (kept.length) {
-      await computer.sleepHome(homeId, kept)
-        .catch((error) => console.warn("Putting a deleted bot's computers to sleep failed; they sleep when idle.", error?.message));
+        .catch((error) => console.warn("Removing a deleted bot's chat's computer failed; the hourly sweep removes it.", error?.message));
     }
     for (const chatId of direct) {
       const chatPeople = (people.get(chatId) ?? []).map((entry) => String(entry.user_id));
       await notices.publishEach("bots", chatPeople, { type: "chat", chatId, change: "deleted" })
         .catch((error) => console.warn("Telling people a chat went failed; they see it on their next read.", error));
     }
+    await tellLeadChanges(records, notices, passed, archives.forEveryone(options));
     await tellHome([bot.id], "deleted", options);
     return { deleted: String(bot.id) };
   }

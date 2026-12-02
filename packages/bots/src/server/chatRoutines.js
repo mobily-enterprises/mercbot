@@ -3,10 +3,12 @@ import { nextRunAt } from "./routineSchedule.js";
 import { createCallerReaders } from "./records/recordRows.js";
 
 /**
- * Routines as people see and switch them (D-112, R11): each belongs to a bot in a chat (`chat_bot_id`) and runs as the
- * person who made it (R4). A chat lists its own; a bot's card on Team lists its routines in the chats the viewer can
- * open, and no others. Anyone who can open a routine's chat pauses or deletes it; only the person it runs as resumes
- * it, and not while its bot or its chat is archived. Routines are made and changed from chat (routineTools.js). Every
+ * Routines as people see and switch them (D-112, R11): each belongs to a bot in a chat (`chat_bot_id`), the chat's
+ * leader (D-197), and runs as the person who made it (R4); one whose chat has no bot left waits there
+ * (`conversation_id`), paused, for the next bot that joins, and can't be resumed until then. A chat lists its own; a
+ * bot's card on Team lists its routines in the chats the viewer can open, and no others. Anyone who can open a
+ * routine's chat pauses or deletes it; only the person it runs as resumes it, and not while its bot or its chat is
+ * archived. Routines are made and changed from chat (routineTools.js). Every
  * method takes the call's options last: the person is its context.
  * @param {object} dependencies
  * @param {import("./types.js").BotRecords} dependencies.records mercbot.bots.records
@@ -43,14 +45,18 @@ export function createChatRoutines({ records }) {
    * Routines as the page shows them, each naming its bot and chat, with its schedule, its last and next run and its
    * failures in a row, and whether the person may resume it. Three reads for any number of chats.
    * @param {object[]} routines records.work rows
-   * @param {Map<string, { botId: string, chatId: string }>} seats each routine's bot in a chat, by chat_bots id
+   * @param {Map<string, { botId: string, chatId: string }>} seats each routine's bot in a chat, by chat_bots id; one
+   *   waiting with no bot names its chat itself (`conversationId`)
    */
   async function shown(routines, seats, options) {
     const person = personOf(options);
-    const chatIds = routines.map((routine) => seats.get(String(routine.chatBotId))?.chatId).filter(Boolean);
+    const placeOf = (routine) => (routine.chatBotId == null
+      ? { botId: null, chatId: String(routine.conversationId) }
+      : seats.get(String(routine.chatBotId)));
+    const chatIds = routines.map((routine) => placeOf(routine)?.chatId).filter(Boolean);
     const { chatOf, botOf } = await places(chatIds, [...new Set([...seats.values()].map((seat) => seat.botId))], options);
     return routines.flatMap((routine) => {
-      const seat = seats.get(String(routine.chatBotId));
+      const seat = placeOf(routine);
       const chat = seat && chatOf.get(seat.chatId);
       if (!chat) return [];
       const madeBy = routine.madeBy == null ? null : String(routine.madeBy);
@@ -67,17 +73,20 @@ export function createChatRoutines({ records }) {
         chatId: seat.chatId,
         chatTitle: chat.title,
         madeBy,
-        canResume: madeBy === person && !chat.archived && !botOf.get(seat.botId)?.archived_at
+        // No bot to run it, until one joins (D-197).
+        waitingForBot: seat.botId == null,
+        canResume: madeBy === person && seat.botId != null && !chat.archived && !botOf.get(seat.botId)?.archived_at
       }];
     });
   }
 
-  /** A chat's routines, the routines of every bot in it, for anyone who can open it (404 otherwise). */
+  /** A chat's routines, its bots' and those waiting there with no bot, for anyone who can open it (404 otherwise). */
   async function routinesIn(chatId, options) {
     const chat = await chats.get(chatId, options);
     const seats = await directory.botsInChat(chat.id, options);
     const byId = new Map(seats.map((seat) => [seat.id, { botId: seat.botId, chatId: String(chat.id) }]));
-    return { routines: await shown(await work.routinesIn([...byId.keys()], options), byId, options) };
+    const [ofBots, waiting] = await Promise.all([work.routinesIn([...byId.keys()], options), work.waitingIn(chat.id, options)]);
+    return { routines: await shown([...ofBots, ...waiting], byId, options) };
   }
 
   /** A bot's routines in the chats the person can open, and no others (R11): its card's Routines on Team. */
@@ -99,9 +108,13 @@ export function createChatRoutines({ records }) {
     return shown(routines, byId, options);
   }
 
-  /** The routine, which the person can reach through its chat, with its bot in that chat; a 404 otherwise. */
+  /**
+   * The routine, which the person can reach through its chat, with its bot in that chat (none for one waiting there with
+   * no bot, D-197); a 404 otherwise.
+   */
   async function reachable(routineId, options) {
     const routine = await work.routine(routineId, options);
+    if (routine && routine.chatBotId == null) return { routine, seat: { botId: null, chatId: String(routine.conversationId) } };
     const seat = routine && await chats.chatBot(routine.chatBotId, options);
     if (!seat) throw new BotsError(404, "Routine not found.", { code: "bots_routine_not_found" });
     return { routine, seat: { botId: String(seat.bot_id), chatId: String(seat.conversation_id) } };
@@ -120,6 +133,9 @@ export function createChatRoutines({ records }) {
       if (String(routine.madeBy) !== personOf(options)) {
         throw new BotsError(403, "Only the person who made this routine can resume it: it runs as them.", { code: "bots_routine_resume_forbidden" });
       }
+      if (seat.botId == null) {
+        throw new BotsError(409, "No bot in this chat runs it. Add a bot to the chat, and it takes this routine over.", { code: "bots_routine_no_bot" });
+      }
       const [bot, chat] = await Promise.all([bots.get(seat.botId, options), chats.get(seat.chatId, options)]);
       if (bot.archived_at) throw archivedBotRefusal(bot);
       if (chat.archived_at) throw new BotsError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
@@ -128,7 +144,7 @@ export function createChatRoutines({ records }) {
     }
     const changed = await work.changeRoutine(routine.id, changes, options);
     if (!changed) throw new BotsError(404, "Routine not found.", { code: "bots_routine_not_found" });
-    const [shownRoutine] = await shown([changed], new Map([[String(changed.chatBotId), seat]]), options);
+    const [shownRoutine] = await shown([changed], new Map(changed.chatBotId == null ? [] : [[String(changed.chatBotId), seat]]), options);
     return { routine: shownRoutine };
   }
 

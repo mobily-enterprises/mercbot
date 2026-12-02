@@ -32,9 +32,11 @@ const OPERATIONS = new Set([
 // A coding tool's requests that act on the computer, which wait while a person has control (D16); status and stop don't.
 const CODING_ACTS = new Set(["signIn", "start"]);
 const ASLEEP = Object.freeze({ state: "asleep", url: "", error: "" });
-// The notice every server hears when a chat's computers go with it (chatRemoved).
+// The notice every server hears when a chat's computer goes with it (chatRemoved).
 const REMOVED = "computers-removed";
 const EVERY_SERVER = "every-server";
+// A screenshot's name as storeScreenshot gives it: a number, then 16 hex digits.
+const SCREENSHOT_NAME = /^\d+-[0-9a-f]{16}\.jpg$/u;
 
 // No live server can take a computer that runs nowhere (D-85).
 const noneFree = () => new AppError(503, "No computer can start right now. Try again in a minute.", { code: "computer_none_free" });
@@ -47,8 +49,8 @@ function privateAddress() {
 }
 
 /**
- * Whose files the computer works on: its chat's, its bot's and the home's (R6, D14), the last two only read in a
- * private chat (D13). `found` is the computer's bot in its chat (records.directory.computerOf's ComputerPlace).
+ * Whose files a place works on (R6): its chat's and the home's, the home's only read in a private chat (D13), and with
+ * a bot (botPlaceOf: the chat's leader's command line on the computer's Terminal) that bot's too.
  */
 function filePlace(files, found) {
   return found
@@ -101,33 +103,43 @@ const codingInstalled = (env) => existsSync(path.join(toolsDir(env), "coding", "
  * The office apps on bots' desktops (D-23) and the Terminal on the computer's command line (D-47),
  * each run in its computer's desktop sandbox (`boxes`).
  */
-function desktopApps(placeOf, env, files, boxes) {
+function desktopApps({ placeOf, botPlaceOf }, env, files, boxes) {
   /** A coding run's project: `folder` of the computer's files, by its link-free path here. */
   async function projectFolder(computerId, folder) {
     const place = filePlace(files, await placeOf(computerId));
     const found = place ? await files.store.prepare(place).then(() => files.store.existingFolder(place, folder)).catch(() => null) : null;
-    if (!found) throw new Error(`There's no folder ${folder} in the bot's files.`);
+    if (!found) throw new Error(`There's no folder ${folder} in the computer's files (/files/chat and /files/shared).`);
     return { source: found.real, destination: found.virtualPath };
   }
 
+  // The seat whose command-line session each awake computer's Terminal attached (the chat's leader's, D-197), by
+  // computer: that session is keyed by the seat, never by the computer's id, which is its chat's.
+  const terminals = new Map();
+
   return {
     async launchers(computerId) {
-      const found = await placeOf(computerId);
+      // The Terminal shows the command line of the bot that uses the computer: a chat's leader's there (D-197).
+      const found = await botPlaceOf(computerId);
       const place = filePlace(files, found);
       const box = boxes.get(String(computerId));
       const office = box && existsSync(path.join(toolsDir(env), "apps"))
         ? Object.entries(APPS).map(([app, { label }]) => ({ id: app, label, icon: appIcon(env, app), argv: craftCommand(box, app) }))
         : [];
       let terminal = null;
-      if (place && files.shell.available()) {
-        await files.shell.attach({ key: computerId, place, label: `${found?.botName || "The bot"}'s commands` }).catch((error) => console.warn("Attaching the bot's command line to its computer failed; the computer works without it.", error));
-        terminal = terminalLauncher(env, files.shell.terminalCommand(computerId));
+      if (place && found?.chatBotId && files.shell.available()) {
+        const seat = String(found.chatBotId);
+        await files.shell.attach({ key: seat, place, label: `${found.botName || "The bot"}'s commands` })
+          .catch((error) => console.warn("Attaching the leader's command line to its chat's computer failed; the computer works without it.", error));
+        terminals.set(String(computerId), seat);
+        terminal = terminalLauncher(env, files.shell.terminalCommand(seat));
       }
       return [...office, ...(terminal ? [terminal] : [])];
     },
-    // The computer went to sleep: its command-line session ends with it.
+    // The computer went to sleep: the command-line session its Terminal attached ends with it.
     async closed(computerId) {
-      await files.shell.detach(computerId).catch((error) => console.warn("Ending a sleeping computer's command-line session failed.", error));
+      const seat = terminals.get(String(computerId));
+      terminals.delete(String(computerId));
+      if (seat) await files.shell.detach(seat).catch((error) => console.warn("Ending a sleeping computer's command-line session failed.", error));
       const box = boxes.get(String(computerId));
       boxes.delete(String(computerId));
       await box?.stop().catch(() => {});
@@ -191,6 +203,32 @@ async function signInFolder(profile) {
 }
 
 /**
+ * Where computers are, from the bots' directory, read in `system()`'s context unless the call says otherwise. A chat's
+ * computer (D-197) has its chat's id, is used by whoever can open the chat, with everything signed in on it, and is run
+ * by the chat's leader alone; its files are the chat's and the home's.
+ * - placeOf(computerId): its chat's ComputerPlace (records.directory.computerOf's), or null;
+ * - botPlaceOf(computerId): its place with its chat's leader, the bot that uses it (`chatBotId`, `botId`, `botName`): a
+ *   coding run's report and a held computer's warning go to it; null when the chat has no bot to lead it;
+ * - homeOf(computerId): its chat's home, or null.
+ * @param {{ computerOf: Function, leaderOf: Function }} directory records.directory
+ * @param {() => object} system the computer feature's system context, as call options
+ */
+export function computerPlaces(directory, system) {
+  const placeOf = (computerId, options = system()) => directory.computerOf(String(computerId), options);
+  async function botPlaceOf(computerId, options = system()) {
+    const found = await placeOf(computerId, options);
+    const leader = found && await directory.leaderOf(found.chatId, options);
+    return leader && { ...found, ...leader };
+  }
+  const homeOf = async (computerId, options) => (await placeOf(computerId, options))?.workspaceId ?? null;
+  return Object.freeze({
+    placeOf,
+    botPlaceOf,
+    homeOf
+  });
+}
+
+/**
  * Where a computer runs unless a copy built on Mercbot says otherwise (D-15): on the server that needs it, with the
  * servers' calls to each other signed with the secret kept in the database.
  * @type {import("./types.js").ComputerPlacement}
@@ -210,9 +248,9 @@ export const LOG_COMPUTER_EVENTS = Object.freeze({
 });
 
 /**
- * Bot computers on several servers (D-15). Each computer runs on one server, its owner,
- * recorded in bot_computers; every other server passes work for it to the owner over HTTP,
- * signed with a secret kept in the database. A bot's computer wakes again on its last server
+ * Chats' computers on several servers (D-15, D-197). Each computer runs on one server, its owner,
+ * recorded in chat_computers; every other server passes work for it to the owner over HTTP,
+ * signed with a secret kept in the database. A computer wakes again on its last server
  * while that server is alive, so its browser profile (sign-ins) is still there. State, screen
  * tickets and screenshots live in PostgreSQL, and state changes reach every server as notices.
  * A server that can't be reached counts as gone straight away, so its computers move to the
@@ -222,7 +260,7 @@ export const LOG_COMPUTER_EVENTS = Object.freeze({
  * @param {object} dependencies
  * @param {Record<string, any>} dependencies.resources the computer feature's handles
  * @param {(reason: string) => object} dependencies.systemContext the computer feature's system scope
- * @param {{ computerOf: Function, liveChatBotIds: Function }} dependencies.directory records.directory
+ * @param {{ computerOf: Function, leaderOf: Function, liveChatIds: Function }} dependencies.directory records.directory
  * @param {{ names: Function, people: Function }} dependencies.chats records.chats: who takes over, and who hears of it
  * @param {{ append: Function }} dependencies.messages records.messages: a take-over's line in its chat
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env Read when needed, so a change to it shows (tests change
@@ -254,16 +292,8 @@ export function createComputers({
   // Computers run on no request and pass between servers, so their reads and writes are this
   // feature's system context's, by the computer's id.
   const system = () => ({ context: systemContext("run bot computers across servers: which server holds each, its state, saved browser and screen tickets") });
-  /**
-   * A bot's computer belongs to its chat (D14): one per bot in each chat, used by whoever can open the chat, with
-   * everything signed in on it. Its key, computerId, is that bot's chat_bots id.
-   */
-  const placeOf = (computerId, options = system()) => directory.computerOf(String(computerId), options);
-  const records = createComputerRecords({
-    resources,
-    system,
-    homeOf: async (computerId, options) => (await placeOf(computerId, options))?.workspaceId ?? null
-  });
+  const { placeOf, botPlaceOf, homeOf } = computerPlaces(directory, system);
+  const records = createComputerRecords({ resources, system, homeOf });
   /**
    * Tells `events` that a computer was put to sleep to make room, or couldn't start (D-88), on this server; nothing waits
    * for it, and its failure is only logged.
@@ -284,10 +314,10 @@ export function createComputers({
   if (!state.available) console.warn(NO_SAVED_BROWSERS);
   // Stagehand and Puppeteer reach each browser's Unix socket through this server's own port (D-68).
   const cdp = createCdpBridge();
-  const desktop = desktopApps(placeOf, env, files, boxes);
+  const desktop = desktopApps({ placeOf, botPlaceOf }, env, files, boxes);
   // Who hears that a coding run ended, or that a held computer's hold ends soon (the bots: its report, its turn, D-153).
   const codingListeners = new Set();
-  const holdEnds = holdEndingListeners(placeOf);
+  const holdEnds = holdEndingListeners(botPlaceOf);
   // Coding tools on the computers' screens, one run per computer.
   const coding = createCodingRuns({
     sandbox: desktop.coding,
@@ -295,11 +325,11 @@ export function createComputers({
     shared: desktop.shared,
     installed: () => codingInstalled(env),
     /**
-     * A run ended: told with the computer's bot in its chat, so the bot can report there. Resolves once
+     * A run ended: told with the bot that uses the computer in its chat (a chat's leader), so the bot can report there. Resolves once
      * every listener has, so a server shutting down hands the report on before it stops.
      */
     ended: async (computerId, run) => {
-      const found = await placeOf(computerId).catch((error) => {
+      const found = await botPlaceOf(computerId).catch((error) => {
         console.warn(`Computer ${computerId}'s finished coding run couldn't be reported: ${error.message}`);
         return null;
       });
@@ -307,10 +337,16 @@ export function createComputers({
       await Promise.all([...codingListeners].map((listener) => listener({ computerId: String(computerId), place: found, run })));
     }
   });
-  // A computer is recorded a day at a time, up front, for its bot and home (D-73): it's its chat's, no one person's.
+  // A computer is recorded a day at a time, up front, for its chat's leader and home (D-73, D-197): it's its chat's, no
+  // one person's, and counted once a day by its id; a chat with no bot to lead it counts for no bot.
   const whose = async (computerId) => {
-    const found = await placeOf(computerId);
-    return { computerId, botId: found?.botId ?? null, userId: null, workspaceId: found?.workspaceId ?? null };
+    const found = (await botPlaceOf(computerId)) ?? (await placeOf(computerId));
+    return {
+      computerId: String(computerId),
+      botId: found?.botId ?? null,
+      userId: null,
+      workspaceId: found?.workspaceId ?? null
+    };
   };
   const days = createComputerDays({
     start: async (computerId) => meter.startComputerDay(await whose(computerId)),
@@ -391,18 +427,18 @@ export function createComputers({
   }
 
   /**
-   * A computer's files (its screenshots and saved browser) go with its bot's seat in its chat.
-   * Seats go in many ways (a chat, a bot, a home or an account deleted, a bot taken out of a chat), so this looks
-   * for folders whose seat is gone, at most hourly, on every server; doing it twice is harmless.
+   * A computer's files (its screenshots and saved browser) go with its chat. Chats go in more than one way (a chat, a
+   * home or an account deleted), so this looks for folders whose chat is gone, a thousand at a time, at most hourly, on
+   * every server; doing it twice is harmless.
    */
   async function sweepFiles() {
     if (!await files.store.available()) return;
     // Wherever they're kept: the files folder, or the files bucket (D-91).
-    const names = (await files.store.computerIds()).filter((name) => /^\d+$/u.test(name));
-    for (let start = 0; start < names.length; start += 1000) {
-      const batch = names.slice(start, start + 1000);
-      const alive = await directory.liveChatBotIds(batch, system());
-      for (const name of batch.filter((id) => !alive.has(id))) await files.store.removeComputerFolder(name);
+    const ids = (await files.store.computerIds()).filter((name) => /^\d+$/u.test(name));
+    for (let start = 0; start < ids.length; start += 1000) {
+      const batch = ids.slice(start, start + 1000);
+      const live = await directory.liveChatIds(batch, system());
+      for (const id of batch.filter((one) => !live.has(one))) await files.store.removeComputerFolder(id);
     }
   }
 
@@ -583,9 +619,11 @@ export function createComputers({
     return (await records.useTicket(row.ticket)) ? local.screen(row.computerId) : null;
   }
 
+  /** A screenshot of the computer's, by its name as storeScreenshot gives it, read only from its own folder. */
   async function screenshotData(computerId, name) {
-    if (!new RegExp(`^${Number(computerId)}-[0-9a-f]{16}\\.jpg$`, "u").test(String(name))) return null;
-    const file = await files.store.computerFile(Number(computerId), `screenshots/${name}`).catch(() => null);
+    const id = String(computerId);
+    if (!/^\d+$/u.test(id) || !SCREENSHOT_NAME.test(String(name))) return null;
+    const file = await files.store.computerFile(id, `screenshots/${name}`).catch(() => null);
     return file ? fs.readFile(file).catch(() => null) : null;
   }
 
@@ -605,23 +643,20 @@ export function createComputers({
   const sleep = (computerId) => run("sleep", computerId);
 
   /**
-   * Puts the home's awake computers to sleep, wherever they run: all of them when a move of its files starts (D-80),
-   * as their folders were opened for writing and the files are read-only until the move is done; with `among`, only
-   * those of its computers, such as an archived bot's (D-108), so none of them counts a computer day while it's put away.
-   * One read of the home's awake computers, however many are asked for.
+   * Puts the home's awake computers to sleep, wherever they run, when a move of its files starts (D-80): their folders
+   * were opened for writing, and the files are read-only until the move is done. One read of the home's awake computers.
    * @param {string} homeId
-   * @param {string[] | null} [among] computer ids (chat_bots ids)
    */
-  async function sleepHome(homeId, among = null) {
-    const only = among && new Set(among.map(String));
+  async function sleepHome(homeId) {
     for (const computerId of await records.awakeInHome(homeId)) {
-      if (only && !only.has(computerId)) continue;
       await sleep(computerId).catch((error) => console.warn(`Putting computer ${computerId} to sleep failed.`, error?.message));
     }
   }
 
   /** A reset starts the computer afresh: its saved browser goes, and with it what was signed in there. */
   const reset = (computerId) => run("reset", computerId);
+  /** Which of the chats given have a computer to reset (records.existing). */
+  const existing = (chatIds) => records.existing(chatIds);
 
   // While a person has control of a computer, the bot's own calls that act on it are refused, naming them (D16).
   const takeOvers = createComputerControl({ records, directory, chats, messages, notices, wake, system });
@@ -671,32 +706,29 @@ export function createComputers({
   }
 
   /**
-   * A chat was deleted (chatMembers): its computers go to sleep wherever they run, and its folder, its computers' and
-   * its command outputs go from where the home's files are kept. Each step's failure is said and the rest go on; the
-   * hourly sweep removes computers' folders whose seats are gone.
+   * A chat was deleted (chatMembers): its computer goes to sleep wherever it runs, and its folder, its computer's and its
+   * bots' command outputs (`chatBotIds`, their seats) go from where the home's files are kept. Each step's failure is
+   * said and the rest go on; the hourly sweep removes computers' folders whose chats are gone.
    * @param {{ homeId: string, chatId: string, chatBotIds: string[] }} chat
    */
   async function chatRemoved({ homeId, chatId, chatBotIds = [] }) {
-    const ids = chatBotIds.map(String);
+    const computerId = String(chatId);
     const warn = (what) => (error) => console.warn(`Removing deleted chat ${chatId}'s ${what} failed.`, error?.message);
-    // Their rows went with the chat, so every server is asked (sleepRemoved): the one running each puts it to sleep.
-    await sleepRemoved({ chatBotIds: ids });
-    await notices.publish(REMOVED, EVERY_SERVER, { chatBotIds: ids }).catch(warn("computers on other servers"));
-    for (const computerId of ids) {
-      await files.store.removeComputerFolder(computerId).catch(warn(`computer ${computerId}'s folder`));
-      await files.store.removeRunsFolder(computerId).catch(warn(`computer ${computerId}'s command outputs`));
-    }
+    // Its rows went with the chat, so every server is asked (sleepRemoved): the one running it puts it to sleep.
+    await sleepRemoved({ computerId });
+    await notices.publish(REMOVED, EVERY_SERVER, { computerId }).catch(warn("computer on other servers"));
+    await files.store.removeComputerFolder(computerId).catch(warn("computer's folder"));
+    for (const seat of chatBotIds.map(String)) await files.store.removeRunsFolder(seat).catch(warn(`bot ${seat}'s command outputs`));
     await files.store.removeChatFolder(homeId, chatId).catch(warn("folder"));
   }
 
-  /** Puts to sleep the computers among `chatBotIds` that run on this server: their chat was deleted. */
-  async function sleepRemoved({ chatBotIds } = {}) {
-    const ids = Array.isArray(chatBotIds) ? chatBotIds.filter((id) => /^\d+$/u.test(String(id))) : [];
-    await Promise.all(ids.map((computerId) => local.sleep(String(computerId)).catch(() => {})));
+  /** Puts the computer to sleep when it runs on this server: its chat was deleted. */
+  async function sleepRemoved({ computerId } = {}) {
+    if (/^\d+$/u.test(String(computerId ?? ""))) await local.sleep(String(computerId)).catch(() => {});
   }
 
   /**
-   * Hears each coding run that ends on this server, with its bot in its chat (computerOf's record):
+   * Hears each coding run that ends on this server, with the computer's chat and its leader (botPlaceOf):
    * `listener({ computerId, place, run })`. Returns a function that stops listening.
    */
   function onCodingEnd(listener) {
@@ -730,6 +762,7 @@ export function createComputers({
     sleep,
     sleepHome,
     reset,
+    existing,
     browse,
     tabs,
     startSignIn,

@@ -6,7 +6,7 @@ import MercbotCallBar from "./MercbotCallBar.vue";
 import MercbotTooltip from "./MercbotTooltip.vue";
 import { mentionBotsOf, mentionPeopleOf, soleBotOf, useComposerTokens } from "./useComposerTokens.js";
 import { hasSeveral, initialsOf } from "./messageAuthors.js";
-import { chatSubtitle, chatTitle, directBotOf, directLine, isDirect, kindIcon, kindLabel, kindMeaning, publicNotice } from "./chatView.js";
+import { chatSubtitle, chatTitle, directBotOf, directLine, isDirect, kindIcon, kindLabel, kindMeaning, publicNotice, waitingRoutinesLine } from "./chatView.js";
 import { isRoom } from "./chatDirectory.js";
 import { chatQuestion, chatRights } from "./chatMenus.js";
 import { useDictation } from "./useDictation.js";
@@ -80,6 +80,8 @@ const emit = defineEmits([
 const chatId = computed(() => props.chat?.id || "");
 const title = computed(() => (props.chat ? chatTitle(props.chat, props.me) : ""));
 const writing = computed(() => Boolean(props.chat));
+// Its routines that won't run, as no bot is left to run them (D-197): what the notice above the composer says.
+const waitingRoutines = computed(() => waitingRoutinesLine(props.chat));
 // A chat's one bot: its colour, its "/" skills, teaching it a task.
 const soleBot = computed(() => soleBotOf(props.chat));
 const liveBots = computed(() => (props.chat ? props.chat.bots.filter((bot) => !bot.archived).length : 0));
@@ -532,6 +534,11 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         <v-icon icon="$language" size="18" class="mb-public-notice__icon" />
         <p class="mb-public-notice__text"><strong>{{ notice.title }}.</strong> {{ notice.text }}</p>
         <button type="button" class="mb-public-notice__dismiss" @click="shellPreferences.publicNoticeSeen = true">Got it</button>
+      </div>
+      <!-- Routines waiting with no bot to run them (D-197), until one joins. -->
+      <div v-if="waitingRoutines" class="mb-public-notice mb-waiting-routines" role="status">
+        <v-icon icon="$schedule" size="18" class="mb-public-notice__icon" />
+        <p class="mb-public-notice__text">{{ waitingRoutines }}</p>
       </div>
       <!-- A chat that can't be written in now says why where the composer was. -->
       <div v-if="blocked === 'archived'" class="mb-chat-banner" role="status">

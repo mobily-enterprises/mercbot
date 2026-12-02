@@ -71,7 +71,7 @@ export async function startSurfaces(knex, context, {
   const botList = createBotList({ records, apps, notices });
   const templates = createBotTemplates({ records, profiles, integrations, env: process.env, templateLinks, botList, apps });
   const settings = createBotSettings({ records, computer, notices, tellHome: botList.tellHome, listedBot: botList.listedBot });
-  const archive = createBotArchive({ records, apps, computer, pauseWork, tellHome: botList.tellHome, listedBot: botList.listedBot });
+  const archive = createBotArchive({ records, apps, notices, pauseWork, tellHome: botList.tellHome, listedBot: botList.listedBot });
   const teams = createBotTeams({ records, botList, templates, onboarding, notices });
   const plans = createBotPlans({ records, workspaces, meter, write });
   const library = createBotLibrary({ records, apps, files });

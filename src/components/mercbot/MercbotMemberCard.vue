@@ -32,7 +32,8 @@ import { canSwitchRoutine, useBotRoutines } from "./useBotRoutines.js";
 // name and role, [Message], and the chats you share. A bot: the same, with its editable name, its template and who made
 // it, then its sections as tabs: Details (its Instructions, Knowledge, Rooms memory, apps, Routines and Archive), Files (the file browser at
 // its own folder), Library (what it made in the chats you can open)
-// and Computer (its computer in this chat, D14 and D16; opened beside another chat, where to find one).
+// and Computer (this chat's computer, which the chat's leader uses, D14, D16 and D-197; opened beside another chat,
+// which of the chats you share it leads).
 const props = defineProps({
   // { kind: "bot", bot } or { kind: "person", person }.
   member: { type: Object, required: true },
@@ -49,7 +50,7 @@ const props = defineProps({
   mood: { type: String, default: "idle" },
   // The team's bots, so the card shows a bot as the team has it now.
   allBots: { type: Array, default: () => [] },
-  // The shell's count per computer ("<chatId> <botId>"), bumped when one changes, for MercbotChatComputers.
+  // The shell's count per chat's computer (by chat id), bumped when one changes, for MercbotChatComputers.
   computerNews: { type: Object, default: () => ({}) }
 });
 const emit = defineEmits([
@@ -131,6 +132,8 @@ const tuckedChats = computed(() => (isMe.value ? [] : tucked.value.chats));
 const allChatsShown = ref(false);
 const chatsShown = computed(() => [...(allChatsShown.value ? sharedChats.value : sharedChats.value.slice(0, 5)), ...tuckedChats.value]);
 const nameOfChat = (entry) => chatTitle(entry, props.me);
+// Whether the bot leads a chat (D-197): it uses the chat's computer and runs its routines.
+const leadsIn = (entry) => Boolean(bot.value) && String(entry?.leaderBotId ?? "") === String(bot.value.id);
 
 // Inline editing of a bot's name, for its maker and the home's owners and admins: Enter or leaving the field saves,
 // Escape cancels.
@@ -577,26 +580,27 @@ async function openInstructions() {
           />
         </template>
 
-        <!-- Its computer in this chat (D14, D16): MercbotChatComputers shows it, labelled, with what's signed in. -->
-        <MercbotChatComputers
-          v-else-if="chat"
-          :chat="chat"
-          :me="me"
-          :home-name="homeName"
-          :manages="manages"
-          :only-bot-id="String(bot.id)"
-          :computer-news="computerNews"
-          @open-live="emit('open-computer', $event)"
-          @failure="emit('failure', $event)"
-        />
+        <!-- This chat's computer (D14, D16, D-197): MercbotChatComputers shows it, labelled, with what's signed in. -->
+        <template v-else-if="chat">
+          <p v-if="leadsIn(chat)" class="mb-card__plain">{{ bot.name }} leads this chat and uses its computer.</p>
+          <MercbotChatComputers
+            :chat="chat"
+            :me="me"
+            :home-name="homeName"
+            :manages="manages"
+            :computer-news="computerNews"
+            @open-live="emit('open-computer', $event)"
+            @failure="emit('failure', $event)"
+          />
+        </template>
         <section v-else class="mb-card__computers" aria-label="Computer">
-          <p class="mb-card__plain">{{ bot.name }} has its own computer in each chat it's in. Open one from that chat's details.</p>
+          <p class="mb-card__plain">Each chat has one computer, which the bot that leads it uses. Open one from that chat's details.</p>
           <p class="mb-card__section">Chats you share</p>
           <p v-if="!sharedChats.length && !tuckedChats.length" class="mb-card__quiet">No chats with {{ bot.name }} yet.</p>
           <ul v-else class="mb-card__chats">
             <li v-for="entry in [...sharedChats, ...tuckedChats]" :key="entry.id" class="mb-card__chat mb-card__chat--row">
               <v-icon :icon="kindIcon(entry)" size="16" />
-              <span class="mb-card__chat-name">{{ nameOfChat(entry) }}<span class="mb-card__kind"> · {{ kindLabel(entry) }}</span></span>
+              <span class="mb-card__chat-name">{{ nameOfChat(entry) }}<span class="mb-card__kind"> · {{ kindLabel(entry) }}<template v-if="leadsIn(entry)"> · {{ bot.name }} leads it</template></span></span>
               <button type="button" class="mb-set-pill" :aria-label="`Open ${nameOfChat(entry)}`" @click="emit('open-chat', entry.id)">Open</button>
             </li>
           </ul>

@@ -39,7 +39,7 @@ export const SHELL_RUN_FILTERS = Object.freeze({
 
 /**
  * A run as the shell's callers read it: the snake_case shell_runs row (bots botLoops.js and
- * commandTools.js). Its bot and chat are its chat_bots row's (records.directory.computerOf).
+ * commandTools.js). Its bot and chat are its chat_bots row's (records.directory.seatPlaceOf).
  * @param {Record<string, any>} record
  * @param {string | number} workspaceId the run's home
  */

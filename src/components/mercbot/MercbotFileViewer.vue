@@ -11,7 +11,7 @@ import { renderRichText } from "./richText.js";
 // folder, a bot's or the home's (D-112 R6): `chatId` and `botId` name where, and neither is the home's own folder (its
 // Files page).
 const props = defineProps({
-  // The bot whose folder or computer it's reached through, or null.
+  // The bot whose folder it's reached through, or null.
   botId: { type: String, default: null },
   // The chat whose folder it's in, or null.
   chatId: { type: String, default: null },
@@ -22,19 +22,21 @@ const emit = defineEmits(["close", "opened"]);
 const preview = ref(null);
 const problem = ref("");
 const loading = ref(true);
-// Edit on computer opens it on that bot's computer in that chat (D14), so a file seen outside a chat isn't offered it.
-const editable = Boolean(props.botId && props.chatId) && EDITABLE.has(props.file.name.split(".").pop().toLowerCase());
+// Edit on computer opens it on the chat's computer (D-197), which reaches the chat's folder and the home's, not a
+// bot's own: a file seen outside a chat, or in a bot's folder, isn't offered it.
+const editable = Boolean(props.chatId) && !String(props.file.path).startsWith("/files/bot/") &&
+  EDITABLE.has(props.file.name.split(".").pop().toLowerCase());
 const opening = ref(false);
 // Why Edit on computer didn't work, said beside it; the file stays shown.
 const editProblem = ref("");
 
-// Edit it in its app on the bot's computer in the chat; the live view takes over from here, for that bot.
+// Edit it in its app on the chat's computer; the live view takes over from here.
 async function edit() {
   opening.value = true;
   editProblem.value = "";
   try {
-    await openOnComputer(props.botId, props.file.path, props.chatId);
-    emit("opened", { botId: props.botId, chatId: props.chatId });
+    await openOnComputer(props.chatId, props.file.path);
+    emit("opened", { chatId: props.chatId });
   } catch (error) {
     editProblem.value = error?.message || "The computer couldn't open it.";
   } finally {

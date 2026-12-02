@@ -16,7 +16,7 @@ const placeParts = (botId, chat) => [placeQuery({ chat }), botId ? `bot=${encode
 const joined = (separator, part) => (part ? `${separator}${part}` : "");
 const and = (botId, chat) => joined("&", placeParts(botId, chat));
 const first = (botId, chat) => joined("?", placeParts(botId, chat));
-/** The chat a page's or a computer's address names, as its whole query. */
+/** The chat a page's address names, as its whole query. */
 const inChat = (chat) => joined("?", placeQuery({ chat }));
 export const fileUrl = (botId, path, { download = true, chat } = {}) =>
   `${filesBase()}/content?${query(path)}${download ? "&download=1" : ""}${and(botId, chat)}`;
@@ -63,9 +63,9 @@ export const pagesApi = {
 // Ticks or unticks an old Markdown page's checklist item.
 export const checkPageItem = (botId, path, line, checked, chat = undefined) => client.request(`${filesBase()}/check${first(botId, chat)}`, { method: "POST", body: { path, line, checked } });
 
-// Opens the file in its app on the bot's desktop (D-23): its computer in the chat the file is in (D14).
-export const openOnComputer = (botId, path, chat = undefined) =>
-  client.request(homePath(`/bots/${botId}/computer/open${inChat(chat)}`), { method: "POST", body: { path } });
+// Opens the file in its app on the desktop of the computer of the chat it's in (D-23, D-197).
+export const openOnComputer = (chatId, path) =>
+  client.request(homePath(`/chats/${encodeURIComponent(chatId)}/computer/open`), { method: "POST", body: { path } });
 
 // Kinds the desktop's apps open.
 export const EDITABLE = new Set(["docx", "doc", "odt", "rtf", "xlsx", "xls", "xlsm", "ods", "pptx", "pdf"]);

@@ -17,7 +17,7 @@ Bots know the whole list and read the right skill when a task calls for it.
 Your own skills sit beside Mercbot's. A bot makes one in two ways:
 
 - **Saving one.** When a bot notices a job with several steps that will come back, it offers to save it as a skill. You can also ask: "Save what you just did as a skill called Weekly invoices." A bot only saves, changes or deletes a skill when you agree.
-- **Learning by watching.** You do the task once on the bot's computer, and the bot writes it up (see the next section).
+- **Learning by watching.** You do the task once on the chat's computer, and the bot that leads the chat writes it up (see the next section).
 
 Skills never contain passwords or codes. Your skills are yours, in this home. A bot in a chat uses only what everyone who can open that chat can also open, so it uses your skills only in a Private chat where you're the only person. In any other chat it works from Mercbot's skills and its template's.
 
@@ -33,10 +33,10 @@ In a chat with more than one bot, **/** doesn't open a list. There, **@** names 
 
 ## Teach a task by showing it
 
-Some jobs are easier to show than to explain. Do the task once on a bot's computer, and the bot turns the recording into a skill.
+Some jobs are easier to show than to explain. Do the task once on the chat's computer, and the bot turns the recording into a skill. You teach the bot that leads the chat, as only it uses the chat's computer.
 
 1. In a chat with one bot, select **+** next to the message box, then **Teach** and the bot's name, such as **Teach Chef a task**.
-2. The bot's computer in that chat opens. A banner says the recording is only used to learn the steps, then deleted.
+2. The chat's computer opens. A banner says the recording is only used to learn the steps, then deleted.
 3. Select **Start recording**. It's available once the screen is showing. You take over the computer, and the chat shows a line saying so.
 4. Do the whole task in the browser, the way you normally would. A red outline and a counting timer show it's recording.
 5. Select the timer to stop and hand the recording, and the computer, back to the bot.
@@ -46,6 +46,7 @@ The bot posts a short summary of the sites it saw, then writes up the skill. Its
 A few things to know:
 
 - The computer belongs to the chat, so everyone who can open the chat can watch while you record. Teach a task in a Private chat if the task is only for you.
+- Only the chat's leader can be taught. If another bot leads the chat, Mercbot says so: "Only Ada uses this chat's computer, so teach it there, or make this bot the leader in Chat details."
 - Recording stops by itself after 10 minutes.
 - Passwords and card numbers you type are never recorded.
 - Select **×** on the banner during a recording to throw it away. No skill is made.
@@ -73,7 +74,7 @@ A routine is a job a bot repeats on a schedule. Ask for one in plain words in a 
 
 The bot adds a **Created routine** line with the routine's name, then tells you in plain words when it runs, in which time zone, and when the next run is. At that time it does the job on its own, even when you're away, posts the result in the chat where you set it up and marks the chat unread.
 
-A routine belongs to its chat and runs as the person who asked for it, with their approvals. If that person leaves the home, or can no longer open the chat, the routine pauses, with a line in the chat.
+A routine belongs to its chat and runs as the person who asked for it, with their approvals. Only the bot that leads the chat runs routines there, so ask that bot (see [The chat's computer](/help/chats#the-chat-s-computer)). When another bot comes to lead the chat, because someone chose it or the leader left, the chat's routines move to it, with a line in the chat. When the last bot leaves the chat, its routines stay there, paused: the chat shows that they won't run, and the next bot that joins takes them over, still paused, so you resume them when you want. If that person leaves the home, or can no longer open the chat, the routine pauses, with a line in the chat.
 
 If the instructions say to report only changes, and nothing has changed, the bot posts nothing at all for that run.
 
@@ -165,7 +166,7 @@ Routine runs, watch runs and skills are ordinary bot work, counted like any repl
 
 Check these in order:
 
-1. **Is it paused?** Under **Routines**, a paused routine shows **Paused**; on the bot's card, a paused watch's switch is off. A routine pauses itself after 5 failed runs in a row, and its bot will have said so; a watch pauses itself after firing more than 30 times in an hour, with one line from Mercbot in its chat. Routines and watches also pause when the bot is archived, or when the person who set them up leaves the home. A routine pauses, too, when the person who set it up can no longer open its chat.
+1. **Is it paused?** Under **Routines**, a paused routine shows **Paused**; on the bot's card, a paused watch's switch is off. A routine pauses itself after 5 failed runs in a row, and its bot will have said so; a watch pauses itself after firing more than 30 times in an hour, with one line from Mercbot in its chat. Routines and watches also pause when the bot is archived (in a chat with another bot to lead it, its routines move to that bot instead), or when the person who set them up leaves the home. A routine pauses, too, when the person who set it up can no longer open its chat.
 2. **Was it a one-off?** One-off routines remove themselves after running. Look for **Routine finished and removed** in the chat.
 3. **Was there nothing new?** If the instructions say "only tell me if something changed", a run with no changes posts nothing.
 4. **Check the time zone.** The bot confirmed the zone when it set up the routine. If it's wrong, check **Settings** > **General** > **Timezone** and ask the bot to change the routine.

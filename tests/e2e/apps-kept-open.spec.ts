@@ -1,12 +1,12 @@
 import { connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, test, type Page } from "./harness";
 
-// Apps kept open with the chats, and a bot's computer minimised (D-185), on the Test Preview target: its fixtures give
+// Apps kept open with the chats, and a chat's computer minimised (D-185, D-197), on the Test Preview target: its fixtures give
 // the owner's home a published Contacts app pinned in the sidebar (Ana Ruiz, Ben Okafor, Carla Mendes; tabs People and
 // Stages) and the bots Otto and Vera. On a computer the sidebar's app opens in a panel beside the chat and stays open
 // over a reload; a place outside it (Ask Builder's chat) opens in the chats with the panel still there; from the app's
 // own page it moves into a window of its own at the screen it was on, and the page closes as its X does. On a phone it
-// opens over the chats with a bar to switch. A computer minimised is a small card while the person chats, one at a
-// time. The tests change no records; the last makes a chat of its own and deletes it.
+// opens over the chats with a bar to switch. A chat's computer minimised is a small card while the person chats, one at
+// a time. The tests change no records; the last makes two chats of its own and deletes them.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/apps-kept-open.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
@@ -118,29 +118,34 @@ test("on a phone, an app opens over the chats with a bar to switch, comes back t
   await expect(bar).toHaveCount(0);
 });
 
-test("a computer minimised is a small card while the person chats, and opening another puts it away", async ({ page }) => {
+test("a computer minimised is a small card while the person chats, and opening another chat's puts it away", async ({ page }) => {
   const knex = connectTestDb();
-  let chatId = "";
+  const chatIds: string[] = [];
   try {
     const home = await knex("workspaces").where({ slug: HOME.split("/").pop() }).first();
     const homeId = String(home.id);
     const me = String(home.owner_user_id);
     const botId = async (name: string) => String((await knex("bots").where({ workspace_id: homeId, name }).first()).id);
-    const title = `Errands ${Date.now().toString(36)}`;
-    chatId = (await seedChat(knex, { homeId, title, people: [me], bots: [await botId("Otto"), await botId("Vera")], madeBy: me })).id;
+    const stamp = Date.now().toString(36);
+    const [errands, garden] = [`Errands ${stamp}`, `Garden ${stamp}`];
+    chatIds.push((await seedChat(knex, { homeId, title: errands, people: [me], bots: [await botId("Otto")], madeBy: me })).id);
+    chatIds.push((await seedChat(knex, { homeId, title: garden, people: [me], bots: [await botId("Vera")], madeBy: me })).id);
+    /** A chat's details at its Computer tab, and Watch there. */
+    const watch = async (title: string) => {
+      await shell.chat(page).getByRole("button", { name: `${title} details`, exact: true }).click();
+      const details = shell.details(page, "Chat details");
+      await details.getByRole("tab", { name: "Computer", exact: true }).click();
+      await details.getByRole("region", { name: "This chat's computer" }).getByRole("button", { name: "Watch", exact: true }).click();
+    };
+    const live = () => page.getByRole("dialog", { name: "This chat's computer" });
 
-    await openShell(page, `?chat=${chatId}`);
-    await shell.chat(page).getByRole("button", { name: `${title} details`, exact: true }).click();
-    const details = shell.details(page, "Chat details");
-    await details.getByRole("tab", { name: "Computers", exact: true }).click();
-    const computer = (bot: string) => details.getByRole("region", { name: "Computers" }).getByRole("listitem", { name: `${bot}'s computer`, exact: true });
-
-    await computer("Otto").getByRole("button", { name: "Watch", exact: true }).click();
-    const ottos = page.getByRole("dialog", { name: "Otto's computer" });
-    await ottos.getByRole("button", { name: "Minimise the live view" }).click();
-    const card = page.getByRole("region", { name: "Otto's computer" });
+    await openShell(page, `?chat=${chatIds[0]}`);
+    await watch(errands);
+    await expect(live().locator(".mb-live__whose")).toHaveText(/^Run by Otto · /u);
+    await live().getByRole("button", { name: "Minimise the live view" }).click();
+    const card = page.getByRole("region", { name: "This chat's computer" }).filter({ has: page.locator(".mb-live__mini-bar") });
     await expect(card.locator(".mb-live__whose")).toHaveText("Watching");
-    await expect(page.getByRole("dialog", { name: "Otto's computer" })).toHaveCount(0);
+    await expect(live()).toHaveCount(0);
     // The chats take keys and clicks again, and Escape is theirs.
     const box = shell.chat(page).getByRole("textbox").first();
     await box.click();
@@ -151,20 +156,21 @@ test("a computer minimised is a small card while the person chats, and opening a
     await expect(card).toBeVisible();
 
     await card.getByRole("button", { name: "Restore the live view" }).click();
-    await expect(page.getByRole("dialog", { name: "Otto's computer" })).toBeVisible();
-    await page.getByRole("dialog", { name: "Otto's computer" }).getByRole("button", { name: "Minimise the live view" }).click();
+    await expect(live()).toBeVisible();
+    await live().getByRole("button", { name: "Minimise the live view" }).click();
 
-    // Another computer opens in its place: one at a time.
-    if (!(await details.isVisible())) await shell.chat(page).getByRole("button", { name: `${title} details`, exact: true }).click();
-    await computer("Vera").getByRole("button", { name: "Watch", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "Vera's computer" })).toBeVisible();
+    // Another chat's computer opens in its place: one at a time.
+    await shell.chatRow(page, garden).click();
+    await watch(garden);
+    await expect(live()).toBeVisible();
+    await expect(live().locator(".mb-live__whose")).toHaveText(/^Run by Vera · /u);
     await expect(page.locator(".mb-live")).toHaveCount(1);
-    await page.getByRole("dialog", { name: "Vera's computer" }).getByRole("button", { name: "Close the live view" }).click();
+    await live().getByRole("button", { name: "Close the live view" }).click();
     await expect(page.locator(".mb-live")).toHaveCount(0);
   } finally {
     if (page.url() !== "about:blank") await page.goto("about:blank");
-    // Through the server first, so the computers it woke go to sleep with the chat; the rows go either way.
-    if (chatId) {
+    // Through the server first, so the computers it woke go to sleep with the chats; the rows go either way.
+    for (const chatId of chatIds) {
       await (await homeApi(page)).answer("DELETE", `/chats/${chatId}`).catch(() => null);
       await knex("conversations").where({ id: chatId }).del();
     }

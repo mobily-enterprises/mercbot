@@ -28,7 +28,7 @@ You can send another message while a bot is working. It gets its own reply once 
 
 ### A chat says "Waiting for you" in the sidebar
 
-An amber dot and **Waiting for you:** with a task mean a bot in that chat is waiting for you. Open the chat and look for a **Your turn** card, where it needs you to do a step on its computer in that chat, such as signing in. Select **Take over**, do the step, then **I'm done**, or select **Skip**. A card for someone else says whose turn it is, and only they can finish or skip it.
+An amber dot and **Waiting for you:** with a task mean a bot in that chat is waiting for you. Open the chat and look for a **Your turn** card, where it needs you to do a step on the chat's computer, such as signing in. Select **Take over**, do the step, then **I'm done**, or select **Skip**. A card for someone else says whose turn it is, and only they can finish or skip it.
 
 ### A bot is waiting for an answer
 
@@ -46,19 +46,19 @@ Choose your language and time zone in **Settings** → **General**. These are ke
 
 Bots keep the thread of a long chat, but a new chat starts fresh. Bots made from a template keep what they learn about your job in a notes document in the chat's folder: open **Chat details** → **Files** to check it, and tell the bot what's missing or wrong. For something a bot should do in every chat, ask it to add it to its additions.
 
-## The bot's computer
+## The chat's computer
 
 ### The computer shows "Starting the desktop…"
 
-Each bot has its own computer in each chat it's in. A computer goes to sleep when it hasn't been used for a few minutes, and wakes when it's needed. Waking takes a little while. Its website sign-ins, its open tabs and windows, and its open office apps, each on its file, are kept while it sleeps, and come back when it wakes.
+Each chat has one computer, used by the bot that leads the chat. A computer goes to sleep when it hasn't been used for a few minutes, and wakes when it's needed. Waking takes a little while. Its website sign-ins, its open tabs and windows, and its open office apps, each on its file, are kept while it sleeps, and come back when it wakes.
 
 ### "Couldn't reach the screen"
 
-The live view couldn't connect to the bot's computer. Select **Try again**. If it keeps happening, check your connection and reload the page.
+The live view couldn't connect to the chat's computer. Select **Try again**. If it keeps happening, check your connection and reload the page.
 
-### Websites behave strangely on the bot's computer
+### Websites behave strangely on the chat's computer
 
-If a bot's browser keeps failing on sites that used to work, you can start the computers afresh. Open **Settings** → **Computer** and select **Reset**. It resets the bots' computers in the chats only you are in: their browsers close, and their saved sign-ins and website data are cleared. Chats with other people in them keep their computers. Your chats, routines and skills stay. After a reset, the bots will need to sign in to websites again.
+If a bot's browser keeps failing on sites that used to work, you can start the computers afresh. Open **Settings** → **Computer** and select **Reset**. It resets the computers of the chats only you are in: their browsers close, and their saved sign-ins and website data are cleared. Chats with other people in them keep their computers. Your chats, routines and skills stay. After a reset, the bots will need to sign in to websites again.
 
 ## Websites and logins
 
@@ -74,11 +74,11 @@ Never paste passwords or card numbers into the chat. Bots don't need them there 
 
 ### A bot keeps asking you to sign in to the same site
 
-A sign-in stays on the bot's computer in that chat between jobs, but some websites sign people out after a while, and **Reset** in Settings clears them. A bot in another chat has another computer, so it signs in there again. Saving the login in the vault lets the bot sign in again without you, in any chat.
+A sign-in stays on the chat's computer between jobs, but some websites sign people out after a while, and **Reset** in Settings clears them. Another chat has another computer, so the bot signs in there again. Saving the login in the vault lets the bot sign in again without you, in any chat.
 
 ### A bot stopped just before buying or booking
 
-That's on purpose. Bots stop before paying, ordering, booking, sending, cancelling, posting or inviting, and ask you first. Answer the approval in the chat, or finish the step yourself on the bot's computer.
+That's on purpose. Bots stop before paying, ordering, booking, sending, cancelling, posting or inviting, and ask you first. Answer the approval in the chat, or finish the step yourself on the chat's computer.
 
 ## Connected apps
 

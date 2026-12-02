@@ -15,11 +15,11 @@ import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
-// A chat's computers (D14, D16), through the computer routes as a person's request reaches them: each bot in a chat
-// has its own computer there, anyone who can open the chat takes it over and hands it back, each with a line in the
-// chat that its people hear of, the bot doesn't act on it meanwhile, and a home member who can't open the chat (a
-// private chat they're not in) gets a 404 for all of it. Teaching a bot a task records a take-over of its computer in the
-// chat. A stand-in replaces the desktop, so this needs no Xvfb or Chrome.
+// A chat's computer (D-197, D16), through the computer routes as a person's request reaches them: one per chat, run by
+// its leader; anyone who can open the chat takes it over and hands it back, each with a line in the chat that its people
+// hear of, the leader doesn't act on it meanwhile, and a home member who can't open the chat (a private chat they're not
+// in) gets a 404 for all of it. Teaching the leader a task records a take-over of the chat's computer. A stand-in
+// replaces the desktop, so this needs no Xvfb or Chrome.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -150,9 +150,9 @@ async function startComputers(context) {
 }
 
 /** A person's request to a computer route, answered: { status, body }. `manages`: they're one of the home's owners and admins. */
-async function ask(routes, method, route, { homeId, userId, botId, chatId, body = {}, manages = false }) {
+async function ask(routes, method, route, { homeId, userId, chatId, body = {}, manages = false, params = {} }) {
   const permissions = manages ? ["workspace.settings.update"] : [];
-  const handler = routes.get(`${method} /api/w/:workspaceSlug/bots/:botId${route}`);
+  const handler = routes.get(`${method} /api/w/:workspaceSlug/chats/:chatId${route}`);
   assert.ok(handler, `the route ${method} ${route} is registered`);
   const reply = {
     statusCode: 200,
@@ -170,8 +170,8 @@ async function ask(routes, method, route, { homeId, userId, botId, chatId, body 
     }
   };
   const request = {
-    params: { workspaceSlug: `home-${homeId}`, botId: String(botId) },
-    query: chatId == null ? {} : { chat: String(chatId) },
+    params: { workspaceSlug: `home-${homeId}`, chatId: String(chatId), ...params },
+    query: {},
     body,
     workspace: { id: homeId },
     user: { id: userId },
@@ -182,87 +182,90 @@ async function ask(routes, method, route, { homeId, userId, botId, chatId, body 
   return { status: reply.statusCode, body: reply.body };
 }
 
-test("anyone who can open a chat takes over a bot's computer there and hands it back, and the bot waits meanwhile", async (context) => {
+test("anyone who can open a chat takes over its computer and hands it back, and its leader waits meanwhile", async (context) => {
   const { records, computers, routes, log, told } = await startComputers(context);
-  const { homeId, anna, ben, carla, bots, family } = await rossiHome(context);
+  const { homeId, anna, ben, carla, family, plans } = await rossiHome(context);
   const names = await records.chats.names([anna, ben, carla], memberOptions({ userId: anna, homeId }));
-  const tripbot = family.chatBotIds.get(bots.Tripbot);
-  const chef = family.chatBotIds.get(bots.Chef);
-  const as = (userId, botId = bots.Tripbot) => ({ homeId, userId, botId, chatId: family.id });
+  const computer = family.id;
+  const as = (userId) => ({ homeId, userId, chatId: family.id });
 
-  // Carla isn't in Family, but it's public, so she can open it, and take over Tripbot's computer there (D16).
+  // Carla isn't in Family, but it's public, so she can open it, and take over its computer (D16).
   const taken = await ask(routes, "POST", "/computer/take-over", as(carla));
   assert.equal(taken.status, 200);
   assert.equal(taken.body.control.userId, carla);
   assert.equal(taken.body.control.name, names.get(carla));
-  assert.deepEqual(taken.body.messages.map((message) => message.body.text), [`${names.get(carla)} took over Tripbot's computer.`]);
+  assert.deepEqual(taken.body.messages.map((message) => message.body.text), [`${names.get(carla)} took over the chat's computer.`]);
   const timeline = await records.messages.timeline(family.id, {}, memberOptions({ userId: anna, homeId }));
-  assert.equal(timeline.messages.at(-1).body.text, `${names.get(carla)} took over Tripbot's computer.`, "the line is in the chat");
+  assert.equal(timeline.messages.at(-1).body.text, `${names.get(carla)} took over the chat's computer.`, "the line is in the chat");
   // The chat's people and Carla hear of the line and of the control, on any server.
   const heard = (type) => told.filter((notice) => notice.topic === "bots" && notice.event.type === type).at(-1);
   assert.deepEqual(heard("messages").keys.sort(), [anna, ben, carla].sort());
-  assert.deepEqual(heard("computer").event, { type: "computer", chatId: family.id, botId: bots.Tripbot, control: taken.body.control });
+  assert.deepEqual(heard("computer").event, { type: "computer", chatId: family.id, control: taken.body.control });
   const status = await ask(routes, "GET", "/computer", as(anna));
   assert.equal(status.body.state, "awake", "taking over woke it");
   assert.equal(status.body.control.userId, carla, "the computer's status says who has control");
 
-  // While Carla has control, Tripbot doesn't act on its computer there; Chef's computer in the same chat is its own.
-  for (const work of [() => computers.browse(tripbot, "https://example.com"), () => computers.act(tripbot, "click"), () => computers.screenshot(tripbot),
-    () => computers.fill(tripbot, { site: "Shop" }), () => computers.startSignIn(tripbot, "https://example.com/login")]) {
+  // While Carla has control, Family's leader doesn't act on its computer; Plans' computer is another.
+  for (const work of [() => computers.browse(computer, "https://example.com"), () => computers.act(computer, "click"), () => computers.screenshot(computer),
+    () => computers.fill(computer, { site: "Shop" }), () => computers.startSignIn(computer, "https://example.com/login")]) {
     await assert.rejects(work(), (error) => error.statusCode === 409 && error.code === "computer_person_in_control" &&
-      error.message === `${names.get(carla)} has control of Tripbot's computer. Wait until they hand it back.`);
+      error.message === `${names.get(carla)} has control of this chat's computer. Wait until they hand it back.`);
   }
-  await computers.browse(chef, "https://example.com");
-  assert.deepEqual(log, [`browsed ${chef}`], "only Chef's computer did anything");
-  assert.equal((await computers.status(tripbot)).state, "awake", "its status still answers");
+  await computers.browse(plans.id, "https://example.com");
+  assert.deepEqual(log, [`browsed ${plans.id}`], "only Plans' computer did anything");
+  assert.equal((await computers.status(computer)).state, "awake", "its status still answers");
 
   // Ben takes it from Carla, and the line names her; Anna, not the one with control, hands it back.
   const again = await ask(routes, "POST", "/computer/take-over", as(ben));
-  assert.equal(again.body.messages[0].body.text, `${names.get(ben)} took over Tripbot's computer from ${names.get(carla)}.`);
+  assert.equal(again.body.messages[0].body.text, `${names.get(ben)} took over the chat's computer from ${names.get(carla)}.`);
   assert.equal(again.body.control.userId, ben);
   const back = await ask(routes, "POST", "/computer/hand-back", as(anna));
   assert.deepEqual({ status: back.status, control: back.body.control }, { status: 200, control: null });
-  assert.equal(back.body.messages[0].body.text, `${names.get(anna)} handed Tripbot's computer back.`);
+  assert.equal(back.body.messages[0].body.text, `${names.get(anna)} handed the chat's computer back.`);
   assert.equal(heard("computer").event.control, null);
   assert.equal((await ask(routes, "GET", "/computer", as(ben))).body.control, null);
-  await computers.browse(tripbot, "https://example.com");
-  assert.equal(log.at(-1), `browsed ${tripbot}`, "the bot acts on it again");
+  await computers.browse(computer, "https://example.com");
+  assert.equal(log.at(-1), `browsed ${computer}`, "the leader acts on it again");
   // Handing back what nobody controls changes nothing.
   assert.deepEqual((await ask(routes, "POST", "/computer/hand-back", as(carla))).body, { messages: [], control: null });
 
-  // A password typed in lists the site among the computer's sign-ins; a computer that sleeps is the bot's again.
-  await computers.fill(tripbot, { site: "Shop" });
-  assert.deepEqual((await computers.status(tripbot)).signIns.map(({ label, kind }) => ({ label, kind })), [{ label: "Shop", kind: "site" }]);
+  // A password typed in lists the site among the computer's sign-ins; a computer that sleeps is its leader's again.
+  await computers.fill(computer, { site: "Shop" });
+  assert.deepEqual((await computers.status(computer)).signIns.map(({ label, kind }) => ({ label, kind })), [{ label: "Shop", kind: "site" }]);
   await ask(routes, "POST", "/computer/take-over", as(carla));
-  // jskit-test: fixed-wait - not a wait: puts the trip bot's computer to sleep, the behaviour this test checks
-  await computers.sleep(tripbot);
-  assert.equal((await computers.status(tripbot)).control, null, "sleep ends a take-over");
+  // jskit-test: fixed-wait - not a wait: puts the chat's computer to sleep, the behaviour this test checks
+  await computers.sleep(computer);
+  assert.equal((await computers.status(computer)).control, null, "sleep ends a take-over");
 });
 
-test("a home member who can't open a private chat gets a 404 for its computers, and so does a bot not in the chat", async (context) => {
+// Every way in to a chat's computer (D-197): its status, wake, screen ticket, take-over, hand-back, reset, a file opened
+// on it, its live stream and its screenshots.
+const COMPUTER_ROUTES = Object.freeze([["GET", "/computer"], ["POST", "/computer/wake"], ["POST", "/computer/ticket"], ["POST", "/computer/take-over"],
+  ["POST", "/computer/hand-back"], ["POST", "/computer/reset"], ["POST", "/computer/open"], ["GET", "/computer/stream"], ["GET", "/computer/screenshots/:name"]]);
+
+test("a home member who can't open a private chat gets a 404 for its computer, and so does anyone naming another home's chat", async (context) => {
   const { records, computers, routes } = await startComputers(context);
-  const { homeId, anna, carla, bots, plans, family } = await rossiHome(context);
-  const seat = plans.chatBotIds.get(bots.Tripbot);
-  const carlaAsks = { homeId, userId: carla, botId: bots.Tripbot, chatId: plans.id };
-  for (const [method, route] of [["GET", "/computer"], ["POST", "/computer/wake"], ["POST", "/computer/ticket"], ["POST", "/computer/take-over"],
-    ["POST", "/computer/hand-back"], ["POST", "/computer/reset"], ["POST", "/computer/open"]]) {
-    const answer = await ask(routes, method, route, carlaAsks);
-    assert.deepEqual({ status: answer.status, code: answer.body?.code }, { status: 404, code: "computer_not_found" }, `${method} ${route}`);
+  const { homeId, anna, carla, plans, family } = await rossiHome(context);
+  const elsewhere = await rossiHome(context);
+  const screenshot = { name: `${plans.id}-${"a".repeat(16)}.jpg` };
+  for (const [method, route] of COMPUTER_ROUTES) {
+    const carlaAsks = await ask(routes, method, route, { homeId, userId: carla, chatId: plans.id, params: screenshot });
+    assert.deepEqual({ status: carlaAsks.status, code: carlaAsks.body?.code }, { status: 404, code: "computer_not_found" }, `${method} ${route}`);
+    // Anna in her own home naming a chat of another home, Family there, which is public in its own home.
+    const annaAsks = await ask(routes, method, route, { homeId, userId: anna, chatId: elsewhere.family.id, params: screenshot });
+    assert.deepEqual({ status: annaAsks.status, code: annaAsks.body?.code }, { status: 404, code: "computer_not_found" }, `another home's ${method} ${route}`);
   }
-  // The same through the capability, and a computer named by another chat's seat is no way in.
-  await assert.rejects(computers.takeOver(seat, memberOptions({ userId: carla, homeId })), { statusCode: 404, code: "computer_not_found" });
-  const notInChat = await ask(routes, "POST", "/computer/take-over", { homeId, userId: anna, botId: bots.Chef, chatId: plans.id });
-  assert.equal(notInChat.status, 404, "Chef isn't in Plans, so it has no computer there");
-  const noChat = await ask(routes, "GET", "/computer", { homeId, userId: anna, botId: bots.Tripbot, chatId: null });
-  assert.equal(noChat.status, 404, "a computer is a bot's in a chat: without one there's none");
+  // The same through the capability; an address with no chat names no computer.
+  await assert.rejects(computers.takeOver(plans.id, memberOptions({ userId: carla, homeId })), { statusCode: 404, code: "computer_not_found" });
+  const noChat = await ask(routes, "GET", "/computer", { homeId, userId: anna, chatId: "x" });
+  assert.equal(noChat.status, 404, "a computer is a chat's: without one there's none");
   // Nothing changed in the private chat: no line, no control, and Anna, who's in it, can take it over.
   assert.deepEqual((await records.messages.timeline(plans.id, {}, memberOptions({ userId: anna, homeId }))).messages, []);
-  assert.equal((await computers.status(seat)).control, null);
-  const annaTakes = await ask(routes, "POST", "/computer/take-over", { homeId, userId: anna, botId: bots.Tripbot, chatId: plans.id });
+  assert.equal((await computers.status(plans.id)).control, null);
+  const annaTakes = await ask(routes, "POST", "/computer/take-over", { homeId, userId: anna, chatId: plans.id });
   assert.equal(annaTakes.status, 200);
   assert.equal(annaTakes.body.control.userId, anna);
-  assert.notEqual(family.chatBotIds.get(bots.Tripbot), seat, "the same bot has another computer in another chat (D14)");
-  assert.equal((await computers.status(family.chatBotIds.get(bots.Tripbot))).control, null);
+  assert.equal((await computers.status(family.id)).control, null, "Family's computer is another");
 });
 
 test("a chat's computer is reset by whoever started the chat or the home's owners and admins; a direct chat's by its person alone", async (context) => {
@@ -272,12 +275,12 @@ test("a chat's computer is reset by whoever started the chat or the home's owner
   const kitchen = await seedChat(knex, { homeId, title: "Kitchen", people: [ben, carla], bots: [bots.Chef], madeBy: ben });
   const carlas = await seedChat(knex, { homeId, direct: { userId: carla, botId: bots.Chef } });
   const reset = async (userId, chat, manages = false) => {
-    const answer = await ask(routes, "POST", "/computer/reset", { homeId, userId, botId: bots.Chef, chatId: chat.id, manages });
+    const answer = await ask(routes, "POST", "/computer/reset", { homeId, userId, chatId: chat.id, manages });
     return answer.status === 200 ? answer.status : { status: answer.status, code: answer.body?.code, error: answer.body?.error };
   };
   const refused = {
     status: 403, code: "computer_reset_forbidden",
-    error: "Only the person who started this chat and the home's owners and admins can reset its computers."
+    error: "Only the person who started this chat and the home's owners and admins can reset its computer."
   };
 
   assert.deepEqual(await reset(carla, kitchen), refused, "Carla is in Kitchen, but didn't start it");
@@ -290,11 +293,10 @@ test("a chat's computer is reset by whoever started the chat or the home's owner
   assert.equal(await reset(ben, kitchen), 200, "Ben started Kitchen");
   assert.equal(await reset(anna, kitchen, true), 200, "Anna is the home's owner");
   assert.equal(await reset(carla, carlas), 200, "Carla's own direct chat");
-  const [kitchenChef, carlasChef] = [kitchen.chatBotIds.get(bots.Chef), carlas.chatBotIds.get(bots.Chef)];
-  assert.deepEqual(log, [`reset ${kitchenChef}`, `reset ${kitchenChef}`, `reset ${carlasChef}`]);
+  assert.deepEqual(log, [`reset ${kitchen.id}`, `reset ${kitchen.id}`, `reset ${carlas.id}`]);
 });
 
-test("Settings → Reset starts fresh the computers of every chat the person is alone in, past a page of their chats", async (context) => {
+test("Settings → Reset starts fresh the computers of every chat the person is alone in, past a page of their chats, and only computers there are", async (context) => {
   const { routes, log } = await startComputers(context);
   const { homeId, ben, carla, bots } = await rossiHome(context);
   // Kitchen has Ben too, so its computer stays; Carla is alone with Chef in 120 chats, more than a page of her list.
@@ -303,9 +305,12 @@ test("Settings → Reset starts fresh the computers of every chat the person is 
     .insert(Array.from({ length: 120 }, (_, index) => ({ workspace_id: homeId, kind: "public", title: `Notes ${index}`, made_by: carla })))
     .returning("id")).map((row) => String(row.id));
   await knex("chat_people").insert(alone.map((id) => ({ workspace_id: homeId, conversation_id: id, user_id: carla })));
-  const seats = (await knex("chat_bots")
-    .insert(alone.map((id) => ({ workspace_id: homeId, conversation_id: id, bot_id: bots.Chef, position: 0 })))
-    .returning("id")).map((row) => `reset ${row.id}`);
+  await knex("chat_bots").insert(alone.map((id) => ({ workspace_id: homeId, conversation_id: id, bot_id: bots.Chef, position: 0 })));
+  // The chats with a computer: one with a saved browser past the first page, one that ran and none saved yet, and
+  // Kitchen's; the others never had one, so there's nothing to reset there.
+  const used = [alone[110], alone[3]];
+  await knex("chat_browser_state").insert({ conversation_id: used[0], workspace_id: homeId });
+  await knex("chat_computers").insert([used[1], kitchen.id].map((id) => ({ conversation_id: id, workspace_id: homeId, server_id: "gone", state: "asleep" })));
   const handler = routes.get("POST /api/w/:workspaceSlug/computers/reset");
   const reply = {
     statusCode: 200,
@@ -321,12 +326,12 @@ test("Settings → Reset starts fresh the computers of every chat the person is 
   };
   const options = memberOptions({ userId: carla, homeId });
   await handler({ params: { workspaceSlug: `home-${homeId}` }, body: {}, query: {}, workspace: { id: homeId }, user: { id: carla }, permissions: [], callOptions: async () => options }, reply);
-  assert.deepEqual({ status: reply.statusCode, body: reply.body }, { status: 200, body: { reset: 120 } });
-  assert.deepEqual([...log].sort(), [...seats].sort(), "every chat she's alone in, and not Kitchen");
-  assert.ok(!log.includes(`reset ${kitchen.chatBotIds.get(bots.Chef)}`));
+  assert.deepEqual({ status: reply.statusCode, body: reply.body }, { status: 200, body: { reset: 2 } });
+  assert.deepEqual([...log].sort(), used.map((id) => `reset ${id}`).sort(), "every computer in a chat she's alone in, and not Kitchen's");
+  assert.ok(!log.includes(`reset ${kitchen.id}`));
 });
 
-test("teaching a bot in a chat takes over its computer there to record, and stopping hands it back and teaches it", async (context) => {
+test("teaching a chat's leader takes over the chat's computer to record, and stopping hands it back and teaches it", async (context) => {
   const { records, computers, told, notices } = await startComputers(context);
   const { homeId, anna, ben, carla, bots, family, plans } = await rossiHome(context);
   const as = (userId) => memberOptions({ userId, homeId });
@@ -350,27 +355,31 @@ test("teaching a bot in a chat takes over its computer there to record, and stop
       return { name: "Search for kittens", steps: ["Open example.com", "Search for kittens"], input: null };
     }
   });
-  const seat = family.chatBotIds.get(bots.Tripbot);
+  // The chat's computer, which Tripbot, Family's first bot, leads (D-197).
+  const seat = family.id;
 
-  // Teaching is a person's in a chat they can open, for a bot in it.
+  // Teaching is a person's in a chat they can open, for a bot in it that leads it.
+  await assert.rejects(teaching.startTeaching(family.id, bots.Chef, as(ben)), (error) => error.statusCode === 409 && error.code === "bots_not_leader" &&
+    error.message === "Only Tripbot uses this chat's computer, so teach it there, or make this bot the leader in Chat details.");
   await assert.rejects(teaching.startTeaching(plans.id, bots.Tripbot, as(carla)), { statusCode: 404, code: "bots_bot_not_in_chat" });
   await assert.rejects(teaching.startTeaching(plans.id, bots.Chef, as(anna)), { statusCode: 404, code: "bots_bot_not_in_chat" });
-  assert.equal((await computers.status(plans.chatBotIds.get(bots.Tripbot))).control, null, "nothing was taken over");
+  assert.equal((await computers.status(plans.id)).control, null, "nothing was taken over");
+  assert.equal((await computers.status(seat)).control, null, "nor Family's computer for Chef");
 
-  // Ben teaches Tripbot in Family: he takes over its computer there, and Tripbot waits while he records.
+  // Ben teaches Tripbot in Family: he takes over the chat's computer, and Tripbot waits while he records.
   const started = await teaching.startTeaching(family.id, bots.Tripbot, as(ben));
   assert.deepEqual({ recording: started.recording, userId: started.control.userId }, { recording: true, userId: ben });
   await assert.rejects(computers.browse(seat, "https://example.com"), { statusCode: 409, code: "computer_person_in_control" });
   const stopped = await teaching.stopTeaching(family.id, bots.Tripbot, {}, as(ben));
   assert.equal(stopped.control, null);
   assert.deepEqual(stopped.messages.map((message) => [message.role, message.body.text]), [
-    ["system", `${names.get(ben)} handed Tripbot's computer back.`],
+    ["system", `${names.get(ben)} handed the chat's computer back.`],
     ["user", "I've finished recording. Please learn from it."]
   ]);
   const finished = stopped.messages[1];
   assert.equal(finished.authorUserId, ben, "the finished message is Ben's");
   assert.equal(finished.body.recording, undefined, "the page never gets the recording (toMessage)");
-  assert.equal((await computers.status(seat)).control, null, "the computer is Tripbot's again");
+  assert.equal((await computers.status(seat)).control, null, "the computer is Tripbot's to use again");
 
   // Tripbot learns in the background, in Family, as Ben: the skill is his (personal skills), and the recording goes.
   await Promise.all(pending);
@@ -393,6 +402,24 @@ test("teaching a bot in a chat takes over its computer there to record, and stop
   // Discarding keeps no recording: the hand-back's line, and no message to learn from.
   await teaching.startTeaching(family.id, bots.Tripbot, as(anna));
   const discarded = await teaching.stopTeaching(family.id, bots.Tripbot, { discard: true }, as(anna));
-  assert.deepEqual(discarded.messages.map((message) => message.body.text), [`${names.get(anna)} handed Tripbot's computer back.`]);
+  assert.deepEqual(discarded.messages.map((message) => message.body.text), [`${names.get(anna)} handed the chat's computer back.`]);
   assert.equal(pending.length, 1, "nothing more to learn");
+});
+
+test("an archived chat's computer is read-only: it isn't woken, taken over, reset or given a file, and can still be watched and handed back", async (context) => {
+  const { computers, routes, log } = await startComputers(context);
+  const { homeId, anna, family } = await rossiHome(context);
+  await computers.wake(family.id);
+  await computers.takeOver(family.id, memberOptions({ userId: anna, homeId }));
+  await knex("conversations").where({ id: family.id }).update({ archived_at: new Date() });
+  const asAnna = { homeId, userId: anna, chatId: family.id, manages: true };
+  const refused = { status: 409, code: "bots_chat_archived", error: "This chat is archived. Unarchive it to continue." };
+  for (const route of ["/computer/wake", "/computer/take-over", "/computer/reset", "/computer/open"]) {
+    const answer = await ask(routes, "POST", route, asAnna);
+    assert.deepEqual({ status: answer.status, code: answer.body?.code, error: answer.body?.error }, refused, route);
+  }
+  assert.ok(!log.some((line) => line.startsWith("reset")), "nothing was reset");
+  // Watching reads it, and handing back what someone holds only lets it go.
+  assert.equal((await ask(routes, "GET", "/computer", asAnna)).status, 200);
+  assert.equal((await ask(routes, "POST", "/computer/hand-back", asAnna)).body.control, null);
 });

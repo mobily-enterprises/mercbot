@@ -29,36 +29,6 @@ const STEP_MS = 2 * 60 * 1000;
 // Cards other than a file's, which a reply may call "the card below".
 const REPLY_CARDS = new Set(["handover", "choice", "secure_form", "connect", "draft", "app_draft", "view"]);
 
-/**
- * The chat's computer as a turn's tools use it: every call names the bot's seat in the chat. A request's bot not in the
- * asking chat yet (O22) joins it on its first call (`join`, once); `computerId` is the placeholder its tools pass, and
- * `chatBotId()` the seat once it has one.
- * @param {import("@local/computer/server/types").Computer} computer
- * @param {string | null} seated
- * @param {(() => Promise<string>) | null} join
- */
-function seatedComputer(computer, seated, join) {
-  if (seated) return { computer, computerId: seated, chatBotId: () => seated };
-  let joining = null;
-  let joined = null;
-  const seat = () => {
-    if (!join) throw new Error("You can't use your computer for this request.");
-    joining ||= join().then((id) => {
-      joined = String(id);
-      return joined;
-    });
-    return joining;
-  };
-  const viaSeat = new Proxy(computer, {
-    get(target, key) {
-      const value = target[key];
-      if (typeof value !== "function") return value;
-      return async (_placeholder, ...rest) => value.call(target, await seat(), ...rest);
-    }
-  });
-  return { computer: viaSeat, computerId: "joining", chatBotId: () => joined };
-}
-
 export function inTime(work, what, ms = STEP_MS) {
   let timer;
   const stillGoing = () => Object.assign(
@@ -78,8 +48,8 @@ export function inTime(work, what, ms = STEP_MS) {
  * apps in any chat, the chat's computer (D14). Messages the actions produce are collected so they can be placed
  * around the reply: results before it; screenshots, approval and handover cards after it. `place` is where the bot's
  * files are in this chat (fileStore.js chatPlace). The per-turn data (goalOperations, inbox, appsVia, workingRequestId)
- * is null when the turn has none. A request's bot that isn't in the asking chat (O22) has no seat yet (`seat.chat_bot_id`
- * null): `join()` seats it there, with a line, the first time its computer is used, and answers its chat_bots id.
+ * is null when the turn has none. Only the chat's leader (`leadsChat`, D-197) has the computer's tools (the web, sign-in
+ * codes, coding) and the routines'; a request's bot that isn't in the asking chat (O22, `seat.chat_bot_id` null) never leads it.
  * @param {object} options
  * @param {import("./types.js").CallOptions} options.call the model's reader: every read and write of the turn uses it
  * @param {import("./types.js").BotRecords} options.records mercbot.bots.records (work, turns, directory, bots)
@@ -93,7 +63,8 @@ export function inTime(work, what, ms = STEP_MS) {
  * @param {import("@local/integrations/server/types").Integrations} options.integrations
  * @param {import("@local/apps/server/types").Apps} options.apps
  * @param {object} options.seat the bot in the chat, for the person it works for (chatTurns.js)
- * @param {(() => Promise<string>) | null} [options.join] seats a request's bot in the asking chat (botRequests.js)
+ * @param {boolean} [options.leadsChat] the bot leads the chat (D-197), so it alone uses the chat's computer and runs
+ *   routines there
  * @param {import("./types.js").RequestTools} options.requestTools
  * @param {import("./types.js").SettleDraft} options.settleDraft
  * @param {(messages: object[]) => Promise<unknown>} options.post adds messages to the chat and tells open pages
@@ -128,12 +99,12 @@ export function buildTools({
   env,
   model,
   approvals,
-  computer: chatComputer,
+  computer,
   files,
   integrations,
   apps,
   seat,
-  join = null,
+  leadsChat = false,
   requestTools,
   settleDraft,
   post,
@@ -161,8 +132,8 @@ export function buildTools({
   const seated = seat.chat_bot_id ? String(seat.chat_bot_id) : null;
   // A private chat's bot reads /files/bot and /files/shared but saves wider only through a card (D13).
   const privateChat = seat.chat.kind !== "public";
-  // The chat's computer (D14), keyed by the bot's seat; a request's bot not yet in the asking chat joins it first.
-  const { computer, computerId, chatBotId } = seatedComputer(chatComputer, seated, join);
+  // The chat's computer (D-197): its leader's alone.
+  const computerId = leadsChat ? chatId : null;
   // The connected accounts are the home's, in any chat (D-111, R4): the call names the home and the person it works for.
   // Actions the person switched off for an app in Connect apps are skipped for that app, and left out altogether when
   // every connected app offering them has them off.
@@ -278,7 +249,7 @@ export function buildTools({
         bots: records.bots,
         botId,
         chatId,
-        chatBotId: chatBotId(),
+        chatBotId: seated,
         computer,
         computerId,
         integrations,
@@ -317,8 +288,10 @@ export function buildTools({
   const routineFeed = routineRun && routine?.runId ? { routine, positions: feedPositions } : null;
 
   const tools = {};
-  // Routines and the to-do list are the bot's in this chat: a request's bot not in it yet has neither.
-  if (seated) Object.assign(tools, buildRoutineTools({ work: records.work, call, chatBotId: seated, userId, attempt, acknowledge }));
+  // Routines are the chat's leader's alone (D-197); a request's bot not in the chat has none.
+  if (seated && leadsChat) {
+    Object.assign(tools, buildRoutineTools({ work: records.work, call, chatBotId: seated, userId, attempt, acknowledge }));
+  }
   Object.assign(tools, buildBotRequestTools({ requestTools, goalOperations }));
   const drafts = buildDraftTools({ turns: records.turns, call, conversationId: chatId, viaBot, routineRun, settleDraft, appFor, after });
   Object.assign(tools, drafts);
@@ -363,9 +336,9 @@ export function buildTools({
     );
   }
 
-  Object.assign(
-    tools,
-    buildWebTools({
+  // The chat's computer: its leader's alone (D-197).
+  if (computerId) {
+    Object.assign(tools, buildWebTools({
       turns: records.turns,
       account,
       call,
@@ -382,8 +355,8 @@ export function buildTools({
       inTime,
       signedIn,
       browser
-    })
-  );
+    }));
+  }
   Object.assign(
     tools,
     buildAccountTools({
@@ -418,7 +391,7 @@ export function buildTools({
   // run without the person and can be set off by what others write (a watch reads the app's data) (D-77). There the
   // bot uses the secure form, which tells the person and lets them type the code.
   const theirOwnTurn = !viaBot && !routineRun && !appsVia;
-  const signIns = theirOwnTurn
+  const signIns = theirOwnTurn && computerId
     ? buildSignInCodeTools({
       appFor,
       computer,
@@ -437,7 +410,7 @@ export function buildTools({
     })
     : null;
   if (signIns) Object.assign(tools, signIns.tools);
-  if (theirOwnTurn) Object.assign(tools, buildCodingTools({ computer, computerId, before, inTime, untrusted, signedIn, userId }));
+  if (signIns) Object.assign(tools, buildCodingTools({ computer, computerId, before, inTime, untrusted, signedIn, userId }));
   // A room with others the bot proposes on a card (D-122): only in the person's own turn, who answers it.
   if (theirOwnTurn) Object.assign(tools, buildRoomTools({ records, seat, call, attempt, builderId }));
   Object.assign(
@@ -544,7 +517,7 @@ export function buildTools({
     const names = new Set([...shownScreenshots, ...(handover ? [handover.body.screenshot] : [])]);
     try {
       for (const name of names) {
-        await files.media.screenshotLater({ computerId: chatBotId(), name, workspaceId: homeId, userId, chatId });
+        await files.media.screenshotLater({ computerId, name, workspaceId: homeId, userId });
       }
     } catch (error) {
       console.warn(`Queueing a reply's screenshots for a check failed, so they aren't shown: ${error?.message}`);
@@ -563,7 +536,7 @@ export function buildTools({
     await shownScreenshotsLater();
     if (saved.size || pictures.length) await files.store.settle(homeId);
     if (!saved.size) return;
-    await files.media.filesLater({ place, paths: saved, workspaceId: homeId, userId, chatBotId: chatBotId() })
+    await files.media.filesLater({ place, paths: saved, workspaceId: homeId, userId, chatBotId: seated })
       .catch((error) => console.warn(`Queueing a reply's saved files for a check failed: ${error?.message}`));
   }
 

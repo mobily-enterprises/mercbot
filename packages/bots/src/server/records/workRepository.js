@@ -50,6 +50,8 @@ export const REQUEST_SEARCH = Object.freeze({
 export const ROUTINE_SEARCH = Object.freeze({
   // The routines of the bots in chats given: a chat's, or a bot's in the chats someone may open.
   chatBotIds: { type: "array", items: { type: "id" }, actualField: "chatBotId", filterOperator: "in" },
+  // The routines waiting, with no bot, in the chats given (D-197).
+  waitingIn: { type: "array", items: { type: "id" }, actualField: "conversationId", filterOperator: "in" },
   // The routines still running of the bots in chats given: what an archived bot or chat pauses.
   enabledIn: {
     type: "array",
@@ -371,7 +373,7 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
    */
   async function routinesOfHome(options) {
     // Never a running routine's saved steps (runSteps), which only its run reads.
-    const fields = ["chatBotId", "name", "schedule", "enabled", "once", "failures", "nextRunAt", "lastRunAt", "madeBy"];
+    const fields = ["chatBotId", "conversationId", "name", "schedule", "enabled", "once", "failures", "nextRunAt", "lastRunAt", "madeBy"];
     return botRoutines.queryAll({ sort: ["id"], fields }, options);
   }
 
@@ -449,6 +451,54 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
   }
 
   /**
+   * Moves every routine of the bots in a chat given to its leader's seat (D-197: only the leader runs routines there),
+   * and answers them. One statement, however many.
+   * @param {string[]} fromChatBotIds
+   * @param {string} toChatBotId
+   * @param {CallOptions} options
+   */
+  async function moveRoutines(fromChatBotIds, toChatBotId, options) {
+    if (!fromChatBotIds.length) return [];
+    return botRoutines.patchWhere({ chatBotIds: fromChatBotIds.map(String) }, { chatBotId: String(toChatBotId) }, { ...options, returning: "records" });
+  }
+
+  /**
+   * Parks the routines of the bots in a chat given, whose chat has no bot left (D-197): each waits there with no bot,
+   * paused, for the next bot that joins (`takeRoutines`), and is answered. One statement, however many.
+   * @param {string[]} chatBotIds
+   * @param {string} chatId
+   * @param {CallOptions} options
+   */
+  async function parkRoutines(chatBotIds, chatId, options) {
+    if (!chatBotIds.length) return [];
+    const parked = { chatBotId: null, conversationId: String(chatId), enabled: false, nextRunAt: null };
+    return botRoutines.patchWhere({ chatBotIds: chatBotIds.map(String) }, parked, { ...options, returning: "records" });
+  }
+
+  /**
+   * The routines waiting in a chat with no bot become its bot's (`chatBotId`, the chat's leader), still paused; answered.
+   * @param {string} chatId
+   * @param {string} chatBotId
+   * @param {CallOptions} options
+   */
+  function takeRoutines(chatId, chatBotId, options) {
+    const taken = { chatBotId: String(chatBotId), conversationId: null };
+    return botRoutines.patchWhere({ waitingIn: [String(chatId)] }, taken, { ...options, returning: "records" });
+  }
+
+  /** The routines waiting, with no bot, in a chat (D-197), in id order. */
+  function waitingIn(chatId, options) {
+    return botRoutines.queryAll({ filters: { waitingIn: [String(chatId)] }, sort: ["id"] }, options);
+  }
+
+  /** How many routines wait, with no bot, in each of the chats given that has any, by chat id: one read for them all. */
+  async function waitingCounts(chatIds, options) {
+    if (!chatIds.length) return new Map();
+    const rows = await botRoutines.aggregate({ measures: { waiting: { count: "id" } }, groupBy: ["conversationId"], filters: { waitingIn: chatIds.map(String) } }, options);
+    return new Map(rows.map((row) => [String(row.conversationId), Number(row.waiting) || 0]));
+  }
+
+  /**
    * Pauses every running routine one person made, and answers them: they left the home, and a routine runs as the
    * person who made it (D-112). One statement, however many.
    * @param {string} userId
@@ -465,7 +515,9 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
    * @param {CallOptions} options
    */
   async function deleteRoutine(routineId, chatBotId, options) {
-    const deleted = await botRoutines.deleteWhere({ id: String(routineId), chatBotId: String(chatBotId) }, { ...options, returning: "count" });
+    // One waiting with no bot (D-197) is named by its id alone.
+    const filters = chatBotId == null ? { id: String(routineId) } : { id: String(routineId), chatBotId: String(chatBotId) };
+    const deleted = await botRoutines.deleteWhere(filters, { ...options, returning: "count" });
     return Number(deleted) > 0;
   }
 
@@ -500,6 +552,11 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
     createRoutine,
     changeRoutine,
     pauseRoutinesIn,
+    moveRoutines,
+    parkRoutines,
+    takeRoutines,
+    waitingIn,
+    waitingCounts,
     pauseRoutinesMadeBy,
     deleteRoutine
   });

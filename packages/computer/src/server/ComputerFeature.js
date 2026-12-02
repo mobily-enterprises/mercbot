@@ -1,28 +1,22 @@
 import { defineFeature } from "@jskit-ai/kernel/server/features";
-import { BOT_COMPUTER_FILTERS, SERVER_FILTERS, TICKET_FILTERS } from "./computerRecords.js";
+import { COMPUTER_FILTERS, SERVER_FILTERS, TICKET_FILTERS } from "./computerRecords.js";
 import { createComputers, LOG_COMPUTER_EVENTS, PLACE_HERE } from "./computers.js";
 import { registerRoutes } from "./registerRoutes.js";
 import { attachVncBridge } from "./vncBridge.js";
 import { standInDesktops } from "./standInDesktops.js";
-import {
-  botBrowserStateResource,
-  botComputerResource,
-  computerTicketResource,
-  mercbotServerResource,
-  mercbotSettingResource
-} from "./tableResources.js";
+import { chatBrowserStateResource, chatComputerResource, chatComputerTicketResource, mercbotServerResource, mercbotSettingResource } from "./tableResources.js";
 
-/** The bots' chat rule over a row's bot in a chat (`field`). @param {string} field */
-const chatBotRow = (field) => function chatBotRow({ requires, ...args }) {
-  return requires.records.rules.chatBotRule(args, field);
+/** The bots' chat rule over a row's chat (`field`). @param {string} field */
+const chatRow = (field) => function chatRow({ requires, ...args }) {
+  return requires.records.rules.chatRule(args, field);
 };
 
 /** The tables the computer feature owns, with their search entries. */
 export const COMPUTER_OWNS = Object.freeze([
-  // A chat's computers, their saved browsers and screen tickets are read by whoever may read that chat (D-112, D14).
-  { resource: botComputerResource, searchSchema: BOT_COMPUTER_FILTERS, rowPolicy: chatBotRow("id") },
-  { resource: botBrowserStateResource, rowPolicy: chatBotRow("id") },
-  { resource: computerTicketResource, searchSchema: TICKET_FILTERS, rowPolicy: chatBotRow("chatBotId") },
+  // A chat's computer, its saved browser and its screen tickets are read by whoever may read that chat (D-112, D-197).
+  { resource: chatComputerResource, searchSchema: COMPUTER_FILTERS, rowPolicy: chatRow("id") },
+  { resource: chatBrowserStateResource, rowPolicy: chatRow("id") },
+  { resource: chatComputerTicketResource, searchSchema: TICKET_FILTERS, rowPolicy: chatRow("conversationId") },
   { resource: mercbotServerResource, searchSchema: SERVER_FILTERS },
   mercbotSettingResource
 ]);

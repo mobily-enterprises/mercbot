@@ -60,6 +60,7 @@ export function useSidebarCommands({ sections, editingSectionId, store, team, dr
     removePerson: ({ chatId, userId }) => chatsApi.removePerson(chatId, userId).then((result) => changed(result, chatId)),
     addBot: ({ chatId, botId }) => chatsApi.addBot(chatId, botId).then(updated),
     removeBot: ({ chatId, botId }) => chatsApi.removeBot(chatId, botId).then(updated),
+    makeLeader: ({ chatId, botId }) => chatsApi.chooseLeader(chatId, botId).then(updated),
     reorderPins: ({ chatIds }) => chatsApi.reorderPins(chatIds).then(takeList),
     createSection: async ({ chatId }) => {
       const result = await chatsApi.createSection("New section", chatId);

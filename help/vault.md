@@ -81,21 +81,21 @@ When a website needs a login, a bot tries these in order:
 1. **A login you gave it for this task.** If your message includes a login for the site, such as a demo shop's published test login, the bot types it in.
 2. **The vault's login for that site.** Mercbot finds the vault login whose website matches the page (a login for example.com also works on its sub-sites, such as shop.example.com) and types the username and password into the page itself. The bot learns that the login was filled in and which username was used, but never sees the password. It then presses the site's sign-in button and checks that it worked.
 3. **A secure form.** If nothing is saved, the bot asks you through a secure form in the chat.
-4. **Handing over the screen.** If that's not possible either, or the site wants something only you can do (a passkey, a phone approval, a bank check), the bot posts a **Your turn** card so you can sign in on its computer yourself. See [The bots' computer and connected apps](/help/computer-and-apps).
+4. **Handing over the screen.** If that's not possible either, or the site wants something only you can do (a passkey, a phone approval, a bank check), the bot posts a **Your turn** card so you can sign in on the chat's computer yourself. See [The bots' computer and connected apps](/help/computer-and-apps).
 
 Bots never ask you to type a password, card number or code in the chat. If a bot ever reads one of the vault's passwords on a page, Mercbot blanks it out of the bot's reply, so it never appears in the chat.
 
-Each bot has its own computer in each chat it's in. Once a bot has signed in there, that browser usually stays signed in to the site, even after the computer sleeps. The sign-in belongs to the chat: everyone who can open the chat can use it, and the chat says so in one line, "Everyone who can open this chat can use this sign-in." In another chat, the bot signs in again, with the vault's login if there is one. **Reset** in **Settings** > **Computer** signs the bots out of every website in the chats only you are in, and leaves the vault untouched.
+Each chat has one computer, used by the bot that leads the chat. Once the bot has signed in there, that browser usually stays signed in to the site, even after the computer sleeps. The sign-in belongs to the chat: everyone who can open the chat can use it, and the chat says so in one line, "Everyone who can open this chat can use this sign-in." In another chat, the bot signs in again, with the vault's login if there is one. **Reset** in **Settings** > **Computer** signs the computers out of every website in the chats only you are in, and leaves the vault untouched.
 
 ## The secure form
 
-When a bot needs a login it doesn't have, it opens the sign-in page on its computer and posts a secure form card in the chat. Open it and you'll see **Sign in to** the site's name (or **Code for** the site, when it needs a one-time code).
+When a bot needs a login it doesn't have, it opens the sign-in page on the chat's computer and posts a secure form card in the chat. Open it and you'll see **Sign in to** the site's name (or **Code for** the site, when it needs a one-time code).
 
 1. Type your **Username or email** and **Password**, or the **Code**. The eye button shows or hides the password as you type.
 2. Leave **Save securely to *home*'s vault** ticked to keep the login for next time, or untick it to use it just this once.
 3. Select **Submit**.
 
-The form says it plainly: your bot never sees what you type, and it's only filled in on that site. Mercbot types the values straight into the sign-in page on the bot's computer in that chat. If the bot's browser has moved on in the meantime, Mercbot reopens the sign-in page first. A saved login appears in the vault under the site's name. The chat then gets the line "Everyone who can open this chat can use this sign-in.", since the sign-in stays on that chat's computer.
+The form says it plainly: your bot never sees what you type, and it's only filled in on that site. Mercbot types the values straight into the sign-in page on the chat's computer. If the browser has moved on in the meantime, Mercbot reopens the sign-in page first. A saved login appears in the vault under the site's name. The chat then gets the line "Everyone who can open this chat can use this sign-in.", since the sign-in stays on that chat's computer.
 
 Select **Close** if you'd rather not sign in. The bot takes that as a no.
 
@@ -138,7 +138,7 @@ The person who added it, and the home's owners and admins.
 
 ### Do updates or a computer reset remove vault items?
 
-No. Updates and **Reset** only affect the bots' browsers on their computers. The vault's items stay until someone deletes them.
+No. Updates and **Reset** only affect the browsers on the chats' computers. The vault's items stay until someone deletes them.
 
 ### I changed a password. What do I do?
 

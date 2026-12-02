@@ -33,8 +33,14 @@ runs, how people list, pause, resume and delete them, and the home's list of eve
 
 **A routine** is a `bot_routines` row of the bot's seat in a chat (`chat_bot_id`), with who made it (`made_by`), a
 name, a plain-words schedule, a five-field cron pattern in an IANA time zone, its instructions, whether it's on, its
-next run, its failures in a row and, for a one-off (`once`), that it removes itself after running. Taking the bot out
-of the chat, or deleting the chat, deletes its routines there.
+next run, its failures in a row and, for a one-off (`once`), that it removes itself after running. Only the chat's
+leader runs routines there (D-197): only it has the routine tools, and a new leader, or the next one when the leader is
+taken out, archived or deleted, takes the others' routines with a line (`chatLeader.js`). Deleting the chat deletes its routines.
+When its last bot is taken out or deleted, its routines stay in the chat with no bot (`conversation_id`, set only then:
+one of the two always is), paused, with a line; the chat's view counts them (`waitingRoutines`) for the room's warning
+("<n> routine(s) here won't run: there's no bot in this chat…"), Chat details lists each as "Waiting for a bot to join",
+Resume answers 409 `bots_routine_no_bot`, and the next bot that joins takes them over, still paused, with a line
+(`chatLeader.js` `routinesTakenOver`).
 
 **From chat** (`routineTools.js`): the bot creates and changes routines with `create_routine` and `update_routine`,
 for itself in this chat, each an approval action (reversible: it asks only when a rule says so), each carrying a short

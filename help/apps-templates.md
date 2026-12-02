@@ -182,7 +182,7 @@ Study keeps its books in the same **Books** table as **Reading list**, so a book
 
 ## Learn to program and Make your own LLM
 
-**Learn to program** holds two kinds of course: the ones Coach writes for you, under **Courses**, and **Make your own LLM**, a ready-made course under **Make an LLM**. Both check your code by running it on the computer of the app's bot, in a sealed-off sandbox with no internet. They need a server with the bots' command line; without it, **Check my answer** says the server can't run programs. Your code, your attempts and your progress are your own: nobody else in the home sees them.
+**Learn to program** holds two kinds of course: the ones Coach writes for you, under **Courses**, and **Make your own LLM**, a ready-made course under **Make an LLM**. Both check your code by running it on the command line of the app's bot, in a sealed-off sandbox with no internet. They need a server with the bots' command line; without it, **Check my answer** says the server can't run programs. Your code, your attempts and your progress are your own: nobody else in the home sees them.
 
 **Learn to program** comes with its own bot, **Coach**, a patient coding coach (installing it adds Coach to your home's bots, or uses the Coach your home already has). Once an owner or admin has switched on **AI: bots and pictures** for it in its **Logic** tab and it's published:
 

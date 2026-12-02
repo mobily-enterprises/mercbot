@@ -101,7 +101,7 @@ When several accounts fit a request (two Gmail accounts), the bot asks which one
 
 **Where files are kept.** Owners and admins choose in **Settings**, under **Files**: **On Mercbot**, **In Google Drive** (a Google Drive account connected in Connect apps, where Mercbot makes one folder for the home), or **In the home's own storage** (Nextcloud or any storage with a WebDAV address, with a username and password). Mercbot checks the storage before saving the choice and never shows the password again. Changing it moves all the home's files to the new place, which becomes an exact copy of them; meanwhile they can be read but not changed.
 
-**Computers.** In each chat, each bot has its own computer, labelled with its name, such as "Chef's computer". It belongs to that chat: everyone who can open the chat can watch it, take it over and use what's signed in there. See [The bots' computers](/help/chats#the-bots-computers).
+**Computers.** Each chat has one computer, "This chat's computer", used by the bot that leads the chat. It belongs to that chat: everyone who can open the chat can watch it, take it over and use what's signed in there. See [The chat's computer](/help/chats#the-chat-s-computer).
 
 **Vault.** The home's saved logins, cards and contacts are the home's, like its accounts. See [The vault](/help/vault).
 

@@ -28,8 +28,7 @@ const chatIcon = (place) => {
 /**
  * The places in the order the browser shows them: the chat it was opened from first ("This room" or "This chat"), then
  * Home files, then the bots (the home's main bot first), then the rooms and chats. `chat` is the row of the chat it was
- * opened from, and `chatBotId` the bot its folder is reached through there (so the viewer can open a file on that bot's
- * computer).
+ * opened from, and `chatBotId` the bot its folder is reached through there (so the bot's own files show beside it).
  * @param {Array<Record<string, any>>} places
  * @param {{ chat?: Record<string, any> | null, chatBotId?: string | null }} [from]
  */

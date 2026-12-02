@@ -28,7 +28,7 @@ import { choiceColor, isBlack, mixColor, onChoiceColor } from "./accent.js";
 import { botFace } from "./chatView.js";
 import { withAsleepNotes } from "./asleepNote.js";
 import { liveHandovers } from "./liveScreens.js";
-import { GONE_BOT, authorOf, hasSeveral, isLabelled, mayReact, myReaction, reactionsOf, sideOf } from "./messageAuthors.js";
+import { authorOf, hasSeveral, isLabelled, mayReact, myReaction, reactionsOf, sideOf } from "./messageAuthors.js";
 import { mentionParts } from "./mentions.js";
 import { screenshotUrl } from "./computerApi.js";
 import { fileKind, fileUrl, formatSize } from "./filesApi.js";
@@ -76,9 +76,8 @@ const speakerOf = (message) => (message?.kind === "text" && isLabelled(authorFor
 const sameSpeaker = (a, b) => Boolean(speakerOf(a) && speakerOf(b) && speakerOf(a).key === speakerOf(b).key);
 const runStart = (index) => Boolean(speakerOf(items.value[index])) && !sameSpeaker(items.value[index - 1], items.value[index]);
 const runEnd = (index) => Boolean(speakerOf(items.value[index])) && !sameSpeaker(items.value[index], items.value[index + 1]);
-// The bot a message came from, whose computer and folder its files, pages and screenshots are in; null for a person's.
+// The bot a message came from, whose folder its files and pages are in; null for a person's.
 const botOf = (message) => (message.authorBotId == null ? null : String(message.authorBotId));
-const faceOf = (message) => authorFor(message)?.bot || GONE_BOT;
 
 function labelColor(color) {
   const dark = theme.current.value.dark;
@@ -149,11 +148,11 @@ function openPictureMenu(event, fileName) {
   };
 }
 
-// Every address for a message's files, pages and screenshots names this chat (D-112 R6): a file is in its folder, or
-// in the folder of the bot that wrote the message, and a screenshot is from that bot's computer here (D14).
+// Every address for a message's files, pages and screenshots names its chat (D-112 R6): a file is in its folder, or in
+// the folder of the bot that wrote the message, and a screenshot is from the chat's computer (D-197).
 const chatId = computed(() => String(props.chat.id));
 const fileOf = (message, path, download = false) => fileUrl(botOf(message), path, { download, chat: chatId.value });
-const shotOf = (message, name) => screenshotUrl(botOf(message), name, chatId.value);
+const shotOf = (name) => screenshotUrl(chatId.value, name);
 const openPage = (message, path) => emit("open-page", { path, botId: botOf(message), chatId: chatId.value });
 
 // A skill link in a bot reply opens that skill; a page named by its path opens the page (D-74).
@@ -170,7 +169,7 @@ function clickRich(event, message) {
   emit("open-skill", link.dataset.skill);
 }
 
-// Screenshots from the bot's computer: skeleton until loaded, then a lightbox.
+// Screenshots from the chat's computer: skeleton until loaded, then a lightbox.
 const loadedShots = ref({});
 const lightbox = ref(null);
 // A secure form the bot asked for, open in its dialog.
@@ -186,9 +185,8 @@ function answerSecureForm(answer) {
 const viewing = ref(null);
 const viewingView = ref(null);
 function editedOnComputer() {
-  const { botId } = viewing.value;
   viewing.value = null;
-  emit("use-computer", { botId });
+  emit("use-computer", {});
 }
 // A card waits for the person whose message made it; everyone else sees whom (D-46, R4).
 const waitingFor = (message) => (message.body?.for && String(message.body.for.id) !== props.me ? message.body.for.name : "");
@@ -250,8 +248,9 @@ const statusFaces = computed(() => {
   if (props.statusBots.length) return props.statusBots;
   return props.chat.bots?.length === 1 ? [botFace(props.chat.bots[0])] : [];
 });
-// One live screen of each bot's computer (D-187): under the status line while it works, else in its newest card.
-const liveCards = computed(() => liveHandovers(props.messages, props.status ? statusFaces.value.map((bot) => bot.id) : []));
+// One live screen of the chat's computer (D-187, D-197): under the status line while its bots work, else in its newest
+// card.
+const liveCards = computed(() => liveHandovers(props.messages, Boolean(props.status)));
 
 const LETTERS = ["A", "B", "C", "D", "E"];
 const GAP_MS = 20 * 60 * 1000;
@@ -343,7 +342,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
       <p v-else-if="message.kind === 'gap-stamp' || message.kind === 'event' || message.kind === 'asleep-note'" class="mb-timeline__centred">
         <v-icon v-if="message.body.icon === 'routine'" icon="$schedule" size="12" class="mb-timeline__event-icon" />
         <v-icon v-else-if="message.body.icon === 'command'" icon="$terminal" size="12" class="mb-timeline__event-icon" />
-        <!-- A person taking over a bot's computer in this chat, or handing it back (D16). -->
+        <!-- A person taking over the chat's computer, or handing it back (D16). -->
         <v-icon v-else-if="message.body.icon === 'computer'" icon="$laptop" size="12" class="mb-timeline__event-icon" />
         {{ message.body.text }}
         <!-- A calendar change links to the event in its own app. -->
@@ -563,10 +562,10 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
           type="button"
           class="mb-shot"
           :aria-label="`Open screenshot: ${image.caption}`"
-          @click="lightbox = { src: shotOf(message, image.name), caption: image.caption, fileName: image.name }"
+          @click="lightbox = { src: shotOf(image.name), caption: image.caption, fileName: image.name }"
         >
           <img
-            :src="shotOf(message, image.name)"
+            :src="shotOf(image.name)"
             :alt="image.caption"
             :class="{ 'mb-shot__img--loaded': loadedShots[image.name] }"
             @load="loadedShots = { ...loadedShots, [image.name]: true }"
@@ -671,15 +670,14 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
 
       <MercbotDiscussionCard v-else-if="message.kind === 'discussion'" :message="message" :chat="chat" :me="me" :manages="manages" />
 
-      <!-- The hand-over is on the computer of the bot that asked, which anyone here may take over (D16). -->
+      <!-- The hand-over is on the chat's computer, which anyone here may take over (D16). -->
       <MercbotHandoverCard
         v-else-if="message.kind === 'handover'"
-        :bot="faceOf(message)"
         :chat-id="chatId"
         :message="message"
         :me="me"
         :live="liveCards.has(String(message.id))"
-        @take-over="emit('take-over', { message, botId: botOf(message) })"
+        @take-over="emit('take-over', { message })"
         @settle="emit('settle-handover', { message, outcome: $event })"
       />
 
@@ -748,10 +746,8 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
       :stoppable="stoppable"
       @stop="emit('stop-work')"
     />
-    <!-- Each working bot's computer, live while awake, under the line (D-187). -->
-    <template v-if="status">
-      <MercbotWorkingScreen v-for="worker in statusFaces" :key="worker.id" :bot="worker" :chat-id="chatId" @open="emit('open-computer', { botId: $event })" />
-    </template>
+    <!-- The chat's computer, live while awake, under the line (D-187, D-197). -->
+    <MercbotWorkingScreen v-if="status" :chat-id="chatId" @open="emit('open-computer', {})" />
   </div>
 </template>
 

@@ -39,7 +39,7 @@ export function createReplyHandover({ records, systemContext, seats, chatHistory
   let stopping = false;
 
   async function resumeRun(run) {
-    const place = await records.directory.computerOf(String(run.conversation_id), { context: systemContext("reply resumer") });
+    const place = await records.directory.seatPlaceOf(String(run.conversation_id), { context: systemContext("reply resumer") });
     const found = place && await seats.backgroundSeat({ chatBotId: place.chatBotId, homeId: place.workspaceId, userId: run.user_id }, "reply resumer");
     if (!found) return chatHistory.runs.release(run.conversation_id);
     const { seat, call } = found;

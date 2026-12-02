@@ -59,7 +59,7 @@ Some jobs need a website where you have an account. When the bot reaches a sign-
 3. a secure form in the chat, where you type the username and password. The bot never sees them, and you can tick **Save securely to *home*'s vault** for next time;
 4. handing you the screen.
 
-When the bot hands you the screen, a **Your turn** card appears. Select **Take over** to open the bot's computer, sign in yourself, then select **I'm done**. If you'd rather not, select **Skip**. The bot then checks the page and carries on.
+When the bot hands you the screen, a **Your turn** card appears. Select **Take over** to open the chat's computer, sign in yourself, then select **I'm done**. If you'd rather not, select **Skip**. The bot then checks the page and carries on.
 
 To save logins ahead of time, open **Settings** → **Vault** and add a **New item**. See [The vault](/help/vault).
 
@@ -69,7 +69,7 @@ When the reply arrives:
 
 - **Read it through.** If the bot used websites, its reply ends with a screenshot of each page it used.
 - **Open files.** Documents, spreadsheets, slides and PDFs arrive as file cards. Select one to open a viewer with a download.
-- **Watch the computer.** Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open the bot's card, then its **Computer** tab: "Mercbot's computer" in this chat, with **Watch**.
+- **Watch the computer.** Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open the bot's card, then its **Computer** tab: "This chat's computer", which the bot uses as it leads this chat, with **Watch**.
 - **Find it later.** The **Library** tab on the bot's card lists everything the bot made in the chats you can open, by day.
 
 If something isn't right, reply in the chat: "The second campsite is closed in April, find another." The bot picks up from where it left off.
@@ -79,7 +79,7 @@ If something isn't right, reply in the chat: "The second campsite is closed in A
 Once a job works, you can have it done again without asking each time:
 
 - **On a schedule:** ask in plain words, such as "Every Monday at 9, check these campsites for April availability." The bot sets up a routine and tells you when it will run, with your time zone.
-- **As a skill:** ask the bot to save what it did as a skill, or teach it a task by recording yourself doing it on its computer.
+- **As a skill:** ask the bot to save what it did as a skill, or teach it a task by recording yourself doing it on the chat's computer.
 
 See [Skills, routines and watches](/help/skills-and-routines).
 

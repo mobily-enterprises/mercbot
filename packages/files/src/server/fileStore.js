@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { placeTransfer } from "./fileCopies.js";
+import { createComputerFolders } from "./computerFolders.js";
 import { createRecordFileStore } from "./recordFileStore.js";
 import { createWorkFolders } from "./workFolders.js";
 
@@ -37,9 +38,9 @@ const WALK_LIMIT = 5000;
 // A folder's files are looked at this many at a time: one after another, a turn's listing of
 // thousands of files on the shared volume waited for each in turn.
 const STAT_BATCH = 32;
-// The folders at the volume's top that Mercbot keeps there: homes' files, command outputs, computers' files, profile
-// pictures and the usage archive (account retention.js). A private folder (privateFolder) is never one of them.
-const STORE_FOLDERS = new Set(["homes", "runs", "computers", "profile-pictures", "usage-archive"]);
+// The folders at the volume's top that Mercbot keeps there: homes' files, command outputs, chats' computers' files,
+// profile pictures and the usage archive (account retention.js). A private folder (privateFolder) is never one of them.
+const STORE_FOLDERS = new Set(["homes", "runs", "rooms", "profile-pictures", "usage-archive"]);
 const PRIVATE_NAME = /^[a-z][a-z0-9-]{2,40}$/u;
 
 export class FilesError extends AppError {
@@ -288,42 +289,8 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
   /** Sends a bot's command outputs in a chat written here to the bucket. */
   const settleRuns = (chatBotId) => pushFolder(`runs/${chatBotId}`);
 
-  // A bot's computer in a chat, by its chat_bots id (D-50, D14): its screenshots and its saved browser, also on
-  // Mercbot's own shared volume and outside every chat's folders, never in the database or on a server's own disk.
-  // `computersRoot` is where they all are.
-  const computersRoot = path.join(base, "computers");
-  // Only its own files are pulled: its screenshots are fetched one at a time (computerFile).
-  const computerFolder = (chatBotId, how) => bucketFolder(`computers/${chatBotId}`, { ...how, shallow: true });
-
-  /** A file in a computer's folder (`name`, such as "screenshots/<file>"), by its path here, or null when there's none. */
-  async function computerFile(chatBotId, name) {
-    if (!await available()) throw unavailable();
-    const rel = `computers/${chatBotId}/${name}`;
-    if (bucket?.tree) {
-      return bucket.tree.fetch(rel).catch((error) => {
-        console.warn(`Reading ${rel} from the files bucket failed: ${error?.message}`);
-        throw unavailable();
-      });
-    }
-    const file = path.join(base, ...rel.split("/"));
-    return (await fs.lstat(file).catch(() => null))?.isFile() ? file : null;
-  }
-  /** Sends a computer's files written here (its screenshots, its saved browser) to the bucket. */
-  const settleComputer = (chatBotId) => pushFolder(`computers/${chatBotId}`);
-
-  /** The chat_bots ids that have a computer folder, wherever they're kept. */
-  async function computerIds() {
-    if (!await available()) return [];
-    if (bucket?.tree) return bucket.tree.children("computers");
-    return fs.readdir(computersRoot).catch(() => []);
-  }
-
-  /** Removes a computer's folder, wherever it's kept. */
-  async function removeComputerFolder(chatBotId) {
-    if (!/^\d+$/u.test(String(chatBotId))) throw new Error("Removing a computer's folder needs its chat_bots id.");
-    if (bucket?.tree) return bucket.tree.removeTree(`computers/${chatBotId}`);
-    await fs.rm(path.join(computersRoot, String(chatBotId)), { recursive: true, force: true });
-  }
+  // A bot's own computer in a chat and a chat's own computer: their screenshots and saved browsers (D-50).
+  const computers = createComputerFolders({ base, bucket, available, unavailable, bucketFolder, pushFolder });
 
   /** Removes a bot's command outputs in a chat, wherever they're kept: the chat was deleted. */
   async function removeRunsFolder(chatBotId) {
@@ -720,12 +687,12 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     runOutputs,
     removeRunOutput,
     work: createWorkFolders({ base, bucket, available, bucketFolder, pushFolder }), // a bot's working folders (D-184)
-    computerFolder,
-    computerFile,
-    computersRoot,
-    settleComputer,
-    computerIds,
-    removeComputerFolder,
+    computerFolder: computers.computerFolder,
+    computerFile: computers.computerFile,
+    computersRoot: computers.computersRoot,
+    settleComputer: computers.settleComputer,
+    computerIds: computers.computerIds,
+    removeComputerFolder: computers.removeComputerFolder,
     profilePicturesFolder,
     settleProfilePicture,
     privateFolder,

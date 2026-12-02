@@ -62,8 +62,9 @@ Owns a home's bots, members of the home as its people are, and its chats (D-112)
 its people and bots, each person's own place in them (read point, pin, section, hidden, muted), the direct chat a
 bot's Message opens, the home's everyone chat and an app's chat with its Builder, and the one reading rule every
 route and every bot turn reads through (the row policies and `readable_from`). In each chat each bot has a seat
-(`chat_bots`) that its reply runs, goal, to-dos, routines, requests and follow-ups hang off, and that the computer,
-files, commands, watches and app jobs of other subsystems key to. It owns who speaks and the turns (DeepSeek replies,
+(`chat_bots`) that its reply runs, goal, to-dos, routines, requests and follow-ups hang off, and that the files,
+commands, watches and app jobs of other subsystems key to; each chat has one leader bot (`conversations.lead_chat_bot_id`,
+D-197) that alone uses the chat's computer and runs its routines. It owns who speaks and the turns (DeepSeek replies,
 run on the agent loop of the installed JSKIT agent packages, whose tables it owns through them), the bots' tools,
 the sidebar's People and Bots and each member's card, Library and archive, bot templates and teams (D-98, D-105), what a bot knows (D-107), what
 each bot remembers of the home's public chats (its rooms memory) and the home's common knowledge (D-113, D-119), routines run as their maker, the home's list of its recurring tasks (every routine and watch in the
@@ -161,8 +162,8 @@ between copies of Mercbot (D-31), and the general connector to apps that host th
 
 ## `computer` Bot computers
 
-Owns each bot's computer in each chat (D14: one per seat, `chat_bots`, labelled with its bot and chat, used by
-everyone who can open the chat, D16: taken over and handed back): Chrome and the Craft apps in a gVisor desktop sandbox on its own
+Owns each chat's computer (D-197: one per chat, keyed by the chat, run by the chat's leader bot, used by everyone who
+can open the chat, D16: taken over and handed back): Chrome and the Craft apps in a gVisor desktop sandbox on its own
 Xvfb display, with internet only through Mercbot's gateway (D-49), the live screen stream, the person's input during takeover, the
 screenshots the bot takes, its coding runs, each in a gVisor sandbox of its own (D-77), and which server runs each computer (D-15),
 or the one a copy built on Mercbot chooses (`mercbot.computer-placement`, D-85), and who hears when computers run out of room
@@ -178,11 +179,11 @@ or the one a copy built on Mercbot chooses (`mercbot.computer-placement`, D-85),
 
 ### Data owned
 
-- Table `database` `default` `bot_computers`
+- Table `database` `default` `chat_computers`
 - Table `database` `default` `mercbot_servers`
 - Table `database` `default` `mercbot_settings`
-- Table `database` `default` `computer_tickets`
-- Table `database` `default` `bot_browser_state`
+- Table `database` `default` `chat_computer_tickets`
+- Table `database` `default` `chat_browser_state`
 
 ### Data used
 

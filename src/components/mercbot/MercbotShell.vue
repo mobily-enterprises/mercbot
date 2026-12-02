@@ -30,7 +30,7 @@ import { EVERYONE_SECTIONS } from "./settingsSections.js";
 import MercbotSidebar from "./MercbotSidebar.vue";
 import { buildSidebarModel, railOrder, toChatRow } from "./chatDirectory.js";
 import { BOT_COLOURS } from "@/theme/palettes.js";
-import { botFace, computerLine, isDirect, readersLine } from "./chatView.js";
+import { botFace, computerLine, isDirect, leaderLine, leaderOf, readersLine } from "./chatView.js";
 import { initialsOf } from "./messageAuthors.js";
 import { chatsApi } from "./chatsApi.js";
 import { followOpenChat } from "./chatPlace.js";
@@ -308,7 +308,7 @@ const { computerNews } = useChatEvents({
 function onComputer(news) {
   if (!computerChanged(news, me.value)) return;
   const who = team.personById(news.control)?.name?.split(/\s+/u)[0] || "Someone";
-  notify(`${who} took over ${liveBot.value?.name || "the bot"}'s computer.`);
+  notify(`${who} took over the chat's computer.`);
 }
 
 function focusComposer() {
@@ -336,8 +336,13 @@ function chatBotFace(chatId, botId) {
   const bot = team.botById(botId);
   return bot ? { id: bot.id, name: bot.name, color: bot.color, shape: bot.shape } : null;
 }
+/** The face of the bot that leads a chat (D-197), or null. */
+function chatLeader(chatId) {
+  const leader = leaderOf(openable(String(chatId)));
+  return leader ? botFace(leader) : null;
+}
 const { liveView, liveBot, openComputer, minimise: minimiseLive, restore: restoreLive, takeOver, takeOverFor, handBack, workOnFile, teach, finishTeaching, settleHandover, closeLive, computerChanged } =
-  useLiveView({ store, work, chatBotFace, reportFailure });
+  useLiveView({ store, work, chatBotFace, chatLeader, reportFailure });
 /** A chat's computer opened from its details: to watch, or taken over (D16). */
 const openLive = (target) => (target.control ? takeOver(target) : openComputer(target));
 // The live view full screen; minimised (D-185) it's a small card at the chat's top right, left of the apps' panel and the
@@ -347,7 +352,11 @@ const liveCorner = computed(() => {
   const beside = (geometry.value.dockVisible ? geometry.value.dockWidth : 0) + (detailsShown.value && geometry.value.detailsVisible ? geometry.value.detailsWidth : 0);
   return { "--mb-live-right": `${16 + beside}px` };
 });
-const liveWhose = computed(() => (liveView.value ? computerLine(openable(liveView.value.chatId), homeName.value) : ""));
+// Under its name: the bot that runs it, and who can watch it.
+const liveWhose = computed(() => {
+  const chat = liveView.value ? openable(liveView.value.chatId) : null;
+  return chat ? [leaderLine(chat), computerLine(chat, homeName.value)].filter(Boolean).join(" · ") : "";
+});
 // Who signs in to an app from a connect card: the chat's one bot, else "your bot".
 const explainerBotName = computed(() => (currentChat.value?.bots.length === 1 ? currentChat.value.bots[0].name : "your bot"));
 
@@ -691,10 +700,10 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         @edit-routine="editRoutine"
         @open-computer="openLive"
       />
-      <!-- A bot's computer: full screen, or minimised (D-185) to a card at the chat's top right, placed in this frame. -->
+      <!-- A chat's computer: full screen, or minimised (D-185) to a card at the chat's top right, placed in this frame. -->
       <MercbotLiveView
-        v-if="liveView && liveBot"
-        :key="`${liveView.chatId}:${liveView.botId}`"
+        v-if="liveView"
+        :key="liveView.chatId"
         :style="liveCorner"
         :minimised="liveView.minimised"
         :bot="liveBot"
@@ -708,7 +717,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         @close="closeLive"
         @minimise="minimiseLive"
         @restore="restoreLive"
-        @take-over="takeOver({ botId: liveView.botId, chatId: liveView.chatId })"
+        @take-over="takeOver({ chatId: liveView.chatId })"
         @hand-back="handBack()"
         @done="settleHandover({ message: liveView.handover, outcome: 'done' })"
       />

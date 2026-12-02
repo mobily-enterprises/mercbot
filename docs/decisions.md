@@ -89,7 +89,8 @@ OAuth in the person's own browser for Connect apps.
 ## D-14 — State first: the server's state is the truth, not chat text (2026-10-24)
 
 *Amended by D-153 (2026-11-28): a pending hand-over keeps its computer awake for an hour at most, and its bot is told
-5 minutes before that ends, in a turn of its own.*
+5 minutes before that ends, in a turn of its own. Amended by D-197 (2026-12-02): a chat has one computer, run by its
+leader.*
 
 Cards, the waiting (amber) state and buttons are drawn only from server state.
 The model only requests changes through tools; its words can't create, claim or
@@ -1256,7 +1257,7 @@ a picture says pictures aren't set up on this copy.
 ## D-73 — What work uses is recorded with what it cost; no plans (2026-11-11, 2026-11-12, 2026-11-20)
 
 There are no plans. What work uses is recorded with what it cost at its providers: every AI call, a bot's computer for
-a day and the computation its commands use. D-56's design (docs/usage-tracking-design.md) is built, reworked on
+a day (since D-197 a chat's computer, counted for its leader) and the computation its commands use. D-56's design (docs/usage-tracking-design.md) is built, reworked on
 2026-11-12 to be sized for 400,000 people:
 - **Every AI call through aiFetch is recorded as its kind** (D-72's one fetch): the kind of AI its work runs on, with
   its work as the purpose. The recorder opens the call before it goes out and finishes it with the provider's own
@@ -3398,7 +3399,8 @@ The owner's decisions of 21 November, in the owner's words where there are some:
      all of this chat's people: Sam alone with Tripbot gets every Public chat and every Private chat Sam is in.
    - Requests between bots follow it too: the asked bot works under the asking chat's openers, on the brief alone (no
      chat history), and its answer and cards go to the asking chat; if it needs its computer, it joins the asking chat
-     as a member, with a line.
+     as a member, with a line. *Since D-197 it never uses the asking chat's computer, which is the chat's leader's: it
+     says in its answer what's needed there.*
    - Work made for the whole home (a template draft from a bot, a bot's card on Team) reads as a Public chat does; work
      that leaves the home (a copy's published template descriptions, `answerOnce`) reads no chat at all. A person's own
      things (their saved skills) are opened by that person alone, so a bot uses them only in a Private chat whose only
@@ -3413,7 +3415,7 @@ The owner's decisions of 21 November, in the owner's words where there are some:
    they do, and need the card. The bot's additions are read in every chat of the bot, so changing them from a Private
    chat needs the card too.
 3. **A chat's computer belongs to its chat** (owner, replacing "codes, coding and Sedna only where the asker is the only
-   person"). A chat's computer, with everything signed in on it, its files and its coding work, belongs to that chat
+   person"). *Since D-197 a chat has one computer, run by its leader.* A chat's computer, with everything signed in on it, its files and its coding work, belongs to that chat
    under the two rules above: anyone who can open the chat can use what's signed in there. When a sign-in happens on
    it the bot says so in one plain line, "Everyone who can open this chat can use this sign-in.", with no pause and no
    other rule. Sedna keeps acting as the asking person's own Sedna user (D-93); background work runs as the person who
@@ -5218,7 +5220,8 @@ Proved by `tests/client/shellParts.vitest.js` ("opens a home's shell only once e
 
 ## D-153 — A hand-over holds its computer for an hour at most, and its bot is told before it sleeps (2026-11-28)
 
-*Amends D-14's hand-over: its computer stays awake for an hour at most. The owner's design, final.*
+*Amends D-14's hand-over: its computer stays awake for an hour at most. The owner's design, final. Since D-197 the
+computer is the chat's, and the hand-over and its warning are its leader's.*
 
 A Social Media manager bot filled one post draft per account in its Chrome (five Facebook, two Instagram) and left
 them ready to send, then told the person, who came back 30 minutes later. The computer had slept after its 5 idle
@@ -6755,7 +6758,8 @@ too, which they ignored (To-dos showed Start and Done on a finished to-do). Prov
 
 ## D-181 — A bot's office apps open again with their files when its computer wakes (2026-11-30)
 
-Amends D-19 (what a wake brings back) and D-23 (the desktop). The person, 28 Nov: one computer per bot, never shared, and
+Amends D-19 (what a wake brings back) and D-23 (the desktop). *Since D-197 a computer is its chat's, one per chat, run by
+its leader; what follows holds for that computer.* The person, 28 Nov: one computer per bot, never shared, and
 each bot's tabs, cookies and apps stay as it left them; a whole computer frozen in memory for each bot is too big (about
 1 GB a bot). Tabs and cookies came back after every sleep and Deploy (D-19); the office apps on the desktop didn't:
 sleeping, or the server stopping, closed them for good.
@@ -6782,6 +6786,8 @@ snapshot), `tests/server/restoredTabs.test.js` (in the 30-second snapshot), `tes
 and, with real gVisor and the real apps, `tests/server/toolbox/desktopApps.test.js`.
 
 ## D-182 — A wake gives the bot back the tab it was on (2026-11-30)
+
+*Since D-197 the computer is the chat's, used by its leader: "the bot's tab" is the leader's.*
 
 Amends D-19 (what a wake brings back). The bot's tab after a wake was the one in front in the window last in focus, as
 each reopened tab said within 2 seconds. On a busy server the tab in front sometimes didn't answer in time, or no window
@@ -6887,6 +6893,8 @@ one open at a time that can be minimised.
 
 ## D-186 — A bot's browser has tabs it opens, lists, switches and closes, and it says only what its browser shows (2026-12-01)
 
+*Since D-197 the browser is the chat's computer's, used by its leader.*
+
 *The owner, on a bot that said "all four tabs back" when one tab was open: "this is THE main feature … Make this powerful
 and functional. Make sure instructions make it impossible for the bot to LIE about shit. Also make dead sure that the
 'reopen the tabs' feature … doesn't fight this, but in fact really work with this."*
@@ -6912,6 +6920,8 @@ closed replaced by one still open) and `tests/server/browserTabsTool.test.js` (t
 the pages' own words, errors, the stand-in's tabs, the reply check and the working line).
 
 ## D-187 — A bot types long text exactly, and the chat shows one live screen of its computer, under the working line while it works (2026-12-01)
+
+*Since D-197 the computer is the chat's, used by its leader: the live screen is that computer's.*
 
 *The owner, on a bot asked to paste a nine-line post into a social site's composer that typed its first line twice:
 "looks like the bot is trying but the tooling is broken"; and on the screen in a "Your turn" card: "that preview goes
@@ -7093,3 +7103,41 @@ picked at a time narrows the records, and tapping it again shows them all (`libr
 after the piece's search box, and narrow within its own `where` and search; a board, calendar or timeline narrows too.
 The guide's "Narrowing a list" now points to it, and keeps the hand-written chips for lists that aren't a piece.
 Proved by `tests/server/appsLibrary.test.js`; not yet seen on a screen in a browser.
+
+## D-197 — One computer per chat, run by the chat's leader (2026-12-02)
+
+*The owner: "For a user it's a LOT more obvious to think that each room has a computer, used by any bot, that will be
+used for the room's goal… Same for the files." Then: "How about we set a bot as the 'room leader' and only THAT bot
+accesses the computer?… only the leader can do routines in that room." And: "this is VERSION ZERO. NO USER… Don't have
+ANY legacy specific code, we port and migrate."*
+
+Amends D-14's computer per bot in a chat, D-112 rule 3, D-181's "one computer per bot, never shared", D-153 (the hold),
+D-182 and D-186 (the bot's tab), D-187 (the live screen) and D-73 (computer days).
+
+- **A chat has one computer.** Its id is the chat's id (`chat_computers`, `chat_browser_state`, `chat_computer_tickets`,
+  keyed by `conversation_id`); its files are in `rooms/<chat id>/`, and its desktop shows the chat's files and the
+  home's, never one bot's own folder. Commands a bot runs, its Terminal session and its scratch folder stay the bot's.
+  People reach it at `/chats/:chatId/computer…`, whoever can open the chat, as before.
+- **The chat's leader runs it.** The leader is the bot chosen in Chat details (`conversations.lead_chat_bot_id`, by whoever
+  may invite bots there, with a line), else the chat's first bot that isn't archived (`records/leader.js` `leaderIn`).
+  Only the leader has the computer's tools (the web, sign-in codes, coding), is taught on it, and gets a coding run's
+  report and a held computer's warning; its day is charged to the leader. Another bot in the chat asks the leader with
+  an @mention, as bots in one chat already ask each other (D-124); its note says who leads. A request's bot from outside
+  the chat (O22) never joins to use it.
+- **Only the leader runs routines in its chat.** Only it has the routine tools; choosing another leader moves the others'
+  routines to it, and a bot taken out, archived or deleted where it leads passes the lead to the next bot (chosen, so it
+  keeps leading if the first comes back), with its routines there, each with a line in the chat; a bot coming back
+  from the archive never takes the lead back, and the chats whose lead passed hear of it. A new Builder leads every
+  app's chat, with the routines there (the owner, 2 Dec: an app's chat is its Builder's). When the last bot
+  leaves (or is deleted), its routines stay in the chat, paused, with no bot (`bot_routines.conversation_id`, set only
+  then); the room shows a warning that they won't run, Resume refuses until a bot joins (409 `bots_routine_no_bot`),
+  and the next bot that joins takes them over, still paused, with a line (the owner, 2 Dec). Nothing puts the chat's
+  computer to sleep when bots come and go; deleting the chat removes it.
+- **Ported once.** The migration (`20261215120000_chat_computers.cjs`) gives each chat the saved browser of its bot whose
+  computer was used last (its profile or snapshot saved last), moves other bots' routines to each chat's leader, points
+  queued screenshot checks at their chat, and drops the per-bot tables. The saved browsers' files are copied to
+  `rooms/<chat id>/` once, at the deploy, before the new release serves. No code keeps the per-bot computers.
+
+Proved by `tests/server/roomLeader.integration.test.js`, `leaderComputer.integration.test.js`,
+`computerPlaces.integration.test.js`, `chatComputersPort.integration.test.js`, `archiveBots.integration.test.js` and the
+computer, chat-computer and media-check tests.

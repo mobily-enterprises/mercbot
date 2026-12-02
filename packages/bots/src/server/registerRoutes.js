@@ -159,6 +159,9 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   // The bot in the address is the chat's: an archived one can be taken out of it.
   router.register("DELETE", `${chat}/bots/:botId`, auth, handle(async (request, _user, options) =>
     chats.removeBot(request.params.chatId, request.params.botId, options), { archived: true }));
+  // The bot that leads the chat (D-197): it uses the chat's computer and runs its routines.
+  router.register("PUT", `${chat}/leader`, auth, handle(async (request, _user, options) =>
+    chats.chooseLeader(request.params.chatId, request.body?.botId, options)));
   // The person's own place in a chat: pinned, its section, hidden, muted, unread; and how far they've read.
   router.register("PATCH", `${chat}/place`, auth, handle(async (request, _user, options) =>
     chats.changePlace(request.params.chatId, body(request), options), { archived: true }));

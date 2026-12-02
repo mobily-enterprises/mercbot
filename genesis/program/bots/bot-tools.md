@@ -56,9 +56,12 @@ that chat may not read (D12, D13, D14).
 ## Public contract
 
 **Where a turn's tools come from** (`botTools.js` `buildTools`): every turn gets the file, page, picture, chart,
-voice memo, card, draft, skill, request and routine tools, the web tools on the chat's computer, the tools of the
-home's connected apps and the Apps tools (`genesis/program/bots/app-tools.md`). Sign-in codes and coding are offered
-only on the person's own turn (not work another bot asked for, a routine's run or an Apps task, which run without
+voice memo, card, draft, skill and request tools, the tools of the home's connected apps and the Apps tools
+(`genesis/program/bots/app-tools.md`). Only the chat's leader (D-197, `leadsChat`: `directory.leaderOf`, read once a
+turn by `botTurns.turnTools`) also gets the web tools on the chat's computer and the routine tools; another bot's
+state note names the leader and tells it to @mention it with exactly what's needed on the computer, which gives the
+leader its follow-up turn (R3), and a request's bot from outside the chat (O22) says it in its answer. Sign-in codes
+and coding are offered to the leader only on the person's own turn (not work another bot asked for, a routine's run or an Apps task, which run without
 them and can be set off by what others write, D-77); there the bot uses the secure form instead. Every change that
 needs approval goes through approvals as an `ACTIONS` entry (`genesis/program/bots/turns.md`) and leaves an event line.
 
@@ -124,7 +127,8 @@ with the slides app into `/files/chat/Charts` (a single series of columns shows 
 `chart` message. `send_voice_memo` speaks one message with Piper in gVisor into `/files/chat/Voice/memo-*.wav`, posted
 as a `voice` message shown as an audio bubble with the waveform, length and transcript (`MercbotVoiceMemo.vue`).
 
-**Web work on the chat's computer** (D14, `webTools.js`; the computer is `genesis/program/computer/bot-computer.md`):
+**Web work on the chat's computer** (D14, D-197, `webTools.js`, the leader's alone; the computer is
+`genesis/program/computer/bot-computer.md`):
 `open_web_page`, `use_web_page` (an irreversible step asks first), `ask_for_help` (hands the screen to the person with
 a hand-over card and the seat's `waiting_task`, keeping the computer awake for an hour at most, D-153) and the sign-ins.
 Every bot's rules say that anything it leaves on its screen for the person to check, finish or send (drafts, a filled
@@ -226,7 +230,9 @@ one keeps it only there. `change_additions` changes the
 bot's additions (`genesis/program/bots/templates.md`), offered on a person's own turn as an action that always asks.
 
 **Teaching a task** (`botTeaching.js`, `teaching.js`): `POST /api/w/:workspaceSlug/chats/:chatId/bots/:botId/teach/start`
-records the person on the bot's computer in that chat (they take it over, D16; 404 `bots_bot_not_in_chat`); `…/stop`
+records the person on the chat's computer, for its leader alone (they take it over, D16; 404 `bots_bot_not_in_chat`,
+409 `bots_not_leader` "Only <Leader> uses this chat's computer, so teach it there, or make this bot the leader in Chat
+details."); `…/stop`
 with `discard: true` throws the recording away and posts nothing (409 `bots_recording_missing` with none), and
 otherwise posts the person's "finished" message and learns in the background: steps, input and instructions written
 by a model and saved as the person's own skill in the home, then the skill link, numbered steps, the input and an

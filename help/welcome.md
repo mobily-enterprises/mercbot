@@ -1,12 +1,12 @@
 # Welcome to Mercbot
 
-Mercbot gives you bots that take on real work for you. You tell a bot what you need in plain words, and it gets on with it: it looks things up, works in websites, reads and drafts email, checks your calendar, makes documents and spreadsheets, and keeps going on its own computer while you do something else. When the work is done, the result arrives in your chat. This page explains what Mercbot is, what makes it different, and how to hand over a first job that goes well.
+Mercbot gives you bots that take on real work for you. You tell a bot what you need in plain words, and it gets on with it: it looks things up, works in websites, reads and drafts email, checks your calendar, makes documents and spreadsheets, and keeps going on a computer in the cloud while you do something else. When the work is done, the result arrives in your chat. This page explains what Mercbot is, what makes it different, and how to hand over a first job that goes well.
 
 ## What Mercbot does
 
 Each bot is a helper with its own name, face and job, and a member of your home like its people. You talk to it in a chat, the same way you'd message a colleague, on your own with it or together with other people and bots. Behind the chat, the bot can:
 
-- browse the web in its own browser, on its own small computer;
+- browse the web in a browser, on a small computer of the chat's own;
 - use the apps you connect in **Connect apps**, such as your email, calendar, files or GitHub;
 - make real files: documents, spreadsheets, slide decks, PDFs, charts and pictures;
 - keep notes for its job in the chat's folder, such as your opening hours or how you like things done;
@@ -17,9 +17,9 @@ You can have several bots, each with a clear job. One might plan the family's me
 
 ## What sets Mercbot apart
 
-### Bots with their own computer
+### A computer for each chat
 
-In each chat, every bot works on a computer of its own in the cloud: a small desktop with a web browser and office apps, labelled with the bot's name, such as "Chef's computer". Open it from the chat's details to watch the bot work. It belongs to the chat: everyone who can open the chat can watch it, take it over and use what's signed in there. When a step needs you, such as signing in to a website, the bot hands you the screen. You do that step yourself, then hand it back. Your password goes straight to the website and the bot never sees it.
+Each chat has one computer in the cloud: a small desktop with a web browser and office apps, "This chat's computer". The bot that leads the chat works on it, and the other bots in the chat ask that bot when a step needs it. Open it from the chat's details to watch the bot work. It belongs to the chat: everyone who can open the chat can watch it, take it over and use what's signed in there. When a step needs you, such as signing in to a website, the bot hands you the screen. You do that step yourself, then hand it back. Your password goes straight to the website and the bot never sees it.
 
 Because the computer lives in the cloud, the bot keeps going when you close the tab. A long errand carries on in the background, and a routine runs at its time whether you're there or not.
 

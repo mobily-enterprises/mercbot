@@ -207,8 +207,8 @@ test("two servers share one bot computer through the database", async (context) 
   assert.ok(userId, "the test database needs a user row");
   const bot = await testBot(knex, userId, { name: "Shared" });
   const other = await testBot(knex, userId, { name: "Other" });
-  // A computer is a bot's in a chat (D14): its id is that bot's chat_bots id.
-  const computerId = bot.chat_bot_id;
+  // A computer is its chat's (D-197): its id is the chat's.
+  const computerId = String(bot.conversation_id);
   context.after(async () => {
     await a.stop().catch(() => {});
     await b.stop().catch(() => {});
@@ -221,7 +221,7 @@ test("two servers share one bot computer through the database", async (context) 
   // Both servers ask at once: the computer runs on one of them, and both see it awake.
   const woken = await Promise.all([a.computers.wake(computerId), b.computers.wake(computerId)]);
   assert.deepEqual(woken.map((status) => status.state), ["awake", "awake"]);
-  const owner = (await knex("bot_computers").where({ chat_bot_id: computerId }).first()).server_id;
+  const owner = (await knex("chat_computers").where({ conversation_id: computerId }).first()).server_id;
   const wakers = new Set(log.filter((line) => line.endsWith(`woke ${computerId}`)).map((line) => line.split(" ")[0]));
   assert.deepEqual([...wakers], [owner]);
   const [here, there] = owner === "integration-A" ? [a, b] : [b, a];
@@ -231,10 +231,10 @@ test("two servers share one bot computer through the database", async (context) 
   assert.ok(log.includes(`${owner} browsed example.com`));
   assert.ok(await there.computers.screenshotData(computerId, page.screenshot));
   // Screenshots are files on the shared volume, never in the database (D-50).
-  assert.ok(existsSync(path.join(volume, "computers", computerId, "screenshots", page.screenshot)));
+  assert.ok(existsSync(path.join(volume, "rooms", computerId, "screenshots", page.screenshot)));
   assert.equal(await knex.schema.hasTable("bot_screenshots"), false);
   assert.equal(await there.computers.screenshotData(computerId, `../${page.screenshot}`), null);
-  assert.equal(await there.computers.screenshotData(other.chat_bot_id, page.screenshot), null, "another computer can't read it");
+  assert.equal(await there.computers.screenshotData(String(other.conversation_id), page.screenshot), null, "another computer can't read it");
   assert.deepEqual(queued, [], "a screenshot is kept without being queued for a check: a reply that shows it queues it");
 
   // A sign-in's chain lives with the browser (D-77): starting one, reading the page in front and ending it run on the owner.
@@ -247,13 +247,13 @@ test("two servers share one bot computer through the database", async (context) 
   const nowhere = String(Number(computerId) + 1_000_000);
   assert.deepEqual(await there.computers.signInPage(nowhere), { url: "", inChain: false, startedFrom: "" });
   await there.computers.endSignIn(nowhere);
-  assert.equal(await knex("bot_computers").where({ chat_bot_id: nowhere }).first(), undefined);
+  assert.equal(await knex("chat_computers").where({ conversation_id: nowhere }).first(), undefined);
   assert.ok(!log.some((line) => line.endsWith(nowhere)));
 
-  // A ticket, kept for the computer's chat_bots id in its home, sends the screen to the owner, which uses it up once.
+  // A ticket, kept for the computer's chat in its home, sends the screen to the owner, which uses it up once.
   const ticket = await there.computers.issueTicket(computerId);
-  const kept = await knex("computer_tickets").where({ ticket }).first("chat_bot_id", "workspace_id");
-  assert.deepEqual([String(kept.chat_bot_id), String(kept.workspace_id)], [computerId, String(bot.workspace_id)]);
+  const kept = await knex("chat_computer_tickets").where({ ticket }).first("conversation_id", "workspace_id");
+  assert.deepEqual([String(kept.conversation_id), String(kept.workspace_id)], [computerId, String(bot.workspace_id)]);
   assert.equal((await there.computers.findScreen(ticket)).remote, here.url);
   assert.equal((await here.computers.findScreen(ticket)).socketPath, "/tmp/x11vnc.sock");
   assert.equal(await here.computers.findScreen(ticket), null);
@@ -268,13 +268,13 @@ test("two servers share one bot computer through the database", async (context) 
   await here.crash();
   const status = await there.computers.wake(computerId);
   assert.equal(status.state, "awake");
-  const taken = (await knex("bot_computers").where({ chat_bot_id: computerId }).first()).server_id;
+  const taken = (await knex("chat_computers").where({ conversation_id: computerId }).first()).server_id;
   assert.notEqual(taken, owner);
   assert.ok(log.some((line) => line === `${taken} woke ${computerId}`));
 
   // A move of the home's files starting puts the home's awake computers to sleep, wherever they run (D-80).
   await here.computers.sleepHome(String(bot.workspace_id));
-  assert.equal((await knex("bot_computers").where({ chat_bot_id: computerId }).first()).state, "asleep");
+  assert.equal((await knex("chat_computers").where({ conversation_id: computerId }).first()).state, "asleep");
   assert.equal((await there.computers.wake(computerId)).state, "awake");
 
   // A cleanly stopped server leaves its computers asleep for everyone.
@@ -283,12 +283,12 @@ test("two servers share one bot computer through the database", async (context) 
 
   // A computer's files go with its bot's seat in its chat: the sweep removes the folders of seats that are gone, and
   // keeps those of seats that live.
-  const otherFolder = path.join(volume, "computers", other.chat_bot_id);
+  const otherFolder = path.join(volume, "rooms", String(other.conversation_id));
   await mkdir(path.join(otherFolder, "screenshots"), { recursive: true });
   await writeFile(path.join(otherFolder, "screenshots", "kept.jpg"), "jpeg");
   await knex("conversations").where({ id: bot.conversation_id }).del();
   await here.computers.sweepFiles();
-  assert.equal(existsSync(path.join(volume, "computers", computerId)), false);
+  assert.equal(existsSync(path.join(volume, "rooms", computerId)), false);
   assert.ok(existsSync(path.join(otherFolder, "screenshots", "kept.jpg")), "a live seat's computer keeps its folder");
 });
 
@@ -305,7 +305,7 @@ test("a deleted chat's computers go to sleep on whichever server runs them, and 
   assert.ok(userId, "the test database needs a user row");
   const bot = await testBot(knex, userId, { name: "Gone" });
   const kept = await testBot(knex, userId, { name: "Kept" });
-  const computerId = bot.chat_bot_id;
+  const computerId = String(bot.conversation_id);
   context.after(async () => {
     for (const server of [a, b]) await server.stop().catch(() => {});
     await knex("bots").whereIn("id", [bot.id, kept.id]).del();
@@ -315,12 +315,12 @@ test("a deleted chat's computers go to sleep on whichever server runs them, and 
   await listening(a.notices);
 
   // Both computers run on A, which woke them (PLACE_HERE), each with a screenshot in its folder.
-  for (const id of [computerId, kept.chat_bot_id]) {
+  for (const id of [computerId, String(kept.conversation_id)]) {
     await a.computers.wake(id);
     await a.computers.browse(id, "example.com");
   }
   const chatFolder = path.join(volume, "homes", String(bot.workspace_id), "chats", bot.conversation_id);
-  const runsFolder = path.join(volume, "runs", computerId);
+  const runsFolder = path.join(volume, "runs", bot.chat_bot_id);
   for (const folder of [chatFolder, runsFolder]) {
     await mkdir(folder, { recursive: true });
     await writeFile(path.join(folder, "notes.txt"), "kept until the chat goes");
@@ -328,15 +328,15 @@ test("a deleted chat's computers go to sleep on whichever server runs them, and 
 
   // The chat is deleted, its rows with it, and B hears of it.
   await knex("conversations").where({ id: bot.conversation_id }).del();
-  await b.computers.chatRemoved({ homeId: String(bot.workspace_id), chatId: bot.conversation_id, chatBotIds: [computerId] });
+  await b.computers.chatRemoved({ homeId: String(bot.workspace_id), chatId: bot.conversation_id, chatBotIds: [bot.chat_bot_id] });
   await until(() => log.includes(`removed-A slept ${computerId}`), "A putting the deleted chat's computer to sleep");
   assert.ok(!log.some((line) => line.startsWith("removed-B slept")), "B runs none of them");
-  for (const folder of [path.join(volume, "computers", computerId), runsFolder, chatFolder]) assert.equal(existsSync(folder), false, folder);
+  for (const folder of [path.join(volume, "rooms", computerId), runsFolder, chatFolder]) assert.equal(existsSync(folder), false, folder);
 
   // Another chat's computer goes on as it was.
-  assert.ok(!log.includes(`removed-A slept ${kept.chat_bot_id}`));
-  assert.equal((await a.computers.status(kept.chat_bot_id)).state, "awake");
-  assert.ok(existsSync(path.join(volume, "computers", kept.chat_bot_id, "screenshots")));
+  assert.ok(!log.includes(`removed-A slept ${String(kept.conversation_id)}`));
+  assert.equal((await a.computers.status(String(kept.conversation_id))).state, "awake");
+  assert.ok(existsSync(path.join(volume, "rooms", String(kept.conversation_id), "screenshots")));
 });
 
 // Taking over a chat's computer (D16): anyone who can open the chat takes it over, from the bot or from another person,
@@ -354,7 +354,7 @@ test("a person who takes over a chat's computer holds its bot off until it's han
   const [bot] = await knex("bots").insert({ made_by: sam, workspace_id: homeId, name: "Tripbot", color: "#1E86FC" }).returning("id");
   const botId = String(bot.id);
   const chat = await seedChat(knex, { homeId, title: "Lisbon", people: [sam, priya], bots: [botId] });
-  const computerId = chat.chatBotIds.get(botId);
+  const computerId = chat.id;
   context.after(async () => {
     await server.stop().catch(() => {});
     await knex("workspaces").where({ id: homeId }).del();
@@ -370,7 +370,7 @@ test("a person who takes over a chat's computer holds its bot off until it's han
   // The lines in the chat, as records.messages wrote them.
   const lines = () => knex("messages").where({ conversation_id: chat.id }).orderBy("id").select("role", "kind", "author_user_id", "body");
   const texts = async () => (await lines()).map((line) => line.body.text);
-  const controlled = async () => knex("bot_computers").where({ chat_bot_id: computerId }).first("controlled_by", "controlled_at");
+  const controlled = async () => knex("chat_computers").where({ conversation_id: computerId }).first("controlled_by", "controlled_at");
 
   // Nobody has control at first, and nothing is signed in.
   assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [] });
@@ -384,10 +384,10 @@ test("a person who takes over a chat's computer holds its bot off until it's han
   const taken = await computers.takeOver(computerId, as(sam));
   assert.deepEqual([taken.control.userId, taken.control.name], [sam, "Sam"]);
   assert.ok(!Number.isNaN(Date.parse(taken.control.since)));
-  assert.deepEqual(taken.messages.map((message) => message.body.text), ["Sam took over Tripbot's computer."]);
+  assert.deepEqual(taken.messages.map((message) => message.body.text), ["Sam took over the chat's computer."]);
   assert.deepEqual(
     (await lines()).map(({ role, kind, author_user_id: author, body }) => [role, kind, author, body.icon, body.computer]),
-    [["system", "event", null, "computer", { chatBotId: computerId, botId, control: sam }]],
+    [["system", "event", null, "computer", { chatId: computerId, control: sam }]],
     "Mercbot's own line, no one's unread"
   );
   const status = await computers.status(computerId);
@@ -397,14 +397,14 @@ test("a person who takes over a chat's computer holds its bot off until it's han
   );
   assert.equal(String((await controlled()).controlled_by), sam, "every server sees who has control");
   await until(() => heard.some((event) => event.type === "messages" && event.chatId === chat.id), "Priya hearing of the line");
-  await until(() => heard.some((event) => event.type === "computer" && event.botId === botId && event.control?.userId === sam), "Priya hearing who has control");
+  await until(() => heard.some((event) => event.type === "computer" && event.chatId === computerId && event.control?.userId === sam), "Priya hearing who has control");
   // Taking it again changes nothing.
   assert.deepEqual((await computers.takeOver(computerId, as(sam))).messages, []);
   assert.equal((await lines()).length, 1);
 
   // While Sam has control, each thing the bot would do on the computer waits, naming him, and none reaches it.
   const heldOff = (error) => error.statusCode === 409 && error.code === "computer_person_in_control"
-    && error.message === "Sam has control of Tripbot's computer. Wait until they hand it back.";
+    && error.message === "Sam has control of this chat's computer. Wait until they hand it back.";
   const reached = log.length;
   for (const [what, work] of [
     ["browse", () => computers.browse(computerId, "example.com")],
@@ -427,8 +427,8 @@ test("a person who takes over a chat's computer holds its bot off until it's han
   const fromSam = await computers.takeOver(computerId, as(priya));
   assert.deepEqual([fromSam.control.userId, fromSam.control.name], [priya, "Priya"]);
   const back = await computers.handBack(computerId, as(priya));
-  assert.deepEqual([back.messages.map((message) => message.body.text), back.control], [["Priya handed Tripbot's computer back."], null]);
-  assert.deepEqual((await texts()).slice(1), ["Priya took over Tripbot's computer from Sam.", "Priya handed Tripbot's computer back."]);
+  assert.deepEqual([back.messages.map((message) => message.body.text), back.control], [["Priya handed the chat's computer back."], null]);
+  assert.deepEqual((await texts()).slice(1), ["Priya took over the chat's computer from Sam.", "Priya handed the chat's computer back."]);
   assert.equal((await lines()).at(-1).body.computer.control, null);
   assert.equal((await computers.status(computerId)).control, null);
   assert.deepEqual(await controlled(), { controlled_by: null, controlled_at: null });
@@ -445,7 +445,7 @@ test("a person who takes over a chat's computer holds its bot off until it's han
   await computers.sleep(computerId);
   assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [] });
   assert.deepEqual(await controlled(), { controlled_by: null, controlled_at: null });
-  assert.deepEqual((await texts()).slice(3), ["Sam took over Tripbot's computer."]);
+  assert.deepEqual((await texts()).slice(3), ["Sam took over the chat's computer."]);
   assert.equal((await computers.browse(computerId, "example.org")).url, "example.org");
 });
 
@@ -461,7 +461,7 @@ test("what signs in on a computer is listed with it, newest first: a site a pass
   const userId = (await knex("users").first())?.id;
   assert.ok(userId, "the test database needs a user row");
   const bot = await testBot(knex, userId, { name: "Signer" });
-  const computerId = bot.chat_bot_id;
+  const computerId = String(bot.conversation_id);
   context.after(async () => {
     await server.stop().catch(() => {});
     await knex("bots").where({ id: bot.id }).del();
@@ -495,7 +495,7 @@ test("what signs in on a computer is listed with it, newest first: a site a pass
   assert.deepEqual(await listed(), expected);
   const { signIns } = await computers.status(computerId);
   assert.ok(signIns.every((one) => !Number.isNaN(Date.parse(one.since))));
-  const saved = (await knex("bot_browser_state").where({ chat_bot_id: computerId }).first("sign_ins")).sign_ins;
+  const saved = (await knex("chat_browser_state").where({ conversation_id: computerId }).first("sign_ins")).sign_ins;
   assert.deepEqual(saved.map(({ label, kind }) => [label, kind]), expected, "kept with the saved browser");
 
   // A sign-in has a label and a kind of the three.
@@ -521,7 +521,7 @@ test("refused, a coding run doesn't start: its computer can't open its day", asy
   const recorder = {
     ...FREE_RECORDER,
     startComputerDay: async (computer) => {
-      opened.push(computer.computerId);
+      opened.push([computer.computerId, computer.botId]);
       throw refuseWork(PAUSED, { code: "work_paused" });
     }
   };
@@ -537,7 +537,7 @@ test("refused, a coding run doesn't start: its computer can't open its day", asy
   const userId = (await knex("users").first())?.id;
   assert.ok(userId, "the test database needs a user row");
   const bot = await testBot(knex, userId, { name: "Coder" });
-  const computerId = bot.chat_bot_id;
+  const computerId = String(bot.conversation_id);
   context.after(async () => {
     await computers.shutdown();
     await notices.close();
@@ -549,10 +549,10 @@ test("refused, a coding run doesn't start: its computer can't open its day", asy
 
   const start = { action: "start", tool: "claude-code", folder: "/files/chat/website", brief: "Fix the menu on small screens." };
   await assert.rejects(computers.code(computerId, start), (error) => refusalOf(error)?.message === PAUSED);
-  assert.deepEqual(opened, [computerId], "the computer's day was asked for, once");
+  assert.deepEqual(opened, [[computerId, String(bot.id)]], "the chat's computer's day was asked for, once, for its leader (D-197)");
   // Its state is recorded as it changes, without the wake waiting for the write: the row the claim made reads asleep
   // already, so this waits for the refusal's reason, written after waking.
-  const recorded = () => knex("bot_computers").where({ chat_bot_id: computerId }).first("state", "error");
+  const recorded = () => knex("chat_computers").where({ conversation_id: computerId }).first("state", "error");
   for (const deadline = Date.now() + 5000; (await recorded())?.error !== PAUSED && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual(await recorded(), { state: "asleep", error: PAUSED }, "it stays asleep, saying why");
 });
@@ -618,7 +618,7 @@ test("a server's shutdown waits for the registration it cut short, so none of it
 
   // Another session holds the computers' table, so register waits where it puts this server's computers to sleep.
   const holder = await knex.transaction();
-  await holder.raw("lock table bot_computers in access exclusive mode");
+  await holder.raw("lock table chat_computers in access exclusive mode");
   const order = [];
   const registering = computers.register({ address: "127.0.0.1", port: 9 }).then(() => order.push("registered"));
   const waiting = async () => (await knex.raw("select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rows[0].n;
@@ -657,13 +657,13 @@ test("a computer's states are recorded in the order they change, even when the f
       return String(bot.workspace_id);
     }
   });
-  const computerId = bot.chat_bot_id;
+  const computerId = String(bot.conversation_id);
   await Promise.all([
     records.recordState(computerId, "integration-ordered", { state: "waking", url: "", error: "" }),
     records.recordState(computerId, "integration-ordered", { state: "asleep", url: "", error: "This home's work is paused." })
   ]);
   assert.deepEqual(
-    await knex("bot_computers").where({ chat_bot_id: computerId }).first("state", "error"),
+    await knex("chat_computers").where({ conversation_id: computerId }).first("state", "error"),
     { state: "asleep", error: "This home's work is paused." }
   );
 });
@@ -701,12 +701,12 @@ test("a copy that says where computers run passes them to the servers it chooses
     await knex.destroy();
     await rm(volume, { recursive: true, force: true });
   });
-  const holder = async (bot) => (await knex("bot_computers").where({ chat_bot_id: bot.chat_bot_id }).first())?.server_id;
+  const holder = async (bot) => (await knex("chat_computers").where({ conversation_id: String(bot.conversation_id) }).first())?.server_id;
 
   // The first computer goes to the least busy server chosen, the second to the other; the asking server runs neither.
-  assert.equal((await web.computers.wake(first.chat_bot_id)).state, "awake");
+  assert.equal((await web.computers.wake(String(first.conversation_id))).state, "awake");
   assert.equal(await holder(first), "placement-A");
-  assert.equal((await web.computers.wake(second.chat_bot_id)).state, "awake");
+  assert.equal((await web.computers.wake(String(second.conversation_id))).state, "awake");
   assert.equal(await holder(second), "placement-B");
   assert.ok(!log.some((line) => line.startsWith("placement-web ")));
   const known = new Map((await web.computers.servers()).map((server) => [server.id, server]));
@@ -715,34 +715,96 @@ test("a copy that says where computers run passes them to the servers it chooses
     [{ id: "placement-web", alive: true, awake: 0, url: web.url }, { id: "placement-A", alive: true, awake: 1, url: a.url }, { id: "placement-B", alive: true, awake: 1, url: b.url }]
   );
   assert.ok(Date.now() - Date.parse(known.get("placement-A").seenAt) < 45_000);
-  await web.computers.browse(first.chat_bot_id, "example.com");
+  await web.computers.browse(String(first.conversation_id), "example.com");
   assert.ok(log.includes("placement-A browsed example.com"));
 
   // Calls between servers are signed with the placement's secret, not the database's; so is a relayed screen.
   const signed = (secret) => fetch(a.url, {
     method: "POST",
     headers: { "x-mercbot-internal": secret },
-    body: JSON.stringify({ operation: "screenshot", computerId: first.chat_bot_id })
+    body: JSON.stringify({ operation: "screenshot", computerId: String(first.conversation_id) })
   });
   assert.equal((await signed(placement.secret)).status, 200);
   const kept = (await knex("mercbot_settings").where({ name: "internal_secret" }).first())?.value;
   assert.equal((await signed(kept || "missing")).status, 403);
   assert.equal((await signed("")).status, 403);
-  const screen = await web.computers.findScreen(await web.computers.issueTicket(first.chat_bot_id));
+  const screen = await web.computers.findScreen(await web.computers.issueTicket(String(first.conversation_id)));
   assert.deepEqual({ remote: screen.remote, headers: screen.headers }, { remote: a.url, headers: { "x-mercbot-internal": placement.secret } });
 
   // A server that crashed is found gone at the next call, and its computer is placed again, on the other one.
   await a.crash();
-  assert.equal((await web.computers.browse(first.chat_bot_id, "example.org")).url, "example.org");
+  assert.equal((await web.computers.browse(String(first.conversation_id), "example.org")).url, "example.org");
   assert.equal(await holder(first), "placement-B");
   assert.ok(log.includes("placement-B browsed example.org"));
 
   // With no server to put a computer on, waking it says so, and nothing runs it.
-  await web.computers.sleep(first.chat_bot_id);
+  await web.computers.sleep(String(first.conversation_id));
   await b.crash();
   open = false;
-  await assert.rejects(web.computers.wake(first.chat_bot_id), (error) => error.statusCode === 503 && error.code === "computer_none_free");
+  await assert.rejects(web.computers.wake(String(first.conversation_id)), (error) => error.statusCode === 503 && error.code === "computer_none_free");
   assert.ok(!log.some((line) => line.startsWith("placement-web ")));
   await new Promise(setImmediate);
-  assert.deepEqual(events, [{ kind: "refused", computerId: first.chat_bot_id, serverId: "placement-web", code: "computer_none_free" }]);
+  assert.deepEqual(events, [{ kind: "refused", computerId: String(first.conversation_id), serverId: "placement-web", code: "computer_none_free" }]);
+});
+
+// The computer's Terminal (D-197) is its chat's leader's command line: the shell session it attaches and ends is keyed
+// by the leader's seat, never by the computer's id, which is the chat's and may be another seat's number in another
+// chat. Here the chat's id is far past any seat's, so the two can't be confused by chance.
+test("a chat's computer's Terminal attaches its leader's command line, by the leader's seat, and ends it when it sleeps", async (context) => {
+  const knex = await connectTestDatabase();
+  const notices = createNotices({ knex });
+  const shell = [];
+  const files = {
+    store: (await volumeFor(context)).store,
+    media: NO_CHECKS,
+    shell: {
+      available: () => true,
+      attach: async ({ key, place, label }) => shell.push(["attach", key, place.botId, label]),
+      terminalCommand: (key) => ["terminal", key],
+      detach: async (key) => shell.push(["detach", key])
+    }
+  };
+  // A desktop that asks for its dock's apps when it wakes and says it closed when it sleeps, as the real one does.
+  const desktops = ({ changed, apps }) => {
+    const states = new Map();
+    const status = (computerId) => ({ state: states.get(computerId) || "asleep", url: "", error: "" });
+    return {
+      async wake(computerId) {
+        states.set(computerId, "awake");
+        await apps.launchers(computerId, 1);
+        await changed(computerId, status(computerId));
+        return { computerId };
+      },
+      async sleep(computerId) {
+        states.set(computerId, "asleep");
+        await apps.closed(computerId);
+        await changed(computerId, status(computerId));
+      },
+      status,
+      screen: () => null,
+      shutdown: async () => {}
+    };
+  };
+  const computers = createComputers({
+    ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-terminal" }, notices, files,
+    meter: createMeter({ recorder: FREE_RECORDER }), placement: PLACE_HERE, createManager: desktops
+  });
+  await computers.register({ address: "127.0.0.1", port: 9 });
+  const sam = await person(knex, "Sam");
+  const homeId = await separateHome(knex, sam);
+  const [bot] = await knex("bots").insert({ made_by: sam, workspace_id: homeId, name: "Tripbot", color: "#1E86FC" }).returning("id");
+  const chatId = String(900_000_000 + Math.floor(Math.random() * 90_000_000));
+  await knex("conversations").insert({ id: chatId, workspace_id: homeId, kind: "public", title: "Lisbon", made_by: sam });
+  const [seat] = await knex("chat_bots").insert({ conversation_id: chatId, workspace_id: homeId, bot_id: bot.id, position: 0 }).returning("id");
+  context.after(async () => {
+    await computers.shutdown();
+    await notices.close();
+    await knex("workspaces").where({ id: homeId }).del();
+    await knex("mercbot_servers").where({ id: "integration-terminal" }).del();
+    await knex.destroy();
+  });
+
+  await computers.wake(chatId);
+  await computers.sleep(chatId);
+  assert.deepEqual(shell, [["attach", String(seat.id), String(bot.id), "Tripbot's commands"], ["detach", String(seat.id)]]);
 });

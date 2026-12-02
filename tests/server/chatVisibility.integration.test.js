@@ -38,7 +38,7 @@ async function rossiHome(knex, context) {
     const seat = chat.chatBotIds.get(bots[0]);
     await seedMessage(knex, { homeId, chatId: chat.id, userId: anna, body: { text: `said in ${name}` } });
     await knex("bot_routines").insert({ workspace_id: homeId, chat_bot_id: seat, made_by: anna, name: `${name} routine`, schedule: "every day", instructions: "x" });
-    await knex("bot_computers").insert({ workspace_id: homeId, chat_bot_id: seat, server_id: "s1", state: "asleep" });
+    await knex("chat_computers").insert({ workspace_id: homeId, conversation_id: chat.id, server_id: "s1", state: "asleep" });
     chats[name] = { id: chat.id, seat };
   }
   await knex("user_skills").insert({ workspace_id: homeId, user_id: anna, name: "Anna's skill", instructions: "x" });
@@ -62,24 +62,24 @@ test("a person reads the chats they can open, and what's in them; nobody else's 
   await assert.rejects(records.chats.get(chats.Diary.id, as(ben)), { statusCode: 404 });
   assert.deepEqual(ids((await records.chats.publicRooms(as(carla))).chats), [chats.Family.id], "what Carla may join");
 
-  // What's keyed to a chat follows it: messages, people, bots, routines and its computers (D14).
+  // What's keyed to a chat follows it: messages, people, bots, routines and its computer (D-197).
   assert.equal((await records.messages.timeline(chats.Plans.id, {}, as(carla))).messages.length, 0);
   assert.equal((await records.messages.timeline(chats.Plans.id, {}, as(ben))).messages.length, 1);
   assert.deepEqual(await records.chats.people(chats.Diary.id, as(ben)), []);
   assert.deepEqual(await records.chats.bots(chats.Diary.id, as(ben)), []);
   assert.deepEqual(await records.work.routinesOf(chats.Diary.seat, as(ben)), []);
   assert.equal((await records.work.routinesOf(chats.Family.seat, as(carla))).length, 1);
-  const computers = async (userId) => ids(await computer.botComputers.queryAll({}, as(userId)));
-  assert.deepEqual(await computers(carla), [chats.Family.seat], "Carla can use the public chat's computer, no other");
-  assert.deepEqual(await computers(ben), sorted(chats.Family.seat, chats.Plans.seat));
-  assert.equal(await records.directory.computerOf(chats.Diary.seat, as(ben)), null);
+  const computers = async (userId) => ids(await computer.chatComputers.queryAll({}, as(userId)));
+  assert.deepEqual(await computers(carla), [chats.Family.id], "Carla can use the public chat's computer, no other");
+  assert.deepEqual(await computers(ben), sorted(chats.Family.id, chats.Plans.id));
+  assert.equal(await records.directory.seatPlaceOf(chats.Diary.seat, as(ben)), null);
   // A bot's seats, and seats by id, only in the chats the caller can open.
   const allSeats = [chats.Family.seat, chats.Plans.seat, chats.Diary.seat];
   assert.deepEqual((await records.directory.seats([...allSeats, "999999999"], as(ben))).map((seat) => seat.chatId), [chats.Family.id, chats.Plans.id]);
   assert.deepEqual(await records.directory.seats([chats.Plans.seat], as(ben)), [{ id: chats.Plans.seat, botId: bots[0], chatId: chats.Plans.id }]);
   assert.deepEqual(await records.directory.seatsOfBot(bots[0], as(ben)), [{ id: chats.Family.seat, chatId: chats.Family.id }, { id: chats.Plans.seat, chatId: chats.Plans.id }]);
   assert.deepEqual((await records.directory.seatsOfBot(bots[0], as(anna))).map((seat) => seat.id), allSeats);
-  assert.equal((await records.directory.computerOf(chats.Plans.seat, as(ben))).chatKind, "private");
+  assert.equal((await records.directory.seatPlaceOf(chats.Plans.seat, as(ben))).chatKind, "private");
 
   // Search reads only what the person may: Ben never finds Diary's words.
   assert.deepEqual((await records.messages.searchText("said in", as(ben))).map((row) => row.body.text).sort(), ["said in Family", "said in Plans"]);
@@ -115,7 +115,7 @@ test("the model's reader reads readable_from its chat, whoever asked, and nothin
   assert.equal(await records.chats.find(chats.Plans.id, fromFamily), null);
   assert.equal((await records.messages.timeline(chats.Diary.id, {}, fromFamily)).messages.length, 0);
   assert.deepEqual(await records.work.routinesOf(chats.Plans.seat, fromFamily), []);
-  assert.deepEqual(ids(await computer.botComputers.queryAll({}, fromFamily)), [chats.Family.seat]);
+  assert.deepEqual(ids(await computer.chatComputers.queryAll({}, fromFamily)), [chats.Family.id]);
   assert.deepEqual(await integrations.userSkills.queryAll({}, fromFamily), [], "a person's own skills aren't read in a public chat");
   assert.deepEqual((await records.messages.searchText("said in", fromFamily)).map((row) => row.body.text), ["said in Family"]);
 
@@ -153,7 +153,7 @@ test("the model's reader reads readable_from its chat, whoever asked, and nothin
   const lost = { context: systemContext("the model reads for one bot in one chat").forWorkspaceUser(homeId, anna, { actorId: anna }) };
   assert.equal(records.readers.of(lost.context), null);
   assert.equal(await records.chats.find(chats.Family.id, lost), null);
-  assert.deepEqual(await computer.botComputers.queryAll({}, lost), []);
+  assert.deepEqual(await computer.chatComputers.queryAll({}, lost), []);
   assert.deepEqual(await integrations.userSkills.queryAll({}, lost), []);
 });
 
@@ -169,7 +169,7 @@ test("a person's chat with a bot and a chat between two people are their own peo
   const seat = (await records.chats.chatBotOf(chef, withChef.id, as(anna))).id;
   await seedMessage(knex, { homeId, chatId: withChef.id, userId: anna, body: { text: "said in Anna's chat with Chef" } });
   await knex("bot_routines").insert({ workspace_id: homeId, chat_bot_id: seat, made_by: anna, name: "Anna's own routine", schedule: "every day", instructions: "x" });
-  await knex("bot_computers").insert({ workspace_id: homeId, chat_bot_id: seat, server_id: "s1", state: "asleep" });
+  await knex("chat_computers").insert({ workspace_id: homeId, conversation_id: withChef.id, server_id: "s1", state: "asleep" });
   const pair = await records.chats.personDirect(ben, as(anna));
   await seedMessage(knex, { homeId, chatId: pair.id, userId: ben, body: { text: "said between Anna and Ben" } });
   const withShopper = await records.chats.direct(shopper, as(anna));
@@ -179,7 +179,7 @@ test("a person's chat with a bot and a chat between two people are their own peo
   await assert.rejects(records.chats.get(withChef.id, as(ben)), { statusCode: 404 });
   assert.equal((await records.messages.timeline(withChef.id, {}, as(ben))).messages.length, 0);
   assert.deepEqual(await records.work.routinesOf(seat, as(ben)), []);
-  assert.ok(!ids(await computer.botComputers.queryAll({}, as(ben))).includes(String(seat)), "nor its computer");
+  assert.ok(!ids(await computer.chatComputers.queryAll({}, as(ben))).includes(String(withChef.id)), "nor its computer");
   assert.ok(!(await records.messages.searchText("said", as(ben))).some((row) => row.body.text.includes("Chef")));
   // A third person, Anna and Ben's chat likewise.
   assert.equal(await records.chats.find(pair.id, as(carla)), null);

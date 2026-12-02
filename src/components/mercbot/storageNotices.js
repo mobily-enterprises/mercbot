@@ -57,7 +57,7 @@ export const moveGoing = (storage) => ["running", "switched"].includes(storage?.
  */
 export function moveProgress(move) {
   if (move.status === "switched") return "Switched. Putting the old copy away…";
-  if (move.stage === "waiting") return "Getting ready: the bots' computers go to sleep and their last saves finish.";
+  if (move.stage === "waiting") return "Getting ready: the chats' computers go to sleep and their last saves finish.";
   if (move.stage === "counting" || move.files === null) return "Counting the files…";
   if (move.stage === "commands") return "Waiting for the bots' commands that started before the move: they may still save files.";
   const count = (number) => number.toLocaleString("en");
