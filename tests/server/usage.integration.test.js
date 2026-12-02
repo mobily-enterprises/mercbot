@@ -93,11 +93,11 @@ test("every AI call, computer's time and command is recorded with what it cost a
   const computer = await recorder.startComputerTime({ computerId: "1", botId });
   for (let block = 0; block < 2; block += 1) assert.equal(await recorder.renewComputerTime(computer), true);
   assert.equal(await recorder.finishComputerTime(computer, 1250), true);
-  assert.equal(await recorder.finishComputerTime(await recorder.startComputerTime({ computerId: "2", botId }), 0), true, "one that couldn't start");
+  assert.equal(await recorder.release(await recorder.startComputerTime({ computerId: "2", botId })), true, "one that couldn't start is let go (D-206)");
   assert.equal(await sum(knex, "usage_daily", "seconds", { workspace_id: homeId, kind: "computer" }), 1250);
   assert.equal(await sum(knex, "usage_daily", "calls", { workspace_id: homeId, kind: "computer" }), 0);
   assert.equal(await sum(knex, "usage_daily", "cost_nano", { workspace_id: homeId, kind: "computer" }), 0);
-  assert.deepEqual((await knex("usage_events").where({ workspace_id: homeId, kind: "computer" }).orderBy("id")).map((row) => row.seconds), [1250, 0], "a row for each time it was awake");
+  assert.deepEqual((await knex("usage_events").where({ workspace_id: homeId, kind: "computer" }).orderBy("id")).map((row) => row.seconds), [1250], "a row for each time it was awake, none for one that couldn't start");
 
   // A command's computation is never stopped for what it uses, and is counted in seconds, without a row of its own.
   const command = await recorder.startComputation({ botId, userId: memberId });

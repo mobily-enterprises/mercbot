@@ -64,8 +64,8 @@ and take over (docs/architecture.md §3.5, decisions D-11 to D-14; D-112's D14 a
 **One computer per chat, run by its leader** (D14, D-112, D-197). A chat's computer belongs to the chat: everyone who
 can open the chat can watch it and use what is signed in on it (a Public chat's computer is the whole home's), and
 nothing on it reaches another chat. Only the chat's leader bot uses it (bots `records/leader.js`, `bots/bot-tools.md`):
-it has the computer's tools, is taught on it, gets a coding run's report and a held computer's warning, and its day is
-counted for it (`computerPlaces` `botPlaceOf`). Bots coming and going never put it to sleep; deleting the chat removes
+it has the computer's tools, is taught on it, gets a coding run's report and a held computer's warning, and its time
+awake is counted for it (`computerPlaces` `botPlaceOf`, `computerTime.js`, D-206). Bots coming and going never put it to sleep; deleting the chat removes
 it.
 
 **Keying.** The computer service is keyed by `computerId`, the chat's id. `chat_computers`, `chat_browser_state` and
@@ -547,7 +547,7 @@ for Stagehand's AI.
 - `tests/e2e/chat-computers.spec.ts`
 - `tests/e2e/live-screen.spec.ts`
 - `tests/server/computerManager.test.js`
-- `tests/server/computerDays.test.js`
+- `tests/server/computerTime.test.js`
 - `tests/server/xtermWindow.test.js`
 - `tests/server/standInDesktops.test.js`
 - `tests/server/resilience.integration.test.js`

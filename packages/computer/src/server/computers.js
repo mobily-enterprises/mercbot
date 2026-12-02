@@ -628,6 +628,8 @@ export function createComputers({
     clearInterval(sweeper);
     stopHearingRemoved?.();
     await local.shutdown();
+    // Its computers were put away without each going to sleep: the time each was awake is recorded now (D-19).
+    await time.stop();
     if (me) await records.forgetServer(me).catch(() => {});
   }
 

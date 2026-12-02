@@ -155,7 +155,7 @@ Each piece of work is counted once it's done, for the home, bot and person it wa
 
 - **An AI call** counts what the AI provider says it cost, or else what it used at that provider's list prices. A call that fails costs nothing. One cut off before it finishes, or that comes back without its own figures, is counted from its size, as an estimate.
 - **A picture**, or a photo read for the Vault, counts what the call to the pictures AI cost.
-- **A chat's computer** counts the time it's awake, for the bot that leads the chat. It costs nothing.
+- **A chat's computer** counts the time it's awake, paused while unused included, for the bot that leads the chat. It costs nothing.
 - **Commands** count the time they ran. They cost nothing.
 
 What your AI accounts have left is on each provider's own website.

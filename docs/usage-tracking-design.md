@@ -248,14 +248,15 @@ Every question was answered as recommended.
   provider's list prices (each provider's `prices` under `packages/account/src/server/providers/`), in whole
   nanodollars (a billionth of a dollar).
 - **Mercbot's own recorder** (`usage.js`) adds each finished piece of work to its day's and its month's totals
-  (`usage_daily`, `usage_monthly`, by home, bot, person and kind) and keeps an AI call's or a computer day's own row
-  (`usage_events`), in one transaction. It never holds, pauses or refuses work. A copy built on Mercbot may record
+  (`usage_daily`, `usage_monthly`, by home, bot, person and kind) and keeps an AI call's or each time a computer was
+  awake its own row (`usage_events`), in one transaction. It never holds, pauses or refuses work. A copy built on Mercbot may record
   work its own way through the optional `mercbot.usage-recorder` capability (`UsageRecorder` in `types.js`): it
   answers the meter's calls and the spending routes, names the columns it adds to the daily totals so they're
   archived too, and may refuse work before it starts (`refuseWork`, a 402 whose message says why).
-- **A computer's day** (UTC) is counted once, however often it wakes: opened as it wakes and counted once it has
-  started (a computer that can't start counts nothing), and counted again when a new day finds it awake
-  (`computer_days`; `packages/computer/src/server/computerDays.js`). **Computation** is a command's running time,
+- **A computer's time awake** (D-206; a day at a time, in `computer_days`, until 2 Dec 2026) is opened ten minutes at
+  a time as it wakes, renewed while it's awake (frozen too), and its seconds are recorded once, when it sleeps or its
+  server stops (`packages/computer/src/server/computerTime.js`); a computer that can't start lets its block go and
+  counts nothing. **Computation** is a command's running time,
   counted in seconds when it ends (`packages/files/src/server/shell.js`). Both are use, with no cost of their own.
 - **Screens:** Settings → Spending (this month, then a report of any day, week, month or range of days by day, kind,
   bot and person, in UTC, with **Download CSV**, whose last column is "Spent (USD)"), and the account menu's Spending

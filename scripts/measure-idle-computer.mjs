@@ -244,7 +244,7 @@ const manager = createComputerManager({
   },
   cdp,
   coding: { running: () => false, stop: async () => {} },
-  withDay: (_computerId, start) => start(),
+  withTime: (_computerId, start) => start(),
   noted: () => {}
 });
 

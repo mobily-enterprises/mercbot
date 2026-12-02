@@ -38,7 +38,7 @@ test("a wake puts the saved browser in place before the sandbox that shows it to
     },
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     coding: { stop: async () => {}, running: () => false },
-    withDay: (_computerId, start) => start(),
+    withTime: (_computerId, start) => start(),
     noted: () => {}
   });
   context.after(() => manager.shutdown());

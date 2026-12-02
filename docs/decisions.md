@@ -178,6 +178,11 @@ never lose their website sign-ins when a machine goes.
 - Servers find their own private address; `MERCBOT_SERVER_URL` overrides it.
 - Later: JSKIT's file storage for profile pictures moves off the local disk. *Done
   2026-11-11: they're on the files volume with bots' files (`genesis/program/files/files.md`).*
+- *Still single-server (2026-12-02, D-206): a computer's time awake lives in its server's memory
+  (`computerTime.js`) until it sleeps or its server stops, so a server that crashes loses the time of every computer
+  awake there, and a stretch awake across midnight (UTC) is all counted on the day it sleeps. To fix: record each ten-
+  minute block's seconds as it's renewed, so at most one block is lost and each block lands on its own day. Open
+  question for the person; not built.*
 
 ## D-20 — Office apps on every server, bot files on JuiceFS (2026-10-25)
 
@@ -1272,7 +1277,8 @@ a day (since D-197 a chat's computer, counted for its leader) and the computatio
   with what it really cost, like any AI call, for the home it's read in (`/api/w/:home/vault/read-photo`). A call asks
   for pictures when it asks for Gemini's image output; only those are counted per picture.
 - **A computer's day** (UTC) is counted once when it starts that day, however often it wakes. Commands' computation is
-  counted ten minutes at a time while they run.
+  counted ten minutes at a time while they run. *Changed by D-206 (2026-12-02): a computer is counted by the seconds
+  it's awake, recorded when it sleeps or its server stops, no longer once a day.*
 - **Counting never stops work.** Mercbot's own recorder (`usage.js`) never holds, pauses or refuses anything. A copy
   built on Mercbot may record work its own way through the optional `mercbot.usage-recorder` capability, which may
   refuse work before it starts (`refuseWork`, a 402 whose message says why); then nothing new starts: replies,
@@ -1299,7 +1305,8 @@ a day (since D-197 a chat's computer, counted for its leader) and the computatio
 - **What's kept (amending D-56's answer of three months' detail and hourly totals for good).** Following common
   practice for metering at this size, where per-call detail is billions of rows a year but only matters for checking
   and debugging for days:
-  - each AI call's and computer day's own row, 14 days, in daily partitions dropped whole; it isn't archived, since
+  - each AI call's and computer day's own row (*changed by D-206, 2026-12-02: each time a computer was awake*), 14
+    days, in daily partitions dropped whole; it isn't archived, since
     at 400,000 people it would be some 30 GB a year compressed for rows no one reads after that window; commands'
     computation has no per-call rows at all;
   - the daily totals, 13 months, in monthly partitions; then each month is written to archive files, one per
@@ -7506,3 +7513,36 @@ same formula worked out on a record (a script's test, a watch) now agree on an e
   `tests/server/appsFieldTypes.test.js`, "!= finds an empty field as formulas read it: "" or 0 differs from any other
   value, and not from itself", which checks each filter's SQL against the formula worked out on an empty record, and
   `tests/server/appsWhere.test.js` for `!(status == "Lost")`.
+
+## D-206 — A chat's computer is counted by its time awake, not by the day (2026-12-02)
+
+*Recorded in review: the owner made this change upstream (40a2074e, "Replace computer day tracking with time-based
+computerTime module") without a decision; the code cited D-73. Changes D-73's **A computer's day**.*
+
+- **What's counted.** A chat's computer (D-197: for its leader) is counted by the seconds it's awake, as commands'
+  computation is, no longer once per UTC day however often it woke. A first ten-minute block is opened before it starts
+  (computerManager's `withTime`), renewed before each runs out while it's awake, and its seconds are recorded once, when
+  it sleeps or when its server stops (D-19: the review's fix, `computerTime.js` `stop()`), measured on a clock that only
+  moves forward. A frozen computer (D-199) is awake, so its time counts. A wake that fails lets its block go
+  (`release`) and records nothing: no row and no totals (fixed in review; it had written a 0-second row, which
+  Spending showed as a $0 "Bots' own work" line).
+- **What's charged.** Nothing: Mercbot's own recorder (`usage.js` `finishComputerTime`) counts the seconds with
+  `cost_nano` 0, as it counted a computer's day. In the totals a computer's `calls` are now 0 and its `seconds` the
+  time awake (until 2 Dec 2026, `calls` held its days). Each time a computer was awake keeps its own `usage_events`
+  row for the 14 days detail is kept. Reports call the kind "Computer time" (was "Computer days"), and work for nobody
+  in particular is "Bots' own work"; `createReports` takes `kindNames`, so a copy may name kinds its way and kinds with
+  one name are one line.
+- **A break for copies with their own recorder** (`mercbot.usage-recorder`, `types.js` `UsageRecorder`):
+  `startComputerDay`, `countComputerDay` and `computerDay` are gone, and the meter's `startComputerDay` and
+  `computerDay` with them. A copy's recorder must now answer `startComputerTime(computer)` (may refuse with
+  `refuseWork`), `renewComputerTime(ticket)` every ten minutes awake (false puts the computer to sleep, saying
+  `TIME_REFUSED`) and `finishComputerTime(ticket, seconds)`, and `release(ticket)` for one that couldn't start. A copy
+  that still has only the old methods fails every wake.
+- **`computer_days`** is no longer written or read; the table stays (migrations only add), as do its resource and
+  filter.
+- **Still single-server** (recorded in D-19): the time awake lives in the server's memory until it sleeps or the
+  server stops, so a crash loses it, and time across midnight counts on the day it sleeps.
+
+Proved by `tests/server/computerTime.test.js`, `tests/server/meter.test.js`, `tests/server/usage.integration.test.js`
+and `tests/server/computers.integration.test.js` ("a computer's time awake is recorded for its chat's leader when it
+sleeps, and when its server stops while it's awake").

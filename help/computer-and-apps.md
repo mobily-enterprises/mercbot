@@ -138,7 +138,7 @@ Sleeping doesn't lose anything. When a computer sleeps, its browser is saved, si
 
 Computers share the servers they run on. If every computer on a server is busy, waking one can take a little longer, and occasionally you'll see a message that all computers are in use and to try again in a moment.
 
-A computer counts the time it's awake, for the bot that leads the chat; it goes to sleep after a few minutes unused. A command counts the time it runs. Both show in **Settings** > **Spending**, as **Computer time** and **Commands**, at no cost.
+A computer counts the time it's awake, for the bot that leads the chat, including while it's paused because nobody is using it; it goes to sleep after a few minutes unused. A command counts the time it runs. Both show in **Settings** > **Spending**, as **Computer time** and **Commands**, at no cost.
 
 ### Update and Reset
 

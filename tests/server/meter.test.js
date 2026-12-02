@@ -209,7 +209,8 @@ test("a computer's time and a command's computation are recorded for whom they n
       finishComputation: async (ticket, seconds) => recorded.push(["finish", ticket.id, seconds]),
       startComputerTime: async (computer) => (recorded.push(["start time", computer]), { id: "8" }),
       renewComputerTime: async (ticket) => (recorded.push(["renew time", ticket.id]), false),
-      finishComputerTime: async (ticket, seconds) => recorded.push(["finish time", ticket.id, seconds])
+      finishComputerTime: async (ticket, seconds) => recorded.push(["finish time", ticket.id, seconds]),
+      release: async (ticket) => recorded.push(["release", ticket.id])
     }
   });
   const block = await meter.track({ userId: "1", botId: "2" }, () => meter.startComputation({ workspaceId: "9" }));
@@ -220,12 +221,15 @@ test("a computer's time and a command's computation are recorded for whom they n
   assert.equal(awake.blockSeconds, 600, "a computer's time too");
   assert.equal(await awake.renew(), false, "the recorder's answer: false puts it to sleep");
   await awake.settle(90);
+  await (await meter.startComputerTime({ computerId: "6", botId: "5" })).release();
   assert.deepEqual(recorded, [
     ["start", { userId: "1", botId: "2", workspaceId: "9" }],
     ["renew", "7"],
     ["finish", "7", 42],
     ["start time", { computerId: "4", botId: "5", userId: null }],
     ["renew time", "8"],
-    ["finish time", "8", 90]
-  ]);
+    ["finish time", "8", 90],
+    ["start time", { computerId: "6", botId: "5" }],
+    ["release", "8"]
+  ], "a computer that couldn't start is let go, never finished (D-206)");
 });

@@ -20,7 +20,7 @@ test("once its server is stopping, no computer starts there again", async () => 
     browser: async () => null,
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     coding: { stop: async () => {} },
-    withDay: (_computerId, start) => start(),
+    withTime: (_computerId, start) => start(),
     noted: () => {},
     startBrowser: async (computer) => {
       started.push(computer.computerId);
@@ -50,7 +50,7 @@ test("a computer put to sleep to make room, and one refused because every comput
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     // Computer 2 is in the middle of a coding run, so it's busy for as long as it's awake.
     coding: { stop: async () => {}, running: (computer) => computer.computerId === "2" },
-    withDay: (_computerId, start) => start(),
+    withTime: (_computerId, start) => start(),
     noted: (event) => events.push(event),
     startBrowser: () => new Promise((_resolve, reject) => starts.push(reject))
   });
@@ -94,7 +94,7 @@ const managerWith = (overrides) => createComputerManager({
   browser: async () => null,
   cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
   coding: { stop: async () => {}, running: () => false },
-  withDay: (_computerId, start) => start(),
+  withTime: (_computerId, start) => start(),
   noted: () => {},
   ...overrides
 });

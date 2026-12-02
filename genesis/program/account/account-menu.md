@@ -102,10 +102,12 @@ nothing; a cut or figureless call is recorded as an estimate from its size (`cal
 `counting` share). Work run inside `meter.counting(calls, work)` also hears what each of its own AI calls used, once
 it ends, and nothing else the same person or bot does meanwhile: a discussion's cap counts its turns' calls so (D-115).
 A call made outside tracked work belongs to no one: it goes out unrecorded, with a warning. A computer's time is
-opened ten minutes at a time as it wakes (computerManager's `withTime`, `meter.startComputerTime`), so one that can't
-start counts nothing; `computerTime.js` renews it before each block runs out while it's awake, puts it to sleep when a
-renewal is refused (`TIME_REFUSED`), and records the seconds it was awake once it sleeps (the owner, 2 Dec 2026; until
-then a computer was counted a day at a time).
+opened ten minutes at a time as it wakes (computerManager's `withTime`, `meter.startComputerTime`), and one that can't
+start lets it go (`release`) and counts nothing; `computerTime.js` renews it before each block runs out while it's
+awake (frozen too, D-199), puts it to sleep when a renewal is refused (`TIME_REFUSED`), and records the seconds it was
+awake once it sleeps, or when its server stops (`stop()`, D-19), for every computer still awake there (D-206; until
+2 Dec 2026 a computer was counted a day at a time). Until then the time lives in the server's memory: a crash loses
+it, and a stretch across midnight is counted on the day it sleeps (D-19's open note).
 Commands' computation is opened ten minutes at a time (`meter.startComputation`, `COMPUTATION_BLOCK_SECONDS`);
 `shell.js` renews it while a command runs, stops the command when a renewal is refused, and records the seconds it ran.
 
@@ -133,11 +135,13 @@ thousand at a time, and `spending.tasks(homeId, reader)` adds up the last 30 day
 (`genesis/program/bots/routines.md`).
 
 A copy built on Mercbot may record work its own way (`mercbot.usage-recorder`, an optional capability, `UsageRecorder`
-in `types.js`). The meter then calls its `open`, `finish`, `release`, `startComputerDay`, `countComputerDay`,
-`computerDay`, `startComputation`, `renewComputation` and `finishComputation` in place of Mercbot's own, and the meter's
-`spentSince` and `pausedMessage` are its. Its `open`, `startComputerDay` and `startComputation` may refuse work before
-it starts by throwing `refuseWork(message, { code, notice })` (`@local/account/meter`: a 402 carrying `params.notice`,
-what a bot says in place of the work), and its `renewComputation` by answering false. Its `spending` (`summary`,
+in `types.js`). The meter then calls its `open`, `finish`, `release`, `startComputerTime`, `renewComputerTime`,
+`finishComputerTime`, `startComputation`, `renewComputation` and `finishComputation` in place of Mercbot's own, and the
+meter's `spentSince` and `pausedMessage` are its (D-206: `startComputerDay`, `countComputerDay` and `computerDay` are
+gone, and a copy's recorder with only those fails every wake). Its `open`, `startComputerTime` and `startComputation`
+may refuse work before it starts by throwing `refuseWork(message, { code, notice })` (`@local/account/meter`: a 402
+carrying `params.notice`, what a bot says in place of the work), and its `renewComputerTime` and `renewComputation` by
+answering false. Its `spending` (`summary`,
 `report`, `exportCsv`, `tasks`) answers the spending routes in the same shapes, which it may add to, and its
 `archivedColumns` are the whole-number columns it adds to `usage_daily`, archived after Mercbot's own and summed in the
 archive's check. `createSpending` and `createReports` take `spend`, the totals' measure that is what was spent
@@ -376,7 +380,7 @@ open General; the palette's section commands and See spending open their section
   too), a report of a Day, a Week, a Month or a Custom range of up to a year with a chart by day and the totals by kind,
   bot and, for owners and admins, person, with Download CSV (`MercbotSpendingReport.vue`, `MercbotSpendingChart.vue`,
   `spendingView.js`), and How spending is counted: the AI providers' cost of the copy's own keys' work, as each reports
-  it or at its list prices, with a bot's computer days and commands counted as use with no cost. When this month's
+  it or at its list prices, with a chat's computer's time awake and commands counted as use with no cost (D-206). When this month's
   spending can't be read it says "Your spending couldn't be loaded." with Try again.
 - **About:** the version, which updates itself.
 - Sections a copy built on Mercbot adds (`extensions.js` `settingsSections`, each `{ value, title, icon, component,
@@ -401,7 +405,8 @@ it doesn't think unless asked. A Flex call that's refused or waits 2 minutes goe
 - `tests/server/testPreviewAi.integration.test.js`
 - `tests/server/keys.test.js`
 - `tests/server/meter.test.js`
-- `tests/server/computerDays.test.js`
+- `tests/server/computerTime.test.js`
+- `tests/server/usage.integration.test.js`
 - `tests/client/spending.vitest.js`
 - `tests/client/helpGroups.vitest.js`
 - `tests/client/settingsSections.vitest.js`

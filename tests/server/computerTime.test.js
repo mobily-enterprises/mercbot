@@ -4,7 +4,7 @@ import { TIME_REFUSED, createComputerTime } from "../../packages/computer/src/se
 import { refuseWork } from "../../packages/account/src/server/meter.js";
 
 // A bot's computer is recorded for the time it's awake (D-73): a first block opened as it starts, the next before each
-// runs out while it's awake, and the seconds it was awake once it sleeps; one that couldn't start counts nothing, and
+// runs out while it's awake, and the seconds it was awake once it sleeps; one that couldn't start counts nothing (D-206), and
 // one whose next block isn't allowed goes to sleep.
 
 const BLOCK_SECONDS = 600;
@@ -23,7 +23,8 @@ function keptTime(context) {
           kept.events.push(`${computerId} renewed`);
           return !kept.refuse.has(computerId);
         },
-        settle: async (seconds) => kept.events.push(`${computerId} ${seconds} s`)
+        settle: async (seconds) => kept.events.push(`${computerId} ${seconds} s`),
+        release: async () => kept.events.push(`${computerId} let go`)
       };
     },
     sleep: async (computerId, why) => {
@@ -64,12 +65,12 @@ test("a computer whose next block isn't allowed goes to sleep, saying so, and is
   assert.deepEqual(kept.events, ["2 opened", "2 renewed", `2 ${BLOCK_SECONDS} s`]);
 });
 
-test("a computer that couldn't start counts nothing, and refused work doesn't start it", async (context) => {
+test("a computer that couldn't start has its first block let go, uncounted, and refused work doesn't start it", async (context) => {
   const kept = keptTime(context);
   await assert.rejects(kept.time.withTime("1", async () => {
     throw new Error("All 3 computers are in use right now. Try again in a moment.");
   }), /in use/u);
-  assert.deepEqual(kept.events, ["1 opened", "1 0 s"], "its first block is let go");
+  assert.deepEqual(kept.events, ["1 opened", "1 let go"], "its first block is let go, never recorded as 0 seconds");
   await kept.pass(BLOCK_SECONDS);
   assert.equal(kept.events.length, 2, "and it isn't kept as awake");
 

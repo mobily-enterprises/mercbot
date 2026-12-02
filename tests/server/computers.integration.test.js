@@ -555,6 +555,67 @@ test("refused, a coding run doesn't start: its computer can't open its time", as
   assert.deepEqual(await recorded(), { state: "asleep", error: PAUSED }, "it stays asleep, saying why");
 });
 
+// A computer is recorded for the time it's awake, once it sleeps (D-73). A server that stops (D-19) puts its computers
+// away without each going to sleep one by one, so the time of each still awake there is recorded as it stops, before
+// its shutdown is done: nothing a person is counted for lives only in a machine that's going.
+test("a computer's time awake is recorded for its chat's leader when it sleeps, and when its server stops while it's awake", async (context) => {
+  const knex = await connectTestDatabase();
+  const notices = createNotices({ knex });
+  const clock = moduleClock(context, "computer/src/server/computerTime.js");
+  const recorded = [];
+  const recorder = {
+    ...FREE_RECORDER,
+    startComputerTime: async (computer) => ({ computerId: computer.computerId, botId: computer.botId }),
+    finishComputerTime: async (ticket, seconds) => recorded.push([ticket.computerId, ticket.botId, seconds])
+  };
+  // A desktop that opens its computer's time as it wakes, as the real one does (computerManager's withTime), and,
+  // stopping, puts its computers away without telling each one asleep, as the real one's shutdown does.
+  const desktops = ({ changed, withTime }) => {
+    const states = new Map();
+    const status = (computerId) => ({ state: states.get(computerId) || "asleep", url: "", error: "" });
+    return {
+      async wake(computerId) {
+        await withTime(computerId, async () => states.set(computerId, "awake"));
+        await changed(computerId, status(computerId));
+        return { computerId };
+      },
+      async sleep(computerId) {
+        states.set(computerId, "asleep");
+        await changed(computerId, status(computerId));
+      },
+      status,
+      screen: () => null,
+      shutdown: async () => {}
+    };
+  };
+  const files = { store: (await volumeFor(context)).store, media: NO_CHECKS, shell: { available: () => false, detach: async () => {} } };
+  const computers = createComputers({
+    ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-time" }, notices, files,
+    meter: createMeter({ recorder }), placement: PLACE_HERE, createManager: desktops
+  });
+  await computers.register({ address: "127.0.0.1", port: 9 });
+  const userId = (await knex("users").first())?.id;
+  assert.ok(userId, "the test database needs a user row");
+  const [slept, left] = [await testBot(knex, userId, { name: "Sleeper" }), await testBot(knex, userId, { name: "Stayer" })];
+  context.after(async () => {
+    await computers.shutdown();
+    await notices.close();
+    await knex("bots").whereIn("id", [slept.id, left.id]).del();
+    await knex("mercbot_servers").where({ id: "integration-time" }).del();
+    await knex.destroy();
+  });
+
+  await computers.wake(String(slept.conversation_id));
+  await computers.wake(String(left.conversation_id));
+  await clock.advance(90_000);
+  // jskit-test: fixed-wait - not a wait: computers.sleep puts the chat's computer to sleep; the clock is the test's
+  await computers.sleep(String(slept.conversation_id));
+  assert.deepEqual(recorded, [[String(slept.conversation_id), String(slept.id), 90]], "the one put to sleep, its 90 seconds");
+  await clock.advance(30_000);
+  await computers.shutdown();
+  assert.deepEqual(recorded.slice(1), [[String(left.conversation_id), String(left.id), 120]], "the one still awake as its server stopped, its 120 seconds");
+});
+
 test("a server shut down while it registers starts nothing after: it hears no notices, keeps no timer and leaves no row", async (context) => {
   const knex = await connectTestDatabase();
   const volume = await mkdtemp(path.join(os.tmpdir(), "mercbot-volume-"));

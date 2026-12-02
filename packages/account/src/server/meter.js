@@ -158,7 +158,7 @@ export function createMeter({ recorder, recordError }) {
    * Opens a first block of a bot's computer's time before it starts, for whom `computer` names or else the work in
    * progress. Throws the recorder's refusal (refuseWork) when it won't have it. Answers the block: renew() it each block
    * (blockSeconds) while the computer is awake (false: put it to sleep), and settle(seconds) when it sleeps, with the
-   * seconds it was awake (0 when it couldn't start).
+   * seconds it was awake; one that couldn't start is let go with release(), and counts nothing (D-206).
    * @param {{ computerId: string, botId?: string, userId?: string, workspaceId?: string }} computer
    */
   async function startComputerTime(computer) {
@@ -166,7 +166,8 @@ export function createMeter({ recorder, recordError }) {
     return Object.freeze({
       blockSeconds: COMPUTATION_BLOCK_SECONDS,
       renew: () => recorder.renewComputerTime(ticket),
-      settle: (seconds) => recorder.finishComputerTime(ticket, seconds)
+      settle: (seconds) => recorder.finishComputerTime(ticket, seconds),
+      release: async () => recorder.release(ticket)
     });
   }
 

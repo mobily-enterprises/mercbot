@@ -36,12 +36,12 @@ const FREE_RECORDER = Object.freeze({
   open: async () => ({ id: "0" }),
   finish: async () => true,
   release: async () => true,
-  startComputerDay: async () => null,
-  countComputerDay: async () => true,
-  computerDay: async () => true,
   startComputation: async () => ({ id: "0" }),
   renewComputation: async () => true,
-  finishComputation: async () => true
+  finishComputation: async () => true,
+  startComputerTime: async () => ({ id: "0" }),
+  renewComputerTime: async () => true,
+  finishComputerTime: async () => true
 });
 
 /** Desktops that only sleep and reset, in memory, logging each reset. */

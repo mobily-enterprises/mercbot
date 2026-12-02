@@ -57,7 +57,7 @@ function managerOn(context, { holdEnding = async () => true, ...overrides } = {}
     browser: async () => null,
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     coding: { stop: async () => {}, running: () => false },
-    withDay: (_computerId, start) => start(),
+    withTime: (_computerId, start) => start(),
     noted: (event) => events.push(event),
     startBrowser: async () => ({ cdpUrl: "ws://browser", extensionCdpUrl: "ws://inside", saved: { cookies: [], url: "" } }),
     libraries,

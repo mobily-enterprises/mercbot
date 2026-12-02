@@ -71,7 +71,7 @@ function managerOn(context, { freezer = null, snapshot = null, ...overrides } = 
     browser: async () => null,
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     coding: { stop: async () => {}, running: (computer) => Boolean(computer.codingNow) },
-    withDay: (_computerId, start) => start(),
+    withTime: (_computerId, start) => start(),
     noted: () => {},
     startBrowser: async (computer) => {
       wakes.push(computer.computerId);
