@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AccountError } from "./accountError.js";
 
-// Metering (D-56, D-73): every AI call, a computer's day and its commands' computation are recorded for the home,
+// Metering (D-56, D-73): every AI call, a computer's time and its commands' computation are recorded for the home,
 // person and bot they were for. Work done for someone runs inside a meter's track(); every AI request, text or
 // pictures, whichever provider serves it, goes through createMeteredFetch's fetch. The meter's recorder opens the call
 // before it goes out and finishes it, with the provider's own figures, before handing back the response; a call that
@@ -9,7 +9,7 @@ import { AccountError } from "./accountError.js";
 // piece of work used and what it cost at its provider; a copy built on Mercbot may provide its own
 // (`mercbot.usage-recorder`), which may refuse work before it starts (refuseWork).
 
-/** Commands' computation is opened a block at a time, ten minutes of it, renewed while they run. */
+/** Commands' computation, and a computer's time, is opened a block at a time, ten minutes of it, renewed while they run. */
 export const COMPUTATION_BLOCK_SECONDS = 600;
 
 /** The status of work a recorder refused before it started. */
@@ -114,7 +114,7 @@ export function currentPerson() {
  * them through `recorder` (usage.js, or the copy's own). The AI providers' failures inside tracked work go to
  * `recordError`.
  * @param {object} dependencies
- * @param {Pick<import("./types.js").UsageRecorder, "open" | "finish" | "startComputerDay" | "countComputerDay" | "computerDay" | "release" | "startComputation" | "renewComputation" | "finishComputation">} dependencies.recorder
+ * @param {Pick<import("./types.js").UsageRecorder, "open" | "finish" | "release" | "startComputation" | "renewComputation" | "finishComputation" | "startComputerTime" | "renewComputerTime" | "finishComputerTime">} dependencies.recorder
  * @param {(failure: { kind: string, provider: string, status: number | null, message: string }) => Promise<void>} [dependencies.recordError]
  */
 export function createMeter({ recorder, recordError }) {
@@ -155,23 +155,19 @@ export function createMeter({ recorder, recordError }) {
   }
 
   /**
-   * Opens a bot's computer's day before it starts, for whom `computer` names or else the work in progress: null when
-   * that day is recorded already. Throws the recorder's refusal (refuseWork) when it won't have it. Answers the day:
-   * count() it once the computer has started, or release() it when it couldn't start.
+   * Opens a first block of a bot's computer's time before it starts, for whom `computer` names or else the work in
+   * progress. Throws the recorder's refusal (refuseWork) when it won't have it. Answers the block: renew() it each block
+   * (blockSeconds) while the computer is awake (false: put it to sleep), and settle(seconds) when it sleeps, with the
+   * seconds it was awake (0 when it couldn't start).
    * @param {{ computerId: string, botId?: string, userId?: string, workspaceId?: string }} computer
    */
-  async function startComputerDay(computer) {
-    const ticket = await recorder.startComputerDay({ ...currentWho(), ...computer });
-    return ticket && Object.freeze({ count: () => recorder.countComputerDay(ticket), release: () => recorder.release(ticket) });
-  }
-
-  /**
-   * Records an awake computer's new day, for whom `computer` names or else the work in progress. Throws the recorder's
-   * refusal when it won't have it.
-   * @param {{ computerId: string, botId?: string, userId?: string, workspaceId?: string }} computer
-   */
-  function computerDay(computer) {
-    return recorder.computerDay({ ...currentWho(), ...computer });
+  async function startComputerTime(computer) {
+    const ticket = await recorder.startComputerTime({ ...currentWho(), ...computer });
+    return Object.freeze({
+      blockSeconds: COMPUTATION_BLOCK_SECONDS,
+      renew: () => recorder.renewComputerTime(ticket),
+      settle: (seconds) => recorder.finishComputerTime(ticket, seconds)
+    });
   }
 
   /**
@@ -193,8 +189,7 @@ export function createMeter({ recorder, recordError }) {
     track,
     currentMeter,
     counting,
-    startComputerDay,
-    computerDay,
+    startComputerTime,
     startComputation
   });
 }

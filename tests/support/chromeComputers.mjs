@@ -125,7 +125,7 @@ export async function servers(context) {
           })
         },
         coding: { running: () => false, stop: async () => {} },
-        withDay: (_computerId, start) => start(),
+        withTime: (_computerId, start) => start(),
         noted: () => {},
         // The computer's files, which its sandbox shows its browser at /files, are in the test's folder.
         fileForBrowser: (_computerId, file) => path.join(dir, "files", file.slice("/files/".length)),

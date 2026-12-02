@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { TIME_REFUSED, createComputerTime } from "../../packages/computer/src/server/computerTime.js";
+import { refuseWork } from "../../packages/account/src/server/meter.js";
+
+// A bot's computer is recorded for the time it's awake (D-73): a first block opened as it starts, the next before each
+// runs out while it's awake, and the seconds it was awake once it sleeps; one that couldn't start counts nothing, and
+// one whose next block isn't allowed goes to sleep.
+
+const BLOCK_SECONDS = 600;
+
+/** Computers' time kept as "<computer> <what>", with the clock the test moves and the blocks it refuses. */
+function keptTime(context) {
+  context.mock.timers.enable({ apis: ["setInterval"] });
+  const kept = { at: 0, events: [], slept: [], refuse: new Set(), refuseStart: null };
+  kept.time = createComputerTime({
+    start: async (computerId) => {
+      if (kept.refuseStart) throw kept.refuseStart;
+      kept.events.push(`${computerId} opened`);
+      return {
+        blockSeconds: BLOCK_SECONDS,
+        renew: async () => {
+          kept.events.push(`${computerId} renewed`);
+          return !kept.refuse.has(computerId);
+        },
+        settle: async (seconds) => kept.events.push(`${computerId} ${seconds} s`)
+      };
+    },
+    sleep: async (computerId, why) => {
+      kept.slept.push([computerId, why]);
+      kept.time.changed(computerId, "asleep");
+    },
+    now: () => kept.at
+  });
+  /** Moves the clock and the computers' block timers on. */
+  kept.pass = async (seconds) => {
+    kept.at += seconds * 1000;
+    context.mock.timers.tick(seconds * 1000);
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  return kept;
+}
+
+test("a computer's time is the seconds it was awake, its next block opened before each runs out", async (context) => {
+  const kept = keptTime(context);
+  const { time } = kept;
+  await time.withTime("1", async () => time.changed("1", "waking"));
+  time.changed("1", "awake");
+  await kept.pass(BLOCK_SECONDS);
+  await kept.pass(150);
+  time.changed("1", "asleep");
+  assert.deepEqual(kept.events, ["1 opened", "1 renewed", "1 750 s"], "750 seconds awake, over two blocks");
+  await kept.pass(BLOCK_SECONDS);
+  time.changed("1", "asleep");
+  assert.equal(kept.events.length, 3, "an asleep computer is neither renewed nor recorded again");
+});
+
+test("a computer whose next block isn't allowed goes to sleep, saying so, and is recorded the time it was awake", async (context) => {
+  const kept = keptTime(context);
+  await kept.time.withTime("2", async () => {});
+  kept.refuse.add("2");
+  await kept.pass(BLOCK_SECONDS);
+  assert.deepEqual(kept.slept, [["2", TIME_REFUSED]]);
+  assert.deepEqual(kept.events, ["2 opened", "2 renewed", `2 ${BLOCK_SECONDS} s`]);
+});
+
+test("a computer that couldn't start counts nothing, and refused work doesn't start it", async (context) => {
+  const kept = keptTime(context);
+  await assert.rejects(kept.time.withTime("1", async () => {
+    throw new Error("All 3 computers are in use right now. Try again in a moment.");
+  }), /in use/u);
+  assert.deepEqual(kept.events, ["1 opened", "1 0 s"], "its first block is let go");
+  await kept.pass(BLOCK_SECONDS);
+  assert.equal(kept.events.length, 2, "and it isn't kept as awake");
+
+  kept.refuseStart = refuseWork("This home's work is paused.", { code: "work_paused" });
+  await assert.rejects(kept.time.withTime("2", async () => assert.fail("it doesn't start")), (error) => error.code === "work_paused");
+});

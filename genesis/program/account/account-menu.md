@@ -1,6 +1,6 @@
 # Account menu services
 
-Records what every AI call, computer's day and command uses for its home, person and bot, with what each AI call cost
+Records what every AI call, computer's time and command uses for its home, person and bot, with what each AI call cost
 at its provider, reports the spending, answers who runs this copy, and keeps the Vault (D-16, D-17, D-56, D-73,
 D-76, docs/architecture.md §3.8).
 
@@ -15,7 +15,7 @@ D-76, docs/architecture.md §3.8).
 - `packages/account/src/server/reports.js`
 - `packages/account/src/server/retention.js`
 - `packages/account/src/server/tableResources.js`
-- `packages/computer/src/server/computerDays.js`
+- `packages/computer/src/server/computerTime.js`
 - `packages/account/src/server/accountService.js`
 - `packages/account/src/server/registerRoutes.js`
 - `packages/account/src/server/mediaCheck.js`
@@ -101,9 +101,11 @@ usage) and finishes the call before handing back its answer, a streamed reply wh
 nothing; a cut or figureless call is recorded as an estimate from its size (`callFigures`, which the recorder and
 `counting` share). Work run inside `meter.counting(calls, work)` also hears what each of its own AI calls used, once
 it ends, and nothing else the same person or bot does meanwhile: a discussion's cap counts its turns' calls so (D-115).
-A call made outside tracked work belongs to no one: it goes out unrecorded, with a warning. A computer's day (UTC) is opened as it wakes and counted once it has
-started (computerManager's `withDay`, `meter.startComputerDay`), so one that can't start counts nothing, and is counted
-when a new day finds it awake (`computerDays.js`, `meter.computerDay`, which puts it to sleep when that's refused).
+A call made outside tracked work belongs to no one: it goes out unrecorded, with a warning. A computer's time is
+opened ten minutes at a time as it wakes (computerManager's `withTime`, `meter.startComputerTime`), so one that can't
+start counts nothing; `computerTime.js` renews it before each block runs out while it's awake, puts it to sleep when a
+renewal is refused (`TIME_REFUSED`), and records the seconds it was awake once it sleeps (the owner, 2 Dec 2026; until
+then a computer was counted a day at a time).
 Commands' computation is opened ten minutes at a time (`meter.startComputation`, `COMPUTATION_BLOCK_SECONDS`);
 `shell.js` renews it while a command runs, stops the command when a renewal is refused, and records the seconds it ran.
 
@@ -112,12 +114,12 @@ bot (a bot's home, maker and name are read once every ten minutes) and never ref
 answers, a command's renewal always says yes, and `pausedMessage` is null for every home. An AI call's cost
 (`cost_nano`, whole nanodollars in bigint) is what its provider reported (DeepInfra's `estimated_cost`), else its tokens
 at the provider's list prices (`providerCostNano` in `cost.js`: Gemini's picture model's for pictures, its reading
-model's, `readingPrices`, for the rest); a computer's day and a command's seconds are counted as use with no cost. Each
+model's, `readingPrices`, for the rest); a computer's and a command's seconds are counted as use with no cost. Each
 finished piece of work adds to `usage_daily` (by home, day, bot, person and kind, kept 13 months) and `usage_monthly`
-(by month, kept for good), and an AI call and a computer's day keep their own row in `usage_events` (kept 14 days in
-daily partitions), in one transaction, again if a first use of a row raced another server's. `computer_days` keeps the
-day each computer was last counted, so a day is counted once however often it wakes. The measures are calls (days, for
-a computer; none for commands), estimated calls, cache-hit, cache-miss and output tokens, images, seconds and
+(by month, kept for good), and an AI call and each time a computer was awake keep their own row in `usage_events` (kept 14 days in
+daily partitions), in one transaction, again if a first use of a row raced another server's. `computer_days` kept the
+day each computer was last counted while computers were counted by the day; nothing writes it now. The measures are
+calls (none for a computer or commands; a computer's days before 2 Dec 2026), estimated calls, cache-hit, cache-miss and output tokens, images, seconds and
 `cost_nano`. `spentSince({ workspaceId, userId, botId, since })`, a goal's spending in dollars, adds up the calls' own
 rows while they're kept and the daily totals after that. The account keeps these four tables with what work used and
 its cost, and the archive's claims in a table of their own, `usage_jobs`. Work a recurring task runs for (a routine's
@@ -162,7 +164,10 @@ Mercbot adds under it in the account menu (a line, whether it needs the reader's
 that opens Settings → Spending; null, false and null in Mercbot's own). `GET …/spending?from=&to=` is a report of 1 to
 366 days, `{ scope, from, to, daysKept, totalNano, byDay, byKind, byBot, byPerson }`, each row with `spentNano`, by day,
 kind, bot and, for owners and admins, person: from `usage_daily` within its 13 months, and a whole older month from
-`usage_monthly`, without days; any other range older than 13 months is 400 `report_range_too_old`.
+`usage_monthly`, without days; any other range older than 13 months is 400 `report_range_too_old`. Each `byKind` row
+has its `name`; a copy built on Mercbot may name the kinds its way (`createReports`' `kindNames`), and kinds given one
+name are one row. Work no person asked for (a chat's computer, a bot tidying its memory) is the person row named
+**Bots' own work**, which the report explains under it.
 `GET …/spending/export?from=&to=` is the same as a CSV, one line per day, or per month for an older month, bot, person
 and kind, with the columns Bot, Person, Kind, Uses, Pictures, Seconds and Spent (USD), streamed a page of totals at a
 time, formula-like names prefixed with an apostrophe. No route answers a bot's spending on its own, and no bot shows a

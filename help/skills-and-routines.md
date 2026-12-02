@@ -160,7 +160,7 @@ For buttons in an app that hand a bot a task, see [Logic: formulas, scripts and 
 | One watch run | Shows up to 20 records; the rest are counted |
 | A teaching recording | 10 minutes |
 
-Routine runs, watch runs and skills are ordinary bot work, counted like any reply, computer days and commands included; **Settings** > **Spending** shows what they came to, and **Settings** > **Recurring tasks** what each routine and watch cost in the last 30 days. A long job that runs out of time or steps ends with the bot's own account of what it did and what's left.
+Routine runs, watch runs and skills are ordinary bot work, counted like any reply, computers' time and commands included; **Settings** > **Spending** shows what they came to, and **Settings** > **Recurring tasks** what each routine and watch cost in the last 30 days. A long job that runs out of time or steps ends with the bot's own account of what it did and what's left.
 
 ## Why didn't it run?
 

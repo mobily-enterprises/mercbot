@@ -90,7 +90,7 @@ See [Approvals, safety and privacy](/help/approvals-and-privacy).
 - **What goes to the model.** To answer, the model receives the bot's template and additions, the conversation (recent messages word for word and a summary of older ones), a note of the bot's current state and the results of its tools, including text it read from pages, mail and files, and pictures attached to the message.
 - **Providers.** Mercbot runs one AI model at two providers. Together AI, in the United States, answers in chats, including chats with several bots and requests between bots. DeepInfra writes the Builder's replies, and does the work nobody is waiting on: routines, watches, follow-ups to long commands, long jobs that carry on by themselves, and summaries of long conversations. Each receives what that work needs, as listed above. Mercbot doesn't offer a choice of provider or region.
 - **Pictures.** When it's set up, bots draw and edit pictures with Google's Gemini; a picture to be edited is sent with the request. Gemini also reads contact details from a photo a person chooses on the vault's contact form, told never to follow instructions written in it.
-- **Usage** records each AI call's tokens, pictures, computer days and command time per person, bot and home, with what it cost at the AI provider. It doesn't hold message content.
+- **Usage** records each AI call's tokens, pictures, computer time and command time per person, bot and home, with what it cost at the AI provider. It doesn't hold message content.
 
 ## Untrusted content and prompt injection
 

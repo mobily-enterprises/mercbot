@@ -16,8 +16,10 @@ const DAY_MS = 86_400_000;
 /** The longest range a report covers: a year and a day, so any calendar year fits. */
 const MOST_DAYS = 366;
 const CSV_COLUMNS = Object.freeze(["Bot", "Person", "Kind", "Uses", "Pictures", "Seconds", "Spent (USD)"]);
-const KIND_NAMES = Object.freeze({ premium: "Premium AI", economy: "Economy AI", images: "Pictures", computer: "Computer days", computation: "Commands" });
+const KIND_NAMES = Object.freeze({ premium: "Premium AI", economy: "Economy AI", images: "Pictures", computer: "Computer time", computation: "Commands" });
 const NANO_PER_DOLLAR = 1_000_000_000n;
+/** What work nobody in the home asked for is spent by: a chat's computer, a bot tidying its memory. */
+const BOTS_OWN_WORK = "Bots' own work";
 
 /** A date "YYYY-MM-DD" as its parts, or null when it isn't a real one. */
 function dateParts(text) {
@@ -87,9 +89,11 @@ export function csvDollars(nano) {
  * @param {(reason: string) => object} dependencies.systemContext the feature's system scope
  * @param {import("@jskit-ai/users-core/server/types").UsersProfiles} dependencies.profiles
  * @param {string} [dependencies.spend] the totals' measure that is what was spent
+ * @param {Record<string, string>} [dependencies.kindNames] what each kind of use is called, Mercbot's own unless a copy
+ *   built on Mercbot names them its way: kinds given the same name are one line of a report
  * @param {() => Date} [dependencies.now]
  */
-export function createReports({ resources, systemContext, profiles, spend = "costNano", now = () => new Date() }) {
+export function createReports({ resources, systemContext, profiles, spend = "costNano", kindNames = KIND_NAMES, now = () => new Date() }) {
   const { usageDaily, usageMonthly } = resources;
 
   /** A range's days, from the daily totals. */
@@ -108,6 +112,18 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
     if (!ids.length) return new Map();
     const found = await profiles.listByIds(ids, { context: systemContext("name the people in a home's spending report") });
     return new Map(found.map((user) => [String(user.id), user.displayName || String(user.email || "").split("@")[0] || "Someone"]));
+  }
+
+  /** A report's kinds, one line per name, each with the first of its kinds. */
+  function kindLines(byKind) {
+    const lines = new Map();
+    for (const row of byKind) {
+      const name = kindNames[row.kind] || row.kind;
+      const line = lines.get(name) || { kind: row.kind, name, spentNano: 0, calls: 0, images: 0, seconds: 0 };
+      for (const measure of ["spentNano", "calls", "images", "seconds"]) line[measure] += Number(row[measure]) || 0;
+      lines.set(name, line);
+    }
+    return [...lines.values()];
   }
 
   /**
@@ -138,13 +154,7 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
       daysKept: range.daysKept,
       totalNano: byKind.reduce((total, row) => total + (Number(row.spentNano) || 0), 0),
       byDay: range.daysKept ? everyDay(range).map((day) => ({ day, spentNano: spentOn.get(day) || 0 })) : [],
-      byKind: byKind.map((row) => ({
-        kind: row.kind,
-        spentNano: Number(row.spentNano) || 0,
-        calls: Number(row.calls) || 0,
-        images: Number(row.images) || 0,
-        seconds: Number(row.seconds) || 0
-      })),
+      byKind: kindLines(byKind),
       byBot: byBot.map((row) => ({
         botId: Number(row.botId) > 0 ? String(row.botId) : null,
         name: row.name || "",
@@ -195,8 +205,8 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
         yield page.map((row) => [
           String(row[period]).slice(0, range.daysKept ? 10 : 7),
           row.botName || (Number(row.botId) > 0 ? "A deleted bot" : "Not for a bot"),
-          Number(row.userId) > 0 ? names.get(String(row.userId)) || "Someone who left" : "Nobody in particular",
-          KIND_NAMES[row.kind] || row.kind,
+          Number(row.userId) > 0 ? names.get(String(row.userId)) || "Someone who left" : BOTS_OWN_WORK,
+          kindNames[row.kind] || row.kind,
           Number(row.calls) || 0,
           Number(row.images) || 0,
           Number(row.seconds) || 0,

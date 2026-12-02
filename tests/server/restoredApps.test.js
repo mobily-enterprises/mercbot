@@ -72,7 +72,7 @@ function managerWith({ kept = [], openNow = () => [], puppeteer = null } = {}) {
     browser: async () => null,
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     coding: { stop: async () => {}, running: () => false },
-    withDay: (_computerId, start) => start(),
+    withTime: (_computerId, start) => start(),
     noted: () => {},
     startBrowser: async (computer) => {
       computer.profile = `/data/computers/bot-${computer.computerId}`;

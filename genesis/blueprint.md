@@ -60,9 +60,9 @@ change it. A bot sees sign-in codes and links only in mailboxes the person
 asking connected, and someone who leaves a home takes the accounts they added there.
 The AI behind the bots runs on the copy's own provider keys, one for each of
 Mercbot's three kinds of AI (D-72). There are no plans: what the bots use (their
-AI, pictures, a computer's days and commands) is counted for its home, person
-and bot, with what each AI call cost at its provider (a computer's days and
-commands cost nothing), and every bot shows what it cost this month. Spending is
+AI, pictures, a computer's time awake and commands) is counted for its home,
+person and bot, with what each AI call cost at its provider (a computer's time
+and commands cost nothing), and every bot shows what it cost this month. Spending is
 only reported: nothing is ever paused or refused because of it.
 
 ## Mercbot as an app

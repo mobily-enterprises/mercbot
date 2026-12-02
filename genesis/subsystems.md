@@ -316,7 +316,7 @@ so open pages on any server hear about changes made on another (D-15).
 
 ## `account` Account menu services
 
-Owns usage (every AI call, picture, computer's day and command, D-73, with what each AI call cost at its provider),
+Owns usage (every AI call, picture, computer's time and command, D-73, with what each AI call cost at its provider),
 what each recurring task (a routine's or a watch's runs) used and cost per day, with its runs (`usage_tasks_daily`,
 D-132), the meter around that work and the recorder that counts it, which a copy built on Mercbot may replace
 (`mercbot.usage-recorder`), the spending reports (D-76), the archive of old usage, Mercbot's three kinds of AI and

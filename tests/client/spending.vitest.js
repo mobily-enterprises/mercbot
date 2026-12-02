@@ -50,8 +50,11 @@ describe("a month's spending", () => {
     expect(kindAmount({ kind: "images", calls: 3, images: 3 })).toBe("3 pictures");
     expect(kindAmount({ kind: "images", calls: 4, images: 3 })).toBe("3 pictures, 1 photo read");
     expect(kindAmount({ kind: "images", calls: 2, images: 0 })).toBe("2 photos read");
+    expect(kindAmount({ kind: "computer", seconds: 4500 })).toBe("1 h 15 min awake");
+    expect(kindAmount({ kind: "computer", seconds: 0 })).toBe("0 s awake");
+    // Before 2 Dec 2026 a computer was counted by the day; a period that includes those days says both.
     expect(kindAmount({ kind: "computer", calls: 3 })).toBe("3 days");
-    expect(kindAmount({ kind: "computer", calls: 1 })).toBe("1 day");
+    expect(kindAmount({ kind: "computer", calls: 1, seconds: 600 })).toBe("10 min awake, 1 day");
     expect(kindAmount({ kind: "computation", seconds: 42 })).toBe("42 s running");
     expect(duration(3600)).toBe("1 h");
     expect(duration(150)).toBe("3 min");

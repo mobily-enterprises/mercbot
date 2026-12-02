@@ -72,12 +72,12 @@ async function writeUse(address: string, botName: string, uses: Use[], { monthsB
   };
 }
 
-// $1.88 in all by Otto: $1.23 of premium AI, two pictures for $0.20 and a computer day (counted, with no cost) for the
-// person, and $0.45 of economy AI for nobody in particular.
+// $1.88 in all by Otto: $1.23 of premium AI, two pictures for $0.20 and an hour and a half of its computer's time
+// (counted, with no cost) for the person, and $0.45 of economy AI for nobody in particular.
 const OTTO_USE: Use[] = [
   ["person", "premium", { calls: 3, cost_nano: 1_230_000_000 }],
   ["person", "images", { calls: 2, images: 2, cost_nano: 200_000_000 }],
-  ["person", "computer", { calls: 1 }],
+  ["person", "computer", { seconds: 5400 }],
   ["nobody", "economy", { calls: 5, cost_nano: 450_000_000 }]
 ];
 
@@ -165,12 +165,13 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
     await expect(spending.locator(".mb-report__line").filter({ hasText: "Economy AI" })).toContainText("$0.45");
     await expect(spending.locator(".mb-report__line").filter({ hasText: "Pictures" })).toContainText("2 pictures");
     await expect(spending.locator(".mb-report__line").filter({ hasText: "Pictures" })).toContainText("$0.20");
-    await expect(spending.locator(".mb-report__line").filter({ hasText: "Computer days" })).toContainText("1 day");
-    await expect(spending.locator(".mb-report__line").filter({ hasText: "Computer days" })).toContainText("$0.00");
+    await expect(spending.locator(".mb-report__line").filter({ hasText: "Computer time" })).toContainText("1 h 30 min awake");
+    await expect(spending.locator(".mb-report__line").filter({ hasText: "Computer time" })).toContainText("$0.00");
     await expect(spending.getByTestId("report-person")).toHaveCount(2);
-    await expect(spending.getByTestId("report-person").filter({ hasText: "Nobody in particular" })).toContainText("$0.45");
+    await expect(spending.getByTestId("report-person").filter({ hasText: "Bots' own work" })).toContainText("$0.45");
+    await expect(spending.getByText("Bots' own work is what nobody asked for at the time", { exact: false })).toBeVisible();
     await expect(settings.getByText("Spending is what your own keys' work costs at the AI providers, as each provider reports it", { exact: false })).toBeVisible();
-    await expect(settings.getByText("Chats' computer days and bots' commands are counted as use, with no cost.", { exact: false })).toBeVisible();
+    await expect(settings.getByText("The time chats' computers are awake and bots' commands run is counted as use, with no cost.", { exact: false })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("spending-wide.png") });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(spending).toBeVisible();
@@ -251,7 +252,7 @@ test("the person reads what was spent by day, week and range, and downloads it a
     const bot = use.bot.name;
     expect(lineOf("Premium AI")).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},[^,]+,Premium AI,30,0,0,15$`, "u"));
     expect(lineOf("Pictures")).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},[^,]+,Pictures,10,10,0,1\\.55$`, "u"));
-    expect(lineOf("Economy AI")).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},Nobody in particular,Economy AI,40,0,0,4\\.45$`, "u"));
+    expect(lineOf("Economy AI")).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},Bots' own work,Economy AI,40,0,0,4\\.45$`, "u"));
 
     // A month older than the day-by-day totals: its monthly totals, described as the whole month, without a chart.
     for (let back = 0; back < 14; back += 1) await report.getByRole("button", { name: "Earlier" }).click();

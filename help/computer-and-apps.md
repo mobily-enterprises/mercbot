@@ -24,7 +24,7 @@ The computer can see the chat's folder and your home's, never one bot's own fold
 
 ### The chat's leader
 
-One bot in each chat leads it: the first bot in the chat, or the one chosen in **Chat details**. Only the leader uses the chat's computer, for web pages, sign-ins, coding and being taught a task, and only the leader runs routines in that chat. Its computer days are counted for it.
+One bot in each chat leads it: the first bot in the chat, or the one chosen in **Chat details**. Only the leader uses the chat's computer, for web pages, sign-ins, coding and being taught a task, and only the leader runs routines in that chat. Its computer's time is counted for it.
 
 - **Who leads.** In **Chat details**, the leader is listed first among the bots, marked "· leads this chat".
 - **Choosing another.** Anyone who may invite bots to the chat can select the star beside another bot, **Make *Chef* leader**. The chat says so: "Chef leads this chat now: it uses the chat's computer and runs its routines."
@@ -138,7 +138,7 @@ Sleeping doesn't lose anything. When a computer sleeps, its browser is saved, si
 
 Computers share the servers they run on. If every computer on a server is busy, waking one can take a little longer, and occasionally you'll see a message that all computers are in use and to try again in a moment.
 
-A computer counts one day when it first starts each day (UTC), however often it wakes that day, counted for the bot that leads the chat, and a command counts the time it runs. Both show in **Settings** > **Spending**, as **Computer days** and **Commands**, at no cost.
+A computer counts the time it's awake, for the bot that leads the chat; it goes to sleep after a few minutes unused. A command counts the time it runs. Both show in **Settings** > **Spending**, as **Computer time** and **Commands**, at no cost.
 
 ### Update and Reset
 

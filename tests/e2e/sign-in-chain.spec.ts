@@ -269,7 +269,7 @@ test.beforeAll(async () => {
     browser: async () => null,
     cdp: {},
     coding: { running: () => false, stop: () => {} },
-    withDay: (_computerId: string, start: () => Promise<unknown>) => start(),
+    withTime: (_computerId: string, start: () => Promise<unknown>) => start(),
     startBrowser: async () => ({ cdpUrl, extensionCdpUrl: cdpUrl, saved: { cookies: [], url: "" } }),
     libraries: async () => ({ Stagehand: standInStagehand, localBrowser: { connect: async () => ({ close: async () => {} }) }, puppeteer }),
     clock: () => clock

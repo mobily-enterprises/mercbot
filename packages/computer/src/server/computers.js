@@ -11,7 +11,7 @@ import { startCodingSandbox } from "./codingSandbox.js";
 import { createComputerControl } from "./computerControl.js";
 import { createComputerManager } from "./computerManager.js";
 import { createComputerRecords } from "./computerRecords.js";
-import { createComputerDays } from "./computerDays.js";
+import { createComputerTime } from "./computerTime.js";
 import { holdEndingListeners } from "./computerHolds.js";
 import { APPS, appFor, appIcon } from "@local/files/office-apps";
 import { toolsDir } from "@local/files/gvisor";
@@ -22,8 +22,6 @@ import { craftCommand, openAppsIn, reopenCommand } from "./openApps.js";
 const NO_SAVED_BROWSERS = "MERCBOT_VAULT_KEY isn't set, or there's no files volume: bots' browser sign-ins won't survive this machine.";
 const HEARTBEAT_MS = 15000;
 const SWEEP_MS = 60 * 60 * 1000;
-// Each minute, an awake computer is counted a new day that has begun (D-73).
-const NEW_DAY_MS = 60 * 1000;
 const FORWARD_MS = 180000;
 const OPERATIONS = new Set([
   "wake", "sleep", "reset", "browse", "tabs", "act", "screenshot", "startRecording", "stopRecording", "hold", "open", "fill", "code",
@@ -337,8 +335,8 @@ export function createComputers({
       await Promise.all([...codingListeners].map((listener) => listener({ computerId: String(computerId), place: found, run })));
     }
   });
-  // A computer is recorded a day at a time, up front, for its chat's leader and home (D-73, D-197): it's its chat's, no
-  // one person's, and counted once a day by its id; a chat with no bot to lead it counts for no bot.
+  // A computer is recorded for the time it's awake, for its chat's leader and home (D-73, D-197): it's its chat's, no
+  // one person's; a chat with no bot to lead it counts for no bot.
   const whose = async (computerId) => {
     const found = (await botPlaceOf(computerId)) ?? (await placeOf(computerId));
     return {
@@ -348,18 +346,17 @@ export function createComputers({
       workspaceId: found?.workspaceId ?? null
     };
   };
-  const days = createComputerDays({
-    start: async (computerId) => meter.startComputerDay(await whose(computerId)),
-    count: async (computerId) => meter.computerDay(await whose(computerId)),
+  const time = createComputerTime({
+    start: async (computerId) => meter.startComputerTime(await whose(computerId)),
     sleep: (computerId, why) => local.sleep(computerId, why)
   });
   const local = createManager({
     env,
     noted: note,
-    withDay: days.withDay,
+    withTime: time.withTime,
     holdEnding: holdEnds.told,
     changed: (computerId, change) => {
-      days.changed(computerId, change.state);
+      time.changed(computerId, change.state);
       return record(computerId, change);
     },
     store: storeScreenshot,
@@ -388,7 +385,6 @@ export function createComputers({
   let secret = null;
   let heartbeat = null;
   let sweeper = null;
-  let newDays = null;
   let stopHearingRemoved = null;
   let stopping = false;
   let registering = null;
@@ -422,8 +418,6 @@ export function createComputers({
     });
     sweeper = setInterval(() => sweepFiles().catch(() => {}), SWEEP_MS);
     sweeper.unref();
-    newDays = setInterval(() => days.countNewDays().catch(() => {}), NEW_DAY_MS);
-    newDays.unref();
   }
 
   /**
@@ -632,7 +626,6 @@ export function createComputers({
     await registering?.catch(() => {});
     clearInterval(heartbeat);
     clearInterval(sweeper);
-    clearInterval(newDays);
     stopHearingRemoved?.();
     await local.shutdown();
     if (me) await records.forgetServer(me).catch(() => {});

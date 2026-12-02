@@ -2,11 +2,11 @@ import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { estimateAtProvider, kindOf, providerCostNano } from "./cost.js";
 import { callFigures } from "./meter.js";
 
-// Mercbot's own recorder (D-56, D-73): every AI call, a computer's day and its commands' computation are counted for
-// their home, person and bot, with what the call cost at its provider. It never refuses work. Each finished piece of
-// work adds to its day's and its month's totals, so reports cost the same however busy a home is; an AI call and a
-// computer's day also keep their own row for DETAIL_DAYS days. A computer's day is counted once, however often it
-// wakes. A copy built on Mercbot may record work its own way instead (`mercbot.usage-recorder`, types.js).
+// Mercbot's own recorder (D-56, D-73): every AI call, a computer's time awake and its commands' computation are counted
+// for their home, person and bot, with what the call cost at its provider. It never refuses work. Each finished piece of
+// work adds to its day's and its month's totals, so reports cost the same however busy a home is; an AI call and each
+// time a computer was awake also keep their own row for DETAIL_DAYS days. A copy built on Mercbot may record work its
+// own way instead (`mercbot.usage-recorder`, types.js).
 
 /** Per-call detail is kept this many days (D-73), in daily partitions. */
 export const DETAIL_DAYS = 14;
@@ -121,11 +121,12 @@ export function callUsage(ticket, outcome) {
 
 /**
  * The measures a finished piece of work adds to its totals.
- * @param {{ kind: string, state: string, days?: number, cacheHit?: number, cacheMiss?: number, output?: number, images?: number, seconds?: number, costNano?: number }} event
+ * @param {{ kind: string, state: string, cacheHit?: number, cacheMiss?: number, output?: number, images?: number, seconds?: number, costNano?: number }} event
  */
 export function measuresOf(event) {
+  // A computer was counted a day at a time until 2 Dec 2026, its days as its uses; now its seconds awake.
   return {
-    calls: event.kind === "computer" ? event.days || 0 : event.kind === "computation" ? 0 : 1,
+    calls: event.kind === "computer" || event.kind === "computation" ? 0 : 1,
     estimatedCalls: ESTIMATES.includes(event.state) ? 1 : 0,
     cacheHitTokens: event.cacheHit || 0,
     cacheMissTokens: event.cacheMiss || 0,
@@ -137,7 +138,7 @@ export function measuresOf(event) {
 }
 
 /**
- * The fields of a piece of work's own row (an AI call or a computer's day).
+ * The fields of a piece of work's own row (an AI call, or a time a computer was awake).
  * @param {Record<string, any>} event
  */
 export function eventRow(event) {
@@ -232,7 +233,7 @@ export const totalsKey = (event) => ({
  * @param {() => Date} [dependencies.now]
  */
 export function createUsageRecorder({ resources, systemContext, directory, now = () => new Date() }) {
-  const { usageEvents, usageDaily, usageMonthly, usageTasksDaily, computerDays } = resources;
+  const { usageEvents, usageDaily, usageMonthly, usageTasksDaily } = resources;
   const system = (reason) => ({ context: systemContext(reason) });
   const whoFor = createWhoFor(directory, system("read a bot's maker, home and name for its usage"), now);
 
@@ -243,8 +244,8 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
   }
 
   /**
-   * Adds a finished piece of work to its day's and its month's totals, and keeps an AI call's or a computer day's own
-   * row for the days detail is kept (commands' computation has none). `event.at` is when it's counted.
+   * Adds a finished piece of work to its day's and its month's totals, and keeps an AI call's or a computer's time
+   * awake its own row for the days detail is kept (commands' computation has none). `event.at` is when it's counted.
    */
   async function count(event, txOptions) {
     const key = totalsKey(event);
@@ -292,53 +293,25 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
   }
 
   /**
-   * A bot's computer's day (UTC), before it starts: null when that day is counted already, however often it wakes.
-   * countComputerDay() counts it once the computer has started.
+   * A bot's computer's time, before it starts: it's its chat's, for no task.
    * @param {{ computerId: string, botId?: string, userId?: string, workspaceId?: string }} computer
    */
-  async function startComputerDay({ computerId, ...work }) {
-    const who = await whoFor(work);
-    const key = { workspaceId: who.workspaceId, computerId: Number(computerId) };
-    const { records: [last] } = await computerDays.query({ filters: key, page: { size: 1 } }, system("read the day a bot's computer was last counted"));
-    if (last && String(last.day).slice(0, 10) === dayOf(now())) return null;
-    return { ...who, computerId: key.computerId, kind: "computer", purpose: "computer" };
+  async function startComputerTime({ computerId, ...work }) {
+    return { ...(await whoFor(work)), computerId: Number(computerId), kind: "computer", purpose: "computer" };
+  }
+
+  /** An awake computer carries on: Mercbot never puts one to sleep for what it uses. */
+  async function renewComputerTime() {
+    return true;
   }
 
   /**
-   * Marks the day (UTC) a computer is on, once, and counts it in its home's usage. False when that day was counted
-   * meanwhile.
-   * @param {{ workspaceId: number, computerId: number }} ticket
-   * @param {Date} at
-   * @param {object} txOptions
+   * Counts a computer's time when it sleeps: the seconds it was awake.
+   * @param {Awaited<ReturnType<typeof startComputerTime>>} ticket
+   * @param {number} seconds
    */
-  async function markDay(ticket, at, txOptions) {
-    const day = dayOf(at);
-    const key = { workspaceId: ticket.workspaceId, computerId: ticket.computerId };
-    return Boolean(await computerDays.patchWhere({ ...key, dayBefore: day }, { day }, { ...txOptions, returning: "count" }) ||
-      await computerDays.createMany([{ ...key, day }], { ...txOptions, onConflict: { keys: ["workspaceId", "computerId"], action: "ignore" }, returning: "count" }));
-  }
-
-  /**
-   * Counts a computer's day once it has started: the day (UTC) it is now, once.
-   * @param {Awaited<ReturnType<typeof startComputerDay>>} ticket
-   */
-  async function countComputerDay(ticket) {
-    return inTransaction("count a bot's computer's day once it has started", async (txOptions) => {
-      const at = now();
-      if (!(await markDay(ticket, at, txOptions))) return false;
-      await count({ ...ticket, state: "done", days: 1, servedBy: "mercbot", costNano: 0, at }, txOptions);
-      return true;
-    });
-  }
-
-  /**
-   * Counts an awake computer's new day (UTC).
-   * @param {{ computerId: string, botId?: string, userId?: string, workspaceId?: string }} computer
-   * @returns {Promise<boolean>} whether the day was counted now (false: it already was)
-   */
-  async function computerDay(computer) {
-    const ticket = await startComputerDay(computer);
-    return ticket ? countComputerDay(ticket) : false;
+  async function finishComputerTime(ticket, seconds) {
+    return counted({ ...ticket, state: "done", seconds: Math.max(0, Math.round(seconds || 0)), servedBy: "mercbot", costNano: 0, at: now() });
   }
 
   /**
@@ -391,12 +364,12 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
     open,
     finish,
     release,
-    startComputerDay,
-    countComputerDay,
-    computerDay,
     startComputation,
     renewComputation,
     finishComputation,
+    startComputerTime,
+    renewComputerTime,
+    finishComputerTime,
     spentSince,
     pausedMessage
   });

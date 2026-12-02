@@ -199,34 +199,33 @@ test("a streamed reply is recorded once its stream ends", async () => {
   assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 7, output: 2 });
 });
 
-test("a computer's day and a command's computation are recorded for whom they name, else the work in progress", async () => {
+test("a computer's time and a command's computation are recorded for whom they name, else the work in progress", async () => {
   const recorded = [];
   const meter = createMeter({
     recorder: {
       ...keptCalls(),
-      computerDay: async (computer) => recorded.push(["day", computer]),
-      startComputerDay: async (computer) => (recorded.push(["start day", computer]), recorded.length > 5 ? null : { id: "8" }),
-      countComputerDay: async (ticket) => recorded.push(["count day", ticket.id]),
-      release: async (ticket) => recorded.push(["release", ticket.id]),
       startComputation: async (work) => (recorded.push(["start", work]), { id: "7" }),
       renewComputation: async (ticket) => (recorded.push(["renew", ticket.id]), true),
-      finishComputation: async (ticket, seconds) => recorded.push(["finish", ticket.id, seconds])
+      finishComputation: async (ticket, seconds) => recorded.push(["finish", ticket.id, seconds]),
+      startComputerTime: async (computer) => (recorded.push(["start time", computer]), { id: "8" }),
+      renewComputerTime: async (ticket) => (recorded.push(["renew time", ticket.id]), false),
+      finishComputerTime: async (ticket, seconds) => recorded.push(["finish time", ticket.id, seconds])
     }
   });
   const block = await meter.track({ userId: "1", botId: "2" }, () => meter.startComputation({ workspaceId: "9" }));
   assert.equal(block.blockSeconds, 600, "opened ten minutes at a time");
   assert.equal(await block.renew(), true);
   await block.settle(42);
-  await meter.computerDay({ computerId: "4", botId: "5", userId: null });
-  await (await meter.startComputerDay({ computerId: "4", botId: "5", userId: null })).release();
-  assert.equal(await meter.startComputerDay({ computerId: "4", botId: "5", userId: null }), null, "a day counted already starts nothing");
+  const awake = await meter.startComputerTime({ computerId: "4", botId: "5", userId: null });
+  assert.equal(awake.blockSeconds, 600, "a computer's time too");
+  assert.equal(await awake.renew(), false, "the recorder's answer: false puts it to sleep");
+  await awake.settle(90);
   assert.deepEqual(recorded, [
     ["start", { userId: "1", botId: "2", workspaceId: "9" }],
     ["renew", "7"],
     ["finish", "7", 42],
-    ["day", { computerId: "4", botId: "5", userId: null }],
-    ["start day", { computerId: "4", botId: "5", userId: null }],
-    ["release", "8"],
-    ["start day", { computerId: "4", botId: "5", userId: null }]
+    ["start time", { computerId: "4", botId: "5", userId: null }],
+    ["renew time", "8"],
+    ["finish time", "8", 90]
   ]);
 });

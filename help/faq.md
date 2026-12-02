@@ -40,7 +40,7 @@ Bots do safe steps on their own, such as reading and looking things up. They ask
 
 ## Which AI model do my bots use?
 
-Mercbot's own. You don't need to choose a model or enter any keys. There are two kinds, **Premium AI** and **Economy AI**, plus one for pictures; **Settings** → **Spending** shows what each costs.
+Mercbot's own. You don't need to choose a model or enter any keys; **Settings** → **Spending** shows what it costs.
 
 ## Who can see my chats?
 
@@ -52,7 +52,7 @@ No. Logins saved in the vault, and anything you type into a secure sign-in form,
 
 ## How much does Mercbot cost?
 
-Mercbot has no plans or subscriptions. What your bots' work costs is what the AI providers bill for it: their AI calls and pictures. Chats' computer days and bots' commands are counted too, at no cost. **Settings** → **Spending** shows what it came to.
+Mercbot has no plans or subscriptions. What your bots' work costs is what the AI providers bill for it: their AI calls and pictures. The time chats' computers are awake and bots' commands run is counted too, at no cost. **Settings** → **Spending** shows what it came to.
 
 ## What does Spending show?
 
@@ -60,7 +60,7 @@ Open **Settings** → **Spending**, or choose **See spending** from the **Spendi
 
 ## How is spending worked out?
 
-Each piece of work is counted once it's done. An AI call counts what the AI provider says it cost, or else what it used at that provider's list prices; a call that fails costs nothing, and one cut off before it finishes is counted from its size, as an estimate. A computer counts one day the first time it starts each day (UTC), and a command the time it runs; neither costs anything. Spending is only reported: nothing is ever paused or refused because of it.
+Each piece of work is counted once it's done. An AI call counts what the AI provider says it cost, or else what it used at that provider's list prices; a call that fails costs nothing, and one cut off before it finishes is counted from its size, as an estimate. A computer counts the time it's awake, and a command the time it runs; neither costs anything. Spending is only reported: nothing is ever paused or refused because of it.
 
 ## Do I need my own AI account or key?
 

@@ -5,7 +5,7 @@ export const KIND_LABELS = Object.freeze({
   premium: "Premium AI",
   economy: "Economy AI",
   images: "Pictures",
-  computer: "Computer days",
+  computer: "Computer time",
   computation: "Commands"
 });
 
@@ -31,7 +31,13 @@ export function kindAmount(row) {
     if (reads) said.push(plural(reads, "photo read", "photos read"));
     return said.join(", ");
   }
-  if (row.kind === "computer") return plural(row.calls, "day", "days");
+  // A computer is counted for the time it's awake; until 2 Dec 2026 it was counted by the day, as its uses.
+  if (row.kind === "computer") {
+    const said = [];
+    if (row.seconds || !row.calls) said.push(`${duration(row.seconds)} awake`);
+    if (row.calls) said.push(plural(row.calls, "day", "days"));
+    return said.join(", ");
+  }
   if (row.kind === "computation") return `${duration(row.seconds)} running`;
   return plural(row.calls, "AI call", "AI calls");
 }

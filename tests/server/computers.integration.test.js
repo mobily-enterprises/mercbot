@@ -29,12 +29,12 @@ const FREE_RECORDER = Object.freeze({
   open: async () => ({ id: "0" }),
   finish: async () => true,
   release: async () => true,
-  startComputerDay: async () => null,
-  countComputerDay: async () => true,
-  computerDay: async () => true,
   startComputation: async () => ({ id: "0" }),
   renewComputation: async () => true,
-  finishComputation: async () => true
+  finishComputation: async () => true,
+  startComputerTime: async () => ({ id: "0" }),
+  renewComputerTime: async () => true,
+  finishComputerTime: async () => true
 });
 
 // Bot computers shared by several servers (D-15), against the disposable test database.
@@ -506,11 +506,11 @@ test("what signs in on a computer is listed with it, newest first: a site a pass
   assert.deepEqual([many[0], many.at(-1)], [["site-30.example.com", "site"], ["site-1.example.com", "site"]]);
 });
 
-// Refused, a coding run doesn't start (D-73, D-77): it needs its computer awake, and a computer's day is opened
+// Refused, a coding run doesn't start (D-73, D-77): it needs its computer awake, and a computer's time is opened
 // before the computer starts, so it stays asleep saying why and the coding tool is never reached. The real computer
 // manager here: the refusal comes before any display or browser, and putting the computer away again, its coding run
 // first (computerManager's teardown), keeps the refusal as the reason.
-test("refused, a coding run doesn't start: its computer can't open its day", async (context) => {
+test("refused, a coding run doesn't start: its computer can't open its time", async (context) => {
   const knex = await connectTestDatabase();
   const volume = await mkdtemp(path.join(os.tmpdir(), "mercbot-volume-"));
   const notices = createNotices({ knex });
@@ -518,7 +518,7 @@ test("refused, a coding run doesn't start: its computer can't open its day", asy
   const PAUSED = "This home's work is paused.";
   const recorder = {
     ...FREE_RECORDER,
-    startComputerDay: async (computer) => {
+    startComputerTime: async (computer) => {
       opened.push([computer.computerId, computer.botId]);
       throw refuseWork(PAUSED, { code: "work_paused" });
     }
@@ -547,7 +547,7 @@ test("refused, a coding run doesn't start: its computer can't open its day", asy
 
   const start = { action: "start", tool: "claude-code", folder: "/files/chat/website", brief: "Fix the menu on small screens." };
   await assert.rejects(computers.code(computerId, start), (error) => refusalOf(error)?.message === PAUSED);
-  assert.deepEqual(opened, [[computerId, String(bot.id)]], "the chat's computer's day was asked for, once, for its leader (D-197)");
+  assert.deepEqual(opened, [[computerId, String(bot.id)]], "the chat's computer's time was asked for, once, for its leader (D-197)");
   // Its state is recorded as it changes, without the wake waiting for the write: the row the claim made reads asleep
   // already, so this waits for the refusal's reason, written after waking.
   const recorded = () => knex("chat_computers").where({ conversation_id: computerId }).first("state", "error");

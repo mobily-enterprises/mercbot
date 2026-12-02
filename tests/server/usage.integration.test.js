@@ -16,7 +16,7 @@ import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // What work uses (D-56, D-73), on the database every server shares (D-15): Mercbot's own recorder counts each AI call,
-// a computer's day and commands' seconds for the home, person and bot they were for, with what each cost at its
+// a computer's and commands' seconds for the home, person and bot they were for, with what each cost at its
 // provider, and never holds, refuses or pauses anything; who sees which spending; and old daily totals archived once
 // by many servers.
 
@@ -64,7 +64,7 @@ async function setup(context) {
 const NANO = 1e9;
 const sum = async (knex, table, column, where) => Number((await knex(table).where(where).sum({ total: column }))[0].total) || 0;
 
-test("every AI call, computer day and command is recorded with what it cost at its provider; nothing is held, refused or paused", async (context) => {
+test("every AI call, computer's time and command is recorded with what it cost at its provider; nothing is held, refused or paused", async (context) => {
   const { knex, recorder: make, homeId, ownerId, memberId, botId } = await setup(context);
   const recorder = make();
   const since = new Date(Date.now() - 1000);
@@ -89,17 +89,15 @@ test("every AI call, computer day and command is recorded with what it cost at i
   const summary = await knex("usage_events").where({ workspace_id: homeId }).orderBy("id", "desc").first("bot_id", "user_id");
   assert.deepEqual([String(summary.bot_id), summary.user_id], [botId, null], "the bot's, for no one");
 
-  // A computer's day is counted once a day, however often it wakes, at no cost of its own; one that couldn't start
-  // counts nothing.
-  const computer = { computerId: "1", botId, userId: memberId };
-  const couldnt = await recorder.startComputerDay({ computerId: "2", botId });
-  assert.equal(await recorder.release(couldnt), true);
-  assert.equal(await recorder.computerDay(computer), true);
-  assert.equal(await recorder.computerDay(computer), false, "once a day");
-  assert.equal(await recorder.startComputerDay(computer), null, "a day counted already starts nothing");
-  assert.equal(await make(() => new Date(Date.now() + 86400000)).computerDay(computer), true, "and again the next day");
-  assert.equal(await sum(knex, "usage_daily", "calls", { workspace_id: homeId, kind: "computer" }), 2, "a computer's calls are its days");
+  // A computer's time is never stopped for what it uses, and is counted in seconds awake, at no cost of its own.
+  const computer = await recorder.startComputerTime({ computerId: "1", botId });
+  for (let block = 0; block < 2; block += 1) assert.equal(await recorder.renewComputerTime(computer), true);
+  assert.equal(await recorder.finishComputerTime(computer, 1250), true);
+  assert.equal(await recorder.finishComputerTime(await recorder.startComputerTime({ computerId: "2", botId }), 0), true, "one that couldn't start");
+  assert.equal(await sum(knex, "usage_daily", "seconds", { workspace_id: homeId, kind: "computer" }), 1250);
+  assert.equal(await sum(knex, "usage_daily", "calls", { workspace_id: homeId, kind: "computer" }), 0);
   assert.equal(await sum(knex, "usage_daily", "cost_nano", { workspace_id: homeId, kind: "computer" }), 0);
+  assert.deepEqual((await knex("usage_events").where({ workspace_id: homeId, kind: "computer" }).orderBy("id")).map((row) => row.seconds), [1250, 0], "a row for each time it was awake");
 
   // A command's computation is never stopped for what it uses, and is counted in seconds, without a row of its own.
   const command = await recorder.startComputation({ botId, userId: memberId });
@@ -122,7 +120,7 @@ test("every AI call, computer day and command is recorded with what it cost at i
   assert.equal(await recorder.pausedMessage(homeId), null);
 });
 
-test("work a routine or a watch runs is counted for its task too: its AI calls and commands, never a computer's day", async (context) => {
+test("work a routine or a watch runs is counted for its task too: its AI calls and commands, never a computer's time", async (context) => {
   const { knex, recorder: make, resources, systemContext, homeId, ownerId, memberId, botId, cleanup } = await setup(context);
   cleanup(() => knex("usage_tasks_daily").where({ workspace_id: homeId }).del());
   const recorder = make();
@@ -131,7 +129,7 @@ test("work a routine or a watch runs is counted for its task too: its AI calls a
   await recorder.finish(await recorder.open({ userId: ownerId, botId, task: routine, work: "background", provider: "together" }), chat);
   await recorder.finish(await recorder.open({ userId: ownerId, botId, task: routine, work: "background", provider: "together" }), chat);
   await recorder.finishComputation(await recorder.startComputation({ userId: ownerId, botId, task: routine }), 30);
-  await recorder.computerDay({ computerId: "9", userId: ownerId, botId, task: routine });
+  await recorder.finishComputerTime(await recorder.startComputerTime({ computerId: "9", userId: ownerId, botId, task: routine }), 60);
   // Not a task: a chat reply, and a task of a kind Mercbot doesn't count.
   await recorder.finish(await recorder.open({ userId: ownerId, botId, provider: "together" }), chat);
   await recorder.finish(await recorder.open({ userId: ownerId, botId, task: { kind: "goal", id: "3" }, provider: "together" }), chat);
@@ -241,6 +239,13 @@ test("owners and admins see the whole home's spending; a member sees their own u
   assert.equal(lines[0], "Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD)");
   assert.ok(lines.includes(`${new Date().toISOString().slice(0, 10)},Scout,Olive,Premium AI,1,0,0,0.5`), lines.join("\n"));
   assert.equal(lines.length, 4);
+
+  // A copy built on Mercbot names the kinds its way: kinds given one name are one line, and the CSV says that name.
+  const named = createReports({ resources, systemContext, profiles, kindNames: { premium: "AI", economy: "AI", images: "Pictures" } });
+  const merged = await named.report(homeId, owner);
+  assert.deepEqual(merged.byKind.map((row) => [row.name, row.spentNano, row.calls]).sort(), [["AI", 7.5e8, 2], ["Pictures", pictures, 1]]);
+  const namedLines = (await text(named.exportCsv(homeId, owner).stream)).trim().split("\r\n");
+  assert.ok(namedLines.includes(`${new Date().toISOString().slice(0, 10)},Scout,Olive,AI,1,0,0,0.5`), namedLines.join("\n"));
   assert.equal(await knex("usage_events").where({ workspace_id: homeId }).count({ n: "*" }).first().then((row) => Number(row.n)), 3);
 });
 

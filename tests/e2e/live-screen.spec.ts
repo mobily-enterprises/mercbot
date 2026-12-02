@@ -162,7 +162,7 @@ test.beforeAll(async () => {
       })
     },
     coding: { running: () => false, stop: async () => {} },
-    withDay: (_computerId: string, start: () => Promise<unknown>) => start(),
+    withTime: (_computerId: string, start: () => Promise<unknown>) => start(),
     noted: () => {},
     libraries: async () => ({
       Stagehand: { create: async () => ({ close: async () => {} }) },

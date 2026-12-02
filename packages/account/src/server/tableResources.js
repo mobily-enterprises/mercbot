@@ -115,7 +115,8 @@ export const usageTaskDailyResource = defineTableResource({
 });
 
 /** computer_days
- * The day (UTC) each bot's computer was last counted for (D-73), so a day is counted once.
+ * The day (UTC) each bot's computer was last counted for while computers were counted a day at a time (D-73), until
+ * 2 Dec 2026; a computer's time awake is counted now, and nothing writes it.
  */
 export const computerDaySchema = Object.freeze({
   computerId: { type: "integer", search: true },

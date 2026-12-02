@@ -102,7 +102,7 @@ defineExpose({ load });
           <p v-else-if="!report.daysKept" class="mb-set-row mb-report__hint">Day-by-day totals are kept 13 months; older months keep only their monthly totals, so there's no chart.</p>
           <p class="mb-set-row mb-report__part">By kind</p>
           <div v-for="row in kinds" :key="row.kind" class="mb-set-row mb-report__line">
-            <span class="mb-report__name">{{ KIND_LABELS[row.kind] || row.kind }}</span>
+            <span class="mb-report__name">{{ row.name || KIND_LABELS[row.kind] || row.kind }}</span>
             <span class="mb-report__detail">{{ kindAmount(row) }}</span>
             <span class="mb-report__amount">{{ nanoMoney(row.spentNano) }}</span>
           </div>
@@ -115,10 +115,11 @@ defineExpose({ load });
           <template v-if="report.scope === 'home'">
             <p class="mb-set-row mb-report__part">By person</p>
             <div v-for="(row, index) in people" :key="row.userId || 'none'" class="mb-set-row mb-report__line" data-testid="report-person">
-              <span class="mb-report__name">{{ row.name || (row.userId ? "Someone who left" : "Nobody in particular") }}</span>
+              <span class="mb-report__name">{{ row.name || (row.userId ? "Someone who left" : "Bots' own work") }}</span>
               <span class="mb-report__bar"><span :style="{ width: `${personWidths[index]}%` }" /></span>
               <span class="mb-report__amount">{{ nanoMoney(row.spentNano) }}</span>
             </div>
+            <p v-if="people.some((row) => !row.userId)" class="mb-set-row mb-report__hint">Bots' own work is what nobody asked for at the time: the chats' computers, and bots tidying their memory.</p>
           </template>
         </template>
       </template>

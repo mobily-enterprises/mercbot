@@ -143,7 +143,7 @@ The home's saved logins, cards and contact info, with tabs, search and **New ite
 **Spending** shows what your bots' work cost at the AI providers, on the keys this copy of Mercbot uses. It only reports: nothing is ever paused or refused because of what was spent.
 
 - **This month:** the whole home's spending so far for owners and admins, and your own use for members (what the home's bots did for you).
-- **Spending:** a report of a **Day**, a **Week** (Monday to Sunday), a **Month** or a **Custom range** of up to a year, with arrows to step back and forward: the total, a chart by day, and the totals by kind, by bot and, for owners and admins, by person. The kinds are **Premium AI**, **Economy AI**, **Pictures**, **Computer days** and **Commands**. Days and months are UTC's, the same for everyone. Day-by-day totals are kept 13 months, so for an older month choose **Month**: it shows the month's totals, without the chart. **Download CSV** saves the same period as a spreadsheet file, one line per day (per month, for those older months), bot, person and kind. Members see and download their own use.
+- **Spending:** a report of a **Day**, a **Week** (Monday to Sunday), a **Month** or a **Custom range** of up to a year, with arrows to step back and forward: the total, a chart by day, and the totals by kind (the AI, pictures, the chats' computers and commands), by bot and, for owners and admins, by person, where **Bots' own work** is what nobody asked for at the time, such as the chats' computers and bots tidying their memory. Days and months are UTC's, the same for everyone. Day-by-day totals are kept 13 months, so for an older month choose **Month**: it shows the month's totals, without the chart. **Download CSV** saves the same period as a spreadsheet file, one line per day (per month, for those older months), bot, person and kind. Members see and download their own use.
 - **Internet today:** how much the home's bot commands have downloaded and uploaded today (UTC), of the most they may in a day, and when it starts again; and what one command and one bot may use. Everyone in the home sees it, as the day's limit is the home's.
 - **How spending is counted:** what the figures are, as below.
 
@@ -155,7 +155,7 @@ Each piece of work is counted once it's done, for the home, bot and person it wa
 
 - **An AI call** counts what the AI provider says it cost, or else what it used at that provider's list prices. A call that fails costs nothing. One cut off before it finishes, or that comes back without its own figures, is counted from its size, as an estimate.
 - **A picture**, or a photo read for the Vault, counts what the call to the pictures AI cost.
-- **A chat's computer** counts one day the first time it starts each day (UTC), however often it wakes that day, for the bot that leads the chat. It costs nothing.
+- **A chat's computer** counts the time it's awake, for the bot that leads the chat. It costs nothing.
 - **Commands** count the time they ran. They cost nothing.
 
 What your AI accounts have left is on each provider's own website.

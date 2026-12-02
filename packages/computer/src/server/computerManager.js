@@ -136,9 +136,9 @@ async function stepResult(shown, result, screenshot) {
  *   runs and the Unix socket that leads there; when it says no, the computer doesn't start.
  * @param {ReturnType<typeof import("./cdpBridge.js").createCdpBridge>} dependencies.cdp How Stagehand and
  *   Puppeteer reach a browser's Unix socket (D-68).
- * @param {(computerId: string, start: () => Promise<unknown>) => Promise<unknown>} dependencies.withDay Starts the computer
- *   with its day opened, counted once it has started (D-73); when it throws, such as for a paused home, the
- *   computer stays asleep with its message.
+ * @param {(computerId: string, start: () => Promise<unknown>) => Promise<unknown>} dependencies.withTime Starts the computer
+ *   with its first block of time opened, its time kept once it has started (D-73); when it throws, such as for a
+ *   paused home, the computer stays asleep with its message.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {string} [dependencies.dataDir]
  * @param {number} [dependencies.maxAwake]
@@ -164,7 +164,7 @@ export function createComputerManager({
   browser,
   cdp,
   coding,
-  withDay,
+  withTime,
   dataDir = path.resolve(process.cwd(), env.MERCBOT_DATA_DIR || ".data"),
   maxAwake = Number(env.MERCBOT_MAX_COMPUTERS) || 3,
   idleMs = 5 * 60 * 1000,
@@ -336,7 +336,7 @@ export function createComputerManager({
     if (computer.state === "awake" && (await thawed(computer))) return computer;
     if (computer.starting) return computer.starting;
     setState(computer, "waking", { error: "" });
-    computer.starting = withDay(computer.computerId, () => start(computer))
+    computer.starting = withTime(computer.computerId, () => start(computer))
       .then(() => {
         setState(computer, "awake");
         return computer;
