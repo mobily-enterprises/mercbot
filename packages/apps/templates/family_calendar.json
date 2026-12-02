@@ -8,7 +8,7 @@
     "family"
   ],
   "description": "Everyone's plans on one calendar and a coming-up list, on the home's shared events, so other apps see them too.",
-  "bot": "kids-activities-planner",
+  "bot": "planner",
   "uses": [
     "events"
   ],

@@ -6,7 +6,7 @@
       "for": "home",
       "name": "Busy household",
       "description": "Chores, meals, the children's activities and school admin, bills and home repairs, for the whole household.",
-      "templates": ["family-chores-rota", "weekly-meal-planner", "kids-activities-planner", "school-admin-helper", "household-bills-tracker", "home-maintenance-log"]
+      "templates": ["family-chores-rota", "weekly-meal-planner", "planner", "school-admin-helper", "household-bills-tracker", "home-maintenance-log"]
     },
     {
       "id": "just-me",

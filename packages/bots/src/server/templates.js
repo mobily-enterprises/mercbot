@@ -167,6 +167,8 @@ export function checkTemplate(template, file = template.slug) {
   ) {
     problems.push("changes: each with a date (YYYY-MM-DD) and a line of text, newest first");
   }
+  // A template another took over (D-212): no new bots are made from it, and its bots keep working.
+  if ("replacedBy" in template && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(String(template.replacedBy))) problems.push("replacedBy: the slug of the template that took it over");
   // Whether it's tested is its end-to-end check's to say, in the results file (D-79), never the template's own.
   if ("tested" in template) problems.push("tested: kept in bot-templates/checks/results.json, not in the template");
   if (problems.length) throw new Error(`Bot template ${file}: ${problems.join("; ")}`);
@@ -193,6 +195,10 @@ function load() {
     slugs.add(template.slug);
     tags.add(template.tag);
   }
+  for (const template of templates) {
+    const successor = templates.find((other) => other.slug === template.replacedBy);
+    if (template.replacedBy && (!successor || successor.replacedBy)) throw new Error(`Bot template ${template.slug}: replacedBy names no template in the gallery.`);
+  }
   return templates;
 }
 
@@ -211,11 +217,16 @@ export const GENERAL = Object.freeze({
   creator: TEAM
 });
 
-/** The gallery: Mercbot's own templates, the files in bot-templates/. */
-export const GALLERY = load();
+const FILES = load();
 
-/** Mercbot's whole library by slug, the gallery and GENERAL: what a bot's `library_template` names. */
-export const LIBRARY = new Map([...GALLERY, GENERAL].map((template) => [template.slug, template]));
+/** The gallery: Mercbot's own templates, the files in bot-templates/, but those another took over (D-212). */
+export const GALLERY = FILES.filter((template) => !template.replacedBy);
+
+/**
+ * Mercbot's whole library by slug, every file and GENERAL: what a bot's `library_template` names, so a bot of a
+ * template another took over keeps working.
+ */
+export const LIBRARY = new Map([...FILES, GENERAL].map((template) => [template.slug, template]));
 
 /**
  * A tag for a home's new template (D-98), from a word or a name: its letters and digits, lowercase, starting with a

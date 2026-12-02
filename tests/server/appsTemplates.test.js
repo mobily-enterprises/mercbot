@@ -18,7 +18,7 @@ const { TEMPLATES } = __testables;
 test("each template is a valid app on its own tables", () => {
   const files = readdirSync(new URL("../../packages/apps/templates/", import.meta.url)).filter((name) => name.endsWith(".json"));
   assert.deepEqual(TEMPLATES.map((template) => template.key).sort(), files.map((name) => name.replace(/\.json$/u, "")).sort(), "one template per file");
-  assert.equal(TEMPLATES.length, 59);
+  assert.equal(TEMPLATES.length, 60);
   const AUDIENCES = ["corporate", "business", "family", "personal"];
   for (const template of TEMPLATES) {
     // Each wears a picture that fits it and says which kinds of use it serves, in the filter's order.
@@ -89,10 +89,11 @@ test("each template that has a natural bot in the library comes with it", () => 
     budget: "money-check-in",
     chores: "family-chores-rota",
     contact_form: "website-enquiries",
+    calendar: "planner",
     content_calendar: "social-post-calendar",
     contracts: "supplier-contract-tracker",
     crm: "customer-follow-up",
-    family_calendar: "kids-activities-planner",
+    family_calendar: "planner",
     habits: "habit-tracker",
     hiring: "recruiting-coordinator",
     home_maintenance: "home-maintenance-log",

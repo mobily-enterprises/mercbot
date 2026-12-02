@@ -11,6 +11,7 @@ import { withTemplateState } from "./templateFollow.js";
 import { CATALOG, needsOf } from "./tableCatalog.js";
 import { GateError } from "./validate.js";
 import { sendingOf } from "./appSending.js";
+import { WEBHOOK_BODY_LIMIT } from "./appWebhooks.js";
 
 /**
  * A request's answer: the work's result, or the error it raised as a 4xx with its message, code
@@ -76,12 +77,26 @@ const screenTables = (tables) =>
  */
 export function registerRoutes(http, { appsRuntime, notices, streams, uploads }) {
   const { registry, gate, apps, icons, practices, views, runtime, scripts, watches, homePeople, recordUploads } = appsRuntime;
-  const { starterApps, takeTemplateUpdate, appBots, appRemoval } = appsRuntime;
+  const { starterApps, takeTemplateUpdate, appBots, appRemoval, webhooks } = appsRuntime;
   const router = http.router;
   const home = Object.freeze({ auth: "required", contextPolicy: "required", visibility: checkRouteVisibility("workspace_user") });
   // Publishing and taking a template's update first run the app's saved tests, up to a minute of the server's work
   // (D-175): one client does each at most 10 times a minute.
   const testsFirst = Object.freeze({ ...home, rateLimit: { max: 10, timeWindow: "1 minute" } });
+
+  // A call to an app's webhook (D-213, appWebhooks.js): no session, its address is its key; a record in the app's
+  // table at once, or 404, 413, 429 or a repeat's 200, never a bot or the AI.
+  const hook = Object.freeze({ auth: "public", csrfProtection: false, bodyLimit: WEBHOOK_BODY_LIMIT + 1024 });
+  router.register("POST", "/api/hooks/:token", hook, async (request, reply) => {
+    try {
+      const call = { token: request.params.token, headers: request.headers, body: request.body };
+      const { statusCode, answer } = await webhooks.receive(call);
+      reply.code(statusCode).send(answer);
+    } catch (error) {
+      const statusCode = error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
+      reply.code(statusCode).send({ error: statusCode === 500 ? "That webhook call didn't go through. Try again." : error.message, code: error.code || "apps_webhook_failed" });
+    }
+  });
   /** Routes for one app answer "not found" when the home has no such app. */
   const appRoute = (work) => handle(async (request, ctx) => {
     await apps.find(request.params.slug, ctx.options);

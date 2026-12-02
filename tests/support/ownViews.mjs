@@ -102,6 +102,7 @@ export async function makeOwnViews(knex, tag, home = "you") {
         },
         person: {
           params: { id: {} },
+          parent: "home",
           content: [{ type: "view", view: oneContact.key, params: { contact: "=params.id" } }]
         }
       }

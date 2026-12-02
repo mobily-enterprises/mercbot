@@ -372,6 +372,39 @@ export const appPracticeResource = defineTableResource({
 });
 
 /** Every table resource this feature owns, in table order. */
+/** app_webhooks
+ * an address an app's script opened for another service to call (D-213, appWebhooks.js)
+ */
+export const appWebhookResource = defineTableResource({
+  name: "appWebhooks",
+  tableName: "app_webhooks",
+  ownership: "workspace",
+  schema: {
+    appId: { type: "string", maxLength: 24, noTrim: true, required: true, search: true },
+    closedAt: { type: "dateTime", nullable: true },
+    createdAt: { type: "dateTime" },
+    generation: { type: "integer" },
+    name: { type: "string", maxLength: 40, noTrim: true, required: true, search: true },
+    tableId: { type: "string", maxLength: 24, noTrim: true, required: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
+/** app_webhook_calls
+ * each call to an app's webhook, once by its key, for its limits and its repeats (D-213, appWebhooks.js)
+ */
+export const appWebhookCallResource = defineTableResource({
+  name: "appWebhookCalls",
+  tableName: "app_webhook_calls",
+  ownership: "workspace",
+  schema: {
+    dedupeKey: { type: "string", maxLength: 200, noTrim: true, required: true, search: true },
+    receivedAt: { type: "dateTime" },
+    webhookId: { type: "id", required: true, search: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 export const TABLE_RESOURCES = Object.freeze([
   appResource,
   appVersionResource,
@@ -389,5 +422,7 @@ export const TABLE_RESOURCES = Object.freeze([
   appWebAccessResource,
   appPracticeResource,
   appConnectedConfirmResource,
-  appSendCountResource
+  appSendCountResource,
+  appWebhookResource,
+  appWebhookCallResource
 ]);

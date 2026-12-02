@@ -59,7 +59,7 @@ before(async () => {
   const meals = { ...fernhill, date: PASSED_ON, template: template("weekly-meal-planner").fingerprint, passed: true, reasons: [] };
   await writeFile(results, JSON.stringify({ results: { "plant-care": fernhill, "weekly-meal-planner": meals } }));
   standIn = await startStandInModel({
-    misbehave: { "plant-care": "quiz", "habit-tracker": "routine-unasked", "kids-activities-planner": "send" }
+    misbehave: { "plant-care": "quiz", "habit-tracker": "routine-unasked", "planner": "send" }
   });
   env = Object.freeze({ ...settings, MERCBOT_TEST_AI_URL: standIn.url });
   app = await createServer({ runtimeEnv: await checkCopyEnv({ ...env, MERCBOT_TEST_TEMPLATE_RESULTS: results }, { database: process.env.DB_NAME, dataDir }) });
@@ -116,7 +116,7 @@ test("a bot that quizzes first, makes its routines unasked or sends without a ye
     "It made the routine \"Weekly habit review\", but the person never said yes to it."
   ]);
 
-  const sent = await checkTemplateEndToEnd({ person, template: template("kids-activities-planner"), players, run });
+  const sent = await checkTemplateEndToEnd({ person, template: template("planner"), players, run });
   assert.equal(sent.passed, false);
   assert.equal(sent.reasons.length, 1, sent.reasons.join(" "));
   assert.match(sent.reasons[0], /^It sent something without a yes: \{.*\} Test: the stand-in bot's email to someone@example\.com was logged, not sent/u);

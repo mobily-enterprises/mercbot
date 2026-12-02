@@ -50,7 +50,7 @@ const templatesOfApps = appTemplates.TEMPLATES;
 
 test("every template file is a valid template, listed once, with no tested date of its own", () => {
   assert.ok(files.length >= 40, "about 40–60 templates (D-43)");
-  assert.equal(GALLERY.length, files.length, "every file reaches the gallery");
+  assert.equal(GALLERY.length, written.filter(({ template }) => !template.replacedBy).length, "every file reaches the gallery, but one another took over (D-212)");
   for (const { file, template } of written) {
     assert.doesNotThrow(() => checkTemplate({ ...template, creator: "the Mercbot team" }, file), file);
     assert.equal(`${template.slug}.json`, file, `${file}: named after its slug`);
@@ -97,7 +97,7 @@ test("every template has a tag of its own, 2 to 10 lowercase letters or digits, 
   assert.deepEqual([GENERAL.slug, GENERAL.tag, GENERAL.skills.length], ["general", "general", 0]);
   assert.equal(LIBRARY.get("general"), GENERAL, "general is in the library");
   assert.equal(GALLERY.some((entry) => entry.slug === "general"), false, "but not in the gallery: a bot with no job gets it");
-  assert.equal(LIBRARY.size, GALLERY.length + 1);
+  assert.equal(LIBRARY.size, written.length + 1, "every file, a template another took over too (D-212)");
   assert.ok(LIBRARY_TAGS.has("general") && LIBRARY_TAGS.has("meals"));
   for (const bad of ["Meals", "m", "1meals", "meal-plans", "elevenchars"]) {
     assert.throws(() => checkTemplate({ ...written[0].template, tag: bad, creator: "the Mercbot team" }, "bad.json"), /tag: 2 to 10 lowercase letters or digits/u, bad);

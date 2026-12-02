@@ -12,6 +12,7 @@ import { createPractices } from "./practice.js";
 import { createRegistry } from "./registry.js";
 import { createRuntime } from "./runtime.js";
 import { createScripts } from "./scripts.js";
+import { createAppWebhooks } from "./appWebhooks.js";
 import { compareWithTemplate, installTemplate, templateStatus, templateSummaries, updateFromTemplate, upgradeAppData } from "./templates.js";
 import { createTableCatalog } from "./tableCatalog.js";
 import { createStarterApps } from "./starterApps.js";
@@ -97,8 +98,22 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const homeBots = (options) => records.directory.homeBotFaces(options);
   // Someone's role in the home is also a script's `people.me()`'s and a rule's actor's (D-140).
   const computer = () => programs;
+  // Addresses apps' scripts open for other services (D-213): their calls become records, which jobs take.
+  const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
   scripts = createScripts({
-    resources, repository, systemContext, registry, gate, apps, env, connected, homeBots, roleOf: people.roleOf, computer, homeZone
+    resources,
+    repository,
+    systemContext,
+    registry,
+    gate,
+    apps,
+    env,
+    connected,
+    homeBots,
+    roleOf: people.roleOf,
+    computer,
+    homeZone,
+    webhooks
   });
   const connectedAccess = createAppConnectedAccess({ resources, apps, connected });
   // The home's connected mailboxes an app's email may go from (D-137), for its owners and admins to choose.
@@ -152,6 +167,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     publishDraft,
     watches,
     scripts,
+    webhooks,
     connectedAccess,
     connectedMailboxes,
     installTemplate: installTemplateFor,

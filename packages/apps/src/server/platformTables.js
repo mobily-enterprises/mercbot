@@ -9,6 +9,7 @@ import {
   appVersionResource,
   appWatcheResource,
   appWebAccessResource,
+  appWebhookCallResource,
   auditEventResource
 } from "./tableResources.js";
 
@@ -244,6 +245,14 @@ const PLATFORM_OWNS = Object.freeze([
       used: isSet("usedAt"),
       createdFrom: { type: "dateTime", actualField: "createdAt", filterOperator: ">=" },
       createdBefore: { type: "dateTime", actualField: "createdAt", filterOperator: "<" }
+    }
+  },
+  // A webhook's calls (appWebhooks.js): those since a moment, which its limits count, and those past 30 days, removed.
+  {
+    resource: appWebhookCallResource,
+    searchSchema: {
+      receivedFrom: { type: "dateTime", actualField: "receivedAt", filterOperator: ">=" },
+      receivedBefore: { type: "dateTime", actualField: "receivedAt", filterOperator: "<" }
     }
   },
   // The web addresses a home lets its scripts reach, looked up by origin (webAccess.js).

@@ -1,0 +1,898 @@
+{
+  "key": "calendar",
+  "name": "Calendar",
+  "icon": "calendar",
+  "glyph": "eventAvailable",
+  "color": "#8F59F9",
+  "audiences": [
+    "business",
+    "family",
+    "personal"
+  ],
+  "description": "Your own events and your Google calendars side by side, on the home's shared events: change a linked event here and it changes in Google too.",
+  "bot": "planner",
+  "uses": [
+    "events"
+  ],
+  "tables": [
+    {
+      "key": "cal_calendars",
+      "label": "Calendars",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Calendar",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "source",
+          "label": "Kept in",
+          "type": "choice",
+          "choices": [
+            "This app",
+            "Google"
+          ]
+        },
+        {
+          "key": "account",
+          "label": "Google account",
+          "type": "text"
+        },
+        {
+          "key": "external_id",
+          "label": "Google calendar id",
+          "type": "text"
+        },
+        {
+          "key": "sync_token",
+          "label": "Sync token",
+          "type": "text"
+        },
+        {
+          "key": "channel_id",
+          "label": "Channel",
+          "type": "text"
+        },
+        {
+          "key": "channel_token",
+          "label": "Channel token",
+          "type": "text"
+        },
+        {
+          "key": "channel_ends",
+          "label": "Channel ends",
+          "type": "datetime"
+        },
+        {
+          "key": "synced",
+          "label": "Last synced",
+          "type": "datetime"
+        },
+        {
+          "key": "problem",
+          "label": "Problem",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "key": "cal_event_links",
+      "label": "Linked events",
+      "fields": [
+        {
+          "key": "event",
+          "label": "Event",
+          "type": "link",
+          "target": "events",
+          "required": true,
+          "unique": true
+        },
+        {
+          "key": "calendar",
+          "label": "Calendar",
+          "type": "link",
+          "target": "cal_calendars"
+        },
+        {
+          "key": "external_id",
+          "label": "Google event id",
+          "type": "text"
+        },
+        {
+          "key": "etag",
+          "label": "Version",
+          "type": "text"
+        },
+        {
+          "key": "changed_here",
+          "label": "Changed here",
+          "type": "yesno"
+        }
+      ]
+    },
+    {
+      "key": "cal_event_details",
+      "label": "Event details",
+      "fields": [
+        {
+          "key": "event",
+          "label": "Event",
+          "type": "link",
+          "target": "events",
+          "required": true,
+          "unique": true
+        },
+        {
+          "key": "for_whom",
+          "label": "Who it's for",
+          "type": "person"
+        },
+        {
+          "key": "tags",
+          "label": "Tags",
+          "type": "text"
+        },
+        {
+          "key": "prep",
+          "label": "To get ready",
+          "type": "longtext"
+        }
+      ]
+    },
+    {
+      "key": "cal_pushes",
+      "label": "Calendar news",
+      "fields": [
+        {
+          "key": "body",
+          "label": "Body",
+          "type": "longtext"
+        },
+        {
+          "key": "headers",
+          "label": "Headers",
+          "type": "longtext"
+        },
+        {
+          "key": "received",
+          "label": "Received",
+          "type": "datetime"
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "key": "change_event",
+      "kind": "action",
+      "summary": "Changes an event, in its Google calendar first when it's linked.",
+      "code": "// A change to an event from its Change dialog (D-214): a linked event changes in its Google calendar first, and only\n// once Google took it here too; when Google refuses, nothing changes and the person is told why.\nasync function main(input) {\n  const id = String(input.id || \"\");\n  const event = await records.get(\"events\", id);\n  if (!event) return { notify: \"That event is no longer here.\" };\n  const values = { title: String(input.title || event.title), starts: input.starts || event.starts, ends: input.ends || event.ends, notes: input.notes ?? event.notes };\n  if (!values.title.trim()) return { notify: \"An event needs a title.\" };\n  if (values.ends && values.starts && values.ends < values.starts) return { notify: \"It can't end before it starts.\" };\n  const [link] = await records.list(\"cal_event_links\", { where: \"=event == params.id\", params: { id }, limit: 1 });\n  if (link && link.external_id) {\n    const calendar = await records.get(\"cal_calendars\", link.calendar);\n    const answer = await connected.run(\"google-calendar\", \"change_calendar_event\", {\n      eventId: link.external_id,\n      calendarId: (calendar && calendar.external_id) || \"primary\",\n      title: values.title,\n      start: String(values.starts || \"\").slice(0, 16),\n      ...(values.ends ? { end: String(values.ends).slice(0, 16) } : {}),\n      description: String(values.notes || \"\")\n    }, (calendar && calendar.account) || \"\");\n    if (!answer || answer.error) return { notify: \"Google Calendar didn't take the change, so nothing changed: \" + String((answer && answer.error) || \"no answer\") };\n    await records.update(\"cal_event_links\", link.id, { etag: String(answer.etag || answer.updated || link.etag || \"\"), changed_here: true });\n  }\n  await records.update(\"events\", id, values);\n  return { notify: link && link.external_id ? \"Changed here and in Google Calendar.\" : \"Changed.\" };\n}",
+      "tests": [
+        {
+          "name": "a local event changes here",
+          "input": {
+            "id": "1",
+            "title": "Dentist at 4",
+            "starts": "2030-03-04T16:00:00.000Z",
+            "ends": "2030-03-04T16:30:00.000Z"
+          },
+          "expect": {
+            "notify": "Changed."
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "cal_event_links": [],
+            "cal_calendars": []
+          }
+        },
+        {
+          "name": "a linked event changes in Google first",
+          "input": {
+            "id": "1",
+            "title": "Dentist at 4",
+            "starts": "2030-03-04T16:00:00.000Z",
+            "ends": "2030-03-04T16:30:00.000Z"
+          },
+          "expect": {
+            "notify": "Changed here and in Google Calendar."
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "cal_calendars": [
+              {
+                "name": "Family",
+                "source": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group.calendar.google.com"
+              }
+            ],
+            "cal_event_links": [
+              {
+                "event": "1",
+                "calendar": "1",
+                "external_id": "g-1",
+                "etag": "1"
+              }
+            ]
+          },
+          "connected": {
+            "google-calendar.change_calendar_event": {
+              "changed": true,
+              "etag": "2"
+            }
+          }
+        },
+        {
+          "name": "when Google refuses, nothing changes",
+          "input": {
+            "id": "1",
+            "title": "Dentist at 4"
+          },
+          "expect": {
+            "notify": "Google Calendar didn't take the change, so nothing changed: That event was deleted"
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "cal_calendars": [
+              {
+                "name": "Family",
+                "source": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group.calendar.google.com"
+              }
+            ],
+            "cal_event_links": [
+              {
+                "event": "1",
+                "calendar": "1",
+                "external_id": "g-1",
+                "etag": "1"
+              }
+            ]
+          },
+          "connected": {
+            "google-calendar.change_calendar_event": {
+              "error": "That event was deleted"
+            }
+          }
+        },
+        {
+          "name": "it can't end before it starts",
+          "input": {
+            "id": "1",
+            "starts": "2030-03-04T16:00:00.000Z",
+            "ends": "2030-03-04T15:00:00.000Z"
+          },
+          "expect": {
+            "notify": "It can't end before it starts."
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "cal_event_links": [],
+            "cal_calendars": []
+          }
+        }
+      ]
+    },
+    {
+      "key": "remove_event",
+      "kind": "action",
+      "summary": "Removes an event, from its Google calendar first when it's linked.",
+      "code": "// Removing an event (D-214): a linked one is deleted in its Google calendar first; when Google refuses, it stays.\nasync function main(input) {\n  const id = String(input.id || \"\");\n  const [link] = await records.list(\"cal_event_links\", { where: \"=event == params.id\", params: { id }, limit: 1 });\n  if (link && link.external_id) {\n    const calendar = await records.get(\"cal_calendars\", link.calendar);\n    const answer = await connected.run(\"google-calendar\", \"delete_calendar_event\", {\n      eventId: link.external_id,\n      calendarId: (calendar && calendar.external_id) || \"primary\"\n    }, (calendar && calendar.account) || \"\");\n    if (!answer || answer.error) return { notify: \"Google Calendar didn't remove it, so it's still here: \" + String((answer && answer.error) || \"no answer\") };\n    await records.update(\"cal_event_links\", link.id, { external_id: \"\", changed_here: true });\n  }\n  await records.update(\"events\", id, { status: \"Cancelled\" });\n  return { notify: \"Removed.\", go: { screen: \"month\" } };\n}",
+      "tests": [
+        {
+          "name": "a linked event is deleted in Google first",
+          "input": {
+            "id": "1"
+          },
+          "expect": {
+            "notify": "Removed.",
+            "go": {
+              "screen": "month"
+            }
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "cal_calendars": [
+              {
+                "name": "Family",
+                "source": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group.calendar.google.com"
+              }
+            ],
+            "cal_event_links": [
+              {
+                "event": "1",
+                "calendar": "1",
+                "external_id": "g-1"
+              }
+            ]
+          },
+          "connected": {
+            "google-calendar.delete_calendar_event": {
+              "deleted": true
+            }
+          }
+        },
+        {
+          "name": "when Google refuses, it stays",
+          "input": {
+            "id": "1"
+          },
+          "expect": {
+            "notify": "Google Calendar didn't remove it, so it's still here: Not allowed"
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "cal_calendars": [
+              {
+                "name": "Family",
+                "source": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group.calendar.google.com"
+              }
+            ],
+            "cal_event_links": [
+              {
+                "event": "1",
+                "calendar": "1",
+                "external_id": "g-1"
+              }
+            ]
+          },
+          "connected": {
+            "google-calendar.delete_calendar_event": {
+              "error": "Not allowed"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "key": "linked_change_here",
+      "kind": "rule",
+      "summary": "Keeps a linked event's details changing only through Change, so Google changes too.",
+      "settings": {
+        "table": "events",
+        "on": [
+          "update"
+        ]
+      },
+      "code": "// A linked event changes only through the Calendar app's Change and Remove (D-214), which change Google first: any other\n// change to its details (a form, the Data tab, a bot's record tools) is refused, so the two never drift apart.\nasync function main(input) {\n  if (input.action !== \"update\" || !input.previous || (input.actor && input.actor.type === \"script\")) return {};\n  const watched = [\"title\", \"starts\", \"ends\", \"notes\", \"status\"];\n  if (!watched.some((field) => String(input.record[field] ?? \"\") !== String(input.previous[field] ?? \"\"))) return {};\n  const [link] = await records.list(\"cal_event_links\", { where: \"=event == params.id\", params: { id: String(input.record.id) }, limit: 1 });\n  if (!link || !link.external_id) return {};\n  return { refuse: \"This event is in Google Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Google changes too.\" };\n}",
+      "tests": [
+        {
+          "name": "a person's change to a linked event is refused",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Moved",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "previous": {
+              "title": "Dentist",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "actor": {
+              "type": "person",
+              "id": "7",
+              "name": "Pat"
+            }
+          },
+          "expect": {
+            "refuse": "This event is in Google Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Google changes too."
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "cal_event_links": [
+              {
+                "event": "1",
+                "external_id": "g-1"
+              }
+            ]
+          }
+        },
+        {
+          "name": "the Change script's own change goes through",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Moved",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "previous": {
+              "title": "Dentist",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "actor": {
+              "type": "script",
+              "id": "3",
+              "name": "Change"
+            }
+          },
+          "expect": {},
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "cal_event_links": [
+              {
+                "event": "1",
+                "external_id": "g-1"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a local event changes freely",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Moved",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "previous": {
+              "title": "Dentist",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "actor": {
+              "type": "person",
+              "id": "7",
+              "name": "Pat"
+            }
+          },
+          "expect": {},
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "cal_event_links": []
+          }
+        }
+      ]
+    }
+  ],
+  "definition": {
+    "home": "month",
+    "navigation": {
+      "items": [
+        {
+          "screen": "month",
+          "label": "Month",
+          "icon": "calendar"
+        },
+        {
+          "screen": "upcoming",
+          "label": "Agenda",
+          "icon": "clock"
+        },
+        {
+          "screen": "calendars",
+          "label": "Calendars",
+          "icon": "notes"
+        }
+      ]
+    },
+    "brief": "The home's calendar: its own events and the events of linked Google calendars, on the shared events table. A linked event changes in Google first; its Google id and version are in Linked events, and what the home adds to any event is in Event details.",
+    "formulas": {
+      "day_group": {
+        "params": [
+          "starts"
+        ],
+        "formula": "=daysBetween(today(), starts) <= 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) <= 7 ? \"This week\" : \"Later\""
+      },
+      "day_words": {
+        "params": [
+          "starts"
+        ],
+        "formula": "=starts == \"\" ? \"No date\" : daysBetween(today(), starts) == 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) < 0 ? formatDate(starts, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), starts)) + \" days\""
+      },
+      "soon_colour": {
+        "params": [
+          "starts"
+        ],
+        "formula": "=daysBetween(today(), starts) <= 0 ? \"orange\" : daysBetween(today(), starts) == 1 ? \"amber\" : daysBetween(today(), starts) <= 7 ? \"blue\" : \"grey\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Confirmed\" ? \"success\" : status == \"Cancelled\" ? \"danger\" : status == \"Done\" ? \"neutral\" : \"primary\""
+      }
+    },
+    "screens": {
+      "month": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "calendar",
+            "from": "events",
+            "where": "=status != \"Cancelled\"",
+            "date": "starts",
+            "end": "ends",
+            "name": "plan",
+            "title": "=row.title",
+            "open": "event",
+            "preset": {
+              "status": "Confirmed"
+            },
+            "fields": [
+              "title",
+              "starts",
+              "ends",
+              "place",
+              "notes"
+            ]
+          }
+        ]
+      },
+      "upcoming": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "events",
+            "where": "=starts >= today() && status != \"Cancelled\"",
+            "sort": "starts",
+            "name": "plan",
+            "title": "=row.title",
+            "supporting": "=formatDate(row.starts, \"d MMM, HH:mm\")",
+            "groupBy": "=day_group(row.starts)",
+            "open": "event",
+            "preset": {
+              "status": "Confirmed"
+            },
+            "fields": [
+              "title",
+              "starts",
+              "ends",
+              "place",
+              "notes"
+            ],
+            "search": "Find an event",
+            "empty": "Nothing coming up: add an event with the button."
+          }
+        ]
+      },
+      "calendars": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "cal_calendars",
+            "sort": "name",
+            "name": "calendar",
+            "title": "=row.name",
+            "supporting": "=row.source == \"Google\" ? row.account : \"Kept in this app\"",
+            "open": "calendar",
+            "preset": {
+              "source": "This app"
+            },
+            "fields": [
+              "name"
+            ],
+            "empty": "No calendars yet: add one, or link a Google calendar from its page."
+          }
+        ]
+      },
+      "calendar": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "calendars",
+        "content": [
+          {
+            "type": "record",
+            "from": "cal_calendars",
+            "name": "calendar",
+            "title": "=row.name",
+            "subtitle": "=row.source",
+            "fields": [
+              {
+                "field": "account",
+                "label": "Google account",
+                "icon": "person"
+              },
+              {
+                "field": "synced",
+                "label": "Last synced",
+                "icon": "clock"
+              },
+              {
+                "field": "problem",
+                "label": "Problem",
+                "icon": "alert"
+              }
+            ],
+            "edit": [
+              "name"
+            ]
+          }
+        ]
+      },
+      "event": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "month",
+        "data": {
+          "link": {
+            "from": "cal_event_links",
+            "where": "=event == params.id",
+            "limit": 1
+          }
+        },
+        "content": [
+          {
+            "type": "record",
+            "from": "events",
+            "name": "plan",
+            "title": "=row.title",
+            "subtitle": "=row.place",
+            "focus": {
+              "value": "=day_words(row.starts)",
+              "label": "When",
+              "tone": "=row.status == \"Cancelled\" ? \"neutral\" : \"primary\""
+            },
+            "notices": [
+              {
+                "tone": "primary",
+                "text": "This event is in Google Calendar: Change and Remove change it there too.",
+                "showIf": "=size(data.link) > 0 && data.link[0].external_id != \"\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "starts",
+                "label": "Starts",
+                "icon": "calendar"
+              },
+              {
+                "field": "ends",
+                "label": "Ends",
+                "icon": "clock"
+              },
+              {
+                "field": "place",
+                "label": "Where",
+                "icon": "place"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Change",
+                "icon": "edit",
+                "do": [
+                  {
+                    "openDialog": "change"
+                  }
+                ]
+              },
+              {
+                "label": "Remove",
+                "icon": "close",
+                "do": [
+                  {
+                    "openDialog": "remove"
+                  }
+                ]
+              }
+            ],
+            "edit": false
+          },
+          {
+            "type": "dialog",
+            "key": "change",
+            "title": "Change the event",
+            "content": [
+              {
+                "type": "form",
+                "record": "=data.events_record",
+                "fields": [
+                  "title",
+                  "starts",
+                  "ends",
+                  "notes"
+                ],
+                "buttons": [
+                  {
+                    "type": "button",
+                    "label": "Save",
+                    "emphasis": "primary",
+                    "icon": "save",
+                    "disabled": "=!form.valid",
+                    "do": [
+                      {
+                        "closeDialog": "change"
+                      },
+                      {
+                        "runScript": {
+                          "script": "change_event",
+                          "input": {
+                            "id": "=params.id",
+                            "title": "=form.title",
+                            "starts": "=form.starts",
+                            "ends": "=form.ends",
+                            "notes": "=form.notes"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "dialog",
+            "key": "remove",
+            "title": "Remove this event?",
+            "content": [
+              {
+                "type": "text",
+                "value": "A linked event is deleted in Google Calendar too.",
+                "size": "body"
+              },
+              {
+                "type": "row",
+                "content": [
+                  {
+                    "type": "button",
+                    "label": "Keep it",
+                    "do": [
+                      {
+                        "closeDialog": "remove"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "button",
+                    "label": "Remove",
+                    "emphasis": "primary",
+                    "icon": "close",
+                    "do": [
+                      {
+                        "closeDialog": "remove"
+                      },
+                      {
+                        "runScript": {
+                          "script": "remove_event",
+                          "input": {
+                            "id": "=params.id"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "sample": {
+    "events": [
+      {
+        "title": "Dentist",
+        "starts": "2026-12-08T15:00:00.000Z",
+        "ends": "2026-12-08T15:30:00.000Z",
+        "status": "Confirmed"
+      },
+      {
+        "title": "School carol concert",
+        "starts": "2026-12-16T14:00:00.000Z",
+        "ends": "2026-12-16T15:30:00.000Z",
+        "status": "Confirmed"
+      }
+    ],
+    "cal_calendars": [
+      {
+        "name": "Our calendar",
+        "source": "This app"
+      }
+    ]
+  }
+}

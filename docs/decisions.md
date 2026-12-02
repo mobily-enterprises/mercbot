@@ -7754,3 +7754,51 @@ same trap.
 Proved by `appNavigation.vitest.js` (the move back), `appsMaterialScreens.test.js` (the refusal),
 `appsTemplates.test.js` (every template passes, Study and Learn to program failing first) and
 `tests/e2e/app-way-back.spec.ts` (unit, lesson, quiz to the end, Finish, Up: the unit).
+
+## D-212 — One Planner changes the calendar (2026-12-02)
+*The owner, 2 Dec 2026: "There is no bot who is just a planner … several different bots, especially in the family
+section, all very similar … I think we should have ONE planner bot whose job is to look after a calendar."*
+
+- **Planner** (`bot-templates/planner.json`) is the gallery's one bot that adds, moves and removes events and answers
+  invitations, in the connected calendars and the Calendar app (D-214), which it comes with. It also keeps the
+  children's activities and writes the week ahead, which Kitbag did.
+- **A template another took over** says so (`"replacedBy": "planner"`): the gallery and teams leave it out, so no new
+  bots are made from it, and the library keeps it, so the bots made from it keep working. Kitbag is the first.
+- **Every other bot reads calendars but hands event changes to Planner** with message_bot, or offers to add Planner when
+  the home has none, and makes the change itself only if the person asks it to. Seventeen templates say so, each with a
+  change line; their end-to-end checks (D-79) need running again.
+
+Proved by `plannerTemplate.test.js` and the template checks.
+
+## D-213 — Webhooks for apps, answered by scripts (2026-12-02)
+*The owner, 2 Dec 2026: "a generic way to listen to webhook urls, an app can define its own … a script should be able to
+reply to webhooks, not a bot or flooding would lead to loss of credit."*
+
+- A button's or job's script opens an address with `webhooks.address(name, { table })`, `renew(name)` gives a new one
+  and `close(name)` stops it (`appWebhooks.js`). The address is `/api/hooks/<id>.<seal>`, the seal worked out from
+  the copy's session secret, the id and a generation, so nothing secret is stored and a renewal stops the old address.
+- `POST /api/hooks/:token` takes a call with no session: an unknown, wrong or closed address is 404, a body over 256 KB
+  413, more than 60 calls a minute or 2,000 a day 429; a repeat (its service's delivery key, else its body's hash) is
+  answered 200 and recorded once. Otherwise the call becomes one record (`body`, its headers without cookies or
+  authorizations, `received`) of the table the script named, and the app's watching job (D-131) takes the calls in
+  batches. No call starts a bot or the AI.
+- `app_webhooks` and `app_webhook_calls` (migration `20261221120000`, expand only); calls are kept 30 days.
+
+Proved by `appsWebhooks.integration.test.js`.
+
+## D-214 — The Calendar app: your events and your Google calendars, changed in Google first (2026-12-02)
+*The owner, 2 Dec 2026: "each event could have an ID and be managed by an external calendar (e.g. Google). Or I could
+just add my own events locally. When I change a linked event, the linked calendar changes too (if that fails, our move
+fails too) … Every record we keep, we ADD our own information thanks to 1:1 rel."*
+
+- The **Calendar** template keeps events on the home's shared events table, so other apps see them, with its own
+  calendars (`cal_calendars`, kept in the app or a Google calendar), and two one-to-one extensions of an event
+  (D-130): `cal_event_links` (its Google calendar, event id and version) and `cal_event_details` (whom it's for, tags,
+  what to get ready). Calls from Google land in `cal_pushes` (D-213).
+- **A linked event changes in Google first**: its page's Change and Remove run scripts that call Google Calendar through
+  the home's connected app, and change the record only once Google took it; when Google refuses, nothing changes and
+  the person reads why. A rule refuses any other change to a linked event's details (a form, the Data tab, a bot's
+  record tools), so the two never drift apart.
+- Planner comes with it; the Family calendar now comes with Planner too.
+
+Proved by the template's own script tests and the template checks.

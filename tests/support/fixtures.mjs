@@ -110,6 +110,7 @@ try {
       },
       thanks: { public: true, content: [{ type: "text", value: "Thanks, we'll be in touch." }] },
       edit: {
+        parent: "list",
         params: { id: { type: "string" } },
         data: { person: { record: "contacts", id: "=params.id" } },
         content: [{
@@ -220,6 +221,7 @@ try {
         ]
       },
       edit: {
+        parent: "list",
         params: { id: { type: "string" } },
         data: { order: { record: "orders", id: "=params.id" } },
         content: [
@@ -281,6 +283,7 @@ try {
         ]
       },
       person: {
+        parent: "home",
         params: { id: {} },
         content: [{ type: "view", view: oneContact.key, params: { contact: "=params.id" } }]
       }

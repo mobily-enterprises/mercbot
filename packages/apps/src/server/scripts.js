@@ -19,6 +19,7 @@ import { createScriptPool } from "./scriptPool.js";
 import { nextSlot } from "./scriptSchedule.js";
 import { GateError } from "./validate.js";
 import { createWebAccess } from "./webAccess.js";
+import { createAppWebhooks } from "./appWebhooks.js";
 
 // Scripts (D-35, owner 2026-10-29: "make it powerful"). The Builder writes them with tests; people
 // read them. Five kinds: `action` (a button runs it), `source` (data for a screen), `rule` (runs
@@ -161,7 +162,8 @@ export function createScripts({
   pool = createScriptPool(),
   web = createWebAccess({ resources, env }),
   computer,
-  homeZone = createHomeZone({ resources })
+  homeZone = createHomeZone({ resources }),
+  webhooks = createAppWebhooks({ resources, systemContext, gate, env })
 }) {
   const { apps: appRows, appScripts, appScriptRuns, appScriptRounds, auditEvents } = resources;
   const connectedApps = createScriptConnected({ resources, systemContext, connected });
@@ -384,6 +386,7 @@ export function createScripts({
       if (group === "computer") return computerCall(name, args);
       if (group === "notify" || group === "chat") return group === "chat" ? sending.tellFromRun(ctx, row.appId, args) : sending.fromRun(ctx, row.appId, name, args[0]);
       if (group === "people") return personOfRun(ctx, row);
+      if (group === "webhooks") return webhooks.forRun(ctx, row, tableFor)(name, args);
       if (group === "web") {
         if ((webCalls += 1) > limits.web) throw new Error(`at most ${limits.web} web calls per run`);
         const answer = await web.fetch(args[0], args[1] || {}, ctx.options, { simulate: Boolean(ctx.practice) });
@@ -708,7 +711,7 @@ export function createScripts({
   /** Keeps each script's newest RUNS_KEPT runs, in every home. */
   async function prune() {
     const options = { context: systemContext("prune old script runs") };
-    await connectedApps.prune(options);
+    await Promise.all([connectedApps.prune(options), webhooks.prune(options)]);
     const ids = await repository.runsPastNewest(RUNS_KEPT, options);
     for (let start = 0; start < ids.length; start += RUNS_PER_INSERT) {
       await appScriptRuns.deleteWhere({ id: ids.slice(start, start + RUNS_PER_INSERT) }, options);
