@@ -245,6 +245,17 @@ test("no template works through a list of questions, one at a time, before it ge
   }
 });
 
+// The owner (D-204): "there should be no questions -- just an offer to set it up". Chorus sets up an empty Publishing desk
+// on a yes to one card, asking nothing for it, and no other part of it asks where they publish instead.
+test("Chorus offers once, in a yes/no card, to set up an empty Publishing desk, and never asks where they publish instead (D-204)", () => {
+  const { template } = written.find(({ file }) => file === "social-post-calendar.json");
+  assert.match(
+    setupSkillOf(template).instructions,
+    /\boffer once, in a yes\/no card \(ask_with_options: "Set it up for me", "Not now"\), to set it up for them\. On their yes, set it up without asking anything\b/u
+  );
+  assert.deepEqual(sentencesOf(wordsOf(template)).filter((sentence) => /\bask\b[^.]*\bwhere they publish\b/iu.test(sentence)), []);
+});
+
 // All 50 library templates were rewritten to introduce themselves, each with a changes line saying so (D-203).
 test("every template has a changes line from its rewrite to introduce itself (D-203)", () => {
   for (const { file, template } of written) {

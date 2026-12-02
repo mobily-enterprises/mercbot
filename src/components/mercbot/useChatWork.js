@@ -147,7 +147,8 @@ export function useChatWork({ store }) {
       if (starts.get(chatId) === start) starts.delete(chatId);
       setWork(chatId, "");
       playMood(chatId, [["idle", Infinity]]);
-      store.appendMessages(chatId, [{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text: "Couldn't get a reply." } }]);
+      // A failed reply to a card's answer remembers it, so its Retry asks for the reply to the card again (D-204).
+      store.appendMessages(chatId, [{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text: "Couldn't get a reply." }, ...(afterCard ? { afterCard } : {}) }]);
     }
   }
 

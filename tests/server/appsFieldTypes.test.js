@@ -102,9 +102,9 @@ test("a filter asks only what its field's slot can answer: a number's or a yes/n
 
 test("!= finds an empty field as formulas read it: \"\" or 0 differs from any other value, and not from itself", () => {
   const knex = knexLib({ client: "pg" });
-  const variables = { status: "string", hours: "double", done: "bool", state: { pick: "string" }, params: {} };
-  const slots = { status: "string_1", hours: "number_2", done: "boolean_1" };
-  const types = { status: "text", hours: "number", done: "yesno" };
+  const variables = { status: "string", hours: "double", done: "bool", contact: "string", state: { pick: "string" }, params: {} };
+  const slots = { status: "string_1", hours: "number_2", done: "boolean_1", contact: "string_3" };
+  const types = { status: "text", hours: "number", done: "yesno", contact: "link" };
   const values = { state: { pick: "" }, params: {} };
   const sql = (where) => knex("records")
     .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables, values }, (field) => `records.${slots[field]}`, knex))
@@ -120,6 +120,10 @@ test("!= finds an empty field as formulas read it: \"\" or 0 differs from any ot
   assert.deepEqual(sql('="Resolved" != status').sql, 'select * from "records" where (("records"."string_1" <> $1 or "records"."string_1" is null))');
   assert.deepEqual(sql("=hours != 3.0"), { sql: 'select * from "records" where (("records"."number_2" <> $1 or "records"."number_2" is null))', bindings: [3] });
   assert.equal(ofEmpty("=hours != 3.0"), true);
+  // A link, held in an indexed text slot (anyapi.js fieldStorage), reads as "" when empty: a record linked to nobody
+  // differs from any record's id.
+  assert.deepEqual(sql('=contact != "12"'), { sql: 'select * from "records" where (("records"."string_3" <> $1 or "records"."string_3" is null))', bindings: ["12"] });
+  assert.equal(ofEmpty('=contact != "12"'), true);
   // An empty field reads as the empty value itself ("" read from a value, 0, No), which it doesn't differ from.
   assert.deepEqual(sql("=status != state.pick"), { sql: 'select * from "records" where ("records"."string_1" <> $1)', bindings: [""] });
   assert.equal(ofEmpty("=status != state.pick"), false);

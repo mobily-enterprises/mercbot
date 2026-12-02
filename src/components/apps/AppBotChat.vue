@@ -121,20 +121,26 @@ async function loadOlder() {
 
 /** The bot's reply to the latest message, or (`afterCard`) to the card just answered, as the shell asks for it (D-204). */
 async function reply(afterMessageId, { afterCard = false } = {}) {
+  // Closed, or moved to another app's chat, meanwhile, it asks no more and shows nothing here: the reply is in its chat
+  // when that opens again.
+  const asked = chat.value;
+  const gone = () => closed || chat.value !== asked;
   status.value = "Thinking it over";
   try {
-    let result = await chatsApi.reply(chat.value.id, afterMessageId, { afterCard });
+    let result = await chatsApi.reply(asked.id, afterMessageId, { afterCard });
     const giveUpAt = Date.now() + REPLY_GIVE_UP_MS;
-    // Closed meanwhile, it asks no more: the reply is in the chat when it opens again.
     while (result.pending && Date.now() < giveUpAt) {
       await sleep(REPLY_POLL_MS);
-      if (closed) return;
-      result = await chatsApi.reply(chat.value.id, afterMessageId, { afterCard });
+      if (gone()) return;
+      result = await chatsApi.reply(asked.id, afterMessageId, { afterCard });
     }
+    if (gone()) return;
     merge(result.messages || []);
     markRead();
   } catch {
-    merge([{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text: "Couldn't get a reply." } }]);
+    if (gone()) return;
+    // Its Retry asks for the reply to the card again, when it was one (D-204).
+    merge([{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text: "Couldn't get a reply." }, ...(afterCard ? { afterCard } : {}) }]);
   } finally {
     status.value = "";
   }
@@ -159,7 +165,7 @@ async function send(payload, retryOf = null) {
 function retry(message) {
   if (message.kind === "error") {
     drop(message.id);
-    reply(latestId());
+    reply(latestId(), { afterCard: Boolean(message.afterCard) });
   } else if (message.failed) {
     send(message.payload, message);
   }

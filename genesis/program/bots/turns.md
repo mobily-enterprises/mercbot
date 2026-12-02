@@ -243,7 +243,10 @@ waiting); `…/connect-cards/:messageId
 that text (from a connected mailbox, or Sedna as the person's own user, D-94; else by the bot on its computer) or
 marks it `discarded`. A secure form is claimed before it's filled (`filling`, opened again when the fill fails) and a
 draft as it's sent or discarded, so of two presses at once, or on two servers, one acts and the other is refused (409
-`bots_form_closed`, `bots_draft_closed`). The page then asks for the card's bot's reply (`afterCard`). The composer invites an answer
+`bots_form_closed`, `bots_draft_closed`). The page then asks for the card's bot's reply (`afterCard`); when that reply
+fails, the "Couldn't get a reply." line remembers it followed a card, and its Try again asks for the card's reply
+(`afterCard`) again rather than the latest message's (`useChatWork.js` `requestReply`, `useChatActions.js` `retry`,
+D-204; an app's chat does the same, apps/screens). The composer invites an answer
 while the latest choice card waits for the person looking (`composerPlaceholder.js`).
 
 **Asking first** (architecture §3.7): an action (routines, final steps on a web page, mail, drive, GitHub, Sedna and

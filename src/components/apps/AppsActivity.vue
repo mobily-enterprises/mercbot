@@ -63,7 +63,7 @@ function where(event) {
   const via = event.via || {};
   const app = appById.value.get(via.appId);
   if (via.kind === "screen") return `${app?.name || "An app"} › ${via.screen}`;
-  if (via.kind === "data") return "Data tab";
+  if (via.kind === "data") return "My data";
   if (via.kind === "import") return `Import of ${via.file || "a file"}`;
   if (via.kind === "chat") return "Chat";
   if (via.kind === "watch") return "A watch";

@@ -409,20 +409,33 @@ export function createRemoteMounts({ env, dataDir = dataFolder(env), driveKey, k
    * name (a Drive or WebDAV storage's settings; Mercbot's own storage is a local path in `args`). A Drive asks this
    * server for its keys as a mount does, renewed at once when Drive turns one down. rclone's progress (its stats every
    * 2 s) goes to `onStats`; `signal` stops it. Answers its exit code (null when it couldn't run or was stopped), what
-   * it printed, and its first errors, which go nowhere else.
+   * it printed, and its first errors, which go nowhere else; `started` is false when rclone couldn't be started (or a
+   * password made ready for it), whose error is logged and is its one error.
    * @param {string} homeId
    * @param {string[]} args
    * @param {Record<string, object>} remotes by rclone's remote name: "src" for `src:`
    * @param {{ onStats?: (stats: object) => void, signal?: AbortSignal }} [how]
-   * @returns {Promise<{ code: number | null, stdout: string, errors: string[] }>}
+   * @returns {Promise<{ code: number | null, stdout: string, errors: string[], started: boolean }>}
    */
   async function transfer(homeId, args, remotes, { onStats = () => {}, signal } = {}) {
     const keys = [];
     const variables = { PATH: env.PATH };
+    // Node's own words, such as "spawn rclone ENOENT": never the settings, which only the environment holds.
+    const notStarted = (error) => {
+      const said = String(error?.message || error).slice(0, 300);
+      console.warn("rclone couldn't start for a home's files.", homeId, said);
+      return { code: null, stdout: "", errors: [said], started: false };
+    };
     try {
       for (const [remote, settings] of Object.entries(remotes)) {
         if (settings.kind !== "drive") {
-          Object.assign(variables, await environment(env, settings, remote.toUpperCase()));
+          let obscured;
+          try {
+            obscured = await environment(env, settings, remote.toUpperCase());
+          } catch (error) {
+            return notStarted(error);
+          }
+          Object.assign(variables, obscured);
           continue;
         }
         if (!origin) throw new Error("This server isn't listening yet.");
@@ -431,9 +444,15 @@ export function createRemoteMounts({ env, dataDir = dataFolder(env), driveKey, k
         keys.push(key);
         Object.assign(variables, driveEnvironment(env, settings, { key, tokenUrl: `${origin}${DRIVE_TOKEN_PATH}` }, remote.toUpperCase()));
       }
-      const child = spawn(rcloneBinary(env), [
-        ...args, "--config", "/dev/null", "--use-json-log", "--stats", "2s", "--stats-log-level", "NOTICE", ...standInFlags(env)
-      ], { env: variables, stdio: ["ignore", "pipe", "pipe"], signal });
+      let child;
+      try {
+        child = spawn(rcloneBinary(env), [
+          ...args, "--config", "/dev/null", "--use-json-log", "--stats", "2s", "--stats-log-level", "NOTICE", ...standInFlags(env)
+        ], { env: variables, stdio: ["ignore", "pipe", "pipe"], signal });
+      } catch (error) {
+        // Most failures to start come as the child's "error" below; a few are thrown here.
+        return notStarted(error);
+      }
       let stdout = "";
       const errors = [];
       child.stdout.on("data", (chunk) => {
@@ -451,11 +470,16 @@ export function createRemoteMounts({ env, dataDir = dataFolder(env), driveKey, k
         // The first errors, which say what went wrong; those after them follow from it ("context canceled").
         else if (["error", "critical"].includes(entry?.level) && errors.length < 5) errors.push(String(entry.msg).slice(0, 300));
       });
+      let failed = null;
       const code = await new Promise((resolve) => {
-        child.once("error", () => resolve(null));
+        child.once("error", (error) => {
+          if (!signal?.aborted && child.pid === undefined) failed = error;
+          resolve(null);
+        });
         child.once("close", (exitCode) => resolve(signal?.aborted ? null : exitCode));
       });
-      return { code, stdout, errors };
+      if (failed) return notStarted(failed);
+      return { code, stdout, errors, started: true };
     } finally {
       for (const key of keys) driveMounts.delete(key);
     }

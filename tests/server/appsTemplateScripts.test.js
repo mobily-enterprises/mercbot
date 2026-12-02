@@ -68,3 +68,21 @@ test("every template's scripts pass their own tests", async (context) => {
   }
   assert.deepEqual(failed, []);
 });
+
+// A store read gives one page, at most 100 rows, whatever limit it asks for: a script that needs all of something reads
+// it page by page.
+test("Budget's month has every spending category of a home with more than a hundred", async (context) => {
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  const { runTests } = createScriptChecks({ pool, ready: null });
+  const budget = __testables.TEMPLATES.find((entry) => entry.key === "budget");
+  const script = budget.scripts.find((entry) => entry.key === "month_categories");
+  const names = Array.from({ length: 101 }, (_, index) => `Category ${String(index + 1).padStart(3, "0")}`);
+  const results = await runTests({ ...script, tests: [{
+    name: "101 categories",
+    input: null,
+    records: { budget_categories: names.map((name) => ({ name, kind: "Needs" })) },
+    expect: names.map((name, index) => ({ id: String(index + 1), name, kind: "Needs", limit: 0, spent: 0 }))
+  }] }, tablesOf(budget));
+  assert.deepEqual(results.filter((result) => !result.passed).map((result) => [result.name, result.got?.length]), []);
+});

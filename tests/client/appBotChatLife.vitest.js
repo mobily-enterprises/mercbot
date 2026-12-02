@@ -1,10 +1,11 @@
+import { h, ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
-// An app's chat with its bot (D-147) closed while it was still opening, or while the bot was still writing: nothing of it
-// keeps going. Its news follows only an open chat, and a reply's polling stops with it. The chat routes answer when the
+// An app's chat with its bot (D-147) closed while it was still opening, or while the bot was still writing, or moved to
+// another app's chat meanwhile: nothing of it keeps going. Its news follows only an open chat, and a reply's polling stops with it. The chat routes answer when the
 // test says; the clock is the test's.
-const calls = vi.hoisted(() => ({ botChat: [], follows: 0, stops: 0, replies: 0 }));
+const calls = vi.hoisted(() => ({ botChat: [], follows: 0, stops: 0, replies: 0, asked: [] }));
 vi.mock("../../src/components/mercbot/MercbotChatPanel.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/appBotChat.js", async (importOriginal) => ({
@@ -23,15 +24,16 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
     messages: async () => ({ messages: [{ id: "1", kind: "text", role: "user", body: { text: "Hi" } }], cursor: "c1", more: false }),
     markRead: async () => {},
     send: async () => ({ messages: [{ id: "2", kind: "text", role: "user", body: { text: "Why?" } }] }),
-    reply: async () => {
+    reply: async (chatId, afterMessageId) => {
       calls.replies += 1;
+      calls.asked.push([chatId, afterMessageId]);
       return { pending: true, messages: [] };
     }
   }
 }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (error, fallback) => error?.message || fallback,
-  appsApi: { botChat: () => new Promise((resolve) => calls.botChat.push(() => resolve({ chat: { id: "9" } }))) }
+  appsApi: { botChat: (slug) => new Promise((resolve) => calls.botChat.push(() => resolve({ chat: { id: slug === "study" ? "9" : "10" } }))) }
 }));
 
 const { default: AppBotChat } = await import("../../src/components/apps/AppBotChat.vue");
@@ -67,5 +69,27 @@ describe("an app's chat closed early", () => {
     chat.unmount();
     await vi.advanceTimersByTimeAsync(60000);
     expect(calls.replies).toBe(asked);
+  });
+
+  it("stops asking for the bot's reply once it moves to another app's chat", async () => {
+    vi.useFakeTimers();
+    calls.asked = [];
+    calls.botChat.length = 0;
+    const slug = ref("study");
+    const inner = ref(null);
+    const frame = bareMount({ setup: () => () => h(AppBotChat, { ...props, slug: slug.value, ref: inner }) });
+    calls.botChat[0]();
+    await settle();
+    inner.value.$.setupState.send({ text: "Why?" });
+    await settle();
+    slug.value = "budget";
+    await settle();
+    calls.botChat[1]();
+    await settle();
+    const moved = calls.asked.length;
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(calls.asked.slice(moved)).toEqual([]);
+    expect(inner.value.$.setupState.messages.filter((message) => message.kind === "error")).toEqual([]);
+    frame.unmount();
   });
 });

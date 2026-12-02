@@ -69,7 +69,9 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
     if (!chat) return;
     if (message.kind === "error") {
       removeMessage(chat.id, message.id);
-      replyTo(chat, null);
+      // The reply to a card's answer is asked for as one again (D-204).
+      if (message.afterCard) requestReply(chat.id, { afterCard: true });
+      else replyTo(chat, null);
     } else if (message.failed) {
       send(message.payload, message);
     }

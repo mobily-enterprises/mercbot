@@ -8,12 +8,16 @@ import { theme } from "../../src/theme/index.js";
 // An app's chat (D-147, D-204): a card answered there gets the bot's reply to the card, as the shell's chats ask for it,
 // and the suggested questions go once the person has written, so they never sit over the conversation. The chats' API
 // and the chat view are stand-ins; the chat's own answer is called as the card's answer calls it.
-const calls = vi.hoisted(() => ({ replies: [] }));
+const calls = vi.hoisted(() => ({ replies: [], failing: 0 }));
 vi.mock("@/components/mercbot/chatsApi.js", () => ({
   chatsApi: {
     answer: async (chatId, messageId, selected) => ({ messages: [{ id: String(messageId), kind: "choice", role: "bot", body: { chosen: selected } }] }),
     reply: async (chatId, afterMessageId, options) => {
       calls.replies.push([chatId, afterMessageId, options]);
+      if (calls.failing > 0) {
+        calls.failing -= 1;
+        throw new Error("The reply didn't come.");
+      }
       return { messages: [] };
     },
     markRead: async () => {}
@@ -52,6 +56,19 @@ describe("an app's chat", () => {
       await chat.answer({ message: { id: "632" }, selected: ["Just World of Dark Comedy"] });
     });
     expect(calls.replies).toEqual([["36", "632", { afterCard: true }]]);
+  });
+
+  it("asks again for the reply to the card when that reply failed and is retried", async () => {
+    calls.replies = [];
+    calls.failing = 1;
+    await inChat(async (chat) => {
+      chat.messages = [{ id: "632", kind: "choice", role: "bot", body: { question: "Which brands?" } }];
+      await chat.answer({ message: { id: "632" }, selected: ["Just World of Dark Comedy"] });
+      const failed = chat.messages.find((message) => message.kind === "error");
+      expect(failed.body.text).toBe("Couldn't get a reply.");
+      chat.retry(failed);
+    });
+    expect(calls.replies).toEqual([["36", "632", { afterCard: true }], ["36", "632", { afterCard: true }]]);
   });
 
   it("offers its suggested questions only until the person first writes", async () => {

@@ -72,7 +72,11 @@ Apps section). When the app's bot changes, the new one joins and the old one sta
 `appBotChat` answers whether the bot joined it now (`joined`: "made", "seated" or null), so the app's own bot
 introduces itself once (D-148). An app's removal puts its chats away, its Builder's and every person's with its bot,
 archived at the moment it was removed (`putAwayAppChats`, the home's system context, a chat archived before left as it
-was), and bringing it back brings back those (`bringBackAppChats`, by that moment, D-149).
+was), and bringing it back brings back those (`bringBackAppChats`, by that moment, D-149). In this chat, and only here,
+the bot only helps with the app and what's on the person's screen (D-204, `botAgent.js` `appInstructions`, after its
+template's instructions, which it wins over): it asks no setup questions and puts no question card to set itself or the
+app up, runs no Getting started skill and offers no routine; when what's asked needs setting up first, it does what it
+can and says in one line that it can set it up in the person's own chat with it, under Bots.
 
 **Who can open a chat** is decided in one place, the row policies (`records/rowPolicies.js`): everyone in the home
 opens a Public chat, now and later; a Private chat is opened only by its people. Everything keyed to a chat (its
@@ -307,3 +311,4 @@ it wakes and sleeps again).
 - `tests/client/personMentions.vitest.js`
 - `tests/e2e/people-in-chats.spec.ts`
 - `tests/server/appBotChats.integration.test.js`
+- `tests/server/appsRules.test.js` (the app chat's no-setup-questions rule, D-204)

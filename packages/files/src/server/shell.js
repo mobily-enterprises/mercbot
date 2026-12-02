@@ -55,6 +55,9 @@ const LIMITS = {
   internet: internetLimits({})
 };
 
+/** How often each server looks for runs whose server stopped (sweep). */
+const SWEEP_MS = 30000;
+
 /** Why a run was stopped, as its bot is told (a run out of time says how long it had). */
 const STOPPED = Object.freeze({
   memory: "It used too much memory.",
@@ -774,8 +777,8 @@ export function createShell({
     return () => endHandlers.delete(handler);
   }
 
-  function startSweeping(everyMs = 30000) {
-    sweeper ??= setInterval(() => sweep().catch(() => {}), everyMs);
+  function startSweeping() {
+    sweeper ??= setInterval(() => sweep().catch(() => {}), SWEEP_MS);
     sweeper.unref();
   }
 

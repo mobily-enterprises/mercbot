@@ -10,8 +10,9 @@ import { connectTestDb, expect, openShell, seedChat, shell, test, type Page } fr
 // - Chat details shows "Bots join in when useful", a switch for the chat's maker (this chat is made with it off); on,
 //   each bot reads every message in turn: a question nobody calls a bot for gets Chef's answer, and Shopper, reading it,
 //   passes; chatter to Ben gets no answer, and a call to Chef after it gets Chef's.
-// - Discuss with the bots, from the composer's +, puts a card in the chat that says what it may cost; Start runs round 1,
-//   the card waits for One more round or Wrap up, and Wrap up has one bot sum it up and ends it.
+// - Discuss with the bots, from the composer's +, puts a card in the chat that says what it may cost, and the question
+//   leaves that chat's composer though the person opened another chat before the card came; Start runs round 1, the
+//   card waits for One more round or Wrap up, and Wrap up has one bot sum it up and ends it.
 // Screenshots light, dark and phone (390 by 844): the switch in Chat details, the chat with Chef joining in, and the
 // discussion card proposed, waiting and ended. Each test deletes the home and the person it makes.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/chats-together.spec.ts
@@ -139,15 +140,33 @@ test("Discuss with the bots: a card says what it may cost, Start runs a round, a
   let home: Home | null = null;
   try {
     home = await homeWithBen(page, knex);
-    const chat = await seedChat(knex, { homeId: home.homeId, title: `Kitchen ${home.stamp}`, people: [home.owner], bots: [home.chef, home.shopper] });
+    const [kitchen, garden] = [`Kitchen ${home.stamp}`, `Garden ${home.stamp}`];
+    const chat = await seedChat(knex, { homeId: home.homeId, title: kitchen, people: [home.owner], bots: [home.chef, home.shopper] });
+    await seedChat(knex, { homeId: home.homeId, title: garden, people: [home.owner], bots: [home.chef] });
     await openShell(page, `?chat=${chat.id}`, home.path);
 
+    // The question leaves Kitchen's composer once its card is there, though the person moved to Garden meanwhile: the
+    // discussion's answer is held until Garden is open, and Kitchen opens again with nothing unsent in it.
+    const asking = (url: URL) => url.pathname.endsWith(`/chats/${chat.id}/discussions`);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    await page.route(asking, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const answered = page.waitForResponse((response) => response.request().method() === "POST" && asking(new URL(response.url())));
     await shell.composer(page).fill("Should we repaint the kitchen now, or wait until spring?");
     await shell.chat(page).getByRole("button", { name: "Add files and more" }).click();
     await page.locator(".v-overlay--active").getByText("Discuss with the bots", { exact: true }).click();
+    await shell.chatRow(page, garden).click();
+    await expect(shell.chat(page).getByRole("textbox", { name: `Message ${garden}` })).toHaveValue("");
+    answer();
+    await answered;
+    await page.unroute(asking);
+    await shell.chatRow(page, kitchen).click();
     const card = shell.chat(page).getByRole("region", { name: "Discussion" });
     await expect(card).toBeVisible();
-    await expect(shell.composer(page)).toHaveValue("");
+    await expect(shell.chat(page).getByRole("textbox", { name: `Message ${kitchen}` })).toHaveValue("");
     await expect(card).toContainText("Should we repaint the kitchen now, or wait until spring?");
     await expect(card).toContainText("Chef, Shopper · started by you");
     await expect(card.getByRole("radio", { name: "2 rounds" })).toHaveAttribute("aria-checked", "true");

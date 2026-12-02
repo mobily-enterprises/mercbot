@@ -296,14 +296,18 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   said something unread, such as a job's message) opens the shell's own chat view (`MercbotChatPanel`, `bare`) beside the
   app, 400 px on a wide screen, the whole screen on a phone; never on a public screen or in a draft's preview, which has
   the Builder's. `?chat=1` opens it with the app. A resize never opens or closes it (the drawer's `disable-resize-watcher`):
-  it stays as the person left it, over the app once the window is a phone's. The screen's suggestions are chips filling the empty message box, and a
-  quiet line says what goes with the next message ("Sees: Lesson · Doubles · Your code (12 lines)", by label and size).
+  it stays as the person left it, over the app once the window is a phone's. The screen's suggested questions are chips
+  that fill the message box, shown only while it is empty and only until the person first writes in the chat, in one
+  row that slides sideways so the box keeps its place above the conversation (D-204); a quiet line says what goes with the next message ("Sees: Lesson · Doubles · Your code (12 lines)", by label and size).
   Each message sent there carries what's on screen (`appSnapshot.js` `screenSnapshot`: the app and screen, tab, params,
   the record open, every form's fields with what's typed, saved or not, the screen's words, its lists' first 20 rows and
   the last thing a button said), which the server cleans again (`@local/bots/shared/onScreen` `cleanSnapshot`: 20,000
   characters a field, 60,000 in all, each cut with a note); a form field marked `"private": true` is left out. The chat
-  is offered only on a live app with a bot, never a view (`appBotChat.js` `offersChat`); closed, or moved to another
-  app's chat, while it opens or a message goes, it stops following the chat's news and asking for the reply.
+  is offered only on a live app with a bot, never a view (`appBotChat.js` `offersChat`). A question card answered there
+  asks for the bot's reply to that card (`afterCard`, as the shell's chats do, D-204), and Try again after that reply
+  failed asks for it the same way; otherwise the reply asked for is to the latest message. Closed, or moved to another
+  app's chat, while it opens or a message goes, it stops following the chat's news and asking for the reply, and shows
+  nothing more; the reply is in its chat when that opens again.
 
 ## Proved by
 
@@ -337,5 +341,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `tests/client/appLists.vitest.js`
 - `tests/client/appSnapshot.vitest.js`
 - `tests/client/appBotChat.vitest.js`
+- `tests/client/appBotChatReply.vitest.js`
+- `tests/client/appBotChatLife.vitest.js`
+- `tests/client/appParts.vitest.js`
 - `tests/client/appLayouts.vitest.js`
 - `tests/server/appsPanes.test.js`

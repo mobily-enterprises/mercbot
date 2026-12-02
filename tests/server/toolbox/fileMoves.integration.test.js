@@ -139,8 +139,14 @@ async function setup(context) {
     const found = await row();
     return { kind: found.kind, settings: unseal(found.settings, VAULT_KEY) };
   };
-  /** Waits until the home's move is `status`. */
-  const moved = (status) => until(async () => (await row())?.move_status === status, `the move is ${status}`);
+  /** Waits until the home's move is `status`; one that ended otherwise fails at once, with the move's own words. */
+  const moved = (status) => until(async () => {
+    const found = await row();
+    if (found?.move_status !== status && ["done", "failed", "cancelled"].includes(found?.move_status)) {
+      assert.fail(`The move ended ${found.move_status}, not ${status}: ${found.move?.error ?? found.move?.stage}`);
+    }
+    return found?.move_status === status;
+  }, `the move is ${status}`);
   // The home's folder on Mercbot's own storage.
   const own = path.join(filesDir, "homes", homeId);
   const uploads = () => drive.requests.filter((call) => call.startsWith("POST /upload/")).length;

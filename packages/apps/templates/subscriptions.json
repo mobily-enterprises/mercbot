@@ -133,6 +133,16 @@
         {
           "key": "notes",
           "type": "longtext"
+        },
+        {
+          "key": "paid_before",
+          "type": "date",
+          "label": "Paid before"
+        },
+        {
+          "key": "due_before",
+          "type": "date",
+          "label": "Due before"
         }
       ]
     }
@@ -183,7 +193,9 @@
                     "record": "=row",
                     "set": {
                       "paid_last": "=today()",
-                      "next_due": "=next_after(row.next_due, row.every)"
+                      "next_due": "=next_after(row.next_due, row.every)",
+                      "paid_before": "=row.paid_last",
+                      "due_before": "=row.next_due"
                     }
                   }
                 },
@@ -196,8 +208,8 @@
                   "update": {
                     "record": "=row",
                     "set": {
-                      "paid_last": "=row.paid_last",
-                      "next_due": "=row.next_due"
+                      "paid_last": "=row.paid_before",
+                      "next_due": "=row.due_before"
                     }
                   }
                 }
@@ -342,7 +354,9 @@
                       "record": "=row",
                       "set": {
                         "paid_last": "=today()",
-                        "next_due": "=next_after(row.next_due, row.every)"
+                        "next_due": "=next_after(row.next_due, row.every)",
+                        "paid_before": "=row.paid_last",
+                        "due_before": "=row.next_due"
                       }
                     }
                   },
@@ -780,6 +794,60 @@
               "shows": [
                 "This month",
                 "In 30 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unticking a bill paid puts its dates back",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "bills",
+            "values": {
+              "name": "Rent",
+              "amount": 145000,
+              "every": "Month",
+              "next_due": "2026-06-08",
+              "paid_last": "2026-05-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/leading/checkbox/do",
+            "row": {
+              "name": "Rent"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "bills",
+                  "action": "update",
+                  "values": {
+                    "paid_last": "2026-06-08",
+                    "next_due": "2026-07-08"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "press": "content/1/leading/checkbox/undo",
+            "row": {
+              "name": "Rent"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "bills",
+                  "action": "update",
+                  "values": {
+                    "paid_last": "2026-05-08",
+                    "next_due": "2026-06-08"
+                  }
+                }
               ]
             }
           }

@@ -1657,6 +1657,11 @@ Decided the same day:
 - **A stand-in GitHub later** (`docs/next.md`): until then the templates whose setup needs GitHub
   stay skipped.
 
+*Amended 2026-12-02 (review): the behaviour fingerprint hashes each named file's bytes as they are
+(`templateResults.js` `behaviourFingerprint`), not what they do, so any change to a file in it, even a comment (as
+D-204's to `botAgent.js`), shows every one of the team's templates "Not tested yet" until `npm run check:templates`
+runs again.*
+
 ## D-80 — A home's files in Google Drive: one folder Mercbot makes, mounted like WebDAV (2026-11-12)
 
 Built on D-26 and D-42. Settings → Files offers a third place, **In Google Drive**, beside
@@ -5114,6 +5119,8 @@ person there.
 - **In the chats list**: a person's app chats aren't rooms; the sidebar's Apps section (D-35's pinned apps) lists the
   pinned apps, then the apps whose bot they've talked to, newest first, one row an app with its chat's last words and
   unread mark. A row opens the app; with its chat open (`?chat=1`) when the chat is why it's listed or has news.
+  *Changed (2026-12-02, D-204): a row shows the app's whole name and at most an unread dot, no longer the chat's last
+  words or an "@".*
 - **`chat.tell(personId, text)`** in a button's or a job's script: the app's bot says it in that person's chat with it,
   made if needed, unread for them, and they answer it there. 1 to 2,000 characters, at most 20 a day to one person from
   one app (`app_send_counts`, `tell:<person>`), someone of the home only, never on a public app's visitor's run, only
@@ -6682,6 +6689,12 @@ days, with the quote's lines (`invoice_from_quote`; `appsInvoicesTemplate.integr
 install test moved to its own file (`appsTemplatesInstallAll.integration.test.js`): a minute of real work on its own,
 it had taken its file to the 120 s bound under load.
 
+*Amended 2026-12-02 (review): a button's run makes at most 50 record calls, and reading the quote, its lines and the
+invoices and making the invoice leave room for 46 lines, so Make the invoice refuses a quote with more than 46 lines
+before anything is made ("This quote has more than 46 lines, too many to make its invoice at once. Make the invoice by
+hand."), never half invoicing it. Proved by `appsInvoicesTemplate.integration.test.js`, "an accepted quote's invoice has
+every one of its 46 lines, and a longer quote makes no invoice".*
+
 ### D-162, amended: Gift ideas, with Wish list merged in (2026-11-30)
 
 Gift ideas keeps its key and table and gains Wish list's wishes: the shared list items whose kind is wishes, on a
@@ -7463,6 +7476,14 @@ and that's fine too."*
 Proved by `tests/client/appBotChatReply.vitest.js` (a card's answer asks for the reply to the card; the chips go once the
 person writes; both fail without the change) and the bot tests. Seen in Preview: the chips go once the person writes,
 and the reply comes with no setup question.
+
+*Amended 2026-12-02 (review): "the bot tests" are `tests/server/appsRules.test.js`, "an app's bot asks no setup
+questions in the app's chat, and says it can set things up in its own chat (D-204)" (the rule is in the app chat's
+instructions, after the template's, and not in the bot's own chat), and `tests/server/templateChecks.test.js`'s
+Chorus test (one yes/no offer to set up an empty Publishing desk). Try again after a failed reply to a card asks for
+the card's reply again, in an app's chat (`appBotChatReply.vitest.js`) and the shell's (`useChatWork.js`,
+`useChatActions.js`, `tests/client/chatReplies.vitest.js`); an app's chat stops asking for a reply once closed or once
+another app's chat opens (`appBotChatLife.vitest.js`); the chips' one sliding row is `appParts.vitest.js`'s.*
 
 ## D-205 — `!=` in a filter finds empty fields, as formulas read them (2026-12-02)
 

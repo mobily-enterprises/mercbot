@@ -60,6 +60,8 @@ class MoveError extends Error {
     this.sourceUnreadable = sourceUnreadable;
   }
 }
+// rclone couldn't start (rclone below): the move ends with the home's files where they were.
+const NOT_STARTED = "Mercbot couldn't start copying this home's files. They're unchanged where they are; try again in a few minutes.";
 const LOST = "lost";
 const CANCELLED = "cancelled";
 
@@ -209,10 +211,20 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
     return { path: folder, remotes: {}, refresh: () => store.ownFolder(homeId), settle: () => store.settle(homeId) };
   }
 
+  /**
+   * One rclone run of the move (remoteMounts.js transfer). One that couldn't start (its error is in the log) ends the
+   * move saying so, not as a place that can't be read; the home stays where it was, as with any failed move.
+   */
+  async function rclone(job, args, remotes, how) {
+    const ran = await mounts.transfer(job.homeId, args, remotes, how);
+    if (ran.started === false) throw new MoveError(NOT_STARTED);
+    return ran;
+  }
+
   /** The number of files and their bytes at one end. */
   async function size(job, at, { source = false, signal }) {
     await at.refresh();
-    const { code, stdout } = await mounts.transfer(job.homeId, ["size", "--json", at.path], at.remotes, { signal });
+    const { code, stdout } = await rclone(job, ["size", "--json", at.path], at.remotes, { signal });
     signal.throwIfAborted();
     if (code !== 0) {
       throw new MoveError(source ? "Mercbot couldn't read the files where they are now." : "Mercbot couldn't reach the new place.", { sourceUnreadable: source });
@@ -229,7 +241,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
   async function sync(job, from, to, { everything, signal }) {
     const move = job.move;
     await from.refresh();
-    const { code, errors } = await mounts.transfer(job.homeId, [
+    const { code, errors } = await rclone(job, [
       "sync", from.path, to.path, "--create-empty-src-dirs", everything ? "--ignore-times" : "--checksum",
       "--transfers", "4", "--checkers", "8", "--retries", "3",
       // A full Google Drive stops the copy at once, rather than after every file was turned down three times.
@@ -256,7 +268,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
   async function same(job, from, to, signal) {
     const [had, has] = await Promise.all([size(job, from, { source: true, signal }), size(job, to, { signal })]);
     if (had.count !== has.count || had.bytes !== has.bytes) return false;
-    const { code } = await mounts.transfer(job.homeId, ["check", from.path, to.path], { ...from.remotes, ...to.remotes }, { signal });
+    const { code } = await rclone(job, ["check", from.path, to.path], { ...from.remotes, ...to.remotes }, { signal });
     signal.throwIfAborted();
     return code === 0;
   }

@@ -101,8 +101,32 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   Quotes and invoices (its invoice lines and its quote lines), customer orders, supplier orders and work orders bring a
   rule keeping each line's amount or line cost (quantity × price) and a `total` roll-up summing it; an accepted quote's
   Make the invoice (`invoice_from_quote`) makes a draft invoice with the next number, due in 30 days, with the quote's
-  lines (D-162's amendment); expenses, trips, car log, pet care and habits bring roll-ups over stored
+  lines (D-162's amendment); a button's run makes at most 50 record calls, so a quote with more than 46 lines is refused
+  before anything is made ("This quote has more than 46 lines, too many to make its invoice at once. Make the invoice
+  by hand."), never half invoiced. Expenses, trips, car log, pet care and habits bring roll-ups over stored
   fields. A roll-up adding up another roll-up is added after it (D-143).
+- **What other templates keep to (reviewed 2 Dec):**
+  - A tick that changes a date keeps the dates it replaced, so its Undo (unticking) puts them back: Pet care's
+    reminder tick clears its next due date and keeps it in `due_before`; Bills and subscriptions' tick, on the list or
+    a bill's Paid, keeps `paid_before` and `due_before`; Home maintenance's tick or a job's Done today keeps
+    `done_before` and `due_before`.
+  - Budget's month (`month_categories`) reads its categories a page (100) at a time, so a home with more has every
+    one.
+  - Study's jobs work within a run's limits: `read_book` reads at most 3 files a run, its parts in one batch of at most
+    100 for the bot, in 200 record calls; `plan_course` sends one batch, draws at most 5 covers and makes 200 record
+    calls. A book or course that doesn't fit is put to Problem with a note saying why and what to press ("I read the
+    other books added with it first: press Read it again to read this one.", "I planned the other courses asked for
+    with it first: press Plan again to plan this one."), so none stays waiting.
+  - Contracts and renewals says "Notice by …" and warns "Give notice by … if you don't want it to renew." in the 60
+    days before only for an active contract that renews by itself; one that ends or rolls on shows when it ends.
+  - Staff records' private details page sits under Private (its Up and its navigation item).
+  - Appointments tells a client their request is in and "shows as confirmed here once we've confirmed the time" (the
+    request's email says it will be confirmed soon; confirming marks it Confirmed on their appointments and sends no
+    email), and Visitor sign-in tells the visitor "We've let the office know you're here." while the home's owners and
+    admins are notified.
+  - Car log's notices name what's due and when ("Service due in 12 days.", "Insurance renewal due tomorrow.", "Tax 3
+    days overdue.", "… with no date."); Suppliers and orders says a late order "was expected yesterday" or "N days
+    ago", and with no suppliers asks to tag an organisation as one.
 - Study (D-143) shares `books` with Reading list (its own `contents_status`, `contents_note`, `file`), adds
   `book_parts` and its own `study_courses`, `study_units`, `study_lessons` and `study_questions` (with the personal
   `study_progress` and `study_answers`), brings 20 scripts (jobs reading a book in parts, planning a course, building
@@ -133,7 +157,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   are Material 3's parts (D-167), one purpose each: the list is a quick-add box, the wants as a `list` under section
   headings, a leading checkbox ticking (`bought`) and its undo putting back (`put_back`), a tap opening How many (a
   dialog over `state.picked`, never a purchase) and a swipe (`removed`, Undo); Running low from `to_buy` with a
-  trailing Add (`add`), leaving out what's overdue by more than twice its usual gap (taken as stopped); Got today ticked, unticking to `put_back`. Shop run picks shops with `chips` into a screen value,
+  trailing Add (`add`), leaving out what's overdue by more than twice its usual gap between purchases (how long what was last bought
+  lasts, not one unit of it; taken as stopped); Got today ticked, unticking to `put_back`. Shop run picks shops with `chips` into a screen value,
   lists Walk round for each shop picked (`id in state.chosen.split(",")`) above the run grouped by "At <shop>"; a
   shop's way round (`shop`, title the shop's name, parent `run`) is `shop_route`'s rows as a checklist, each ticked into
   `bought` with that shop (D-166's script rows); what was got there today stays at its end ticked, and unticking runs
@@ -266,6 +291,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsTemplatesInstallAll.integration.test.js`
 - `tests/server/appsStudyTemplate.integration.test.js`
 - `tests/server/appsInvoicesTemplate.integration.test.js`
+- `tests/server/appsPetCareTemplate.integration.test.js`
 - `tests/server/appsSubscriptionsTemplate.integration.test.js`
 - `tests/server/appsKitchen.test.js`
 - `tests/server/appsKitchen.integration.test.js`

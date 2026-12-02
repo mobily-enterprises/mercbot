@@ -54,7 +54,7 @@ The **Activity** tab in **Apps** shows every change in your home's apps and data
 
 - **who**: a person, a named bot, a script (by its summary) or a public visitor
 - **what**: for example "added Contacts #12", "changed Deals #3" or "marked Items #40 obsolete"
-- **where**: the app and screen, the **Data tab**, an **Import of** a named file, a **Chat**, **A watch**, **A task from a button**, or an app's **public form**
+- **where**: the app and screen, **My data**, an **Import of** a named file, a **Chat**, **A watch**, **A task from a button**, or an app's **public form**
 - **when**
 - for added and changed records, each field's old value → new value
 

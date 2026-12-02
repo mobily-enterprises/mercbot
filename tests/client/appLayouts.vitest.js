@@ -105,6 +105,10 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
   }
 }));
 
+// The frame and all it imports, read once as the file loads, before any test's time starts: imported inside the first
+// test, its transform (seconds on a busy machine) ran out that test's time and the next ones', which waited on it too.
+const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
+
 /**
  * The frame on the screen at `path`, in a window `width` wide, as it shows once its screens have read. The server's
  * renderer draws a component once, as it starts: the frame is drawn again from its own state after its reads, inside
@@ -112,7 +116,6 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
  */
 async function frame(path, width) {
   caught.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path }, query: {}, fullPath: `/apps/shop/${path.join("/")}`, path: `/apps/shop/${path.join("/")}` });
-  const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
   let shown = null;
   const vuetify = () => createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: width, clientHeight: 800 } });
   const app = createSSRApp({ render: () => h(AppFrame) });

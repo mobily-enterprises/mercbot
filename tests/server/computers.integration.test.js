@@ -803,6 +803,7 @@ test("a chat's computer's Terminal attaches its leader's command line, by the le
   });
 
   await computers.wake(chatId);
+  // jskit-test: fixed-wait - not a wait: computers.sleep puts the chat's computer to sleep (detaches its shell); no clock is waited on
   await computers.sleep(chatId);
   assert.deepEqual(shell, [["attach", String(seat.id), String(bot.id), "Tripbot's commands"], ["detach", String(seat.id)]]);
 });

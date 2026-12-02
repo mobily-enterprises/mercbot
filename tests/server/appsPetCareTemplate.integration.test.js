@@ -43,7 +43,14 @@ test("an app on the old Pet care takes the new one and keeps its pets and care, 
 
   const result = await home.apps.takeTemplateUpdate(app.slug, ctx.actor, home.options);
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
-  assert.deepEqual({ pets: (await gate.read(ctx, "pets")).records, care: (await gate.read(ctx, "pet_care_events")).records }, before, "every record exactly as it was");
+  // Each record exactly as it was, with the date a tick keeps for its Undo new and empty.
+  const events = (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "pet_care_events");
+  const kept = { [events.fields.find((field) => field.key === "due_before").id]: null };
+  assert.deepEqual(
+    { pets: (await gate.read(ctx, "pets")).records, care: (await gate.read(ctx, "pet_care_events")).records },
+    { pets: before.pets, care: before.care.map((record) => ({ ...record, ...kept })) },
+    "every record exactly as it was"
+  );
   const query = async (screen, name, params = {}) => home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params });
   const shown = async (screen, name, params = {}) => (await query(screen, name, params)).records.map((row) => row.name ?? row.kind);
   // Pets: each by name; and beside them what's due, as on Care.
@@ -64,4 +71,26 @@ test("an app on the old Pet care takes the new one and keeps its pets and care, 
   assert.deepEqual(await shown("pet", "pet_care_events_shown", { id }), ["Flea and worm", "Vaccination"]);
   assert.deepEqual(await shown("pet", "pet_care_events_shown_2", { id }), ["Weigh-in", "Weigh-in", "Flea and worm", "Medicine", "Vaccination"]);
   assert.deepEqual((await query("pet", "weights", { id })).totals.map((group) => [group.label, group.total]), [[weighed(-20), 21.5], [weighed(-5), 22]]);
+});
+
+// A reminder ticked off leaves the list, so its Undo comes from the snackbar on the record by its id; unticking puts back
+// the date the tick cleared, on each screen a reminder is ticked on.
+test("unticking a reminder puts back the date its tick cleared", async (context) => {
+  const home = await appsHome(context, { slug: "pet-care-untick" });
+  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const { app } = await home.apps.installTemplate(ctx, "pet_care");
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate, runtime, registry } = home.apps;
+  const dueId = (await registry.loadTables(home.options)).find((table) => table.key === "pet_care_events").fields.find((field) => field.key === "next_due").id;
+  const rex = await gate.create(ctx, "pets", { name: "Rex", species: "Dog" });
+  const day = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  for (const [screen, place, params] of [["care", "content/0", {}], ["pet", "content/7", { id: String(rex.id) }], ["pets", "content/2/content/1", {}]]) {
+    const care = await gate.create(ctx, "pet_care_events", { pet: rex.id, on: day(-355), kind: "Vaccination", next_due: day(10) });
+    const press = (part) => runtime.action(ctx, { slug: app.slug, version: "live", screen, path: `${place}/leading/checkbox/${part}`, row: care.id, params });
+    await press("do");
+    assert.equal((await gate.get(ctx, "pet_care_events", care.id))[dueId], null, `${screen}: ticked off`);
+    await press("undo");
+    assert.equal((await gate.get(ctx, "pet_care_events", care.id))[dueId], day(10), `${screen}: unticked`);
+  }
 });

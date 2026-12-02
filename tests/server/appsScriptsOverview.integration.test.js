@@ -83,3 +83,23 @@ test("the Scripts tab reads 10 scripts and 200 in as many statements, and nothin
   assert.deepEqual(rows.filter((row) => removed.some((id) => row.includes(`"${id}"`))), [], "a removed app's rows were read");
   assert.deepEqual(rows.filter((row) => row.includes(CODE_ONLY)), [], "a script's code or tests were read");
 });
+
+test("the Scripts tab answers a job's next run and its last run as ISO times", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "scripts-overview-times" });
+  const { knex, workspaceId } = home;
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity });
+  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env });
+  cleanup.after(() => scripts.close());
+  const stamp = Math.random().toString(36).slice(2, 8);
+  await knex("apps").insert({ id: `ot${stamp}`, workspace_id: workspaceId, slug: "ledger", name: "Ledger" });
+  await knex("app_scripts").insert({
+    id: `ot${stamp}s`, workspace_id: workspaceId, app_id: `ot${stamp}`, key: "nightly", kind: "job", summary: "Counts",
+    code: "async function main() { return 1 }", settings: { every: "day", at: "02:00", timeZone: "UTC" },
+    next_run_at: "2026-11-25T02:00:00.123456Z", created_by: { kind: "person" }
+  });
+  await knex("app_script_runs").insert({ workspace_id: workspaceId, script_id: `ot${stamp}s`, ok: true, ms: 1, started_at: "2026-11-24T02:00:00.654321Z" });
+  // As the route sends it (JSON), and as every other time Mercbot answers: ISO, to the millisecond.
+  const [job] = JSON.parse(JSON.stringify(await scripts.overview({ kind: "job" }, home.options)));
+  assert.deepEqual([job.nextRunAt, job.lastRun.at], ["2026-11-25T02:00:00.123Z", "2026-11-24T02:00:00.654Z"]);
+});

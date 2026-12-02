@@ -59,3 +59,26 @@ test("an app on the old Invoices takes Quotes and invoices, keeps its invoices, 
   const named = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "invoice", query: "invoices_record", params: { id: String(made.go.params.id) } })).record;
   assert.deepEqual([named.number, named.status, named.total], ["INV-2004", "Draft", 36000], JSON.stringify(invoice).slice(0, 80));
 });
+
+// A button's run makes at most 50 record calls (scriptChecks.js LIMITS.run), so an accepted quote's invoice takes up to
+// 46 lines: one with that many becomes an invoice with every line, and a longer one is refused before anything is made,
+// never left half invoiced.
+test("an accepted quote's invoice has every one of its 46 lines, and a longer quote makes no invoice", async (context) => {
+  const home = await appsHome(context, { slug: "invoices-long-quote" });
+  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const { app } = await home.apps.installTemplate(ctx, "invoices");
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate, runtime } = home.apps;
+  const quote = await gate.create(ctx, "quotes", { number: "Q-0500", title: "Shelving", issued: "2026-06-01", status: "Accepted" });
+  const line = (index) => gate.create(ctx, "quote_lines", { quote: quote.id, item: `Shelf ${index}`, quantity: 1, unit_price: 100 });
+  for (let index = 1; index <= 46; index += 1) await line(index);
+  const appId = (await home.apps.apps.find(app.slug, home.options)).id;
+  const invoiceIt = () => home.apps.scripts.runNamed("action", appId, "invoice_from_quote", { quote: String(quote.id) }, { kind: "button" }, null, home.options);
+  const made = await invoiceIt();
+  const invoice = (await runtime.query(ctx, { slug: app.slug, screen: "invoice", query: "invoices_record", params: { id: String(made.go.params.id) } })).record;
+  assert.equal(invoice.total, 4600);
+  await line(47);
+  assert.deepEqual(await invoiceIt(), { notify: "This quote has more than 46 lines, too many to make its invoice at once. Make the invoice by hand." });
+  assert.equal((await gate.read(ctx, "invoices")).records.length, 1, "no second invoice");
+});

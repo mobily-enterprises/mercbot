@@ -254,8 +254,9 @@ test("a website set up by someone who doesn't run the copy reaches its storage a
   const s3 = await startFakeS3(context, { bucket: "pages", accessKeyId: KEY_ID });
   const port = new URL(s3.endpoint).port;
   const storage = { kind: "s3", region: "us-east-1", bucket: "pages", prefix: "", accessKeyId: KEY_ID, secretAccessKey: SECRET };
-  // An address on the internet, never reached here: the storage is refused before it is read.
-  const publicBase = "https://203.0.113.10/pages/";
+  // An address on the internet, never reached here: the storage is refused before it is read. Not one of the
+  // documentation ranges (203.0.113.0/24 and the like), which are refused as the gateway refuses them.
+  const publicBase = "https://1.2.3.4/pages/";
   const status = (answer) => answer && [answer.status, answer.code];
 
   // Storage on a private network, written as an address or found by name, is refused before anything reaches it.
@@ -265,7 +266,7 @@ test("a website set up by someone who doesn't run the copy reaches its storage a
     assert.match(answer.message, /is on a private network\. Only the people who run this copy of Mercbot can publish to storage there/u);
   }
   // So is an address on one, before the storage (a name that never resolves) is asked.
-  for (const baseUrl of ["http://127.0.0.1:8080/pages/", "http://10.0.0.5/", "http://169.254.169.254/latest/", "http://[::1]/", "http://localhost/pages/"]) {
+  for (const baseUrl of ["http://127.0.0.1:8080/pages/", "http://10.0.0.5/", "http://169.254.169.254/latest/", "http://[::1]/", "http://localhost/pages/", "https://203.0.113.10/pages/"]) {
     const answer = await refused(() => theirs.save({ ...storage, endpoint: "https://s3.example.invalid", baseUrl }, options));
     assert.deepEqual(status(answer), [403, "websites_address_private"], baseUrl);
     assert.match(answer.message, /is on a private network\. Only the people who run this copy of Mercbot can give the website an address there/u);

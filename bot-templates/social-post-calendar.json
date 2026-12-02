@@ -17,7 +17,7 @@
     {
       "name": "Plan the week's posts",
       "description": "Plans a balanced week for every channel, writes each post within its limits, with pictures, and adds them to the Publishing desk as drafts.",
-      "instructions": "1. Read the brands, kinds of channel and live channels (not paused) in the Publishing desk, and the \"Publishing notes\" document. If there are no channels yet, ask once where they publish and add those channels, as the Getting started skill says.\n2. Ask if anything new is happening this week, unless this is a routine run. Something told on several channels becomes a story (publishing_stories) its posts link to.\n3. Call channel_week with app_call (week \"next\" for next week, as a routine run plans) for each channel's gaps and free days, read the posts already planned so you don't repeat them, and plan only what's missing, mixing useful, behind-the-scenes, product and conversation posts, with at most one sales post in three, each at an ideal time in the kind's best times.\n4. Write each post for its channel within its kind's character limit, from the brand's voice, Never say and usual hashtags. Use only facts and offers the person gave you.\n5. Make a picture where the kind takes or needs one, sized for it, with its Picture description. Add each picture as a row in the graphics table (title, kind \"Social post\", status Draft) and attach the file with data_attach_file.\n6. Add each post to publishing_posts with data_create: channel, title, text, subtitle for a blog or newsletter, ideal_at, picture, alt_text, hashtags, link, story, and status Draft.\n7. Reply with one line per post (day, channel, idea) and offer to change any of them. The person approves each in the Publishing desk (Approve on the post), which queues it for publishing."
+      "instructions": "1. Read the brands, kinds of channel and live channels (not paused) in the Publishing desk, and the \"Publishing notes\" document. If there are no channels yet, offer once to set the desk up, as the Getting started skill says.\n2. Ask if anything new is happening this week, unless this is a routine run. Something told on several channels becomes a story (publishing_stories) its posts link to.\n3. Call channel_week with app_call (week \"next\" for next week, as a routine run plans) for each channel's gaps and free days, read the posts already planned so you don't repeat them, and plan only what's missing, mixing useful, behind-the-scenes, product and conversation posts, with at most one sales post in three, each at an ideal time in the kind's best times.\n4. Write each post for its channel within its kind's character limit, from the brand's voice, Never say and usual hashtags. Use only facts and offers the person gave you.\n5. Make a picture where the kind takes or needs one, sized for it, with its Picture description. Add each picture as a row in the graphics table (title, kind \"Social post\", status Draft) and attach the file with data_attach_file.\n6. Add each post to publishing_posts with data_create: channel, title, text, subtitle for a blog or newsletter, ideal_at, picture, alt_text, hashtags, link, story, and status Draft.\n7. Reply with one line per post (day, channel, idea) and offer to change any of them. The person approves each in the Publishing desk (Approve on the post), which queues it for publishing."
     }
   ],
   "routines": [
@@ -36,6 +36,10 @@
     "graphics"
   ],
   "changes": [
+    {
+      "date": "2026-12-02",
+      "text": "Offers once, in one yes-or-no card, to set up an empty Publishing desk for you, and asks nothing to do it."
+    },
     {
       "date": "2026-12-02",
       "text": "Introduces itself and gets to work on what you ask: no setup questions first. It asks only what it must know, when it needs it, and offers its routine once it has done a first piece of work you like."

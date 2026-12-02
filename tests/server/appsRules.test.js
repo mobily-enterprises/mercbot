@@ -56,6 +56,21 @@ test("the apps rules name no Builder, so one bot's instructions stay the same in
   assert.ok(!/This home's Builder:/u.test(inFamily), "the Builder's name is the state note's");
 });
 
+// The owner (D-204): "the questions should come from the straight bot, NOT from the in-app one". In a person's own chat
+// with an app's bot (D-147), and only there, the bot asks nothing to set itself or the app up, and says it can do that in
+// its own chat; the rule comes after its template, which it wins over.
+const IN_APP_ONLY = "Here you only help with the app and what's on their screen. Never ask them setup questions or put a question card to set yourself or the app up, never run your Getting started skill and never offer a routine.";
+const SET_UP_THERE = "say in one line that you can set it up for them in their own chat with you, where they'll find you under Bots.";
+
+test("an app's bot asks no setup questions in the app's chat, and says it can set things up in its own chat (D-204)", () => {
+  const setup = { tag: "Desk", instructions: "Offer once, in a yes/no card, to set up the desk.", skills: [{ name: "Getting started", description: "What to know." }] };
+  const inApp = instructionsFor(bot({ template: setup, app: { name: "Publishing desk", guide: "", brief: "Help with posts." } }));
+  for (const rule of [IN_APP_ONLY, SET_UP_THERE]) assert.ok(inApp.includes(rule), rule);
+  assert.ok(inApp.indexOf(IN_APP_ONLY) > inApp.indexOf(setup.instructions), "after the template, which it wins over");
+  const ownChat = instructionsFor(bot({ template: setup }));
+  for (const rule of [IN_APP_ONLY, SET_UP_THERE]) assert.ok(!ownChat.includes(rule), `not in the bot's own chat: ${rule}`);
+});
+
 // Every home has a Builder (D-169: its main bot, made with the home's first need of it), so no bot is told what to say
 // without one.
 test("the apps rules never speak of a home without a Builder", () => {

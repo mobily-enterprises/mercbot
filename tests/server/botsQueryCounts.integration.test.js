@@ -164,17 +164,17 @@ test("pausing an archived bot's work in 2 chats takes the statements pausing it 
     return made;
   };
   const line = { text: "Paused: its bot is archived", detail: (paused) => `Ada is archived, so its ${paused} paused.` };
-  const pause = (list) => queriesDuring(knex, () => kit.records.chats.withTransaction(owner, (txOptions) => kit.turns.pauseWork(list, line, txOptions)));
+  const pauseRoutines = (list) => queriesDuring(knex, () => kit.records.chats.withTransaction(owner, (txOptions) => kit.turns.pauseWork(list, line, txOptions)));
   const lines = async (list) => (await knex("messages").whereIn("conversation_id", list.map((seat) => seat.chatId)).where({ kind: "event" }).select("conversation_id", "body"))
     .map((row) => [String(row.conversation_id), row.body.detail]).sort();
 
   const first = await seats(0, 2);
-  const few = await pause(first);
+  const few = await pauseRoutines(first);
   assert.deepEqual(await lines(first), first.map((seat, index) => [seat.chatId, `Ada is archived, so its routine "R${index}" paused.`]).sort());
   assert.deepEqual(await real.heard(2), first.map((seat) => `${pat}:${seat.chatId}`).sort());
 
   const more = await seats(2, 28);
-  const many = await pause(more);
+  const many = await pauseRoutines(more);
   assert.deepEqual(await lines(more), more.map((seat, index) => [seat.chatId, `Ada is archived, so its routine "R${index + 2}" paused.`]).sort());
   assert.deepEqual(await real.heard(28), more.map((seat) => `${pat}:${seat.chatId}`).sort());
   assert.equal(many, few, `30 chats take the statements 2 do (${few})`);

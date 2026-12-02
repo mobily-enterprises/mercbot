@@ -52,4 +52,11 @@ describe("the activity list as its filters change", () => {
     expect(list.setup.loading).toBe(false);
     list.unmount();
   });
+
+  it("names a change made in the home's My data tab by that tab's name", async () => {
+    const list = bareMount(AppsActivity);
+    await settle();
+    expect(list.setup.where({ via: { kind: "data" } })).toBe("My data");
+    list.unmount();
+  });
 });

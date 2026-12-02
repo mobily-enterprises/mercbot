@@ -126,6 +126,11 @@
         {
           "key": "notes",
           "type": "text"
+        },
+        {
+          "key": "due_before",
+          "type": "date",
+          "label": "Due before"
         }
       ]
     }
@@ -223,7 +228,8 @@
                       "update": {
                         "record": "=row",
                         "set": {
-                          "next_due": null
+                          "next_due": null,
+                          "due_before": "=row.next_due"
                         }
                       }
                     },
@@ -236,7 +242,7 @@
                       "update": {
                         "record": "=row",
                         "set": {
-                          "next_due": "=row.next_due"
+                          "next_due": "=row.due_before"
                         }
                       }
                     }
@@ -374,7 +380,8 @@
                   "update": {
                     "record": "=row",
                     "set": {
-                      "next_due": null
+                      "next_due": null,
+                      "due_before": "=row.next_due"
                     }
                   }
                 },
@@ -387,7 +394,7 @@
                   "update": {
                     "record": "=row",
                     "set": {
-                      "next_due": "=row.next_due"
+                      "next_due": "=row.due_before"
                     }
                   }
                 }
@@ -487,7 +494,8 @@
                   "update": {
                     "record": "=row",
                     "set": {
-                      "next_due": null
+                      "next_due": null,
+                      "due_before": "=row.next_due"
                     }
                   }
                 },
@@ -500,7 +508,7 @@
                   "update": {
                     "record": "=row",
                     "set": {
-                      "next_due": "=row.next_due"
+                      "next_due": "=row.due_before"
                     }
                   }
                 }

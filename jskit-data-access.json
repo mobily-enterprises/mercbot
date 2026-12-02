@@ -33,6 +33,10 @@
       "rule": "no-transaction-reader"
     },
     {
+      "file": "packages/apps/src/server/changeRecords.js",
+      "rule": "no-transaction-reader"
+    },
+    {
       "file": "packages/apps/src/server/dataGate.js",
       "rule": "no-transaction-reader"
     },

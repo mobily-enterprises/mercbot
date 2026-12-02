@@ -191,3 +191,26 @@ describe("a card answered just before another chat opens", () => {
     expect(asked).toEqual([]);
   });
 });
+
+describe("a reply after a card's answer that failed", () => {
+  it("retried, asks again for the reply to the card (D-204)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { work, appended } = pageWith();
+      const removed = [];
+      const store = { messagesByChat: ref({}), updateChat: () => {}, appendMessages: () => {}, replaceMessage: () => {}, removeMessage: (_chatId, id) => removed.push(id) };
+      const actions = useChatActions({ currentChat: ref(chatOf({ people: [KIM] })), store, work, reportFailure: () => {}, notify: () => {}, openAddBots: () => {}, me: () => "1" });
+      chatsApi.answer.mockResolvedValue({ messages: [] });
+      chatsApi.reply.mockRejectedValueOnce({ status: 409 }).mockResolvedValue({ messages: [] });
+      await actions.answerChoice({ message: { id: "90" }, selected: ["Yes"] });
+      const [failed] = appended;
+      expect(failed.kind).toBe("error");
+      actions.retry(failed);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(removed).toEqual([failed.id]);
+      expect(chatsApi.reply.mock.calls.map(([chatId, , options]) => [chatId, options])).toEqual([["7", { afterCard: true }], ["7", { afterCard: true }]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

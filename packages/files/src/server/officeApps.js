@@ -296,7 +296,10 @@ export function createOfficeApps({ store, env }) {
         "--output_file", virtualPath, "--espeak_data", "/opt/piper/espeak-ng-data"
       ],
       cwd: "/opt/piper",
-      env: ["HOME=/tmp", "LD_LIBRARY_PATH=/opt/piper"],
+      // Piper's model runtime starts a thread for each of the server's cores, and glibc gives each its own 64 MB
+      // reserve of addresses: on a server with many cores (32 here) that alone passes the sandbox's 2 GB per process
+      // (shell.js LIMITS.processMemory) and the model can't load. Two reserves shared by all its threads are enough.
+      env: ["HOME=/tmp", "LD_LIBRARY_PATH=/opt/piper", "MALLOC_ARENA_MAX=2"],
       mounts: [{ source: piper, destination: "/opt/piper", readonly: true, exec: true }]
     });
     try {

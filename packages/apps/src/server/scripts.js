@@ -121,7 +121,8 @@ const listed = (row, { slug, name, icon, color, picture }, run, tables) => ({
   summary: row.summary,
   settings: withTableNames(row.settings, tables),
   enabled: row.enabled,
-  nextRunAt: row.nextRunAt,
+  // Read by name, the time comes as the database has it (microseconds): answered as an ISO time, as the Logic tab's is.
+  nextRunAt: row.nextRunAt ? new Date(row.nextRunAt).toISOString() : null,
   app: { slug, name, icon, color, picture },
   lastRun: run ? { at: run.startedAt, ok: run.ok, error: run.error } : null
 });

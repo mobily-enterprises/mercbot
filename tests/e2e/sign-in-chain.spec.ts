@@ -214,8 +214,7 @@ function personTurn(said = "Please sign in to example.com for me") {
     after,
     askFirst: (card: object) => after.push({ kind: "choice", body: { purpose: "approval", ...card } } as never),
     screenshots: [],
-    untrusted: (text: string) => text,
-    wait: { minutes: 10, tries: 1, everyMs: 0 }
+    untrusted: (text: string) => text
   });
   /** The person says yes on the card: its action runs as botCards.answerChoice runs it. */
   const approve = (args: Record<string, string>) =>

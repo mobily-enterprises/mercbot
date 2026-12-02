@@ -299,7 +299,9 @@
                       "record": "=row",
                       "set": {
                         "last_done": "=today()",
-                        "next_due": "=next_after(row.every_months, row.next_due)"
+                        "next_due": "=next_after(row.every_months, row.next_due)",
+                        "done_before": "=row.last_done",
+                        "due_before": "=row.next_due"
                       }
                     }
                   },
@@ -494,6 +496,64 @@
             }
           },
           {
+            "press": "content/1/leading/checkbox/undo",
+            "row": {
+              "task": "Test the smoke alarms"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "home_jobs",
+                  "action": "update",
+                  "values": {
+                    "last_done": "2026-05-08",
+                    "next_due": "2026-06-08"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unticking a job marked done on its page puts its dates back",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "home_jobs",
+            "values": {
+              "task": "Test the smoke alarms",
+              "area": "Safety",
+              "every_months": 1,
+              "last_done": "2026-05-08",
+              "next_due": "2026-06-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "task": "Test the smoke alarms"
+            }
+          },
+          {
+            "press": "Done today",
+            "expect": {
+              "saved": [
+                {
+                  "table": "home_jobs",
+                  "action": "update",
+                  "values": {
+                    "last_done": "2026-06-08",
+                    "next_due": "2026-07-08"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "screen": "jobs",
             "press": "content/1/leading/checkbox/undo",
             "row": {
               "task": "Test the smoke alarms"
