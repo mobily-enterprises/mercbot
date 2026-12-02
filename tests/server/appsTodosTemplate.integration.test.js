@@ -1,33 +1,17 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { __testables } from "../../packages/apps/src/server/templates.js";
-import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
-import { appsHome } from "../support/appsHome.mjs";
-import { startBotRecords } from "../support/botRecords.mjs";
-import { cleanupStack } from "../support/cleanupStack.mjs";
-import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // To-dos, remade on the ready-made pieces (the reshape of D-174's Plant care): an app made from the old template (named
 // lists and their to-dos on the shared tables, five main screens) takes the new version with Has updates and keeps every
 // record exactly as it was, each now in the right place: its to-dos on their lists, the late ones under Overdue, the
 // finished ones under Done, and a subtask under its to-do.
-const { TEMPLATES } = __testables;
-const BEFORE = JSON.parse(await readFile(new URL("../support/todosTemplateBefore.json", import.meta.url), "utf8"));
+const BEFORE = await templateBefore("todosTemplateBefore.json");
 
 test("an app on the old To-dos takes the new one and keeps its to-dos, each where it belongs", async (context) => {
-  const cleanup = cleanupStack(context);
-  const knex = await connectTestDatabase();
-  cleanup.after(() => knex.destroy());
-  const home = await appsHome(cleanup, { slug: "todos-update", knex, records: await startBotRecords(knex, cleanup), extras: { inputs: { "mercbot.app-connected": NO_CONNECTED_APPS } } });
-  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
-  const index = TEMPLATES.findIndex((template) => template.key === "todos");
-  const now = TEMPLATES[index];
-  TEMPLATES[index] = BEFORE;
-  cleanup.after(() => { TEMPLATES[index] = now; });
-  const { app } = await home.apps.installTemplate(ctx, "todos");
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  // Today stands still while the test runs: the records' dates and the screens' "today" are the same day.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const { home, ctx, app, takeUpdate } = await oldTemplateApp(context, { key: "todos", slug: "todos-update", before: BEFORE });
   const { gate } = home.apps;
   const at = (days) => new Date(Date.now() + days * 86400000).toISOString();
   const me = String(home.userId);
@@ -39,9 +23,8 @@ test("an app on the old To-dos takes the new one and keeps its to-dos, each wher
   await gate.create(ctx, "todos", { title: "Fill the petrol can", parent: mow.id, status: "To do" });
   await gate.create(ctx, "todos", { title: "Call the council", assignee: me });
   const before = (await gate.read(ctx, "todos")).records;
-  TEMPLATES[index] = now;
 
-  const result = await home.apps.takeTemplateUpdate(app.slug, ctx.actor, home.options);
+  const result = await takeUpdate();
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
   assert.deepEqual((await gate.read(ctx, "todos")).records, before, "every to-do exactly as it was");
   const shown = async (screen, query, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query, params })).records.map((row) => row.title ?? row.name);

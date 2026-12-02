@@ -60,17 +60,27 @@ function startLoops() {
 }
 
 const stoppedRun = { id: "7", workspace_id: "3", chat_bot_id: "11", user_id: "5", status: "stopped", why: "build the site", script: "npm run build", output: "", changed: [] };
+/** What the bot of `stoppedRun` is told, its command ended as `how` says. */
+const report = (how) => [
+  `Your command "build the site" (run 7) has ended. ${how}`,
+  "Its script began: npm run build",
+  "Output (the end):\n(none)",
+  "No files changed.",
+  "Check the result, finish the job if anything is left, and tell the person briefly what's ready."
+].join("\n\n");
 
 test("a background command stopped by its server's shutdown, after the bots' loops drained, still wakes its bot in its chat", async () => {
   const { loops, end, queued } = startLoops();
   await loops.drain(1000);
   await end(stoppedRun);
-  assert.equal(queued.length, 1, "its bot is told");
-  assert.deepEqual(
-    { ...queued[0].task, prompt: undefined },
-    { kind: "shell", botId: "21", chatBotId: "11", userId: "5", title: "Command stopped", prompt: undefined }
-  );
-  assert.match(queued[0].task.prompt, /stopped before it finished, because its server shut down/u);
+  assert.deepEqual(queued.map(({ task }) => task), [{
+    kind: "shell",
+    botId: "21",
+    chatBotId: "11",
+    userId: "5",
+    title: "Command stopped",
+    prompt: report("It was stopped before it finished, because its server shut down. Tell the person briefly, and run it again if it's still needed.")
+  }], "its bot is told");
   assert.equal(queued[0].options.context.workspaceId, "3", "in the command's own home");
 });
 
@@ -78,5 +88,6 @@ test("a background command that ends while the server serves wakes its bot the s
   const { loops, end, queued } = startLoops();
   context.after(() => loops.drain(1000));
   await end({ ...stoppedRun, status: "done", exit_code: 0 });
-  assert.deepEqual(queued.map(({ task }) => task.title), ["Command finished"]);
+  assert.deepEqual(queued.map(({ task }) => [task.botId, task.chatBotId, task.title, task.prompt]), [["21", "11", "Command finished", report("It finished.")]]);
+  assert.equal(queued[0].options.context.workspaceId, "3");
 });

@@ -26,6 +26,7 @@ import {
 } from "./pageDocument.js";
 import { pageHeaders } from "./pageHeaders.js";
 import { LIMITS as PAGE_LIMITS, PAGE_FILE_TYPES, createPageFiles } from "./pageFiles.js";
+import { resolveLocalAuthConfig } from "@jskit-ai/auth-provider-local-core/server/lib/index";
 
 // Rich HTML pages (D-40, D-63, D-74): HTML files in a bot's folder (or the home's), which belong to the whole home
 // like every file there. So a bot in a private chat can't save one on its own: putting it where everyone in the home
@@ -82,10 +83,20 @@ export function createPages({ store, resources, systemContext, env, insecure = f
   /** The options of a bot's own saves, which run on no request, in the home they're in. */
   const inHome = (homeId) => ({ context: systemContext("keep the versions of the pages bots save in their home").forWorkspace(String(homeId)) });
 
+  /**
+   * The secret frames are signed with: the copy's AUTH_LOCAL_SESSION_SECRET, or on a development or test server without
+   * one (the person's own Preview) the secret JSKIT's sign-in keeps in its store folder, which every server on that folder
+   * shares (D-74, D-15). Staging and production need the setting; without it pages can't be shown.
+   */
+  let sessionSecret = null;
   function frameKey() {
-    const secret = String(env.AUTH_LOCAL_SESSION_SECRET || "");
-    if (!secret) throw new FilesError(503, "Pages can't be shown on this server right now.", { code: "files_pages_unavailable" });
-    return createHmac("sha256", secret).update("mercbot page frames").digest();
+    try {
+      sessionSecret ??= String(env.AUTH_LOCAL_SESSION_SECRET || "").trim() || resolveLocalAuthConfig({ appRoot: process.cwd(), env }).sessionSecret;
+    } catch {
+      sessionSecret = "";
+    }
+    if (!sessionSecret) throw new FilesError(503, "Pages can't be shown on this server right now.", { code: "files_pages_unavailable" });
+    return createHmac("sha256", sessionSecret).update("mercbot page frames").digest();
   }
   const sealOf = (body) => createHmac("sha256", frameKey()).update(body).digest();
 

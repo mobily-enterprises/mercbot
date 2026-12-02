@@ -36,33 +36,38 @@ async function twoPeople(context, slug, knex = null) {
 
 const fieldOf = (tables, tableKey, key) => tables.find((table) => table.key === tableKey).fields.find((field) => field.key === key).id;
 
-test("a personal table's records are each person's own: made theirs, and only theirs to read, total, link or change", async (context) => {
+test("a personal table's records are each person's own", async (context) => {
   const { registry, gate, ann, ben, annId, home } = await twoPeople(context, "apps-personal");
   await registry.createTable(ann.actor, { key: "scores", personal: true, fields: [{ key: "game", type: "text" }, { key: "points", type: "number" }] }, home.options);
   await registry.createTable(ann.actor, { key: "games", fields: [{ key: "name", type: "text" }, { key: "score", type: "link", target: "scores" }] }, home.options);
   const tables = await registry.loadTables(home.options);
   const whose = fieldOf(tables, "scores", "whose");
   const game = fieldOf(tables, "scores", "game");
+  let chess = null;
 
-  // Ann sends Ben's id as whose it is: the gate makes it hers.
-  const chess = await gate.create(ann, "scores", { game: "Chess", points: 3, whose: ben.actor.id });
-  await gate.create(ben, "scores", { game: "Go", points: 5 });
-  assert.equal(chess[whose], annId, "whose it is comes from who made it");
-  const games = async (ctx) => (await gate.read(ctx, "scores")).records.map((record) => record[game]);
-  assert.deepEqual([await games(ann), await games(ben)], [["Chess"], ["Go"]]);
+  await context.test("whose a record is comes from who made it, never from what's sent, and each reads only theirs", async () => {
+    // Ann sends Ben's id as whose it is: the gate makes it hers.
+    chess = await gate.create(ann, "scores", { game: "Chess", points: 3, whose: ben.actor.id });
+    await gate.create(ben, "scores", { game: "Go", points: 5 });
+    assert.equal(chess[whose], annId, "whose it is comes from who made it");
+    const games = async (ctx) => (await gate.read(ctx, "scores")).records.map((record) => record[game]);
+    assert.deepEqual([await games(ann), await games(ben)], [["Chess"], ["Go"]]);
+  });
 
-  // Ben can't open, change, put away or link to Ann's record, and his totals are his alone.
-  await assert.rejects(gate.get(ben, "scores", chess.id), { code: "apps_record_not_found" });
-  await assert.rejects(gate.update(ben, "scores", chess.id, { points: 0 }), { code: "apps_record_not_found" });
-  await assert.rejects(gate.markObsolete(ben, "scores", chess.id), { code: "apps_record_not_found" });
-  await assert.rejects(gate.create(ben, "games", { name: "Copy", score: chess.id }), { code: "apps_link_value_missing" });
-  const points = fieldOf(tables, "scores", "points");
-  assert.deepEqual(await gate.grandTotal(ben, "scores", { measure: "sum", field: points }), { count: 1, total: 5 });
-  assert.deepEqual((await gate.totals(ben, "scores", { groupBy: game })).map((group) => group.key), ["Go"]);
+  await context.test("another person can't open, change, put away or link to a record, and their totals are their own", async () => {
+    await assert.rejects(gate.get(ben, "scores", chess.id), { code: "apps_record_not_found" });
+    await assert.rejects(gate.update(ben, "scores", chess.id, { points: 0 }), { code: "apps_record_not_found" });
+    await assert.rejects(gate.markObsolete(ben, "scores", chess.id), { code: "apps_record_not_found" });
+    await assert.rejects(gate.create(ben, "games", { name: "Copy", score: chess.id }), { code: "apps_link_value_missing" });
+    const points = fieldOf(tables, "scores", "points");
+    assert.deepEqual(await gate.grandTotal(ben, "scores", { measure: "sum", field: points }), { count: 1, total: 5 });
+    assert.deepEqual((await gate.totals(ben, "scores", { groupBy: game })).map((group) => group.key), ["Go"]);
+  });
 
-  // Nobody gives a record away: whose it is never changes.
-  await assert.rejects(gate.update(ann, "scores", chess.id, { whose: ben.actor.id }), { code: "apps_personal_owner_fixed" });
-  assert.equal((await gate.get(ann, "scores", chess.id))[whose]?.id, annId);
+  await context.test("nobody gives a record away: whose it is never changes", async () => {
+    await assert.rejects(gate.update(ann, "scores", chess.id, { whose: ben.actor.id }), { code: "apps_personal_owner_fixed" });
+    assert.equal((await gate.get(ann, "scores", chess.id))[whose]?.id, annId);
+  });
 });
 
 test("a button's script works on the pressing person's records; a job on everyone's, naming whose each new one is", async (context) => {
@@ -129,26 +134,32 @@ test("a job watching a personal table runs on each person's changes to it", asyn
   assert.equal((await gate.get(ben, "requests", asked.id))[status], "Done", "the job heard Ben's change and answered his record");
 });
 
-test("visitors never reach a personal table, and no stored roll-up adds one up onto a shared table", async (context) => {
+test("what a personal table keeps from visitors and shared tables", async (context) => {
   const { registry, gate, ann, home } = await twoPeople(context, "apps-personal-fences");
   await registry.createTable(ann.actor, { key: "votes", personal: true, fields: [{ key: "choice", type: "text" }] }, home.options);
   await registry.createTable(ann.actor, { key: "polls", fields: [{ key: "question", type: "text" }] }, home.options);
   await registry.addField(ann.actor, "votes", { key: "poll", type: "link", target: "polls" }, home.options);
-  await assert.rejects(
-    registry.addField(ann.actor, "polls", { key: "votes_cast", type: "number", rollup: { from: "votes", link: "poll", measure: "count" } }, home.options),
-    { code: "apps_rollup_personal" }
-  );
-  const tables = await registry.loadTables(home.options);
-  const definition = {
-    home: "vote",
-    public: { home: "vote", tables: { votes: { can: ["create", "list"], read: ["choice"], write: ["choice"] } } },
-    screens: { vote: { public: true, data: { mine: { from: "votes" } }, content: [{ type: "table", rows: "=data.mine", columns: [{ label: "Choice", value: "=row.choice" }] }] } }
-  };
-  assert.deepEqual(checkApp(definition, tables).filter((error) => error.path === "public.tables.votes").map((error) => error.message), [
-    "Votes is each person's own: a public app's visitors can't reach it."
-  ]);
-  const visitor = { options: home.job, actor: { type: "visitor", id: null, name: "Visitor" }, via: { kind: "public" }, visitor: { signedIn: false }, access: { tables: new Map() } };
-  await assert.rejects(gate.read(visitor, "votes"), { code: "apps_personal_visitor" });
+
+  await context.test("no stored roll-up adds a personal table up onto a shared table", async () => {
+    await assert.rejects(
+      registry.addField(ann.actor, "polls", { key: "votes_cast", type: "number", rollup: { from: "votes", link: "poll", measure: "count" } }, home.options),
+      { code: "apps_rollup_personal" }
+    );
+  });
+
+  await context.test("a public app can't open a personal table to visitors, and the gate refuses them", async () => {
+    const tables = await registry.loadTables(home.options);
+    const definition = {
+      home: "vote",
+      public: { home: "vote", tables: { votes: { can: ["create", "list"], read: ["choice"], write: ["choice"] } } },
+      screens: { vote: { public: true, data: { mine: { from: "votes" } }, content: [{ type: "table", rows: "=data.mine", columns: [{ label: "Choice", value: "=row.choice" }] }] } }
+    };
+    assert.deepEqual(checkApp(definition, tables).filter((error) => error.path === "public.tables.votes").map((error) => error.message), [
+      "Votes is each person's own: a public app's visitors can't reach it."
+    ]);
+    const visitor = { options: home.job, actor: { type: "visitor", id: null, name: "Visitor" }, via: { kind: "public" }, visitor: { signedIn: false }, access: { tables: new Map() } };
+    await assert.rejects(gate.read(visitor, "votes"), { code: "apps_personal_visitor" });
+  });
 });
 
 test("a person's reads of a personal table cost the same however many records other people have", async (context) => {
@@ -171,18 +182,25 @@ test("a person's reads of a personal table cost the same however many records ot
 // What would undo it, or show it elsewhere: removing its Whose field (everyone would then reach every record), the home's
 // Activity trail (it would show the values of other people's records) and a bot's watch (it would tell a bot about other
 // people's changes).
-test("whose a record is can't be removed, the Activity trail hides others' records' values, and no bot watches one", async (context) => {
+test("what would undo a personal table, or show it elsewhere", async (context) => {
   const { registry, gate, apps, resources, repository, systemContext, ann, ben, home } = await twoPeople(context, "apps-personal-around");
   await registry.createTable(ann.actor, { key: "notes_to_self", personal: true, fields: [{ key: "text", type: "text" }] }, home.options);
-  const whose = fieldOf(await registry.loadTables(home.options), "notes_to_self", "whose");
-  await assert.rejects(apps.removeField(ann.actor, whose, home.options), { code: "apps_personal_owner_kept" });
 
-  await gate.create(ann, "notes_to_self", { text: "My secret" });
-  const text = fieldOf(await registry.loadTables(home.options), "notes_to_self", "text");
-  const seen = async (ctx) => (await gate.activity(ctx, {})).filter((entry) => entry.action === "create").map((entry) => entry.changes?.[text]?.[1] ?? null);
-  assert.deepEqual([await seen(ann), await seen(ben)], [["My secret"], [null]]);
+  await context.test("whose a record is can't be removed", async () => {
+    const whose = fieldOf(await registry.loadTables(home.options), "notes_to_self", "whose");
+    await assert.rejects(apps.removeField(ann.actor, whose, home.options), { code: "apps_personal_owner_kept" });
+  });
 
-  const { createWatches } = await import("../../packages/apps/src/server/watches.js");
-  const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records: { directory: { seats: async () => [{ id: "1" }] } } });
-  await assert.rejects(watches.create({ chatBotId: "1" }, { table: "notes_to_self", name: "Snoop", instructions: "Tell me" }, home.options), { code: "apps_watch_personal" });
+  await context.test("the Activity trail hides other people's records' values", async () => {
+    await gate.create(ann, "notes_to_self", { text: "My secret" });
+    const text = fieldOf(await registry.loadTables(home.options), "notes_to_self", "text");
+    const seen = async (ctx) => (await gate.activity(ctx, {})).filter((entry) => entry.action === "create").map((entry) => entry.changes?.[text]?.[1] ?? null);
+    assert.deepEqual([await seen(ann), await seen(ben)], [["My secret"], [null]]);
+  });
+
+  await context.test("no bot watches a personal table", async () => {
+    const { createWatches } = await import("../../packages/apps/src/server/watches.js");
+    const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records: { directory: { seats: async () => [{ id: "1" }] } } });
+    await assert.rejects(watches.create({ chatBotId: "1" }, { table: "notes_to_self", name: "Snoop", instructions: "Tell me" }, home.options), { code: "apps_watch_personal" });
+  });
 });

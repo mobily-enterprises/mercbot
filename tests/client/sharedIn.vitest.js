@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readShare, waitForChat } from "../../src/components/mercbot/sharedIn.js";
 
 // What another app shares into the installed app (D-133): kept by the service worker under a key until a chat is
@@ -32,16 +32,21 @@ describe("reading a share", () => {
 });
 
 describe("waiting for the chosen chat", () => {
-  it("answers true once it's open, and false if it never opens, so nothing lands in another chat", async () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("answers true once the chosen chat is open", async () => {
     vi.useFakeTimers();
     let open = "1";
     const opening = waitForChat(() => open, "2");
     setTimeout(() => { open = "2"; }, 120);
     await vi.advanceTimersByTimeAsync(200);
     await expect(opening).resolves.toBe(true);
+  });
+
+  it("answers false if the chosen chat never opens, so nothing lands in another chat", async () => {
+    vi.useFakeTimers();
     const never = waitForChat(() => "1", "3");
     await vi.advanceTimersByTimeAsync(3000);
     await expect(never).resolves.toBe(false);
-    vi.useRealTimers();
   });
 });

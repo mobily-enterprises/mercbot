@@ -21,23 +21,20 @@ const STREAMS = [
     register: (http, deps) => registerAppsRoutes(http, { appsRuntime: {}, ...deps })
   },
   {
-    route: "GET /api/w/:workspaceSlug/bots/:botId/computer/stream",
+    // The computer of a chat (D-197).
+    route: "GET /api/w/:workspaceSlug/chats/:chatId/computer/stream",
     register: (http, { notices, streams }) => registerComputerRoutes(http, {
       computer: { subscribe: (computerId, send) => notices.subscribe("computer", computerId, send) },
       files: {},
       records: {
         directory: {
-          findBot: async (botId) => ({ id: botId }),
-          chatBotOf: async (botId, chatId) => ({ id: "9", botId, chatId }),
-          computerOf: async (chatBotId) => ({ chatBotId, chatId: "4", chatKind: "public", botId: "5", botName: "Bot", workspaceId: "3" })
+          computerOf: async (chatId) => ({ chatId, computerId: chatId, chatKind: "public", workspaceId: "3" })
         },
         chats: {}
       },
       streams,
       meter: {}
-    }),
-    // The bot's computer in a chat (D14).
-    query: { chat: "4" }
+    })
   }
 ];
 
@@ -45,10 +42,10 @@ const STREAMS = [
 const closeOf = (raw) => new Promise((resolve) => raw.once("close", resolve));
 
 /** The request a route is handed, for a page of person 7 in home 3. */
-const requestOf = (raw, query = {}) => ({
+const requestOf = (raw) => ({
   raw,
-  params: { workspaceSlug: "home-3", botId: "5" },
-  query,
+  params: { workspaceSlug: "home-3", chatId: "4" },
+  query: {},
   user: { id: "7" },
   workspace: { id: "3", slug: "home-3" },
   membership: { roleSid: "member" },
@@ -72,7 +69,7 @@ function replyOf(res) {
 }
 
 /** The route's handler on a real server, with what it subscribed to and the keep-alives it left. */
-async function streamOn(t, { route, register, query = {} }) {
+async function streamOn(t, { route, register }) {
   const handlers = new Map();
   const streams = new Set();
   const subscriptions = [];
@@ -109,11 +106,11 @@ async function streamOn(t, { route, register, query = {} }) {
     server.closeAllConnections();
     server.close();
   });
-  const client = http.get({ host: "127.0.0.1", port: server.address().port, path: "/api/w/home-3/bots/5/computer/stream?chat=4" });
+  const client = http.get({ host: "127.0.0.1", port: server.address().port, path: "/api/w/home-3/chats/4/computer/stream" });
   client.on("error", () => {});
 
   const { raw, res } = await arrivals;
-  return { answer: () => handler(requestOf(raw, query), replyOf(res)), client, raw, streams, subscriptions, keepAlives };
+  return { answer: () => handler(requestOf(raw), replyOf(res)), client, raw, streams, subscriptions, keepAlives };
 }
 
 for (const stream of STREAMS) {

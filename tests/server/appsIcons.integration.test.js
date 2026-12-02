@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
+import { appsHome, appsParts } from "../support/appsHome.mjs";
+import { createFileStore } from "../../packages/files/src/server/fileStore.js";
+import { createAppIcon } from "../../packages/apps/src/server/appIcon.js";
 
 // An app's picture and colour (D-141): anyone in the home sets them through the app's route, as they change its screens;
 // a picture outside the set, a colour that isn't #RRGGBB, or neither is refused; each change is in the activity trail.
@@ -32,12 +37,6 @@ test("anyone in the home sets an app's picture and colour; anything else is refu
 // A bot's picture on a tile (D-141): it must be a picture; it's kept with the home's Database files and shown in place
 // of the set picture; a new one replaces it and the old file goes; choosing a set picture again takes it away.
 test("a bot's picture goes on an app's tile, is replaced and taken away cleanly", async (context) => {
-  const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
-  const os = await import("node:os");
-  const path = await import("node:path");
-  const { createFileStore } = await import("../../packages/files/src/server/fileStore.js");
-  const { appsParts } = await import("../support/appsHome.mjs");
-  const { createAppIcon } = await import("../../packages/apps/src/server/appIcon.js");
   const home = await appsHome(context, { slug: "apps-icon-picture" });
   const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-app-picture-"));
   context.after(() => rm(dir, { recursive: true, force: true }));
@@ -56,11 +55,12 @@ test("a bot's picture goes on an app's tile, is replaced and taken away cleanly"
 
   await assert.rejects(icons.putPicture(pat, app.slug, await fileOf("notes.txt", "hello"), home.options), { code: "apps_icon_not_picture" });
   const first = await icons.putPicture(pat, app.slug, await fileOf("paw.png", PNG), home.options);
-  assert.match(first.picture, /^\/files\/db\/tables\/app-pictures\//u);
+  assert.equal(first.picture, `/files/db/tables/app-pictures/${app.id}/tile/paw.png`, "kept with the home's Database files");
   assert.deepEqual([first.icon, (await apps.find(app.slug, home.options)).picture], ["pets", first.picture]);
   assert.equal(await exists(first.picture), true);
 
   const second = await icons.putPicture(pat, app.slug, await fileOf("paw2.png", PNG), home.options);
+  assert.equal(second.picture, `/files/db/tables/app-pictures/${app.id}/tile/paw2.png`);
   assert.equal(await exists(first.picture), false, "the picture it replaced is gone");
   assert.deepEqual((await icons.set(pat, app.slug, { color: "#0B7A5B" }, home.options)).picture, second.picture, "a colour keeps it");
   assert.equal((await icons.set(pat, app.slug, { icon: "home" }, home.options)).picture, null, "a set picture takes it away");

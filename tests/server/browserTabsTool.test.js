@@ -90,7 +90,7 @@ test("a reply that names its browser's tabs is checked against the tabs listed i
 test("the claim checks send back a reply naming tabs its browser didn't list, for a bot with a browser", () => {
   const run = (seen, tools = { browserTabs: {} }) => ({ tools, tabsSeen: () => seen, picturesOn: false, attempted: [], after: [], savedFiles: () => [], showsCard: () => false });
   const checks = (r, text) => CLAIM_CHECKS.map((check) => check(r, text, "")).filter(Boolean);
-  assert.equal(checks(run(null), "I've reopened your tabs.").length, 1);
+  assert.deepEqual(checks(run(null), "I've reopened your tabs."), [tabsCheck("I've reopened your tabs.", null)], "its tabs weren't listed: list them first");
   assert.deepEqual(checks(run(null, {}), "I've reopened your tabs."), [], "a bot without a browser isn't checked");
   assert.deepEqual(checks(run([{ tab: 1, title: "A", url: "a" }, { tab: 2, title: "B", url: "b" }]), "Both tabs are open now."), []);
 });

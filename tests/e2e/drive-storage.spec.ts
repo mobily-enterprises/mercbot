@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import knexLib from "knex";
-import { expect, expectRefusal, test, testDatabaseName, type Page } from "./harness";
+import { connectTestDb, expect, expectRefusal, openShell, test, type Page } from "./harness";
 
 // A home's files kept in Google Drive (D-80), on the Test Preview target, whose Google is a local stand-in
 // (tests/support/fakeDrive.mjs): from Settings → Files the owner connects a Google Drive account in Connect apps and
@@ -18,17 +17,6 @@ const RCLONE = [path.resolve(process.env.MERCBOT_TOOLS_DIR || ".tools", "bin"), 
 test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
-
-async function openHome(page: Page) {
-  await page.goto(HOME);
-  const next = page.getByRole("button", { name: "Next" });
-  const shell = page.locator(".mb-shell");
-  await expect(shell.or(next).first()).toBeVisible();
-  if (await next.isVisible()) {
-    for (let slide = 0; slide < 3; slide += 1) await next.click();
-  }
-  await expect(shell).toBeVisible();
-}
 
 async function openFilesSettings(page: Page) {
   await page.keyboard.press("Control+k");
@@ -51,7 +39,7 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
   test.skip(!RCLONE, "rclone isn't installed: not in the toolbox (npm run tools:install), nor on PATH");
   // Moving the home's files back from the Drive first waits 15 s for saves on their way through mounts (fileMoves.js).
   test.setTimeout(120_000);
-  const knex = knexLib({ client: "pg", connection: { host: process.env.DB_HOST, port: Number(process.env.DB_PORT) || 5432, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: testDatabaseName() } });
+  const knex = connectTestDb();
   const home = knex("workspaces").select("id").where({ slug: "you" });
   const { csrfToken } = await (await page.request.get("/api/session")).json();
   const { plugins } = await (await page.request.get(`/api${HOME}/plugins`)).json();
@@ -61,7 +49,7 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
     await knex("plugin_accounts").where({ plugin_id: "google-drive", label: ACCOUNT }).del();
 
     // No Google Drive yet: Settings → Files leads to Connect apps, where the owner signs in.
-    await openHome(page);
+    await openShell(page);
     let settings = await openFilesSettings(page);
     await settings.getByText("In Google Drive", { exact: true }).click();
     await expect(settings.getByText("No Google Drive account is connected yet.")).toBeVisible();
@@ -104,7 +92,7 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
     await page.screenshot({ path: info.outputPath("files-sign-in-again.png") });
 
     // Settings → Files says so too; the choice is kept.
-    await openHome(page);
+    await openShell(page);
     settings = await openFilesSettings(page);
     const alert = settings.locator(".mb-files-set__signed-out");
     await expect(alert).toContainText(`Google Drive (${ACCOUNT}) needs signing in again. The files are safe there`);

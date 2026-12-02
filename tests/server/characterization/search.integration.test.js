@@ -68,7 +68,7 @@ test("a person finds the home's Public chats and their own Private one, never so
   assert.deepEqual(hits(result), expected("kitchen", "plans"));
   const kitchen = result.messages.find((message) => message.id === found.kitchen);
   assert.deepEqual([kitchen.chatName, kitchen.chatKind, kitchen.authorName, kitchen.text], ["Kitchen", "public", "you", `The kitchen's ${word}`]);
-  assert.ok(Array.isArray(result.routines) && Array.isArray(result.files));
+  assert.deepEqual([result.routines, result.files], [[], []], "no routine or file holds the word");
 });
 
 test("another member finds the Public chats, never a Private chat they aren't in, until they're added to it", async () => {

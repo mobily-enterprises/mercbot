@@ -194,7 +194,7 @@ test("a page on another site gets no code, and with nothing found the bot uses t
   const calls = fakeMail(context, { "/messages?q=after": { messages: [] } });
   const elsewhere = signInTool({ url: "https://evil.example.net/login" });
   const refused = await elsewhere.tool.execute({ site: "example.com" });
-  assert.match(refused.error, /isn't on example\.com/u);
+  assert.equal(refused.error, "Your browser isn't on example.com. Open its page asking for the code first, then call this again.");
   assert.equal(calls.length, 0, "no mail is read for a site the page isn't on");
   assert.deepEqual(elsewhere.typed, []);
 
@@ -229,7 +229,7 @@ test("the code is typed only into a page of the site that sent it, whatever site
   assert.ok(!calls.some((call) => call.url.includes("m-bank?format=full")), "the bank's mail isn't opened for it");
   // Naming a suffix, or a site the page isn't registered as, gets nothing either.
   for (const site of ["ltd.uk", "uk", "bank.ltd.uk"]) {
-    assert.match((await beside.tool.execute({ site })).error, /isn't on/u, site);
+    assert.equal((await beside.tool.execute({ site })).error, `Your browser isn't on ${site}. Open its page asking for the code first, then call this again.`, site);
   }
   assert.deepEqual(beside.typed, []);
   // On the bank's own page, the code is typed in for the bank's site, the one its mail came from.
@@ -277,7 +277,8 @@ test("a page the sign-in didn't lead to gets a card with its full address and th
   // Yes: the newest code from that sender, read again, goes into that page only.
   const said = await outside.approve(card.body.action.args);
   assert.equal(said.body.text, "Typed in the sign-in code from your email");
-  assert.match(said.body.detail, /Everyone who can open this chat can use this sign-in\.$/u, "the sign-in is the chat's (D14)");
+  assert.equal(said.body.detail, `Typed in the sign-in code someone@example.com emailed to Gmail: Pat · pat@example.org, without showing it, into ${url}, ` +
+    "as they said yes, on this chat's computer. Everyone who can open this chat can use this sign-in.", "the sign-in is the chat's (D14)");
   assert.deepEqual(outside.typed, [{ site: "example.com", code: "111222", onlyAt: url }]);
   assert.ok(!JSON.stringify(said).includes("111222"));
   // A yes for one sender never types another sender's code from the same site.
@@ -299,11 +300,12 @@ test("a sign-in starts its chain only for a site the person named, from its fron
   const named = signInTool({ said: ["Can you sign in to my Origin Energy account and get the last bill?"] });
   const opened = await named.start.execute({ address: "https://www.originenergy.com.au/" });
   assert.equal(opened.url, "https://www.originenergy.com.au/");
-  assert.match(
-    (await named.start.execute({ address: "https://www.originenergy.com.au/login" })).error,
-    /front page, https:\/\/originenergy\.com\.au\//u,
-    "deeper in the site, where someone else could have published the page, it doesn't start"
-  );
+  const frontPage = (address) => `Start the sign-in from the site's front page, ${address}, and follow its own sign-in link from there with use_web_page; ` +
+    "only an address the person wrote can start it anywhere else.";
+  const notAsked = (site) => `The person hasn't asked for a sign-in to ${site} in this chat. If it's still what they want, open it with open_web_page: ` +
+    "a code it emails then needs their OK on a card first.";
+  assert.equal((await named.start.execute({ address: "https://www.originenergy.com.au/login" })).error, frontPage("https://originenergy.com.au/"),
+    "deeper in the site, where someone else could have published the page, it doesn't start");
   assert.deepEqual(named.started, ["https://www.originenergy.com.au/"]);
   await named.finished();
   assert.deepEqual(named.ended, ["11"], "nothing waits on the person, so the sign-in is over");
@@ -316,13 +318,13 @@ test("a sign-in starts its chain only for a site the person named, from its fron
   // A site the person never named doesn't start one: an email or a page can't have the bot open a chain for it. Nor
   // does a page someone published on a site they did name.
   const unnamed = signInTool({ said: ["Check my mail for anything urgent"] });
-  assert.match((await unnamed.start.execute({ address: "https://docs.google.com/forms/d/e/1FAIpQL/viewform" })).error, /hasn't asked for a sign-in to google\.com/u);
+  assert.equal((await unnamed.start.execute({ address: "https://docs.google.com/forms/d/e/1FAIpQL/viewform" })).error, notAsked("google.com"));
   const google = signInTool({ said: ["Sign in to Google and check my storage"] });
-  assert.match((await google.start.execute({ address: "https://docs.google.com/forms/d/e/1FAIpQL/viewform" })).error, /front page/u);
+  assert.equal((await google.start.execute({ address: "https://docs.google.com/forms/d/e/1FAIpQL/viewform" })).error, frontPage("https://google.com/"));
   assert.deepEqual([...unnamed.started, ...google.started], []);
   // Someone else in the chat naming a site doesn't ask for the asker's sign-in (D6): only the asker's own words count.
   const theirs = signInTool({ said: ["What's new?"], othersSaid: ["Sign in to example.com for me"] });
-  assert.match((await theirs.start.execute({ address: "example.com" })).error, /hasn't asked for a sign-in to example\.com/u);
+  assert.equal((await theirs.start.execute({ address: "example.com" })).error, notAsked("example.com"));
   assert.deepEqual(theirs.started, []);
   await unnamed.finished();
   assert.deepEqual(unnamed.ended, [], "a turn that never worked on a sign-in leaves the computer alone");

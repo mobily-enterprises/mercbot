@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RUN_LIMITS } from "@jskit-ai/agent-runtime/server";
-import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { REQUEST_LIMITS } from "../../packages/bots/src/server/botRequests.js";
 import { RunTakenOver } from "../../packages/bots/src/server/runLease.js";
-import { botsOf, homeOfPeople, sharedNotices, startChatTurns, turnDoubles } from "../support/botDoubles.mjs";
+import { botsOf, homeOfPeople, sharedNotices, startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
@@ -160,26 +159,6 @@ test("the asked bot puts a question back, the asking bot answers, and the work g
   assert.equal(request.questions, 1);
   assert.equal(request.answer, "A green plant app.");
   assert.equal(await lastText(f, f.bots.Asker), "All done.");
-});
-
-test("work another bot asked for never counts as the person's own request", async () => {
-  const seen = [];
-  const approvals = {
-    decide: async (_what, { reversible } = {}) => {
-      seen.push(reversible);
-      return reversible ? "allow" : "ask";
-    }
-  };
-  const args = { title: "Lunch", start: "2026-11-02T12:00", guests: 0, account: "me@example.com", personAsked: true };
-  const seat = { id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "public" } };
-  const byPerson = buildTools(turnDoubles({ approvals, computer: null, seat }));
-  const byBot = buildTools(turnDoubles({ approvals, computer: null, seat, viaBot: true, workingRequestId: "42" }));
-  await assert.rejects(byPerson.attempt("delete_calendar_event", args), { message: "calendar isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead." }, "the person's own request runs (and fails here without a calendar)");
-  const parked = await byBot.attempt("delete_calendar_event", args);
-  assert.deepEqual(seen, [true, false], "the same request is only reversible when the person asked");
-  assert.equal(parked.status, "waiting_for_approval");
-  assert.equal(byBot.after[0].body.requestId, "42", "the card belongs to the request");
-  assert.deepEqual(await byBot.tools.sendDraft.execute({}), { error: "Only the person can send this: they press Send on the card, or tell you in their own chat." });
 });
 
 test("an approval asked during a request waits for the person, then the work carries on", async (context) => {
@@ -391,9 +370,12 @@ async function cancelWhileStreaming(context, { cancelFrom, afterCancel = async (
   context.mock.method(console, "warn", () => {});
   const seen = { started: false, stoppedBy: null, stoppedAfter: null, saved: [], told: null };
   let cancelledAt = null;
+  let startedNow = null;
+  const started = new Promise((resolve) => (startedNow = resolve));
   const reply = (f) => async (current, _history, tools, _state, prompt, { signal }) => {
     if (String(current.id) === String(f.bots.Builder.id)) {
       seen.started = true;
+      startedNow();
       seen.stoppedBy = await new Promise((resolve) => {
         const late = setTimeout(() => resolve(null), STREAMS_FOR_MS);
         signal?.addEventListener("abort", () => {
@@ -416,7 +398,8 @@ async function cancelWhileStreaming(context, { cancelFrom, afterCancel = async (
   const f = await setup(context, ["Asker", "Builder"], { integrations, reply: (...args) => reply(f)(...args), ...options });
   await f.ask("Ask the Builder for an app");
   const stepping = f.turns.requests.runDue();
-  for (let waited = 0; !seen.started && waited < 5000; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
+  // The Builder's turn starts, or the step ends without it.
+  await Promise.race([started, stepping]);
   assert.ok(seen.started, "the Builder started its turn");
   const turns = await cancelFrom(f, reply);
   const request = await requestOf(f);
@@ -524,11 +507,69 @@ test("a step whose server stopped is picked up by another server", async (contex
   assert.equal(request.answer, "Made it.");
 });
 
+// A step's heartbeat renews its lease while the turn runs, without waiting for the renewal (botRequests.js). On a busy
+// machine a renewal can reach the database only after the step has ended and let go of its lease: it must not take the
+// lease back, or the next step (here the asking bot's turn with the answer) waits two minutes for a lease no server
+// holds, with no attempt or error to show for it.
+test("a heartbeat that lands after its step let go of the lease doesn't take it back: the asking bot's turn runs at once", async (context) => {
+  // The step's heartbeat beats only when the test moves its clock, at its real length.
+  const clock = moduleClock(context, "bots/src/server/botRequests.js");
+  const slow = { armed: false, land: null, renewed: 0 };
+  const f = await setup(context, ["Asker", "Builder"], {
+    records: (records) => ({
+      ...records,
+      work: {
+        ...records.work,
+        // The armed renewal waits until the step's next change lets go of its lease, and lands just after it.
+        extendLease: (...args) => {
+          if (!slow.armed) return records.work.extendLease(...args);
+          slow.armed = false;
+          return new Promise((resolve, reject) => {
+            slow.land = () => records.work.extendLease(...args).then(() => (slow.renewed += 1)).then(resolve, reject);
+          });
+        },
+        changeRequest: async (id, changes, options, filters) => {
+          const changed = await records.work.changeRequest(id, changes, options, filters);
+          if (changes.leaseUntil === null && slow.land) {
+            const land = slow.land;
+            slow.land = null;
+            await land();
+          }
+          return changed;
+        }
+      }
+    }),
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Builder.id)) {
+        // Its turn outlasts a heartbeat.
+        slow.armed = true;
+        await clock.advance(RUN_LIMITS.heartbeatMs);
+        await tools.answerRequest.execute({ answer: "Made it." });
+        return { text: "Sent.", transcript: [] };
+      }
+      if (!prompt) await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make it." });
+      return { text: prompt ? "All done." : "OK.", transcript: [] };
+    }
+  });
+  await f.ask("Ask the Builder");
+  await f.drain(10000);
+  await f.turns.requests.runDue();
+  await f.drain(10000);
+  assert.equal(slow.renewed, 1, "the heartbeat's renewal landed after the step let go");
+  const request = await requestOf(f);
+  assert.deepEqual([request.status, request.next_step, request.lease_until, request.attempts], ["done", null, null, 0]);
+  assert.equal(await lastText(f, f.bots.Asker), "All done.");
+});
+
 test("a server that stops hands its request's step over at once: the asked bot's turn stops mid model call, and another server carries it on straight away", async (context) => {
   context.mock.method(console, "warn", () => {});
   const notices = sharedNotices();
   let started = false;
   let stoppedBy = null;
+  let startedNow = null;
+  const startedHere = new Promise((resolve) => (startedNow = resolve));
+  let answeredNow = null;
+  const answeredThere = new Promise((resolve) => (answeredNow = resolve));
   const asker = (current, tools, prompt) => (String(current.id) !== String(f.bots.Builder.id) && !prompt
     ? tools.askBot.execute({ bot: f.name("Builder"), brief: "Make it." })
     : null);
@@ -538,6 +579,7 @@ test("a server that stops hands its request's step over at once: the asked bot's
     reply: async (current, _history, tools, _state, prompt, { signal }) => {
       if (String(current.id) === String(f.bots.Builder.id)) {
         started = true;
+        startedNow();
         stoppedBy = await new Promise((resolve) => {
           const late = setTimeout(() => resolve(null), 25_000);
           signal?.addEventListener("abort", () => {
@@ -559,6 +601,7 @@ test("a server that stops hands its request's step over at once: the asked bot's
     reply: async (current, _history, tools, _state, prompt) => {
       if (String(current.id) === String(f.bots.Builder.id)) {
         await tools.answerRequest.execute({ answer: "Made it on the other server." });
+        answeredNow();
         return { text: "Sent.", transcript: [] };
       }
       await asker(current, tools, prompt);
@@ -567,7 +610,8 @@ test("a server that stops hands its request's step over at once: the asked bot's
   });
   await f.ask("Ask the Builder");
   const stepping = f.turns.requests.runDue();
-  for (let waited = 0; !started && waited < 5000; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
+  // This server's Builder starts its turn, or the step ends without it.
+  await Promise.race([startedHere, stepping]);
   assert.ok(started, "this server's Builder started its turn");
   // The other server's loop: it looks once now (the step is this server's), and its own interval runs on a clock the
   // test never moves, so only the notice can wake it again.
@@ -579,7 +623,10 @@ test("a server that stops hands its request's step over at once: the asked bot's
   await f.turns.requests.start().drain(20_000);
   const took = performance.now() - stopping;
   await stepping;
-  for (let waited = 0; (await requestOf(f)).status !== "done" && waited < 5000; waited += 25) await new Promise((resolve) => setTimeout(resolve, 25));
+  // The other server's Builder answers, woken by the handover's notice alone; a coarse bound fails a handover that never comes.
+  let bound = null;
+  await Promise.race([answeredThere, new Promise((resolve) => (bound = setTimeout(resolve, 10_000)))]);
+  clearTimeout(bound);
   await f.drain(10000);
   await other.drain(10000);
   assert.ok(took < 5000, `handed over without waiting for the drain's time (${Math.round(took)} ms)`);

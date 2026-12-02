@@ -354,13 +354,13 @@ test("Shopping's fields name themselves, their examples in hints and their units
 
 test("Shopping's item and shop pages put Edit and Remove in the bar's actions, Remove asking first", () => {
   const { screens } = shoppingRunning().definition;
-  for (const [key, record, dialog, back] of [["item", "shopping_items_record", "edit_shopping_items_record", "items"], ["shop_page", "shopping_shops_record", "edit_shopping_shops_record", "shops"]]) {
+  for (const [key, record, dialog, back, thing] of [["item", "shopping_items_record", "edit_shopping_items_record", "items", "item"], ["shop_page", "shopping_shops_record", "edit_shopping_shops_record", "shops", "shop"]]) {
     const actions = screens[key].content.filter((part) => part.type === "actions");
     assert.equal(actions.length, 1, key);
     const [edit, remove] = actions[0].content;
     assert.deepEqual([edit.label, edit.icon, edit.do, edit.emphasis], ["Edit", "edit", [{ openDialog: dialog }], undefined], `${key}: Edit opens its dialog`);
     assert.deepEqual([remove.label, remove.icon, remove.do[0], remove.do.at(-1)], ["Remove", "close", { markObsolete: { record: `=data.${record}` } }, { go: { screen: back } }], `${key}: Remove puts it away`);
-    assert.match(remove.confirm, /^Remove this (item|shop)\? It can be brought back from the Data tab\.$/u);
+    assert.equal(remove.confirm, `Remove this ${thing}? It can be brought back from the Data tab.`, `${key}: Remove asks first`);
     assert.deepEqual(screens[key].content.filter((part) => part.type === "row" && part.content.some((inner) => ["Edit", "Remove this item", "Remove this shop"].includes(inner.label))), [], `${key}: no Edit or Remove row`);
     assert.deepEqual(partsIn(screens[key].content).filter((part) => part.type === "field").map((part) => part.label), key === "item" ? ["Unit", "Usually buy", "Notes", "Keeps once open", "Keeps unopened", "Open once bought"] : ["Order", "Notes"], `${key}: its record's fields are field parts`);
   }
@@ -381,7 +381,7 @@ test("Shopping's Shop run says what to do before a shop is picked, its hint abov
   assert.deepEqual([ways.showIf, ways.empty], [undefined, "Pick the shops you're going to, and what to get at each shows here."]);
 });
 
-test("Shopping's style leaves width and margins to the platform, and its add box is a text field", () => {
+test("Shopping's style leaves width and margins to the platform", () => {
   const { style } = shoppingTemplate().definition;
   for (const gone of [".app-frame__main", "max-width", "padding-inline", "border-radius"]) assert.equal(style.includes(gone), false, gone);
 });

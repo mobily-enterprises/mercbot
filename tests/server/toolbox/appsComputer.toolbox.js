@@ -9,6 +9,7 @@ import { testServerEnv } from "../../support/testEnv.mjs";
 import { startShell } from "../../support/ownedHandles.mjs";
 import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
 import { createScripts } from "../../../packages/apps/src/server/scripts.js";
+import { moduleClock } from "../../support/moduleClock.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // Programs on the app's bot's computer (D-146): a button's or job's script runs a program with computer.run in the bots'
@@ -104,10 +105,14 @@ test("a program has no internet", { skip: SKIP }, async (context) => {
 
 test("a program past its time limit is stopped, and the script is told", { skip: SKIP }, async (context) => {
   const { press } = await runner(context, { slug: "apps-computer-time" });
-  const started = Date.now();
-  const result = await press({ command: "echo started; sleep 30; echo late", seconds: 2 });
-  assert.deepEqual([result.timedOut, result.output], [true, "started\n"]);
-  assert.ok(Date.now() - started < 15000, "it ended at its limit, not after the sleep");
+  // The sandbox's time limit (gvisor.js) passes its 2 s on a clock the test moves, once the program's sandbox has it.
+  const clock = moduleClock(context, "packages/files/src/server/gvisor.js");
+  const pressed = press({ command: "sleep 30; echo late", seconds: 2 });
+  const waiting = await clock.passTimeout(2000);
+  // Were its limit later, the clock goes on, so the program still ends with the test.
+  if (waiting.length) await clock.advance(60000).then(() => pressed.catch(() => {}));
+  assert.deepEqual(waiting, [], "its time limit comes at 2 s");
+  assert.deepEqual(await pressed, { exitCode: 137, output: "", timedOut: true, files: {}, kept: {} });
   await assert.rejects(press({ command: "true", seconds: 21 }), /seconds is 1 to 20 for a button/u);
 });
 
@@ -116,9 +121,10 @@ test("a program reads a record's file and keeps what it writes in a record's fil
   const ctx = home.ctx(owner);
   await registry.createTable(owner, { key: "books", fields: [{ key: "title", type: "text" }, { key: "file", type: "file" }, { key: "counts", type: "file" }] }, home.options);
   const book = await gate.create(ctx, "books", { title: "Seeds" });
-  const source = path.join(os.tmpdir(), `mercbot-computer-book-${Date.now()}.txt`);
+  const own = await mkdtemp(path.join(os.tmpdir(), "mercbot-computer-book-"));
+  context.after(() => rm(own, { recursive: true, force: true }));
+  const source = path.join(own, "seeds.txt");
   await writeFile(source, "seeds sleep\nrain wakes seeds\n");
-  context.after(() => rm(source, { force: true }));
   await gate.attachFile(ctx, "books", book.id, "file", { source, name: "seeds.txt", type: "text/plain" });
   const result = await press({
     command: "wc -w < book.txt > counts.txt; cat counts.txt",

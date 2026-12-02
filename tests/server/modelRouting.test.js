@@ -61,17 +61,19 @@ test("each kind of work runs where the table says", async () => {
   await meter.track({ work: "build" }, () => ask(model));
   await meter.track({ work: "background" }, () => ask(model));
 
-  assert.match(calls[0].url, /together/u);
+  assert.deepEqual(calls.map((call) => call.url), [
+    "https://api.together.xyz/v1/chat/completions",
+    "https://api.deepinfra.com/v1/openai/chat/completions",
+    "https://api.deepinfra.com/v1/openai/chat/completions"
+  ], "chats on Together, app making and background work on DeepInfra");
   assert.equal(calls[0].key, "Bearer t");
   assert.equal(calls[0].body.service_tier, undefined);
   assert.equal(calls[0].body.reasoning_effort, undefined, "Together thinks unasked");
 
-  assert.match(calls[1].url, /deepinfra/u);
   assert.equal(calls[1].key, "Bearer d");
   assert.equal(calls[1].body.service_tier, undefined, "app making is on Standard");
   assert.equal(calls[1].body.reasoning_effort, "high");
 
-  assert.match(calls[2].url, /deepinfra/u);
   assert.equal(calls[2].body.service_tier, "flex");
   assert.equal(calls[2].body.reasoning_effort, "high", "Flex loses no thinking");
 });
@@ -92,7 +94,7 @@ test("a kind of AI that isn't set up fails at once, saying which setting, and as
   );
   assert.equal(calls.length, 0);
   await ask(model);
-  assert.match(calls[0].url, /together/u, "the kind that is set up still answers");
+  assert.deepEqual(calls.map((call) => call.url), ["https://api.together.xyz/v1/chat/completions"], "the kind that is set up still answers");
 });
 
 // The background route's fetch with `send` as the network: DeepInfra's Flex, metered, with failures kept.

@@ -100,8 +100,9 @@ test("saved steps for an older message aren't carried into a newer one", async (
   await service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
   await drain(10000);
   assert.equal(passes.length, 1);
+  const last = passes[0].history.at(-1);
+  assert.deepEqual([last.role, last.body.text, last.body.transcript], ["user", "Actually, just say hello", undefined], "it ends at the newer message, with none of the older one's steps");
   assert.equal(passes[0].prompt, "", "a fresh reply to the newer message");
-  assert.notEqual(passes[0].history.at(-1).body?.transcript?.length, 2);
 });
 
 /** A run row as a server that stopped leaves it behind: as read then, its heartbeat gone quiet. */

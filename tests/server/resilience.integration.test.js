@@ -12,19 +12,21 @@ import { startBotsService, turnDoubles } from "../support/botDoubles.mjs";
 import { claimedWork, memberOptions, startBotParts, startBotRecordsWithAccount } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { accessOf } from "../support/appKey.mjs";
-import { testServerEnv } from "../support/testEnv.mjs";
+import { setTestSettings, testFeatureEnv, testServerEnv } from "../support/testEnv.mjs";
 
 // Disposable machines (D-19), against the disposable test database: a bot's browser state comes
 // back on another machine, and repeated sends and replies don't double up. Each test's bot is in its direct chat with
 // the person (testBot, D-112): `bot.conversation_id` is that chat, `bot.chat_bot_id` the bot's seat in it.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
-process.env.MERCBOT_VAULT_KEY = process.env.MERCBOT_VAULT_KEY || randomBytes(32).toString("base64");
+// The Vault key of the features this file makes (testFeatureEnv): a login saved to the Vault, a bot's saved browser.
+setTestSettings({ MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") });
 const { createBrowserState } = await import("../../packages/computer/src/server/browserState.js");
 const { toModelHistory } = await import("../../packages/bots/src/server/botAgent.js");
 const { COMPUTER_OWNS } = await import("../../packages/computer/src/server/ComputerFeature.js");
 const { createComputerRecords } = await import("../../packages/computer/src/server/computerRecords.js");
 const { createFileStore } = await import("../../packages/files/src/server/fileStore.js");
+const { PICTURES_NOT_SET_UP } = await import("../../packages/bots/src/server/pictureMaker.js");
 
 async function setup(context) {
   const knex = await connectTestDatabase();
@@ -81,7 +83,7 @@ test("a bot's browser profile and newer cookies come back on another machine", a
     system: () => ({ context: systemContext("save and restore the test bot's browser") }),
     homeOf: async () => String(bot.workspace_id)
   });
-  const state = createBrowserState({ records, env: process.env, folderOf: (id) => store.computerFolder(id), settle: (id) => store.settleComputer(id) });
+  const state = createBrowserState({ records, env: testFeatureEnv, folderOf: (id) => store.computerFolder(id), settle: (id) => store.settleComputer(id) });
   const machineA = await mkdtemp(path.join(os.tmpdir(), "mercbot-a-"));
   const machineB = await mkdtemp(path.join(os.tmpdir(), "mercbot-b-"));
   context.after(() => Promise.all([machineA, machineB, volume].map((dir) => rm(dir, { recursive: true, force: true }))));
@@ -505,7 +507,7 @@ test("asking again after a card was answered returns the same reply instead of s
 test("a vault password never shows in a bot's reply", async (context) => {
   const { knex, parts, as, userId, bot, cleanup } = await setup(context);
   const { saveLogin } = await import("../../packages/bots/src/server/vaultLogins.js");
-  const saved = await saveLogin(parts.account, process.env, "secret-test.example", "tester", "Zebra-Quartz-77", as(userId));
+  const saved = await saveLogin(parts.account, testFeatureEnv, "secret-test.example", "tester", "Zebra-Quartz-77", as(userId));
   const bots = startBotsService(cleanup, { knex, ...parts, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "Signed in as tester with Zebra-Quartz-77.", transcript: [] }) });
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Sign me in", clientId: "pending-secret" }, as(userId));
   const result = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
@@ -803,18 +805,37 @@ test("a task for an unconnected app shows a connect card, and one Mercbot can't 
 
 /**
  * Sets up the images kind of AI with a stand-in key (D-72), as the picture tests need; the function it returns puts
- * both settings back. The tests change process.env itself, which the bots read when they need it.
+ * both settings back. The tests set them in testFeatureEnv, which the bots read when they need it.
  */
-function setImagesKind() {
+const setImagesKind = () => setTestSettings({ AI_IMAGES_PROVIDER: "gemini", AI_IMAGES_API_KEY: "test-key" });
+
+// A feature a test makes in its own process (the bots' doubles, the account beside the bots' records) takes only the
+// test database's connection, the machine's basics and what the test sets (testFeatureEnv), never a key the test
+// process holds: with the images kind's provider and key there, pictures and reading photos are still off, and nothing
+// is asked of a provider.
+test("a feature a test makes takes no key from the test process", async (context) => {
   const saved = { AI_IMAGES_PROVIDER: process.env.AI_IMAGES_PROVIDER, AI_IMAGES_API_KEY: process.env.AI_IMAGES_API_KEY };
-  Object.assign(process.env, { AI_IMAGES_PROVIDER: "gemini", AI_IMAGES_API_KEY: "test-key" });
-  return () => {
+  Object.assign(process.env, { AI_IMAGES_PROVIDER: "gemini", AI_IMAGES_API_KEY: "parent-key" });
+  const original = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    return new Response("{}", { status: 500 });
+  };
+  context.after(() => {
+    globalThis.fetch = original;
     for (const [name, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
-  };
-}
+  });
+  const { parts, seat } = await setup(context);
+  await assert.rejects(parts.account.readVaultPhoto({ data: Buffer.from("photo"), type: "image/png" }), { statusCode: 503, code: "account_vault_photo_unavailable" });
+  const { buildTools } = await import("../../packages/bots/src/server/botTools.js");
+  const made = await buildTools(turnDoubles({ computer: null, seat, post: async () => {} })).tools.makePicture.execute({ acknowledgement: "I'll draw it now.", prompt: "A cake", title: "Cake", caption: "A cake" });
+  assert.equal(made.error, PICTURES_NOT_SET_UP);
+  assert.deepEqual(asked, []);
+});
 
 // Making pictures: two variants become one row under the reply, an edit sends the
 // earlier picture along, each is kept in the Pictures folder, and the Library lists them.
@@ -870,7 +891,7 @@ test("pictures are made, edited from an earlier one, shown in a row and listed i
 
     // Images is optional (D-72): without its key the tool is still there, and says plainly that pictures aren't set
     // up, before posting anything or asking any provider.
-    process.env.AI_IMAGES_API_KEY = "";
+    testFeatureEnv.AI_IMAGES_API_KEY = "";
     posted.length = 0;
     const asked = requests.length;
     const off = await fresh().tools.makePicture.execute({ acknowledgement: "I'll draw it now.", prompt: "A cake", title: "Cake", caption: "A cake" });
@@ -947,7 +968,7 @@ test("a bot's offer to make a meeting longer doesn't make the next reply a pictu
 test("a copy that can't make pictures doesn't send a reply back for the picture it didn't make", async (context) => {
   const { knex, parts, as, userId, bot, cleanup } = await setup(context);
   const restoreImages = setImagesKind();
-  process.env.AI_IMAGES_API_KEY = "";
+  testFeatureEnv.AI_IMAGES_API_KEY = "";
   try {
     const files = { store: { placeFor: () => ({}) }, apps: { session: () => ({ close() {} }) } };
     const prompts = [];

@@ -58,7 +58,6 @@ test("an import adds every row or none", async (context) => {
   const audit = await knex("audit_events").where({ workspace_id: workspaceId, table_id: deals.id, action: "create" });
   assert.equal(audit.length, 2, "each record is audited");
   assert.deepEqual(audit[0].via, { kind: "import", file: "people.csv" });
-  assert.ok(contacts.id);
 
   // A page holds 200 records (PAGE_MAX; json-rest-api's own cap is 100), so export, which stops at
   // the first shorter page, reads every record (audit F6); an import finds a title past the first 200.
@@ -139,6 +138,56 @@ test("an import costs the same at 10 rows and at 200: its checks and its writes 
   assert.deepEqual(audit[0].changes[id("amount")], [null, 1250]);
   const large7Audit = audit.find((entry) => entry.record_id === large7.id);
   assert.deepEqual(large7Audit.changes[id("title")], [null, "Large 7"]);
+});
+
+test("an import into fields with checks costs the same at 10 rows and at 200: unique values, one-to-one links, people, limits and patterns", async (context) => {
+  const home = await appsHome(context, { slug: "apps-import-checks" });
+  const { knex, userId, workspaceId, options } = home;
+  // Only the work's own queries are counted here: no refresh of the cached tables after their 5 s (appsRegistry checks that).
+  const { registry, gate } = appsParts(home, { trustMs: Infinity });
+  const person = { type: "person", id: String(userId), name: "Tester" };
+  const ctx = home.ctx(person, { kind: "import", file: "members.csv" });
+  // The tester is in the home, so a person field may hold them.
+  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" });
+  const desks = await registry.createTable(person, { key: "desks", fields: [{ key: "label", type: "text", required: true }] }, options);
+  const members = await registry.createTable(person, {
+    key: "members",
+    fields: [
+      { key: "name", type: "text", required: true },
+      { key: "email", type: "email", unique: true },
+      { key: "postcode", type: "text", pattern: "[0-9]{4}", patternMessage: "a 4-digit postcode" },
+      { key: "age", type: "number", min: 18, max: 120 },
+      { key: "desk", type: "link", target: "desks", unique: true },
+      { key: "mentor", type: "person" }
+    ]
+  }, options);
+  const id = (key) => members.fields.find((field) => field.key === key).id;
+  const label = desks.fields.find((field) => field.key === "label").id;
+  assert.deepEqual(await gate.importRecords(ctx, "desks", Array.from({ length: 210 }, (_, index) => ({ [label]: `Desk ${index}` }))), { imported: 210, errors: [] });
+  const mentor = (await knex("users").where({ id: userId }).first("display_name")).display_name;
+  // Each row its own email and desk (by its title), the mentor by name or by id.
+  const sheet = (from, size) => Array.from({ length: size }, (_, index) => ({
+    [id("name")]: `Member ${from + index}`,
+    [id("email")]: `member${from + index}@example.com`,
+    [id("postcode")]: "6000",
+    [id("age")]: "30",
+    [id("desk")]: `Desk ${from + index}`,
+    [id("mentor")]: index % 2 ? String(userId) : mentor
+  }));
+  const counted = async (from, size, dryRun) => {
+    let result = null;
+    // Each import its own call, as each request is: what one reads once (the home's people) it reads again.
+    const call = home.ctx(person, { kind: "import", file: "members.csv" });
+    const count = await queriesDuring(knex, async () => {
+      result = await gate.importRecords(call, "members", sheet(from, size), { dryRun });
+    });
+    assert.deepEqual(result, { imported: dryRun ? 0 : size, errors: [] });
+    return count;
+  };
+  const previews = [await counted(0, 10, true), await counted(0, 200, true)];
+  const writes = [await counted(0, 10, false), await counted(10, 200, false)];
+  assert.deepEqual([previews[1], writes[1]], [previews[0], writes[0]], `previews took ${previews.join(" and ")} queries, writes ${writes.join(" and ")}`);
+  assert.equal((await gate.read(ctx, "members", { page: { size: 1 } })).total, 210);
 });
 
 test("an import reads only the linked records its sheet names, however many the linked table holds", async (context) => {
@@ -264,7 +313,6 @@ test("an import records its rules' runs, one row per run, in one insert", async 
     assert.ok(Number.isInteger(run.ms) && run.ms >= 0);
   }
   assert.equal((await gate.read(ctx, "deals", { page: { size: 1 } })).total, 60);
-  assert.ok(ana.id);
 
   // A save on its own records its run at once.
   const single = await queriesDuring(knex, () => gate.create(ctx, "deals", { title: "Single", contact: ana.id }), { matching: /^insert into "app_script_runs"/u });

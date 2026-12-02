@@ -64,17 +64,18 @@ describe("renaming an app", () => {
     expect(emitted).toEqual([["renamed", "Study: maths"]]);
   });
 
-  it("sends nothing for an empty name or one over 80 characters, saying why", async () => {
+  it("sends nothing for an empty name or one over 80 characters, and says the long one's limit", async () => {
     api.sent = [];
     const { emitted, seen } = await dialog(async (setup, shown) => {
       setup.name = "   ";
       await setup.rename();
+      shown.blank = setup.problem;
       setup.name = "x".repeat(81);
       shown.problem = setup.problem;
       await setup.rename();
     });
     expect(api.sent).toEqual([]);
     expect(emitted).toEqual([]);
-    expect(seen.problem).toBe("At most 80 characters.");
+    expect([seen.blank, seen.problem]).toEqual(["", "At most 80 characters."]);
   });
 });

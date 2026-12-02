@@ -28,7 +28,7 @@ import { createStorageSettings } from "./storageSettings.js";
  * @param {import("@local/account/server/types").Meter} [dependencies.meter] what the commands run is recorded through
  * @param {import("@local/account/server/types").MediaCheck | null} dependencies.mediaCheck a copy's checker (D-90), or null
  * @param {import("@local/integrations/server/types").Integrations} dependencies.integrations a Google Drive's account (D-80)
- * @param {{ webdavStorage?: { enabled?: boolean } }} [dependencies.config] the app's configuration: whether this copy
+ * @param {{ webdavStorage?: { enabled?: boolean, privateAddresses?: boolean } }} [dependencies.config] the app's configuration: whether this copy
  *   offers WebDAV storage (D-208)
  */
 export function createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck, config = {} }) {
@@ -50,7 +50,10 @@ export function createFilesRuntime({ resources, systemContext, env, meter, integ
   // Choosing other storage moves every file there first (D-80).
   const moves = createFileMoves({ fileStorage: resources.fileStorage, systemContext, env, store, mounts, drive, runs });
   const webdav = config.webdavStorage?.enabled !== false;
-  const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts, drive, moves, webdav });
+  const webdavPrivate = config.webdavStorage?.privateAddresses !== false;
+  const storage = createStorageSettings({
+    fileStorage: resources.fileStorage, systemContext, env, mounts, drive, moves, webdav, webdavPrivate
+  });
   const media = createMediaChecks({ guard: createMediaGuard(mediaCheck), mediaChecks: resources.mediaChecks, systemContext, store });
   const apps = createOfficeApps({ store, env });
   // With a separate sandbox user (D-49) this server writes group-writable files too, so the

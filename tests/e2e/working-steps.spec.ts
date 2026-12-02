@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, test, type Page } from "./harness";
 
 // R9 on the page: a bot working in a room shows the step its run is on (stepLine.js) on the status line of everyone in
 // the room, here the owner, who didn't ask: opened a minute into the run, the room reads the step with the chat (its

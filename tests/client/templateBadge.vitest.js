@@ -5,9 +5,7 @@ import { testedBadge, testedMeaning } from "../../src/components/templates/templ
 // its end-to-end check passed, in the person's own way of writing dates, or an honest "Not tested yet".
 describe("a template's tested badge", () => {
   it("names the day the check passed, the same day wherever the person is", () => {
-    const day = new Date("2026-11-12T12:00:00Z").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-    expect(testedBadge({ tested: "2026-11-12" })).toBe(`Tested ${day}`);
-    expect(day).toBe("Nov 12, 2026");
+    expect(testedBadge({ tested: "2026-11-12" })).toBe("Tested Nov 12, 2026");
     expect(testedMeaning({ tested: "2026-11-12" })).toBe(
       "The Mercbot team checked this bot end to end: it gets to work on what you ask, asks only what it needs, and makes no routine and sends nothing without a yes."
     );

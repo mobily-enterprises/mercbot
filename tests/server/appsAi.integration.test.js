@@ -14,7 +14,7 @@ import { createWatches } from "../../packages/apps/src/server/watches.js";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("ai for scripts: allowed apps, buttons and jobs, the main bot, limits, previews, the queue and its list", async (context) => {
+test("bots and pictures for apps' scripts", async (context) => {
   const testKnex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => testKnex.destroy());
@@ -59,90 +59,113 @@ test("ai for scripts: allowed apps, buttons and jobs, the main bot, limits, prev
   const work = (args) => `async function main(input) { await ai.work(${args}); return null }`;
   const one = `{ task: "Is it urgent?", items: [{ record: { table: "emails", id: input.id }, text: "Server down" }], into: "verdict" }`;
 
-  // ---- Only when the app's owners and admins allowed bots and pictures ----
-  await save("judge", "action", work(one));
-  await assert.rejects(press("judge", { id: mail.id }), /this app may not use bots and pictures/u);
-  await knex("apps").where({ id: appId }).update({ connected_access: JSON.stringify(["ai"]) });
-
-  // ---- A button queues a batch for the main bot, as the person who pressed ----
-  await press("judge", { id: mail.id });
-  const [batch] = await jobs();
-  assert.deepEqual(
-    [batch.kind, batch.app_id, String(batch.bot_id), String(batch.user_id), batch.status, batch.prompt],
-    ["ai_batch", appId, otto, userId, "queued", "Is it urgent?"]
-  );
-  assert.deepEqual(batch.steps, [{ table: "emails", id: mail.id, text: "Server down", into: "verdict", done: false }]);
-
-  // ---- A named bot, bots(), and every refusal ----
-  await save("named", "action", `async function main(input) { const bots = await ai.bots(); return await ai.work({ bot: "ida", task: "t", items: [{ record: { table: "emails", id: input.id }, text: "x" }], into: "verdict" }).then((queued) => ({ bots, bot: queued.bot })) }`, {}, { bots: [] });
-  assert.deepEqual(await press("named", { id: mail.id }), { bots: [{ name: "Otto", isMain: true }, { name: "Ida", isMain: false }], bot: "Ida" });
-  const refusals = {
-    archived: [work(`{ bot: "Old", task: "t", items: [{ record: { table: "emails", id: "1" }, text: "x" }], into: "verdict" }`), /Old is archived/u],
-    unknownBot: [work(`{ bot: "Nobody", task: "t", items: [{ record: { table: "emails", id: "1" }, text: "x" }], into: "verdict" }`), /no bot called Nobody/u],
-    notText: [work(`{ task: "t", items: [{ record: { table: "emails", id: "1" }, text: "x" }], into: "count" }`), /no text field "count"/u],
-    noTable: [work(`{ task: "t", items: [{ record: { table: "nope", id: "1" }, text: "x" }], into: "verdict" }`), /no table "nope"/u],
-    tooMany: [work(`{ task: "t", items: Array.from({ length: 101 }, () => ({ record: { table: "emails", id: "1" }, text: "x" })), into: "verdict" }`), /1 to 100/u],
-    longText: [work(`{ task: "t", items: [{ record: { table: "emails", id: "1" }, text: "x".repeat(8001) }], into: "verdict" }`), /over 8000 characters/u],
-    longTask: [work(`{ task: "t".repeat(2001), items: [{ record: { table: "emails", id: "1" }, text: "x" }], into: "verdict" }`), /1 to 2000 characters/u],
-    twice: [`async function main(input) { await ai.work(${one}); await ai.work(${one}); return null }`, /at most 1 ai\.work a run/u],
-    pictureField: [`async function main() { await ai.picture({ prompt: "a bird", into: { table: "emails", id: "1", field: "subject" } }); return null }`, /no file or picture field "subject"/u],
-    sixPictures: [`async function main() { for (let i = 0; i < 6; i += 1) await ai.picture({ prompt: "a bird", into: { table: "emails", id: "1", field: "drawing" } }); return null }`, /at most 5 ai\.picture a run/u]
-  };
-  for (const [key, [code, refusal]] of Object.entries(refusals)) {
-    await save(key.toLowerCase(), "action", code);
-    await assert.rejects(press(key.toLowerCase(), { id: mail.id }), refusal, key);
-  }
-
-  // ---- At most three batches of an app at once, counted in the database ----
-  // Two are waiting, the first two buttons': "twice" queued its first in the run its second call failed, and a run that
-  // fails leaves nothing it queued (D-140). A third button makes three.
-  assert.equal((await jobs()).filter((job) => job.kind === "ai_batch").length, 2);
-  await press("judge", { id: mail.id });
-  await assert.rejects(press("judge", { id: mail.id }), /already has 3 batches/u);
-  await knex("app_jobs").where({ app_id: appId }).update({ status: "done" });
-  await press("judge", { id: mail.id });
-
-  // ---- A picture is queued into a files field ----
-  await save("draw", "action", `async function main(input) { return await ai.picture({ prompt: "A yellow canary", into: { table: "emails", id: input.id, field: "drawing" } }) }`, {}, {});
-  const drawn = await press("draw", { id: mail.id });
-  const picture = (await jobs()).at(-1);
-  assert.deepEqual([picture.kind, String(drawn.picture), String(picture.bot_id), picture.steps], ["ai_picture", String(picture.id), otto, [{ table: "emails", id: mail.id, into: "drawing", done: false }]]);
-
-  // ---- A draft's preview queues nothing; a visitor gets nothing; a screen's script has no ai ----
-  const before = (await jobs()).length;
-  const practice = { simulated: [] };
-  assert.equal(await press("judge", { id: mail.id }, { practice }), null);
-  assert.deepEqual(practice.simulated, [{ ai: { bot: "Otto", items: 1 }, script: "judge" }]);
-  await assert.rejects(press("judge", { id: mail.id }, { visitor: { signedIn: false, email: "" }, access: {} }), /a public app's visitors can't use them/u);
-  assert.equal((await jobs()).length, before);
-  const screen = await scripts.save(actor, "canary", { key: "peek", kind: "source", summary: "peek", code: "async function main() { return await ai.bots() }", tests: [{ name: "t", input: {}, expect: [] }] }, options);
-  assert.match(JSON.stringify(screen.results), /'ai' is not defined/u, "a screen's data never spends on AI");
-
-  // ---- A job queues as its person; once they leave, it can't ----
-  await save("nightly", "job", `async function main() { await ai.work({ task: "t", items: [{ record: { table: "emails", id: "${mail.id}" }, text: "x" }], into: "verdict" }); return 1 }`, { settings: { every: "day", at: "07:00", timeZone: "Europe/Rome" }, tests: [{ name: "t", input: {}, ai: { work: {} }, expect: 1 }] });
-  await knex("app_jobs").where({ app_id: appId }).update({ status: "done" });
-  const job = await knex("app_scripts").where({ workspace_id: workspaceId, key: "nightly" }).first();
-  const runJob = async () => {
-    await knex("app_scripts").where({ id: job.id }).update({ next_run_at: new Date(Date.now() - 1000) });
-    await scripts.runDue({ matchChanges: watches.matchChanges });
-    return knex("app_script_runs").where({ script_id: job.id }).orderBy("id", "desc").first();
-  };
-  assert.equal((await runJob()).ok, true);
-  assert.equal(String((await jobs()).at(-1).user_id), userId);
-  await scripts.forgetPerson(userId, home.job);
-  assert.match((await runJob()).error, /no person to use bots and pictures as/u);
-
-  // ---- The Logic tab's list: the app's newest work, done of total and why it failed, in one read ----
-  await knex("app_jobs").where({ id: batch.id }).update({ status: "failed", error: "This home's credit has run out." });
-  const listed = await scripts.list("canary", {}, options);
-  assert.deepEqual(listed.aiWork.find((entry) => entry.id === String(batch.id)), {
-    id: String(batch.id), kind: "ai_batch", title: "Canary: Is it urgent?", status: "failed", done: 0, total: 1,
-    error: "This home's credit has run out.", createdAt: listed.aiWork.find((entry) => entry.id === String(batch.id)).createdAt, finishedAt: null
+  let batch = null;
+  await context.test("a script's ai is refused until the app's owners and admins allow bots and pictures", async () => {
+    await save("judge", "action", work(one));
+    await assert.rejects(press("judge", { id: mail.id }), { message: "Something went wrong in “judge”: Error: this app may not use bots and pictures: the home's owners and admins allow them in the app's Logic tab", code: "apps_script_failed" });
+    await knex("apps").where({ id: appId }).update({ connected_access: JSON.stringify(["ai"]) });
   });
-  const reads = async () => (await queriesDuring(knex, () => scripts.list("canary", {}, options), { matching: /from "app_jobs"/u }));
-  const few = await reads();
-  await knex("app_jobs").insert(Array.from({ length: 40 }, () => ({ workspace_id: workspaceId, app_id: appId, kind: "ai_batch", bot_id: otto, user_id: userId, title: "x", prompt: "x", status: "done", steps: JSON.stringify([]) })));
-  assert.equal(await reads(), few, "the same reads however much work the app has had");
-  const newest = (await knex("app_jobs").where({ app_id: appId }).orderBy("id", "desc").limit(20).pluck("id")).map(String);
-  assert.deepEqual((await scripts.list("canary", {}, options)).aiWork.map((entry) => entry.id), newest, "the app's newest 20, newest first");
+
+  await context.test("a button queues a batch for the main bot, as the person who pressed it", async () => {
+    await press("judge", { id: mail.id });
+    [batch] = await jobs();
+    assert.deepEqual(
+      [batch.kind, batch.app_id, String(batch.bot_id), String(batch.user_id), batch.status, batch.prompt],
+      ["ai_batch", appId, otto, userId, "queued", "Is it urgent?"]
+    );
+    assert.deepEqual(batch.steps, [{ table: "emails", id: mail.id, text: "Server down", into: "verdict", done: false }]);
+  });
+
+  await context.test("a script lists the home's bots and gives work to one by name", async () => {
+    await save("named", "action", `async function main(input) { const bots = await ai.bots(); return await ai.work({ bot: "ida", task: "t", items: [{ record: { table: "emails", id: input.id }, text: "x" }], into: "verdict" }).then((queued) => ({ bots, bot: queued.bot })) }`, {}, { bots: [] });
+    assert.deepEqual(await press("named", { id: mail.id }), { bots: [{ name: "Otto", isMain: true }, { name: "Ida", isMain: false }], bot: "Ida" });
+  });
+
+  await context.test("each request ai can't take is refused with its reason", async () => {
+    const refusals = {
+      archived: [work(`{ bot: "Old", task: "t", items: [{ record: { table: "emails", id: "1" }, text: "x" }], into: "verdict" }`), "Old is archived, so it can't take work until someone resumes it"],
+      unknownBot: [work(`{ bot: "Nobody", task: "t", items: [{ record: { table: "emails", id: "1" }, text: "x" }], into: "verdict" }`), "there's no bot called Nobody in this home"],
+      notText: [work(`{ task: "t", items: [{ record: { table: "emails", id: "1" }, text: "x" }], into: "count" }`), 'Emails has no text field "count"'],
+      noTable: [work(`{ task: "t", items: [{ record: { table: "nope", id: "1" }, text: "x" }], into: "verdict" }`), "there's no table \"nope\""],
+      tooMany: [work(`{ task: "t", items: Array.from({ length: 101 }, () => ({ record: { table: "emails", id: "1" }, text: "x" })), into: "verdict" }`), "items is a list of 1 to 100 { record: { table, id }, text }"],
+      longText: [work(`{ task: "t", items: [{ record: { table: "emails", id: "1" }, text: "x".repeat(8001) }], into: "verdict" }`), "item 1's text is over 8000 characters"],
+      longTask: [work(`{ task: "t".repeat(2001), items: [{ record: { table: "emails", id: "1" }, text: "x" }], into: "verdict" }`), "the task is 1 to 2000 characters"],
+      twice: [`async function main(input) { await ai.work(${one}); await ai.work(${one}); return null }`, "at most 1 ai.work a run"],
+      pictureField: [`async function main() { await ai.picture({ prompt: "a bird", into: { table: "emails", id: "1", field: "subject" } }); return null }`, 'Emails has no file or picture field "subject"'],
+      sixPictures: [`async function main() { for (let i = 0; i < 6; i += 1) await ai.picture({ prompt: "a bird", into: { table: "emails", id: "1", field: "drawing" } }); return null }`, "at most 5 ai.picture a run"]
+    };
+    for (const [key, [code, refusal]] of Object.entries(refusals)) {
+      await save(key.toLowerCase(), "action", code);
+      await assert.rejects(press(key.toLowerCase(), { id: mail.id }), { message: `Something went wrong in “${key.toLowerCase()}”: Error: ${refusal}`, code: "apps_script_failed" }, key);
+    }
+  });
+
+  await context.test("an app has at most three batches waiting at once, counted in the database", async () => {
+    // Two are waiting, the first two buttons': "twice" queued its first in the run its second call failed, and a run that
+    // fails leaves nothing it queued (D-140). A third button makes three.
+    assert.equal((await jobs()).filter((job) => job.kind === "ai_batch").length, 2);
+    await press("judge", { id: mail.id });
+    await assert.rejects(press("judge", { id: mail.id }), { message: "Something went wrong in “judge”: Error: this app already has 3 batches for a bot waiting or running: try again once one is done", code: "apps_script_failed" });
+    await knex("app_jobs").where({ app_id: appId }).update({ status: "done" });
+    await press("judge", { id: mail.id });
+  });
+
+  await context.test("a picture is queued into a picture field", async () => {
+    await save("draw", "action", `async function main(input) { return await ai.picture({ prompt: "A yellow canary", into: { table: "emails", id: input.id, field: "drawing" } }) }`, {}, {});
+    const drawn = await press("draw", { id: mail.id });
+    const picture = (await jobs()).at(-1);
+    assert.deepEqual([picture.kind, String(drawn.picture), String(picture.bot_id), picture.steps], ["ai_picture", String(picture.id), otto, [{ table: "emails", id: mail.id, into: "drawing", done: false }]]);
+  });
+
+  await context.test("a draft's preview queues nothing and names what it would do", async () => {
+    const before = (await jobs()).length;
+    const practice = { simulated: [] };
+    assert.equal(await press("judge", { id: mail.id }, { practice }), null);
+    assert.deepEqual(practice.simulated, [{ ai: { bot: "Otto", items: 1 }, script: "judge" }]);
+    assert.equal((await jobs()).length, before);
+  });
+
+  await context.test("a public app's visitor can't use bots and pictures", async () => {
+    const queued = (await jobs()).length;
+    await assert.rejects(press("judge", { id: mail.id }, { visitor: { signedIn: false, email: "" }, access: {} }), { message: "Something went wrong in “judge”: Error: bots and pictures are for the home's people: a public app's visitors can't use them", code: "apps_script_failed" });
+    assert.equal((await jobs()).length, queued);
+  });
+
+  await context.test("a screen's script has no ai", async () => {
+    const screen = await scripts.save(actor, "canary", { key: "peek", kind: "source", summary: "peek", code: "async function main() { return await ai.bots() }", tests: [{ name: "t", input: {}, expect: [] }] }, options);
+    assert.deepEqual(screen.results.map((result) => [result.passed, result.error]), [[false, "ReferenceError: 'ai' is not defined"]], "a screen's data never spends on AI");
+  });
+
+  await context.test("a job queues as its person, and can't once they leave", async () => {
+    await save("nightly", "job", `async function main() { await ai.work({ task: "t", items: [{ record: { table: "emails", id: "${mail.id}" }, text: "x" }], into: "verdict" }); return 1 }`, { settings: { every: "day", at: "07:00", timeZone: "Europe/Rome" }, tests: [{ name: "t", input: {}, ai: { work: {} }, expect: 1 }] });
+    await knex("app_jobs").where({ app_id: appId }).update({ status: "done" });
+    const job = await knex("app_scripts").where({ workspace_id: workspaceId, key: "nightly" }).first();
+    const runJob = async () => {
+      await knex("app_scripts").where({ id: job.id }).update({ next_run_at: new Date(Date.now() - 1000) });
+      await scripts.runDue({ matchChanges: watches.matchChanges });
+      return knex("app_script_runs").where({ script_id: job.id }).orderBy("id", "desc").first();
+    };
+    assert.equal((await runJob()).ok, true);
+    assert.equal(String((await jobs()).at(-1).user_id), userId);
+    await scripts.forgetPerson(userId, home.job);
+    assert.equal((await runJob()).error, "Error: this job has no person to use bots and pictures as (they left the home): switch it off and on again to run it as you");
+  });
+
+  await context.test("the Logic tab lists the app's work, done of total and why it failed", async () => {
+    await knex("app_jobs").where({ id: batch.id }).update({ status: "failed", error: "This home's credit has run out." });
+    const listed = await scripts.list("canary", {}, options);
+    assert.deepEqual(listed.aiWork.find((entry) => entry.id === String(batch.id)), {
+      id: String(batch.id), kind: "ai_batch", title: "Canary: Is it urgent?", status: "failed", done: 0, total: 1,
+      error: "This home's credit has run out.", createdAt: listed.aiWork.find((entry) => entry.id === String(batch.id)).createdAt, finishedAt: null
+    });
+  });
+
+  await context.test("the Logic tab reads the app's newest 20 the same way however much work it has had", async () => {
+    const reads = async () => (await queriesDuring(knex, () => scripts.list("canary", {}, options), { matching: /from "app_jobs"/u }));
+    const few = await reads();
+    await knex("app_jobs").insert(Array.from({ length: 40 }, () => ({ workspace_id: workspaceId, app_id: appId, kind: "ai_batch", bot_id: otto, user_id: userId, title: "x", prompt: "x", status: "done", steps: JSON.stringify([]) })));
+    assert.equal(await reads(), few, "the same reads however much work the app has had");
+    const newest = (await knex("app_jobs").where({ app_id: appId }).orderBy("id", "desc").limit(20).pluck("id")).map(String);
+    assert.deepEqual((await scripts.list("canary", {}, options)).aiWork.map((entry) => entry.id), newest, "the app's newest 20, newest first");
+  });
 });

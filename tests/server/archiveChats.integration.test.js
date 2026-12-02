@@ -147,7 +147,7 @@ function routesOf({ bots, parts, homeId }) {
 
 test("a chat is archived and unarchived by its maker or an owner: read-only and unfound meanwhile, then back as it was", async (context) => {
   const kit = await setup(context);
-  const { bots, as, pat, kim, chatBy, say, listed } = kit;
+  const { knex, bots, as, pat, kim, chatBy, say, listed } = kit;
   const plans = await chatBy(kim, "Plans", [pat]);
   const tag = `budget${randomBytes(3).toString("hex")}`;
   await say(plans, `The ${tag} is 500`, kim);
@@ -155,7 +155,7 @@ test("a chat is archived and unarchived by its maker or an owner: read-only and 
 
   // Kim started Plans, so she may archive it: it goes from everyone's list to their archived chats.
   const archived = (await bots.chats.archive(plans, as(kim))).chat;
-  assert.ok(Date.parse(archived.archivedAt) <= Date.now(), "the answer is the chat, archived");
+  assert.equal(archived.archivedAt, (await knex("conversations").where({ id: plans }).first("archived_at")).archived_at.toISOString(), "the answer is the chat, archived");
   for (const person of [pat, kim]) {
     assert.ok(!(await listed(person)).includes(plans), "gone from the list");
     assert.ok((await listed(person, { archived: true })).includes(plans), "among the archived chats");

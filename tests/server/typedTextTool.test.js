@@ -51,7 +51,7 @@ test("use_web_page takes a text as long as a long post, and refuses one longer t
 test("text typed into a password box is a password: only one the person gave in this chat", async () => {
   const { run, calls } = turn();
   const refused = await run.tools.useWebPage.execute({ instruction: "the Password field", text: "PagePassword123", final: false });
-  assert.match(refused.error, /^Only type a password the person gave you in this chat/u);
+  assert.equal(refused.error, "Only type a password the person gave you in this chat. Use sign_in_with_saved_login, then ask_for_login, instead.");
   assert.deepEqual(calls, [], "nothing typed");
 });
 
@@ -78,9 +78,19 @@ test("an approved web step isn't run on a computer that slept since: its page wa
 
 // A step past the reply's two minutes may still finish on the computer: the bot is told so, never that it failed,
 // which its rules would have it try again, doing it twice.
-test("a step still going after the time limit is said to be still going, not to have failed", async () => {
-  await assert.rejects(inTime(new Promise(() => {}), "That step", 10), (error) => error.stillGoing === true &&
-    error.message === "That step is still going after two minutes and may yet finish. Look at what it was changing before you try it again.");
+test("a step still going after the time limit is said to be still going, not to have failed", async (context) => {
+  // The two minutes pass on a clock the test moves.
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  let ended = null;
+  const step = inTime(new Promise(() => {}), "That step").catch((error) => (ended = error));
+  context.mock.timers.tick(2 * 60 * 1000 - 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ended, null, "still waited for, just before two minutes");
+  context.mock.timers.tick(1);
+  await step;
+  assert.deepEqual([ended.stillGoing, ended.message],
+    [true, "That step is still going after two minutes and may yet finish. Look at what it was changing before you try it again."]);
+  context.mock.timers.reset();
   const still = Object.assign(new Error("That step is still going after two minutes and may yet finish. Look at what it was changing before you try it again."), { stillGoing: true });
   const slow = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: { act: async () => { throw still; }, status: async () => null }, seat: SEAT }));
   assert.deepEqual(await slow.tools.useWebPage.execute({ instruction: "Click Post", final: false }), { error: still.message });

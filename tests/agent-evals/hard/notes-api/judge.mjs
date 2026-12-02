@@ -2,11 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, existsSync } from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 
 const file = path.join(mkdtempSync(path.join(os.tmpdir(), "notes-judge-")), "store.json");
-const port = 41000 + Math.floor(Math.random() * 2000);
+// A port the system picks, free a moment ago, for the server the agent wrote (it takes PORT).
+const port = await new Promise((resolve, reject) => {
+  const probe = net.createServer().once("error", reject).listen(0, "127.0.0.1", () => {
+    const { port: picked } = probe.address();
+    probe.close(() => resolve(picked));
+  });
+});
 const base = `http://127.0.0.1:${port}`;
 function start() {
   const child = spawn(process.execPath, ["server.js"], { env: { ...process.env, PORT: String(port), NOTES_FILE: file }, stdio: "ignore" });

@@ -29,7 +29,7 @@ const PANTRY = {
 };
 const ADD = { name: "Typing milk adds it", steps: [{ press: "Add (Enter)", typed: "milk", expect: { saved: [{ table: "items", action: "create", values: { name: "milk" } }], notify: "Added milk" } }], expect: { shows: ["milk"] } };
 
-test("the Builder keeps a tryout as a test only when it passes, runs them, and every save answers them; no other bot has the tools", async (context) => {
+test("the Builder's test tools", async (context) => {
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
@@ -45,70 +45,92 @@ test("the Builder keeps a tryout as a test only when it passes, runs them, and e
   const run = (tool, input) => tool.execute(input, {});
 
   const plain = turn(false);
-  assert.deepEqual(["appTestSave", "appTestRun"].map((name) => name in plain), [false, false], "only the Builder has them");
   const attempted = [];
   const builder = turn(true, attempted);
-  assert.deepEqual(["appTestSave", "appTestRun"].map((name) => name in builder), [true, true]);
+  await context.test("only the Builder has the test tools", async () => {
+    assert.deepEqual(["appTestSave", "appTestRun"].map((name) => name in plain), [false, false], "only the Builder has them");
+    assert.deepEqual(["appTestSave", "appTestRun"].map((name) => name in builder), [true, true]);
+  });
 
   assert.equal((await run(builder.tableCreate, { key: "items", fields: [{ key: "name", type: "text", required: true }] })).status, "created");
   assert.equal((await run(builder.appCreate, { name: "Pantry" })).slug, "pantry");
-  assert.match((await run(builder.appTestSave, { slug: "pantry", name: "Typing milk adds it", steps: ADD.steps, expect: ADD.expect })).error, /no draft yet: save one with app_save_draft first/u);
-  const first = await run(builder.appSaveDraft, { slug: "pantry", definition: PANTRY, summary: "First list" });
-  assert.equal(first.status, "draft saved");
-  assert.equal(first.tests, undefined, "no tests, no line");
-  assert.deepEqual(await run(builder.appTestRun, { slug: "pantry" }), { status: "no tests", note: "This app has no tests yet: after a tryout with app_try works, keep it with app_test_save." });
+  await context.test("app_test_save needs a draft first", async () => {
+    assert.match((await run(builder.appTestSave, { slug: "pantry", name: "Typing milk adds it", steps: ADD.steps, expect: ADD.expect })).error, /no draft yet: save one with app_save_draft first/u);
+  });
+  await context.test("a draft with no tests says nothing of them, and app_test_run says there are none", async () => {
+    const first = await run(builder.appSaveDraft, { slug: "pantry", definition: PANTRY, summary: "First list" });
+    assert.equal(first.status, "draft saved");
+    assert.equal(first.tests, undefined, "no tests, no line");
+    assert.deepEqual(await run(builder.appTestRun, { slug: "pantry" }), { status: "no tests", note: "This app has no tests yet: after a tryout with app_try works, keep it with app_test_save." });
+  });
 
-  // A tryout that doesn't hold isn't kept, and the draft is as it was.
-  const wrong = await run(builder.appTestSave, { slug: "pantry", name: "Typing bread", steps: [{ press: "Add (Enter)", typed: "milk", expect: { saved: [{ table: "items", action: "create", values: { name: "bread" } }] } }] });
-  assert.deepEqual([wrong.status, wrong.failure], ["not saved: the test fails", 'Test "Typing bread", step 1: expected a create in items with name bread; it saved a create in items (name milk) instead.']);
-  assert.equal((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests, undefined);
-  // One that isn't a sound test is refused in the save check's words.
-  const unsound = await run(builder.appTestSave, { slug: "pantry", name: "Typing milk", steps: [{ press: "Remove", expect: { notify: "x" } }] });
-  assert.deepEqual([unsound.status, unsound.errors], ["not saved", [{ path: "tests[0].steps[0].press", message: 'no button "Remove" on the screen list. Buttons: "Add (Enter)". If a button was renamed, change the test\'s press to match.' }]]);
-  assert.deepEqual((await run(builder.appTestSave, { slug: "pantry", name: "Checks nothing", steps: [{ press: "Add (Enter)", typed: "milk" }] })).errors.map((error) => error.message), ['"Checks nothing" checks nothing: give a step an expect, or the test one, saying what was saved or what the screen shows.']);
+  await context.test("a tryout that fails, or isn't a sound test, isn't kept", async () => {
+    // A tryout that doesn't hold isn't kept, and the draft is as it was.
+    const wrong = await run(builder.appTestSave, { slug: "pantry", name: "Typing bread", steps: [{ press: "Add (Enter)", typed: "milk", expect: { saved: [{ table: "items", action: "create", values: { name: "bread" } }] } }] });
+    assert.deepEqual([wrong.status, wrong.failure], ["not saved: the test fails", 'Test "Typing bread", step 1: expected a create in items with name bread; it saved a create in items (name milk) instead.']);
+    assert.equal((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests, undefined);
+    // One that isn't a sound test is refused in the save check's words.
+    const unsound = await run(builder.appTestSave, { slug: "pantry", name: "Typing milk", steps: [{ press: "Remove", expect: { notify: "x" } }] });
+    assert.deepEqual([unsound.status, unsound.errors], ["not saved", [{ path: "tests[0].steps[0].press", message: 'no button "Remove" on the screen list. Buttons: "Add (Enter)". If a button was renamed, change the test\'s press to match.' }]]);
+    assert.deepEqual((await run(builder.appTestSave, { slug: "pantry", name: "Checks nothing", steps: [{ press: "Add (Enter)", typed: "milk" }] })).errors.map((error) => error.message), ['"Checks nothing" checks nothing: give a step an expect, or the test one, saying what was saved or what the screen shows.']);
+  });
 
-  const saved = await run(builder.appTestSave, { slug: "pantry", name: ADD.name, steps: ADD.steps, expect: ADD.expect });
-  assert.deepEqual([saved.status, saved.test, saved.tests], ["test saved", "Typing milk adds it", 1]);
-  assert.deepEqual((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests, [ADD], "it is in the draft, by table and field names");
-  // A test with the name of one the draft has takes its place; a second is added.
-  const again = await run(builder.appTestSave, { slug: "pantry", name: "typing MILK adds it", steps: ADD.steps, expect: { shows: ["milk"], hides: ["bread"] } });
-  assert.deepEqual([again.status, again.tests], ["test replaced", 1]);
-  await run(builder.appTestSave, { slug: "pantry", name: "A second", steps: ADD.steps, expect: { hides: ["bread"] }, given: [{ table: "items", values: { name: "Eggs" } }] });
-  assert.deepEqual((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests.map((entry) => entry.name), ["typing MILK adds it", "A second"]);
+  await context.test("a passing tryout is kept in the draft by names, one of the same name replaced, another added", async () => {
+    const saved = await run(builder.appTestSave, { slug: "pantry", name: ADD.name, steps: ADD.steps, expect: ADD.expect });
+    assert.deepEqual([saved.status, saved.test, saved.tests], ["test saved", "Typing milk adds it", 1]);
+    assert.deepEqual((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests, [ADD], "it is in the draft, by table and field names");
+    // A test with the name of one the draft has takes its place; a second is added.
+    const again = await run(builder.appTestSave, { slug: "pantry", name: "typing MILK adds it", steps: ADD.steps, expect: { shows: ["milk"], hides: ["bread"] } });
+    assert.deepEqual([again.status, again.tests], ["test replaced", 1]);
+    await run(builder.appTestSave, { slug: "pantry", name: "A second", steps: ADD.steps, expect: { hides: ["bread"] }, given: [{ table: "items", values: { name: "Eggs" } }] });
+    assert.deepEqual((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests.map((entry) => entry.name), ["typing MILK adds it", "A second"]);
+  });
 
-  // app_test_run: all, one by name, one that isn't there.
-  const all = await run(builder.appTestRun, { slug: "pantry" });
-  assert.deepEqual([all.status, all.line, all.results], ["all pass", "Tests: 2 of 2 pass", [{ name: "typing MILK adds it", ok: true }, { name: "A second", ok: true }]]);
-  assert.deepEqual((await run(builder.appTestRun, { slug: "pantry", name: "a second" })).results, [{ name: "A second", ok: true }]);
-  assert.match((await run(builder.appTestRun, { slug: "pantry", name: "Nope" })).error, /This app has no test "Nope". Its tests: "typing MILK adds it", "A second"\./u);
+  await context.test("app_test_run runs them all, or one by name, and says when one isn't there", async () => {
+    // app_test_run: all, one by name, one that isn't there.
+    const all = await run(builder.appTestRun, { slug: "pantry" });
+    assert.deepEqual([all.status, all.line, all.results], ["all pass", "Tests: 2 of 2 pass", [{ name: "typing MILK adds it", ok: true }, { name: "A second", ok: true }]]);
+    assert.deepEqual((await run(builder.appTestRun, { slug: "pantry", name: "a second" })).results, [{ name: "A second", ok: true }]);
+    assert.match((await run(builder.appTestRun, { slug: "pantry", name: "Nope" })).error, /This app has no test "Nope". Its tests: "typing MILK adds it", "A second"\./u);
+  });
 
-  // Saving the draft again: the tests come back with it; a definition sent without `tests` keeps the draft's own.
-  const resaved = await run(builder.appSaveDraft, { slug: "pantry", definition: PANTRY, summary: "Same again" });
-  assert.deepEqual(resaved.tests, { line: "Tests: 2 of 2 pass", results: [{ name: "typing MILK adds it", ok: true }, { name: "A second", ok: true }] });
-  assert.equal((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests.length, 2);
-  // A change that breaks one: the save says which, in words, and what to do.
+  await context.test("saving the draft again answers its tests, and keeps them when the definition has none", async () => {
+    // Saving the draft again: the tests come back with it; a definition sent without `tests` keeps the draft's own.
+    const resaved = await run(builder.appSaveDraft, { slug: "pantry", definition: PANTRY, summary: "Same again" });
+    assert.deepEqual(resaved.tests, { line: "Tests: 2 of 2 pass", results: [{ name: "typing MILK adds it", ok: true }, { name: "A second", ok: true }] });
+    assert.equal((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests.length, 2);
+  });
   const renamed = structuredClone(PANTRY);
   renamed.screens.list.content[0].onEnter[1] = { notify: '="Put " + input.value' };
-  const broken = await run(builder.appSaveDraft, { slug: "pantry", definition: renamed, summary: "Said it differently" });
-  assert.equal(broken.status, "draft saved");
-  assert.equal(broken.tests.line, "Tests: 0 of 2 pass");
-  assert.equal(broken.tests.failure, 'Test "typing MILK adds it", step 1: expected the notice "Added milk"; it said "Put milk".');
-  // A renamed button leaves a test with nothing to press, and the save check says so, with the buttons there are.
-  const relabelled = structuredClone(PANTRY);
-  relabelled.screens.list.content[0].label = "Put on the list";
-  const refused = await run(builder.appSaveDraft, { slug: "pantry", definition: relabelled, summary: "Renamed the box" });
-  assert.equal(refused.status, "not saved");
-  assert.equal(refused.errors[0].message, 'no button "Add (Enter)" on the screen list. Buttons: "Put on the list (Enter)". If a button was renamed, change the test\'s press to match.');
-  assert.equal(broken.note, "A test fails: fix the app, or the test with app_test_save, and save again; the person can't publish while one fails. " +
-    "Now try it with app_try: each screen, and every button or form that saves, with realistic values, then check the record shows where it should. " +
-    "Fix what fails and save again. Once a tryout works, keep it as a test with app_test_save. Then tell the person in one or two lines what you tried " +
-    "and that it worked, and remind them to press Publish on the draft card to start using it.");
-  // "tests": [] clears them.
-  const cleared = await run(builder.appSaveDraft, { slug: "pantry", definition: { ...renamed, tests: [] }, summary: "No tests" });
-  assert.equal(cleared.tests, undefined);
-  assert.deepEqual((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests, []);
-  assert.deepEqual(attempted, [
-    "table_create", "app_create", "app_test_save", "app_save_draft", "app_test_save", "app_test_save", "app_test_save", "app_test_save", "app_test_save",
-    "app_test_save", "app_save_draft", "app_save_draft", "app_save_draft", "app_save_draft"
-  ], "every call of a changing tool is noted for the reply check, refused ones too");
+  await context.test("a change that breaks a test is saved, saying which one fails and what to do", async () => {
+    // A change that breaks one: the save says which, in words, and what to do.
+    const broken = await run(builder.appSaveDraft, { slug: "pantry", definition: renamed, summary: "Said it differently" });
+    assert.equal(broken.status, "draft saved");
+    assert.equal(broken.tests.line, "Tests: 0 of 2 pass");
+    assert.equal(broken.tests.failure, 'Test "typing MILK adds it", step 1: expected the notice "Added milk"; it said "Put milk".');
+    assert.equal(broken.note, "A test fails: fix the app, or the test with app_test_save, and save again; the person can't publish while one fails. " +
+      "Now try it with app_try: each screen, and every button or form that saves, with realistic values, then check the record shows where it should. " +
+      "Fix what fails and save again. Once a tryout works, keep it as a test with app_test_save. Then tell the person in one or two lines what you tried " +
+      "and that it worked, and remind them to press Publish on the draft card to start using it.");
+  });
+  await context.test("a renamed button leaves a test with nothing to press, and the save check refuses it", async () => {
+    // A renamed button leaves a test with nothing to press, and the save check says so, with the buttons there are.
+    const relabelled = structuredClone(PANTRY);
+    relabelled.screens.list.content[0].label = "Put on the list";
+    const refused = await run(builder.appSaveDraft, { slug: "pantry", definition: relabelled, summary: "Renamed the box" });
+    assert.equal(refused.status, "not saved");
+    assert.equal(refused.errors[0].message, 'no button "Add (Enter)" on the screen list. Buttons: "Put on the list (Enter)". If a button was renamed, change the test\'s press to match.');
+  });
+  await context.test("tests: [] clears them", async () => {
+    // "tests": [] clears them.
+    const cleared = await run(builder.appSaveDraft, { slug: "pantry", definition: { ...renamed, tests: [] }, summary: "No tests" });
+    assert.equal(cleared.tests, undefined);
+    assert.deepEqual((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests, []);
+  });
+  await context.test("every call of a changing tool is noted for the reply check, refused ones too", async () => {
+    assert.deepEqual(attempted, [
+      "table_create", "app_create", "app_test_save", "app_save_draft", "app_test_save", "app_test_save", "app_test_save", "app_test_save", "app_test_save",
+      "app_test_save", "app_save_draft", "app_save_draft", "app_save_draft", "app_save_draft"
+    ], "every call of a changing tool is noted for the reply check, refused ones too");
+  });
 });

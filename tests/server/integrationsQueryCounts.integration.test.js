@@ -93,7 +93,7 @@ async function setup(context) {
       workspace_id: homeId, account_id: accountId, user_id: userId, org: "acme", app_user_id: `u${userId}`, app_user_name: `User ${userId}`, status: "confirmed"
     })));
   }
-  return { knex, pat, homeId, integrations, departures, withdrawn, people, connect, pick, owner: inHome(pat, homeId) };
+  return { knex, pat, homeId, accounts, integrations, departures, withdrawn, people, connect, pick, owner: inHome(pat, homeId) };
 }
 
 test("Connect apps' list sends the same statements for 2 accounts of 1 person as for 60 of 20 people", async (context) => {
@@ -105,6 +105,27 @@ test("Connect apps' list sends the same statements for 2 accounts of 1 person as
   const many = await count();
   assert.equal((await integrations.list(owner)).plugins.reduce((sum, plugin) => sum + plugin.accounts.length, 0), 59);
   assert.equal(many, few);
+});
+
+test("the accounts a person added, for whoever runs the copy, are read in the same statements for 2 as for 30", async (context) => {
+  const { knex, homeId, accounts, people } = await setup(context);
+  const [person] = await people(1);
+  /** `count` more accounts the person added, each labelled, of the catalogue's apps in turn. */
+  const add = (from, count) => knex("plugin_accounts").insert(Array.from({ length: count }, (_, index) => ({
+    user_id: person, workspace_id: homeId, plugin_id: CATALOGUE[(from + index) % CATALOGUE.length].id,
+    name: `Account ${from + index}`, label: `account${from + index}@example.com`, status: "connected", connected_at: new Date()
+  })));
+  const read = async () => {
+    let listed = [];
+    const sent = await queriesDuring(knex, async () => { listed = await accounts.addedBy(person); });
+    return { sent, listed: listed.length };
+  };
+  await add(0, 2);
+  const few = await read();
+  await add(2, 28);
+  const many = await read();
+  assert.deepEqual([few.listed, many.listed], [2, 30]);
+  assert.equal(many.sent, few.sent);
 });
 
 test("Remove from this home sends the same statements for an app of 2 accounts as of 30, and withdraws each of them", async (context) => {

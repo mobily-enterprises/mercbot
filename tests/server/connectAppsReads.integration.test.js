@@ -224,12 +224,13 @@ test("a turn and the \"/\" picker list the person's skills without their instruc
   const ownIn = async (chatId) => (await bots.skillsFor(chatId, as)).skills.filter((skill) => skill.own).map((skill) => skill.name);
   const { id: withLee } = await seedChat(knex, { homeId, kind: "private", title: "Pat and Lee", people: [pat, lee], bots: [bot.id] });
   assert.deepEqual([await ownIn(kitchen), await ownIn(withLee), await ownIn(undefined)], [[], [], []]);
-  assert.ok((await ownIn(bot.conversation_id)).includes("Skill 01"), "their direct chat offers them");
+  const all = Array.from({ length: 35 }, (_, index) => `Skill ${String(index + 1).padStart(2, "0")}`);
+  assert.deepEqual(await ownIn(bot.conversation_id), all, "their direct chat offers them");
   assert.ok((await ownIn(withLee)).length === 0 && (await bots.skillsFor(withLee, as)).skills.length > 0, "Mercbot's skills are still offered");
   let offered = null;
   const pickerReads = await statementsDuring(knex, async () => { offered = await bots.skillsFor(alone, as); }, /user_skills/u);
   const own = offered.skills.filter((skill) => skill.own).map((skill) => skill.name);
-  assert.deepEqual(own, Array.from({ length: 35 }, (_, index) => `Skill ${String(index + 1).padStart(2, "0")}`), "the picker offers every skill of theirs");
+  assert.deepEqual(own, all, "the picker offers every skill of theirs");
   const elsewhere = await bots.chat.sendMessage(kitchen, { text: `Please <@skill:u-${skills[0].id}>` }, as);
   assert.deepEqual(elsewhere.messages.at(-1).body.skills, [], "not kept in a Public chat");
   const picked = String(skills[2].id);

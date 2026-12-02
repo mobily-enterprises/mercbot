@@ -32,11 +32,10 @@ function setup({ control = true, zoom = 1 } = {}) {
   });
   const touch = (type, points) => {
     const event = {
-      touches: type === "touchend" ? points : points,
+      touches: points.map(([clientX, clientY]) => ({ clientX, clientY })),
       preventDefault: vi.fn(),
       stopPropagation: vi.fn()
     };
-    event.touches = points.map(([clientX, clientY]) => ({ clientX, clientY }));
     listeners[type](event);
     return event;
   };
@@ -69,14 +68,17 @@ describe("one finger", () => {
     expect([start.preventDefault, start.stopPropagation].map((spy) => spy.mock.calls.length)).toEqual([1, 1]);
   });
 
-  it("drags, and a long press right-clicks", () => {
-    vi.useFakeTimers();
+  it("drags where it moves while the person has control", () => {
     const { touch, sent } = setup();
     touch("touchstart", [[100, 100]]);
     touch("touchmove", [[160, 100]]);
     touch("touchend", []);
     expect(sent).toEqual([["mousemove", 100, 100, 0], ["mousedown", 100, 100, 0], ["mousemove", 160, 100, 0], ["mouseup", 160, 100, 0]]);
-    sent.length = 0;
+  });
+
+  it("right-clicks on a long press", () => {
+    vi.useFakeTimers();
+    const { touch, sent } = setup();
     touch("touchstart", [[50, 50]]);
     vi.advanceTimersByTime(600);
     touch("touchend", []);

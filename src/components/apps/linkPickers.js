@@ -4,15 +4,16 @@ import { appsApi } from "./appsApi.js";
 // How many records a link picker offers at once: the target table's first ones, or those whose text
 // has what the person typed.
 export const LINK_CHOICES = 100;
+// How long typing pauses before a picker's search goes out.
+const SEARCH_PAUSE_MS = 300;
 
 /**
  * The link fields' pickers of a record form (RecordDialog): `choices[fieldId]` are { title, value }
  * items, and `loading[fieldId]` is true while that field's page is being read. Each picker reads a
  * page of its target table, all of them at once, and searches the server as the person types (the
- * records route's `search`), so any record can be picked, however many the table holds. The record a field links to now is always offered, under the label its read gave it.
- * @param {{ delayMs?: number }} [settings] how long typing pauses before the search goes out
+ * records route's `search`) once typing pauses, so any record can be picked, however many the table holds. The record a field links to now is always offered, under the label its read gave it.
  */
-export function useLinkPickers({ delayMs = 300 } = {}) {
+export function useLinkPickers() {
   const choices = reactive({});
   const loading = reactive({});
   const targets = new Map();
@@ -74,7 +75,7 @@ export function useLinkPickers({ delayMs = 300 } = {}) {
           if (items) choices[fieldId] = withKept(items, kept);
         }
         resolve();
-      }, delayMs);
+      }, SEARCH_PAUSE_MS);
     });
   }
 

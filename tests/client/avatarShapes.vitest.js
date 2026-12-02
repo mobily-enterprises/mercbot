@@ -29,7 +29,7 @@ describe("new bot choices (D-44)", () => {
     }
   });
 
-  it("moves only the iris, inside the white of the eye", () => {
+  it("moves only the iris, never the lids and lashes over it", () => {
     for (const style of EYE_STYLES) {
       const eye = eyeParts(36, style);
       expect(eye.pupil.length, style).toBeGreaterThan(0);

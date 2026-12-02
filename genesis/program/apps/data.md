@@ -149,7 +149,8 @@ home, with every change audited and nothing ever deleted (D-35).
   through `beforeSaveEach`, and links, against the records already read for titles) before
   anything is written. Only the linked records the sheet names are read, whatever the linked table
   holds: those whose title, trimmed and lowercased, is a cell's text (a plan field marked `trim`),
-  then those whose id is a text no title matched, a query per `PAGE_MAX` texts; then the records go in and their audit entries are written together, so a
+  then those whose id is a text no title matched, a query per `PAGE_MAX` texts (another page only while the first's
+  total says more match); then the records go in and their audit entries are written together, so a
   dry run writes nothing and each row costs only AnyAPI's insert. Cells are converted first: money
   in units ("$1,250.50" → 125050 cents), yes/no words, dates with a time cut to the day, a link by
   the linked record's title (or id). Each record is audited `via { kind: "import", file }`. The

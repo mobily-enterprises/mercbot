@@ -8,7 +8,9 @@ import test from "node:test";
 import { FOLLOW_LOG } from "../../../packages/computer/src/server/codingRuns.js";
 import { CODING_LIMITS, __testables, startCodingSandbox } from "../../../packages/computer/src/server/codingSandbox.js";
 import { folderMount, runSandboxed, sandboxPlace, sandboxSpec, toolsDir } from "../../../packages/files/src/server/gvisor.js";
+import { moduleClock } from "../../support/moduleClock.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
+import { testServerEnv } from "../../support/testEnv.mjs";
 
 const { marked } = __testables;
 
@@ -41,7 +43,7 @@ async function folders(context) {
 async function inSandbox({ project, home }, script, options = {}) {
   let output = "";
   const job = await startCodingSandbox({
-    runtimeEnv: process.env,
+    runtimeEnv: testServerEnv(),
     home,
     project: project === null ? null : { source: project, destination: "/files/chat/site" },
     argv: ["/bin/bash", "-c", script],
@@ -147,16 +149,45 @@ PY
   assert.deepEqual(await leftovers(), [], "the sandbox is gone");
 });
 
-test("a coding sandbox stops at its memory, its time and when stopped, and leaves nothing behind", { skip }, async (context) => {
+/** Lets `done` (a sandbox's end) come, moving `clock` a step of `ms` each time the module waits on it, as it looks again. */
+async function onTheClock(clock, done, ms) {
+  let ended = false;
+  done.then(() => (ended = true));
+  while (!ended) {
+    if (clock.timeouts()) await clock.advance(ms);
+    else await new Promise((resolve) => setImmediate(resolve));
+  }
+  return done;
+}
+
+test("a coding sandbox past its memory is stopped, and leaves nothing behind", { skip }, async (context) => {
   const dirs = await folders(context);
   const memory = await inSandbox(dirs, "python3 -c 'x = bytearray(600 * 1024 ** 2); import time; time.sleep(30)'", {
     limits: { ...CODING_LIMITS, sandboxMemory: 300 * 1024 ** 2 }
   });
   assert.equal(memory.killed, "memory");
+  assert.deepEqual(await leftovers(), []);
+});
 
-  const late = await inSandbox(dirs, "sleep 30", { maxSeconds: 2 });
+test("a coding sandbox past its time is stopped at it, and leaves nothing behind", { skip }, async (context) => {
+  const dirs = await folders(context);
+  // The sandbox's own timers (gvisor.js: its time limit, its memory watch), on a clock the test moves its 2 s on.
+  const clock = moduleClock(context, "packages/files/src/server/gvisor.js");
+  // Were its limit later, the clock goes on, so the sandbox still ends with the test.
+  context.after(() => clock.advance(60000));
+  const late = await inSandbox(dirs, "sleep 30", {
+    maxSeconds: 2,
+    whileRunning: async (job) => {
+      assert.deepEqual(await clock.passTimeout(2000), [], "its time limit comes at 2 s");
+      return job.done;
+    }
+  });
   assert.equal(late.killed, "time");
+  assert.deepEqual(await leftovers(), []);
+});
 
+test("a coding sandbox stopped is stopped at once, and leaves nothing behind", { skip }, async (context) => {
+  const dirs = await folders(context);
   const stopped = await inSandbox(dirs, "echo started; sleep 30", {
     whileRunning: async (job) => {
       await job.kill("stopped");
@@ -169,10 +200,12 @@ test("a coding sandbox stops at its memory, its time and when stopped, and leave
 
 test("a coding sandbox not given exactly its folders never starts the tool", { skip }, async (context) => {
   const dirs = await folders(context);
-  // The project given as a link: the sandbox's mount follows it, so its mark isn't where the folder is.
+  // The project given as a link: the sandbox's mount follows it, so its mark isn't where the folder is. The 20 s it has
+  // to show its folders (codingSandbox.js) pass on a clock the test moves, a look every 50 ms.
+  const clock = moduleClock(context, "packages/computer/src/server/codingSandbox.js");
   const link = path.join(dirs.root, "link");
   await symlink(path.join(dirs.root, "other"), link);
-  const result = await inSandbox({ ...dirs, project: link }, "echo ran > ran.txt", { checkMs: 1500 });
+  const result = await inSandbox({ ...dirs, project: link }, "echo ran > ran.txt", { whileRunning: (job) => onTheClock(clock, job.done, 50) });
   assert.equal(result.killed, "folders");
   assert.equal(existsSync(path.join(dirs.root, "other", "ran.txt")), false, "the tool never ran");
   assert.deepEqual(await leftovers(), []);
@@ -200,10 +233,10 @@ test("a run's window follows the log this server writes into a sandbox from outs
   let shown;
   const second = new Promise((resolve) => (shown = resolve));
   const job = await runSandboxed({
-    env: process.env,
+    env: testServerEnv(),
     place: sandboxPlace("follow"),
     spec: sandboxSpec({
-      runtimeEnv: process.env,
+      runtimeEnv: testServerEnv(),
       args: [...FOLLOW_LOG, "/io/run.log"],
       cwd: "/",
       env: ["PATH=/usr/bin:/bin"],

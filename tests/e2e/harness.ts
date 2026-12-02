@@ -344,9 +344,12 @@ export async function holdDraftReads(page: Page, path: string, which: (read: Rec
   };
 }
 
-/** The worker's test database: its own copy, or TEST_DB_NAME on a managed run. */
+/**
+ * The worker's test database: its own copy, or on a managed run the test target's, BROWSER_TEST_DB_NAME, which the host
+ * gives the specs as the first app server's copy (TEST_DB_NAME where a run has no browser test database).
+ */
 export function testDatabaseName() {
-  return target(Number(process.env.TEST_PARALLEL_INDEX))?.database ?? process.env.TEST_DB_NAME;
+  return target(Number(process.env.TEST_PARALLEL_INDEX))?.database ?? (process.env.BROWSER_TEST_DB_NAME || process.env.TEST_DB_NAME);
 }
 
 /** The fixtures' home: the personal home of the copy's one person (tests/support/fixtures.mjs). */
@@ -410,6 +413,39 @@ export async function makeChat(page: Page, choice: { kind?: "public" | "private"
 export async function directChat(page: Page, botId: string, home = HOME): Promise<Json> {
   const { chat } = await (await homeApi(page, home)).post(`/bots/${botId}/direct`);
   return chat;
+}
+
+/**
+ * A bot a test made (makeBot): its id, its name and the person's direct chat with it, its id and the chat as the API
+ * answered it (its seats among them).
+ */
+export type MadeBot = { id: string; name: string; chatId: string; chat: Json };
+
+/**
+ * A bot made through the API in the fixtures' home (or `home`), named `name`, on `template` when given (else Mercbot's
+ * General helper), with the person's direct chat with it, where it starts, past its introduction: no page has opened
+ * it, so no introduction, an AI call, has started. The test deletes it (deleteBot).
+ */
+export async function makeBot(page: Page, name: string, { template, home = HOME }: { template?: unknown; home?: string } = {}): Promise<MadeBot> {
+  const { bot } = await (await homeApi(page, home)).post("/bots", { name, color: "#1E86FC", ...(template ? { template } : {}) });
+  const chat = await directChat(page, String(bot.id), home);
+  const knex = connectTestDb();
+  try {
+    await knex("conversations").where({ id: chat.id }).update({ onboarding_step: null });
+  } finally {
+    await knex.destroy();
+  }
+  return { id: String(bot.id), name, chatId: String(chat.id), chat };
+}
+
+/**
+ * Deletes a bot a test made in the fixtures' home (or `home`), and its direct chats with it. The page is left first:
+ * still open on the bot's chat, it would go on reading it, and the API guard would see those reads refused once it's
+ * gone.
+ */
+export async function deleteBot(page: Page, botId: string, home = HOME) {
+  if (page.url() !== "about:blank") await page.goto("about:blank");
+  await (await homeApi(page, home)).del(`/bots/${botId}`);
 }
 
 /**

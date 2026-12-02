@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // Settings → Recurring tasks (D-132) reads its list as it opens and again after each change: two reads can be out at
@@ -16,6 +16,10 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const listOf = (name) => ({ tasks: [], costScope: "home", others: null, notListedNano: 0, name });
 
 describe("Settings → Recurring tasks' reads", () => {
+  beforeEach(() => {
+    reads.length = 0;
+  });
+
   it("shows the newest read's list when an older read answers after it", async () => {
     const page = bareMount(MercbotSettingsRecurringTasks);
     const reread = page.setup.load();
@@ -29,7 +33,6 @@ describe("Settings → Recurring tasks' reads", () => {
   });
 
   it("keeps the newest read's list when an older read fails after it", async () => {
-    reads.length = 0;
     const page = bareMount(MercbotSettingsRecurringTasks);
     const reread = page.setup.load();
     reads[1].resolve(listOf("newer"));

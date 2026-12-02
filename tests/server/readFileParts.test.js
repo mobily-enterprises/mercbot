@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { statSync } from "node:fs";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
@@ -9,8 +9,9 @@ import { turnDoubles } from "../support/botDoubles.mjs";
 
 // A long text is read in parts, whole lines at a time, and each cut-off part says where to carry on
 // (D-48, as Claude Code's reader does); one over-long line still moves reading on.
-test("read_file reads a long text in parts", async () => {
+test("read_file reads a long text in parts", async (context) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-read-"));
+  context.after(() => rm(dir, { recursive: true, force: true }));
   const lines = Array.from({ length: 30000 }, (_, index) => `line ${index + 1} ${"x".repeat(20)}`);
   await writeFile(path.join(dir, "big.txt"), lines.join("\n"));
   await writeFile(path.join(dir, "min.json"), `${"{\"a\":1}".repeat(30000)}\n{"b":2}`);

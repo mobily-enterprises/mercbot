@@ -236,7 +236,11 @@ test("a computer whose sandbox can't be frozen stays awake as it was, and isn't 
   await at(4.5);
   assert.deepEqual(tries, ["freeze"]);
   assert.equal(state("1"), "awake");
-  await manager.screenshot("1");
+  await at(5.5);
+  assert.equal(state("1"), "asleep", "asleep after five idle minutes, as any computer");
+  await manager.wake("1");
+  await at(6.5);
+  assert.deepEqual(tries, ["freeze", "freeze"], "tried again a minute after its next wake");
 });
 
 test("a chat's computer (D-197), by its chat's id, is frozen like any other; a take-over's wake and Settings → Reset each thaw it first", async (context) => {

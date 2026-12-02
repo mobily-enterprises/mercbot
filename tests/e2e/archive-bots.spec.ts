@@ -1,5 +1,5 @@
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, directChat, expect, HOME, homeApi, openShell, seedMessage, shell, test, type Page } from "./harness";
+import { connectTestDb, deleteBot, expect, HOME, homeApi, makeBot, openShell, seedMessage, shell, test, type Page } from "./harness";
 
 // Archiving a whole bot (D-108 under D-112: a member of the home who has left), on the Test Preview target: a bot in
 // the sidebar's Bots is archived from its card's Archive section, after the question; it leaves Bots for its folded
@@ -36,11 +36,9 @@ const shot = (page: Page, info: TestInfo, name: string) => page.screenshot({ pat
 async function botWithRoutine(page: Page) {
   const knex = connectTestDb();
   const api = await homeApi(page);
-  const name = `Ledger ${Date.now().toString(36)}`;
-  const { bot } = await api.post("/bots", { name, color: "#1E86FC" });
-  const chat = await directChat(page, String(bot.id));
+  const bot = await makeBot(page, `Ledger ${Date.now().toString(36)}`);
+  const { chat } = bot;
   const home = await knex("workspaces").where({ slug: HOME.slice(3) }).first();
-  await knex("conversations").where({ id: chat.id }).update({ onboarding_step: null });
   await knex("chat_people").where({ conversation_id: chat.id }).update({ unread: false });
   await seedMessage(knex, { homeId: home.id, chatId: chat.id, body: { text: "The budget is 500" }, userId: home.owner_user_id });
   await seedMessage(knex, { homeId: home.id, chatId: chat.id, body: { text: "Noted: 500 for the month." }, botId: bot.id });
@@ -52,14 +50,15 @@ async function botWithRoutine(page: Page) {
   const routineEnabled = async () => (await knex("bot_routines").where({ id: routine.id }).first()).enabled;
   const resumeRoutine = () => knex("bot_routines").where({ id: routine.id }).update({ enabled: true, next_run_at: knex.raw("now() + interval '1 day'") });
   const remove = async () => {
+    // Every page left first, as deleteBot leaves its own.
     for (const open of page.context().pages()) if (open.url() !== "about:blank") await open.goto("about:blank");
     try {
-      await knex("bots").where({ id: bot.id }).del();
+      await deleteBot(page, bot.id);
     } finally {
       await knex.destroy();
     }
   };
-  return { id: String(bot.id), name, chatId: String(chat.id), api, routineEnabled, resumeRoutine, remove };
+  return { id: bot.id, name: bot.name, chatId: bot.chatId, api, routineEnabled, resumeRoutine, remove };
 }
 
 test("a bot archived from its card leaves Bots for Archived bots on another page too, and Resume brings it back, light and dark", async ({ page }, testInfo) => {

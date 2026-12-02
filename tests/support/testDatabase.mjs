@@ -1,9 +1,10 @@
-// The disposable test databases: the one the process environment names (DB_NAME = TEST_DB_NAME) for
-// the database tests and the browser fixtures, and the copies a test run makes of a prepared
-// template (JSKIT database layer guide, "Integration test databases"). The template is migrated and
-// seeded once, and rebuilt only when the digest of the migrations and this seed changes; each test
-// file and each browser worker then gets its own copy (CREATE DATABASE … TEMPLATE), so files run in
-// parallel and none sees another's rows.
+// The disposable test databases. The node suites' files run on JSKIT's (`jskit test --databases`, JSKIT database layer
+// guide, "Integration test databases"): each file's own copy of TEST_DB_NAME, restored from JSKIT's stored snapshot,
+// which holds the migrations' schema and the three test users (knexfile.js's testDatabaseSchema, testUsers.mjs), as
+// DB_NAME and TEST_DB_NAME; connectTestDatabase() opens it, and connectToAnotherDatabase() claims a second copy.
+// The browser suite's global setup and npm run check:templates still use the template below: migrated and seeded once
+// (<TEST_DB_NAME>_tpl), rebuilt only when the digest of the migrations and the seed changes, and copied for each
+// worker (CREATE DATABASE … TEMPLATE).
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
@@ -11,21 +12,25 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import knexLib from "knex";
+import { claimTestDatabaseCopy } from "@jskit-ai/database-runtime/server/testDatabases";
+// The horizon the watches read through their handles (changeHorizon), which the package doesn't export on its own.
+import { readChangeHorizon } from "../../node_modules/@jskit-ai/resource-runtime/src/server/changeHorizon.js";
 import {
   createKnexMigrationConfig,
   discoverPackageMigrationDirectories
 } from "@jskit-ai/database-runtime/server/knexMigrationConfig";
+import { seedTestUsers } from "./testUsers.mjs";
 
-// The people the database tests expect: they use the first few as the person, a colleague and an outsider.
-const TEST_USERS = 3;
+export { seedTestUsers };
 // PostgreSQL names are at most 63 bytes; a run's copies add "_<host>r<pid>_<part>" to the stem (a host's
 // six characters, a pid of up to 7 digits, a part of up to 9): 25 at most.
 const STEM_LENGTH = 38;
 
 /**
- * The installed packages' migration directories. A test run finds them once (prepareTestTemplate) and
- * hands them to its files in MERCBOT_TEST_PACKAGE_MIGRATIONS: finding them reads every installed
- * package (about 0.7 s a process on a busy machine).
+ * The installed packages' migration directories. A node test run finds them once (its global setup,
+ * nodeRun.mjs), as the browser suite's does (prepareTestTemplate), and hands them to its files in
+ * MERCBOT_TEST_PACKAGE_MIGRATIONS: finding them reads every installed package (about 0.7 s a process
+ * on a busy machine).
  */
 async function packageMigrationDirectories() {
   const handed = process.env.MERCBOT_TEST_PACKAGE_MIGRATIONS;
@@ -48,55 +53,54 @@ function migrationConfig(environment, packages) {
  * The Knex configuration of the test database, with the app's and its packages' migrations. Every
  * test that connects goes through here, so it refuses unless DB_NAME names TEST_DB_NAME: a file run
  * with the development .env (DB_NAME the development database) would migrate it and write test
- * people, homes and bots there. The test runs set both to the file's own copy (testFile.mjs).
+ * people, homes and bots there. `jskit test --databases` sets both to the file's own copy.
  */
 export async function testDatabaseConfig() {
   const testDatabase = testDatabaseName(process.env);
   if (process.env.DB_NAME !== testDatabase) {
-    throw new Error(`DB_NAME (${process.env.DB_NAME || "unset"}) must be TEST_DB_NAME (${testDatabase}), a disposable test database: run the file with npm run test:files -- <file>, or its suite with npm run test:database.`);
+    throw new Error(`DB_NAME (${process.env.DB_NAME || "unset"}) must be TEST_DB_NAME (${testDatabase}), a disposable test database: run the file with npm test -- <file>, which gives it its own copy.`);
   }
   return migrationConfig(process.env, await packageMigrationDirectories());
 }
 
 /**
  * A new Knex connection to the test database; the caller destroys it. In a test run the database is
- * the file's own copy of the template, which prepareTestTemplate has checked against the migrations,
- * so tests don't migrate it again (13 statements and a read of every migration folder each time).
+ * the file's own copy, restored from JSKIT's snapshot of the current migrations, so tests don't
+ * migrate it again (13 statements and a read of every migration folder each time).
  */
 export async function connectTestDatabase() {
   return knexLib(await testDatabaseConfig());
 }
 
 /**
- * Waits until every transaction begun before this call has ended, in any database of the test
- * server. Watches read changes up to a transaction horizon, pg_snapshot_xmin(pg_current_snapshot())
- * (packages/apps/src/server/watches.js and scripts.js), and that horizon is the whole server's: while
- * test files run side by side, a write still open in another file's database (a test's own
- * transaction, or a database copy being made) holds it back for a moment. A test waits for this
- * before it saves or resumes a watch, whose cursor starts at the horizon, and before a drain that
- * must see its changes. Its bound is coarse: a transaction open for a minute is clearly broken.
+ * A connection to another database of the test server than the file's own: a second copy of the run's snapshot, which
+ * no other test holds (JSKIT's claimTestDatabaseCopy), dropped when the test ends. A test opens a transaction there to
+ * show what another database's transactions do to this one's (they hold back none of its watches).
+ * @param {import("node:test").TestContext} context the test's, whose teardown destroys the connection and drops the copy
+ * @returns {Promise<import("knex").Knex>}
+ */
+export async function connectToAnotherDatabase(context) {
+  const { knex } = await claimTestDatabaseCopy(context, { environment: process.env });
+  return knex;
+}
+
+/**
+ * Waits until every transaction begun before this call has ended in this database. Watches read changes up to the
+ * database's change horizon (JSKIT's changeHorizon, patched: patches/README.md, D-210), below which every transaction
+ * that could write this database had finished; another database's transactions don't hold it back. While a test's own
+ * transaction, or a server's, is still open here, it does: a test waits for this before it saves or resumes a watch,
+ * whose cursor starts at the horizon, and before a drain that must see its changes. It reads the horizon as the watches
+ * do. Its bound is coarse: a transaction open for a minute is clearly broken.
  * @param {import("knex").Knex} knex
  */
 export async function earlierTransactionsEnded(knex) {
   const boundMs = 60_000;
   const { xid } = (await knex.raw("select pg_current_xact_id()::text as xid")).rows[0];
   const deadline = Date.now() + boundMs;
-  while (!(await knex.raw("select pg_snapshot_xmin(pg_current_snapshot()) > ?::xid8 as passed", [xid])).rows[0].passed) {
-    if (Date.now() > deadline) throw new Error(`A transaction begun before ${xid} is still open after ${boundMs / 1000} s.`);
+  while (BigInt(await readChangeHorizon("earlierTransactionsEnded", knex)) <= BigInt(xid)) {
+    if (Date.now() > deadline) throw new Error(`A transaction begun here before ${xid} is still open after ${boundMs / 1000} s.`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-}
-
-/** The test users a fresh test database lacks (CI), added once; existing users count. */
-export async function seedTestUsers(knex) {
-  const have = Number((await knex("users").count("* as n").first()).n);
-  for (let index = have + 1; index <= TEST_USERS; index += 1) {
-    await knex("users").insert({
-      auth_provider: "test", auth_provider_user_sid: `test-user-${index}`,
-      email: `test-user-${index}@example.com`, username: `testuser${index}`, display_name: `Test User ${index}`
-    });
-  }
-  return Math.max(have, TEST_USERS);
 }
 
 /** TEST_DB_NAME, required: every name below derives from it. */
@@ -187,7 +191,7 @@ async function adminConnection(environment) {
   return connectTo(name, environment);
 }
 
-/** The digest of every migration file the app and its packages supply, and of this module (the seed). */
+/** The digest of every migration file the app and its packages supply, of this module and of the seed (testUsers.mjs). */
 async function sourceDigest(directories) {
   const hash = createHash("sha256");
   for (const directory of directories) {
@@ -201,6 +205,7 @@ async function sourceDigest(directories) {
     }
   }
   hash.update(await readFile(fileURLToPath(import.meta.url)));
+  hash.update(await readFile(fileURLToPath(new URL("./testUsers.mjs", import.meta.url))));
   return hash.digest("hex");
 }
 

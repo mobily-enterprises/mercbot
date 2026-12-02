@@ -99,8 +99,10 @@ test("a public screen has no supporting pane or bar actions", () => {
 
 test("a view has no supporting pane or bar actions", () => {
   const errors = checkView({ data: {}, content: [{ type: "supporting", content: [{ type: "text", value: "Hi" }] }] }, tables);
-  assert.equal(errors[0].path, "content[0]");
-  assert.match(errors[0].message, /^"supporting" isn't a known part\./u);
+  assert.deepEqual(errors.map((error) => [error.path, error.message]), [[
+    "content[0]",
+    '"supporting" isn\'t a known part. Parts: records (a ready-made piece showing a table\'s records), row, grid, text, chip, spacer, field, totals, chart, progress, tabs, input, table, list, cards, gallery, feed, header, focus, notice, board, calendar, timeline.'
+  ]]);
 });
 
 test("a hand-made back button in the bar is refused as anywhere below the top level", () => {

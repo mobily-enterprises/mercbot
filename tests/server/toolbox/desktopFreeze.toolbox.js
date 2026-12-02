@@ -11,6 +11,7 @@ import { xvfbArgs } from "../../../packages/computer/src/server/computerManager.
 import { program } from "../../../packages/computer/src/server/desktop.js";
 import { startDesktopSandbox } from "../../../packages/computer/src/server/desktopSandbox.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
+import { testServerEnv } from "../../support/testEnv.mjs";
 
 // D-199 with real gVisor and the toolbox's Chrome: a computer's frozen desktop sandbox runs nothing, its page's timers
 // included, until it's thawed, and then everything in it carries on where it stopped, its remote control answering as
@@ -69,7 +70,7 @@ test("a frozen desktop sandbox runs nothing until it's thawed, then its Chrome c
   const profile = path.join(dir, "profile");
   await mkdir(profile);
   const screen = await display(context);
-  const box = await startDesktopSandbox({ runtimeEnv: process.env, computerId: "freeze", display: screen, profile, folders: null });
+  const box = await startDesktopSandbox({ runtimeEnv: testServerEnv(), computerId: "freeze", display: screen, profile, folders: null });
   context.after(async () => {
     await box.stop();
     await rm(dir, { recursive: true, force: true });

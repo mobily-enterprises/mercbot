@@ -27,7 +27,7 @@ test("a bot is archived for everyone and unarchived as it was, by its maker and 
   await assert.rejects(kit.archive.archiveBot(theirs, as("anna")), { statusCode: 404 }, "another home's bot isn't there");
 
   const archived = (await kit.archive.archiveBot(pulse, as("ben"))).bot;
-  assert.ok(archived.archivedAt, "Ben made Pulse, so he archives it");
+  assert.equal(archived.archivedAt, (await knex("bots").where({ id: pulse }).first("archived_at")).archived_at.toISOString(), "Ben made Pulse, so he archives it");
   assert.equal(archived.archivedBy, "you");
   const seenByAnna = (await kit.botList.listBots(as("anna"))).bots.find((entry) => entry.id === pulse);
   const bensName = (await kit.records.chats.names([ben], as("anna"))).get(ben);
@@ -118,7 +118,7 @@ test("a bot archived or deleted where it leads passes the lead to the next bot, 
   kit.calls.told.length = 0;
   await kit.archive.archiveBot(chef, as("anna"));
   const toldKitchen = kit.calls.told.filter((notice) => notice.topic === "bots" && notice.event.chatId === kitchen.id).map((notice) => notice.event.type);
-  assert.deepEqual([toldKitchen.includes("chat"), toldKitchen.includes("messages")], [true, true]);
+  assert.deepEqual([...new Set(toldKitchen)].sort(), ["chat", "messages"]);
   assert.equal(await lead(kitchen), kitchen.chatBotIds.get(pulse));
   assert.equal(await whoseIs("Prices"), pulse, "it runs on, as the new leader's");
   assert.deepEqual((await lines(kitchen)).slice(0, 2), [
@@ -189,5 +189,8 @@ test("a bot unarchived where another bot led meanwhile doesn't take the lead bac
   await kit.chats.removeBot(porch.id, second, as("anna"));
   assert.equal(await lead(), await seatOf(first));
   const lines = (await knex("messages").where({ conversation_id: porch.id, kind: "event" }).orderBy("id")).map((row) => row.body.text);
-  assert.ok(lines.includes("First leads this chat now: it uses the chat's computer and runs its routines."));
+  assert.deepEqual(lines, [
+    "First leads this chat now: it uses the chat's computer and runs its routines.",
+    'The routine "Sweep" runs as First now, as it leads this chat.'
+  ], "the chat hears who leads it now, and whose its routine is");
 });

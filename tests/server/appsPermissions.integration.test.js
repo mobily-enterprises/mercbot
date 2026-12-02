@@ -15,7 +15,7 @@ test("a member sees every app and changes every table", async (context) => {
   if (!carol) {
     // Close the connection before failing, so the run ends instead of waiting on it.
     await knex.destroy();
-    assert.fail("the test database needs three users (the test template seeds them: tests/support/testDatabase.mjs)");
+    assert.fail("the test database needs three users (the test snapshot holds them: tests/support/testUsers.mjs)");
   }
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());

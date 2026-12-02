@@ -9,7 +9,8 @@ import { forget, seedBot, seedHome } from "./seed.mjs";
 // chat list is the chats they're in, and the home's Public chats they aren't in are offered to join; a Public chat
 // opens for every member and a Private one only for its people, while they're in it; someone outside the home is
 // answered as a home that isn't there; and a home's address reaches only that home's chats, even for someone in both.
-// Pat owns home A and Kim is a member; Sam owns home B and Kim is a member there too.
+// Pat owns home A and Kim is a member; Sam owns home B and Kim is a member there too. Each home has its main bot
+// (seed.mjs) besides the bot seeded here.
 
 let app;
 let knex;
@@ -58,25 +59,24 @@ async function read(person, path) {
 }
 
 const ids = (rows) => rows.map((row) => String(row.id));
+const sorted = (...list) => list.map(String).sort((a, b) => a - b);
 const messageIds = async (person, home, chat) => ids((await read(person, `${home.url}/chats/${chat.id}/messages`)).messages);
 
 test("a home's bots are everyone's in it, and each home's Team list holds only its own", async () => {
-  assert.deepEqual(ids((await read(pat, `${homeA.url}/bots`)).bots), [bots.mine]);
-  assert.deepEqual(ids((await read(kim, `${homeA.url}/bots`)).bots), [bots.mine], "Kim sees the bot Pat made");
-  assert.deepEqual(ids((await read(kim, `${homeB.url}/bots`)).bots), [bots.other], "and in B only B's");
+  const team = async (person, home) => ids((await read(person, `${home.url}/bots`)).bots).sort((a, b) => a - b);
+  assert.deepEqual(await team(pat, homeA), sorted(homeA.mainBotId, bots.mine));
+  assert.deepEqual(await team(kim, homeA), sorted(homeA.mainBotId, bots.mine), "Kim sees the bots Pat made");
+  assert.deepEqual(await team(kim, homeB), sorted(homeB.mainBotId, bots.other), "and in B only B's");
 });
 
 test("a person's chats are the ones they're in; the Public ones they aren't in are offered to join, never a Private one", async () => {
-  const patsList = ids((await read(pat, `${homeA.url}/chats`)).chats);
-  for (const name of ["patsDirect", "kitchen", "plans"]) assert.ok(patsList.includes(chats[name].id), `Pat's list has ${name}`);
-  const kitchen = (await read(pat, `${homeA.url}/chats`)).chats.find((chat) => chat.id === chats.kitchen.id);
+  const patsList = (await read(pat, `${homeA.url}/chats`)).chats;
+  assert.deepEqual(ids(patsList).sort((a, b) => a - b), sorted(chats.patsDirect.id, chats.kitchen.id, chats.plans.id), "Pat's list is the three he's in");
+  const kitchen = patsList.find((chat) => chat.id === chats.kitchen.id);
   assert.deepEqual([kitchen.title, kitchen.kind, kitchen.latest?.preview], ["Kitchen", "public", "In the kitchen"]);
 
-  const kimsList = ids((await read(kim, `${homeA.url}/chats`)).chats);
-  for (const name of ["patsDirect", "kitchen", "plans"]) assert.ok(!kimsList.includes(chats[name].id), `Kim isn't in ${name}`);
-  const offered = ids((await read(kim, `${homeA.url}/chats/public`)).chats);
-  assert.ok(offered.includes(chats.kitchen.id), "Kim is offered the Kitchen");
-  assert.ok(!offered.includes(chats.plans.id), "never Pat's Private chat");
+  assert.deepEqual(ids((await read(kim, `${homeA.url}/chats`)).chats), [], "Kim is in none of them");
+  assert.deepEqual(ids((await read(kim, `${homeA.url}/chats/public`)).chats), [chats.kitchen.id], "Kim is offered the Kitchen, never Pat's Private chat");
 });
 
 test("a Public chat opens for every member; a Private one only for its people, while they're in it", async () => {
@@ -94,7 +94,9 @@ test("a Public chat opens for every member; a Private one only for its people, w
   await refused();
   await knex("chat_people").insert({ conversation_id: chats.plans.id, workspace_id: homeA.id, user_id: kim.id });
   try {
-    assert.ok((await read(kim, `${homeA.url}/chats/${chats.plans.id}`)).chat.place, "Plans opens for Kim once she's in it, with her place");
+    assert.deepEqual((await read(kim, `${homeA.url}/chats/${chats.plans.id}`)).chat.place, {
+      readUpTo: null, unread: false, mentioned: false, pinPosition: null, sectionId: null, hidden: false, muted: false
+    }, "Plans opens for Kim once she's in it, with her place");
     assert.deepEqual(await messageIds(kim, homeA, chats.plans), [notes.plans], "and she reads it");
   } finally {
     await knex("chat_people").where({ conversation_id: chats.plans.id, user_id: kim.id }).del();

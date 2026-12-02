@@ -1,13 +1,11 @@
 import type { Page, TestInfo } from "@playwright/test";
-import { expect, test, textContrast } from "./harness";
+import { HOME, expect, test, textContrast } from "./harness";
 
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts). The
 // page's scripts are this spec's to hold back or empty (page.route), so it has no service worker to answer them in
 // its place (D-133): Playwright stops the page registering one. installed-app.spec.ts proves the worker.
 test.use({ apiGuard: true, serviceWorkers: "block" });
 
-/** The fixture home, as a signed-in person opens Mercbot. */
-const HOME = "/w/you";
 // The app's own background (the Material 3 background role of src/theme/index.js's scheme), which covers most of the
 // opened shell and which the splash paints.
 const BACKGROUND = { light: "rgb(249, 249, 255)", dark: "rgb(17, 19, 24)" };
@@ -96,28 +94,31 @@ async function appBackground(page: Page) {
   return page.locator(".v-application").evaluate((element) => getComputedStyle(element).backgroundColor);
 }
 
-for (const width of [320, 390, 768, 1280]) {
-  test(`Mercbot's splash shows before JavaScript at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    const scripts = await holdScripts(page);
-    try {
-      await page.goto(HOME, { waitUntil: "commit" });
-      // The tab, a bookmark and a phone's home-screen shortcut take the page's title: Mercbot's own, from the start.
-      await expect(page).toHaveTitle("Mercbot");
-      // The orange cloud, which says nothing to a screen reader, then the name, which says it.
-      const logo = splash(page).locator("svg.startup-logo");
-      await expect(logo).toBeVisible();
-      await expect(logo).toHaveAttribute("aria-hidden", "true");
-      await expect(splash(page).getByRole("img")).toHaveCount(0);
-      await expect(splash(page).getByText("Mercbot", { exact: true })).toBeVisible();
-      await expect(splash(page).locator(".startup-progress")).toBeVisible();
-      await expect(page.getByRole("status")).toHaveText("Loading Mercbot…");
-      await expect(page.getByRole("status")).toBeVisible();
-      await expect(page.getByRole("status")).toHaveAttribute("aria-live", "polite");
-      // No reload offered while opening is still quick.
-      await expect(reload(page)).toBeHidden();
-      await expect(page.getByText("Taking longer than usual?")).toBeHidden();
-      await expect.poll(() => scripts.asked()).toBeGreaterThan(0);
+// One load, held at its splash, seen at each width: only what the width changes is checked again there.
+test("Mercbot's splash shows before JavaScript, at 320, 390, 768 and 1280px", async ({ page }) => {
+  const WIDTHS = [320, 390, 768, 1280];
+  await page.setViewportSize({ width: WIDTHS[0], height: 800 });
+  const scripts = await holdScripts(page);
+  try {
+    await page.goto(HOME, { waitUntil: "commit" });
+    // The tab, a bookmark and a phone's home-screen shortcut take the page's title: Mercbot's own, from the start.
+    await expect(page).toHaveTitle("Mercbot");
+    // The orange cloud, which says nothing to a screen reader, then the name, which says it.
+    const logo = splash(page).locator("svg.startup-logo");
+    await expect(logo).toHaveAttribute("aria-hidden", "true");
+    await expect(splash(page).getByRole("img")).toHaveCount(0);
+    await expect(page.getByRole("status")).toHaveText("Loading Mercbot…");
+    await expect(page.getByRole("status")).toHaveAttribute("aria-live", "polite");
+    // No reload offered while opening is still quick.
+    await expect(reload(page)).toBeHidden();
+    await expect(page.getByText("Taking longer than usual?")).toBeHidden();
+    await expect.poll(() => scripts.asked()).toBeGreaterThan(0);
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(logo, `${width}px`).toBeVisible();
+      await expect(splash(page).getByText("Mercbot", { exact: true }), `${width}px`).toBeVisible();
+      await expect(splash(page).locator(".startup-progress"), `${width}px`).toBeVisible();
+      await expect(page.getByRole("status"), `${width}px`).toBeVisible();
       const geometry = await page.evaluate(() => {
         const logoBox = document.querySelector("#startup-shell .startup-logo")!.getBoundingClientRect();
         const status = document.getElementById("startup-status")!.getBoundingClientRect();
@@ -130,19 +131,20 @@ for (const width of [320, 390, 768, 1280]) {
           height: window.innerHeight
         };
       });
-      expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.width + 1);
+      expect(geometry.width, "the window at its width").toBe(width);
+      expect(geometry.scrollWidth, `${width}px`).toBeLessThanOrEqual(geometry.width + 1);
       // Centred across, and about the middle down (the hidden reload's room is under it, so nothing moves when it
       // shows).
-      expect(Math.abs(geometry.logoCentre - geometry.width / 2)).toBeLessThanOrEqual(1);
-      expect(geometry.logoWidth).toBe(88);
-      expect(Math.abs(geometry.contentMiddle - geometry.height / 2)).toBeLessThanOrEqual(40);
-    } finally {
-      scripts.release();
+      expect(Math.abs(geometry.logoCentre - geometry.width / 2), `${width}px`).toBeLessThanOrEqual(1);
+      expect(geometry.logoWidth, `${width}px`).toBe(88);
+      expect(Math.abs(geometry.contentMiddle - geometry.height / 2), `${width}px`).toBeLessThanOrEqual(40);
     }
-    await appBackground(page);
-    await expect(page).toHaveTitle("Mercbot");
-  });
-}
+  } finally {
+    scripts.release();
+  }
+  await appBackground(page);
+  await expect(page).toHaveTitle("Mercbot");
+});
 
 for (const scheme of ["light", "dark"] as const) {
   test(`the splash paints the app's own ${scheme} background`, async ({ page }, testInfo) => {

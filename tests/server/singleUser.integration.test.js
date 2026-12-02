@@ -40,10 +40,11 @@ async function startCopy(env) {
   const port = await freePort();
   // It loads .env as Mercbot starts: every setting there but the database's connection is set empty first, so the copy
   // takes no outside service's key from it. Then the copy's own settings go on top, those .env names too (PORT,
-  // APP_PUBLIC_URL), which the emptying would otherwise leave empty: a copy on .env's port and address.
+  // APP_PUBLIC_URL), which the emptying would otherwise leave empty: a copy on .env's port and address. It logs at info,
+  // whatever the test's LOG_LEVEL, as its "Server listening at" line is how this knows it started.
   const own = { ...env };
   withoutOutsideSettings(own, path.join(ROOT, ".env"));
-  Object.assign(own, env, { PORT: String(port), APP_PUBLIC_URL: `http://127.0.0.1:${port}` });
+  Object.assign(own, env, { PORT: String(port), APP_PUBLIC_URL: `http://127.0.0.1:${port}`, LOG_LEVEL: "info" });
   // Started as Mercbot starts, not as one of this run's test files.
   delete own.NODE_TEST_CONTEXT;
   const copy = spawn(process.execPath, ["bin/server.js"], {

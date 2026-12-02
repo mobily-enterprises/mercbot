@@ -14,6 +14,9 @@ test("an app brief speaking of images and versions isn't a picture asked for", (
 
 test("asking for versions or an image of something still is, and a reply claiming them without one goes back", () => {
   for (const asked of ["Make me three versions of the poster", "Can you create an image of a cat?", "Draw me a dragon"]) {
-    assert.equal(checks("Here are three versions, in different styles.", asked).length, 1, asked);
+    assert.deepEqual(checks("Here are three versions, in different styles.", asked), [
+      "(Check from Mercbot: your reply talks about a picture, but you didn't call make_picture in this reply, so no picture is shown. " +
+        "If the person wants a picture, call make_picture now; otherwise answer again without saying a picture is shown.)"
+    ], asked);
   }
 });

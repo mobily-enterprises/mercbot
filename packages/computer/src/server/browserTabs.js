@@ -104,11 +104,15 @@ export function watchBotTab(computer, page, changed) {
 
 /**
  * The bot's tab, still open: one the person closed is replaced by the first tab open, or a new one when none is (D-186),
- * so the bot's next step never works on a tab that's gone.
+ * so the bot's next step never works on a tab that's gone. Chrome is asked something first: it answers once it has told
+ * this connection of every tab closed before, so one the person closed a moment ago (in the live view, or through a
+ * connection of their own) is never taken as still open.
  */
 export async function liveBotTab(computer, changed) {
-  if (computer.page && !computer.page.isClosed()) return;
-  watchBotTab(computer, (await tabPages(computer))[0] || (await computer.pptr.newPage()), changed);
+  await computer.pptr.version();
+  const pages = await tabPages(computer);
+  if (computer.page && !computer.page.isClosed() && pages.includes(computer.page)) return;
+  watchBotTab(computer, pages[0] || (await computer.pptr.newPage()), changed);
 }
 
 /**
@@ -141,14 +145,14 @@ export async function actOnTabs(computer, { action = "list", tab, from = 0 } = {
 /**
  * An address opened in a tab of its own, which becomes the bot's: the tabs open stay as they are (D-186). A tab on that
  * very address already is switched to rather than opened twice (`alreadyOpen`).
- * @param {{ useTab: Function, read: Function, open: (page: object, url: string) => Promise<void> }} steps
+ * @param {{ useTab: Function, read: Function, open: (page: object, url: string) => Promise<object> }} steps `open` opens
+ *   the address and reads the page.
  */
 export async function openInNewTab(computer, target, { useTab, read, open }) {
   const already = (await tabPages(computer)).find((page) => page.url() === target);
   const page = already || (await computer.pptr.newPage());
   await useTab(page);
-  if (!already) await open(page, target);
-  return { ...(await read(page)), ...(already ? { alreadyOpen: true } : {}) };
+  return already ? { ...(await read(page)), alreadyOpen: true } : open(page, target);
 }
 
 /** A tab's title, or "" when it can't say in time (one still loading). */
@@ -203,7 +207,7 @@ async function tabOpened(computer, page, target) {
  * the page it was on. Tabs Chrome reopened are all kept, and nothing opens: the bot's tab is the one it was on
  * (`recordedTab`), or, with no record of it, the one in front in the window last in focus, Chrome's active tab. It's
  * brought to the front, where Stagehand's next step is too. With none to reopen (a first wake, or a profile saved
- * before Chrome kept its tabs) the bot's one tab opens the page it was on, and blank ones close.
+ * before Chrome kept its tabs) the bot's one tab is a new one that opens the page it was on, and the empty ones close.
  * @param {object} computer The computer waking, its Puppeteer connected (`pptr`).
  * @param {{ cookies: object[], url: string, botTab?: string[] | null }} saved What browserState.js brought back besides
  *   the profile: the cookies of a snapshot newer than it (a server that stopped without putting the computer away), the
@@ -217,7 +221,10 @@ export async function wakeTabs(computer, saved, clock) {
   if (reopened) {
     computer.page = (await recordedTab(pages, saved.botTab)) ?? (await frontTab(pages));
   } else {
-    computer.page = pages[0] || (await computer.pptr.newPage());
+    // A new blank tab, never Chrome's New Tab page, which closes with the other empty ones: that page's own requests (its
+    // tiles' icons) are cut off unreported when it's left, so Puppeteer counted them in flight for as long as the tab
+    // lived, and each step's wait for a quiet network (webPage.js settled) ran to its 5-second cap.
+    computer.page = await computer.pptr.newPage();
   }
   computer.front = computer.page;
   computer.recorder = createRecorder();

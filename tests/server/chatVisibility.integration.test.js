@@ -56,7 +56,7 @@ test("a person reads the chats they can open, and what's in them; nobody else's 
   // Anna is in all three; Ben in Family and Plans; Carla in none, but Family is public, so she can open it.
   assert.deepEqual(ids((await records.chats.ofPerson(as(anna))).chats), sorted(chats.Family.id, chats.Plans.id, chats.Diary.id));
   assert.deepEqual(ids((await records.chats.ofPerson(as(ben))).chats), sorted(chats.Family.id, chats.Plans.id));
-  assert.ok(await records.chats.find(chats.Family.id, as(carla)), "a public chat is open to everyone in the home");
+  assert.equal((await records.chats.find(chats.Family.id, as(carla)))?.id, chats.Family.id, "a public chat is open to everyone in the home");
   assert.equal(await records.chats.find(chats.Plans.id, as(carla)), null);
   assert.equal(await records.chats.find(chats.Diary.id, as(ben)), null, "Anna's own private chat stays hers");
   await assert.rejects(records.chats.get(chats.Diary.id, as(ben)), { statusCode: 404 });
@@ -90,17 +90,16 @@ test("a job for a person reads what they may; an anonymous caller reads no chat"
   const { homeId, ben, chats } = await rossiHome(knex, context);
   const forBen = { context: systemContext("work done for Ben").forWorkspaceUser(homeId, ben, { actorId: ben }) };
   assert.equal(await records.chats.find(chats.Diary.id, forBen), null);
-  assert.ok(await records.chats.find(chats.Plans.id, forBen));
+  assert.equal((await records.chats.find(chats.Plans.id, forBen))?.id, chats.Plans.id);
   const homeJob = { context: systemContext("the home's own work").forWorkspace(homeId) };
-  assert.ok(await records.chats.find(chats.Diary.id, homeJob), "work for no one is scoped by its home alone");
+  assert.equal((await records.chats.find(chats.Diary.id, homeJob))?.id, chats.Diary.id, "work for no one is scoped by its home alone");
   // A sign-in follow-up runs as its person (R4): its start reads who that is.
   const said = await knex("messages").where({ conversation_id: chats.Plans.id }).first("id");
   const [followUp] = await knex("connect_follow_ups").insert({ workspace_id: homeId, message_id: said.id, chat_bot_id: chats.Plans.seat, user_id: ben, plugin_id: "google", status: "ready" }).returning("id");
   assert.equal(String((await records.followUps.startable(String(followUp.id), homeJob)).userId), ben);
 
   const anonymous = { context: { workspace: { id: homeId }, visibilityContext: { visibility: "workspace", scopeKind: "workspace", scopeOwnerId: homeId } } };
-  const seen = await records.chats.find(chats.Family.id, anonymous).catch((error) => ({ refused: error.message }));
-  assert.ok(seen === null || seen.refused, "an anonymous caller reads no chat, not even a public one");
+  assert.equal(await records.chats.find(chats.Family.id, anonymous), null, "an anonymous caller reads no chat, not even a public one");
 });
 
 test("the model's reader reads readable_from its chat, whoever asked, and nothing more", async (context) => {
@@ -128,7 +127,7 @@ test("the model's reader reads readable_from its chat, whoever asked, and nothin
   // From Diary (Anna alone): everything Anna can open in the home, and her own skills.
   const fromDiary = reader(chats.Diary);
   assert.deepEqual((await records.chats.readableFrom(chats.Diary.id, fromDiary)).sort((a, b) => a - b), sorted(chats.Family.id, chats.Plans.id, chats.Diary.id));
-  assert.equal((await integrations.userSkills.queryAll({}, fromDiary)).length, 1);
+  assert.deepEqual((await integrations.userSkills.queryAll({}, fromDiary)).map((skill) => skill.name), ["Anna's skill"]);
 
   // A chat's own reader (its summary, forChat) acts for no one and reads exactly what a bot's reader there does.
   const ofFamily = { context: records.readers.forChat({ homeId, chatId: chats.Family.id }) };
@@ -179,12 +178,13 @@ test("a person's chat with a bot and a chat between two people are their own peo
   await assert.rejects(records.chats.get(withChef.id, as(ben)), { statusCode: 404 });
   assert.equal((await records.messages.timeline(withChef.id, {}, as(ben))).messages.length, 0);
   assert.deepEqual(await records.work.routinesOf(seat, as(ben)), []);
-  assert.ok(!ids(await computer.chatComputers.queryAll({}, as(ben))).includes(String(withChef.id)), "nor its computer");
-  assert.ok(!(await records.messages.searchText("said", as(ben))).some((row) => row.body.text.includes("Chef")));
+  assert.deepEqual(ids(await computer.chatComputers.queryAll({}, as(ben))), sorted(chats.Family.id, chats.Plans.id), "nor its computer");
+  assert.deepEqual((await records.messages.searchText("said", as(ben))).map((row) => row.body.text).sort(),
+    ["said between Anna and Ben", "said in Family", "said in Plans"]);
   // A third person, Anna and Ben's chat likewise.
   assert.equal(await records.chats.find(pair.id, as(carla)), null);
   assert.equal((await records.messages.timeline(pair.id, {}, as(carla))).messages.length, 0);
-  assert.ok(!(await records.messages.searchText("said", as(carla))).some((row) => row.body.text.includes("between")));
+  assert.deepEqual((await records.messages.searchText("said", as(carla))).map((row) => row.body.text), ["said in Family"]);
   assert.equal((await records.messages.timeline(pair.id, {}, as(anna))).messages.length, 1, "its own people read it");
 
   // A bot in a public chat, a private chat of Anna's, one of Anna and Ben's, or Anna's chat with Shopper reaches neither,
@@ -202,7 +202,7 @@ test("a person's chat with a bot and a chat between two people are their own peo
     assert.deepEqual((await records.roomsMemory.recall("said", { limit: 10 }, reader)).filter((line) => /Chef|between/u.test(line.text)), []);
   }
   const fromItself = { context: records.readers.forBot({ homeId, botId: chef, chatId: withChef.id, askerId: anna }) };
-  assert.ok((await records.chats.readableFrom(withChef.id, fromItself)).includes(String(withChef.id)));
+  assert.deepEqual((await records.chats.readableFrom(withChef.id, fromItself)).sort((a, b) => a - b), sorted(chats.Family.id, withChef.id));
   assert.equal((await records.messages.timeline(withChef.id, {}, fromItself)).messages.length, 1);
 
   // A bot's memory reads its public chats only: never its chat with a person.

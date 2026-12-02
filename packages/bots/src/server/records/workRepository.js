@@ -17,7 +17,8 @@ export const OPEN_REQUESTS = Object.freeze(["queued", "working", "question", "wa
  * - due: a step waits (next_step set), its time has come and no server holds its lease;
  * - statuses: one of the listed statuses;
  * - nextStep: the step that waits, or null for none;
- * - stepWaiting: some step waits (next_step set).
+ * - stepWaiting: some step waits (next_step set);
+ * - leaseHeld: a server holds its step's lease (lease_until set).
  */
 export const REQUEST_SEARCH = Object.freeze({
   due: {
@@ -35,6 +36,12 @@ export const REQUEST_SEARCH = Object.freeze({
     type: "boolean",
     applyFilter(query, _waiting, { column }) {
       query.whereNotNull(column("nextStep"));
+    }
+  },
+  leaseHeld: {
+    type: "boolean",
+    applyFilter(query, _held, { column }) {
+      query.whereNotNull(column("leaseUntil"));
     }
   }
 });
@@ -198,13 +205,15 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
   }
 
   /**
-   * Keeps a step's lease while its turn runs (the heartbeat).
+   * Keeps a step's lease while its turn runs (the heartbeat), only while it is held: a renewal that reaches the database
+   * after the step has let go of its lease (it isn't waited for) leaves it let go, so the next step is due at once
+   * rather than when a lease no server holds runs out.
    * @param {string} requestId
    * @param {number} seconds
    * @param {CallOptions} options
    */
   async function extendLease(requestId, seconds, options) {
-    await botRequests.patchWhere({ id: String(requestId) }, { leaseUntil: secondsFromNow(seconds) }, { ...options, returning: "none" });
+    await botRequests.patchWhere({ id: String(requestId), leaseHeld: true }, { leaseUntil: secondsFromNow(seconds) }, { ...options, returning: "none" });
   }
 
   /**

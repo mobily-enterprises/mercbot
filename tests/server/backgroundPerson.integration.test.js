@@ -61,7 +61,7 @@ async function setup(context) {
 }
 
 test("a routine Ben makes in Anna's chat runs as Ben: his approvals, his usage and his card", async (context) => {
-  const { knex, anna, ben, chat, routine, run, decided, metered, runs } = await setup(context);
+  const { knex, ben, chat, routine, run, decided, metered, runs } = await setup(context);
   assert.equal(String(routine.made_by), ben, "made by Ben, who asked, in a chat Anna made with a bot Anna made");
   decided.length = 0;
   metered.length = 0;
@@ -71,7 +71,6 @@ test("a routine Ben makes in Anna's chat runs as Ben: his approvals, his usage a
   assert.deepEqual([...new Set(decided.map((entry) => entry.for))], [ben], "Ben's approvals");
   const card = await knex("messages").where({ conversation_id: chat, kind: "choice" }).orderBy("id", "desc").first();
   assert.equal(card.body.for.id, ben, "the card is Ben's, not Anna's");
-  assert.notEqual(card.body.for.id, anna);
 });
 
 test("once Ben leaves the chat, his routine there pauses at its next run, with a line, and runs no more", async (context) => {
@@ -82,7 +81,7 @@ test("once Ben leaves the chat, his routine there pauses at its next run, with a
   const paused = await knex("bot_routines").where({ id: routine.id }).first();
   assert.deepEqual([paused.enabled, paused.next_run_at], [false, null]);
   const line = await knex("messages").where({ conversation_id: chat, kind: "event" }).whereRaw("body->>'text' = ?", ["Routine paused"]).first();
-  assert.match(line.body.detail, /The routine "Market list" is paused: Ben, who set it up, can no longer open this chat/u);
+  assert.equal(line.body.detail, 'The routine "Market list" is paused: Ben, who set it up, can no longer open this chat, and it runs only as the person who set it up.');
 });
 
 test("once Ben's account goes, his routine pauses at its next run, with a line", async (context) => {
@@ -93,5 +92,5 @@ test("once Ben's account goes, his routine pauses at its next run, with a line",
   assert.equal(runs.length, 0);
   assert.equal((await knex("bot_routines").where({ id: routine.id }).first()).enabled, false);
   const line = await knex("messages").where({ conversation_id: chat, kind: "event" }).whereRaw("body->>'text' = ?", ["Routine paused"]).first();
-  assert.match(line.body.detail, /The routine "Market list" is paused: the account that set it up is gone/u);
+  assert.equal(line.body.detail, 'The routine "Market list" is paused: the account that set it up is gone, and it runs only as the person who set it up.');
 });

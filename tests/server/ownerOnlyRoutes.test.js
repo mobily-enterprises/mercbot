@@ -4,7 +4,7 @@ import { registerRoutes as registerAppsRoutes } from "../../packages/apps/src/se
 import { registerRoutes as registerFilesRoutes } from "../../packages/files/src/server/registerRoutes.js";
 
 // The home's settings that only its owners and admins choose (workspace.settings.update), refused in the route itself
-// before anything is read or changed: a member is told why with the refusal's code, and an owner's request reaches the
+// before anything is changed, or read beyond the app a route is for: a member is told why with the refusal's code, and an owner's request reaches the
 // work. Each route here had no test calling it; the work behind each is proved in its own feature's tests.
 
 const OWNER = ["workspace.settings.update"];
@@ -65,7 +65,8 @@ for (const [key, params, body, code, error, work] of APPS_REFUSALS) {
     const { call, done } = appsRoutes();
     const member = await call(key, { params, body });
     assert.deepEqual([member.status, member.body.code, member.body.error], [403, code, error]);
-    assert.ok(!done.includes(work), `a member's request doesn't reach ${work}`);
+    // A route of one app finds the app first (appRoute: an unknown app is a 404); nothing else is read or changed.
+    assert.deepEqual(done, key.includes("/apps/:slug/") ? ["find"] : [], `a member's request doesn't reach ${work}, nor anything else`);
     const owner = await call(key, { params, body, permissions: OWNER });
     assert.equal(owner.status, 200);
     assert.deepEqual(done.filter((name) => name === work), [work], `an owner's request reaches ${work} once`);

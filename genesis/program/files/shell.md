@@ -191,7 +191,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     adds what it counts to `internet_days` in one statement every 10 s while data moves, once 64 MB wait and as it
     closes (never once a connection), each write answering the day's total, and takes the bot's connections from
     `internet_minutes` 1, 2, 4, 8 then 16 at a time, giving back the rest as it closes. A failed read or write is
-    logged and never refuses. Whatever the gateway refused or ended, and why, is a note (the private addresses and
+    logged and never refuses; a failed write is tried again after a pause, 10 s and twice as long each time up to
+    5 min, never at once. Whatever the gateway refused or ended, and why, is a note (the private addresses and
     mail ports too), at most ten and then a count: the run's output, and its whole output when kept, end with them,
     after a blank line (`withNotes`). `files.internet.today(options, homeId)` is the home's day for Settings →
     Spending (`GET /api/w/:home/files/internet`, everyone in the home: `MercbotInternetToday.vue` shows the day's use of
@@ -298,11 +299,11 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 
 ## Proved by
 
-- `tests/server/toolbox/shell.integration.test.js`
+- `tests/server/toolbox/shell.toolbox.js`
 - `tests/server/filesQueryCounts.integration.test.js`
-- `tests/server/toolbox/appsComputer.integration.test.js`
-- `tests/server/toolbox/commandInternet.test.js`
-- `tests/server/toolbox/commandGithub.test.js`
+- `tests/server/toolbox/appsComputer.toolbox.js`
+- `tests/server/toolbox/commandInternet.toolbox.js`
+- `tests/server/toolbox/commandGithub.toolbox.js`
 - `tests/server/githubCommands.integration.test.js`
 - `tests/server/commandInternetWords.test.js`
 - `tests/server/gateway.test.js`

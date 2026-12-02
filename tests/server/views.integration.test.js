@@ -50,8 +50,7 @@ test("a bot's view is saved at once, live, in versions people restore; it never 
   assert.equal(totals.grandTotal.total, 160, "the total is across every group");
   assert.equal(totals.grandTotal.count, 3);
   const biggest = await asked("biggest");
-  assert.equal(biggest.records.length, 2, "the limit holds");
-  assert.equal(biggest.records[0].name, "Big");
+  assert.deepEqual(biggest.records.map((record) => record.name), ["Big", "Mid"], "the two biggest, biggest first: the limit holds");
 
   // Live: the same query shows what changed, with no new version.
   await f.gate.create(f.ctx, "deals", byName(await f.registry.loadTables(f.options), { name: "Huge", stage: "Open", value: 900 }));

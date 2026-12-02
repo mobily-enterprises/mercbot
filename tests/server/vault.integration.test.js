@@ -10,8 +10,8 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // The Vault's routes on the real server (D-17), each the home's (D8), at its address: an import from a CSV file is
 // checked, sealed and saved whole or not at all, an item is deleted by whoever added it, and a photo goes to Gemini (a
 // stand-in here) only when it's a picture. The server reads its database as it starts, so this
-// file runs in the database suite, on its own copy of the test template.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm run test:database.");
+// file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`).
+assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const runtimeEnv = {
   ...testServerEnv(),
@@ -21,7 +21,7 @@ const runtimeEnv = {
   HOST: "127.0.0.1",
   NODE_ENV: "test",
   APP_ENV: "test",
-  PORT: "3001",
+  PORT: "0",
   SERVER_SURFACE: "all",
   MERCBOT_VAULT_KEY: randomBytes(32).toString("base64"),
   AI_IMAGES_PROVIDER: "gemini",

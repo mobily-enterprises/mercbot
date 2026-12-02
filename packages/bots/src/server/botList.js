@@ -42,15 +42,17 @@ export function createBotList({ records, apps, notices }) {
    * The home's bots, archived ones too, each with who made it and, when it's archived, who did (D-108, "you" for the
    * person), whether it builds the home's apps and whether the person may archive and unarchive it: its maker and the
    * home's owners and admins (the main bot and the Builder aren't archived either way; the page says why). With
-   * `botId`, just that bot, or a 404. Three reads, whatever the number of bots.
+   * `botId`, just that bot, or a 404. Three reads, whatever the number of bots. The Builder is read first: in a home
+   * nobody has opened, reading it makes the home's main bot (appBuilder.js), which the list then has.
    * @param {import("./types.js").CallOptions} options
    * @param {{ botId?: string }} [only]
    */
   async function listBots(options, { botId } = {}) {
     const person = personOf(options);
+    const builder = await apps.apps.builder(options);
     const rows = botId === undefined ? await bots.list(options) : [await bots.get(botId, options)];
     const others = rows.flatMap((row) => [row.made_by, row.archived_by]).filter((id) => id != null && String(id) !== person);
-    const [builder, names] = await Promise.all([apps.apps.builder(options), chats.names(others, options)]);
+    const names = await chats.names(others, options);
     const nameOf = (id) => (id == null ? null : String(id) === person ? "you" : names.get(String(id)) || "Someone");
     return {
       bots: rows.map((row) => ({

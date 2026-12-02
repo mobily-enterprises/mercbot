@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { startApps } from "../support/appsFeatures.mjs";
+import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { __testables as anyapiTestables } from "../../packages/apps/src/server/anyapi.js";
 import { compile } from "../../packages/apps/src/server/visitorAccess.js";
@@ -62,7 +63,10 @@ test("link pickers in forms: members, visitors, search, and a public preset from
   });
   await apps.createApp(person, { name: "Events" }, member);
   const refused = await apps.saveDraft(person, "events", definition({ event: "=params.nope" }), "v0", member);
-  assert.match(JSON.stringify(refused.errors), /one of the screen's params/u, "a preset reads only the screen's own params");
+  assert.deepEqual(refused.errors, [{
+    path: "screens.signup.content[0].buttons[0].do[0].create.preset.event",
+    message: 'a preset is a fixed value, "=today()" / "=now()", or one of the screen\'s params ("=params.event"); it can\'t read the form or the visitor.'
+  }], "a preset reads only the screen's own params");
   assert.deepEqual((await apps.saveDraft(person, "events", definition({ event: "=params.event" }), "v1", member)).errors, []);
   await apps.publish(person, "events", {}, member);
   const appId = (await apps.find("events", member)).id;
@@ -95,7 +99,7 @@ test("link pickers in forms: members, visitors, search, and a public preset from
   await submit(party.id);
   const attendees = (await gate.read(ctx, "attendees", { page: { size: 10, number: 1 } })).records;
   const eventField = tables.find((table) => table.key === "attendees").fields.find((field) => field.key === "event").id;
-  assert.deepEqual(attendees.map((row) => String(row[eventField]?.id ?? row[eventField])), [String(party.id)], "linked to the page's event");
+  assert.deepEqual(attendees.map((row) => row[eventField]), [{ id: party.id, label: "Summer party", obsolete: false, missing: false }], "linked to the page's event");
   await assert.rejects(submit(closed.id), { statusCode: 400, code: "apps_link_value_missing", message: "Event: that Events doesn't exist." }, "a closed event isn't one the visitor can reach");
 });
 
@@ -142,4 +146,56 @@ test("a link field's choices can be one of the screen's lists, filter and search
   assert.deepEqual(await titles(), ["Planets", "Plants"]);
   assert.deepEqual(await titles("plan"), ["Planets", "Plants"]);
   assert.deepEqual(await titles("poe"), [], "never one the list leaves out");
+});
+
+test("a link field's choices read the same statements for a table of 3 records as of 150, from the table or a list of it", async (context) => {
+  const knex = await connectTestDatabase();
+  const userId = String((await knex("users").first()).id);
+  const slug = `apps-link-counts-${Date.now()}`;
+  const [home] = await knex("workspaces").insert({ slug, name: "Link counts test", owner_user_id: userId, is_personal: false }).returning("id");
+  const workspaceId = String(home.id ?? home);
+  const started = await startApps({ knex, env: testServerEnv() });
+  const { registry, gate, apps, runtime } = started.apps;
+  const member = started.memberOptions(userId, { id: workspaceId, slug });
+  context.after(async () => {
+    await started.stop();
+    await knex("any_records").where({ tenant_id: tenantOf(workspaceId) }).del();
+    await knex("any_resource_configs").where({ tenant_id: tenantOf(workspaceId) }).del();
+    await knex("workspaces").where({ id: workspaceId }).del();
+    await knex.destroy();
+  });
+  const person = { type: "person", id: userId, name: "Pat" };
+  const ctx = { workspaceId, actor: person, via: { kind: "data" }, options: member };
+  await registry.createTable(person, { key: "books", fields: [{ key: "title", type: "text", required: true }, { key: "ready", type: "yesno" }] }, member);
+  await registry.createTable(person, { key: "courses", fields: [{ key: "goal", type: "text", required: true }, { key: "book", type: "link", target: "books" }] }, member);
+  const books = (await registry.loadTables(member)).find((table) => table.key === "books");
+  const [title, ready] = ["title", "ready"].map((key) => books.fields.find((field) => field.key === key).id);
+  const add = (from, to) => gate.importRecords(ctx, "books", Array.from({ length: to - from }, (_, index) => ({ [title]: `Book ${from + index}`, [ready]: "Yes" })));
+  await apps.createApp(person, { name: "Learn" }, member);
+  const form = (choices) => ({ type: "form", table: "courses", fields: ["goal", choices ? { field: "book", choices } : "book"], buttons: [] });
+  assert.deepEqual((await apps.saveDraft(person, "learn", {
+    home: "learn",
+    screens: {
+      learn: { content: [form(null)] },
+      pick: { data: { readyBooks: { from: "books", where: "=ready == true", sort: "title" } }, content: [form("=data.readyBooks")] }
+    }
+  }, "v1", member)).errors, []);
+  await apps.publish(person, "learn", {}, member);
+  const choices = (screen) => runtime.linkChoices(ctx, { slug: "learn", version: "live", screen, path: "content/0", field: "book" });
+  const counted = async () => {
+    const sent = {};
+    for (const [kind, screen] of [["table", "learn"], ["list", "pick"]]) {
+      let items = [];
+      sent[kind] = await queriesDuring(knex, async () => { items = (await choices(screen)).items; });
+      sent[`${kind} choices`] = items.length;
+    }
+    return sent;
+  };
+  await add(0, 3);
+  await counted(); // the app's screen, read once and kept
+  const few = await counted();
+  await add(3, 150);
+  const many = await counted();
+  assert.deepEqual([few["table choices"], few["list choices"], many["table choices"], many["list choices"]], [3, 3, 100, 100]);
+  assert.deepEqual({ table: many.table, list: many.list }, { table: few.table, list: few.list });
 });

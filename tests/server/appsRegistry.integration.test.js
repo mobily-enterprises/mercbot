@@ -66,52 +66,65 @@ test("tables and fields made on one server work on another", async (context) => 
     fields: [{ key: "name", type: "text", required: true }, { key: "email", type: "email" }, { key: "stage", type: "choice", choices: ["New", "Won"] }]
   }, options);
   const field = (key, table = contacts) => table.fields.find((entry) => entry.key === key).id;
-  assert.equal(contacts.titleFieldId, field("name"));
-  await assert.rejects(a.registry.createTable(actor, { key: "contacts" }, options), /already a table/u);
-  await assert.rejects(a.registry.createTable(actor, { key: "Bad Key!" }, options), /must start with a letter/u);
-  // The formula language's own words can't name a field or a table: every formula over the table would fail to check.
-  for (const word of ["namespace", "for", "if", "let", "list", "map", "string"]) {
-    await assert.rejects(a.registry.createTable(actor, { key: "notes", fields: [{ key: word, type: "text" }] }, options), { code: "apps_key_reserved" }, word);
-  }
-  await assert.rejects(a.registry.createTable(actor, { key: "package" }, options), { code: "apps_key_reserved" });
-  await assert.rejects(a.registry.addField(actor, "contacts", { key: "x", type: "choice" }, options), /at least one choice/u);
+  let phone = null;
 
-  // Server B has never seen the table: it builds its instance from the registry.
-  const onB = await b.anyapi.instanceFor(workspaceId);
-  const ana = await onB.resources[contacts.id].post({ data: { [field("name")]: "Ana", [field("email")]: "ana@example.com" } });
-  assert.equal(ana[field("name")], "Ana");
+  await context.test("a table's or field's key is refused when taken, malformed or one of the formulas' words", async () => {
+    assert.equal(contacts.titleFieldId, field("name"));
+    await assert.rejects(a.registry.createTable(actor, { key: "contacts" }, options), { code: "apps_table_key_taken", message: 'There is already a table called "contacts".' });
+    await assert.rejects(a.registry.createTable(actor, { key: "Bad Key!" }, options), {
+      code: "apps_key_invalid",
+      message: 'Table name "Bad Key!" must start with a letter and use only a–z, 0–9 and _ (up to 64).'
+    });
+    // The formula language's own words can't name a field or a table: every formula over the table would fail to check.
+    for (const word of ["namespace", "for", "if", "let", "list", "map", "string"]) {
+      await assert.rejects(a.registry.createTable(actor, { key: "notes", fields: [{ key: word, type: "text" }] }, options), { code: "apps_key_reserved" }, word);
+    }
+    await assert.rejects(a.registry.createTable(actor, { key: "package" }, options), { code: "apps_key_reserved" });
+    await assert.rejects(a.registry.addField(actor, "contacts", { key: "x", type: "choice" }, options), { code: "apps_choice_field_choices_missing", message: "A choice field needs at least one choice." });
+  });
 
-  // A field added on A, announced through notices: B drops and rebuilds its instance.
-  const phone = await a.registry.addField(actor, contacts.id, { key: "phone", type: "phone" }, options);
-  const ben = await (await b.anyapi.instanceFor(workspaceId)).resources[contacts.id].post({ data: { [field("name")]: "Ben", [phone.id]: "123" } });
-  assert.equal(ben[phone.id], "123");
+  await context.test("a server that has never seen a table builds its instance from the registry", async () => {
+    const onB = await b.anyapi.instanceFor(workspaceId);
+    const ana = await onB.resources[contacts.id].post({ data: { [field("name")]: "Ana", [field("email")]: "ana@example.com" } });
+    assert.equal(ana[field("name")], "Ana");
+  });
 
-  // A field added while B misses every notice: json-rest-api's version check catches up.
-  const bBefore = await b.anyapi.instanceFor(workspaceId);
-  bus.pause();
-  const mobile = await a.registry.addField(actor, contacts.id, { key: "mobile", type: "phone" }, options);
-  bus.resume();
-  assert.equal(await b.anyapi.instanceFor(workspaceId), bBefore, "B kept its instance: it never heard of the change");
-  const carla = await bBefore.resources[contacts.id].post({ data: { [field("name")]: "Carla", [mobile.id]: "456" } });
-  assert.equal(carla[mobile.id], "456");
+  await context.test("a field added on one server reaches the other through its notice", async () => {
+    phone = await a.registry.addField(actor, contacts.id, { key: "phone", type: "phone" }, options);
+    const ben = await (await b.anyapi.instanceFor(workspaceId)).resources[contacts.id].post({ data: { [field("name")]: "Ben", [phone.id]: "123" } });
+    assert.equal(ben[phone.id], "123");
+  });
 
-  // A link field must point to an existing table.
-  const deals = await a.registry.createTable(actor, { key: "deals", fields: [{ key: "title", type: "text" }, { key: "contact", type: "link", target: "contacts" }] }, options);
-  assert.equal(deals.fields.find((entry) => entry.key === "contact").options.target, contacts.id);
+  await context.test("a field added while the other server misses every notice reaches it through json-rest-api's version check", async () => {
+    const bBefore = await b.anyapi.instanceFor(workspaceId);
+    bus.pause();
+    const mobile = await a.registry.addField(actor, contacts.id, { key: "mobile", type: "phone" }, options);
+    bus.resume();
+    assert.equal(await b.anyapi.instanceFor(workspaceId), bBefore, "B kept its instance: it never heard of the change");
+    const carla = await bBefore.resources[contacts.id].post({ data: { [field("name")]: "Carla", [mobile.id]: "456" } });
+    assert.equal(carla[mobile.id], "456");
+  });
 
-  // Renaming changes only the registry; records keep their values under the same field id.
-  await a.registry.renameField(actor, phone.id, { key: "work_phone", label: "Work phone" }, options);
-  const tables = await b.registry.loadTables(options);
-  const renamed = tables.find((table) => table.id === contacts.id).fields.find((entry) => entry.id === phone.id);
-  assert.deepEqual([renamed.key, renamed.label], ["work_phone", "Work phone"]);
-  const rows = await (await b.anyapi.instanceFor(workspaceId)).resources[contacts.id].query({});
-  assert.deepEqual((rows.data || rows).map((row) => [row[field("name")], row[phone.id] ?? null]).sort(), [["Ana", null], ["Ben", "123"], ["Carla", null]]);
+  await context.test("a link field points to the table it names", async () => {
+    const deals = await a.registry.createTable(actor, { key: "deals", fields: [{ key: "title", type: "text" }, { key: "contact", type: "link", target: "contacts" }] }, options);
+    assert.equal(deals.fields.find((entry) => entry.key === "contact").options.target, contacts.id);
+  });
 
-  // Every structure change is in the audit trail, by the person who made it.
-  const events = await knex("audit_events").where({ workspace_id: workspaceId, action: "schema" }).orderBy("id");
-  const kinds = ["createdTable", "addedField", "renamedField"];
-  assert.deepEqual(events.map((event) => kinds.find((kind) => kind in event.changes)), ["createdTable", "addedField", "addedField", "createdTable", "renamedField"]);
-  assert.equal(String(events[0].actor.id), String(userId));
+  await context.test("renaming a field changes only the registry; records keep their values under the same field id", async () => {
+    await a.registry.renameField(actor, phone.id, { key: "work_phone", label: "Work phone" }, options);
+    const tables = await b.registry.loadTables(options);
+    const renamed = tables.find((table) => table.id === contacts.id).fields.find((entry) => entry.id === phone.id);
+    assert.deepEqual([renamed.key, renamed.label], ["work_phone", "Work phone"]);
+    const rows = await (await b.anyapi.instanceFor(workspaceId)).resources[contacts.id].query({});
+    assert.deepEqual((rows.data || rows).map((row) => [row[field("name")], row[phone.id] ?? null]).sort(), [["Ana", null], ["Ben", "123"], ["Carla", null]]);
+  });
+
+  await context.test("every structure change is in the audit trail, by the person who made it", async () => {
+    const events = await knex("audit_events").where({ workspace_id: workspaceId, action: "schema" }).orderBy("id");
+    const kinds = ["createdTable", "addedField", "renamedField"];
+    assert.deepEqual(events.map((event) => kinds.find((kind) => kind in event.changes)), ["createdTable", "addedField", "addedField", "createdTable", "renamedField"]);
+    assert.deepEqual([...new Set(events.map((event) => String(event.actor.id)))], [String(userId)]);
+  });
 });
 
 test("each server keeps a home's tables until they change, and past a missed notice only briefly", async (context) => {

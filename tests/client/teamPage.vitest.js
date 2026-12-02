@@ -58,7 +58,6 @@ async function rendered(component, props) {
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const thisYear = new Date().getFullYear();
 const anna = { id: "1", name: "Anna Rossi", role: "owner", roleLabel: "Owner" };
 const ben = { id: "2", name: "Ben Rossi", role: "member", roleLabel: "Member" };
 const bot = (id, name, extra = {}) => ({
@@ -68,7 +67,7 @@ const bot = (id, name, extra = {}) => ({
 });
 const chef = bot("7", "Chef");
 const shopper = bot("8", "Shopper", { madeBy: "2", madeByName: "Ben Rossi", template: { tag: "shop", source: "library", description: "does the shopping" } });
-const pulse = bot("9", "Pulse", { archivedAt: `${thisYear}-11-20T10:00:00.000Z`, archivedBy: "Anna Rossi" });
+const pulse = bot("9", "Pulse", { archivedAt: "2026-11-20T10:00:00.000Z", archivedBy: "Anna Rossi" });
 const chatRow = (id, title, people, bots, extra = {}) => ({
   id, kind: "public", title, everyone: false, directBotId: null, archivedAt: null, lastActivityAt: `2026-11-2${id.length}T10:00:00Z`,
   people: people.map((person) => ({ userId: person.id, name: person.name })),
@@ -222,8 +221,7 @@ describe("a bot's card", () => {
   it("reads its routines in every chat beside another chat, and this chat's from a chat", async () => {
     await card();
     await settled();
-    expect(calls).toContainEqual(["GET", "/api/w/casa/bots/7/routines"]);
-    expect(calls).toContainEqual(["GET", "/api/w/casa/bots/7/instructions"]);
+    expect(calls.filter(([, url]) => url.includes("/routines"))).toEqual([["GET", "/api/w/casa/bots/7/routines"]]);
     calls.length = 0;
     await card({ chat: kitchen });
     await settled();
@@ -232,6 +230,9 @@ describe("a bot's card", () => {
 
   it("has no [Message] in its own direct chat, or once it has left", async () => {
     expect(await card({ chat: direct })).not.toContain("aria-label=\"Message Chef\"");
+    // Today is in the year it left, so the day it left is said without its year.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-02T10:00:00.000Z"));
     const left = await card({ member: { kind: "bot", bot: pulse }, allBots: [pulse] });
     expect(left).not.toContain("aria-label=\"Message Pulse\"");
     expect(left).toContain("Bot · left 20 Nov");
@@ -327,4 +328,5 @@ describe("who can open a page in a bot's Library", () => {
 
 afterEach(() => {
   shellPreferences.detailsTab = "details";
+  vi.useRealTimers();
 });

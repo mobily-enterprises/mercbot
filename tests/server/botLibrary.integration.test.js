@@ -218,7 +218,7 @@ test("search finds messages, made things and views in the chats the person can o
   await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: carla, role_sid: "member", status: "active" });
   const forCarla = await kit.library.search(word, memberOptions({ userId: carla, homeId }));
   assert.deepEqual(hits(forCarla), [said.kitchen], "a third person finds neither direct chat");
-  assert.notEqual(forBen.messages.find((message) => message.id === said.kitchen).authorName, "you");
+  assert.equal(forBen.messages.find((message) => message.id === said.kitchen).authorName, await nameOf(anna), "another's message, by their name");
   assert.deepEqual(forBen.files.map((file) => file.kind), ["view"], "nor its files");
 });
 

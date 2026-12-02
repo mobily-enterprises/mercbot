@@ -90,7 +90,7 @@ What these waited for has happened, so nothing stops them now.
 - [ ] **Every bot template tested once end to end, with an honest badge** (D-43, D-79): 0 of 48 tested.
   - [x] the static checks of every template in `npm test` (`tests/server/templateChecks.test.js`);
   - [x] the end-to-end check, `npm run check:templates [-- <slug> ...]`, proved on a stand-in model in
-    `npm run test:database` (`tests/server/templateCheck.integration.test.js`);
+    `npm test` (`tests/server/templateCheck.integration.test.js`);
   - [x] the badge, "Tested <date>" or "Not tested yet", in the gallery, on a template's page and in the
     preview before Add bot, from `bot-templates/checks/results.json`;
   - [ ] the real run, waiting for development AI keys: put `AI_PREMIUM_PROVIDER`, `AI_PREMIUM_API_KEY`,
@@ -345,7 +345,7 @@ What these waited for has happened, so nothing stops them now.
   Dark or System applied at once but showed "The theme didn't save to your account.", as its save went to
   `PATCH /api/w/<home>/settings/preferences` (404) since homes (D-36). It now goes to JSKIT's
   `/api/settings/preferences` (`botsApi.js`, `setThemePreference`), which `tests/e2e/shell.spec.ts` checks.
-- [x] **`tests/server/toolbox/driveMount.test.js` needs about 95 s where it runs, and the unit suite stops a file at 40 s**
+- [x] **`tests/server/toolbox/driveMount.toolbox.js` needs about 95 s where it runs, and the unit suite stops a file at 40 s**
   (found 2026-11-12, landing the coding sandbox): on a test host its three real Drive mount tests skip under the
   test runner's `TMPDIR` (a folder under `/var/tmp`: `fusermount3: mount failed: Permission denied`; the same mount
   in `/tmp` works). Run with `TMPDIR=/tmp` and the toolbox's rclone 1.75.2, the mount test passed in 5.6 s, and the

@@ -34,8 +34,13 @@ test("a record's file lands at its fixed place, a taken name gets a number, and 
   assert.equal(await readFile(read.real, "utf8"), "picture bytes", "everyone reads it");
   await files.removeRecordFile("7", first.path);
   await assert.rejects(files.existingFile(home, first.path), { code: "files_file_gone" });
+  // Only a record's own place: a path anywhere else, or one leading out of it, removes nothing.
+  const { shared } = await files.prepare(home);
+  await writeFile(path.join(shared, "anything.txt"), "kept");
+  await writeFile(path.join(shared, "x"), "kept");
   await files.removeRecordFile("7", "/files/shared/anything.txt");
   await files.removeRecordFile("7", `${DB}/tables/../../shared/x`);
+  assert.deepEqual([await readFile(path.join(shared, "anything.txt"), "utf8"), await readFile(path.join(shared, "x"), "utf8")], ["kept", "kept"]);
 });
 
 test("two files of one name written at once each keep their own, never one over the other", async (context) => {

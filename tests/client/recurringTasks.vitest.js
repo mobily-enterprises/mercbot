@@ -80,7 +80,9 @@ describe("the recurring tasks' words", () => {
     expect(groupsOf(TASKS, { filter: "all", bot: "1", sort: "bot" }).map((group) => group.title)).toEqual(["Scout"]);
     expect(TASKS.filter((entry) => kept(entry, "failing")).map((entry) => entry.name)).toEqual(["New deals"]);
     expect(TASKS.filter((entry) => kept(entry, "job")).map((entry) => entry.name)).toEqual(["Close stale deals"]);
-    expect(groupsOf(TASKS, { filter: "all", bot: "", sort: "cost" })[0].tasks.map((entry) => entry.name).slice(0, 2)).toEqual(["Digest", "Weather"]);
+    expect(groupsOf(TASKS, { filter: "all", bot: "", sort: "cost" }).map((group) => [group.title, group.tasks.map((entry) => entry.name)])).toEqual([
+      ["By cost, last 30 days", ["Digest", "Weather", "Close stale deals", "New deals"]]
+    ]);
   });
 });
 

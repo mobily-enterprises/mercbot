@@ -213,7 +213,7 @@ test("a view part reads the view's screen, tables and style alone", async (conte
   assert.deepEqual(part.body.tables.map((table) => table.key), ["deals"]);
   assert.deepEqual(h.bots.calls, before, "no bot is read");
   const fullReads = await queriesDuring(h.knex, () => call("GET", `${base}/${view.key}`));
-  assert.ok(partReads < fullReads, `fewer reads than the app's page (${partReads} against ${fullReads})`);
+  assert.deepEqual([partReads, partReads < fullReads], [2, true], `the part's own reads, fewer than the app's page (${partReads} against ${fullReads})`);
 
   const app = await apps.createApp(h.person, { name: "Not a view" }, h.options);
   assert.equal((await call("GET", `${base}/${app.slug}/part`)).status, 404, "an app is no view part");

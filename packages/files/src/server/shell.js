@@ -449,7 +449,7 @@ export function createShell({
 
   /**
    * Runs `script` for a bot in a chat (`chatBotId`, its chat_bots id) on its place's folders. Waits up to
-   * `foregroundSeconds`; a run still going after that carries on in the background and returns { status: "running",
+   * `limits.foregroundSeconds`; a run still going after that carries on in the background and returns { status: "running",
    * run }. `readOnly` lists more folders the script may only read ("chat", "bot", "shared") than its place does.
    * `secret` signs the command in to GitHub (D-128): `env`, its variables; `hide`, what never shows in its output;
    * and `ended`, which withdraws it once the command ends, however it ends. Such a command always runs in a fresh
@@ -460,8 +460,9 @@ export function createShell({
    */
   async function start({
     place, workspaceId, botId, chatBotId, userId = null, why = "", script, readOnly = [],
-    foregroundSeconds = limits.foregroundSeconds, maxSeconds = limits.maxSeconds, secret = null, data = null
+    maxSeconds = limits.maxSeconds, secret = null, data = null
   }) {
+    const { foregroundSeconds } = limits;
     // A key is withdrawn once its command has ended, or straight away when no command starts.
     const withdraw = async () => {
       if (!secret) return;

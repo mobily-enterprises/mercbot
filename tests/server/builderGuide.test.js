@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { REASONING } from "@jskit-ai/agent/server";
 import { BUILDER_REASONING, toModelHistory } from "../../packages/bots/src/server/botAgent.js";
@@ -41,7 +42,6 @@ test("the Builder can't make or save an app until it has read its guide in this 
   await skills.readSkill.execute({ acknowledgement: "Reading my guide.", name: "Pictures" });
   assert.deepEqual(await tools.appCreate.execute({ name: "Social posting queue" }), refused, "another skill isn't the guide");
   const guide = await skills.readSkill.execute({ acknowledgement: "Reading my guide.", name: "Building apps" });
-  const { readFile } = await import("node:fs/promises");
   const file = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   assert.equal(guide.instructions, file.split(/^---$/mu).slice(1).join("---").trim(), "the whole guide comes back");
   assert.deepEqual(await tools.appCreate.execute({ name: "Social posting queue" }), { status: "created", slug: "queue" });

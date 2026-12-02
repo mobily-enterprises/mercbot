@@ -19,6 +19,15 @@ import { testServerEnv } from "../support/testEnv.mjs";
 const PAT = { id: "201", name: "Pat Doe", email: "pat@acme.example", teams: [{ id: "11", name: "Chartering" }] };
 const LIVE = { ...testServerEnv(), APP_ENV: "production" };
 const TEST_COPY = { ...testServerEnv(), APP_ENV: "test" };
+// What the tools answer, word for word.
+const NOT_THEIRS = "That message isn't in any of the person's Sedna teams, so it can't be read here, and nothing of it was shown. Say so plainly; " +
+  "don't guess what it says.";
+const NOT_MATCHED = "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect apps " +
+  "(Sedna, Who you are in Sedna), and an owner or admin confirms it; until then their bot uses nothing in Sedna. Say so plainly in a line; " +
+  "don't use Sedna another way.";
+const NOT_THEIR_CONTACT = "That contact isn't one of the person's teams' contacts, so it isn't shown or changed.";
+const SENT = "Sent \"Re: Fixture recap VOY-101\" from Chartering in Sedna as Pat Doe to kim@brokers.example. Sent as a new message with the " +
+  "answered one quoted: Sedna's API has no field for answering a message, so it may show outside that conversation's thread in Sedna.";
 
 async function setup(context) {
   const fake = await startFakeSedna();
@@ -107,7 +116,7 @@ test("a reply is a card first, and Send sends it as the person from their team, 
   const { tools, after } = turn();
   const shown = await tools.sednaDraft.execute({ replyTo: "1001", text: "Kim,\n\nLaycan works <for us>.\n\nPat" });
   assert.equal(shown.status, "waiting_for_send");
-  assert.match(shown.note, /may show outside that conversation's thread in Sedna/u);
+  assert.equal(shown.note, "The draft card is below; nothing has been sent. In a short message say who it goes to, from which team, and that they can press Send (or tell you to send it). Say that it goes out as a new message with theirs quoted, which may show outside that conversation's thread in Sedna.");
   const card = after.find((message) => message.kind === "draft").body;
   assert.deepEqual(
     [card.to, card.subject, card.from, card.sedna.team, card.sedna.replyTo, card.inReplyTo.subject],
@@ -122,7 +131,7 @@ test("a reply is a card first, and Send sends it as the person from their team, 
   assert.deepEqual([writes(), fake.sent], [[], []], "a test copy sends nothing");
   assert.equal(copy.lines.length, 1);
   assert.deepEqual([copy.lines[0][0].appEnv, copy.lines[0][0].kind, copy.lines[0][0].team, copy.lines[0][0].to], ["test", "Sedna message", "Chartering", ["kim@brokers.example"]]);
-  assert.match(copy.result.body.detail, /This is a test copy, so it was logged, not done in Sedna/u);
+  assert.equal(copy.result.body.detail, `${SENT} This is a test copy, so it was logged, not done in Sedna.`);
 
   const live = await logged(context, () => sendSednaMessage(contextOf(), args));
   assert.deepEqual(live.lines, []);
@@ -133,7 +142,7 @@ test("a reply is a card first, and Send sends it as the person from their team, 
   assert.match(sent.html, /<blockquote[^>]*><p>Recap attached\. Laycan 3-5 Dec\.<\/p><\/blockquote>$/u, "the answered message is quoted");
   assert.deepEqual(writes().map((entry) => `${entry.method} ${entry.route}`), ["POST /2019-01-01/message/send"]);
   assert.equal(writes()[0].query.currentTeamId, "11");
-  assert.match(live.result.body.detail, /Sedna's API has no field for answering a message/u);
+  assert.equal(live.result.body.detail, SENT);
 });
 
 test("never as anyone else: the person's own user, their teams, their messages, their drafts, in any chat", async (context) => {
@@ -141,28 +150,28 @@ test("never as anyone else: the person's own user, their teams, their messages, 
   const { tools, after } = turn();
   // Another team's message is refused before any card or change, and nothing of it is shown.
   const elsewhere = await tools.sednaDraft.execute({ replyTo: "1002", text: "Hi" });
-  assert.match(elsewhere.error, /isn't in any of the person's Sedna teams/u);
+  assert.equal(elsewhere.error, NOT_THEIRS);
   assert.doesNotMatch(JSON.stringify(elsewhere), /Bunkers/u);
   for (const [tool, input] of [
     ["sednaMail", { action: "send", replyTo: "1002", text: "Hi", personAsked: true }],
     ["sednaSort", { action: "tag", id: "1002", tag: "Fixtures" }],
     ["sednaAssign", { action: "assign", id: "1002", to: "Lee" }],
     ["sednaAttachments", { action: "list", id: "1002" }]
-  ]) assert.match((await tools[tool].execute(input)).error, /isn't in any of the person's Sedna teams/u, tool);
+  ]) assert.equal((await tools[tool].execute(input)).error, NOT_THEIRS, tool);
   // A team that isn't theirs, and a fromUser the bot names, are never used.
-  assert.match((await tools.sednaMail.execute({ action: "send", team: "Operations", to: "kim@brokers.example", text: "Hi", personAsked: true })).error, /isn't one of the person's Sedna teams/u);
+  assert.equal((await tools.sednaMail.execute({ action: "send", team: "Operations", to: "kim@brokers.example", text: "Hi", personAsked: true })).error, "Operations isn't one of the person's Sedna teams (Chartering). Ask which with ask_with_options.");
   await tools.sednaMail.execute({ action: "send", to: "kim@brokers.example", subject: "Hello", text: "Hi", fromUser: "203", personAsked: true });
   assert.deepEqual(fake.sent.map((entry) => [entry.from, entry.team]), [["201", "11"]], "always Pat's own user and team");
   // Another person's draft, and a message already sent, aren't changed or sent.
-  assert.match((await tools.sednaMail.execute({ action: "update_draft", id: "1005", text: "Mine now" })).error, /doesn't say that draft is the person's own/u);
-  assert.match((await tools.sednaMail.execute({ action: "send_draft", id: "1001", personAsked: true })).error, /already sent or received/u);
+  assert.equal((await tools.sednaMail.execute({ action: "update_draft", id: "1005", text: "Mine now" })).error, "Sedna doesn't say that draft is the person's own, so it isn't changed or sent from here. They finish it in Sedna. Nothing was changed.");
+  assert.equal((await tools.sednaMail.execute({ action: "send_draft", id: "1001", personAsked: true })).error, "That message was already sent or received: only the person's own unsent drafts are changed or sent here. Nothing was changed.");
   assert.equal(writes().length, 1, "only the one send");
   assert.equal(after.filter((message) => message.kind === "draft").length, 0);
 
   // A person who is no one in Sedna changes nothing, and is told what to do.
   const nobody = turn({ who: { person: null, asked: null } });
-  assert.match((await nobody.tools.sednaDraft.execute({ to: "kim@brokers.example", text: "Hi" })).error, /isn't matched to a Sedna user/u);
-  assert.match((await nobody.tools.sednaSort.execute({ action: "tag", id: "1001", tag: "Fixtures" })).error, /isn't matched to a Sedna user/u);
+  assert.equal((await nobody.tools.sednaDraft.execute({ to: "kim@brokers.example", text: "Hi" })).error, NOT_MATCHED);
+  assert.equal((await nobody.tools.sednaSort.execute({ action: "tag", id: "1001", tag: "Fixtures" })).error, NOT_MATCHED);
   // A chat others are in too, Public or private, has the same Sedna tools: they work as the asker's own Sedna user.
   for (const chatKind of ["public", "private"]) {
     const sedna = Object.values(turn({ chatKind }).tools).map((tool) => tool.id).filter((id) => id.startsWith("sedna")).sort();
@@ -181,7 +190,7 @@ test("sends and assignments ask first unless the person asked; a routine's run a
   assert.equal(card.question, 'Shall I send "Laycan" to kim@brokers.example from Sedna (Chartering)?');
   assert.deepEqual(asking.decisions.map((entry) => [entry.reversible, entry.strict]), [[false, false]]);
   await asking.tools.sednaAssign.execute({ action: "assign", id: "1001", to: "Sam" });
-  assert.match(asking.decisions[1].description, /assign the Sedna message "Fixture recap VOY-101" to Sam, who Sedna tells/u);
+  assert.equal(asking.decisions[1].description, "assign the Sedna message \"Fixture recap VOY-101\" to Sam, who Sedna tells");
   assert.equal(asking.decisions[1].reversible, false);
   assert.deepEqual([writes(), fake.sent], [[], []], "nothing went out while it waits");
 
@@ -200,7 +209,7 @@ test("sends and assignments ask first unless the person asked; a routine's run a
   assert.deepEqual(routine.decisions.map((entry) => [entry.reversible, entry.strict]), [[false, true], [false, true], [true, false]]);
   assert.equal(routine.after.filter((message) => message.kind === "choice").length, 3, "each leaves a card");
   // A saved draft a routine would send waits for a card too.
-  assert.match((await routine.tools.sednaMail.execute({ action: "send_draft", id: "1004", personAsked: true })).status, /waiting_for_approval/u);
+  assert.equal((await routine.tools.sednaMail.execute({ action: "send_draft", id: "1004", personAsked: true })).status, "waiting_for_approval");
   // And a routine never presses Send on a Sedna draft card for the person.
   const settled = [];
   const cards = buildDraftTools({
@@ -211,7 +220,7 @@ test("sends and assignments ask first unless the person asked; a routine's run a
       return { messages: [] };
     }
   });
-  assert.match((await cards.sendDraft.execute({})).error, /A routine never sends a Sedna draft/u);
+  assert.equal((await cards.sendDraft.execute({})).error, "A routine never sends a Sedna draft: the person presses Send on its card.");
   assert.deepEqual(settled, []);
 });
 
@@ -223,14 +232,14 @@ test("tags and job references on the person's messages; a job reference is made 
   assert.equal((await tools.sednaSort.execute({ action: "untag", id: "1003", tag: "301" })).status, "done");
   assert.deepEqual(fake.messages.find((message) => message.id === "1003").tags, []);
   // Another team's tag, by name or by id, isn't used.
-  assert.match((await tools.sednaSort.execute({ action: "tag", id: "1003", tag: "Ops only" })).error, /No Sedna tag called Ops only in the person's teams/u);
-  assert.match((await tools.sednaSort.execute({ action: "tag", id: "1003", tag: "302" })).error, /isn't one of the person's teams'/u);
+  assert.equal((await tools.sednaSort.execute({ action: "tag", id: "1003", tag: "Ops only" })).error, "No Sedna tag called Ops only in the person's teams. List them with sedna_lists to find its name.");
+  assert.equal((await tools.sednaSort.execute({ action: "tag", id: "1003", tag: "302" })).error, "That tag isn't one of the person's teams', so it isn't used. Nothing was changed.");
   assert.equal((await tools.sednaSort.execute({ action: "link_job", id: "1003", job: "VOY-101" })).status, "done");
   assert.deepEqual(fake.messages.find((message) => message.id === "1003").jobs, ["401"]);
   assert.equal((await tools.sednaSort.execute({ action: "unlink_job", id: "1003", job: "VOY-101" })).status, "done");
-  assert.match((await tools.sednaSort.execute({ action: "link_job", id: "1003", job: "VOY-202" })).error, /No Sedna job reference called VOY-202/u);
+  assert.equal((await tools.sednaSort.execute({ action: "link_job", id: "1003", job: "VOY-202" })).error, "No Sedna job reference called VOY-202 in the person's teams. List them with sedna_lists to find its name.");
 
-  assert.match((await tools.sednaSort.execute({ action: "create_job", name: "VOY-303" })).error, /only when the person asks for a new one/u);
+  assert.equal((await tools.sednaSort.execute({ action: "create_job", name: "VOY-303" })).error, "A job reference is made only when the person asks for a new one in so many words. Offer it instead.");
   assert.equal((await tools.sednaSort.execute({ action: "create_job", name: "VOY-303", type: "voyage", personAsked: true })).status, "done");
   const made = writes().at(-1);
   assert.deepEqual([made.route, made.body.data.attributes, made.body.data.relationships.team.data], ["/2019-01-01/job-reference", { name: "VOY-303", type: "voyage" }, [{ type: "team", id: "11" }]]);
@@ -251,8 +260,8 @@ test("a message is assigned only to an active colleague in its team; Sedna's API
   const { tools } = turn();
   assert.equal((await tools.sednaAssign.execute({ action: "assign", id: "1001", to: "Sam Poe", personAsked: true })).status, "done");
   assert.deepEqual(fake.assignments.get("1001"), ["203"]);
-  assert.match((await tools.sednaAssign.execute({ action: "assign", id: "1001", to: "Lee", personAsked: true })).error, /No active Sedna user called Lee is in the message's team/u);
-  assert.match((await tools.sednaAssign.execute({ action: "assign", id: "1001", to: "Ann", personAsked: true })).error, /No active Sedna user called Ann/u);
+  assert.equal((await tools.sednaAssign.execute({ action: "assign", id: "1001", to: "Lee", personAsked: true })).error, "No active Sedna user called Lee is in the message's team. Nothing was changed.");
+  assert.equal((await tools.sednaAssign.execute({ action: "assign", id: "1001", to: "Ann", personAsked: true })).error, "No active Sedna user called Ann is in the message's team. Nothing was changed.");
   assert.match(tools.sednaAssign.description, /can't take an assignment off/u);
   const read = await tools.sednaMessages.execute({ action: "read", id: "1001" });
   assert.deepEqual(read.result.assignedTo, ["Sam Poe"]);
@@ -268,12 +277,12 @@ test("attachments are saved into the bot's files from Sedna's signed link, and t
   assert.equal(String(await readFile(real(saved.result.saved[0]))), "%PDF-1.4 recap of VOY-101");
   const signed = fake.requests.find((entry) => entry.route.startsWith("/signed/"));
   assert.equal(signed.auth, false, "the signed link is fetched without Sedna's key");
-  assert.match((await tools.sednaAttachments.execute({ action: "save", id: "1001", document: "other.pdf" })).error, /Say which attachment/u);
+  assert.equal((await tools.sednaAttachments.execute({ action: "save", id: "1001", document: "other.pdf" })).error, "Say which attachment by its id or name: recap.pdf (701).");
 
   const notes = await putFile("/files/chat/notes.txt", "Laycan notes");
   const big = await putFile("/files/chat/big.bin", Buffer.alloc(10 * 1024 * 1024 + 1));
-  assert.match((await tools.sednaMail.execute({ action: "save_draft", to: "kim@brokers.example", text: "See attached", attach: [big] })).error, /over 10 MB/u);
-  assert.match((await tools.sednaMail.execute({ action: "save_draft", to: "kim@brokers.example", text: "See attached", attach: ["/files/chat/none.txt"] })).error, /There's no file/u);
+  assert.equal((await tools.sednaMail.execute({ action: "save_draft", to: "kim@brokers.example", text: "See attached", attach: [big] })).error, "/files/chat/big.bin is over 10 MB; attachments added from here are 10 MB at most.");
+  assert.equal((await tools.sednaMail.execute({ action: "save_draft", to: "kim@brokers.example", text: "See attached", attach: ["/files/chat/none.txt"] })).error, "There's no file /files/chat/none.txt among your files.");
   assert.equal(writes().length, 0, "nothing is written for a file that can't go");
   const draft = await tools.sednaMail.execute({ action: "save_draft", to: "kim@brokers.example", subject: "Notes", text: "See attached", attach: [notes] });
   assert.equal(draft.status, "done");
@@ -294,20 +303,20 @@ test("templates and contacts of the person's teams only; contacts change only wh
   const { fake, turn, writes } = await setup(context);
   const { tools, after } = turn();
   assert.deepEqual((await tools.sednaLists.execute({ action: "templates" })).result.map((entry) => entry.name), ["Fixture confirmation", "Signature"]);
-  assert.match((await tools.sednaLists.execute({ action: "template", id: "802" })).error, /isn't one of the person's teams' templates/u);
+  assert.equal((await tools.sednaLists.execute({ action: "template", id: "802" })).error, "That template isn't one of the person's teams' templates. List them with sedna_lists (templates).");
   await tools.sednaDraft.execute({ template: "801", to: "owners@example.com" });
   const card = after.find((message) => message.kind === "draft").body;
   assert.deepEqual([card.subject, card.text, card.sedna.template], ["Fixture confirmed", "Dear owners,\nWe confirm the fixture.", "Fixture confirmation"]);
 
-  assert.match((await tools.sednaLists.execute({ action: "contact", id: "502" })).error, /isn't one of the person's teams' contacts/u);
+  assert.equal((await tools.sednaLists.execute({ action: "contact", id: "502" })).error, NOT_THEIR_CONTACT);
   assert.deepEqual((await tools.sednaLists.execute({ action: "contact", id: "501" })).result.emails, ["kim@brokers.example"]);
-  assert.match((await tools.sednaContacts.execute({ action: "create", firstName: "Ana", company: "Owners Co" })).error, /only when the person asks/u);
+  assert.equal((await tools.sednaContacts.execute({ action: "create", firstName: "Ana", company: "Owners Co" })).error, "Sedna's contacts are added or changed only when the person asks for exactly that. Offer it instead.");
   assert.equal((await tools.sednaContacts.execute({ action: "create", firstName: "Ana", company: "Owners Co", emails: ["ana@owners.example"], personAsked: true })).status, "done");
   assert.deepEqual(fake.contacts.at(-1).teams, ["11"]);
   assert.equal((await tools.sednaContacts.execute({ action: "update", id: "501", title: "Senior broker", personAsked: true })).status, "done");
   const kim = fake.contacts.find((contact) => contact.id === "501");
   assert.deepEqual([kim.title, kim.company, kim.emailAddresses, kim.teams], ["Senior broker", "Brokers Ltd", ["kim@brokers.example"], ["11"]], "a PUT keeps what wasn't changed");
-  assert.match((await tools.sednaContacts.execute({ action: "update", id: "502", title: "x", personAsked: true })).error, /isn't one of the person's teams' contacts/u);
+  assert.equal((await tools.sednaContacts.execute({ action: "update", id: "502", title: "x", personAsked: true })).error, NOT_THEIR_CONTACT);
   assert.equal(writes().length, 2);
 });
 
@@ -316,7 +325,7 @@ test("a change Sedna didn't answer or failed on is never tried again; a brief 42
   const { tools } = turn();
   fake.state.failNext = 500;
   const failed = await tools.sednaMail.execute({ action: "send", to: "kim@brokers.example", text: "Hi", personAsked: true });
-  assert.match(failed.error, /Sedna answered 500, so it isn't known whether the change was made/u);
+  assert.equal(failed.error, "Sedna answered 500, so it isn't known whether the change was made. Say so plainly: the person checks in Sedna before anything is tried again. Don't try again by yourself.");
   assert.equal(writes().length, 1, "never sent again by itself");
   fake.state.busy = 1;
   fake.state.retryAfter = "0";
@@ -348,7 +357,7 @@ test("a routine reads the events feed from where its last run got to, a bounded 
   const many = Array.from({ length: 13 }, (_, n) => fake.receive({ subject: `Many ${n}` }));
   const third = await runOnce();
   assert.deepEqual([third.messages.length, third.more], [10, true]);
-  assert.match(third.note, /the next run carries on from here/u);
+  assert.equal(third.note, "There's more new mail than one run reads (10 messages, 6 pages of Sedna's feed): say so; the next run carries on from here.");
   const fourth = await runOnce();
   assert.deepEqual([...third.messages, ...fourth.messages].map((message) => message.id), many, "every one, once, in order");
   assert.equal(fourth.more, false);

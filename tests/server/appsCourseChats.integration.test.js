@@ -95,7 +95,7 @@ test("Learn to program: asked what's wrong with the code on screen, Coach is tol
   assert.ok(turn.system.includes("  - button Check my answer: runs the script check"), "the app guide, from the published app");
   assert.ok(turn.system.indexOf("# The app guide of \"Learn to program\"") < turn.system.indexOf(brief), "the guide, then the brief");
   assert.ok(turn.asked.includes(`  - Your code (code), typed and not saved yet:\n    \`\`\`\n${code}\n    \`\`\``), "the code on screen, as typed");
-  assert.ok(turn.asked.includes("FAILED test_doubles_three"), "and the tests' last word");
+  assert.ok(turn.asked.endsWith("- What the screen shows:\n  - FAILED test_doubles_three: double(3) should be 6\n)"), "and the tests' last word");
   assert.equal(turn.said, answer);
 });
 
@@ -110,17 +110,5 @@ test("Study: asked about the lesson open, Learner is told its brief and the app,
   assert.ok(turn.system.includes(brief), "the course's brief");
   assert.ok(turn.system.includes("### lesson (screen lesson)"), "the app guide");
   assert.ok(turn.asked.includes("- The record open: Lessons #12 \"💧 Water\"\n  - Lesson (text): Seeds drink water to wake up."), "the lesson on screen");
-  assert.equal(turn.said, answer);
-});
-
-test("Make your own LLM, in Learn to program: asked for a hint on a lesson, Coach is told the course's brief and the app, and sees the code", async (context) => {
-  const answer = "softmax needs the exponent of each score first: try math.exp on each one, then divide by their sum.";
-  const { app, bot, ask, brief } = await courseChat(context, "learn_to_program", answer);
-  assert.equal(bot.name, "Coach", "the app's own bot");
-  const code = "def softmax(scores):\n    total = sum(scores)\n    return [s / total for s in scores]";
-  const turn = await ask("Give me a hint", onScreen(app, { key: "l08", title: "Softmax" }, { label: "Your code", key: "code", value: code, unsaved: true }));
-  assert.ok(turn.system.includes(brief), "the course's brief");
-  assert.ok(turn.system.includes("# The app guide of \"Learn to program\""), "the app guide");
-  assert.ok(turn.asked.includes(code), "the code on screen");
   assert.equal(turn.said, answer);
 });

@@ -261,19 +261,26 @@ test("public screens stay public, never wake a bot, and save exactly what their 
   mine.content[0].rowActions = [{ type: "button", label: "x", do: [{ askBot: { bot: "Otto", task: '="x"' } }, { markObsolete: { record: "=data.me" } }, { go: { screen: "list" } }] }];
   broken.screens.contact.content[1].buttons[0].do[0].create.values = { name: '="x"' };
   broken.screens.edit_me.content.push({ type: "button", label: "Sneak", do: [{ update: { record: "=data.me", set: { name: '="x"' } } }] });
-  const messages = checkApp(broken, tables).map((error) => `${error.path}: ${error.message}`).join("\n");
-  for (const expected of [
-    /public\.home: must name a public screen/u,
-    /public\.signIn: "own" records need visitors to sign in/u,
-    /public\.tables\.users\.owner: must name an email field/u,
-    /public\.tables\.deals: uses the earlier visitor rules \(read, owner, create, update\)\. List what visitors may reach instead/u,
-    /screens\.mine\.data\.me: visitors can't list users: add "list" to public\.tables\.users\.can/u,
-    /rowActions\[0\]\.do\[0\]: .*never ask a bot or mark records obsolete/u,
-    /rowActions\[0\]\.do\[1\]: .*never ask a bot/u,
-    /rowActions\[0\]\.do\[2\]\.go\.screen: a public screen can only go to another public screen/u,
-    /create\.values: on a public screen, a form adds exactly what it shows/u,
-    /screens\.edit_me\.content\[1\]\.do\[0\]: on a public screen, only an edit form's button can change its record/u
-  ]) assert.match(messages, expected);
+  const messages = checkApp(broken, tables).map((error) => `${error.path}: ${error.message}`);
+  assert.deepEqual(messages, [
+    'public.tables.deals.read: deals has no field "stagee". Did you mean "stage"?',
+    'public.home: must name a public screen: contact, mine, edit_me.',
+    'public.tables.users.owner: must name an email field of this table.',
+    'public.signIn: "own" records need visitors to sign in: set signIn to required.',
+    "public.tables.users.write: name is the owner, which the server fills in with the visitor's email: leave it out of write.",
+    'public.tables.deals: uses the earlier visitor rules (read, owner, create, update). List what visitors may reach instead: can (any of list, get, create, update, delete), rows (all, own or a formula), owner, and the fields they read and write, e.g. { "can": ["list", "get", "update"], "rows": "own", "owner": "email", "read": ["name", "status"], "write": ["name"] }.',
+    "screens.mine.data.me: visitors can't list users: add \"list\" to public.tables.users.can.",
+    "screens.contact.content[1].fields[1]: visitors can't write users.email: add \"email\" to public.tables.users.write.",
+    "screens.mine.data.won: visitors can't list deals: add \"list\" to public.tables.deals.can.",
+    "screens.mine.data.won.groupBy: visitors can't read deals.stage: add \"stage\" to public.tables.deals.read.",
+    'screens.contact.content[1].buttons[0].do[0].create.values: on a public screen, a form adds exactly what it shows: "=form.values".',
+    'screens.mine.content[0].rowActions[0].do[1].markObsolete.record: must name a single-record query.',
+    'screens.mine.content[0].rowActions[0].do[0]: on a public screen, steps can go, notify, open or close a dialog, set a screen value, or save a form; never ask a bot or mark records obsolete.',
+    'screens.mine.content[0].rowActions[0].do[1]: on a public screen, steps can go, notify, open or close a dialog, set a screen value, or save a form; never ask a bot or mark records obsolete.',
+    'screens.mine.content[0].rowActions[0].do[2].go.screen: a public screen can only go to another public screen.',
+    "screens.edit_me.content[1].do[0]: on a public screen, only an edit form's button can change its record.",
+    'screens.edit_me.content[1].do[0].update.set: on a public screen, a form saves exactly what it shows: "=form.values".'
+  ]);
   const both = app();
   both.screens.edit.content[1].table = "users";
   assert.match(checkApp(both, tables).map((error) => error.message).join("\n"), /exactly one of record \(to edit\) or table/u);
@@ -321,21 +328,23 @@ test("visitor access lists what visitors may reach, and every public screen must
   broken.public.signIn = "none";
   Object.assign(broken.public.tables.users, { can: ["list", "create", "update", "remove"], read: ["name"], write: ["name", "email"] });
   broken.public.tables.deals = { can: ["list", "update"], rows: "=stagee", read: "salesperson", create: true };
-  const messages = checkApp(broken, tables).map((error) => `${error.path}: ${error.message}`).join("\n");
-  for (const expected of [
-    /public\.signIn: "own" records need visitors to sign in/u,
-    /public\.tables\.users\.can: lists what visitors may do: any of list, get, create, update, delete/u,
-    /public\.tables\.users\.write: email is the owner, which the server fills in/u,
-    /screens\.mine\.content\[0\]: visitors can't open records of users: add "get" to public\.tables\.users\.can/u,
-    /screens\.mine\.content\[2\]\.buttons\[0\]\.do\[0\]\.create\.preset\.status: visitors can't write users\.status: add "status" to public\.tables\.users\.write/u,
-    /screens\.edit\.content\[0\]\.fields\[1\]: visitors can't read users\.status: add "status" to public\.tables\.users\.read/u,
-    /public\.tables\.deals\.rows: .*stagee/u,
-    /public\.tables\.deals\.can: visitors may only change their own records: update needs rows: own/u,
-    /public\.tables\.deals\.read: lists field names/u,
-    /public\.tables\.deals\.create: isn't a visitor setting/u,
-    /screens\.mine\.data\.won\.groupBy: visitors can't read deals\.salesperson/u
-  ]) assert.match(messages, expected);
-  assert.doesNotMatch(messages, /left_on/u, "screens visitors never see aren't held to it");
+  const messages = checkApp(broken, tables).map((error) => `${error.path}: ${error.message}`);
+  assert.deepEqual(messages, [
+    'public.tables.deals.rows: deals has no field "stagee". Did you mean "stage"?',
+    'public.tables.users.can: lists what visitors may do: any of list, get, create, update, delete.',
+    'public.signIn: "own" records need visitors to sign in: set signIn to required.',
+    "public.tables.users.write: email is the owner, which the server fills in with the visitor's email: leave it out of write.",
+    "public.tables.deals.create: isn't a visitor setting; settings are can, rows, owner, read, write.",
+    'public.tables.deals.rows: Unknown variable: stagee',
+    'public.tables.deals.can: visitors may only change their own records: update needs rows: own.',
+    'public.tables.deals.read: lists field names, like ["name", "email"].',
+    "screens.mine.content[0]: visitors can't open records of users: add \"get\" to public.tables.users.can.",
+    "screens.edit.content[0].fields[1]: visitors can't read users.status: add \"status\" to public.tables.users.read.",
+    "screens.mine.content[2].buttons[0].do[0].create.preset.status: visitors can't write users.status: add \"status\" to public.tables.users.write.",
+    "screens.mine.data.won.groupBy: visitors can't read deals.salesperson: add \"salesperson\" to public.tables.deals.read.",
+    "screens.mine.data.won.sum: visitors can't read deals.amount: add \"amount\" to public.tables.deals.read."
+  ]);
+  assert.doesNotMatch(messages.join("\n"), /left_on/u, "screens visitors never see aren't held to it");
 
   const linked = [...tables, { id: "t_notes", key: "notes", label: "Notes", obsolete: false, fields: [field("f_note", "note", "text"), field("f_deal", "deal", "link", { target: "t_deals" })] }];
   const notes = { home: "add", public: { home: "add", tables: { notes: { can: ["create"], write: ["note", "deal"] } } }, screens: { add: { public: true, content: [{ type: "text", value: "Hi" }] } } };

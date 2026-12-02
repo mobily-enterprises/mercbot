@@ -121,6 +121,8 @@ test("one account reads as Connect apps lists it, for the screen waiting for its
 });
 
 test("another home's account is not found", async () => {
+  const names = async () => Promise.all(Object.values(accounts).map(nameOf));
+  const before = await names();
   for (const [person, method, path] of [
     [kim, "get", `${homeB.url}/plugin-accounts/${accounts.patInA}`],
     [kim, "get", `${homeA.url}/plugin-accounts/${accounts.samInB}`],
@@ -133,8 +135,7 @@ test("another home's account is not found", async () => {
     assert.equal(answer.status, 404, `${person.name} ${method} ${path}: ${JSON.stringify(answer.body)}`);
     assert.equal(answer.body.code, "integrations_account_not_found");
   }
-  assert.equal(await nameOf(accounts.samInB), "Sam's in B");
-  assert.notEqual(await nameOf(accounts.kimInB), "Not yours");
+  assert.deepEqual(await names(), before, "no account was renamed or removed");
 });
 
 test("who can use an account is no longer switched: the old switch's route is gone, and the account stays the home's", async () => {

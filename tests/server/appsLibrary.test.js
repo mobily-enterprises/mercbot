@@ -27,7 +27,7 @@ const app = (content, data = {}) => ({
     item: { params: { id: { type: "string" } }, title: "=data.item.name", parent: "list", data: { item: { record: "items", id: "=params.id" } }, content: [{ type: "field", label: "Quantity", value: "=data.item.qty" }] }
   }
 });
-const messages = (definition, options) => checkApp(definition, tables, options).map((error) => `${error.path}: ${error.message}`);
+const messages = (definition, options, given = tables) => checkApp(definition, given, options).map((error) => `${error.path}: ${error.message}`);
 const piece = (extra = {}) => ({ type: "records", kind: "list", from: "items", name: "item", title: "=row.name", supporting: "=row.aisle", empty: "Nothing yet.", ...extra });
 const at = "screens.list.content[0]";
 
@@ -264,8 +264,9 @@ test("a record piece without fields shows its record without a grid", () => {
 
 test("a piece's filter that can't run in the database is named at the piece's own where", () => {
   const worked = { ...tables[0], fields: [...tables[0].fields, field("f_low", "low", "yesno", { formula: "=qty < 1.0" })] };
-  const refused = checkApp(app([piece({ where: "=low" })]), [worked]).map((error) => error.path);
-  assert.ok(refused.length && refused.every((path) => path === `${at}.where`), JSON.stringify(refused));
+  assert.deepEqual(messages(app([piece({ where: "=low" })]), undefined, [worked]), [
+    `${at}.where: "low" is a calculated field, and a filter runs in the database, where it isn't stored, so it can't use it yet.`
+  ]);
 });
 
 test("a section title, and a records piece's label, may carry an icon on a tonal tile; an unknown icon is refused", () => {

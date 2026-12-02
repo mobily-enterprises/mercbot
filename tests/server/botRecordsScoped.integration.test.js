@@ -67,7 +67,9 @@ async function setup(context) {
 }
 
 test("the Team list, the chat list, a chat, search and the directory read only the request's home", async (context) => {
-  const { records, handles, systemContext, bots, newHome, seedBot } = await setup(context);
+  const { knex, records, handles, systemContext, bots, newHome, seedBot } = await setup(context);
+  /** The ids and kinds of a chat's messages, as the database holds them. */
+  const messagesOf = async (chatId) => (await knex("messages").where({ conversation_id: chatId }).orderBy("id").select("id", "kind")).map((row) => [String(row.id), row.kind]);
   const seeded = new Map();
   const seed = async (home) => seeded.set(home, await seedBot(home));
   const touched = [handles.bots, handles.conversations, handles.chatPeople, handles.chatBots, handles.messages];
@@ -87,10 +89,10 @@ test("the Team list, the chat list, a chat, search and the directory read only t
 
   // The cursor is the database's snapshot horizon, which moves on; the messages are the home's.
   const chat = await scoped(async (home) => (await bots.chat.messages(seeded.get(home).chatId, {}, home.options)).messages.map((message) => [message.id, message.kind]));
-  assert.ok(chat.answer.some(([, kind]) => kind === "text"));
+  assert.deepEqual([...chat.answer].sort(), (await messagesOf(chat.mine.chatId)).sort(), "the home's chat's own messages");
 
   const found = await scoped(async (home) => (await bots.search(WORDS, home.options)).messages.map((message) => message.id));
-  assert.equal(found.answer.length, 1, "the home's own message only");
+  assert.deepEqual(found.answer, (await messagesOf(found.mine.chatId)).filter(([, kind]) => kind === "text").map(([id]) => id), "the home's own message only");
 
   const directory = await scoped(async (home) => ({
     bots: await records.directory.listHomeBots(home.options),
@@ -114,8 +116,8 @@ test("the Team list, the chat list, a chat, search and the directory read only t
     botName: "Scoped",
     workspaceId: home.homeId
   });
-  await assert.rejects(bots.chat.messages(theirs.chatId, {}, home.options), (error) => error.statusCode === 404);
-  await assert.rejects(bots.listedBot(theirs.botId, home.options), /not found/iu);
+  await assert.rejects(bots.chat.messages(theirs.chatId, {}, home.options), { statusCode: 404, code: "bots_chat_not_found" });
+  await assert.rejects(bots.listedBot(theirs.botId, home.options), { statusCode: 404, code: "bots_bot_not_found", message: "Bot not found." });
 });
 
 test("the Team list and the chat list cost as many statements for 10 bots in 10 chats as for 200", async (context) => {

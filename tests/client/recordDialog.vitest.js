@@ -84,8 +84,11 @@ async function rendered(props, act = async () => {}) {
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
   app.mixin({ async serverPrefetch() { if (this.$.type === RecordDialog) await act(this.$.setupState); } });
   const html = (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
-  return { html, emitted, text: html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim() };
+  return { html, emitted, text: words(html) };
 }
+const words = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+/** What the dialog's Related says, in words. */
+const relatedIn = (html) => words(/<section[^>]*data-testid="record-related"[^>]*>([\s\S]*?)<\/section>/u.exec(html)?.[1] ?? "");
 /** Until the dialog's linked records have come, or failed to: it reads them as it opens. */
 const settle = (dialog) => vi.waitFor(() => expect(dialog.relatedLoading).toBe(false));
 
@@ -98,33 +101,29 @@ beforeEach(() => {
 
 describe("a record's Related", () => {
   it("lists the records linking to it, by table", async () => {
-    const { text } = await rendered({ record: { id: "5", f1: "Ann" } }, settle);
-    expect(text).toContain("Related");
-    expect(text).toContain("To-dos · 1");
-    expect(text).toContain("Call 5");
+    const { html } = await rendered({ record: { id: "5", f1: "Ann" } }, settle);
+    expect(relatedIn(html)).toBe("Related To-dos · 1 Call 5");
   });
 
   it("says when they couldn't be read, with Try again, rather than leaving them out", async () => {
     api.related = async () => {
       throw new Error("offline");
     };
-    const { html, text } = await rendered({ record: { id: "5", f1: "Ann" } }, settle);
-    expect(html).toContain("data-testid=\"record-related\"");
-    expect(text).toContain("The records linked to this one didn't load. Try again");
+    const { html } = await rendered({ record: { id: "5", f1: "Ann" } }, settle);
+    expect(relatedIn(html)).toBe("Related The records linked to this one didn't load. Try again");
   });
 
   it("shows the records of the record open now, never an earlier read that answered late", async () => {
     let answerFirst;
     api.related = (_table, id) => (id === "5" ? new Promise((resolve) => { answerFirst = () => resolve({ groups: relatedOf("5") }); }) : Promise.resolve({ groups: relatedOf(id) }));
-    const { text } = await rendered({ record: { id: "5", f1: "Ann" } }, async (dialog) => {
+    const { html } = await rendered({ record: { id: "5", f1: "Ann" } }, async (dialog) => {
       const later = dialog.loadRelated({ id: "6", f1: "Bea" });
       await later;
       answerFirst();
       // jskit-test: fixed-wait - the window in which the earlier record's late answer must not take the place of the records shown
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
-    expect(text).toContain("Call 6");
-    expect(text).not.toContain("Call 5");
+    expect(relatedIn(html)).toBe("Related To-dos · 1 Call 6");
   });
 });
 

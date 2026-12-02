@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, directChat, expect, homeApi, makeChat, openShell, shell, test, textContrast, type Page } from "./harness";
+import { connectTestDb, deleteBot, expect, homeApi, makeBot, makeChat, openShell, shell, test, textContrast, type MadeBot, type Page } from "./harness";
 
 // What a bot knows (D-107): the Knowledge section of its card's Details tab (beside its direct chat,
 // D-112), under its Instructions. Each test makes its own bot in the owner's fixture home, its direct chat with no
@@ -11,10 +11,9 @@ import { connectTestDb, directChat, expect, homeApi, makeChat, openShell, shell,
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
-type Bot = { id: string; name: string; chatId: string };
-const card = (page: Page, bot: Bot) => shell.details(page, `${bot.name}'s card`);
-const section = (page: Page, bot: Bot) => card(page, bot).getByRole("region", { name: "Knowledge" });
-const piece = (page: Page, bot: Bot, title: string) => section(page, bot).locator(`[data-knowledge="${title}"]`);
+const card = (page: Page, bot: MadeBot) => shell.details(page, `${bot.name}'s card`);
+const section = (page: Page, bot: MadeBot) => card(page, bot).getByRole("region", { name: "Knowledge" });
+const piece = (page: Page, bot: MadeBot, title: string) => section(page, bot).locator(`[data-knowledge="${title}"]`);
 const editor = (page: Page) => page.getByRole("dialog").filter({ has: page.locator(".mb-kedit") });
 /** Where a screenshot goes: SHOTS_DIR when a run collects them, else the test's own output folder. */
 const shot = (info: TestInfo, name: string) => (process.env.SHOTS_DIR ? path.join(process.env.SHOTS_DIR, name) : info.outputPath(name));
@@ -25,27 +24,8 @@ const GUIDE = [
   "# Deliveries\n\nDelivery to Fremantle costs $12 and takes two days."
 ].join("\n\n");
 
-/** A bot made through the API, with its direct chat, the chat it starts in, past its introduction. */
-async function makeBot(page: Page): Promise<Bot> {
-  const name = `Sage ${Date.now().toString(36)}`;
-  const { bot } = await (await homeApi(page)).post("/bots", { name, color: "#1E86FC" });
-  const chat = await directChat(page, String(bot.id));
-  const knex = connectTestDb();
-  try {
-    await knex("conversations").where({ id: chat.id }).update({ onboarding_step: null });
-  } finally {
-    await knex.destroy();
-  }
-  return { id: String(bot.id), name, chatId: String(chat.id) };
-}
-
-async function deleteBot(page: Page, bot: Bot) {
-  if (page.url() !== "about:blank") await page.goto("about:blank");
-  await (await homeApi(page)).del(`/bots/${bot.id}`);
-}
-
 /** The bot's direct chat, past the first-run introduction a new account sees once, with its card open at Knowledge. */
-async function openKnowledge(page: Page, bot: Bot) {
+async function openKnowledge(page: Page, bot: MadeBot) {
   await openShell(page, `?chat=${bot.chatId}`);
   await shell.chat(page).getByRole("button", { name: `${bot.name} details` }).click();
   await card(page, bot).getByRole("tab", { name: "Details" }).click();
@@ -55,7 +35,7 @@ async function openKnowledge(page: Page, bot: Bot) {
 }
 
 /** Sends `text` in the bot's direct chat and resolves once the bot's reply is in. */
-async function say(page: Page, bot: Bot, text: string) {
+async function say(page: Page, bot: MadeBot, text: string) {
   const composer = shell.chat(page).getByRole("textbox", { name: `Message ${bot.name}` });
   const replied = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith(`/chats/${bot.chatId}/reply`));
   await composer.fill(text);
@@ -64,7 +44,7 @@ async function say(page: Page, bot: Bot, text: string) {
 }
 
 /** Pastes a piece of text in the editor and adds it. */
-async function addText(page: Page, bot: Bot, title: string, text: string) {
+async function addText(page: Page, bot: MadeBot, title: string, text: string) {
   await section(page, bot).getByRole("button", { name: "Add text" }).click();
   const dialog = editor(page);
   await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
@@ -75,7 +55,7 @@ async function addText(page: Page, bot: Bot, title: string, text: string) {
 }
 
 test("Knowledge: short text is always in mind, a long guide is searched first, and the bot says where its answers came from", async ({ page }) => {
-  const bot = await makeBot(page);
+  const bot = await makeBot(page, `Sage ${Date.now().toString(36)}`);
   try {
     await openKnowledge(page, bot);
     const known = section(page, bot);
@@ -117,12 +97,12 @@ test("Knowledge: short text is always in mind, a long guide is searched first, a
     await say(page, bot, "What do you know about Fremantle?");
     await expect(shell.chat(page).getByText("My knowledge doesn't say anything about Fremantle.")).toBeVisible();
   } finally {
-    await deleteBot(page, bot);
+    await deleteBot(page, bot.id);
   }
 });
 
 test("Rooms memory: a bot's card shows what it remembers of its public rooms and links to the home's common knowledge, whose entry's author removes it", async ({ page }) => {
-  const bot = await makeBot(page);
+  const bot = await makeBot(page, `Sage ${Date.now().toString(36)}`);
   const stamp = Date.now().toString(36);
   const said = `The tomatoes go in on the fourteenth (${stamp}).`;
   const knex = connectTestDb();
@@ -138,7 +118,7 @@ test("Rooms memory: a bot's card shows what it remembers of its public rooms and
     const shed = await makeChat(page, { title: `Shed ${stamp}`, bots: [bot.id] });
     await api.post(`/chats/${shed.id}/messages`, { text: `The mower's blade is blunt (${stamp}).` });
     await api.del(`/chats/${shed.id}`);
-    await expect.poll(async () => (await api.get(`/bots/${bot.id}/rooms-memory`)).roomsMemory?.text || "", { timeout: 20000 }).toContain(said);
+    await expect.poll(async () => (await api.get(`/bots/${bot.id}/rooms-memory`)).roomsMemory?.text || "").toContain(said);
     // Common knowledge, as a yes on its card writes it: asked for by the bot's maker, through the bot.
     const made = await knex("bots").where({ id: bot.id }).first();
     expect(made.made_by, "the bot's maker").toBeTruthy();
@@ -172,12 +152,12 @@ test("Rooms memory: a bot's card shows what it remembers of its public rooms and
     if (entryId) await knex("common_knowledge").where({ id: entryId }).del();
     await knex.destroy();
     if (gardenId) await (await homeApi(page)).del(`/chats/${gardenId}`);
-    await deleteBot(page, bot);
+    await deleteBot(page, bot.id);
   }
 });
 
 test("Knowledge: a file is added from the computer and read; one that can't be says what to do and offers Try again", async ({ page }) => {
-  const bot = await makeBot(page);
+  const bot = await makeBot(page, `Sage ${Date.now().toString(36)}`);
   try {
     await openKnowledge(page, bot);
     await section(page, bot).getByLabel("Add file").setInputFiles([
@@ -193,13 +173,13 @@ test("Knowledge: a file is added from the computer and read; one that can't be s
     const listed = await (await homeApi(page)).get(`/files?folder=${encodeURIComponent("/files/bot/Knowledge")}&bot=${bot.id}`);
     expect(JSON.stringify(listed)).toContain("Price list.txt");
   } finally {
-    await deleteBot(page, bot);
+    await deleteBot(page, bot.id);
   }
 });
 
 // The section and its editor beside the card's other sections, at desktop and phone width, light and dark.
 test("Knowledge looks like the rest of the app, on a desktop and a phone, light and dark", async ({ page }, info) => {
-  const bot = await makeBot(page);
+  const bot = await makeBot(page, `Sage ${Date.now().toString(36)}`);
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light" });
@@ -233,6 +213,6 @@ test("Knowledge looks like the rest of the app, on a desktop and a phone, light 
       }
     }
   } finally {
-    await deleteBot(page, bot);
+    await deleteBot(page, bot.id);
   }
 });

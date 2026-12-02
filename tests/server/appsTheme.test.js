@@ -5,7 +5,7 @@ import { DEFAULT_THEME, __testables, appLook, checkTheme, effectiveTheme, onColo
 const { contrast } = __testables;
 
 // App themes (D-35, stage 3): fixed choices, a colour that seeds the app's scheme, readable text.
-test("a theme is fixed choices with a colour that seeds a scheme readable in light and dark", () => {
+test("a theme is fixed choices and a colour, in light, dark or each person's own mode, and anything else is refused in words", () => {
   assert.deepEqual(checkTheme({ ...DEFAULT_THEME }), []);
   assert.equal(DEFAULT_THEME.mode, "system", "light or dark follows each person's own choice");
   // The scheme's tones, not the colour itself, are drawn, so a pale or a dark colour works in either mode.
@@ -17,9 +17,15 @@ test("a theme is fixed choices with a colour that seeds a scheme readable in lig
   assert.deepEqual(checkTheme({ ...DEFAULT_THEME, logo: "data:image/svg+xml;base64,PHN2Zz4=" }), ["The logo must be a PNG, JPEG or WebP picture."], "no SVG (it could carry script)");
   assert.deepEqual(checkTheme({ ...DEFAULT_THEME, logo: `data:image/png;base64,${"A".repeat(300000)}` }), ["The logo must be 200 KB or smaller."]);
   assert.deepEqual(checkTheme({ density: "compact" }, { partial: true }), [], "an app's override is partial");
+});
+
+test("text on a colour is white on a dark one and black on a pale one, by contrast", () => {
   assert.equal(onColor("#1C1C1C"), "#FFFFFF");
   assert.equal(onColor("#FFEE58"), "#000000");
   assert.equal(contrast("#FFFFFF", "#000000"), 21);
+});
+
+test("a theme's override replaces only the settings it gives", () => {
   assert.deepEqual(effectiveTheme({ ...DEFAULT_THEME, corners: "round" }, { color: "#0B7A5B" }), { ...DEFAULT_THEME, corners: "round", color: "#0B7A5B" });
 });
 
@@ -34,11 +40,14 @@ test("an app wears its own colour until the home chooses a look, then the home's
 
 test("an app's style may not restyle the platform's parts, use colours of its own or force a rule (D-179)", async () => {
   const { checkStyle } = await import("../../packages/apps/src/server/appStyle.js");
-  const refused = (css) => checkStyle(css, { rails: true }).errors.map((error) => error.message.split(":")[0]);
-  assert.deepEqual(refused(".v-btn { border-radius: 999px }"), ["\".v-btn\" restyles one of the platform's parts"]);
-  assert.deepEqual(refused(".x-hero { color: #6D28D9 }"), ['"color']);
-  assert.deepEqual(refused(".x-hero { background: linear-gradient(90deg, rgba(109, 40, 217, 0.2), transparent) }"), ['"background']);
-  assert.deepEqual(refused(".x-note { color: rgb(var(--v-theme-primary)) !important }"), ['"color']);
+  const refused = (css) => checkStyle(css, { rails: true }).errors.map((error) => `${error.path}: ${error.message}`);
+  const OWN_COLOUR = "is a colour of the app's own: use the theme's colours, which follow its colour, the home's look and dark mode: rgb(var(--v-theme-primary)), rgba(var(--v-theme-on-surface), 0.6), --v-theme-primary-container, --v-theme-error and the rest.";
+  assert.deepEqual(refused(".v-btn { border-radius: 999px }"), [
+    "style (line 1): \".v-btn\" restyles one of the platform's parts: the platform draws its own parts (buttons, cards, chips, fields, lists, tables, progress bars), the Material 3 way in every app and in dark mode: leave them be, and style only what's inside your own parts, by their classes (.x-…)."
+  ]);
+  assert.deepEqual(refused(".x-hero { color: #6D28D9 }"), [`style (line 1): "color: #6D28D9" ${OWN_COLOUR}`]);
+  assert.deepEqual(refused(".x-hero { background: linear-gradient(90deg, rgba(109, 40, 217, 0.2), transparent) }"), [`style (line 1): "background: linear-gradient(90deg, rgba(109, 40, 217, 0.2), transparent)" ${OWN_COLOUR}`]);
+  assert.deepEqual(refused(".x-note { color: rgb(var(--v-theme-primary)) !important }"), ["style (line 1): \"color: … !important\" fights the platform's own styles: leave !important out, and style your own parts."]);
   // The theme's own colours, inside the app's own parts, are welcome; a public view's style isn't on the rail.
   assert.deepEqual(refused(".x-lesson-text { color: rgb(var(--v-theme-on-surface)); background: rgba(var(--v-theme-primary-container), 0.6) }"), []);
   assert.deepEqual(checkStyle(".v-btn { color: #fff !important }").errors, []);

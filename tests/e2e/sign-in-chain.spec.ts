@@ -115,12 +115,16 @@ function standInGmail() {
 
 /**
  * A pass-through to Chromium's remote control that keeps every command the computer manager sends, and the events that
- * reach the sessions it opened on tabs itself: the sign-in chain's (Puppeteer's own sessions come from auto-attach).
+ * reach the sign-in chain's sessions. The manager opens sessions on tabs itself (Puppeteer's own come from auto-attach)
+ * for the chain, the recorder (recorder.js, its page script) and a tab's history (browserTabs.js); the chain's is the
+ * one whose first command is Page.enable, as signInChain.js follows a tab, the recorder's starting with Runtime.enable
+ * and the history's with Page.getNavigationHistory.
  */
 function countingProxy(endpoint: string) {
   const commands: { method: string; session: string }[] = [];
   const chainEvents: { method: string; url: string }[] = [];
   const chainSessions = new Set<string>();
+  const tabSessions = new Set<string>();
   const tabs = new Set<string>();
   const attaching = new Map<number, string>();
   const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
@@ -132,6 +136,7 @@ function countingProxy(endpoint: string) {
       const message = data.toString();
       const { id, method, params, sessionId = "" } = JSON.parse(message);
       commands.push({ method, session: sessionId });
+      if (tabSessions.delete(sessionId) && method === "Page.enable") chainSessions.add(sessionId);
       if (method === "Target.attachToTarget") attaching.set(id, params.targetId);
       if (browser.readyState === WebSocket.OPEN) browser.send(message);
       else waiting.push(message);
@@ -140,7 +145,7 @@ function countingProxy(endpoint: string) {
       const message = data.toString();
       const { id, method, params, result, sessionId = "" } = JSON.parse(message);
       if (params?.targetInfo?.type === "page") tabs.add(params.targetInfo.targetId);
-      if (!sessionId && result?.sessionId && tabs.has(attaching.get(id) ?? "")) chainSessions.add(result.sessionId);
+      if (!sessionId && result?.sessionId && tabs.has(attaching.get(id) ?? "")) tabSessions.add(result.sessionId);
       if (method && chainSessions.has(sessionId)) chainEvents.push({ method, url: params?.url || params?.frame?.url || "" });
       client.send(message);
     });

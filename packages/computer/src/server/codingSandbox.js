@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { GATEWAY_INSIDE, PROXY_ENV, START_FORWARDER, sandboxGateway } from "@local/files/gateway";
 import { folderMount, runSandboxed, sandboxPlace, sandboxSpec, toolsDir } from "@local/files/gvisor";
 
@@ -25,6 +24,7 @@ export const SIGN_IN_HOME = "/profile/.coding";
 
 // How long a sandbox may take to show this server it has exactly its folders.
 const CHECK_MS = 20000;
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // A coding sandbox's first steps. It leaves a mark only it and this server know ($1) in each folder
 // it was given and waits for this server to find each mark where that folder is (`marked`) and say
@@ -86,10 +86,9 @@ async function marked(dirs, mark) {
  * @param {(argv: string[]) => string[]} [options.terminal] for a sign-in: the window on the
  *   computer's screen it runs in, given runsc's command line
  * @param {typeof CODING_LIMITS} [options.limits]
- * @param {number} [options.checkMs] how long it may take to show it has exactly its folders
  */
 export async function startCodingSandbox({
-  runtimeEnv, home, project = null, argv, env, maxSeconds, onOutput, terminal, limits = CODING_LIMITS, checkMs = CHECK_MS
+  runtimeEnv, home, project = null, argv, env, maxSeconds, onOutput, terminal, limits = CODING_LIMITS
 }) {
   const place = sandboxPlace("coding");
   const gatewayDir = path.join(place.dir, "gateway");
@@ -144,7 +143,8 @@ export async function startCodingSandbox({
   });
   (async () => {
     const dirs = [home, ...(project ? [project.source] : [])];
-    for (const deadline = Date.now() + checkMs; !ended && Date.now() < deadline; await delay(50)) {
+    // The module's own clock and timer (performance.now, setTimeout), which a test moves (tests/support/moduleClock.mjs).
+    for (const deadline = performance.now() + CHECK_MS; !ended && performance.now() < deadline; await pause(50)) {
       if (await marked(dirs, mark)) {
         await fs.writeFile(path.join(gatewayDir, "go"), "");
         return;

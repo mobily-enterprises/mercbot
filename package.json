@@ -25,7 +25,7 @@
     "build:home": "VITE_SURFACE=home vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "jskit test --import=./tests/support/testFile.mjs --test-global-setup=./tests/support/unitRun.mjs 'tests/server/!(*.integration).test.js'",
+    "test": "jskit test --databases --test-global-setup=./tests/support/nodeRun.mjs",
     "test:client": "vitest run tests/client",
     "test:e2e": "playwright test tests/e2e",
     "db:prepare": "node ./scripts/prepare-database.js",
@@ -36,14 +36,23 @@
     "db:migrate:status": "knex --knexfile ./knexfile.js migrate:list",
     "jskit:update": "npx --yes @jskit-ai/jskit-catalog@latest update",
     "jskit:check": "jskit check",
-    "verify": "npm run jskit:check && npm run lint && npm run test && npm run test:database && npm run test:toolbox && npm run test:migrations && npm run test:client && npm run test:e2e",
-    "test:database": "jskit test --import=./tests/support/testFile.mjs --test-global-setup=./tests/support/databaseRun.mjs tests/server/*.integration.test.js tests/server/characterization/*.integration.test.js",
-    "test:toolbox": "jskit test --import=./tests/support/testFile.mjs --test-global-setup=./tests/support/toolboxRun.mjs 'tests/server/toolbox/*.test.js'",
-    "test:files": "jskit test --import=./tests/support/testFile.mjs --test-global-setup=./tests/support/databaseRun.mjs",
+    "verify": "jskit verify",
+    "test:toolbox": "jskit test --databases --test-global-setup=./tests/support/toolboxRun.mjs 'tests/server/toolbox/*.toolbox.js'",
     "test:migrations": "APP_ENV=test jskit migration-history",
     "postinstall": "patch-package",
     "bench": "jskit test tests/bench/*.bench.js",
     "check:templates": "node ./scripts/check-templates.mjs"
+  },
+  "jskitVerify": {
+    "parts": [
+      "jskit:check",
+      "lint",
+      "test",
+      "test:toolbox",
+      "test:migrations",
+      "test:client",
+      "test:e2e"
+    ]
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.93",

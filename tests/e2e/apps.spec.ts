@@ -1,6 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { HOME, botNamed, connectTestDb, directChat, expect, holdDraftReads, homeApi, homeWithBen, openShell, seedMessage, shell, test, textContrast, type Page } from "./harness";
+import { HOME, botNamed, connectTestDb, deleteBot, directChat, expect, holdDraftReads, homeApi, homeWithBen, makeBot, openShell, seedMessage, shell, test, textContrast, type Page } from "./harness";
+import type { FrameLocator } from "@playwright/test";
+import { homeAdditions } from "../support/homeAdditions.mjs";
 
 // Apps (D-35), on the Test Preview target only: its fixtures give the owner's home a Contacts table
 // (Ana Ruiz, Ben Okafor, Carla Mendes), a bot called Otto, a published Contacts app pinned in the
@@ -15,6 +17,21 @@ test.use({ apiGuard: true });
 test.describe.configure({ mode: "serial" });
 
 const snackbar = (page: Page) => page.locator(".v-snackbar__content");
+
+/**
+ * The app's main list as shown, each item with the heading of its group: [heading, the item's text up to its first
+ * line's end], in order.
+ */
+const groupsOf = (app: FrameLocator) => app.getByRole("main").locator(".app-list__heading, .app-list__item").evaluateAll((entries) => {
+  let heading = "";
+  const items: string[][] = [];
+  for (const entry of entries) {
+    const text = (entry as HTMLElement).innerText.trim();
+    if (entry.classList.contains("app-list__heading")) heading = text;
+    else items.push([heading, entry.querySelector(".v-list-item-title")?.textContent?.trim() ?? text]);
+  }
+  return items;
+});
 
 /** What's said in a chat, newest page (GET /chats/:id/messages); while it can't be read, its refusal, for the failure. */
 async function chatText(page: Page, chatId: string) {
@@ -155,19 +172,19 @@ test.describe("a draft", () => {
   });
 
   test("the Builder's draft card publishes the draft from the chat", async ({ page }) => {
-    const api = await homeApi(page);
-    // A copy of its own whatever ran before: a template makes one app in a home, and another only when asked (again).
-    const { app } = await api.post("/apps-templates/stock/install", { again: true });
-    const name = `Builder ${Date.now().toString(36)}`;
-    const { bot } = await api.post("/bots", { name, color: "#1E86FC" });
     const knex = connectTestDb();
+    // The Stock app, with what its install brought, and the bot are taken away when the test ends
+    // (tests/support/homeAdditions.mjs).
+    const additions = await homeAdditions(knex);
     try {
+      // A copy of its own whatever ran before: a template makes one app in a home, and another only when asked (again).
+      const { app } = await (await homeApi(page)).post("/apps-templates/stock/install", { again: true });
+      const name = `Builder ${Date.now().toString(36)}`;
       // The card the Builder posts after app_save_draft, in the person's direct chat with it, past its greeting.
-      const chat = await directChat(page, String(bot.id));
-      await knex("conversations").where({ id: chat.id }).update({ onboarding_step: null });
-      const { workspace_id: homeId } = await knex("conversations").where({ id: chat.id }).first();
+      const bot = await makeBot(page, name);
+      const { workspace_id: homeId } = await knex("conversations").where({ id: bot.chatId }).first();
       const { draft_version_id: versionId } = await knex("apps").where({ id: app.id }).first();
-      await seedMessage(knex, { homeId, chatId: chat.id, kind: "app_draft", botId: bot.id, body: { slug: app.slug, name: app.name, summary: "Tracks what's in stock", versionId: String(versionId) } });
+      await seedMessage(knex, { homeId, chatId: bot.chatId, kind: "app_draft", botId: bot.id, body: { slug: app.slug, name: app.name, summary: "Tracks what's in stock", versionId: String(versionId) } });
 
       await openShell(page);
       await shell.chatRow(page, name).click();
@@ -183,10 +200,11 @@ test.describe("a draft", () => {
       await expect(page.getByRole("button", { name: "Add an item" })).toBeVisible();
       await expect(page.locator(".app-frame__draft")).toHaveCount(0);
     } finally {
+      const { bots, chats } = await additions.made(knex);
+      for (const id of bots) await deleteBot(page, id);
+      for (const id of chats) await (await homeApi(page)).del(`/chats/${id}`);
+      await additions.remove(knex);
       await knex.destroy();
-      // Left first, so the page doesn't go on reading the bot once it's gone (the API guard would see that).
-      await page.goto("about:blank");
-      await api.answer("DELETE", `/bots/${bot.id}`);
     }
   });
 });
@@ -240,12 +258,16 @@ test("removing a field asks first, then takes it out of the table and the app", 
 test("a chart shows the totals of a query", async ({ page }, testInfo) => {
   // The chart draws its bars at once rather than growing them in, so the screenshot shows them.
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // How many contacts are at each stage, as "<stage> <count>", from the records the tests before this one left.
+  const counts = new Map<string, number>();
+  for (const { stage } of await contacts(page)) counts.set(stage ?? "(none)", (counts.get(stage ?? "(none)") ?? 0) + 1);
   await page.goto(`${HOME}/apps/contacts/stages`);
   const chart = page.locator(".app-chart");
   await expect(chart.locator("canvas")).toBeVisible();
   await expect(chart).toHaveAttribute("aria-label", /^Bar chart of People by stage: /u);
-  const label = await chart.getAttribute("aria-label");
-  for (const stage of ["Active", "New", "Won"]) expect(label).toContain(stage);
+  // The bars come most first (dataGate.js totals); stages with as many contacts may come either way round.
+  const label = String(await chart.getAttribute("aria-label")).replace(/^Bar chart of People by stage: /u, "");
+  expect(label.split(", ").sort()).toEqual([...counts].map(([stage, count]) => `${stage} ${count}`).sort());
   await page.screenshot({ path: testInfo.outputPath("chart.png") });
 });
 
@@ -290,19 +312,26 @@ test("a template installs as a draft and can be published", async ({ page }, tes
     await expect(page.locator("[data-template]")).toHaveCount(templates.length);
     await page.screenshot({ path: testInfo.outputPath("templates.png") });
     await crm.getByRole("button", { name: "With sample data" }).click();
-    await expect(page).toHaveURL(/\/apps\/crm[^/]*\?version=draft/u);
-    await expect(page.locator(".v-snackbar__content")).toContainText("is ready as a draft");
-    await expect(page.getByRole("button", { name: "Publish" })).toBeVisible();
-    await page.getByRole("button", { name: "Publish" }).click();
-    await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
-    await page.getByRole("link", { name: "Deals" }).first().click();
-    await expect(page.getByRole("row", { name: /Website refresh/u })).toBeVisible();
-    await expect(page.locator(".app-chart")).toHaveAttribute("aria-label", /Bar chart of Deals by stage/u);
+    // The draft opens at once on its own screen, above the bar (D-202), where it's previewed and published.
+    const frame = page.locator('[data-testid^="switcher-frame-crm"]');
+    await expect(frame).toHaveAttribute("src", /\/apps\/crm[^/?]*\?version=draft&/u);
+    const app = frame.contentFrame();
+    await expect(app.locator(".v-snackbar__content")).toContainText("is ready as a draft");
+    await expect(app.getByRole("button", { name: "Publish" })).toBeVisible();
+    await app.getByRole("button", { name: "Publish" }).click();
+    await expect(app.getByRole("button", { name: "Publish" })).toHaveCount(0);
+    // Deals: the sample's two, each under its stage, and what each stage is worth beside them.
+    await app.getByRole("link", { name: "Deals" }).first().click();
+    await expect.poll(() => groupsOf(app)).toEqual([["Proposal", "Website refresh"], ["Won", "Support plan"]]);
+    await expect.poll(async () => (await app.getByRole("complementary", { name: "By stage" }).innerText()).replace(/\s+/gu, " ").trim())
+      .toBe("Worth, by stage Proposal · 1 4,800.00 Won · 1 1,200.00");
     // The pipeline is each contact's stage, kept in the contacts' CRM extension (D-130); the sample puts its contacts
     // in it.
-    await page.getByRole("link", { name: "Pipeline" }).first().click();
-    await expect(page.locator(".app-chart")).toHaveAttribute("aria-label", /Bar chart of Pipeline by stage/u);
-    await expect(page.getByRole("row", { name: /Ana Ruiz.*Qualified/u })).toBeVisible();
+    await app.getByRole("link", { name: "Pipeline" }).first().click();
+    await expect.poll(() => groupsOf(app)).toEqual([["Customer", "Ben Okafor"], ["Qualified", "Ana Ruiz"]]);
+    const chart = app.getByRole("img", { name: /^Bar chart of Worth, by stage: /u });
+    await expect(chart).toBeVisible();
+    expect((await chart.getAttribute("aria-label"))!.replace(/^[^:]*: /u, "").split(", ").sort()).toEqual(["Customer 1,200.00", "Qualified 4,800.00"]);
   } finally {
     await home.remove();
     // Its records are AnyAPI's tenant ws:<home>, and each draft's practice copy ws:<home>:p:<copy>, not the home's
@@ -363,9 +392,13 @@ test("scripts: a formula function, data worked out by a script, a button and a r
   await expect(promote.getByText("Off", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("logic-tab.png") });
 
-  // The Scripts tab: every script of the home, and the addresses scripts may call.
+  // The Scripts tab: every script of the home, grouped by app, each with its key, its kind and its last run (D-202), and
+  // the addresses scripts may call.
   await page.goto(`${HOME}/apps?tab=scripts`);
-  await expect(page.getByRole("row", { name: /Marks a lead as won/u })).toContainText("OK");
+  const promoteRow = page.getByRole("main").getByRole("region", { name: "Leads" }).getByRole("listitem").filter({ hasText: "Marks a lead as won" });
+  await expect(promoteRow.getByRole("code")).toHaveText("promote");
+  // What it does, its key, its kind and its last run's result, then how long ago that was.
+  await expect(promoteRow).toHaveText(/^Marks a lead as won\s*promote\s*Button\s*OK · /u);
   await page.getByRole("button", { name: "Add an address" }).click();
   await page.getByLabel("Address (e.g. https://api.example.com)").fill("https://api.example.com");
   await page.getByRole("button", { name: "Add a secret header" }).click();

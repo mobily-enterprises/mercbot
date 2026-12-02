@@ -86,29 +86,41 @@ test("only the home's owners and admins remove an app or bring it back, and anyo
   });
 });
 
-test("a removed app leaves the list and pins, its job and rule stop, its AI work is dropped, its address and chats go, its records stay", async (context) => {
+test("removing an app", async (context) => {
   const { knex, home, app, owner, ctx, chats, runs, runDue, listed } = await setup(context);
   const { appRemoval, apps, gate, scripts } = home.apps;
   assert.deepEqual(await appRemoval.remove(owner, app.slug, home.options), { removed: "notes" });
   const { retired_at: removedAt } = await knex("apps").where({ id: app.id }).first("retired_at");
 
-  assert.deepEqual(await listed(), { names: [], pins: [] });
-  await assert.rejects(apps.find(app.slug, home.options), { statusCode: 404 });
-  assert.equal(await apps.findPublic(app.slug, home.options), null, "its public address is unavailable");
-  await runDue();
-  assert.equal(await runs(), 0, "its job doesn't run");
-  assert.ok(await gate.create(ctx, "notes", { text: "gold" }), "its rule doesn't run");
-  assert.deepEqual((await scripts.overview({}, home.options)).map((script) => script.key), [], "nor is it listed");
-  assert.deepEqual(await knex("app_jobs").where({ app_id: app.id }).first("status", "error"), { status: "failed", error: "Its app was removed before this ran." });
-  assert.deepEqual(chats, [["put away", { appId: app.id, at: removedAt.toISOString() }]]);
-  const text = (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "notes").fields[0].id;
-  assert.deepEqual((await gate.read(ctx, "notes")).records.map((record) => record[text]).sort(), ["Milk", "gold"], "its records stay");
-  assert.deepEqual((await appRemoval.removed(home.options)).map(({ app: slug, title }) => [slug, title]), [["notes", "Notes"]]);
-  const note = await knex("audit_events").where({ workspace_id: home.workspaceId }).whereRaw("jsonb_exists(changes, 'removedApp')").first("via", "changes");
-  assert.deepEqual(note, { via: { kind: "app", appId: app.id }, changes: { removedApp: { name: "Notes", slug: "notes" } } });
+  await context.test("a removed app leaves Apps and the pins, and its public address is unavailable", async () => {
+    assert.deepEqual(await listed(), { names: [], pins: [] });
+    await assert.rejects(apps.find(app.slug, home.options), { statusCode: 404 });
+    assert.equal(await apps.findPublic(app.slug, home.options), null, "its public address is unavailable");
+  });
+
+  await context.test("a removed app's job and rule stop, and its scripts aren't listed", async () => {
+    await runDue();
+    assert.equal(await runs(), 0, "its job doesn't run");
+    const text = (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "notes").fields[0].id;
+    assert.equal((await gate.create(ctx, "notes", { text: "gold" }))[text], "gold", "its rule doesn't run");
+    assert.deepEqual((await scripts.overview({}, home.options)).map((script) => script.key), [], "nor is it listed");
+  });
+
+  await context.test("a removed app's queued AI work is dropped and its chats are put away", async () => {
+    assert.deepEqual(await knex("app_jobs").where({ app_id: app.id }).first("status", "error"), { status: "failed", error: "Its app was removed before this ran." });
+    assert.deepEqual(chats, [["put away", { appId: app.id, at: removedAt.toISOString() }]]);
+  });
+
+  await context.test("a removed app's records stay, it is on the Removed list, and its removal is in the Activity", async () => {
+    const text = (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "notes").fields[0].id;
+    assert.deepEqual((await gate.read(ctx, "notes")).records.map((record) => record[text]).sort(), ["Milk", "gold"], "its records stay");
+    assert.deepEqual((await appRemoval.removed(home.options)).map(({ app: slug, title }) => [slug, title]), [["notes", "Notes"]]);
+    const note = await knex("audit_events").where({ workspace_id: home.workspaceId }).whereRaw("jsonb_exists(changes, 'removedApp')").first("via", "changes");
+    assert.deepEqual(note, { via: { kind: "app", appId: app.id }, changes: { removedApp: { name: "Notes", slug: "notes" } } });
+  });
 });
 
-test("a removed app comes back as it was: listed and pinned, its job from now on, its rule, address and chats; renamed if its name was taken", async (context) => {
+test("bringing a removed app back", async (context) => {
   const { knex, home, app, actor, owner, ctx, chats, nightly, runs, runDue, listed } = await setup(context);
   const { appRemoval, apps, gate } = home.apps;
   await appRemoval.remove(owner, app.slug, home.options);
@@ -117,26 +129,34 @@ test("a removed app comes back as it was: listed and pinned, its job from now on
   await knex("app_scripts").where({ id: (await nightly()).id }).update({ next_run_at: new Date(Date.now() - 60_000) });
   await apps.createApp(actor, { name: "Notes" }, home.options);
 
-  // Starting its jobs again reads only their timetables and watches, never a job's code or tests.
-  const answered = [];
-  const heard = (response) => answered.push(...(Array.isArray(response) ? response : response?.rows || []).map((row) => JSON.stringify(row)));
-  knex.on("query-response", heard);
-  try {
-    assert.deepEqual(await appRemoval.bringBack(owner, app.slug, home.options), { app: "notes", title: "Notes (2)", renamed: true });
-  } finally {
-    knex.removeListener("query-response", heard);
-  }
-  assert.deepEqual(answered.filter((row) => row.includes("records.list")), [], "no job's code is read to start it again");
-  assert.deepEqual(await listed(), { names: ["Notes", "Notes (2)"], pins: [app.id] });
-  assert.ok(new Date((await nightly()).next_run_at) > new Date(), "its job's next slot is ahead");
-  await home.apps.scripts.runDue({ matchChanges: home.apps.watches.matchChanges });
-  assert.equal(await runs(), 0, "the slot it missed isn't caught up");
-  await runDue();
-  assert.equal(await runs(), 1, "and it runs again");
-  await assert.rejects(gate.create(ctx, "notes", { text: "gold" }), /No gold here/u);
-  assert.equal((await apps.findPublic(app.slug, home.options))?.id, app.id, "its public address is back");
-  assert.deepEqual(chats.at(-1), ["brought back", { appId: app.id, at: removedAt.toISOString() }]);
-  assert.deepEqual(await appRemoval.removed(home.options), []);
+  await context.test("a removed app comes back renamed when its name was taken, listed and pinned, reading no job's code", async () => {
+    // Starting its jobs again reads only their timetables and watches, never a job's code or tests.
+    const answered = [];
+    const heard = (response) => answered.push(...(Array.isArray(response) ? response : response?.rows || []).map((row) => JSON.stringify(row)));
+    knex.on("query-response", heard);
+    try {
+      assert.deepEqual(await appRemoval.bringBack(owner, app.slug, home.options), { app: "notes", title: "Notes (2)", renamed: true });
+    } finally {
+      knex.removeListener("query-response", heard);
+    }
+    assert.deepEqual(answered.filter((row) => row.includes("records.list")), [], "no job's code is read to start it again");
+    assert.deepEqual(await listed(), { names: ["Notes", "Notes (2)"], pins: [app.id] });
+    assert.deepEqual(await appRemoval.removed(home.options), []);
+  });
+
+  await context.test("a brought-back app's job runs from then on, never catching up the slot it missed", async () => {
+    assert.ok(new Date((await nightly()).next_run_at) > new Date(), "its job's next slot is ahead");
+    await home.apps.scripts.runDue({ matchChanges: home.apps.watches.matchChanges });
+    assert.equal(await runs(), 0, "the slot it missed isn't caught up");
+    await runDue();
+    assert.equal(await runs(), 1, "and it runs again");
+  });
+
+  await context.test("a brought-back app's rule, public address and chats come back", async () => {
+    await assert.rejects(gate.create(ctx, "notes", { text: "gold" }), { message: "No gold here." });
+    assert.equal((await apps.findPublic(app.slug, home.options))?.id, app.id, "its public address is back");
+    assert.deepEqual(chats.at(-1), ["brought back", { appId: app.id, at: removedAt.toISOString() }]);
+  });
 });
 
 test("a person's pins of a removed app are kept while they change their pins, and come back with it", async (context) => {

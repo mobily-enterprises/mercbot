@@ -200,8 +200,11 @@ files are kept.
   they're read and pushed every 2 seconds. `store.settle(home)` waits
   until what changed there has reached the storage (at most 30 s); a reply that saved
   files waits for it before it's done, and shutdown settles every home's copy.
-  Any address may be chosen, private and local ones too (a home's NAS). A copy built on Mercbot can turn WebDAV
-  storage off (D-208): `webdavStorage: { enabled: false }` in `config/extensions.js`, merged into `config/public.js`
+  Any address may be chosen, private and local ones too (a home's NAS). A copy built on Mercbot that serves many people
+  keeps it on the public internet (D-208, amended): `webdavStorage: { privateAddresses: false }` in
+  `config/extensions.js` (`storageSettings` `webdavPrivate`) refuses an address that is, or whose name resolves to, a
+  private, loopback or link-local one (400 `files_storage_webdav_private`) before it is reached; the copy's rclone
+  resolves the name again when it connects. It can also turn WebDAV storage off (D-208): `webdavStorage: { enabled: false }` in `config/extensions.js`, merged into `config/public.js`
   (`webdavStorage`, on in Mercbot), which FilesFeature reads from `runtime.config` (`storageSettings` `webdav`). Off,
   choosing it is refused before its address is reached, and Settings → Files doesn't offer it; a home already on it
   keeps its files there, its bots using them, until it chooses another place, and Settings → Files shows it as its
@@ -367,7 +370,9 @@ widened, the person's own doing):
   WebDAV storage is checked
   first (400 with the reason when it can't be reached or refuses the sign-in), and refused where this copy turned it
   off (403 `files_storage_webdav_off`, "This copy of Mercbot doesn't keep files in a home's own storage. Choose
-  Mercbot's storage or Google Drive.", nothing reached or changed); `withoutFiles: true` switches without
+  Mercbot's storage or Google Drive.", nothing reached or changed) or, where it keeps WebDAV on the public internet, at a
+  private address (400 `files_storage_webdav_private`, "That address is on a private network, which this copy of Mercbot
+  doesn't reach. Use your storage's address on the internet."); `withoutFiles: true` switches without
   the files. `DELETE …/files/storage/move` (owners and admins, else 403) cancels the running move (409
   `files_storage_move_none` when there's none).
 - `GET …/files/preview?path=` answers `{kind: "pages", pages,
@@ -421,15 +426,15 @@ opens, keeps Tab inside it and gives focus back as it closes (`useViewerFocus.js
 - `tests/server/files.test.js`
 - `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/filesQueryCounts.integration.test.js`
-- `tests/server/toolbox/officeApps.test.js`
+- `tests/server/toolbox/officeApps.toolbox.js`
 - `tests/server/databaseFiles.test.js`
 - `tests/server/sheetPreview.test.js`
 - `tests/server/filesBucket.test.js`
 - `tests/server/mediaChecks.integration.test.js`
 - `tests/server/mediaCheckRoutes.integration.test.js`
-- `tests/server/toolbox/driveMount.test.js`
+- `tests/server/toolbox/driveMount.toolbox.js`
 - `tests/server/driveStorage.integration.test.js`
-- `tests/server/toolbox/fileMoves.integration.test.js`
+- `tests/server/toolbox/fileMoves.toolbox.js`
 - `tests/server/fileTransfer.integration.test.js`
 - `tests/client/storageNotices.vitest.js`
 - `tests/client/uploadRefusal.vitest.js`

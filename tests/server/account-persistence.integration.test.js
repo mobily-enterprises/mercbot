@@ -57,8 +57,9 @@ function createSession(app) {
   };
 }
 
-test("account data survives server restart and stays scoped to its owner", async (context) => {
-  const preparation = { client: "pg", environment: runtimeEnv };
+const preparation = { client: "pg", environment: runtimeEnv };
+
+test("preparing the migrated test database again selects it and runs no migrations", async () => {
   const database = knex(await createKnexMigrationConfigFromApp(preparation));
   try {
     const { rows: [identity] } = await database.raw('SELECT current_database() AS "databaseName"');
@@ -70,11 +71,13 @@ test("account data survives server restart and stays scoped to its owner", async
   } finally {
     await database.destroy();
   }
-  // The file's database is a copy of the test template, which is already migrated: preparing it
+  // The file's database is a copy of the test snapshot, which is already migrated: preparing it
   // again is the repeat that must not rerun migrations (each preparation reads every installed package).
   const repeated = await prepareDatabaseFromApp(preparation);
   assert.deepEqual(repeated.migrations, [], "Repeated preparation must not rerun migrations.");
+});
 
+test("an account's settings survive a server restart, reached again by its password", async (context) => {
   let app = await createServer({ runtimeEnv });
   context.after(() => app?.close());
   let request = createSession(app);
@@ -118,6 +121,18 @@ test("account data survives server restart and stays scoped to its owner", async
   assert.equal(loggedIn.status, 200, JSON.stringify(loggedIn.body));
   const persistedSettings = await request("GET", "/api/settings");
   assert.equal(persistedSettings.body.data.attributes.profile.displayName, "Migration tester");
+});
+
+test("a second account's settings are its own, and changing them leaves the first's", async (context) => {
+  const app = await createServer({ runtimeEnv });
+  context.after(() => app.close());
+  const password = "Migration-test-password-2026!";
+  const request = createSession(app);
+  await request("GET", "/api/session");
+  assert.equal((await request("POST", "/api/register", { email: `first-${randomUUID()}@example.test`, password })).status, 201);
+  assert.equal((await request("PATCH", "/api/settings/profile", {
+    data: { type: "user-profiles", attributes: { displayName: "First owner" } }
+  }, "application/vnd.api+json")).status, 200);
 
   const other = createSession(app);
   await other("GET", "/api/session");
@@ -136,6 +151,7 @@ test("account data survives server restart and stays scoped to its owner", async
     }
   }, "application/vnd.api+json");
   assert.equal(otherPatched.status, 200);
+  assert.equal((await other("GET", "/api/settings")).body.data.attributes.profile.displayName, "Second owner");
   const originalSettings = await request("GET", "/api/settings");
-  assert.equal(originalSettings.body.data.attributes.profile.displayName, "Migration tester");
+  assert.equal(originalSettings.body.data.attributes.profile.displayName, "First owner");
 });

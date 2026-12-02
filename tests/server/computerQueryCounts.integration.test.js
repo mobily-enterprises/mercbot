@@ -11,6 +11,7 @@ import { createComputers, PLACE_HERE } from "../../packages/computer/src/server/
 import { registerRoutes } from "../../packages/computer/src/server/registerRoutes.js";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
+import { FREE_RECORDER } from "../support/freeRecorder.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
@@ -30,19 +31,6 @@ const PER_COMPUTER = 11;
 
 // A server's own heartbeat, every 15 s, is no request's work.
 const NOT_THE_HEARTBEAT = /^(?!update "mercbot_servers")/u;
-
-/** A recorder that records nothing and refuses nothing. */
-const FREE_RECORDER = Object.freeze({
-  open: async () => ({ id: "0" }),
-  finish: async () => true,
-  release: async () => true,
-  startComputation: async () => ({ id: "0" }),
-  renewComputation: async () => true,
-  finishComputation: async () => true,
-  startComputerTime: async () => ({ id: "0" }),
-  renewComputerTime: async () => true,
-  finishComputerTime: async () => true
-});
 
 /** Desktops that only sleep and reset, in memory, logging each reset. */
 function resettingDesktops(log) {
@@ -216,7 +204,8 @@ test("Settings → Reset reads 6 chats and 250 in the same statements, and each 
   const ran = {};
   for (const [name, home] of Object.entries(homes)) ran[name] = await reset(home);
   assert.deepEqual(Object.values(ran).map((one) => one.reset), [2, 2, 6, 6]);
-  assert.equal(log.length, 16, "every computer there was, once");
+  const computersThere = Object.values(homes).flatMap(({ chats }, index) => chats.slice(0, index < 2 ? 2 : 6));
+  assert.deepEqual([...log].sort((a, b) => a - b), computersThere.sort((a, b) => a - b), "every computer there was, once");
   assert.equal(ran.manyChatsTwo.statements, ran.fewChatsTwo.statements, "250 chats read as 6 are");
   assert.equal(ran.manyChatsSix.statements, ran.fewChatsSix.statements);
   // What grows is the computers reset: each is routed to the server holding it, and costs the same few statements.

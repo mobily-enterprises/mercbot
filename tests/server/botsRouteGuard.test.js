@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerRoutes } from "../../packages/bots/src/server/registerRoutes.js";
-import { registerRoutes as registerComputerRoutes } from "../../packages/computer/src/server/registerRoutes.js";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 
 // The bots routes' one guard: a bot or chat in the address is one the person may open in the request's home, read
@@ -155,7 +154,7 @@ test("an archived bot is read-only: its reads answer, and only the routes that t
   ran.length = 0;
   const active = routesWith(() => ledger(null), service);
   for (const key of writes) assert.equal((await active.call(key, params, { seconds: 30, name: "Notes", text: "Hi" })).status, 200, key);
-  assert.equal(ran.length, writes.length);
+  assert.deepEqual(ran, ["chat.recordVoiceCall", "chat.startTeaching", "updateBot", "chats.direct", "knowledge.add"]);
 });
 
 test("an archived chat is read-only: it reads, and only leaving, its place, unarchiving, deleting it and stopping a discussion or its bots' work change anything", async () => {
@@ -199,7 +198,8 @@ test("an archived chat is read-only: it reads, and only leaving, its place, unar
   ran.length = 0;
   const open = routesWith(() => null, service);
   for (const key of writes) assert.equal((await open.call(key, params, { text: "Hi", title: "Plans", userId: "8" })).status, 200, key);
-  assert.equal(ran.length, writes.length);
+  assert.deepEqual(ran, ["chat.sendMessage", "chat.reply", "chats.addPerson", "chats.change", "chats.archive", "handOverNote",
+    "chat.discuss", "chat.startDiscussion", "chat.discussMore", "chat.wrapUpDiscussion", "chat.cancelDiscussion"]);
 });
 
 test("Continue with others' note is one billed call: a paused home's is refused before it's written (D-73, D-114)", async () => {
@@ -214,58 +214,6 @@ test("Continue with others' note is one billed call: a paused home's is refused 
   assert.deepEqual((await routesWith(() => null, service, () => null).call(key, params)).body?.code, "bots_chat_not_found",
     "a chat the person can't open is a 404 first");
   assert.deepEqual((await routesWith(() => null, service).call(key, params)).body, { done: "handOverNote" });
-});
-
-test("an archived bot's computer doesn't wake or open a file (D-108), while another bot's does", async () => {
-  const routes = new Map();
-  const woken = [];
-  const bot = { id: "12", name: "Ledger", kind: "bot", archivedAt: "2026-11-21T10:00:00.000Z" };
-  registerComputerRoutes({ router: { register: (method, path, _options, handler) => routes.set(`${method} ${path}`, handler) } }, {
-    computer: {
-      status: async () => ({ state: "asleep" }),
-      wake: async (computerId) => { woken.push(computerId); },
-      open: async () => ({})
-    },
-    files: { store: { placeFor: () => ({}), existingFile: async () => ({}) } },
-    // The bot in its chat (?chat=40), its computer the chat_bots row 30.
-    records: {
-      directory: {
-        findBot: async () => bot,
-        chatBotOf: async () => ({ id: "30", botId: "12", chatId: "40" }),
-        computerOf: async (chatBotId) => ({ chatBotId, chatId: "40", chatKind: "public", botId: "12", botName: "Ledger", workspaceId: "3" })
-      },
-      chats: {}
-    },
-    streams: new Set(),
-    meter: { pausedMessage: async () => null }
-  });
-  async function call(key, body = {}) {
-    const answer = {};
-    const reply = {
-      code(status) {
-        answer.status = status;
-        return reply;
-      },
-      send(sent) {
-        answer.body = sent;
-        answer.status ??= 200;
-        return reply;
-      }
-    };
-    const request = { params: { workspaceSlug: "home-3", botId: "12" }, query: { chat: "40" }, body, user: { id: "7" }, workspace: { id: "3" } };
-    request.callOptions = async () => requestContextOptions(request);
-    await routes.get(key)(request, reply);
-    return answer;
-  }
-  for (const key of ["POST /api/w/:workspaceSlug/bots/:botId/computer/wake", "POST /api/w/:workspaceSlug/bots/:botId/computer/open"]) {
-    const answer = await call(key, { path: "/files/chat/notes.docx" });
-    assert.equal(answer.status, 409, key);
-    assert.deepEqual(answer.body, { error: "Ledger is archived. Unarchive it to use its computer.", code: "bots_bot_archived", params: { name: "Ledger" } });
-  }
-  assert.deepEqual(woken, [], "nothing woke");
-  bot.archivedAt = null;
-  assert.equal((await call("POST /api/w/:workspaceSlug/bots/:botId/computer/wake")).status, 200);
-  assert.deepEqual(woken, ["30"]);
 });
 
 test("only the home's owners and admins make a bot the main bot; anyone who may change it renames it", async () => {

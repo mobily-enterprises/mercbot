@@ -49,39 +49,37 @@ test("Gmail: sorting mail uses labels and the bin, and undo reverses each", asyn
   await assert.rejects(google.organiseEmail(KEY, "m1", { action: "label", label: "Nope" }), /no label called Nope/u);
 });
 
-test("Gmail: a saved draft keeps what wasn't changed, and a forward carries the original below a note", async (context) => {
+test("Gmail: a saved draft changed in one field keeps the rest as it was", async (context) => {
   const draftBody = Buffer.from("Hi Kim,\nSee you Friday.").toString("base64url");
   const calls = fakeApi(context, {
     "GET /drafts/d1": [200, { id: "d1", message: { payload: { mimeType: "text/plain", headers: [{ name: "To", value: "kim@example.com" }, { name: "Subject", value: "Friday" }], body: { data: draftBody } } } }],
     "PUT /drafts/d1": [200, { id: "d1" }],
-    "POST /drafts": [200, { id: "d2" }],
-    "GET /messages/m9": [200, { threadId: "t9", payload: { mimeType: "text/plain", headers: [{ name: "From", value: "Ana <ana@example.com>" }, { name: "Subject", value: "Tickets" }, { name: "To", value: "pat@example.com" }], body: { data: Buffer.from("Two tickets attached.").toString("base64url") } } }],
-    "/messages/send": [200, { id: "s1" }]
+    "POST /drafts": [200, { id: "d2" }]
   });
   await google.updateDraft(KEY, "d1", { subject: "Friday dinner" });
   const update = calls.find((call) => call.method === "PUT");
-  const raw = decoded(update.body.message.raw);
-  assert.match(raw, /^To: kim@example\.com/mu);
-  assert.match(raw, /^Subject: Friday dinner/mu);
-  assert.equal(Buffer.from(raw.split("\r\n\r\n")[1], "base64").toString(), "Hi Kim,\nSee you Friday.");
-
+  assert.equal(decoded(update.body.message.raw), "To: kim@example.com\r\nSubject: Friday dinner\r\nMIME-Version: 1.0\r\n" +
+    `Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from("Hi Kim,\nSee you Friday.").toString("base64")}`);
   assert.deepEqual(await google.createDraft(KEY, { to: ["sam@example.com"], subject: "Hello", text: "Hi Sam" }), { id: "d2" });
+});
 
+test("Gmail: a forward carries the original below the note, its attachments said to be left out", async (context) => {
+  const calls = fakeApi(context, {
+    "GET /messages/m9": [200, { threadId: "t9", payload: { mimeType: "text/plain", headers: [{ name: "From", value: "Ana <ana@example.com>" }, { name: "Subject", value: "Tickets" }, { name: "To", value: "pat@example.com" }], body: { data: Buffer.from("Two tickets attached.").toString("base64url") } } }],
+    "/messages/send": [200, { id: "s1" }]
+  });
   const sent = await google.forwardEmail(KEY, "m9", { to: ["sam@example.com"], note: "FYI" });
   assert.deepEqual([sent.subject, sent.attachmentsLeftOut], ["Fwd: Tickets", true]);
   const forward = decoded(calls.find((call) => call.url.endsWith("/messages/send")).body.raw);
-  const text = Buffer.from(forward.split("\r\n\r\n")[1], "base64").toString();
-  assert.match(text, /^FYI\n\n---------- Forwarded message ----------\nFrom: Ana <ana@example\.com>/u);
-  assert.match(text, /Two tickets attached\.$/u);
+  assert.equal(Buffer.from(forward.split("\r\n\r\n")[1], "base64").toString(),
+    "FYI\n\n---------- Forwarded message ----------\nFrom: Ana <ana@example.com>\nDate: \nSubject: Tickets\nTo: pat@example.com\n\nTwo tickets attached.");
 });
 
-test("Outlook: sorting moves to Outlook's own folders, labels are categories, a forward is Outlook's own", async (context) => {
+test("Outlook: sorting moves to Outlook's own folders and labels are categories", async (context) => {
   const calls = fakeApi(context, {
     "/move": [200, { id: "m1-moved" }],
     "GET /messages/m1?$select=categories": [200, { categories: ["Red"] }],
-    "PATCH /messages/m1": [200, {}],
-    "GET /messages/m2?$select=subject": [200, { subject: "Tickets" }],
-    "/forward": [202, {}]
+    "PATCH /messages/m1": [200, {}]
   });
   assert.deepEqual(await microsoft.organiseEmail(KEY, "m1", { action: "spam" }), { id: "m1-moved" });
   await microsoft.organiseEmail(KEY, "m1", { action: "bin", undo: true });
@@ -93,6 +91,13 @@ test("Outlook: sorting moves to Outlook's own folders, labels are categories, a 
     '{"categories":["Red","Receipts"]}',
     '{"flag":{"flagStatus":"flagged"}}'
   ]);
+});
+
+test("Outlook: a forward is Outlook's own, with the note as its comment; mail filters are Gmail's only", async (context) => {
+  const calls = fakeApi(context, {
+    "GET /messages/m2?$select=subject": [200, { subject: "Tickets" }],
+    "/forward": [202, {}]
+  });
   const sent = await microsoft.forwardEmail(KEY, "m2", { to: ["sam@example.com"], note: "FYI" });
   assert.equal(sent.subject, "FW: Tickets");
   assert.deepEqual(calls.at(-1).body, { comment: "FYI", toRecipients: [{ emailAddress: { address: "sam@example.com" } }] });
@@ -153,8 +158,10 @@ test("each mail action is its own switch: one switched off everywhere leaves the
   const fewer = buildMailTools({ ...shared, removed: ["mail_drafts.send", "mail_drafts.delete", "mail_labels.create", "mail_labels.rename", "mail_labels.delete"] });
   assert.deepEqual(fewer.mailDrafts.inputSchema.shape.action.options, ["list", "read", "create", "update"]);
   assert.equal(fewer.mailLabels, undefined, "every label action off: no label tool");
+});
 
-  // Every change goes through approvals; sending and deleting only go ahead unasked when the person asked for exactly that.
+// Every change goes through approvals; sending and deleting only go ahead unasked when the person asked for exactly that.
+test("sending a draft or forwarding goes ahead unasked only when the person asked for it; binning always may", () => {
   assert.equal(MAIL_ACTIONS["mail_drafts.send"].reversible({ personAsked: false }), false);
   assert.equal(MAIL_ACTIONS["mail_drafts.send"].reversible({ personAsked: true }), true);
   assert.equal(MAIL_ACTIONS["organise_email.bin"].reversible({}), true);

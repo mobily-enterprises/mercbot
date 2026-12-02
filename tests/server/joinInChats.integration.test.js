@@ -577,7 +577,7 @@ test("only the chat's maker and the home's owners and admins switch it, true or 
   assert.equal((await chats.change(chat, { title: "Plans" }, as(kim))).chat.botsJoinIn, false, "a rename leaves the switch");
 
   const { id: direct } = await seedChat(knex, { homeId, direct: { userId: pat, botId: studio }, bots: [studio] });
-  await assert.rejects(chats.change(direct, { botsJoinIn: true }, owner), { statusCode: 409 }, "a direct chat has one person");
+  await assert.rejects(chats.change(direct, { botsJoinIn: true }, owner), { statusCode: 409, code: "bots_chat_direct" }, "a direct chat has one person");
   assert.equal((await chats.get(chat, as(lee))).chat.botsJoinIn, false, "everyone in it reads the setting");
 });
 

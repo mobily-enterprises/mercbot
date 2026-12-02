@@ -57,14 +57,17 @@ async function homes(trx) {
   return { kitchen, garden, theirChat, gardenSeat: String(seat.id), routine };
 }
 
-/** `work` refused by the database's own rules (a foreign key or a check), then what `allowed` does goes through. */
-function refusedThenAllowed(what, work, allowed) {
+/** `work` refused by the database's own rule `constraint` (a foreign key or a check), then what `allowed` does goes through. */
+function refusedThenAllowed(what, constraint, work, allowed) {
   test(what, async () => {
     const trx = await knex.transaction();
     try {
       const parts = await homes(trx);
       await trx.raw("SAVEPOINT attempt");
-      await assert.rejects(work(trx, parts), (error) => ["23503", "23514"].includes(error.code), what);
+      await assert.rejects(work(trx, parts), (error) => {
+        assert.deepEqual([error.code, error.constraint], [constraint.endsWith("_foreign") ? "23503" : "23514", constraint], what);
+        return true;
+      });
       await trx.raw("ROLLBACK TO SAVEPOINT attempt");
       await allowed(trx, parts);
     } finally {
@@ -73,12 +76,12 @@ function refusedThenAllowed(what, work, allowed) {
   });
 }
 
-refusedThenAllowed("a chat's leader is one of its own seats, never another chat's",
+refusedThenAllowed("a chat's leader is one of its own seats, never another chat's", "conversations_lead_seat_foreign",
   (trx, { kitchen, gardenSeat }) => trx("conversations").where({ id: kitchen }).update({ lead_chat_bot_id: gardenSeat }),
   (trx, { garden, gardenSeat }) => trx("conversations").where({ id: garden }).update({ lead_chat_bot_id: gardenSeat }));
-refusedThenAllowed("a routine is on a bot or waiting in a chat: never neither",
+refusedThenAllowed("a routine is on a bot or waiting in a chat: never neither", "bot_routines_one_place",
   (trx, { routine }) => routine({}), (trx, { routine, gardenSeat }) => routine({ chat_bot_id: gardenSeat }));
-refusedThenAllowed("a routine is on a bot or waiting in a chat: never both",
+refusedThenAllowed("a routine is on a bot or waiting in a chat: never both", "bot_routines_one_place",
   (trx, { routine, garden, gardenSeat }) => routine({ chat_bot_id: gardenSeat, conversation_id: garden }), (trx, { routine, kitchen }) => routine({ conversation_id: kitchen }));
-refusedThenAllowed("a waiting routine's chat is one of its own home's",
+refusedThenAllowed("a waiting routine's chat is one of its own home's", "bot_routines_waiting_chat_foreign",
   (trx, { routine, theirChat }) => routine({ conversation_id: theirChat }), (trx, { routine, kitchen }) => routine({ conversation_id: kitchen }));

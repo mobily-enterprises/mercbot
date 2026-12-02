@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, directChat, expect, expectRefusal, HOME, homeApi, openShell, shell, test, type Page } from "./harness";
+import { deleteBot, expect, expectRefusal, HOME, homeApi, makeBot, openShell, shell, test, type MadeBot, type Page } from "./harness";
 
 // A bot's Instructions (D-98): in the Details of its card (beside its direct chat, D-112), the template it
 // points at (read-only, with Change template) and its own additions, which the bot also changes on a card in a chat
@@ -12,46 +12,26 @@ import { connectTestDb, directChat, expect, expectRefusal, HOME, homeApi, openSh
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
-type Bot = { id: string; name: string; chatId: string };
-const card = (page: Page, bot: Bot) => shell.details(page, `${bot.name}'s card`);
-const additions = (page: Page, bot: Bot) => card(page, bot).getByRole("button", { name: "Edit additions" });
+const card = (page: Page, bot: MadeBot) => shell.details(page, `${bot.name}'s card`);
+const additions = (page: Page, bot: MadeBot) => card(page, bot).getByRole("button", { name: "Edit additions" });
 /** Where a screenshot goes: SHOTS_DIR when a run collects them, else the test's own output folder. */
 const shot = (info: TestInfo, name: string) => (process.env.SHOTS_DIR ? path.join(process.env.SHOTS_DIR, name) : info.outputPath(name));
 
-/** A bot made through the API, with its direct chat, the chat it starts in, past its introduction. */
-async function makeBot(page: Page): Promise<Bot> {
-  const name = `Quill ${Date.now().toString(36)}`;
-  const { bot } = await (await homeApi(page)).post("/bots", { name, color: "#1E86FC" });
-  const chat = await directChat(page, String(bot.id));
-  const knex = connectTestDb();
-  try {
-    await knex("conversations").where({ id: chat.id }).update({ onboarding_step: null });
-  } finally {
-    await knex.destroy();
-  }
-  return { id: String(bot.id), name, chatId: String(chat.id) };
-}
-
-async function deleteBot(page: Page, bot: Bot) {
-  if (page.url() !== "about:blank") await page.goto("about:blank");
-  await (await homeApi(page)).del(`/bots/${bot.id}`);
-}
-
 /** The bot's card, from its direct chat's details, at its Details tab. */
-async function showCard(page: Page, bot: Bot) {
+async function showCard(page: Page, bot: MadeBot) {
   await shell.chat(page).getByRole("button", { name: `${bot.name} details` }).click();
   await card(page, bot).getByRole("tab", { name: "Details" }).click();
   await expect(card(page, bot).getByText("Instructions", { exact: true })).toBeVisible();
 }
 
 /** The bot's direct chat, past the first-run introduction a new account sees once, with its card open beside it. */
-async function openDetails(page: Page, bot: Bot) {
+async function openDetails(page: Page, bot: MadeBot) {
   await openShell(page, `?chat=${bot.chatId}`);
   await showCard(page, bot);
 }
 
 /** Sends `text` in the bot's direct chat and resolves once the bot's reply is in. */
-async function say(page: Page, bot: Bot, text: string) {
+async function say(page: Page, bot: MadeBot, text: string) {
   const composer = shell.chat(page).getByRole("textbox", { name: `Message ${bot.name}` });
   const replied = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith(`/chats/${bot.chatId}/reply`));
   await composer.fill(text);
@@ -60,7 +40,7 @@ async function say(page: Page, bot: Bot, text: string) {
 }
 
 test("Details shows the bot's template read-only and its additions, which are saved, kept, read by every reply, and changed on a card", async ({ page }) => {
-  const bot = await makeBot(page);
+  const bot = await makeBot(page, `Quill ${Date.now().toString(36)}`);
   try {
     await openDetails(page, bot);
     const panel = card(page, bot);
@@ -117,12 +97,12 @@ test("Details shows the bot's template read-only and its additions, which are sa
     await say(page, bot, "What are your additions?");
     await expect(shell.chat(page).getByText("My additions: Reply in haiku.", { exact: false }), "the next reply has them").toBeVisible();
   } finally {
-    await deleteBot(page, bot);
+    await deleteBot(page, bot.id);
   }
 });
 
 test("Change template points the bot at another template, keeps its additions, and the bot says so and greets as itself", async ({ page }) => {
-  const bot = await makeBot(page);
+  const bot = await makeBot(page, `Quill ${Date.now().toString(36)}`);
   try {
     await (await homeApi(page)).patch(`/bots/${bot.id}`, { additions: "We're vegetarian." });
     await openDetails(page, bot);
@@ -155,14 +135,14 @@ test("Change template points the bot at another template, keeps its additions, a
     await expect(additions(page, bot), "its additions stay").toHaveText("We're vegetarian.");
     await expect(panel.getByRole("button", { name: "Template meals from Mercbot's library, with additions. Open its instructions" })).toBeVisible();
   } finally {
-    await deleteBot(page, bot);
+    await deleteBot(page, bot.id);
   }
 });
 
 // Instructions, the tag and Change template beside the card's other sections, the tag beside its name on its card,
 // and the card in the chat, at desktop and phone width, light and dark.
 test("Instructions, the tag and Change template look like the rest of the app, on a desktop and a phone, light and dark", async ({ page }, info) => {
-  const bot = await makeBot(page);
+  const bot = await makeBot(page, `Quill ${Date.now().toString(36)}`);
   try {
     const api = await homeApi(page);
     await api.put(`/bots/${bot.id}/template`, { library: "weekly-meal-planner" });
@@ -216,6 +196,6 @@ test("Instructions, the tag and Change template look like the rest of the app, o
     await choice.scrollIntoViewIfNeeded();
     await page.screenshot({ path: shot(info, "additions-card-phone-dark.png") });
   } finally {
-    await deleteBot(page, bot);
+    await deleteBot(page, bot.id);
   }
 });

@@ -112,7 +112,8 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
     await expect(shell.chatRow(page, name)).toBeVisible();
     expect((await knex("bots").where({ id: mainId }).first()).name).toBe(name);
     const homeFor = card(page, "What's this home for? I can suggest a few bots to help with it.");
-    await expect(homeFor.options).toHaveText([/Describe what I need$/u, /Show me ready-made sets$/u, /Not now$/u], { timeout: 20_000 });
+    // Asked with the rename itself (onboarding.js's rename step).
+    await expect(homeFor.options).toHaveText([/Describe what I need$/u, /Show me ready-made sets$/u, /Not now$/u]);
     await expect(homeFor.card.locator(".mb-choice__subline")).toHaveText("You see them before anything is added, or just type to skip.");
 
     // Show me ready-made sets: Add bots on its sets, where nothing is added until Add.
@@ -139,9 +140,10 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
     await expect(shell.chat(page).locator(".mb-bubble__team-member")).toHaveText([/Restock/u, /Chorus/u, /Docket/u]);
     expect((await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id))).toEqual([String(welcome.id)]);
 
-    // Then whether anyone else will use the home: Just me makes no everyone chat, and the welcome chat carries on.
+    // Then, after its pause (people-offer, 1.5 s), whether anyone else will use the home: Just me makes no everyone chat,
+    // and the welcome chat carries on.
     const people = card(page, "Will anyone else use this home?");
-    await expect(people.options).toHaveText([/Just me$/u, /Me and other people$/u], { timeout: 20_000 });
+    await skipPause(page, 1500, () => expect(people.options).toHaveText([/Just me$/u, /Me and other people$/u], { timeout: 1_000 }));
     await people.options.filter({ hasText: "Just me" }).click();
     // About comes after its pause (2 s).
     await skipPause(page, 2000, () => expect(shell.chat(page).getByText("A bit about how I work:")).toBeVisible({ timeout: 1_000 }));

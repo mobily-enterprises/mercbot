@@ -533,11 +533,14 @@ export function createComputerManager({
   /** The bot's tabs, listed, switched to or closed (browserTabs.js actOnTabs, D-186). */
   const tabs = (computerId, request = {}) =>
     queued(computerId, () => wake(computerId).then((computer) => actOnTabs(computer, request, tabSteps(computer))));
-  /** What browserTabs.js has a computer do with a tab (D-186): take it as the bot's, read it, open an address in it. */
+  /**
+   * What browserTabs.js has a computer do with a tab (D-186): take it as the bot's, read it once it's usable, open an
+   * address in it and read it, as openPage does: once it's usable (openOn), not waited for a second time.
+   */
   const tabSteps = (computer) => ({
     useTab: (page) => (watchBotTab(computer, page, changed), bounded(toBotTab(computer), OPEN_LIMITS.read, "The bot's tab didn't come to the front.")),
     read: (page, from = 0) => readable(page).catch(() => {}).then(() => readWithScreenshot(computer, page, from)),
-    open: openOn,
+    open: (page, url) => openOn(page, url).then(() => readWithScreenshot(computer, page)),
     changed
   });
   const startSignIn = (computerId, url) => queued(computerId, () => openPage(computerId, url, { signIn: true }));

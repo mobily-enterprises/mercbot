@@ -20,7 +20,7 @@ import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("a private table's records reach only whom its owners chose, every way in, at the same cost", async (context) => {
+test("a private table's records reach only whom its owners chose, every way in", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-private" });
   const { knex, userId, workspaceId, workspace, options } = home;
@@ -57,93 +57,104 @@ test("a private table's records reach only whom its owners chose, every way in, 
   const pay = await gate.create(ctxOf.owner, "salaries", { label: "Sam's pay", amount: 500000, staff: sam.id });
   const ids = Object.fromEntries((await registry.loadTables(options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
 
-  // ---- Choosing: owners and admins; changing needs no less than reading; named people are the home's ----
-  assert.equal(await code(registry.chooseAccess(owner, "salaries", { read: "managers", change: "people", people: [ann] }, options)), "apps_table_access_wider_change");
-  assert.equal(await code(registry.chooseAccess(owner, "salaries", { read: "people", change: "managers" }, options)), "apps_table_access_people_missing");
-  await registry.chooseAccess(owner, "salaries", { read: "people", change: "managers", people: [ann] }, options);
+  const refusal = "Salaries is private: only owners, admins and 1 person can see its records.";
 
-  // ---- The gate: Kim may not read, Ann reads but may not change, Lee (admin) does both ----
-  assert.equal(await code(gate.read(ctxOf.kim, "salaries", {})), "apps_table_private");
-  assert.equal(await code(gate.get(ctxOf.kim, "salaries", pay.id)), "apps_table_private");
-  assert.equal(await code(gate.totals(ctxOf.kim, "salaries", { groupBy: ids["salaries.staff"] })), "apps_table_private");
-  assert.equal(await code(gate.create(ctxOf.kim, "salaries", { label: "x" })), "apps_table_private");
-  assert.equal((await gate.read(ctxOf.ann, "salaries", {})).records.length, 1, "Ann is named");
-  assert.equal(await code(gate.update(ctxOf.ann, "salaries", pay.id, { amount: 1 })), "apps_table_private", "but only owners and admins change it");
-  await gate.update(ctxOf.lee, "salaries", pay.id, { amount: 600000 });
-  assert.equal(await code(gate.importRecords(ctxOf.ann, "salaries", [{ [ids["salaries.label"]]: "y" }])), "apps_table_private");
-
-  // ---- Links, related records and roll-ups into it ----
-  const kimSees = await gate.get(ctxOf.kim, "staff", sam.id);
-  assert.equal(kimSees[ids["staff.pay"]], null, "a total of what Kim can't see isn't Kim's");
-  assert.equal((await gate.get(ctxOf.ann, "staff", sam.id))[ids["staff.pay"]], 600000);
-  assert.deepEqual((await gate.related(ctxOf.kim, "staff", sam.id)).map((group) => group.table.key), [], "its records linking to Sam stay out of sight");
-  assert.deepEqual((await gate.related(ctxOf.ann, "staff", sam.id)).map((group) => group.table.key), ["salaries"]);
-  await registry.createTable(owner, { key: "reviews", fields: [{ key: "text", type: "text" }, { key: "pay", type: "link", target: "salaries" }] }, options);
-  const review = await gate.create(ctxOf.owner, "reviews", { text: "Fine", pay: pay.id });
-  const reviewPay = (await registry.loadTables(options)).find((table) => table.key === "reviews").fields.find((field) => field.key === "pay").id;
-  assert.deepEqual((await gate.get(ctxOf.kim, "reviews", review.id))[reviewPay], { id: pay.id, label: null }, "a link into it shows its number only");
-  assert.equal((await gate.get(ctxOf.ann, "reviews", review.id))[reviewPay].label, "Sam's pay");
-
-  // ---- A bot works as the person it helps: its table list leaves the table out, and its reads are refused ----
-  const botFor = (id, role) => buildAppTools({
-    apps: { registry, gate, catalog: createTableCatalog({ registry, gate }) }, directory: { findBot: async () => ({ name: "Otto" }) }, call: home.memberOptions(id, workspace, { role, permissions: [] }),
-    botId: "1", chatBotId: null, userId: id, isBuilder: false, after: [], attempted: [], via: null
+  await context.test("changing a private table needs no less than reading it, and its named people must be named", async () => {
+    assert.equal(await code(registry.chooseAccess(owner, "salaries", { read: "managers", change: "people", people: [ann] }, options)), "apps_table_access_wider_change");
+    assert.equal(await code(registry.chooseAccess(owner, "salaries", { read: "people", change: "managers" }, options)), "apps_table_access_people_missing");
+    await registry.chooseAccess(owner, "salaries", { read: "people", change: "managers", people: [ann] }, options);
   });
-  const tablesOf = async (id, role) => (await botFor(id, role).dataTables.execute({}, {})).tables.map((table) => table.table);
-  assert.ok(!(await tablesOf(kim, "member")).includes("salaries"), "Kim's bot doesn't list it");
-  assert.ok((await tablesOf(ann, "member")).includes("salaries"), "Ann's bot does");
-  assert.match((await botFor(kim, "member").dataQuery.execute({ table: "salaries" }, {})).error ?? "", /Salaries is private/u);
-  assert.equal((await botFor(ann, "member").dataQuery.execute({ table: "salaries" }, {})).total, 1);
 
-  // ---- A screen's list and a button's script, as the person using the app ----
-  await apps.createApp(owner, { name: "Payroll" }, options);
-  assert.deepEqual((await scripts.save(owner, "payroll", {
-    key: "count_pay", kind: "action", summary: "Counts the pay records", code: "async function main() { return { notify: String((await records.list('salaries')).length) } }",
-    tests: [{ name: "t", input: {}, records: { salaries: [{ label: "a" }] }, expect: { notify: "1" } }]
-  }, options)).errors, []);
-  const definition = { home: "pay", screens: { pay: { data: { all: { from: "salaries" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Label", value: "=row.label" }], empty: "Nothing here yet." }] } } };
-  assert.deepEqual((await apps.saveDraft(owner, "payroll", definition, "", options)).errors, []);
-  await apps.publish(owner, "payroll", {}, options);
-  const appId = (await apps.find("payroll", options)).id;
-  const list = (who) => runtime.query(who, { slug: appId, version: "live", screen: "pay", query: "all" });
-  assert.equal(await code(list(ctxOf.kim)), "apps_table_private");
-  assert.equal((await list(ctxOf.ann)).records.length, 1);
-  const press = (id, role) => scripts.runNamed("action", appId, "count_pay", {}, { kind: "button" }, null, home.memberOptions(id, workspace, { role, permissions: [] }));
-  await assert.rejects(press(kim, "member"), /Salaries is private/u);
-  assert.equal((await press(ann, "member")).notify, "1");
+  await context.test("the gate refuses a member not chosen, lets a named person read but not change, and an admin do both", async () => {
+    assert.equal(await code(gate.read(ctxOf.kim, "salaries", {})), "apps_table_private");
+    assert.equal(await code(gate.get(ctxOf.kim, "salaries", pay.id)), "apps_table_private");
+    assert.equal(await code(gate.totals(ctxOf.kim, "salaries", { groupBy: ids["salaries.staff"] })), "apps_table_private");
+    assert.equal(await code(gate.create(ctxOf.kim, "salaries", { label: "x" })), "apps_table_private");
+    assert.equal((await gate.read(ctxOf.ann, "salaries", {})).records.length, 1, "Ann is named");
+    assert.equal(await code(gate.update(ctxOf.ann, "salaries", pay.id, { amount: 1 })), "apps_table_private", "but only owners and admins change it");
+    await gate.update(ctxOf.lee, "salaries", pay.id, { amount: 600000 });
+    assert.equal(await code(gate.importRecords(ctxOf.ann, "salaries", [{ [ids["salaries.label"]]: "y" }])), "apps_table_private");
+  });
 
-  // ---- A job reaches it as its person; with none (they left), it doesn't ----
-  const job = `async function main() { return (await records.list('salaries')).length }`;
-  assert.deepEqual((await scripts.save(owner, "payroll", {
-    key: "nightly_pay", kind: "job", summary: "Reads pay", settings: { every: "day", at: "02:00" }, code: job,
-    tests: [{ name: "t", input: {}, records: { salaries: [] }, expect: 0 }]
-  }, options)).errors, []);
-  await apps.publish(owner, "payroll", {}, options);
-  const runJob = async (person) => {
-    await knex("app_scripts").where({ key: "nightly_pay", draft: false }).update({ runs_as_user_id: person, next_run_at: new Date(Date.now() - 1000) });
-    await scripts.runDue({ matchChanges: async () => [] });
-    return (await knex("app_script_runs").join("app_scripts", "app_scripts.id", "app_script_runs.script_id").where({ "app_scripts.key": "nightly_pay" }).orderBy("app_script_runs.id", "desc").first("app_script_runs.ok", "app_script_runs.error"));
-  };
-  const refused = { ok: false, error: "Error: Salaries is private: only owners, admins and 1 person can see its records." };
-  assert.deepEqual(await runJob(ann), { ok: true, error: null }, "as Ann, it reads");
-  assert.deepEqual(await runJob(kim), refused, "as Kim, it's refused");
-  assert.deepEqual(await runJob(null), refused, "with no person, it's refused");
+  await context.test("links, related records and roll-ups into a private table show its records only to whom may read them", async () => {
+    const kimSees = await gate.get(ctxOf.kim, "staff", sam.id);
+    assert.equal(kimSees[ids["staff.pay"]], null, "a total of what Kim can't see isn't Kim's");
+    assert.equal((await gate.get(ctxOf.ann, "staff", sam.id))[ids["staff.pay"]], 600000);
+    assert.deepEqual((await gate.related(ctxOf.kim, "staff", sam.id)).map((group) => group.table.key), [], "its records linking to Sam stay out of sight");
+    assert.deepEqual((await gate.related(ctxOf.ann, "staff", sam.id)).map((group) => group.table.key), ["salaries"]);
+    await registry.createTable(owner, { key: "reviews", fields: [{ key: "text", type: "text" }, { key: "pay", type: "link", target: "salaries" }] }, options);
+    const review = await gate.create(ctxOf.owner, "reviews", { text: "Fine", pay: pay.id });
+    const reviewPay = (await registry.loadTables(options)).find((table) => table.key === "reviews").fields.find((field) => field.key === "pay").id;
+    assert.deepEqual((await gate.get(ctxOf.kim, "reviews", review.id))[reviewPay], { id: pay.id, label: null }, "a link into it shows its number only");
+    assert.equal((await gate.get(ctxOf.ann, "reviews", review.id))[reviewPay].label, "Sam's pay");
+  });
 
-  // ---- A public app's visitors keep to its visitor access ----
-  const visitor = { signedIn: false, email: "" };
-  const publicRule = { public: { tables: { salaries: { can: ["list"], rows: "all", read: ["label"] } } } };
-  const visitorCtx = { workspaceId, actor: { type: "visitor", id: null, name: "Public" }, via: { kind: "public" }, visitor, access: compile(publicRule, await registry.loadTables(options), visitor), options: home.job };
-  assert.equal((await gate.read(visitorCtx, "salaries", {})).records.length, 1);
+  await context.test("a bot works as the person it helps: its table list leaves the table out, and its reads are refused", async () => {
+    const botFor = (id, role) => buildAppTools({
+      apps: { registry, gate, catalog: createTableCatalog({ registry, gate }) }, directory: { findBot: async () => ({ name: "Otto" }) }, call: home.memberOptions(id, workspace, { role, permissions: [] }),
+      botId: "1", chatBotId: null, userId: id, isBuilder: false, after: [], attempted: [], via: null
+    });
+    const tablesOf = async (id, role) => (await botFor(id, role).dataTables.execute({}, {})).tables.map((table) => table.table).sort();
+    assert.deepEqual(await tablesOf(kim, "member"), ["reviews", "staff"], "Kim's bot doesn't list it");
+    assert.deepEqual(await tablesOf(ann, "member"), ["reviews", "salaries", "staff"], "Ann's bot does");
+    assert.deepEqual(await botFor(kim, "member").dataQuery.execute({ table: "salaries" }, {}), { error: refusal });
+    assert.equal((await botFor(ann, "member").dataQuery.execute({ table: "salaries" }, {})).total, 1);
+  });
 
-  // ---- The check costs the same with 1 private table or 50 ----
-  const once = async () => queriesDuring(knex, () => gate.read({ ...ctxOf.ann }, "salaries", { page: { size: 10 } }));
-  const withOne = await once();
-  for (let index = 0; index < 49; index += 1) {
-    await registry.createTable(owner, { key: `vault_${index}`, fields: [{ key: "name", type: "text" }] }, options);
-    await registry.chooseAccess(owner, `vault_${index}`, { read: "managers", change: "managers" }, options);
-  }
-  await registry.loadTables(options);
-  assert.equal(await once(), withOne, "the same reads with 50 private tables");
+  let appId = null;
+  await context.test("a screen's list and a button's script reach it only for whom may read it", async () => {
+    await apps.createApp(owner, { name: "Payroll" }, options);
+    assert.deepEqual((await scripts.save(owner, "payroll", {
+      key: "count_pay", kind: "action", summary: "Counts the pay records", code: "async function main() { return { notify: String((await records.list('salaries')).length) } }",
+      tests: [{ name: "t", input: {}, records: { salaries: [{ label: "a" }] }, expect: { notify: "1" } }]
+    }, options)).errors, []);
+    const definition = { home: "pay", screens: { pay: { data: { all: { from: "salaries" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Label", value: "=row.label" }], empty: "Nothing here yet." }] } } };
+    assert.deepEqual((await apps.saveDraft(owner, "payroll", definition, "", options)).errors, []);
+    await apps.publish(owner, "payroll", {}, options);
+    appId = (await apps.find("payroll", options)).id;
+    const list = (who) => runtime.query(who, { slug: appId, version: "live", screen: "pay", query: "all" });
+    assert.equal(await code(list(ctxOf.kim)), "apps_table_private");
+    assert.equal((await list(ctxOf.ann)).records.length, 1);
+    const press = (id, role) => scripts.runNamed("action", appId, "count_pay", {}, { kind: "button" }, null, home.memberOptions(id, workspace, { role, permissions: [] }));
+    await assert.rejects(press(kim, "member"), { message: `Something went wrong in “Counts the pay records”: Error: ${refusal}` });
+    assert.equal((await press(ann, "member")).notify, "1");
+  });
+
+  await context.test("a job reaches it as its person; with none (they left), it doesn't", async () => {
+    const job = `async function main() { return (await records.list('salaries')).length }`;
+    assert.deepEqual((await scripts.save(owner, "payroll", {
+      key: "nightly_pay", kind: "job", summary: "Reads pay", settings: { every: "day", at: "02:00" }, code: job,
+      tests: [{ name: "t", input: {}, records: { salaries: [] }, expect: 0 }]
+    }, options)).errors, []);
+    await apps.publish(owner, "payroll", {}, options);
+    const runJob = async (person) => {
+      await knex("app_scripts").where({ key: "nightly_pay", draft: false }).update({ runs_as_user_id: person, next_run_at: new Date(Date.now() - 1000) });
+      await scripts.runDue({ matchChanges: async () => [] });
+      return (await knex("app_script_runs").join("app_scripts", "app_scripts.id", "app_script_runs.script_id").where({ "app_scripts.key": "nightly_pay" }).orderBy("app_script_runs.id", "desc").first("app_script_runs.ok", "app_script_runs.error"));
+    };
+    const refused = { ok: false, error: `Error: ${refusal}` };
+    assert.deepEqual(await runJob(ann), { ok: true, error: null }, "as Ann, it reads");
+    assert.deepEqual(await runJob(kim), refused, "as Kim, it's refused");
+    assert.deepEqual(await runJob(null), refused, "with no person, it's refused");
+  });
+
+  await context.test("a public app's visitors keep to its visitor access", async () => {
+    const visitor = { signedIn: false, email: "" };
+    const publicRule = { public: { tables: { salaries: { can: ["list"], rows: "all", read: ["label"] } } } };
+    const visitorCtx = { workspaceId, actor: { type: "visitor", id: null, name: "Public" }, via: { kind: "public" }, visitor, access: compile(publicRule, await registry.loadTables(options), visitor), options: home.job };
+    assert.equal((await gate.read(visitorCtx, "salaries", {})).records.length, 1);
+  });
+
+  await context.test("the check costs the same with 1 private table or 50", async () => {
+    const once = async () => queriesDuring(knex, () => gate.read({ ...ctxOf.ann }, "salaries", { page: { size: 10 } }));
+    const withOne = await once();
+    for (let index = 0; index < 49; index += 1) {
+      await registry.createTable(owner, { key: `vault_${index}`, fields: [{ key: "name", type: "text" }] }, options);
+      await registry.chooseAccess(owner, `vault_${index}`, { read: "managers", change: "managers" }, options);
+    }
+    await registry.loadTables(options);
+    assert.equal(await once(), withOne, "the same reads with 50 private tables");
+  });
 });
 
 test("a job watching a private table hears its changes as its person, who may read them", async (context) => {

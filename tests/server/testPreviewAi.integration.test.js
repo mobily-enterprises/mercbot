@@ -14,7 +14,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // (onboarding.js), and the stand-in answers both. On 2026-11-12 the welcome went to Together AI with a key no provider
 // accepts, was refused with 401, and fell back to the standard words, so the browser suites passed only because a
 // real call failed.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it in the database suite.");
+assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 // Every provider Mercbot's kinds of AI can name, by host.
 const PROVIDER_HOSTS = new Set(
@@ -40,7 +40,7 @@ before(async () => {
   };
   dataDir = await mkdtemp(path.join(os.tmpdir(), "mercbot-preview-ai-"));
   ai = await startPreviewAi();
-  const env = { ...testServerEnv(), ...ai.env, AUTH_LOCAL_SESSION_SECRET: "test-preview-ai-test-only-session-secret", NODE_ENV: "test", APP_ENV: "test", HOST: "127.0.0.1", PORT: "3001" };
+  const env = { ...testServerEnv(), ...ai.env, AUTH_LOCAL_SESSION_SECRET: "test-preview-ai-test-only-session-secret", NODE_ENV: "test", APP_ENV: "test", HOST: "127.0.0.1", PORT: "0" };
   app = await createServer({ runtimeEnv: await checkCopyEnv(env, { database: process.env.DB_NAME, dataDir }) });
   person = await signUpPerson(app);
 });
@@ -69,8 +69,8 @@ test("a new bot's welcome, its greeting and its first question, comes from the s
   const [card] = await advance("intro-ask");
 
   assert.deepEqual(reached, [], "no request went to an AI provider");
-  assert.match(greeting.body.text, /^Hi .+, I'm Wren\. This copy runs on a stand-in model/u, "the stand-in's greeting, not the standard one");
+  assert.match(greeting.body.text, /^Hi [^,]+, I'm Wren\. This copy runs on a stand-in model, so my answers here are placeholders\.$/u, "the stand-in's greeting, not the standard one");
   assert.equal(card.body.question, "What should I help with first?", "the stand-in's question, not the standard one");
-  assert.equal(card.body.options.length, 3);
+  assert.deepEqual(card.body.options, ["Plan a trip", "Watch a price", "Sort out my email"]);
   assert.deepEqual(ai.standIn.requests.map((asked) => asked.kind), ["premium", "premium"], "both on the premium AI's stand-in");
 });

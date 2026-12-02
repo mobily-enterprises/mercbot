@@ -51,7 +51,6 @@ describe("signing in from a connect card", () => {
     const { apps, failures } = connecting();
     await apps.explainConnect(card("waiting"));
     expect(apps.explainerOpen.value).toBe(true);
-    expect(apps).not.toHaveProperty("explainerManagesHome");
     await apps.continueConnect({ plugin: apps.explainerPlugin.value, label: "Work" });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(apps.explainerOpen.value).toBe(false);

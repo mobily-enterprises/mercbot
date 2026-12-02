@@ -34,8 +34,8 @@ describe("the help centre's groups", () => {
 
   it("refuse a page listed twice, which would move or rename it", () => {
     expect(() => helpGroups(own(), { groups: [{ name: "Legal", pages: [{ slug: "settings", title: "Not Mercbot's" }] }] }))
-      .toThrow('help/extensions.json lists the help page "settings" a second time.');
+      .toThrow(new Error('help/extensions.json lists the help page "settings" a second time.'));
     expect(() => helpGroups(own(), { groups: [{ name: "Legal", pages: [{ slug: "terms", title: "Terms" }, { slug: "terms", title: "Again" }] }] }))
-      .toThrow('"terms" a second time');
+      .toThrow(new Error('help/extensions.json lists the help page "terms" a second time.'));
   });
 });

@@ -62,7 +62,9 @@ describe("the chat's header", () => {
     expect(text(await panel(room({ bots: [], waitingRoutines: 2 })))).toContain(
       "2 routines here won't run: there's no bot in this chat. Add a bot and it takes them over, still paused."
     );
-    expect(text(await panel(room({ bots: [], waitingRoutines: 1 })))).toContain("1 routine here won't run: there's no bot in this chat. Add a bot and it takes it over");
+    expect(text(await panel(room({ bots: [], waitingRoutines: 1 })))).toContain(
+      "1 routine here won't run: there's no bot in this chat. Add a bot and it takes it over, still paused."
+    );
     expect(text(await panel(room({ waitingRoutines: 0 })))).not.toContain("won't run");
   });
 

@@ -1,5 +1,5 @@
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, HOME, homeApi, openShell, shell, sidebarEntry, test, type Page } from "./harness";
+import { expect, HOME, homeApi, makeBot, openShell, shell, sidebarEntry, test, type Page } from "./harness";
 
 // A home's templates made and changed by drafting (D-98, amended 20 November; D-109): Add bots' new bot suggested for
 // what One bot's search found nothing for, its template changed on Edit, and added to the home's Bots; Change template's Start
@@ -24,21 +24,6 @@ async function cleanUp(page: Page, botIds: string[], tags: string[]) {
   for (const id of botIds) await api.del(`/bots/${id}`);
   const { templates } = await api.get("/home-templates");
   for (const template of templates.filter((entry: { tag: string }) => tags.includes(entry.tag))) await api.del(`/home-templates/${template.id}`);
-}
-
-/**
- * A bot made through the API, on `template` when given, else Mercbot's General helper; its direct chat with the
- * person, where it starts, past its introduction.
- */
-async function makeBot(page: Page, name: string, template?: unknown) {
-  const { bot } = await (await homeApi(page)).post("/bots", { name, color: "#1E86FC", ...(template ? { template } : {}) });
-  const knex = connectTestDb();
-  try {
-    await knex("conversations").where({ direct_bot_id: bot.id }).update({ onboarding_step: null });
-  } finally {
-    await knex.destroy();
-  }
-  return { id: String(bot.id), name };
 }
 
 const shot = (page: Page, info: TestInfo, name: string) => page.screenshot({ path: info.outputPath(name) });
@@ -165,7 +150,7 @@ test("Settings → Templates: Edit saves after its warning and records the chang
     instructions: "You keep the pond clean.",
     skills: [{ name: "Getting started", description: "What the bot needs to know and when it asks.", instructions: "There is no interview.\n\n- How big the pond is: ask once, just before the first plan that needs it." }]
   };
-  const bot = await makeBot(page, `Pond ${stamp()}`, { draft: body });
+  const bot = await makeBot(page, `Pond ${stamp()}`, { template: { draft: body } });
   const botIds = [bot.id];
   try {
     await openShell(page, "?settings=templates");

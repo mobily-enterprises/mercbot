@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, watch } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { BOT, missing, openHere, openTab, servers, standInSite, windowsOf } from "../support/chromeComputers.mjs";
@@ -7,6 +7,24 @@ import { BOT, missing, openHere, openTab, servers, standInSite, windowsOf } from
 // D-19 (28 Nov) with a real Chromium: a server that dies without putting the bot's computer away never saves its
 // profile, so its tabs and cookies come back on another server from its last 30-second snapshot, taken from the
 // profile Chrome was using (tests/support/chromeComputers.mjs), and with them which tab was the bot's (D-182).
+
+/** Resolves once `done()` holds, checked as Chrome writes its tabs into `profile`; fails if it doesn't within 15 seconds. */
+function tabsWritten(profile, done) {
+  return new Promise((resolve, reject) => {
+    const watcher = watch(profile, { recursive: true });
+    const finish = (error) => {
+      clearTimeout(limit);
+      watcher.close();
+      if (error) reject(error);
+      else resolve();
+    };
+    const limit = setTimeout(() => finish(new Error("Chrome didn't write its tabs within 15 seconds.")), 15000);
+    const check = () => done() && finish();
+    watcher.on("change", (_kind, name) => String(name).startsWith(path.join("Default", "Sessions")) && check());
+    watcher.on("error", finish);
+    check();
+  });
+}
 
 test("a bot's tabs, cookies and own tab come back on another server after one that died without putting its computer away", { skip: missing || false }, async (context) => {
   // The servers' 30-second timers run on the test's clock; Chrome and everything else on the real one.
@@ -20,17 +38,16 @@ test("a bot's tabs, cookies and own tab come back on another server after one th
   await openTab(own, `${site}/shop/`, { newWindow: true });
   await openTab(own, `${site}/shop/orders`);
   // Chrome writes its tabs a moment after they change: snapshotted once its record holds the last one.
-  const sessions = path.join(folderOf("dying"), "computers", `bot-${BOT}`, "Default", "Sessions");
-  for (let waited = 0; waited < 15000; waited += 250) {
-    const written = existsSync(sessions) ? readdirSync(sessions).map((name) => readFileSync(path.join(sessions, name)).toString("latin1")).join("") : "";
-    if (written.includes(`${site}/shop/orders`)) break;
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
+  const profile = path.join(folderOf("dying"), "computers", `chat-${BOT}`);
+  const sessions = path.join(profile, "Default", "Sessions");
+  await tabsWritten(profile, () => existsSync(sessions) &&
+    readdirSync(sessions).some((name) => readFileSync(path.join(sessions, name)).toString("latin1").includes(`${site}/shop/orders`)));
   const snapshotted = nextSnapshot();
   context.mock.timers.tick(30_000);
   await snapshotted;
 
   // Killed: no teardown, so nothing saves the profile.
+  let killed = 0;
   for (const pid of readdirSync("/proc").filter((name) => /^\d+$/u.test(name))) {
     const args = (() => {
       try {
@@ -39,10 +56,12 @@ test("a bot's tabs, cookies and own tab come back on another server after one th
         return [];
       }
     })();
-    if (args.includes(`--user-data-dir=${path.join(folderOf("dying"), "computers", `bot-${BOT}`)}`) && !args.some((arg) => arg.startsWith("--type="))) {
+    if (args.includes(`--user-data-dir=${profile}`) && !args.some((arg) => arg.startsWith("--type="))) {
       process.kill(Number(pid), "SIGKILL");
+      killed += 1;
     }
   }
+  assert.equal(killed, 1, "the dying server's Chrome was killed");
   const other = server("other");
   await other.wake(BOT);
   const restored = await person();

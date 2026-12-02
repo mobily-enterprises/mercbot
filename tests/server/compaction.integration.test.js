@@ -73,7 +73,7 @@ test("long chats are summarised in the background and replies read the summary",
   assert.equal(await queued(), undefined);
   await sayAtLength("Message 2.", "Message 3.");
   await say("Message 4.");
-  assert.ok(await queued(), "queued once the chat grew past the limit");
+  assert.equal((await queued())?.attempts, 0, "queued once the chat grew past the limit, not tried yet");
   assert.equal(seen.at(-1).summary, "", "no summary yet: the reply read everything");
   assert.ok(seen.at(-1).timeline.some((message) => Array.isArray(message.body.transcript)), "replies are read with their transcripts");
 
@@ -114,7 +114,7 @@ test("long chats are summarised in the background and replies read the summary",
   // A failure waits and tries again later; the chat goes on as it was.
   await sayAtLength("Later 0.", "Later 1.");
   await say("Later 2.");
-  assert.ok(await queued());
+  assert.equal((await queued())?.attempts, 0, "queued again");
   summarizer = async () => {
     throw new Error("model unavailable");
   };

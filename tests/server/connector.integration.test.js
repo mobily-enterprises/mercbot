@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import net from "node:net";
 import test from "node:test";
 import { startFakeMcp } from "../support/fakeMcpServer.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
@@ -309,7 +310,12 @@ test("an app whose sign-in can't be trusted or used gets a plain answer", async 
 });
 
 test("an app that can't be reached says so", async (context) => {
-  const { accountId, serve, as } = await setup(context, { mcp: { url: "http://127.0.0.1:9/mcp" } });
+  // A port the system gave this test and took back, so nothing listens there.
+  const closed = net.createServer();
+  await new Promise((resolve) => closed.listen(0, "127.0.0.1", resolve));
+  const { port } = closed.address();
+  await new Promise((resolve) => closed.close(resolve));
+  const { accountId, serve, as } = await setup(context, { mcp: { url: `http://127.0.0.1:${port}/mcp` } });
   await assert.rejects(serve().connections.connect(accountId, as), (error) => {
     assert.equal(error.code, "integrations_connector_discovery_failed");
     assert.equal(error.message, "Couldn't reach Tasks's sign-in (no answer). Try again in a few minutes.");

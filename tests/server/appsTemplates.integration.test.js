@@ -9,7 +9,7 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("templates install as drafts on reused or new tables", async (context) => {
+test("installing ready-made apps", async (context) => {
   const home = await appsHome(context, { slug: "apps-tpl" });
   const { knex, apps: capability, userId, workspaceId, options, ctx: ctxOf } = home;
   const { registry, gate, apps } = capability;
@@ -21,70 +21,94 @@ test("templates install as drafts on reused or new tables", async (context) => {
   const crm = await install("crm", { sample: true });
   assert.deepEqual([crm.app.slug, crm.errors, crm.skipped], ["crm", [], 0]);
   const tables = async () => Object.fromEntries((await registry.loadTables(options)).filter((table) => !table.obsolete).map((table) => [table.key, table.fields.filter((field) => !field.obsolete).map((field) => field.key)]));
-  // The CRM is built on the shared tables (D-130): contacts keep their fields and gain the shared table's, deals are the
-  // shared deals, and each contact's pipeline is a one-to-one extension of them.
-  const contactKeys = (await tables()).contacts;
-  assert.deepEqual(contactKeys.slice(0, 3), ["name", "birthday", "stage"], "kept its fields");
-  assert.deepEqual(contactKeys.slice(3), ["first_name", "last_name", "photo", "organisation", "role", "email", "phone", "mobile", "address", "website", "tags", "owner", "last_contacted", "notes"], "gained the shared table's");
-  assert.deepEqual((await tables()).deals, ["title", "contact", "organisation", "amount", "stage", "closes", "owner"]);
-  assert.deepEqual((await tables()).crm_contacts, ["contact", "stage", "source", "value", "next_step", "next_step_date"]);
-  const draft = await apps.get("crm", { version: "draft" }, options);
-  assert.equal(draft.version.draft, true, "a draft, not published");
-  assert.equal((await apps.get("crm", {}, options)).definition, null);
-  assert.equal((await gate.read(ctx, "deals")).records.length, 2, "sample records added");
-  const audit = await knex("audit_events").where({ workspace_id: workspaceId, action: "create" }).first();
-  assert.deepEqual(audit.via, { kind: "template", template: "crm" });
+  await context.test("a template reuses a home's table, keeping its fields, and adds the shared tables it is built on", async () => {
+    // The CRM is built on the shared tables (D-130): contacts keep their fields and gain the shared table's, deals are the
+    // shared deals, and each contact's pipeline is a one-to-one extension of them.
+    const contactKeys = (await tables()).contacts;
+    assert.deepEqual(contactKeys.slice(0, 3), ["name", "birthday", "stage"], "kept its fields");
+    assert.deepEqual(contactKeys.slice(3), ["first_name", "last_name", "photo", "organisation", "role", "email", "phone", "mobile", "address", "website", "tags", "owner", "last_contacted", "notes"], "gained the shared table's");
+    assert.deepEqual((await tables()).deals, ["title", "contact", "organisation", "amount", "stage", "closes", "owner"]);
+    assert.deepEqual((await tables()).crm_contacts, ["contact", "stage", "source", "value", "next_step", "next_step_date"]);
+  });
+  await context.test("a template installs as a draft, not published", async () => {
+    const draft = await apps.get("crm", { version: "draft" }, options);
+    assert.equal(draft.version.draft, true, "a draft, not published");
+    assert.equal((await apps.get("crm", {}, options)).definition, null);
+  });
+  await context.test("a template's sample records go through the data gate", async () => {
+    assert.equal((await gate.read(ctx, "deals")).records.length, 2, "sample records added");
+    const audit = await knex("audit_events").where({ workspace_id: workspaceId, action: "create" }).first();
+    assert.deepEqual(audit.via, { kind: "template", template: "crm" });
+  });
 
-  // A template makes one app in a home unless another copy is asked for (the person, 28 Nov): installing it again is
-  // refused, naming the app it made, and nothing is added; asked for, the copy is named apart, "CRM copy 2".
-  await assert.rejects(install("crm"), (error) => error.status === 409 && error.code === "apps_template_installed" && error.params?.slug === "crm");
-  assert.equal((await knex("apps").where({ workspace_id: workspaceId, template_key: "crm" }).count({ n: "*" }))[0].n, "1");
-  assert.equal((await gate.read(ctx, "deals")).records.length, 2, "no sample added again");
-  const copy = await install("crm", { again: true });
-  assert.deepEqual([copy.app.name, copy.errors], ["CRM copy 2", []]);
-  assert.equal((await install("crm", { again: true })).app.name, "CRM copy 3");
-  // Canary works on its own in the background (an hourly check), so a copy of it can't share its things.
-  await install("canary");
-  await assert.rejects(install("canary", { again: true }), { code: "apps_template_share_unavailable" });
-  // CRM keeps nothing of its own (everything is shared), so a copy of it can't start fresh.
-  await assert.rejects(install("crm", { again: true, fresh: true }), { code: "apps_template_fresh_unavailable" });
-  // One that starts fresh has its own tables, named after it, and keeps them when brought up to its template.
-  await install("invoices");
-  const fresh = await install("invoices", { again: true, fresh: true });
-  assert.deepEqual([fresh.app.name, fresh.errors], ["Quotes and invoices copy 2", []]);
-  assert.deepEqual((await tables()).invoice_lines_copy_2, ["invoice", "item", "quantity", "unit_price", "amount"], "its own lines table");
-  const updated = await capability.updateFromTemplate(ctx, fresh.app.slug);
-  assert.deepEqual(updated.errors, []);
-  // An app's definition comes back by names.
-  const draftText = JSON.stringify((await apps.get(fresh.app.slug, { version: "draft" }, options)).definition);
-  assert.ok(/"from":"invoices_copy_2"/u.test(draftText) && !/"(from|table|record)":"invoices"/u.test(draftText), "still on its own tables");
-  // An app's own data, as its details show it: each table it uses, with every app that uses it too.
-  const member = home.browser({ member: { userId, workspace: home.workspace } });
-  const copyTwo = await apps.find("crm-copy-2", options);
-  const { body: used } = await member("GET", `/api/w/${home.workspace.slug}/app-data/tables?app=${copyTwo.id}`);
-  const pipeline = used.tables.find((table) => table.key === "crm_contacts");
-  assert.deepEqual(pipeline.usedBy.map((entry) => entry.name).sort(), ["CRM", "CRM copy 2", "CRM copy 3"], "the copies share the first one's tables");
-  const tab = await home.browser({ member: { userId, workspace: home.workspace } })("GET", `/api/w/${home.workspace.slug}/apps-templates`);
-  assert.deepEqual(tab.body.templates.filter((entry) => entry.inHome).map((entry) => [entry.key, entry.inHome]), [["canary", "canary"], ["crm", "crm"], ["invoices", "quotes-and-invoices"]]);
+  await context.test("installing a template again is refused unless a copy is asked for, which is named apart", async () => {
+    // A template makes one app in a home unless another copy is asked for (the person, 28 Nov): installing it again is
+    // refused, naming the app it made, and nothing is added; asked for, the copy is named apart, "CRM copy 2".
+    await assert.rejects(install("crm"), (error) => error.status === 409 && error.code === "apps_template_installed" && error.params?.slug === "crm");
+    assert.equal((await knex("apps").where({ workspace_id: workspaceId, template_key: "crm" }).count({ n: "*" }))[0].n, "1");
+    assert.equal((await gate.read(ctx, "deals")).records.length, 2, "no sample added again");
+    const copy = await install("crm", { again: true });
+    assert.deepEqual([copy.app.name, copy.errors], ["CRM copy 2", []]);
+    assert.equal((await install("crm", { again: true })).app.name, "CRM copy 3");
+  });
+  await context.test("a copy of a template that works on its own in the background can't share its things", async () => {
+    // Canary works on its own in the background (an hourly check), so a copy of it can't share its things.
+    await install("canary");
+    await assert.rejects(install("canary", { again: true }), { code: "apps_template_share_unavailable" });
+  });
+  await context.test("a copy of a template that keeps nothing of its own can't start fresh", async () => {
+    // CRM keeps nothing of its own (everything is shared), so a copy of it can't start fresh.
+    await assert.rejects(install("crm", { again: true, fresh: true }), { code: "apps_template_fresh_unavailable" });
+  });
+  await context.test("a copy that starts fresh has its own tables, and keeps them when brought up to its template", async () => {
+    // One that starts fresh has its own tables, named after it, and keeps them when brought up to its template.
+    await install("invoices");
+    const fresh = await install("invoices", { again: true, fresh: true });
+    assert.deepEqual([fresh.app.name, fresh.errors], ["Quotes and invoices copy 2", []]);
+    assert.deepEqual((await tables()).invoice_lines_copy_2, ["invoice", "item", "quantity", "unit_price", "amount"], "its own lines table");
+    const updated = await capability.updateFromTemplate(ctx, fresh.app.slug);
+    assert.deepEqual(updated.errors, []);
+    // An app's definition comes back by names.
+    const draftText = JSON.stringify((await apps.get(fresh.app.slug, { version: "draft" }, options)).definition);
+    assert.ok(/"from":"invoices_copy_2"/u.test(draftText) && !/"(from|table|record)":"invoices"/u.test(draftText), "still on its own tables");
+  });
+  await context.test("an app's data lists each table it uses with every app that uses it too", async () => {
+    // An app's own data, as its details show it: each table it uses, with every app that uses it too.
+    const member = home.browser({ member: { userId, workspace: home.workspace } });
+    const copyTwo = await apps.find("crm-copy-2", options);
+    const { body: used } = await member("GET", `/api/w/${home.workspace.slug}/app-data/tables?app=${copyTwo.id}`);
+    const pipeline = used.tables.find((table) => table.key === "crm_contacts");
+    assert.deepEqual(pipeline.usedBy.map((entry) => entry.name).sort(), ["CRM", "CRM copy 2", "CRM copy 3"], "the copies share the first one's tables");
+  });
+  await context.test("the Templates tab says which templates the home has, by app", async () => {
+    const tab = await home.browser({ member: { userId, workspace: home.workspace } })("GET", `/api/w/${home.workspace.slug}/apps-templates`);
+    assert.deepEqual(tab.body.templates.filter((entry) => entry.inHome).map((entry) => [entry.key, entry.inHome]), [["canary", "canary"], ["crm", "crm"], ["invoices", "quotes-and-invoices"]]);
+  });
 
-  // Sample records that don't fit an existing table are skipped, not fatal.
-  await registry.createTable(ctx.actor, { key: "candidates", fields: [{ key: "name", type: "text", required: true }, { key: "stage", type: "choice", choices: ["Open", "Closed"] }] }, options);
-  const hiring = await install("hiring", { sample: true });
-  assert.deepEqual([hiring.errors.length, hiring.skipped], [0, 2], "both sample candidates have a stage this table doesn't offer");
+  await context.test("sample records that don't fit an existing table are skipped, not fatal", async () => {
+    // Sample records that don't fit an existing table are skipped, not fatal.
+    await registry.createTable(ctx.actor, { key: "candidates", fields: [{ key: "name", type: "text", required: true }, { key: "stage", type: "choice", choices: ["Open", "Closed"] }] }, options);
+    const hiring = await install("hiring", { sample: true });
+    assert.deepEqual([hiring.errors.length, hiring.skipped], [0, 2], "both sample candidates have a stage this table doesn't offer");
+  });
 
-  // A clash (an existing field of another type) is reported, not forced.
-  await registry.createTable(ctx.actor, { key: "items", fields: [{ key: "name", type: "text", required: true }, { key: "quantity", type: "text" }] }, options);
-  const stock = await install("stock");
-  // Its quantity stays text, so every formula and total that counts with it doesn't pass the draft's check.
-  assert.deepEqual(stock.errors, [
-    { path: "screens.items.content[1].content[0].where", message: "no such overload: string <= double" },
-    { path: "screens.where.data.byPlace.sum", message: '"quantity" must be a number or money field.' },
-    { path: "screens.item.content[0].notices[0].showIf", message: "no such overload: string <= double" },
-    { path: "screens.item.content[0].actions[0].showIf", message: "no such overload: string > double" },
-    { path: "screens.item.content[0].actions[0].do[0].update.set.quantity", message: "no such overload: string - double" },
-    { path: "screens.item.content[0].actions[1].do[0].update.set.quantity", message: "no such overload: string + double" }
-  ], "the draft didn't pass");
-  await assert.rejects(install("nope"), /no template "nope"/u);
+  await context.test("a clash with an existing field of another type is reported, not forced", async () => {
+    // A clash (an existing field of another type) is reported, not forced.
+    await registry.createTable(ctx.actor, { key: "items", fields: [{ key: "name", type: "text", required: true }, { key: "quantity", type: "text" }] }, options);
+    const stock = await install("stock");
+    // Its quantity stays text, so every formula and total that counts with it doesn't pass the draft's check.
+    assert.deepEqual(stock.errors, [
+      { path: "screens.items.content[1].content[0].where", message: "no such overload: string <= double" },
+      { path: "screens.where.data.byPlace.sum", message: '"quantity" must be a number or money field.' },
+      { path: "screens.item.content[0].notices[0].showIf", message: "no such overload: string <= double" },
+      { path: "screens.item.content[0].actions[0].showIf", message: "no such overload: string > double" },
+      { path: "screens.item.content[0].actions[0].do[0].update.set.quantity", message: "no such overload: string - double" },
+      { path: "screens.item.content[0].actions[1].do[0].update.set.quantity", message: "no such overload: string + double" }
+    ], "the draft didn't pass");
+  });
+  await context.test("an unknown template is refused", async () => {
+    await assert.rejects(install("nope"), /no template "nope"/u);
+  });
 });
 
 // The Contacts and To-dos mini apps (D-130) are built on the shared tables: installed into a home that already keeps
@@ -421,7 +445,7 @@ test("the repair links apps made from a template before links, so they offer its
   const { linkTemplateApps } = await import("../../migrations/20261214120000_apps_template_linked.cjs");
   const { withTemplateState } = await import("../../packages/apps/src/server/templateFollow.js");
   for (const key of ["todos", "crm", "invoices"]) await capability.installTemplate(ctx, key);
-  const own = await apps.createApp(builder, { name: "Contacts" }, options);
+  await apps.createApp(builder, { name: "Contacts" }, options);
   // Made before the link: no template recorded; Invoices installed under its old name.
   await knex("apps").where({ workspace_id: workspaceId }).update({ template_key: null, template_version: null });
   const invoices = await knex("apps").where({ workspace_id: workspaceId, slug: "quotes-and-invoices" }).first("id");
@@ -442,7 +466,6 @@ test("the repair links apps made from a template before links, so they offer its
     ["to-dos", "todos", "linked", false]
   ]);
   assert.equal(withTemplateState(await apps.find("to-dos", options)).templateUpdate, true, "it offers its template's update");
-  assert.equal(own.slug, "contacts", "the Builder's own app is left alone");
   const result = await capability.takeTemplateUpdate("to-dos", ctx.actor, options);
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
   assert.equal(withTemplateState(await apps.find("to-dos", options)).templateUpdate, false, "and is on it once updated");

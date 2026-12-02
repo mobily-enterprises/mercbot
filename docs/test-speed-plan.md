@@ -71,22 +71,23 @@ judgement need the person or the Master pass to agree:
 | `botRequests` waits 200 ms for each retry, resume and next turn: 20 ms | 1-1.5 s |
 | `templateCheck` polls a busy reply every 1 s | 0-3 s |
 
-## Onto JSKIT's own test harness (not started)
+## Onto JSKIT's own test harness (node half done, 2 Dec; browser half next)
 
-Mercbot's node suites and browser suite run on harnesses of their own (`tests/support/testRun.mjs`, `testFile.mjs`,
+Mercbot's node suites and browser suite ran on harnesses of their own (`tests/support/testRun.mjs`, `testFile.mjs`,
 `testDatabase.mjs`, `tests/e2e/globalSetup.mjs`, `start-test-app.mjs`), written before JSKIT had them. JSKIT now
-ships each (its speed pass guide). Moving onto them is one change across the suites, after updating JSKIT to its
-newest release, and a copy built on Mercbot that runs Mercbot's suites moves with it:
+ships each (its speed pass guide). A copy built on Mercbot that runs Mercbot's suites moves with it:
 
-1. Database tests: `jskit test --databases` gives each file its own database restored from a snapshot rebuilt when
-   the migrations' digest changes, in place of the template and copies Mercbot makes itself.
-2. Names: database test files are `<name>.integration.test.js` since JSKIT 0.2.127, whose `jskit test`, given no
-   files, refuses to run while a `tests/` file named as a test ends in no `.test.js`. Until step 1, `npm test` still
-   names the unit files (`tests/server/!(*.integration).test.js`) and `npm run test:database` the database files; with
-   it, `npm test` runs every node file and `npm test -- <file>` runs one, as JSKIT's run rules expect, and `test:files`
-   goes.
-3. Time bounds: JSKIT's (10 minutes a file, 45 a run, `test-time-bounds.json`) in place of `testFile.mjs`'s and
-   `testRun.mjs`'s own.
+1. Database tests (done): `jskit test --databases` gives each file its own copy of `TEST_DB_NAME`, restored from a
+   snapshot rebuilt when the migrations' digest changes, in place of the template and copies Mercbot made itself. The
+   snapshot holds the three test users too (`knexfile.js`'s `testDatabaseSchema`, `tests/support/testUsers.mjs`), and a
+   test needing a second database claims one (`connectToAnotherDatabase`, JSKIT's `claimTestDatabaseCopy`).
+2. One command (done): `npm test` is `jskit test --databases` given no files, so it runs every node file, unit and
+   database (470), and `npm test -- <file>` runs one, as JSKIT's run rules expect; `test:database` and `test:files`
+   went. The run's setup is `tests/support/nodeRun.mjs`. The toolbox tests keep `npm run test:toolbox`, named
+   `<name>.toolbox.js` so `npm test` leaves them out: their sandboxes' processes share the machine's limit with
+   `npm test`'s files.
+3. Time bounds (done): JSKIT's defaults (10 minutes a file, 45 a run, 10 s after a file's last test; none raised in a
+   `test-time-bounds.json`) in place of `testFile.mjs`'s and `testRun.mjs`'s own, which went.
 4. Browser tests: `browserTestConfig()` (JSKIT's browser test server) builds the production frontend once and gives
    each worker its own server, port and seeded database, in place of `globalSetup.mjs` starting Test Previews.
 5. The build: reused while its sources' digest is unchanged, where every browser run builds again (5.8 s).

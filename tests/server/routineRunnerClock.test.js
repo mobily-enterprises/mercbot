@@ -19,24 +19,21 @@ function nextRunRule(context) {
   return nextRunOf;
 }
 
-/** 09:00 UTC on the day `days` from today. */
-const nineOclock = (days) => {
-  const day = new Date();
-  day.setUTCDate(day.getUTCDate() + days);
-  day.setUTCHours(9, 0, 0, 0);
-  return day.toISOString();
-};
+// The server's clock, which the test sets: the rule counts "now" from it (Date), never from the day the test runs.
+const at = (context, iso) => context.mock.timers.enable({ apis: ["Date"], now: new Date(iso) });
 
 test("a claimed routine's next run is after the run claimed, on a server whose clock is behind the database's", (context) => {
+  at(context, "2026-12-02T10:00:00.000Z");
   const nextRunOf = nextRunRule(context);
   // The database's clock says the run at 09:00 two days from now is due; this server's clock is still at today.
-  const claimed = { cron: "0 9 * * *", timezone: "UTC", nextRunAt: nineOclock(2) };
-  assert.equal(nextRunOf(claimed), nineOclock(3));
+  const claimed = { cron: "0 9 * * *", timezone: "UTC", nextRunAt: "2026-12-04T09:00:00.000Z" };
+  assert.equal(nextRunOf(claimed), "2026-12-05T09:00:00.000Z");
 });
 
 test("a claimed routine's runs missed while every server was down collapse into one: its next run is counted from now", (context) => {
+  // A moment before today's run: the next is today's, not the day after the last one missed.
+  at(context, "2026-12-02T08:59:59.999Z");
   const nextRunOf = nextRunRule(context);
-  const missed = { cron: "0 9 * * *", timezone: "UTC", nextRunAt: nineOclock(-5) };
-  const firstAfterNow = Date.parse(nineOclock(0)) > Date.now() ? nineOclock(0) : nineOclock(1);
-  assert.equal(nextRunOf(missed), firstAfterNow);
+  const missed = { cron: "0 9 * * *", timezone: "UTC", nextRunAt: "2026-11-27T09:00:00.000Z" };
+  assert.equal(nextRunOf(missed), "2026-12-02T09:00:00.000Z");
 });

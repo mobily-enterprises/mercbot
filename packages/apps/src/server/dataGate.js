@@ -537,8 +537,9 @@ export function createDataGate({
 
   /**
    * A table's records, obsolete ones too, whose title (trimmed and lowercased) is one of `texts`
-   * (lowercased): a query per PAGE_MAX texts, and another page while one fills, as several records
-   * may share a title. Within the linked table's rows for a visitor's ctx, as rowsById.
+   * (lowercased): a query per PAGE_MAX texts, and another page while the first's total says more
+   * match, as several records may share a title (never an empty page after a full one). Within the
+   * linked table's rows for a visitor's ctx, as rowsById.
    */
   async function rowsTitled(ctx, api, table, texts) {
     const found = new Map();
@@ -552,9 +553,9 @@ export function createDataGate({
       const where = bothWhere(titled, await guard.reach(ctx, table));
       for (let number = 1; ; number += 1) {
         const page = { queryParams: { page: { size: PAGE_MAX, number } } };
-        const { data } = await api.resources[table.id].query(page, { where, includeObsolete: true });
+        const { data, meta } = await api.resources[table.id].query(page, { where, includeObsolete: true });
         for (const row of data) found.set(String(row.id), row);
-        if (data.length < PAGE_MAX) break;
+        if (data.length < PAGE_MAX || number * PAGE_MAX >= (meta?.pagination?.total ?? Infinity)) break;
       }
     }
     return found;

@@ -155,7 +155,10 @@ test("the toolbox isn't made without a store, without its folder, or in the stor
 });
 
 test("the start stops, saying so, when the store lacks what computers need, and says when bots have no command line", (context) => {
-  const run = (env) => spawnSync(process.execPath, ["scripts/store-toolbox.mjs"], { cwd: ROOT, env: { ...process.env, ...env }, encoding: "utf8" });
+  // This machine's own toolbox settings (a test machine with a toolbox names its store's certificates, Mesa and
+  // libraries) are left out: what the script says follows the stand-in store alone.
+  const own = { MERCBOT_TOOLBOX_CERTIFICATES: "", MERCBOT_TOOLBOX_MESA: "", MERCBOT_TOOLBOX_LIBRARIES: "" };
+  const run = (env) => spawnSync(process.execPath, ["scripts/store-toolbox.mjs"], { cwd: ROOT, env: { ...process.env, ...own, ...env }, encoding: "utf8" });
   const without = place(context, { browser: false });
   const refused = run(without.env);
   assert.equal(refused.status, 1);

@@ -16,44 +16,57 @@ const HOME = {
 };
 const read = (answer) => readPlan(JSON.stringify(answer), HOME);
 
-test("the planning call's system prompt holds every library bot and team, and its sizes", (context) => {
+// A home of one bot and one template of its own, and one of 100 bots asking for a change at its longest.
+const few = () => planPrompt({
+  homeName: "Grooming room",
+  shared: true,
+  bots: [{ name: "Otto", tag: "general", description: "An all-round helper." }],
+  moreBots: false,
+  homeTemplates: [{ id: "12", tag: "coatnotes", description: "Keeps each dog's notes." }],
+  describe: "I run a dog-grooming salon with two staff"
+});
+const many = () => planPrompt({
+  homeName: "Office",
+  shared: false,
+  bots: Array.from({ length: PLAN_LIMITS.homeBots }, (_, index) => ({ name: `Bot ${index}`, tag: "general", description: "An all-round helper." })),
+  moreBots: true,
+  homeTemplates: [],
+  describe: "x".repeat(PLAN_LIMITS.describe),
+  before: "library habit-tracker",
+  change: "y".repeat(PLAN_LIMITS.change)
+});
+
+test("the planning call's system prompt holds every library bot and team, the same for every call", () => {
   const system = planSystem();
   assert.ok(system.startsWith(PLANNER));
   for (const template of GALLERY) assert.match(system, new RegExp(`^${template.slug} \\| ${template.tag} \\| `, "mu"), template.slug);
   for (const team of TEAMS) assert.match(system, new RegExp(`^${team.name.replace(/[()]/gu, "\\$&")}: ${team.templates.join(", ")}$`, "mu"), team.id);
   assert.equal(planSystem(), system, "the same for every call");
-  const few = planPrompt({
-    homeName: "Grooming room",
-    shared: true,
-    bots: [{ name: "Otto", tag: "general", description: "An all-round helper." }],
-    moreBots: false,
-    homeTemplates: [{ id: "12", tag: "coatnotes", description: "Keeps each dog's notes." }],
-    describe: "I run a dog-grooming salon with two staff"
-  });
-  const many = planPrompt({
-    homeName: "Office",
-    shared: false,
-    bots: Array.from({ length: PLAN_LIMITS.homeBots }, (_, index) => ({ name: `Bot ${index}`, tag: "general", description: "An all-round helper." })),
-    moreBots: true,
-    homeTemplates: [],
-    describe: "x".repeat(PLAN_LIMITS.describe),
-    before: "library habit-tracker",
-    change: "y".repeat(PLAN_LIMITS.change)
-  });
-  for (const [name, text] of Object.entries({ system, "a home of 1 bot": few, "a change in a home of 100 bots": many })) {
-    context.diagnostic(`${name}: ${text.length.toLocaleString("en")} characters (about ${Math.round(text.length / 4).toLocaleString("en")} tokens)`);
+});
+
+test("the planning call's message is the home, its bots and templates, past 60 bots by name and tag, and the plan before", () => {
+  const one = few();
+  assert.match(one, /^The home: Grooming room, used by several people\.$/mu);
+  assert.match(one, /^- Otto \| general \| An all-round helper\.$/mu);
+  assert.match(one, /^- 12 \| coatnotes \| Keeps each dog's notes\.$/mu);
+  assert.doesNotMatch(one, /What to change/u, "no change, no plan before");
+  const hundred = many();
+  assert.match(hundred, /^- Bot 99 \| general$/mu, "past 60 bots, by name and tag");
+  assert.match(hundred, /^- and more, not listed$/mu);
+  assert.match(hundred, /^The bots suggested before: library habit-tracker$/mu);
+});
+
+// The sizes the cost per call is worked from (docs/decisions.md): the system prompt about 4,500 tokens, cached; a home's
+// message far less, a home of 100 bots at its longest included. A budget, so a bound.
+test("the planning call's sizes stay within the cost per call's budget", (context) => {
+  const sizes = { system: planSystem().length, "a home of 1 bot": few().length, "a change in a home of 100 bots": many().length };
+  for (const [name, length] of Object.entries(sizes)) {
+    context.diagnostic(`${name}: ${length.toLocaleString("en")} characters (about ${Math.round(length / 4).toLocaleString("en")} tokens)`);
   }
-  assert.match(few, /^The home: Grooming room, used by several people\.$/mu);
-  assert.match(few, /^- Otto \| general \| An all-round helper\.$/mu);
-  assert.match(few, /^- 12 \| coatnotes \| Keeps each dog's notes\.$/mu);
-  assert.doesNotMatch(few, /What to change/u, "no change, no plan before");
-  assert.match(many, /^- Bot 99 \| general$/mu, "past 60 bots, by name and tag");
-  assert.match(many, /^- and more, not listed$/mu);
-  assert.match(many, /^The bots suggested before: library habit-tracker$/mu);
-  // The sizes the cost per call is worked from: the system prompt about 4,500 tokens, cached; a home's message far less.
-  assert.ok(system.length > 12000 && system.length < 24000, `system ${system.length}`);
-  assert.ok(few.length < 600, `few ${few.length}`);
-  assert.ok(many.length < 6000, `many ${many.length}`);
+  const { system, "a home of 1 bot": one, "a change in a home of 100 bots": hundred } = sizes;
+  assert.ok(system > 12000 && system < 24000, `system ${system}`);
+  assert.ok(one < 600, `few ${one}`);
+  assert.ok(hundred < 6000, `many ${hundred}`);
 });
 
 test("an answer is read as a plan, mended where it can be", () => {

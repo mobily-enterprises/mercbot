@@ -260,7 +260,7 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/standInRooms.test.js`
 - `tests/server/truthfulFiles.test.js`
 - `tests/server/readFileParts.test.js`
-- `tests/server/toolbox/commandOutput.integration.test.js`
+- `tests/server/toolbox/commandOutput.toolbox.js`
 - `tests/server/pictureChecks.test.js`
 - `tests/server/screenshotChecks.test.js`
 - `tests/server/webPageStatus.test.js`

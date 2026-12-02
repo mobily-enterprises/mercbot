@@ -17,14 +17,15 @@ import { createMediaChecks } from "../../packages/files/src/server/mediaChecks.j
 import { isPagePath } from "../../packages/files/src/server/pageDocument.js";
 import { memberOptions, startBotParts } from "./botRecords.mjs";
 import { cleanupStack } from "./cleanupStack.mjs";
+import { FREE_RECORDER } from "./freeRecorder.mjs";
 import { connectTestDatabase } from "./testDatabase.mjs";
-import { testServerEnv } from "./testEnv.mjs";
+import { testFeatureEnv, testServerEnv } from "./testEnv.mjs";
 
 /**
- * The turns' environment: the test process's own, read as it is when they read it (a test may change a setting for a
- * while), as a test copy (APP_ENV=test) whatever the shell running the tests says.
+ * The turns' environment: a test server's (testFeatureEnv), read as it is when they read it, with what the test sets
+ * (setTestSettings, for a while), as a test copy (APP_ENV=test), and nothing else of the test process's.
  */
-const TEST_ENV = new Proxy(process.env, { get: (env, key) => (key === "APP_ENV" ? "test" : env[key]) });
+const TEST_ENV = testFeatureEnv;
 
 /**
  * The chat model as BotsFeature makes it, from a test server's environment (testServerEnv): no kind of AI is set up, so
@@ -32,18 +33,7 @@ const TEST_ENV = new Proxy(process.env, { get: (env, key) => (key === "APP_ENV" 
  */
 const testModel = () => createChatModel(testServerEnv());
 
-/** A recorder that records nothing and refuses nothing. */
-export const FREE_RECORDER = Object.freeze({
-  open: async () => ({ id: "0" }),
-  finish: async () => true,
-  release: async () => true,
-  startComputation: async () => ({ id: "0" }),
-  renewComputation: async () => true,
-  finishComputation: async () => true,
-  startComputerTime: async () => ({ id: "0" }),
-  renewComputerTime: async () => true,
-  finishComputerTime: async () => true
-});
+export { FREE_RECORDER };
 
 const missing = (what) => async () => {
   throw new Error(`There's no ${what} in this test.`);
@@ -226,7 +216,7 @@ function complete(name, given) {
  * @param {object} options
  */
 export function serviceDoubles(options) {
-  // The process's own env, the live object (tests change it), and the chat model, as the feature passes them.
+  // A test server's env, the live object (tests set what they need in it), and the chat model, as the feature passes them.
   const filled = { env: TEST_ENV, model: testModel(), templateLinks: NO_TEMPLATE_LINKS, ...options };
   for (const name of SERVICE) filled[name] = complete(name, options[name]);
   // Without startBotParts (tests/support/botRecords.mjs): nobody's name, no home's name, and no background work.

@@ -8,7 +8,6 @@ import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppList from "../../src/components/apps/AppList.vue";
 import AppChips from "../../src/components/apps/AppChips.vue";
 import AppNode from "../../src/components/apps/AppNode.vue";
-import AppBarHeading from "../../src/components/apps/AppBarHeading.vue";
 import { itemTap, lineCount, opensScreen, tickPlace } from "../../src/components/apps/appListItems.js";
 import { MOVES, belowTop } from "../../src/components/apps/appNavigation.js";
 
@@ -323,16 +322,6 @@ describe("an app's bar below its top level", () => {
 
   it("has a button's go open a page of its own, and the app's navigation move in place", () => {
     expect(MOVES).toEqual({ go: "push", navigation: "replace" });
-  });
-
-  it("says the screen's title below the top level, and the app's name on it", async () => {
-    const app = { name: "Shopping list", icon: "cart", color: "#1E86FC" };
-    const below = await render(AppBarHeading, { app, title: "Apples" });
-    expect(below).toContain('data-testid="app-screen-title"');
-    expect(text(below)).toBe("Apples");
-    const top = await render(AppBarHeading, { app, title: "" });
-    expect(top).not.toContain("app-screen-title");
-    expect(text(top)).toBe("Shopping list");
   });
 });
 

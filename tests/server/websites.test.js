@@ -136,7 +136,12 @@ test("the answer check says plainly when a published page doesn't answer at its 
   assert.match(wrong.message, /^The page was uploaded, but http:\/\/127\.0\.0\.1:\d+\/wrong\/party\/ answered 404 \(not found\)\. Check that the website's address/u);
   const stale = await checkAnswer(`${at}/old/party/`, "stamp-2");
   assert.deepEqual([stale.ok, stale.code], [false, "websites_check_other_page"]);
-  const nobody = await checkAnswer("http://127.0.0.1:9/party/", "stamp-2");
+  // A port nothing listens on: one the system gave and took back.
+  const closed = http.createServer();
+  await new Promise((resolve) => closed.listen(0, "127.0.0.1", resolve));
+  const closedPort = closed.address().port;
+  await new Promise((resolve) => closed.close(resolve));
+  const nobody = await checkAnswer(`http://127.0.0.1:${closedPort}/party/`, "stamp-2");
   assert.deepEqual([nobody.ok, nobody.code], [false, "websites_check_unreachable"]);
 });
 

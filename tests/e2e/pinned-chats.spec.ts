@@ -67,11 +67,12 @@ async function withPins(page: Page, pins: string[], body: (home: Home, rooms: Re
 }
 
 test("pinned rooms sit in Rooms above the other rooms, in pin order, each a Rooms row's size with its whole name and pin mark", async ({ page }) => {
-  await withPins(page, ["Kitchen", "Quotes from the builders", "Boiler"], async (home) => {
+  // Names that fit a Rooms row beside its pin mark and globe; a longer one is cut at the row's end (D-189), as any room's.
+  await withPins(page, ["Kitchen", "Builders' quotes", "Boiler"], async (home) => {
     await openShell(page, "", home.path);
-    await expect(pinnedNames(page)).toHaveText(["Kitchen", "Quotes from the builders", "Boiler"]);
+    await expect(pinnedNames(page)).toHaveText(["Kitchen", "Builders' quotes", "Boiler"]);
     const row = await box(roomRow(page, "Garden"));
-    const pins = await Promise.all(["Kitchen", "Quotes from the builders", "Boiler"].map((title) => box(pinnedRow(page, title))));
+    const pins = await Promise.all(["Kitchen", "Builders' quotes", "Boiler"].map((title) => box(pinnedRow(page, title))));
     for (const pin of pins) {
       expect(pin.height, "a row's height").toBe(row.height);
       expect(Math.abs(pin.width - row.width), "a row's width").toBeLessThanOrEqual(1);
@@ -80,7 +81,7 @@ test("pinned rooms sit in Rooms above the other rooms, in pin order, each a Room
     expect([pins[1].y, pins[2].y], "one under another").toEqual([pins[0].y + pins[0].height + 2, pins[1].y + pins[1].height + 2]);
     expect(pins[2].y, "above the other rooms").toBeLessThan(row.y);
     await expect(topBlock(page), "no Pinned chats block at the top").toHaveCount(0);
-    for (const title of ["Kitchen", "Quotes from the builders", "Boiler"]) {
+    for (const title of ["Kitchen", "Builders' quotes", "Boiler"]) {
       const name = pinnedRow(page, title).locator(".mb-row__name");
       expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth), `${title} isn't cut short`).toBe(true);
       await expect(pinnedRow(page, title).locator(".mb-row__pin")).toBeVisible();

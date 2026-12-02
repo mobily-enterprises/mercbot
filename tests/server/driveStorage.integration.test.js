@@ -21,7 +21,7 @@ import { PROVIDERS, createOAuth } from "../../packages/integrations/src/server/o
 // (tests/support/fakeDrive.mjs), which is Google's token endpoint too: an owner or admin chooses one of the home's Google
 // Drive accounts, whoever added it (D-111), Mercbot makes its one folder there (and reuses it), a key that ran out is renewed once
 // across two servers under the account's row lock, and a refused renewal asks to sign in again while the home's choice
-// and its files stay. The mount itself is proven in driveMount.test.js.
+// and its files stay. The mount itself is proven in driveMount.toolbox.js.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const VAULT = randomBytes(32).toString("base64");
@@ -87,7 +87,7 @@ async function setup(context) {
       stop: async () => {},
       refusal: async () => {}
     };
-    // Choosing other storage moves the home's files there first (fileMoves.js, proven in fileMoves.integration.test.js); here
+    // Choosing other storage moves the home's files there first (fileMoves.js, proven in fileMoves.toolbox.js); here
     // the home switches at once, as a move that found no files does.
     const moves = {
       start: async (id, { kind, ...settings }) => {

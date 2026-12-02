@@ -376,5 +376,5 @@ test("mercbot-data, as a command runs it, asks the data host through the proxy a
     ["POST", "/tables/people/import", { file: "people.csv" }, "name\nAnn\nBo\n"]
   ]);
   const elsewhere = await promisify(execFile)("python3", ["-I", script, "tables"], { cwd: dir, env: { ...env, MERCBOT_DATA_TOKEN: "" } }).catch((error) => error);
-  assert.equal(elsewhere.code, 2, "without a command's token, it says where it works");
+  assert.deepEqual([elsewhere.code, elsewhere.stderr], [2, "mercbot-data works only in a bot's own command (run_command), not in one another bot asked for.\n"], "without a command's token, it says where it works");
 });

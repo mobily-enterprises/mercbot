@@ -105,8 +105,8 @@ test("someone removed from a home takes the accounts they connected there, and t
     [homeId, cy.id, "cy@example.com"]
   ], "Ben's accounts of the home are gone; Ann's, Cy's and Ben's own elsewhere stay");
   const notices = await knex("audit_events").where({ workspace_id: homeId, action: "settings" }).orderBy("id").select("actor", "changes");
-  const bensRow = await knex("users").where({ id: ben.id }).first();
-  const benName = bensRow.display_name || bensRow.email.split("@")[0];
+  // Ben registered without a name, so JSKIT names him by his email's first part.
+  const benName = ben.email.split("@")[0];
   assert.deepEqual(notices.map((row) => [row.actor?.name, row.changes?.departedAccount?.app, row.changes?.departedAccount?.account, row.changes?.departedAccount?.person]).sort(), [
     ["Mercbot", "GitHub", "ben-codes", benName],
     ["Mercbot", "Gmail", "ben@example.com", benName]

@@ -83,10 +83,9 @@ describe("the browser's places", () => {
   it("names a direct chat as a chat with someone, never like that bot's own files", () => {
     const withChats = [...PLACES, { kind: "chat", chatId: "30", title: "Ledger", private: true, direct: "bot", archived: false },
       { kind: "chat", chatId: "31", title: "Ben Rossi", private: true, direct: "person", archived: false }];
-    const labels = orderPlaces(withChats).map((item) => item.label);
-    expect(labels).toContain("Chat with Ledger");
-    expect(labels).toContain("Chat with Ben Rossi");
-    expect(labels.filter((label) => label === "Ledger")).toHaveLength(1);
+    expect(orderPlaces(withChats).map((item) => item.label)).toEqual([
+      "Home files", "Database files", "Chef", "Ledger", "Garden", "Kitchen reno", "Old trip", "Chat with Ledger", "Chat with Ben Rossi"
+    ]);
   });
 
   it("names each place on its own in the picker: a bot's files as its files", () => {
@@ -124,10 +123,11 @@ describe("the place picker", () => {
     expect(pickerRefusal({ mode: "move", item: at("chat:9"), folder: "/files/chat", ...file })).toBe("");
     expect(pickerRefusal({ mode: "move", item: at("home"), folder: "/files/shared/Plans", ...file })).toBe("");
     // Nothing is copied or moved into Database files (D-130).
-    for (const mode of ["copy", "move"]) expect(pickerRefusal({ mode, item: at("db"), folder: "/files/db/tables", ...file })).toMatch(/belong to their table's records/u);
     // It says what's refused (putting something there) and what to do, not what can be done with the files already there.
-    expect(pickerRefusal({ mode: "copy", item: at("db"), folder: "/files/db/tables", ...file }))
-      .toBe("Database files belong to their table's records: nothing can be copied or moved in. Choose another place.");
+    for (const mode of ["copy", "move"]) {
+      expect(pickerRefusal({ mode, item: at("db"), folder: "/files/db/tables", ...file }), mode)
+        .toBe("Database files belong to their table's records: nothing can be copied or moved in. Choose another place.");
+    }
     const folder = { from: "chat:9", path: "/files/chat/Plans" };
     expect(pickerRefusal({ mode: "move", item: at("chat:9"), folder: "/files/chat/Plans/2026", ...folder })).toBe("A folder can't go inside itself.");
     expect(pickerRefusal({ mode: "copy", item: at("chat:9"), folder: "/files/chat/Plans", ...folder })).toBe("A folder can't go inside itself.");

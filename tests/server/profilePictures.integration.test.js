@@ -12,8 +12,8 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // Profile pictures on the real server (D-19): JSKIT's avatar routes save and read them on Mercbot's
 // shared files volume, a picture JSKIT kept in its own folder before moves over when it's next
 // shown, and a server without its volume saves none. The server reads its database as it starts,
-// so this file runs in the database suite, on its own copy of the test template.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm run test:database.");
+// so this file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`).
+assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 test("profile pictures are saved and shown from the files volume, and old ones move there", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-pictures-"));
@@ -31,7 +31,7 @@ test("profile pictures are saved and shown from the files volume, and old ones m
       HOST: "127.0.0.1",
       NODE_ENV: "test",
       APP_ENV: "test",
-      PORT: "3001",
+      PORT: "0",
       SERVER_SURFACE: "all",
       MERCBOT_FILES_DIR: files,
       JSKIT_STORAGE_FS_BASE_PATH: jskitStorage

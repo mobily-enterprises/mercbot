@@ -116,9 +116,9 @@ test("bots export, import and change many records through CSV files", async (con
     const refused = await run(tools.dataChangeMany, { table: "suppliers", path: "/files/chat/broken.csv" });
     assert.deepEqual(refused.errors.map((error) => error.row), [3], JSON.stringify(refused));
     assert.ok((await live()).every((record) => !Object.values(record).includes("Paused")), "the first row's change was rolled back");
-    assert.match((await run(tools.dataChangeMany, { table: "suppliers", path: "/files/chat/good.csv" })).error, /id column/u);
+    assert.equal((await run(tools.dataChangeMany, { table: "suppliers", path: "/files/chat/good.csv" })).error, "The file needs an id column naming the record each row changes, as an export has.");
     await put("empty.csv", [["name"]]);
-    assert.match((await run(tools.dataImport, { table: "suppliers", path: "/files/chat/empty.csv" })).error, /no rows/u);
+    assert.equal((await run(tools.dataImport, { table: "suppliers", path: "/files/chat/empty.csv" })).error, "The file has no rows under its header.");
   });
 
   await test("a bot works with the person's access: a table they may only read is exported, never changed (D-138)", async () => {
@@ -130,8 +130,8 @@ test("bots export, import and change many records through CSV files", async (con
     await put("family.csv", [["name"], ["Pat"]]);
     assert.equal((await run(kids.dataExport, { table: "family", path: "/files/chat/family-out.csv" })).status, "exported");
     const imported = await run(kids.dataImport, { table: "family", path: "/files/chat/family.csv" });
-    assert.match(imported.error, /may read family but not change it/u, "no import into a table they only read");
-    assert.match((await run(kids.dataChangeMany, { table: "family", path: "/files/chat/family.csv" })).error, /may read family but not change it/u, "no changes either");
+    assert.equal(imported.error, "The person you work for may read family but not change it, so nothing was added or changed.", "no import into a table they only read");
+    assert.equal((await run(kids.dataChangeMany, { table: "family", path: "/files/chat/family.csv" })).error, "The person you work for may read family but not change it, so nothing was added or changed.", "no changes either");
     assert.deepEqual(await run(kids.dataExport, { table: "secrets" }), { error: "Secrets is private: only owners and admins can see its records." }, "nor an export of a table they can't read");
   });
 

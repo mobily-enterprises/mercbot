@@ -157,14 +157,16 @@ test("a Gmail send is a plain-text message to the approved addresses", async (co
 });
 
 test("Outlook: Gmail-style search words become filters, and events are added in UTC", async (context) => {
+  // A week back from a moment the test holds still.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 10, 30, 12) });
   const calls = fakeGoogle(context, {
-    "/mailFolders/inbox/messages": [200, { value: [{ id: "o1", subject: "Hi", from: { emailAddress: { name: "Ana", address: "ana@example.com" } }, receivedDateTime: new Date().toISOString(), bodyPreview: "Hello", isRead: false }] }],
+    "/mailFolders/inbox/messages": [200, { value: [{ id: "o1", subject: "Hi", from: { emailAddress: { name: "Ana", address: "ana@example.com" } }, receivedDateTime: "2026-11-29T08:00:00Z", bodyPreview: "Hello", isRead: false }] }],
     "/messages?$search": [200, { value: [] }],
     "/me/events": [200, { subject: "Lunch", start: { dateTime: "2026-11-03T02:00:00" }, webLink: "https://outlook/e" }]
   });
   const found = await microsoft.searchEmail(appKey("key"), "in:inbox newer_than:7d is:unread");
   assert.equal(found[0].from, "Ana <ana@example.com>");
-  assert.match(decodeURIComponent(calls[0].url), /receivedDateTime ge .* and isRead eq false/u);
+  assert.equal(new URL(calls[0].url).searchParams.get("$filter"), "receivedDateTime ge 2026-11-23T12:00:00.000Z and isRead eq false");
   await microsoft.searchEmail(appKey("key"), "from:airline newer_than:30d");
   assert.match(decodeURIComponent(calls[1].url), /\$search="from:airline"/u);
   await microsoft.addCalendarEvent(appKey("key"), { title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "Australia/Sydney", attendees: ["ana@example.com"] });

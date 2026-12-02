@@ -14,7 +14,7 @@ test.use({ apiGuard: true });
 async function pastIntro(page: Page) {
   const next = page.getByRole("button", { name: "Next" });
   const shown = page.locator(".mb-shell");
-  await expect(shown.or(next).first()).toBeVisible({ timeout: 15_000 });
+  await expect(shown.or(next).first()).toBeVisible();
   if (await next.isVisible()) {
     for (let slide = 0; slide < 3; slide += 1) await next.click();
   }
@@ -87,7 +87,7 @@ test("New home asks only the name, and the home starts with just Mercbot and the
     const answer = await made;
     expect(answer.ok(), await answer.text()).toBe(true);
     slug = String((await answer.json()).data.attributes.slug);
-    await expect(page).toHaveURL(new RegExp(`/w/${slug}(?:[?#]|$)`, "u"), { timeout: 15_000 });
+    await expect(page).toHaveURL(new RegExp(`/w/${slug}(?:[?#]|$)`, "u"));
     await pastIntro(page);
     await expect(shell.sidebar(page).getByRole("button", { name: `Home: ${homeName}. Switch home` })).toBeVisible();
     await expect(newHomeDialog(page)).toHaveCount(0);

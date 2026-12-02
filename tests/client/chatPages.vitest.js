@@ -118,7 +118,7 @@ describe("a chat's pages", () => {
   it("a message found in search brings the pages down to it, and no further", async () => {
     const store = chat(350);
     await store.loadThrough("7", "120");
-    expect(ids(store.messagesByChat.value["7"])[0]).toBe(51);
+    expect(ids(store.messagesByChat.value["7"])).toEqual(range(51, 350));
     expect(store.olderByChat.value["7"]).toBe(true);
     while (await store.loadOlder("7"));
     expect(ids(store.messagesByChat.value["7"])).toEqual(range(1, 350));
@@ -136,7 +136,7 @@ describe("find in chat", () => {
 
     // Going to the newest of them brings the pages down to it, and no further; the rest are counted from there.
     await store.loadThrough("7", "129");
-    expect(ids(store.messagesByChat.value["7"])[0]).toBe(51);
+    expect(ids(store.messagesByChat.value["7"])).toEqual(range(51, 350));
     expect(await store.findOlder("7", "Message 12")).toEqual({ count: 1, newest: "12", oldest: "12" });
     expect(server.finds.at(-1)).toEqual({ text: "Message 12", before: "51" });
 

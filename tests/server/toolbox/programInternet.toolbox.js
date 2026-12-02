@@ -8,13 +8,14 @@ import { startGateway } from "../../../packages/files/src/server/gateway.js";
 import { createPrograms } from "../../../packages/files/src/server/programs.js";
 import { __testables } from "../../../packages/files/src/server/shell.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
+import { testServerEnv } from "../../support/testEnv.mjs";
 
 // An app's program (D-146) has no internet unless its app asks for it (`"computer": { "internet": true }`); asked, it
 // reaches public addresses through a gateway of its own, as a bot's command does (D-126). In real gVisor; the "public"
 // address is a stand-in on this machine the gateway is told to use for that name, so nothing reaches the internet.
 const skip = toolboxSkip(["gvisor"]);
 
-// Under a TMPDIR as long as production's, so the gateway's socket path is as long as it is there (commandInternet.test.js).
+// Under a TMPDIR as long as production's, so the gateway's socket path is as long as it is there (commandInternet.toolbox.js).
 const PRODUCTION_TMPDIR = "/var/lib/mercbot-server-work/tmp";
 const longTmp = await fs.mkdtemp(path.join(os.tmpdir(), "p".repeat(Math.max(1, PRODUCTION_TMPDIR.length - os.tmpdir().length - 7))));
 process.env.TMPDIR = longTmp;
@@ -30,7 +31,7 @@ before(async () => {
   const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) };
   // The bots' minutes and homes' days are the database's (internetLimits.integration.test.js): here only the run's own limits.
   const internet = { limits: __testables.LIMITS.internet, forGateway: () => null, removeOld: async () => 0 };
-  const programs = createPrograms({ env: process.env, meter, internet, gateway: (options) => startGateway({ ...options, standIns }) });
+  const programs = createPrograms({ env: testServerEnv(), meter, internet, gateway: (options) => startGateway({ ...options, standIns }) });
   world = { web, programs };
 });
 after(async () => {
@@ -50,6 +51,5 @@ test("an app's program asked for the internet reaches a public address through i
 
 test("an app's program not asked for it has no internet", { skip }, async () => {
   const result = await ran(false);
-  assert.match(result.output, /exit=1\n$/u);
-  assert.doesNotMatch(result.output, new RegExp(HELLO, "u"));
+  assert.match(result.output, /\nurllib\.error\.URLError: <urlopen error \[Errno -3\] Temporary failure in name resolution>\nexit=1\n$/u);
 });

@@ -36,7 +36,8 @@
     }
   ],
   "optionalBindings": {
-    "testDatabase": "TEST_DB_NAME"
+    "testDatabase": "TEST_DB_NAME",
+    "browserTestDatabase": "BROWSER_TEST_DB_NAME"
   }
 }
 ```
@@ -73,7 +74,6 @@
 - Verify `jskit check`: `npm` `run` `jskit:check`
 - Verify `lint`: `npm` `run` `lint`
 - Verify `node tests`: `npm` `test`
-- Verify `database tests`: `npm` `run` `test:database`
 - Verify `toolbox tests`: `npm` `run` `test:toolbox`
 - Verify `migration history`: `npm` `run` `test:migrations`
 - Verify `client tests`: `npm` `run` `test:client`

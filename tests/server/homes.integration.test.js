@@ -137,9 +137,12 @@ test("every account of a home is everyone's in it, in any chat, and changed by w
   await assert.rejects(integrations.renameAccount(accountId, "ours", member), refused);
   await assert.rejects(integrations.removeAccount(accountId, member), refused);
   await assert.rejects(integrations.choosePace(accountId, "gentle", member), refused);
-  await integrations.renameAccount(kims, "Kim's", owner);
-  await integrations.renameAccount(kims, "Kim's mail", member);
+  const names = (listed) => listed.plugins[0].accounts.map((account) => [account.id, account.name]).sort();
+  assert.deepEqual(names(await integrations.list(member)), [[accountId, "family"], [kims, ""]].sort(), "the refusals changed nothing");
+  assert.deepEqual(names(await integrations.renameAccount(kims, "Kim's", owner)), [[accountId, "family"], [kims, "Kim's"]].sort(), "the owner renamed Kim's");
+  assert.deepEqual(names(await integrations.renameAccount(kims, "Kim's mail", member)), [[accountId, "family"], [kims, "Kim's mail"]].sort(), "and Kim her own");
   await integrations.removeAccount(accountId, owner);
+  assert.deepEqual(names(await integrations.list(member)), [[kims, "Kim's mail"]], "the owner removed Pat's");
 
   // One's own account is one's own to remove, connected or not, the only one too (D-110, accountWorkflow.integration.test.js).
   await knex("plugin_accounts").where({ id: kims }).update({ status: "connected" });

@@ -124,8 +124,12 @@ test("routines: claimed earliest next run first; not due, paused and unscheduled
   assert.deepEqual(mine(await sweepRoutines(knex)), [early, middle, late, broken]);
   const rows = new Map((await knex("bot_routines").whereIn("id", [late, early, middle, broken]).select("id", "next_run_at", "last_run_at"))
     .map((row) => [String(row.id), row]));
+  // "0 9 * * *" in UTC: the next nine o'clock after the claim.
+  const nextNine = new Date();
+  nextNine.setUTCHours(9, 0, 0, 0);
+  if (nextNine <= new Date()) nextNine.setUTCDate(nextNine.getUTCDate() + 1);
   for (const id of [late, early, middle]) {
-    assert.ok(rows.get(id).next_run_at > new Date(), "a claimed routine's next run moves on before it runs");
+    assert.equal(rows.get(id).next_run_at.toISOString(), nextNine.toISOString(), "a claimed routine's next run moves on to its next time before it runs");
     assert.equal(rows.get(id).last_run_at, null, "and its last run waits for its bot to work (D-132)");
   }
   assert.equal(rows.get(broken).next_run_at, null, "a schedule that can't be read gets no next run");
@@ -226,6 +230,7 @@ test("bot requests: claimed earliest run time first, a lapsed lease taken again;
     request({ run_after: ahead(3600) })
   ]);
   const mine = only([late, early, middle, lapsed, leased, finished, future]);
+  const { lease_until: leaseHeld } = await knex("bot_requests").where({ id: leased }).first("lease_until");
   assert.deepEqual(mine(await sweepBotRequests(knex)), [lapsed, early, middle, late]);
   const rows = new Map((await knex("bot_requests").whereIn("id", [late, early, middle, lapsed, leased, future]).select("id", "next_step", "lease_until"))
     .map((row) => [String(row.id), row]));
@@ -234,7 +239,7 @@ test("bot requests: claimed earliest run time first, a lapsed lease taken again;
     assert.equal(rows.get(id).lease_until, null, "and its lease is given back");
   }
   assert.equal(rows.get(leased).next_step, "asker_turn", "a step another server holds a live lease on is left to it");
-  assert.ok(rows.get(leased).lease_until > new Date());
+  assert.deepEqual(rows.get(leased).lease_until, leaseHeld, "and its lease stays as it was");
   assert.equal(rows.get(future).next_step, "asker_turn");
   assert.equal(rows.get(future).lease_until, null);
 });

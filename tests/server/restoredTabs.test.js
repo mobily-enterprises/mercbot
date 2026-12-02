@@ -26,7 +26,8 @@ test("the dock's Browser opens a window of the running Chrome and asks for no se
 /**
  * A tab as Puppeteer gives it, at `url`, `front` 2 in the focused window, 1 shown in its own, 0 behind another, with the
  * pages it went through to get there (`history`, oldest first, ending with `url`): what's done to it is noted in `done`,
- * by its `name` (else its address), and each tab the recorder and the sign-in chain take in `followed`.
+ * by its `name` (else its address), and each tab the recorder (its binding, recorder.js) and the sign-in chain (its frame
+ * tree, signInChain.js) take, through the tab's own CDP session, in `followed`.
  */
 function standInTab(url, front, { done, followed }, { history = [url], name = url } = {}) {
   const target = { opener: () => null };
@@ -37,13 +38,16 @@ function standInTab(url, front, { done, followed }, { history = [url], name = ur
     once: () => {},
     mainFrame: () => null,
     isClosed: () => false,
-    exposeFunction: async () => followed.push(url),
     evaluateOnNewDocument: async () => {},
     evaluate: async (script) => (typeof script === "function" ? front : undefined),
     createCDPSession: async () => ({
       on: () => {},
       send: async (method) => {
-        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: url, url } } };
+        if (method === "Runtime.addBinding") followed.push(`${url} recorded`);
+        if (method === "Page.getFrameTree") {
+          followed.push(`${url} in the sign-in chain`);
+          return { frameTree: { frame: { id: url, url } } };
+        }
         if (method === "Page.getNavigationHistory") return { currentIndex: history.length - 1, entries: history.map((page) => ({ url: page })) };
         return {};
       },
@@ -68,7 +72,7 @@ function wakingWith(tabs, saved, noted) {
     pages: async () => tabs,
     newPage: async () => {
       noted.done.push("new tab");
-      return standInTab("about:blank", 0, noted);
+      return standInTab("about:blank", 0, noted, { name: "the new tab" });
     },
     on: () => {},
     target: () => ({
@@ -123,7 +127,10 @@ test("a wake with no record of the bot's tab keeps every tab Chrome reopened, ta
   assert.deepEqual(noted.done, ["front https://ads.example/reports"], "no tab closed, opened or loaded again");
   assert.equal(manager.status("5").url, "https://ads.example/reports");
   assert.deepEqual(noted.followed.toSorted(), [
-    "chrome://newtab/", "https://ads.example/campaigns", "https://ads.example/reports", "https://shop.example/orders"
+    "chrome://newtab/ in the sign-in chain", "chrome://newtab/ recorded",
+    "https://ads.example/campaigns in the sign-in chain", "https://ads.example/campaigns recorded",
+    "https://ads.example/reports in the sign-in chain", "https://ads.example/reports recorded",
+    "https://shop.example/orders in the sign-in chain", "https://shop.example/orders recorded"
   ], "every tab can be recorded and is followed for the sign-in chain");
 });
 
@@ -176,7 +183,9 @@ test("a computer put to sleep records which tab was the bot's by its last six pa
   assert.deepEqual(noted.saved.map((kept) => kept.botTab), [history.slice(2)]);
 });
 
-test("a wake with no tab to reopen opens the page the bot was on, in one tab", async (context) => {
+// Never in Chrome's New Tab page: the requests it's making as it's left are never reported ended, so Puppeteer would
+// count them in flight for as long as the tab lived, and each of the bot's steps would wait 5 seconds for a quiet network.
+test("a wake with no tab to reopen opens the page the bot was on, in one new tab, Chrome's New Tab page closed", async (context) => {
   const noted = { done: [], followed: [] };
   // A first wake, or a profile saved before Chrome kept its tabs: Chrome's New Tab page, and a blank tab.
   const tabs = [standInTab("chrome://newtab/", 2, noted), standInTab("about:blank", 0, noted)];
@@ -185,7 +194,9 @@ test("a wake with no tab to reopen opens the page the bot was on, in one tab", a
 
   await manager.wake("6");
 
-  assert.deepEqual(noted.done, ["close about:blank", "front chrome://newtab/", "goto https://ads.example/campaigns"]);
+  assert.deepEqual(noted.done, [
+    "new tab", "close chrome://newtab/", "close about:blank", "front the new tab", "goto https://ads.example/campaigns"
+  ]);
   assert.equal(manager.status("6").url, "https://ads.example/campaigns");
 });
 

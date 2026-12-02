@@ -12,7 +12,9 @@ import { promisify } from "node:util";
 import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
 import { startGateway } from "../../../packages/files/src/server/gateway.js";
 import { __testables, createShell } from "../../../packages/files/src/server/shell.js";
+import { moduleClock } from "../../support/moduleClock.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
+import { testServerEnv } from "../../support/testEnv.mjs";
 
 // Each with its input closed: a git that reads its input (a host's wrapper, say) would otherwise wait for it.
 const run = (...args) => {
@@ -162,7 +164,7 @@ before(async () => {
   // command's own limits.
   const internet = { limits: LIMITS.internet, forGateway: () => null, removeOld: async () => 0 };
   const shell = createShell({
-    store, runs, env: process.env, meter, internet, limits: LIMITS, gateway: (options) => startGateway({ ...options, standIns })
+    store, runs, env: testServerEnv(), meter, internet, limits: LIMITS, gateway: (options) => startGateway({ ...options, standIns })
   });
   const place = store.placeFor({ homeId: "1", chatId: "2", chatKind: "public", botId: "3" });
   const chatFolder = (await store.prepare(place)).chat;
@@ -256,7 +258,7 @@ except Exception as error:
   assert.match(result.output, /^mail\.example\.test:587 => HTTP\/1\.1 403 Forbidden \| Mercbot's gateway doesn't connect to port 587\.$/mu);
   assert.match(result.output, /^smtp\.example\.test:25 => HTTP\/1\.1 403 Forbidden \| Mercbot's gateway doesn't connect to port 25\.$/mu);
   assert.match(result.output, /^smtp\.example\.test:465 => HTTP\/1\.1 403 Forbidden \| Mercbot's gateway doesn't connect to port 465\.$/mu);
-  assert.match(result.output, /^smtplib: \w+$/mu, "and mail sent directly finds no network");
+  assert.match(result.output, /^smtplib: gaierror$/mu, "and mail sent directly finds no network");
   assert.equal(world.seen.mail, 0, "the mail server was never reached");
 });
 
@@ -318,7 +320,7 @@ for _ in $(seq 100); do [ -s /tmp/person.txt ] && break; sleep 0.1; done; cat /t
 test("a command past what one command may receive has its connections ended and its output says why, in its own sandbox and in the session", { skip }, async () => {
   // A shell whose commands may receive 1 MB, the stand-in's file being 3 MB (D-127).
   const tight = createShell({
-    store: world.store, runs: world.runs, env: process.env, meter: world.meter, internet: world.internet,
+    store: world.store, runs: world.runs, env: testServerEnv(), meter: world.meter, internet: world.internet,
     limits: { ...LIMITS, internet: { ...LIMITS.internet, commandIn: 1024 ** 2 } },
     gateway: (options) => startGateway({ ...options, standIns: world.standIns })
   });
@@ -386,7 +388,7 @@ echo "token: $MERCBOT_DATA_TOKEN"`;
     assert.match(inSession.output, /^1,Ann\r?$/mu);
     assert.match(inSession.output, /^token: \*\*\*$/mu);
     assert.equal(asked.length, 4);
-    const log = await world.go("cat /tmp/bot.log; ps -eo args | grep -c '[M]ERCBOT_DATA' || true");
+    const log = await world.go("cat /tmp/bot.log");
     assert.doesNotMatch(log.output, /own-sandbox-marker/u, "it never ran in the session, whose Terminal shows the bot's commands");
     const after = await world.go("mercbot-data tables; echo \"exit $?\"");
     assert.match(after.output, /works only in a bot's own command[^]*exit 2/u, "a command in the session has no way in");
@@ -400,7 +402,7 @@ echo "token: $MERCBOT_DATA_TOKEN"`;
 // A bot's working folder (D-184): its in-between files last from one command to the next at /work, are never among the
 // files a command changed (so never a card), and go when its job ends, but not while one of its commands still runs; in
 // the computer's session too, where the folder stays mounted while it's emptied.
-test("a bot's in-between files last at /work until its job ends, and are never shown as its files", { skip }, async () => {
+test("a bot's in-between files last at /work until its job ends, and are never shown as its files", { skip }, async (context) => {
   const first = await world.go("mkdir -p /work/vcf-work && echo parsed > /work/vcf-work/parsed.json && echo result > /files/chat/result.csv");
   assert.equal(first.status, "done", first.output);
   assert.deepEqual(first.changed, ["/files/chat/result.csv"], "only the result is the bot's file");
@@ -408,15 +410,27 @@ test("a bot's in-between files last at /work until its job ends, and are never s
 
   let ended = null;
   const endedRun = new Promise((resolve) => (ended = resolve));
-  const stopListening = world.shell.onEnd((row) => ended(row));
-  const running = await world.shell.start({
-    place: world.place, workspaceId: "1", botId: "3", chatBotId: "4", userId: "5", why: "test",
-    script: "echo still > /work/busy.txt; sleep 4", maxSeconds: 60, foregroundSeconds: 1
+  context.after(world.shell.onEnd((row) => ended(row)));
+  // It goes on in the background once the reply has waited its 120 s for it (shell.js's wait, on a clock the test
+  // moves), and ends when the test writes the file it waits for.
+  const clock = moduleClock(context, "packages/files/src/server/shell.js");
+  // However the test ends, the command does too, so the file's next tests' commands get their turn.
+  let over = false;
+  context.after(async () => {
+    if (!over) await fs.writeFile(path.join(world.chatFolder, ".done"), "");
+    if ((await starting).status === "running") await endedRun;
   });
+  const starting = world.shell.start({
+    place: world.place, workspaceId: "1", botId: "3", chatBotId: "4", userId: "5", why: "test",
+    script: "echo still > /work/busy.txt; until [ -e /files/chat/.done ]; do sleep 0.1; done; rm /files/chat/.done", maxSeconds: 60
+  });
+  assert.deepEqual(await clock.passTimeout(LIMITS.foregroundSeconds * 1000), [], "the reply waits 120 s for it");
+  const running = await starting;
   assert.equal(running.status, "running");
   assert.equal(await world.shell.clearWork("4"), false, "not while a command of the bot still runs");
+  await fs.writeFile(path.join(world.chatFolder, ".done"), "");
   await endedRun;
-  stopListening();
+  over = true;
   assert.match((await world.go("cat /work/busy.txt")).output, /^still$/mu, "left as it was");
   assert.equal(await world.shell.clearWork("4"), true);
   assert.match((await world.go("ls -A /work | wc -l")).output, /^0$/mu, "emptied once its job ended");

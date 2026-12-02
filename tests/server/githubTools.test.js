@@ -61,7 +61,7 @@ test("reads: a file's text, a failed run's log, a pull request's changes, guarde
   assert.equal(diff.result[0].patch, "<<@@ -1 +1 @@>>");
   assert.deepEqual(attempted, ["github_code", "github_code", "github_pulls"]);
   assert.ok(calls.every((call) => call.url.startsWith("https://api.github.com/")));
-  assert.match((await tools.githubCode.execute({ action: "branches" })).error, /owner\/name/u);
+  assert.equal((await tools.githubCode.execute({ action: "branches" })).error, "Give the repository as owner/name in repo.");
 });
 
 test("changes go through approvals, ask unless the person asked, and say what changed", async (context) => {
@@ -74,7 +74,7 @@ test("changes go through approvals, ask unless the person asked, and say what ch
   const asked = [];
   const tools = buildGithubTools({ ...shared, attempt: async (id, args) => { asked.push([id, args.personAsked]); return { status: "done" }; }, attempted: [], removed: [] });
   await tools.githubChange.execute({ action: "pr_merge", repo: "pat/app", number: 12, personAsked: true });
-  assert.match((await tools.githubChange.execute({ action: "issue_create", repo: "pat/app" })).error, /Give title/u);
+  assert.equal((await tools.githubChange.execute({ action: "issue_create", repo: "pat/app" })).error, "Give title.");
   assert.deepEqual(asked, [["github_change.pr_merge", true]]);
   assert.equal(GITHUB_ACTIONS["github_change.pr_merge"].reversible({ personAsked: false }), false, "a change the bot thought of asks first");
 
@@ -147,7 +147,10 @@ test("each GitHub action is its own switch", () => {
 // Every GitHub request waits its turn in the account's Request pace (D-96), and GitHub saying no requests are left until
 // its window starts again stops the tool at once, saying when.
 test("GitHub's requests go through the account's own paced fetch; out of requests, it says when to try again", async (context) => {
-  const reset = Math.floor(Date.now() / 1000) + 600;
+  // GitHub's window starts again ten minutes from now, on a clock the test holds still.
+  const now = Date.UTC(2026, 10, 30, 12);
+  context.mock.timers.enable({ apis: ["Date"], now });
+  const reset = now / 1000 + 600;
   const calls = fakeGithub(context, {
     "/repos/pat/app/contents/src/main.js": [200, { path: "src/main.js", size: 6, content: Buffer.from("run();").toString("base64") }],
     "/pulls/12/files": [403, { message: "API rate limit exceeded" }, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) }]
@@ -160,6 +163,6 @@ test("GitHub's requests go through the account's own paced fetch; out of request
   const before = calls.length;
   const busy = await tools.githubPulls.execute({ action: "diff", repo: "pat/app", number: 12 });
   assert.equal(busy.code, "integrations_app_busy");
-  assert.match(busy.error, /^GitHub is busy: try again in (59\d|600) s\. Nothing was done\.$/u, "until GitHub's window starts again");
+  assert.equal(busy.error, "GitHub is busy: try again in 600 s. Nothing was done.", "until GitHub's window starts again");
   assert.equal(calls.length - before, 1, "reported at once, not tried again");
 });

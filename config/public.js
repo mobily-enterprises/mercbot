@@ -32,10 +32,11 @@ config.workspaceSettings = {
   }
 };
 // A home may keep its files in its own WebDAV storage (D-26), at any address, a home's NAS included. A copy built on
-// Mercbot that serves many people turns it off in config/extensions.js (`webdavStorage: { enabled: false }`, D-208):
-// Settings → Files then doesn't offer it and the server refuses it; a home already on it keeps its files there until it
-// chooses another place.
-config.webdavStorage = { enabled: true };
+// Mercbot that serves many people keeps it on the public internet in config/extensions.js (`webdavStorage: {
+// privateAddresses: false }`, D-208 amended): an address that is, or resolves to, a private, loopback or link-local one is
+// refused before it is reached. Or it turns WebDAV storage off (`enabled: false`): Settings → Files then doesn't offer it
+// and the server refuses it; a home already on it keeps its files there until it chooses another place.
+config.webdavStorage = { enabled: true, privateAddresses: true };
 config.surfaceDefinitions = {
   // Opening Mercbot (D-36): finds the home the person used last, or their first, and goes there.
   // Someone not signed in sees the front page there instead, so it's public.

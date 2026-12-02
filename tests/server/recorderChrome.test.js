@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RECORDER_WORLD } from "../../packages/computer/src/server/recorder.js";
-import { BOT, missing, servers, standInSite } from "../support/chromeComputers.mjs";
+import { BOT, chromeForFile, missing } from "../support/chromeComputers.mjs";
 
 // Teaching with a real Chromium (recorder.js): what the person types on the bot's computer is recorded as they type it,
 // but never a password's value or a card's, which the recording holds as "(hidden)".
 
-test("what the person types while teaching is recorded, but never a password's or a card's value", { skip: missing || false }, async (context) => {
-  const site = await standInSite(context);
-  const { server, person } = await servers(context);
-  const computer = server("first");
-  await computer.browse(BOT, `${site}/login`);
+// One Chrome for the file: each test teaches on a sign-in page of its own (/login?<test>), so none sees another's.
+const { site, computer, person } = missing ? {} : await chromeForFile();
+
+test("what the person types while teaching is recorded, but never a password's or a card's value", { skip: missing || false }, async () => {
+  const url = `${site}/login?typed`;
+  await computer.browse(BOT, url);
   await computer.startRecording(BOT);
   const own = await person();
-  const page = (await own.pages()).find((tab) => tab.url() === `${site}/login`);
+  const page = (await own.pages()).find((tab) => tab.url() === url);
   for (const [field, value] of [["Email", "ada@example.com"], ["Password", "correct horse"], ["Card number", "4242 4242 4242 4242"]]) {
     await page.type(`[aria-label="${field}"]`, value);
     await page.keyboard.press("Tab");
@@ -21,7 +22,6 @@ test("what the person types while teaching is recorded, but never a password's o
   await page.click('[aria-label="Sign in"]');
   const recorded = computer.stopRecording(BOT);
 
-  const url = `${site}/login`;
   const field = (label, value) => ({ type: "input", tag: "input", role: "", label, href: "", value, url });
   assert.deepEqual(recorded.events.map(({ at: _at, ...event }) => event), [
     { type: "page", url },
@@ -33,14 +33,12 @@ test("what the person types while teaching is recorded, but never a password's o
 });
 
 // A page's own script runs beside the recorder's: what it calls or fakes is never a step the person took.
-test("a page's own script can't add steps to what the person teaches", { skip: missing || false }, async (context) => {
-  const site = await standInSite(context);
-  const { server, person } = await servers(context);
-  const computer = server("first");
-  await computer.browse(BOT, `${site}/login`);
+test("a page's own script can't add steps to what the person teaches", { skip: missing || false }, async () => {
+  const url = `${site}/login?page-script`;
+  await computer.browse(BOT, url);
   await computer.startRecording(BOT);
   const own = await person();
-  const page = (await own.pages()).find((tab) => tab.url() === `${site}/login`);
+  const page = (await own.pages()).find((tab) => tab.url() === url);
   // The page reaches for the recorder, then clicks and changes things itself.
   const reached = await page.evaluate(() => {
     const found = typeof window.__mercbotRecord;
@@ -57,7 +55,6 @@ test("a page's own script can't add steps to what the person teaches", { skip: m
   await page.click('[aria-label="Sign in"]');
   const recorded = computer.stopRecording(BOT);
 
-  const url = `${site}/login`;
   assert.equal(reached, "undefined");
   assert.deepEqual(recorded.events.map(({ at: _at, ...event }) => event), [
     { type: "page", url },
@@ -65,14 +62,12 @@ test("a page's own script can't add steps to what the person teaches", { skip: m
   ]);
 });
 
-test("a step from the recorder's own world keeps only its known fields, each clipped, and an unknown kind is dropped", { skip: missing || false }, async (context) => {
-  const site = await standInSite(context);
-  const { server, person } = await servers(context);
-  const computer = server("first");
-  await computer.browse(BOT, `${site}/login`);
+test("a step from the recorder's own world keeps only its known fields, each clipped, and an unknown kind is dropped", { skip: missing || false }, async () => {
+  const url = `${site}/login?own-world`;
+  await computer.browse(BOT, url);
   await computer.startRecording(BOT);
   const own = await person();
-  const page = (await own.pages()).find((tab) => tab.url() === `${site}/login`);
+  const page = (await own.pages()).find((tab) => tab.url() === url);
   const cdp = await page.createCDPSession();
   const { frameTree } = await cdp.send("Page.getFrameTree");
   const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: RECORDER_WORLD });
@@ -89,7 +84,6 @@ test("a step from the recorder's own world keeps only its known fields, each cli
   await page.click('[aria-label="Sign in"]');
   const recorded = computer.stopRecording(BOT);
 
-  const url = `${site}/login`;
   assert.equal(exceptionDetails, undefined);
   assert.deepEqual(recorded.events.map(({ at: _at, ...event }) => event), [
     { type: "page", url },

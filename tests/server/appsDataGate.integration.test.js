@@ -33,64 +33,81 @@ test("the data gate validates, audits atomically and never deletes", async (cont
   const deals = await registry.createTable(person, { key: "deals", fields: [{ key: "title", type: "text" }, { key: "contact", type: "link", target: "contacts" }] }, options);
   const contactField = deals.fields.find((field) => field.key === "contact").id;
   const audits = async () => Number((await knex("audit_events").where({ workspace_id: workspaceId }).whereNot({ action: "schema" }).count("* as n").first()).n);
+  // Ana, and a deal linked to her, which the later steps change.
+  let ana = null;
+  let deal = null;
 
-  // Values by field key or id are checked by type.
-  const ana = await gate.create(ctx, "contacts", { name: "Ana", email: "ana@example.com", stage: "New", price: 1250, started: "2021-03-03", active: "true" });
-  assert.deepEqual([ana[id("name")], ana[id("price")], ana[id("active")]], ["Ana", 1250, true]);
-  for (const [input, message] of [
-    [{ email: "x@example.com" }, /Name is required/u],
-    [{ name: "B", email: "not-an-email" }, /not a valid email/u],
-    [{ name: "B", stage: "Maybe" }, /must be one of: New, Won, Lost/u],
-    [{ name: "B", price: 12.5 }, /whole number of cents/u],
-    [{ name: "B", started: "2021-02-30" }, /must be a date/u],
-    [{ name: "B", nickname: "x" }, /has no field "nickname"/u]
-  ]) await assert.rejects(gate.create(ctx, "contacts", input), message);
-  assert.equal(await audits(), 1, "refused writes leave no audit");
+  await context.test("values by field key or id are checked by type, and a refused write leaves no audit", async () => {
+    ana = await gate.create(ctx, "contacts", { name: "Ana", email: "ana@example.com", stage: "New", price: 1250, started: "2021-03-03", active: "true" });
+    assert.deepEqual([ana[id("name")], ana[id("price")], ana[id("active")]], ["Ana", 1250, true]);
+    for (const [input, message] of [
+      [{ email: "x@example.com" }, /Name is required/u],
+      [{ name: "B", email: "not-an-email" }, /not a valid email/u],
+      [{ name: "B", stage: "Maybe" }, /must be one of: New, Won, Lost/u],
+      [{ name: "B", price: 12.5 }, /whole number of cents/u],
+      [{ name: "B", started: "2021-02-30" }, /must be a date/u],
+      [{ name: "B", nickname: "x" }, /has no field "nickname"/u]
+    ]) await assert.rejects(gate.create(ctx, "contacts", input), message);
+    assert.equal(await audits(), 1, "refused writes leave no audit");
+  });
 
-  // Updates record each changed field's old and new value; a no-op writes nothing.
-  await gate.update(ctx, "contacts", ana.id, { stage: "Won", email: "ana@example.com" });
-  await gate.update(ctx, "contacts", ana.id, { stage: "Won" });
-  const history = await gate.history(ctx, "contacts", ana.id);
-  assert.deepEqual(history.map((event) => event.action), ["update", "create"]);
-  assert.deepEqual(history[0].changes, { [id("stage")]: ["New", "Won"] });
-  assert.equal(history[0].actor.name, "Tester");
+  await context.test("an update records each changed field's old and new value, and a no-op writes nothing", async () => {
+    await gate.update(ctx, "contacts", ana.id, { stage: "Won", email: "ana@example.com" });
+    await gate.update(ctx, "contacts", ana.id, { stage: "Won" });
+    const history = await gate.history(ctx, "contacts", ana.id);
+    assert.deepEqual(history.map((event) => event.action), ["update", "create"]);
+    assert.deepEqual(history[0].changes, { [id("stage")]: ["New", "Won"] });
+    assert.equal(history[0].actor.name, "Tester");
+  });
 
-  // If the audit entry can't be written, the change doesn't happen either.
-  const before = await audits();
-  await assert.rejects(gate.update({ ...ctx, actor: null }, "contacts", ana.id, { stage: "Lost" }));
-  assert.equal((await gate.get(ctx, "contacts", ana.id))[id("stage")], "Won");
-  await assert.rejects(gate.create({ ...ctx, actor: null }, "contacts", { name: "Ghost" }));
-  assert.equal((await gate.read(ctx, "contacts")).records.length, 1, "no ghost record");
-  assert.equal(await audits(), before);
+  await context.test("if the audit entry can't be written, the change doesn't happen either", async () => {
+    const before = await audits();
+    // No actor: the audit entry's write is what's refused, after the change was made in the same transaction.
+    const noAudit = (error) => {
+      let validation = error;
+      while (validation && !validation.details) validation = validation.cause;
+      assert.deepEqual(validation?.details?.fields, ["data.attributes.actor"], error.stack);
+      return true;
+    };
+    await assert.rejects(gate.update({ ...ctx, actor: null }, "contacts", ana.id, { stage: "Lost" }), noAudit);
+    assert.equal((await gate.get(ctx, "contacts", ana.id))[id("stage")], "Won");
+    await assert.rejects(gate.create({ ...ctx, actor: null }, "contacts", { name: "Ghost" }), noAudit);
+    assert.equal((await gate.read(ctx, "contacts")).records.length, 1, "no ghost record");
+    assert.equal(await audits(), before);
+  });
 
-  // Links show the target's title and refuse records that don't exist.
-  const deal = await gate.create(ctx, "deals", { title: "Laptops", contact: ana.id });
-  const readDeal = await gate.get(ctx, "deals", deal.id);
-  assert.deepEqual(readDeal[contactField], { id: ana.id, label: "Ana", obsolete: false, missing: false });
-  await assert.rejects(gate.create(ctx, "deals", { title: "Nobody", contact: "999999" }), /doesn't exist/u);
+  await context.test("a link shows its target's title and refuses a record that doesn't exist", async () => {
+    deal = await gate.create(ctx, "deals", { title: "Laptops", contact: ana.id });
+    const readDeal = await gate.get(ctx, "deals", deal.id);
+    assert.deepEqual(readDeal[contactField], { id: ana.id, label: "Ana", obsolete: false, missing: false });
+    await assert.rejects(gate.create(ctx, "deals", { title: "Nobody", contact: "999999" }), /doesn't exist/u);
+  });
 
-  // A page filter runs as SQL on AnyAPI's slots.
-  await gate.create(ctx, "contacts", { name: "Ben", stage: "Lost", price: 500 });
-  await gate.create(ctx, "contacts", { name: "Bea", stage: "Won", price: 300 });
-  const variables = { ...Object.fromEntries(contacts.fields.map((field) => [field.id, "string"])), state: { q: "string" }, params: {} };
-  const plan = compileWhere(variables, `=${id("name")}.startsWith(state.q)`);
-  const filtered = await gate.read(ctx, "contacts", { where: { plan, variables: { state: { q: "string" }, params: {} }, values: { state: { q: "Be" }, params: {} } }, sort: [{ field: id("name") }] });
-  assert.deepEqual(filtered.records.map((record) => record[id("name")]), ["Bea", "Ben"]);
+  await context.test("a page filter runs as SQL on AnyAPI's slots", async () => {
+    await gate.create(ctx, "contacts", { name: "Ben", stage: "Lost", price: 500 });
+    await gate.create(ctx, "contacts", { name: "Bea", stage: "Won", price: 300 });
+    const variables = { ...Object.fromEntries(contacts.fields.map((field) => [field.id, "string"])), state: { q: "string" }, params: {} };
+    const plan = compileWhere(variables, `=${id("name")}.startsWith(state.q)`);
+    const filtered = await gate.read(ctx, "contacts", { where: { plan, variables: { state: { q: "string" }, params: {} }, values: { state: { q: "Be" }, params: {} } }, sort: [{ field: id("name") }] });
+    assert.deepEqual(filtered.records.map((record) => record[id("name")]), ["Bea", "Ben"]);
+  });
 
-  // Grouped totals, scoped to this home.
-  const totals = await gate.totals(ctx, "contacts", { groupBy: id("stage"), measure: "sum", field: id("price") });
-  assert.deepEqual(totals.map((row) => [row.key, row.count, row.total]).sort(), [["Lost", 1, 500], ["Won", 2, 1550]]);
+  await context.test("grouped totals count and sum this home's records", async () => {
+    const totals = await gate.totals(ctx, "contacts", { groupBy: id("stage"), measure: "sum", field: id("price") });
+    assert.deepEqual(totals.map((row) => [row.key, row.count, row.total]).sort(), [["Lost", 1, 500], ["Won", 2, 1550]]);
+  });
 
-  // Obsolete records are hidden, kept, and can come back; the link says so.
-  await gate.markObsolete(ctx, "contacts", ana.id);
-  assert.deepEqual((await gate.read(ctx, "contacts")).records.map((record) => record[id("name")]).sort(), ["Bea", "Ben"]);
-  assert.equal((await gate.read(ctx, "contacts", { includeObsolete: true })).records.length, 3);
-  assert.equal((await gate.get(ctx, "deals", deal.id))[contactField].obsolete, true);
-  const withoutAna = await gate.totals(ctx, "contacts", { groupBy: id("stage"), measure: "sum", field: id("price") });
-  assert.deepEqual(withoutAna.map((row) => [row.key, row.count]).sort(), [["Lost", 1], ["Won", 1]], "totals skip obsolete records");
-  await gate.restore(ctx, "contacts", ana.id);
-  assert.equal((await gate.read(ctx, "contacts")).records.length, 3);
-  assert.deepEqual((await gate.history(ctx, "contacts", ana.id)).map((event) => event.action), ["restore", "obsolete", "update", "create"]);
+  await context.test("an obsolete record is hidden and kept, can come back, and its link says so", async () => {
+    await gate.markObsolete(ctx, "contacts", ana.id);
+    assert.deepEqual((await gate.read(ctx, "contacts")).records.map((record) => record[id("name")]).sort(), ["Bea", "Ben"]);
+    assert.equal((await gate.read(ctx, "contacts", { includeObsolete: true })).records.length, 3);
+    assert.equal((await gate.get(ctx, "deals", deal.id))[contactField].obsolete, true);
+    const withoutAna = await gate.totals(ctx, "contacts", { groupBy: id("stage"), measure: "sum", field: id("price") });
+    assert.deepEqual(withoutAna.map((row) => [row.key, row.count]).sort(), [["Lost", 1], ["Won", 1]], "totals skip obsolete records");
+    await gate.restore(ctx, "contacts", ana.id);
+    assert.equal((await gate.read(ctx, "contacts")).records.length, 3);
+    assert.deepEqual((await gate.history(ctx, "contacts", ana.id)).map((event) => event.action), ["restore", "obsolete", "update", "create"]);
+  });
 });
 
 // A page costs the same at any size: linked records come in one query per link field, not one each.

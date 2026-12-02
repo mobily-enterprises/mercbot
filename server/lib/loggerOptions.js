@@ -11,8 +11,9 @@ const OPEN_KEY = /^(\/open\?(?:[^#]*&)?key=)[^&#]*/u;
 /**
  * The Fastify logger's options. Fastify's logger serializes only the `err` key, so the same serializer under `error`
  * keeps the message and stack of `logger.error({ error }, "...")`. A request is logged as Fastify logs it, with a
- * page's token, or the copy's key, left out of its address. LOG_LEVEL sets the level, info without it: `jskit test`
- * and the browser test servers set warn, so a test server doesn't log every request.
+ * page's token, or the copy's key, left out of its address. LOG_LEVEL sets the level, info without it: a server a test
+ * starts is given warn (testServerEnv, tests/support/testEnv.mjs), as `jskit test` sets it, so a test server doesn't log
+ * every request.
  * @param {Record<string, string | undefined>} runtimeEnv
  */
 function buildLoggerOptions(runtimeEnv) {

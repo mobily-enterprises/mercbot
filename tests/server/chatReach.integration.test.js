@@ -109,7 +109,7 @@ test("in a chat with others, codes and coding are offered, and a sign-in on the 
   assert.deepEqual(noted, [[computer, { label: "Claude Code", kind: "coding" }], [computer, { label: "Claude Code", kind: "coding" }]], "the computer of Ada's seat in this chat");
   const lines = await kit.knex("messages").where({ conversation_id: chat, kind: "event" }).whereRaw("body->>'text' = ?", [SIGN_IN_LINE]);
   assert.equal(lines.length, 1, "one line a turn");
-  assert.match(lines[0].body.detail, /Signed in to Claude Code on this chat's computer\./u);
+  assert.equal(lines[0].body.detail, `Signed in to Claude Code on this chat's computer. ${SIGN_IN_LINE}`);
 });
 
 test("the Vault is the home's: everyone in it reads its items, and an item is deleted by who added it or an owner", async (context) => {

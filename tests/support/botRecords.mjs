@@ -11,6 +11,7 @@ import { COMPUTER_OWNS } from "../../packages/computer/src/server/ComputerFeatur
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { requestContextOptions } from "./requestContextOptions.mjs";
+import { testFeatureEnv } from "./testEnv.mjs";
 
 const OWNERS = Object.freeze([BotRecordsFeature, WorkspaceRecordsFeature, UsersIdentityProvider, UsersExtensionsProvider]);
 
@@ -59,10 +60,11 @@ export async function startBotRecords(knex, context) {
  * the person's Vault (the bots service's `account`). Its routes are registered nowhere, so it needs no uploads.
  * @param {import("knex").Knex} knex the test database
  * @param {{ after: (work: () => unknown) => void }} context the test's context, for its cleanup
- * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} [env] the account's environment (the Vault key)
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} [env] the account's environment (the Vault key): a test
+ *   server's (testFeatureEnv), with what the test sets
  * @returns {Promise<{ records: import("../../packages/bots/src/server/types.js").BotRecords, account: object }>}
  */
-export async function startBotRecordsWithAccount(knex, context, env = process.env) {
+export async function startBotRecordsWithAccount(knex, context, env = testFeatureEnv) {
   const { records, account } = await started(knex, context, {
     features: [...OWNERS, AccountFeature],
     requires: { records: "mercbot.bots.records", account: "mercbot.account" },
@@ -139,9 +141,10 @@ const BOTS_SYSTEM_SCOPE = "run the bots' queued work and resume their replies in
  * needs no uploads.
  * @param {import("knex").Knex} knex the test database
  * @param {{ after: (work: () => unknown) => void }} context the test's context, for its cleanup
- * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} [env] the account's environment (the Vault key)
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} [env] the account's environment (the Vault key): a test
+ *   server's (testFeatureEnv), with what the test sets
  */
-export async function startBotParts(knex, context, env = process.env) {
+export async function startBotParts(knex, context, env = testFeatureEnv) {
   const { capabilities, resources, stop } = await startTestFeatures({
     knex,
     features: [...OWNERS, AccountFeature],

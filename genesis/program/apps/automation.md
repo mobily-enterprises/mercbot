@@ -26,8 +26,9 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
   in the chats they can open (`/api/w/:slug/apps/watches[?bot=]`, the row policy of the watch's chat; one in a chat
   they can't open is 404). Taking the bot out of the chat, or deleting the chat, deletes its watches there.
 - Every serving server runs the evaluation loop. A watch is claimed with SKIP LOCKED and reads
-  `audit_events` between its cursor and the transaction horizon (`pg_snapshot_xmin`), so every
-  change is seen exactly once even when transactions commit out of order. The changed records
+  `audit_events` between its cursor and the database's change horizon (`changeHorizon`: the lowest transaction id
+  that may still write this database; another database's transactions on the same server don't hold it back, D-210),
+  so every change is seen exactly once even when transactions commit out of order. The changed records
   are read together (`gate.getMany`), so the claim's lock is short at any size, and as the watch's maker (D-138), so
   it fires on a private table they may read. Matches become one
   task per claim (20 records shown, the rest counted). Changes made by the watch's own run never

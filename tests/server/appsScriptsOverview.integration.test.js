@@ -3,6 +3,7 @@ import test from "node:test";
 import { expectFlatQueries } from "@jskit-ai/resource-runtime/test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
 // BotApp Center's Scripts tab (D-35, D-202) and the home's recurring tasks (D-132) read scripts.overview: every published
@@ -29,12 +30,12 @@ async function rowsDuring(knex, work) {
   }
 }
 
-test("the Scripts tab reads 10 scripts and 200 in as many statements, and nothing of a removed app or any script's code", async (context) => {
+test("the Scripts tab, at 10 scripts and at 200", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "scripts-overview" });
   const { knex, userId } = home;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity });
-  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env });
+  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const actor = { type: "person", id: userId, name: "Pat" };
 
@@ -65,23 +66,31 @@ test("the Scripts tab reads 10 scripts and 200 in as many statements, and nothin
     return seeded.get(size);
   }
 
-  await expectFlatQueries({ environment: process.env, knex, seed, run: ({ options }) => scripts.overview({}, options) });
+  await context.test("it reads 10 scripts and 200 in as many statements", async () => {
+    await expectFlatQueries({ environment: process.env, knex, seed, run: ({ options }) => scripts.overview({}, options) });
+  });
 
   const { options, live, removed } = seeded.get(200);
   const { answer, rows } = await rowsDuring(knex, () => scripts.overview({}, options));
-  // In the apps' name order, each app's scripts by key; none of the removed app's.
-  const byName = [...live].sort((a, b) => a.name.localeCompare(b.name));
-  assert.deepEqual(
-    answer.map((script) => [script.app.name, script.key]),
-    byName.flatMap((app) => Array.from({ length: SCRIPTS_AN_APP }, (_, index) => [app.name, `step_${index}`]))
-  );
-  const [first] = answer;
-  assert.deepEqual(Object.keys(first).sort(), ["app", "enabled", "id", "key", "kind", "lastRun", "nextRunAt", "settings", "summary"]);
-  assert.deepEqual(first.app, { slug: byName[0].slug, name: byName[0].name, icon: "receipt", color: "#00696f", picture: null });
-  assert.deepEqual([first.id, first.summary, first.kind, first.enabled, first.lastRun.ok, first.lastRun.error], [`s${byName[0].id}0`, `Step 0 of ${byName[0].name}`, "action", true, false, "run 3"]);
-  // What the database answered: nothing of the removed app or its scripts' runs, and no script's code or tests.
-  assert.deepEqual(rows.filter((row) => removed.some((id) => row.includes(`"${id}"`))), [], "a removed app's rows were read");
-  assert.deepEqual(rows.filter((row) => row.includes(CODE_ONLY)), [], "a script's code or tests were read");
+  await context.test("it lists the scripts in their apps' name order, each with its app's look and its last run", async () => {
+    // In the apps' name order, each app's scripts by key; none of the removed app's.
+    const byName = [...live].sort((a, b) => a.name.localeCompare(b.name));
+    assert.deepEqual(
+      answer.map((script) => [script.app.name, script.key]),
+      byName.flatMap((app) => Array.from({ length: SCRIPTS_AN_APP }, (_, index) => [app.name, `step_${index}`]))
+    );
+    const [first] = answer;
+    assert.deepEqual(Object.keys(first).sort(), ["app", "enabled", "id", "key", "kind", "lastRun", "nextRunAt", "settings", "summary"]);
+    assert.deepEqual(first.app, { slug: byName[0].slug, name: byName[0].name, icon: "receipt", color: "#00696f", picture: null });
+    assert.deepEqual([first.id, first.summary, first.kind, first.enabled, first.lastRun.ok, first.lastRun.error], [`s${byName[0].id}0`, `Step 0 of ${byName[0].name}`, "action", true, false, "run 3"]);
+  });
+  // What the database answered.
+  await context.test("it reads nothing of a removed app or its scripts' runs", async () => {
+    assert.deepEqual(rows.filter((row) => removed.some((id) => row.includes(`"${id}"`))), [], "a removed app's rows were read");
+  });
+  await context.test("it reads no script's code or tests", async () => {
+    assert.deepEqual(rows.filter((row) => row.includes(CODE_ONLY)), [], "a script's code or tests were read");
+  });
 });
 
 test("the Scripts tab answers a job's next run and its last run as ISO times", async (context) => {
@@ -89,7 +98,7 @@ test("the Scripts tab answers a job's next run and its last run as ISO times", a
   const home = await appsHome(cleanup, { slug: "scripts-overview-times" });
   const { knex, workspaceId } = home;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity });
-  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env });
+  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const stamp = Math.random().toString(36).slice(2, 8);
   await knex("apps").insert({ id: `ot${stamp}`, workspace_id: workspaceId, slug: "ledger", name: "Ledger" });

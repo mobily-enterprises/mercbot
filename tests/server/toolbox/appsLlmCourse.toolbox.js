@@ -35,8 +35,10 @@ const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async
 for (const [language, { ext, check, solutions: answers }] of Object.entries(LANGUAGES)) {
   test(`every lesson's own solution passes its checks in ${language}, and its starting code doesn't`, { skip: SKIP }, async (context) => {
     const knex = await connectTestDatabase();
-    context.after(() => knex.destroy());
-    const { programs: computer } = await startShell(knex, context, { store: null, meter });
+    // The connection goes last, after the handles that use it.
+    const cleanup = cleanupStack(context);
+    cleanup.after(() => knex.destroy());
+    const { programs: computer } = await startShell(knex, cleanup, { store: null, meter });
     assert.deepEqual(Object.keys(answers), KEYS, "a solution for every lesson");
     const files = Object.fromEntries(KEYS.flatMap((key) => [
       [`solution/${key}.${ext}`, (language === "Python" ? "import math\n" : "") + answers[key]],
@@ -136,6 +138,8 @@ test("the course in use: a lesson checked wrong then right, a model trained on a
   await work();
   const trained = await fieldsOf("llm_learners", learner);
   assert.deepEqual([trained.status, trained.model_language, trained.model?.name], ["Ready", "Python", "model.json"]);
+  // Its training is seeded, but numpy's sums may take another order on another processor, so its losses' last digits
+  // and the words it then picks may differ there; the JavaScript one below is the same everywhere.
   assert.match(trained.note, /^Read 554 characters: 30 different ones, 546 examples\.\nTrained for 1,500 steps in \d+ s: the loss went from \d\.\d\d to \d\.\d\d\.\nIt used your own code from 1 lesson and the course's for the rest\.$/u);
   const model = JSON.parse(await readFile((await gate.recordFile(ctx, "llm_learners", learner, "model")).real, "utf8"));
   assert.deepEqual([model.vocab.length, model.K, model.D, model.E.length, model.Wo.length], [30, 8, 24, 30, 24]);
@@ -153,11 +157,11 @@ test("the course in use: a lesson checked wrong then right, a model trained on a
   await work();
   const again = await fieldsOf("llm_learners", learner);
   assert.deepEqual([again.status, again.model_language], ["Ready", "JavaScript"]);
-  assert.match(again.note, /^Read 554 characters: 30 different ones, 546 examples\.\nTrained for 1,500 steps in \d+ s: the loss went from \d\.\d\d to \d\.\d\d\.\nIt used the course's code: pass lessons and it uses yours\.$/u);
+  // Seeded, so the same loss every time; only how long it took is this machine's.
+  assert.match(again.note, /^Read 554 characters: 30 different ones, 546 examples\.\nTrained for 1,500 steps in \d+ s: the loss went from 3\.82 to 1\.27\.\nIt used the course's code: pass lessons and it uses yours\.$/u);
   await press("llm_reply", { learner, text: "The ships saw" });
   const [answer] = await chat();
-  assert.equal(answer.who, "Model");
-  assert.ok(answer.text.length > 0 && !answer.text.startsWith("(It couldn't answer"), `a reply: ${answer.text}`);
+  assert.deepEqual([answer.who, answer.text], ["Model", "sa bad llat of fmofr of th, and san ll gand hew it blllad che knst ower the ll sat lg thingll agll fromow."]);
   assert.deepEqual(await press("llm_clear_chat", {}), { notify: "Your chat is cleared." });
   assert.deepEqual(await chat(), []);
 });

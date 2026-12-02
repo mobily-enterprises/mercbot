@@ -87,7 +87,7 @@ function checker(...answers) {
   return { asked, check: next, checkText: next };
 }
 
-test("without a checker everything is allowed, and only pictures and videos are ever passed to one", async (t) => {
+test("without a checker everything is allowed, and only pictures and videos are ever passed to one", async () => {
   const none = createMediaGuard(null);
   assert.equal(none.on, false);
   assert.deepEqual(await none.check({ bytes: PNG, origin: "upload" }), { verdict: "allow", notice: null, ref: null });
@@ -115,18 +115,21 @@ test("without a checker everything is allowed, and only pictures and videos are 
   // a screenshot's conversationId is its computer's, a chat_bots id (mediaChecks.js).
   await guard.check({ bytes: PNG, origin: "screenshot", workspaceId: 5, conversationId: 31, path: "31-0123456789abcdef.jpg" });
   assert.equal(copy.asked[2].place, null);
+});
 
-  // A checker that fails, or answers no verdict, counts as "unavailable": logged in one line, never with the file.
+test("a checker that fails, or gives no verdict, counts as unavailable, logged in one line and never with the file", async (t) => {
   const warned = t.mock.method(console, "warn", () => {});
   const failing = createMediaGuard(checker(new Error("the service is down\nwith a stack below"), { verdict: "maybe" }, { notice: "x" }));
   for (let tries = 0; tries < 3; tries += 1) {
     assert.deepEqual(await failing.check({ bytes: PNG, origin: "picture" }), { verdict: "unavailable", notice: null, ref: null });
   }
   assert.deepEqual(await failing.checkText({ text: "a cat", origin: "picture_prompt" }), { verdict: "unavailable", notice: null, ref: null });
-  const lines = warned.mock.calls.map((call) => call.arguments.join(" "));
-  assert.equal(lines.length, 4);
-  assert.equal(lines[0], "The media check (picture) failed; it counts as unavailable: the service is down");
-  assert.ok(lines.every((line) => !line.includes("\n") && !line.includes(PNG.toString("base64")) && !line.includes("IHDR")));
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments.join(" ")), [
+    "The media check (picture) failed; it counts as unavailable: the service is down",
+    "The media check (picture) gave no verdict; it counts as unavailable.",
+    "The media check (picture) gave no verdict; it counts as unavailable.",
+    "The media check (picture_prompt) gave no verdict; it counts as unavailable."
+  ], "the error's first line only, and nothing of the file");
 });
 
 test("a refusal is 422 media_blocked or 503 media_check_unavailable, in the checker's words when it gave them", () => {

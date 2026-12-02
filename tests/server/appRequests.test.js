@@ -52,7 +52,9 @@ const ok = () => new Response("{}", { status: 200 });
 
 test("every app that reaches a service declares the service's limit, and where the number comes from", async () => {
   const plugins = await connectable();
-  assert.ok(plugins.length >= 11);
+  assert.deepEqual(plugins.map((plugin) => plugin.id).sort(), [
+    "calendly", "github", "gmail", "google-calendar", "google-contacts", "google-drive", "notion", "onedrive", "outlook", "sedna", "todoist"
+  ]);
   for (const plugin of plugins) {
     const { requests, seconds, source, says } = plugin.limits || {};
     assert.ok(requests > 0 && seconds > 0, `${plugin.id} declares limits: { requests, seconds }`);

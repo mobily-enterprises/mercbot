@@ -74,7 +74,8 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
   `?before=<message id>` the 100 before it and `more`, without a cursor, as the person scrolls up (one index read of at
   most 101 rows, however long the chat); `?since=<cursor>` only the messages written or changed since. Each message's
   `changed` is the transaction that last wrote it (on insert, and on update by the `messages_changed` trigger) and the
-  cursor is `pg_snapshot_xmin(pg_current_snapshot())` taken before the rows are read, so a catch-up brings a changed
+  cursor is the database's change horizon (`changeHorizon`: below it, every transaction that could write this
+  database had finished, D-210) taken before the rows are read, so a catch-up brings a changed
   older message (a card answered, a reaction) and one whose transaction committed after a later id's; a row sent
   twice is merged by id. A bad cursor answers 400 `bots_cursor_invalid`; a bad `before`, or one sent with `since`,
   400 `bots_before_invalid`.
@@ -339,7 +340,8 @@ request, and never reads the asking chat; what it posts, its cards and its answe
 chat's readers (D12, D13). It never uses the asking chat's computer, which is that chat's leader's (D-197): its state note
 tells it to say in its answer what's needed there. Next
 steps are claimed with a 120-second lease and SKIP LOCKED by every serving server, woken by the `bots-requests`
-notice. A server that stops hands its step in progress over at once: its turn stops at its next step, the request is
+notice. A step's heartbeat renews its lease only while it is held (`extendLease`), so a renewal that reaches the database
+after the step let go never locks the next step for a lease no server holds. A server that stops hands its step in progress over at once: its turn stops at its next step, the request is
 due again with its turns, attempts and reply as they were, and `bots-requests` has another server carry it on from the
 steps it kept. Request turns are `viaBot`: anything needing approval asks the person, and the answer resumes the request.
 Limits: passed on at most twice, no bot already in the chain, one open request per pair and person, 3 questions, 8

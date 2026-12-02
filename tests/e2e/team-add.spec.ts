@@ -40,9 +40,8 @@ async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () 
   if (size) await page.setViewportSize(size);
 }
 
-/** Leaves every app a team screen offers to set up unticked, once the apps it works with are read. */
-async function noApps(dialog: Locator, read: Promise<unknown>) {
-  await read;
+/** Leaves every app a team screen offers to set up unticked (its apps already read). */
+async function noApps(dialog: Locator) {
   for (const box of await dialog.getByRole("checkbox", { name: /^Also set up its .+ app/u }).all()) await box.uncheck();
 }
 
@@ -96,7 +95,7 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
     });
     await dialog.getByRole("checkbox", { name: "Add Kindly" }).uncheck();
     await dialog.getByRole("checkbox", { name: "Add Rapport" }).uncheck();
-    await noApps(dialog, Promise.resolve());
+    await noApps(dialog);
     const shopAdded = teamAdded(page);
     await dialog.getByRole("button", { name: "Add 3 bots" }).click();
     const shopAnswer = await shopAdded;
@@ -139,7 +138,7 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
     await expect(again.getByRole("button", { name: "Add 2 bots" })).toBeEnabled();
     await againApps;
     await shots(page, testInfo, "small-shop-again");
-    await noApps(again, Promise.resolve());
+    await noApps(again);
     const rest = teamAdded(page);
     await again.getByRole("button", { name: "Add 2 bots" }).click();
     const restBody = await (await rest).json();

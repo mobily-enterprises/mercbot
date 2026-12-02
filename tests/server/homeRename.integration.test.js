@@ -163,7 +163,8 @@ test("a first home renamed keeps its new name when its owner signs in again", as
   context.after(() => app.close());
   const kim = await person(app, "kim");
   const [[slug, firstName]] = [...(await namesSeenBy(kim))];
-  assert.match(firstName, /'s home$/u, "Mercbot named the first home after its person");
+  // Kim registered without a name, so JSKIT names her by her email's first part, kim-<uuid>.
+  assert.equal(firstName, `K${kim.email.slice(1, kim.email.indexOf("@"))}'s home`, "Mercbot named the first home after its person");
   assert.equal((await rename(kim, slug, "Kim and family")).status, 200);
 
   assert.equal((await kim.request("POST", "/api/logout", {})).status, 200);

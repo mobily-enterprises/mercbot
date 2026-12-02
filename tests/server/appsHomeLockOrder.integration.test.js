@@ -56,7 +56,8 @@ async function deletedWhileHeld(home, operation) {
     if (!held.isCompleted()) await held.rollback();
   }
   const done = await working;
-  assert.ok(!/deadlock/iu.test(done.error ?? ""), `the operation wasn't broken off as a deadlock: ${done.error}`);
+  // It held the home, so it finished before the delete took the home; never broken off as a deadlock.
+  assert.equal(done.error, undefined, `the operation finished: ${done.error}`);
 }
 
 test("restoring a version takes the home first, so a delete of the home never deadlocks with it", async (context) => {

@@ -32,20 +32,21 @@ const { useSidebarCommands } = await import("../../src/components/mercbot/useSid
 async function rendered(component, props = {}) {
   const app = createSSRApp({ render: () => h(component, props) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"");
+  return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"").replace(/ data-v-[0-9a-f]+/gu, "");
 }
+/** Each entry's row, in order: its words, then who asked, through which bot, and when. */
+const rows = (html) => [...html.matchAll(/mb-common__text">([^<]*)<\/span><span class="mb-set-row__description">([^<]*)</gu)]
+  .map(([, words, line]) => [words, line]);
 const bins = (html) => [...html.matchAll(/aria-label="Remove from common knowledge: ([^"]*)"/gu)].map(([, text]) => text);
 const entry = (id, canRemove) => ({
   id, text: `Entry ${id}`, by: { id: "2", name: "Ben" }, viaBot: { id: "7", name: "Chef" }, createdAt: "2026-11-22T10:00:00.000Z", canRemove
 });
 
 describe("Settings' Bots' common knowledge", () => {
-  it("lists every entry with who asked, and a bin only where the person may remove it", async () => {
+  it("lists every entry as the server listed it, with who asked and when, and a bin only where the person may remove it", async () => {
     listed.value = { entries: [entry("3", true), entry("2", false)], next: "2" };
     const html = await rendered(MercbotSettingsCommonKnowledge);
-    expect(html).toContain("Entry 3");
-    expect(html).toContain("Entry 2");
-    expect(html).toContain("Ben, via Chef");
+    expect(rows(html)).toEqual([["Entry 3", "Ben, via Chef · 22 Nov, 10:00"], ["Entry 2", "Ben, via Chef · 22 Nov, 10:00"]]);
     expect(bins(html), "someone else's entry has no bin for a member").toEqual(["Entry 3"]);
     expect(html).toContain("Show older");
   });

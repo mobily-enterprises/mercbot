@@ -39,7 +39,7 @@ describe("turning notifications on", () => {
     const { app, pushManager } = await browserWith(true, KEY_A);
     expect(await app.allowNotifications(KEY_A)).toBe("allowed");
     expect(pushManager.subscribe).not.toHaveBeenCalled();
-    expect(accountApi.addPushDevice.mock.calls[0][0].endpoint).toBe("https://fcm.googleapis.com/fcm/send/old");
+    expect(accountApi.addPushDevice.mock.calls.map(([device]) => device.endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/old"]);
   });
 
   it("subscribes again when the server's key changed: the old subscription can never be sent to", async () => {
@@ -47,7 +47,7 @@ describe("turning notifications on", () => {
     expect(await app.allowNotifications(KEY_B)).toBe("allowed");
     expect(old.unsubscribe).toHaveBeenCalled();
     expect(pushManager.subscribe).toHaveBeenCalledTimes(1);
-    expect(accountApi.addPushDevice.mock.calls[0][0].endpoint).toBe("https://fcm.googleapis.com/fcm/send/new");
+    expect(accountApi.addPushDevice.mock.calls.map(([device]) => device.endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/new"]);
   });
 });
 

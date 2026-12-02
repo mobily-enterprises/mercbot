@@ -10,7 +10,7 @@ const { library } = __testables;
 // The skill library: every skill has a name, a description and guidance; some are
 // background-only; the person's own skills sit beside Mercbot's.
 test("every skill in the library is complete", () => {
-  assert.ok(library().length >= 20);
+  assert.equal(library().length, 35, "Mercbot's own skills, every one checked below");
   for (const skill of library()) {
     assert.ok(skill.name && skill.description && skill.instructions, skill.id);
     assert.ok(catalogue().includes(skill.name));

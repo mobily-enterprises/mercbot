@@ -58,12 +58,27 @@ describe("a file going up", () => {
     expect(sent.body.get("file").name).toBe("book.txt");
   });
 
-  it("is refused with the server's words, or plain ones for a size limit met on the way and a lost connection", async () => {
+  it("is refused in the server's own words, with its code", async () => {
     stubBrowser();
-    FakeUpload.answer = { status: 400, text: JSON.stringify({ error: "Only a picture goes there." }) };
-    await expect(uploadFile("/x", file)).rejects.toMatchObject({ message: "Only a picture goes there.", status: 400 });
+    const refusal = { error: "That file is too big to add; the limit is 25 MB.", code: "apps_file_too_big" };
+    FakeUpload.answer = { status: 413, text: JSON.stringify(refusal) };
+    await expect(uploadFile("/x", file)).rejects.toMatchObject({ message: refusal.error, status: 413, data: refusal });
+  });
+
+  it("stopped for its size on the way, with no words of the server's, says the caller's words for it", async () => {
+    stubBrowser();
     FakeUpload.answer = { status: 413, text: "" };
     await expect(uploadFile("/x", file, { tooBig: "Too big (10 MB at most)." })).rejects.toMatchObject({ message: "Too big (10 MB at most).", status: 413 });
+  });
+
+  it("stopped for its size on the way by a page of the proxy's, with no words of the caller's, says it's too big", async () => {
+    stubBrowser();
+    FakeUpload.answer = { status: 413, text: "<html>Request Entity Too Large</html>" };
+    await expect(uploadFile("/x", file)).rejects.toMatchObject({ message: "That file is too big to add.", status: 413, data: {} });
+  });
+
+  it("with the connection lost, says so in plain words", async () => {
+    stubBrowser();
     FakeUpload.lost = true;
     await expect(uploadFile("/x", file)).rejects.toThrow("That file didn't upload: the connection was lost. Check it and try again.");
   });

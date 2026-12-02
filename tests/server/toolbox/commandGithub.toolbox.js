@@ -13,6 +13,7 @@ import { createFileStore } from "../../../packages/files/src/server/fileStore.js
 import { startGateway } from "../../../packages/files/src/server/gateway.js";
 import { __testables, createShell } from "../../../packages/files/src/server/shell.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
+import { testServerEnv } from "../../support/testEnv.mjs";
 
 // Each with its input closed: a git that reads its input (a host's wrapper, say) would otherwise wait for it.
 const run = (...args) => {
@@ -32,7 +33,7 @@ const has = (command) => spawnSync("sh", ["-c", `command -v ${command}`]).status
 const skip = toolboxSkip(["gvisor"])
   || (!has("git") || !has("openssl") ? "the stand-in GitHub needs git and openssl" : false);
 
-// A sandbox's gateway socket lives under TMPDIR, as long here as production's (commandInternet.test.js).
+// A sandbox's gateway socket lives under TMPDIR, as long here as production's (commandInternet.toolbox.js).
 const PRODUCTION_TMPDIR = "/var/lib/mercbot-server-work/tmp";
 const longTmp = await fs.mkdtemp(path.join(os.tmpdir(), "g".repeat(Math.max(1, PRODUCTION_TMPDIR.length - os.tmpdir().length - 7))));
 process.env.TMPDIR = longTmp;
@@ -145,7 +146,7 @@ before(async () => {
   const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) };
   // The bots' minutes and homes' days are the database's (D-127, internetLimits.integration.test.js); none here.
   const internet = { limits: LIMITS.internet, forGateway: () => null, removeOld: async () => 0 };
-  const shell = createShell({ store, runs, env: process.env, meter, internet, limits: LIMITS, gateway: (options) => startGateway({ ...options, standIns }) });
+  const shell = createShell({ store, runs, env: testServerEnv({ GITHUB_APP_PRIVATE_KEY: process.env.GITHUB_APP_PRIVATE_KEY }), meter, internet, limits: LIMITS, gateway: (options) => startGateway({ ...options, standIns }) });
   const place = store.placeFor({ homeId: "1", chatId: "2", chatKind: "public", botId: "3" });
   const chatFolder = (await store.prepare(place)).chat;
   await fs.copyFile(caFile, path.join(chatFolder, "ca.pem"));
@@ -195,11 +196,12 @@ env | grep -cE 'PRIVATE KEY|GITHUB_APP' || true
   assert.equal(pushed.stdout.trim(), "Fix the page|Ada");
   assert.deepEqual(world.seen, { refused: 2, signedIn: 4, other: 0 });
   assert.equal(withdrawn, 1, "the key was withdrawn once the command ended");
+});
 
-  // Without a key, the same repository is out of reach.
+test("a command not signed in to GitHub can't reach the private repository", { skip }, async () => {
   const refused = await world.shell.start({
     place: world.place, workspaceId: "1", botId: "3", chatBotId: "4", userId: "5", why: "Cloning", maxSeconds: 60,
     script: "cd /tmp && GIT_TERMINAL_PROMPT=0 GIT_SSL_CAINFO=/files/chat/ca.pem git clone -q https://github.com/ann/site.git 2>&1 | tail -1"
   });
-  assert.match(refused.output, /could not read Username|Authentication failed/u, refused.output);
+  assert.equal(refused.output, "fatal: could not read Username for 'https://github.com': terminal prompts disabled\n");
 });

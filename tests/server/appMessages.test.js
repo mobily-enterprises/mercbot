@@ -64,29 +64,50 @@ test("an app may send from the home's connected Gmail and Outlook mailboxes, eac
   assert.deepEqual(asked, [["gmail", "outlook"]], "only the mail apps' accounts are asked for");
 });
 
-test("an email goes from the chosen mailbox in a live copy, is logged in a test copy, and needs that mailbox connected", async (context) => {
+/** Gmail's stand-in: each send's address, key and message as it went. */
+function fakeGmail(context) {
   const sent = [];
   const original = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
-    sent.push({ url: String(url), raw: Buffer.from(JSON.parse(options.body).raw, "base64url").toString() });
+    sent.push({ url: String(url), key: new Headers(options.headers).get("authorization"), raw: Buffer.from(JSON.parse(options.body).raw, "base64url").toString() });
     return new Response(JSON.stringify({ id: "m1" }), { status: 200 });
   };
   context.after(() => { globalThis.fetch = original; });
-  const mail = { account: "9", to: ["sam@example.com"], subject: "Your booking", text: "See you Friday." };
+  return sent;
+}
+const mail = { account: "9", to: ["sam@example.com"], subject: "Your booking", text: "See you Friday." };
 
+test("a test copy logs an app's email instead of sending it", async (context) => {
+  const sent = fakeGmail(context);
+  const info = context.mock.method(console, "info", () => {});
   const { records, integrations } = parts();
   const logged = await createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system }).sendEmail(call, mail);
-  assert.equal(logged.simulated, true);
+  assert.deepEqual(logged, { simulated: true });
   assert.deepEqual(sent, [], "a test copy sends nothing");
+  assert.deepEqual(info.mock.calls.map((entry) => entry.arguments), [[
+    { appEnv: "test", kind: "email", from: "office@acme.example", to: ["sam@example.com"] },
+    'Test: "Your booking" from office@acme.example to sam@example.com was logged, not sent.'
+  ]], "it is logged instead");
+});
 
-  await createAppMessages({ records, integrations, env: { APP_ENV: "production" }, systemContext: system }).sendEmail(call, mail);
-  assert.equal(sent.length, 1);
-  assert.match(sent[0].url, /gmail\.googleapis\.com/u);
-  assert.match(sent[0].raw, /To: sam@example\.com/u);
+test("a live copy sends an app's email once, from the chosen mailbox", async (context) => {
+  const sent = fakeGmail(context);
+  const { records, integrations } = parts();
+  assert.deepEqual(await createAppMessages({ records, integrations, env: { APP_ENV: "production" }, systemContext: system }).sendEmail(call, mail), { id: "m1" });
+  assert.deepEqual(sent, [{
+    url: "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    key: "Bearer key-9",
+    raw: "To: sam@example.com\r\nSubject: Your booking\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" +
+      Buffer.from("See you Friday.").toString("base64")
+  }], "through mailbox 9's own Gmail");
+});
 
+test("an app's email is refused while its mailbox isn't connected, and nothing is sent", async (context) => {
+  const sent = fakeGmail(context);
   const broken = parts({ connected: false });
   await assert.rejects(
     createAppMessages({ records: broken.records, integrations: broken.integrations, env: { APP_ENV: "production" }, systemContext: system }).sendEmail(call, mail),
     { code: "apps_email_mailbox_gone" }
   );
+  assert.deepEqual(sent, []);
 });

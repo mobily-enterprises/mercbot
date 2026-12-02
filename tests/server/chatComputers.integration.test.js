@@ -12,6 +12,7 @@ import { createBotTeaching } from "../../packages/bots/src/server/botTeaching.js
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
+import { FREE_RECORDER } from "../support/freeRecorder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -25,19 +26,6 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
-
-/** A recorder that records nothing and refuses nothing. */
-const FREE_RECORDER = Object.freeze({
-  open: async () => ({ id: "0" }),
-  finish: async () => true,
-  release: async () => true,
-  startComputation: async () => ({ id: "0" }),
-  renewComputation: async () => true,
-  finishComputation: async () => true,
-  startComputerTime: async () => ({ id: "0" }),
-  renewComputerTime: async () => true,
-  finishComputerTime: async () => true
-});
 
 // A demonstration as the computer's recorder gives it: a search on example.com.
 const DEMO = Object.freeze([
@@ -388,8 +376,12 @@ test("teaching a chat's leader takes over the chat's computer to record, and sto
 
   // Tripbot learns in the background, in Family, as Ben: the skill is his (personal skills), and the recording goes.
   await Promise.all(pending);
-  assert.equal(wrote.length, 1);
-  assert.ok(wrote[0].includes('4s: typed "kittens" into "Search" on example.com'));
+  assert.deepEqual(wrote, [[
+    '0s: page loaded: "Example" (https://www.example.com/)',
+    '4s: typed "kittens" into "Search" on example.com',
+    '5s: pressed Enter in "Search" (value "kittens")',
+    '7s: page loaded: "Results for kittens" (https://www.example.com/s?q=kittens)'
+  ]], "the demonstration recorded on the chat's computer, once");
   assert.deepEqual(saved, [{ name: "Search for kittens", by: ben }]);
   const { messages } = await records.messages.timeline(family.id, {}, as(anna));
   const fromTripbot = messages.filter((message) => message.role === "bot");
@@ -438,9 +430,10 @@ test("an archived chat's computer is read-only: it isn't woken, taken over, rese
     const answer = await ask(routes, "POST", route, asAnna);
     assert.deepEqual({ status: answer.status, code: answer.body?.code, error: answer.body?.error }, refused, route);
   }
-  assert.ok(!log.some((line) => line.startsWith("reset")), "nothing was reset");
+  assert.deepEqual(log, [], "nothing was reset, nor anything else done on it");
   // Watching reads it, and handing back what someone holds only lets it go.
-  assert.equal((await ask(routes, "GET", "/computer", asAnna)).status, 200);
+  const watched = await ask(routes, "GET", "/computer", asAnna);
+  assert.deepEqual([watched.status, watched.body.state, watched.body.control?.userId], [200, "awake", anna]);
   assert.equal((await ask(routes, "POST", "/computer/hand-back", asAnna)).body.control, null);
 });
 
@@ -456,6 +449,7 @@ test("a paused home's computer isn't woken, taken over or given a file while it'
   assert.equal((await computers.status(family.id)).state, "asleep", "nothing woke it");
   // One awake already stays usable, for the work running on it.
   await computers.wake(plans.id);
-  assert.equal((await ask(routes, "POST", "/computer/take-over", asAnna(plans.id))).status, 200);
+  const taken = await ask(routes, "POST", "/computer/take-over", asAnna(plans.id));
+  assert.deepEqual([taken.status, taken.body.control?.userId], [200, anna]);
 });
 

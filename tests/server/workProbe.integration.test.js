@@ -115,7 +115,7 @@ test("claim() skips a request another worker holds, answers its hidden home, and
   assert.equal(String(workerB.id), String(second.id), "B skipped the row A holds and took the next due one");
   assert.equal(String(workerB.workspaceId), String(probe.homeId), "the claim answers the hidden home in a system context");
   assert.equal(workerB.nextStep, "target_turn");
-  assert.ok(Array.isArray(workerB.chain), "chain reads as an array");
+  assert.deepEqual(workerB.chain, [], "chain reads as an array");
   const { leased } = await knex("bot_requests").where({ id: second.id })
     .first(knex.raw("lease_until > now() + interval '110 seconds' and lease_until < now() + interval '130 seconds' as leased"));
   assert.equal(leased, true, "lease_until is now() + 120 s by the database's clock");
@@ -156,7 +156,7 @@ test("a request changes only while its filters still match, run_after takes now(
     .first(knex.raw("run_after > now() and run_after < now() + interval '10 seconds' as soon"));
   assert.equal(soon, true);
   assert.equal(await work.changeRequest(created.id, { nextStep: null }, job, { id: created.id, nextStep: "asker_turn" }), null, "nextStep filters by its value");
-  assert.ok(await work.changeRequest(created.id, { leaseUntil: null, runAfter: work.now() }, job, { stepWaiting: true }), "stepWaiting matches a waiting step");
+  assert.equal((await work.changeRequest(created.id, { leaseUntil: null, runAfter: work.now() }, job, { stepWaiting: true }))?.id, created.id, "stepWaiting matches a waiting step");
   assert.equal((await work.newestRequest({ toBotId: String(probe.target.id), statuses: ["working"] }, member))?.id, created.id);
 
   const messageId = await seedMessage(knex, {

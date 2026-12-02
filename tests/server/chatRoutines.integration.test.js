@@ -68,7 +68,11 @@ test("anyone who can open its chat pauses or deletes a routine; only the person 
   assert.equal(resumed.enabled, true);
   const row = await knex("bot_routines").where({ id: menu }).first();
   assert.equal(row.failures, 0, "its count of failures in a row starts again");
-  assert.ok(row.next_run_at && new Date(row.next_run_at) > new Date(), "and its next run is from now");
+  // "0 17 * * 0" in Europe/Rome: the next Sunday at five in the afternoon there, within a week from now.
+  const rome = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const next = new Date(row.next_run_at);
+  assert.equal(rome.format(next), "Sun 17:00", "and its next run is its next time");
+  assert.ok(next > new Date() && next - new Date() <= 7 * 24 * 3600 * 1000, `the next of them, from now: ${next.toISOString()}`);
 
   await assert.rejects(kit.routines.switchRoutine(shopping, false, as("anna")), { statusCode: 404 }, "a direct chat's routine is its person's alone");
   assert.equal((await kit.routines.switchRoutine(menu, false, as("ben"))).routine.enabled, false, "Ben pauses Anna's");
@@ -128,9 +132,9 @@ test("a bot's card in a chat reads that bot's routines there in the query, never
     workspace_id: homeId, chat_bot_id: chatBotId, name, schedule: "Daily", made_by: anna
   }).returning("id"))[0].id);
   const chefs = await add(shared.chatBotIds.get(chef), "Chef's check");
-  await add(shared.chatBotIds.get(sous), "Sous's check");
+  const souss = await add(shared.chatBotIds.get(sous), "Sous's check");
   const read = async (chatId, botId) => (await kit.routines.routinesIn(chatId, as("anna"), { botId })).routines.map((routine) => routine.id);
   assert.deepEqual(await read(shared.id, chef), [chefs]);
   assert.deepEqual(await read(kitchenChat.id, chef), [menu]);
-  assert.equal((await read(shared.id)).length, 2, "without a bot, the chat's every routine");
+  assert.deepEqual((await read(shared.id)).sort((a, b) => a - b), [chefs, souss].sort((a, b) => a - b), "without a bot, the chat's every routine");
 });

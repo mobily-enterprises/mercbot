@@ -21,6 +21,8 @@ const ADD = placeOf("list", (part) => part.type === "input");
 const WANTS = placeOf("list", (part) => part.rows === "=data.wants");
 
 test("the Kitchen, from the update that starts it to Pantry's answer", async (context) => {
+  // Today stands still at noon of TODAY, the day the purchases are dated from, which the scripts' today() is too.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${TODAY}T12:00:00Z`) });
   const home = await appsHome(context, { slug: "apps-kitchen" });
   const { knex, apps: capability, userId, workspaceId, options, ctx: ctxOf } = home;
   const { gate, apps, runtime, registry } = capability;

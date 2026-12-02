@@ -84,6 +84,7 @@ async function render(fields = ["title", "picture"]) {
 
 describe("a live app's form with a picture field", () => {
   it("uploads a chosen file, and takes one away, by the field's name", async () => {
+    calls.api = [];
     await render();
     const picture = calls.fileFields.picture;
     expect(picture).toBeTruthy();
@@ -114,10 +115,10 @@ describe("a live app's form with a picture field", () => {
 // A form may name a field its own way (D-141), as an app does a shared table's general field ("Aisle" for its group).
 describe("a form's own name for a field", () => {
   it("labels the field with the form's name, and the field's own name elsewhere", async () => {
+    const labels = (html) => [...new Set([...html.matchAll(/<label class="v-label v-field-label[^"]*"[^>]*>([\s\S]*?)<\/label>/gu)].map(([, label]) => label.replace(/<!--.*?-->/gu, "")))];
     const named = await render([{ field: "title", label: "Poster name" }]);
-    expect(named).toContain("Poster name");
-    expect(named).not.toContain(">Title<");
-    expect(await render(["title"])).toContain("Title");
+    expect(labels(named)).toEqual(["Poster name"]);
+    expect(labels(await render(["title"]))).toEqual(["Title"]);
   });
 });
 

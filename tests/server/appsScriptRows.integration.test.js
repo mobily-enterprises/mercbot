@@ -127,6 +127,8 @@ test("a script's rows, and scripts reading records by id with their links' title
     { name: "by its id", input: { id: "2" }, records: ITEMS, expect: ["Eggs"] }));
   await saved(source("bought", 'async function main() { return (await records.list("purchases", { titles: true, sort: "bought_on", limit: 5 })).map((row) => [row.item, row.titles.item, row.qty]) }',
     { name: "with titles", input: {}, records: PURCHASES, expect: [["1", "Milk", 2], ["2", "Eggs", 12], ["1", "Milk", 2]] }));
+  await saved(source("bought_plain", 'async function main() { return (await records.list("purchases", { sort: "bought_on", limit: 1 })).map((row) => [row.item, "titles" in row]) }',
+    { name: "without titles", input: {}, records: PURCHASES, expect: [["1", false]] }));
   await saved(source("often", 'async function main() { return (await records.query({ from: "purchases", groupBy: "item", every: { date: "bought_on", amount: "qty" }, titles: true })).groups.map((group) => [group.title, group.count, group.dueOn]) }',
     { name: "with titles", input: {}, records: PURCHASES, expect: [["Milk", 2, "2026-03-09"], ["Eggs", 1, null]] }));
   await saved(source("vault_often", 'async function main() { return (await records.query({ from: "vault_buys", groupBy: "item", every: { date: "bought_on" }, titles: true })).groups.map((group) => [group.title, group.count]) }',
@@ -206,8 +208,7 @@ test("a script's rows, and scripts reading records by id with their links' title
   await context.test("links come back with their titles only when asked", async () => {
     assert.deepEqual(await run("bought"), [[milk.id, "Milk", 2], [eggs.id, "Eggs", 12], [milk.id, "Milk", 2]]);
     assert.deepEqual(await run("often"), [["Milk", 2, "2026-03-09"], ["Eggs", 1, null]]);
-    const plain = await scripts.runNamed("action", appId, "take_back", { item: "Nothing" }, { kind: "button" }, null, options);
-    assert.deepEqual(plain, {});
+    assert.deepEqual(await run("bought_plain"), [[milk.id, false]], "a read that doesn't ask has no titles");
   });
 
   await context.test("a group's title from a private table is empty for someone who can't read it, as a list's link title is", async () => {

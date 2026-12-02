@@ -112,8 +112,9 @@ export default defineConfig({
   ],
   test: {
     include: ["tests/client/**/*.vitest.js"],
-    // The viewer's locale and time zone are en-US and UTC in every run, whatever the host's (tests/client/viewerDefaults.js).
-    setupFiles: ["tests/client/viewerDefaults.js"],
+    // The viewer's locale and time zone are en-US and UTC in every run, whatever the host's (tests/client/viewerDefaults.js),
+    // and no test reaches past this machine and the test database (tests/client/networkGuard.js).
+    setupFiles: ["tests/client/viewerDefaults.js", "tests/client/networkGuard.js"],
     // As many test files at once as the machine's test budget allows.
     maxWorkers: testConcurrency(),
     // Vuetify's components import their CSS, and JSKIT shell-web's UI kit (`@jskit-ai/shell-web/client/ui`) its own

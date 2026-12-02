@@ -207,7 +207,7 @@ test("a discussion's question and what a bot reads to decide whether to join in 
   const card = await discuss(family, anna, `Should <@person:${ben}> and   <@bot:${chef}> plan Saturday?`);
   assert.equal(card.question, "Should @Ben and @Chef plan Saturday?");
   const discussed = turns.filter((turn) => turn.discussion);
-  assert.equal(discussed.length, 2);
+  assert.deepEqual(discussed.map((turn) => turn.bot), ["Chef", "Pulse"], "one round: each bot once");
   for (const turn of discussed) assert.match(turn.prompt, /"Should @Ben and @Chef plan Saturday\?"/u, `${turn.bot}'s round reads the question`);
 
   // A message that names only a person calls no bot: each bot decides, and reads who it names.

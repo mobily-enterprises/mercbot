@@ -37,7 +37,7 @@ const definition = {
   }
 };
 
-test("calculated fields are worked out on every read, and named formulas run everywhere", async (context) => {
+test("calculated fields and named formulas", async (context) => {
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
@@ -53,100 +53,120 @@ test("calculated fields are worked out on every read, and named formulas run eve
   const person = { type: "person", id: userId, name: "Pat" };
   const data = { options: call, actor: person, via: { kind: "data" } };
 
-  // The Builder makes a table with calculated fields; the title is the first stored text field.
-  const made = await run(builder.tableCreate, {
-    key: "orders",
-    fields: [
-      { key: "total", type: "money", formula: "=price * quantity" },
-      { key: "item", type: "text", required: true },
-      { key: "price", type: "money" },
-      { key: "quantity", type: "number" },
-      { key: "big", type: "yesno", formula: "=total > 10000.0" }
-    ]
-  });
-  assert.equal(made.status, "created", JSON.stringify(made));
-  let orders = (await registry.loadTables(call)).find((table) => table.key === "orders");
+  let orders = null;
   const id = (key) => orders.fields.find((field) => field.key === key).id;
-  assert.equal(orders.titleFieldId, id("item"));
-  assert.equal(orders.fields.find((field) => field.key === "total").options.formula, `=${id("price")} * ${id("quantity")}`, "stored by ids");
+  let mug = null;
+  await context.test("the Builder makes a table with calculated fields, stored by the ids of the fields they use", async () => {
+    // The Builder makes a table with calculated fields; the title is the first stored text field.
+    const made = await run(builder.tableCreate, {
+      key: "orders",
+      fields: [
+        { key: "total", type: "money", formula: "=price * quantity" },
+        { key: "item", type: "text", required: true },
+        { key: "price", type: "money" },
+        { key: "quantity", type: "number" },
+        { key: "big", type: "yesno", formula: "=total > 10000.0" }
+      ]
+    });
+    assert.equal(made.status, "created", JSON.stringify(made));
+    orders = (await registry.loadTables(call)).find((table) => table.key === "orders");
+    assert.equal(orders.titleFieldId, id("item"));
+    assert.equal(orders.fields.find((field) => field.key === "total").options.formula, `=${id("price")} * ${id("quantity")}`, "stored by ids");
+  });
 
-  // Its mistakes come back precisely, and nothing is made.
-  const cycle = await run(builder.tableCreate, { key: "cycles", fields: [{ key: "a", type: "number", formula: "=b + 1.0" }, { key: "b", type: "number", formula: "=a * 2.0" }] });
-  assert.match(cycle.error, /^a: a can't be worked out from itself: a → b → a\.$/u);
-  assert.equal((await registry.loadTables(call)).some((table) => table.key === "cycles"), false);
-  assert.match((await run(builder.fieldAdd, { table: "orders", key: "net", type: "money", formula: "=totl / 1.2" })).error, /orders has no field "totl"\. Did you mean "total"\?/u);
-  assert.match((await run(builder.fieldAdd, { table: "orders", key: "net", type: "money", formula: "=total / 1.2", required: true })).error, /can't be required/u);
-  assert.match((await run(builder.fieldAdd, { table: "orders", key: "kind", type: "choice", choices: ["A"], formula: '="A"' })).error, /A choice field can't be calculated/u);
-  assert.equal((await run(builder.fieldAdd, { table: "orders", key: "net", type: "money", formula: "=total / 1.2" })).status, "added");
-  orders = (await registry.loadTables(call)).find((table) => table.key === "orders");
+  await context.test("a calculated field's mistakes come back precisely, and nothing is made", async () => {
+    // Its mistakes come back precisely, and nothing is made.
+    const cycle = await run(builder.tableCreate, { key: "cycles", fields: [{ key: "a", type: "number", formula: "=b + 1.0" }, { key: "b", type: "number", formula: "=a * 2.0" }] });
+    assert.equal(cycle.error, "a: a can't be worked out from itself: a → b → a.");
+    assert.equal((await registry.loadTables(call)).some((table) => table.key === "cycles"), false);
+    assert.equal((await run(builder.fieldAdd, { table: "orders", key: "net", type: "money", formula: "=totl / 1.2" })).error, "net: orders has no field \"totl\". Did you mean \"total\"?");
+    assert.equal((await run(builder.fieldAdd, { table: "orders", key: "net", type: "money", formula: "=total / 1.2", required: true })).error, "A calculated field can't be required: nobody fills it in.");
+    assert.equal((await run(builder.fieldAdd, { table: "orders", key: "kind", type: "choice", choices: ["A"], formula: '="A"' })).error, "A choice field can't be calculated: a calculated field is text, number, money, date, yesno.");
+    assert.equal((await run(builder.fieldAdd, { table: "orders", key: "net", type: "money", formula: "=total / 1.2" })).status, "added");
+    orders = (await registry.loadTables(call)).find((table) => table.key === "orders");
+  });
 
-  // Records: the calculated values are worked out on every read, never set.
-  const mug = await run(builder.dataCreate, { table: "orders", values: { item: "Mug", price: 1250, quantity: 4 } });
-  assert.deepEqual([mug.record.total, mug.record.big, mug.record.net], [5000, false, 4167]);
-  assert.match((await run(builder.dataCreate, { table: "orders", values: { item: "Desk", total: 1 } })).error, /Total is calculated from the record's other fields, so it can't be set\./u);
-  await gate.create(data, "orders", { item: "Desk", price: 25000, quantity: 1 });
-  const changed = await run(builder.dataUpdate, { table: "orders", id: mug.record.id, values: { quantity: 10 } });
-  assert.deepEqual([changed.record.total, changed.record.big], [12500, true], "an edit changes the calculated values at once");
-  const listed = await gate.read(data, "orders", { sort: [{ field: id("total"), desc: true }] });
-  assert.deepEqual(listed.records.map((record) => [record[id("item")], record[id("total")]]), [["Mug", 12500], ["Desk", 25000]], "a sort by a calculated field is left out");
+  await context.test("a record's calculated values are worked out on every read, never set", async () => {
+    // Records: the calculated values are worked out on every read, never set.
+    mug = await run(builder.dataCreate, { table: "orders", values: { item: "Mug", price: 1250, quantity: 4 } });
+    assert.deepEqual([mug.record.total, mug.record.big, mug.record.net], [5000, false, 4167]);
+    assert.equal((await run(builder.dataCreate, { table: "orders", values: { item: "Desk", total: 1 } })).error, "Total is calculated from the record's other fields, so it can't be set.");
+    await gate.create(data, "orders", { item: "Desk", price: 25000, quantity: 1 });
+    const changed = await run(builder.dataUpdate, { table: "orders", id: mug.record.id, values: { quantity: 10 } });
+    assert.deepEqual([changed.record.total, changed.record.big], [12500, true], "an edit changes the calculated values at once");
+    const listed = await gate.read(data, "orders", { sort: [{ field: id("total"), desc: true }] });
+    assert.deepEqual(listed.records.map((record) => [record[id("item")], record[id("total")]]), [["Mug", 12500], ["Desk", 25000]], "a sort by a calculated field is left out");
+  });
 
-  // Totals of a calculated field are worked out from the records; grouping by one is refused.
-  const byItem = await gate.totals(data, "orders", { groupBy: id("item"), measure: "sum", field: id("total") });
-  assert.deepEqual(byItem.map((row) => [row.key, row.count, row.total]), [["Desk", 1, 25000], ["Mug", 1, 12500]]);
-  assert.deepEqual(await gate.grandTotal(data, "orders", { measure: "avg", field: id("total") }), { count: 2, total: 18750 });
-  await assert.rejects(gate.totals(data, "orders", { groupBy: id("big"), measure: "count" }), /Big is calculated, so records can't be grouped by it/u);
+  await context.test("totals of a calculated field are worked out from the records, and grouping by one is refused", async () => {
+    // Totals of a calculated field are worked out from the records; grouping by one is refused.
+    const byItem = await gate.totals(data, "orders", { groupBy: id("item"), measure: "sum", field: id("total") });
+    assert.deepEqual(byItem.map((row) => [row.key, row.count, row.total]), [["Desk", 1, 25000], ["Mug", 1, 12500]]);
+    assert.deepEqual(await gate.grandTotal(data, "orders", { measure: "avg", field: id("total") }), { count: 2, total: 18750 });
+    await assert.rejects(gate.totals(data, "orders", { groupBy: id("big"), measure: "count" }), { message: "Big is calculated, so records can't be grouped by it: group by a field it is worked out from.", code: "apps_calculated_group" });
+  });
 
-  // The bots' tools say what a calculated field is; a calculated number that is arithmetic filters and sorts (D-140).
-  const tables = await run(builder.dataTables, {});
-  const totalField = tables.tables.find((table) => table.table === "orders").fields.find((field) => field.name === "total");
-  assert.deepEqual(totalField, { name: "total", label: "Total", type: "money", calculated: "=price * quantity" });
-  assert.equal((await run(builder.dataQuery, { table: "orders", where: "total > 20000.0" })).total, 1, "only the desk is worth over $200");
-  assert.match((await run(builder.dataQuery, { table: "orders", sort: "-total" })).records, /Desk.*Mug/su, "the desk first");
-  assert.deepEqual(await run(builder.dataQuery, { table: "orders", where: "big" }), { error: "\"big\" can't be turned into a database query" }, "a yes/no worked out still can't");
+  await context.test("the bots' tools say what a calculated field is, and filter and sort by an arithmetic one (D-140)", async () => {
+    // The bots' tools say what a calculated field is; a calculated number that is arithmetic filters and sorts (D-140).
+    const tables = await run(builder.dataTables, {});
+    const totalField = tables.tables.find((table) => table.table === "orders").fields.find((field) => field.name === "total");
+    assert.deepEqual(totalField, { name: "total", label: "Total", type: "money", calculated: "=price * quantity" });
+    assert.equal((await run(builder.dataQuery, { table: "orders", where: "total > 20000.0" })).total, 1, "only the desk is worth over $200");
+    assert.deepEqual(JSON.parse((await run(builder.dataQuery, { table: "orders", sort: "-total" })).records.split("\n")[1]).map((record) => record.item), ["Desk", "Mug"], "the desk first");
+    assert.deepEqual(await run(builder.dataQuery, { table: "orders", where: "big" }), { error: "\"big\" can't be turned into a database query" }, "a yes/no worked out still can't");
+  });
 
-  // A changed formula shows at once; a cycle or a stored field is refused.
-  assert.equal((await run(builder.fieldFormula, { table: "orders", field: "total", formula: "=price * quantity * 1.1" })).status, "changed");
-  assert.equal((await gate.get(data, "orders", mug.record.id))[id("total")], 13750);
-  assert.match((await run(builder.fieldFormula, { table: "orders", field: "total", formula: "=net * 1.2" })).error, /total: total can't be worked out from itself: total → net → total\./u);
-  assert.match((await run(builder.fieldFormula, { table: "orders", field: "price", formula: "=1.0" })).error, /price isn't a calculated field/u);
-  await run(builder.fieldFormula, { table: "orders", field: "total", formula: "=price * quantity" });
-  const audit = await knex("audit_events").where({ workspace_id: workspaceId, action: "schema" }).orderBy("id", "desc").first();
-  assert.deepEqual(Object.keys(audit.changes), ["changedFormula"]);
+  await context.test("a changed formula shows at once; a cycle or a stored field is refused", async () => {
+    // A changed formula shows at once; a cycle or a stored field is refused.
+    assert.equal((await run(builder.fieldFormula, { table: "orders", field: "total", formula: "=price * quantity * 1.1" })).status, "changed");
+    assert.equal((await gate.get(data, "orders", mug.record.id))[id("total")], 13750);
+    assert.equal((await run(builder.fieldFormula, { table: "orders", field: "total", formula: "=net * 1.2" })).error, "total: total can't be worked out from itself: total → net → total.");
+    assert.equal((await run(builder.fieldFormula, { table: "orders", field: "price", formula: "=1.0" })).error, "price isn't a calculated field: its values are typed in, not worked out.");
+    await run(builder.fieldFormula, { table: "orders", field: "total", formula: "=price * quantity" });
+    const audit = await knex("audit_events").where({ workspace_id: workspaceId, action: "schema" }).orderBy("id", "desc").first();
+    assert.deepEqual(Object.keys(audit.changes), ["changedFormula"]);
+  });
 
-  // An app with a named formula: tried on practice data as a draft, then live; the form shows and never sends total.
-  assert.equal((await run(builder.appCreate, { name: "Orders" })).slug, "orders");
-  const saved = await run(builder.appSaveDraft, { slug: "orders", definition, summary: "Orders" });
-  assert.equal(saved.status, "draft saved", JSON.stringify(saved));
-  const tried = await run(builder.appTry, { slug: "orders" });
-  const [list, totals] = tried.shown.parts;
-  assert.deepEqual(list.rows.map((row) => row.cells), [["Desk", "250.00", "Desk: 30000 with VAT"], ["Mug", "125.00", "Mug: 15000 with VAT"]], JSON.stringify(tried));
-  assert.deepEqual(totals.groups.map((group) => [group.label, group.value]), [["Desk", "250.00"], ["Mug", "125.00"]]);
-  assert.equal(totals.grandTotal, "375.00");
-  const added = await run(builder.appTry, { slug: "orders", press: "Add", values: { item: "Lamp", price: 3000, quantity: 2, total: 1 } });
-  assert.equal(added.error, undefined, JSON.stringify(added));
-  assert.deepEqual(added.shown.parts[0].rows.map((row) => row.cells), [["Desk", "250.00", "Desk: 30000 with VAT"], ["Lamp", "60.00", "Lamp: 7200 with VAT"], ["Mug", "125.00", "Mug: 15000 with VAT"]], "the Lamp at 2 × 30.00, never the total the form sent");
-  await apps.apps.publish(person, "orders", {}, call);
-  const ctx = { options: call, actor: person };
-  const live = await runtime.query(ctx, { slug: "orders", screen: "list", query: "orders_shown" }); // the records piece's own query
-  assert.deepEqual(live.records.map((record) => [record.item, record.total, record.big]), [["Desk", 25000, true], ["Mug", 12500, true]]);
-  const sums = await runtime.query(ctx, { slug: "orders", screen: "list", query: "byItem" });
-  assert.equal(sums.grandTotal.total, 37500);
-  await runtime.action(ctx, { slug: "orders", screen: "list", path: "content/2/buttons/0/do", values: { item: "Pen", price: 150, quantity: 3, total: 999999 } });
-  const pen = (await gate.read(data, "orders")).records.find((record) => record[id("item")] === "Pen");
-  assert.equal(pen[id("total")], 450, "what the form sent for total was never written");
+  await context.test("an app's named formula runs in a draft's tryout and live, and its form never writes a calculated field", async () => {
+    // An app with a named formula: tried on practice data as a draft, then live; the form shows and never sends total.
+    assert.equal((await run(builder.appCreate, { name: "Orders" })).slug, "orders");
+    const saved = await run(builder.appSaveDraft, { slug: "orders", definition, summary: "Orders" });
+    assert.equal(saved.status, "draft saved", JSON.stringify(saved));
+    const tried = await run(builder.appTry, { slug: "orders" });
+    const [list, totals] = tried.shown.parts;
+    assert.deepEqual(list.rows.map((row) => row.cells), [["Desk", "250.00", "Desk: 30000 with VAT"], ["Mug", "125.00", "Mug: 15000 with VAT"]], JSON.stringify(tried));
+    assert.deepEqual(totals.groups.map((group) => [group.label, group.value]), [["Desk", "250.00"], ["Mug", "125.00"]]);
+    assert.equal(totals.grandTotal, "375.00");
+    const added = await run(builder.appTry, { slug: "orders", press: "Add", values: { item: "Lamp", price: 3000, quantity: 2, total: 1 } });
+    assert.equal(added.error, undefined, JSON.stringify(added));
+    assert.deepEqual(added.shown.parts[0].rows.map((row) => row.cells), [["Desk", "250.00", "Desk: 30000 with VAT"], ["Lamp", "60.00", "Lamp: 7200 with VAT"], ["Mug", "125.00", "Mug: 15000 with VAT"]], "the Lamp at 2 × 30.00, never the total the form sent");
+    await apps.apps.publish(person, "orders", {}, call);
+    const ctx = { options: call, actor: person };
+    const live = await runtime.query(ctx, { slug: "orders", screen: "list", query: "orders_shown" }); // the records piece's own query
+    assert.deepEqual(live.records.map((record) => [record.item, record.total, record.big]), [["Desk", 25000, true], ["Mug", 12500, true]]);
+    const sums = await runtime.query(ctx, { slug: "orders", screen: "list", query: "byItem" });
+    assert.equal(sums.grandTotal.total, 37500);
+    await runtime.action(ctx, { slug: "orders", screen: "list", path: "content/2/buttons/0/do", values: { item: "Pen", price: 150, quantity: 3, total: 999999 } });
+    const pen = (await gate.read(data, "orders")).records.find((record) => record[id("item")] === "Pen");
+    assert.equal(pen[id("total")], 450, "what the form sent for total was never written");
+  });
 
-  // An import skips a calculated column (an exported sheet has them).
-  const imported = await gate.importRecords(data, "orders", [{ [id("item")]: "Cup", [id("price")]: "2.00", [id("quantity")]: "2", [id("total")]: "999" }]);
-  assert.deepEqual(imported, { imported: 1, errors: [] });
+  await context.test("an import skips a calculated column", async () => {
+    // An import skips a calculated column (an exported sheet has them).
+    const imported = await gate.importRecords(data, "orders", [{ [id("item")]: "Cup", [id("price")]: "2.00", [id("quantity")]: "2", [id("total")]: "999" }]);
+    assert.deepEqual(imported, { imported: 1, errors: [] });
+  });
 
-  // Removing a field it's worked out from: the removal says so, and it shows nothing until its formula changes.
-  const impact = await apps.apps.fieldImpact(id("price"), call);
-  assert.deepEqual(impact.calculated.map((field) => field.key).sort(), ["big", "net", "total"]);
-  await apps.apps.removeField(person, id("price"), call);
-  const after = await gate.get(data, "orders", mug.record.id);
-  assert.deepEqual([after[id("total")], after[id("big")], after[id("net")]], [null, null, null]);
-  const attention = (await run(builder.dataTables, {})).tables.find((table) => table.table === "orders").fields.find((field) => field.name === "total");
-  assert.match(attention.needsAttention, /uses a field that was removed/u);
+  await context.test("removing a field a calculated one uses says so, and it shows nothing until its formula changes", async () => {
+    // Removing a field it's worked out from: the removal says so, and it shows nothing until its formula changes.
+    const impact = await apps.apps.fieldImpact(id("price"), call);
+    assert.deepEqual(impact.calculated.map((field) => field.key).sort(), ["big", "net", "total"]);
+    await apps.apps.removeField(person, id("price"), call);
+    const after = await gate.get(data, "orders", mug.record.id);
+    assert.deepEqual([after[id("total")], after[id("big")], after[id("net")]], [null, null, null]);
+    const attention = (await run(builder.dataTables, {})).tables.find((table) => table.table === "orders").fields.find((field) => field.name === "total");
+    assert.equal(attention.needsAttention, "it uses a field that was removed, so it shows \"—\": change its formula with field_formula.");
+  });
 });
 
 test("a calculated field's totals by week or month of a date fold into periods, as a stored field's do", async (context) => {
@@ -216,5 +236,5 @@ test("a calculated sum past its bound is refused unread, and two formula changes
     registry.changeFormula(person, id("b"), "=a * 2.0", options)
   ]);
   assert.deepEqual(changes.map((change) => change.status).sort(), ["fulfilled", "rejected"], JSON.stringify(changes));
-  assert.match(changes.find((change) => change.status === "rejected").reason.message, /can't be worked out from itself: (a → b → a|b → a → b)\./u);
+  assert.ok(["a: a can't be worked out from itself: a → b → a.", "b: b can't be worked out from itself: b → a → b."].includes(changes.find((change) => change.status === "rejected").reason.message), JSON.stringify(changes));
 });

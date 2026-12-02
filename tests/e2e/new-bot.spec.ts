@@ -1,4 +1,4 @@
-import { HOME, connectTestDb, expect, homeApi, openShell, shell, skipPause, test, type Page } from "./harness";
+import { HOME, connectTestDb, deleteBot, expect, homeApi, openShell, shell, skipPause, test, type Page } from "./harness";
 
 // Add bots (D-109, which was New bot) as a person first meets it (D-112): from the + of the sidebar's Bots, it
 // opens on two ways to choose, and One bot's templates are calm: an area menu, no featured cards, no byline, and no
@@ -40,13 +40,6 @@ async function createBot(page: Page, name: string) {
   const { chat } = await (await opened).json();
   await expect(newBotDialog(page)).toBeHidden();
   return { bot: bot as { id: string }, chat: chat as { id: string } };
-}
-
-// The page is left first: still open on the bot's chat, it would go on reading it (and the API guard would
-// see those reads refused once it's gone). The bot's direct chats go with it.
-async function deleteBot(page: Page, botId: string) {
-  if (page.url() !== "about:blank") await page.goto("about:blank");
-  await (await homeApi(page)).del(`/bots/${botId}`);
 }
 
 // A new bot's first question is multi-select one time in two (packages/bots/src/server/onboarding.js).

@@ -62,13 +62,18 @@ const CALENDAR_API = "https://www.googleapis.com/calendar/v3/calendars/primary/e
 
 test("calendar changes that reach guests or an organiser go out only from the live copy", async (context) => {
   const calls = fakeApis(context, () => EVENT);
+  // Each change: its input, what the live copy writes, the kind a test copy logs, what both say, and the test copy's line.
   const reaching = [
-    ["add_calendar_event", { title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "UTC", attendees: ["ana@example.com"] }, `POST ${CALENDAR_API}`, "calendar invitation", "Added to your calendar: Lunch"],
-    ["change_calendar_event", { eventId: "e1", title: "Lunch", start: "2026-11-03T15:00", timeZone: "UTC", guests: 1, attendees: [] }, `PATCH ${CALENDAR_API}/e1`, "calendar update", "Changed on your calendar: Lunch"],
-    ["delete_calendar_event", { eventId: "e1", title: "Lunch", guests: 1 }, `DELETE ${CALENDAR_API}/e1`, "calendar cancellation", "Removed from your calendar: Lunch"],
-    ["answer_invitation", { eventId: "e1", title: "Lunch", answer: "accept" }, `PATCH ${CALENDAR_API}/e1`, "invitation answer", "Accepted the invitation: Lunch"]
+    ["add_calendar_event", { title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "UTC", attendees: ["ana@example.com"] }, `POST ${CALENDAR_API}`, "calendar invitation", "Added to your calendar: Lunch",
+      'Test: the invitation to "Lunch" for ana@example.com was logged, not sent.'],
+    ["change_calendar_event", { eventId: "e1", title: "Lunch", start: "2026-11-03T15:00", timeZone: "UTC", guests: 1, attendees: [] }, `PATCH ${CALENDAR_API}/e1`, "calendar update", "Changed on your calendar: Lunch",
+      'Test: the change to "Lunch" for its guests was logged, not sent.'],
+    ["delete_calendar_event", { eventId: "e1", title: "Lunch", guests: 1 }, `DELETE ${CALENDAR_API}/e1`, "calendar cancellation", "Removed from your calendar: Lunch",
+      'Test: the cancellation of "Lunch" for its guests was logged, not sent.'],
+    ["answer_invitation", { eventId: "e1", title: "Lunch", answer: "accept" }, `PATCH ${CALENDAR_API}/e1`, "invitation answer", "Accepted the invitation: Lunch",
+      'Test: the answer "accept" to the invitation "Lunch" was logged, not sent.']
   ];
-  for (const [id, args, write, kind, text] of reaching) {
+  for (const [id, args, write, kind, text, line] of reaching) {
     calls.length = 0;
     const live = await logged(context, () => ACTIONS[id].run(contextOf("google-calendar", "pat@example.com", LIVE), args));
     assert.deepEqual(writes(calls), [write], `${id} sends from the live copy`);
@@ -78,9 +83,8 @@ test("calendar changes that reach guests or an organiser go out only from the li
     assert.deepEqual(writes(calls), [], `${id} sends nothing from a test copy`);
     assert.equal(copy.lines.length, 1);
     assert.deepEqual([copy.lines[0][0].appEnv, copy.lines[0][0].kind, copy.lines[0][0].calendar], ["test", kind, "Google Calendar: pat@example.com"]);
-    assert.match(copy.lines[0][1], /^Test: .* was logged, not sent\.$/u);
-    assert.equal(copy.result.body.text, live.result.body.text, `${id} says what the live copy says`);
-    assert.match(copy.result.body.text, new RegExp(`^${text}`, "u"));
+    assert.equal(copy.lines[0][1], line);
+    assert.deepEqual([live.result.body.text, copy.result.body.text], [text, text], `${id} says what the live copy says`);
   }
 
   // As the change would leave it: an invitation names its guests, and a change keeps the event's own.

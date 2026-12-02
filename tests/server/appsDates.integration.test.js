@@ -43,35 +43,44 @@ test("the home's time zone: who sets it, today in a filter, and totals by month"
   const appId = (await apps.find("tasks", options)).id;
   const due = async () => (await runtime.query(ctx, { slug: appId, version: "live", screen: "s", query: "due" })).records.map((row) => row.title);
 
-  // ---- Who chooses: owners and admins, by the route ----
-  const owner = home.browser({ member: { userId, workspace } });
-  const member = home.browser({ member: { userId, workspace, role: "member", permissions: [] } });
-  const route = `/api/w/${workspace.slug}/apps-time-zone`;
-  assert.equal((await member("PUT", route, { timeZone: "Pacific/Kiritimati" })).body.code, "apps_time_zone_forbidden");
-  assert.equal((await owner("PUT", route, { timeZone: "Mars/Base" })).body.code, "apps_time_zone_invalid");
-  assert.deepEqual((await owner("PUT", route, { timeZone: "Pacific/Kiritimati" })).body, { timeZone: "Pacific/Kiritimati" });
-  assert.equal((await owner("GET", `/api/w/${workspace.slug}/apps-theme`)).body.timeZone, "Pacific/Kiritimati");
+  await context.test("owners and admins choose the home's time zone by its route, and a member is refused", async () => {
+    const owner = home.browser({ member: { userId, workspace } });
+    const member = home.browser({ member: { userId, workspace, role: "member", permissions: [] } });
+    const route = `/api/w/${workspace.slug}/apps-time-zone`;
+    assert.equal((await member("PUT", route, { timeZone: "Pacific/Kiritimati" })).body.code, "apps_time_zone_forbidden");
+    assert.equal((await owner("PUT", route, { timeZone: "Mars/Base" })).body.code, "apps_time_zone_invalid");
+    assert.deepEqual((await owner("PUT", route, { timeZone: "Pacific/Kiritimati" })).body, { timeZone: "Pacific/Kiritimati" });
+    assert.equal((await owner("GET", `/api/w/${workspace.slug}/apps-theme`)).body.timeZone, "Pacific/Kiritimati");
+  });
 
-  // ---- Today in a filter follows it ----
-  assert.deepEqual(await due(), ["Kiribati"]);
-  await homeZone.chooseZone(person, "Pacific/Pago_Pago", options);
-  assert.deepEqual(await due(), ["Samoa"], "a change counts at once on this server");
+  await context.test("today() in a screen's filter is the day in the home's time zone, and a change counts at once", async () => {
+    assert.deepEqual(await due(), ["Kiribati"]);
+    await homeZone.chooseZone(person, "Pacific/Pago_Pago", options);
+    assert.deepEqual(await due(), ["Samoa"], "a change counts at once on this server");
+  });
 
-  // ---- Totals by month, oldest first, as people read them ----
-  const { totals } = await runtime.query(ctx, { slug: appId, version: "live", screen: "s", query: "monthly" });
-  const october = totals.find((group) => group.label === "Oct 2026");
-  assert.deepEqual([october?.count, october?.total], [2, 700], "two in October, $7.00 in cents");
-  const keys = totals.map((group) => group.key);
-  assert.deepEqual(keys, [...keys].sort(), "in time order");
-  assert.ok(totals.every((group) => /^[A-Z][a-z]{2} \d{4}$/u.test(group.label)), totals.map((group) => group.label).join(", "));
+  await context.test("totals by month come oldest first, labelled as people read them", async () => {
+    const { totals } = await runtime.query(ctx, { slug: appId, version: "live", screen: "s", query: "monthly" });
+    // Kiribati's and Samoa's todays, a day apart, may be in two months; October holds $3.00 and $4.00.
+    const months = new Map();
+    for (const [day, amount] of [[todayIn("Pacific/Kiritimati"), 100], [todayIn("Pacific/Pago_Pago"), 200], ["2026-10-15", 300], ["2026-10-30", 400]]) {
+      const key = `${day.slice(0, 7)}-01`;
+      const label = new Date(`${key}T00:00:00Z`).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+      const group = months.get(key) ?? { key, label, count: 0, total: 0 };
+      months.set(key, { ...group, count: group.count + 1, total: group.total + amount });
+    }
+    const expected = [...months.values()].sort((first, second) => first.key.localeCompare(second.key));
+    assert.deepEqual(totals.map(({ key, label, count, total }) => ({ key, label, count, total })), expected, "each month's count and cents, oldest first, labelled like Oct 2026");
+  });
 
-  // ---- Its cost follows the days the records span, not how many there are ----
-  const monthly = () => queriesDuring(knex, () => runtime.query(ctx, { slug: appId, version: "live", screen: "s", query: "monthly" }));
-  const before = await monthly();
-  const tables = await registry.loadTables(options);
-  const ids = Object.fromEntries(tables.find((table) => table.key === "tasks").fields.map((field) => [field.key, field.id]));
-  await gate.importRecords(ctx, "tasks", Array.from({ length: 300 }, (_, index) => ({ [ids.title]: `More ${index}`, [ids.due]: index % 2 ? "2026-10-15" : "2026-10-30", [ids.amount]: 1 })));
-  assert.equal(await monthly(), before, "300 more records on the same days read no more");
+  await context.test("totals by month cost the same however many records fall on the same days", async () => {
+    const monthly = () => queriesDuring(knex, () => runtime.query(ctx, { slug: appId, version: "live", screen: "s", query: "monthly" }));
+    const before = await monthly();
+    const tables = await registry.loadTables(options);
+    const ids = Object.fromEntries(tables.find((table) => table.key === "tasks").fields.map((field) => [field.key, field.id]));
+    await gate.importRecords(ctx, "tasks", Array.from({ length: 300 }, (_, index) => ({ [ids.title]: `More ${index}`, [ids.due]: index % 2 ? "2026-10-15" : "2026-10-30", [ids.amount]: 1 })));
+    assert.equal(await monthly(), before, "300 more records on the same days read no more");
+  });
 });
 
 // A script's today() is the home's day (D-166, amended): a bot's app_call has no screen to pass one, and the server's

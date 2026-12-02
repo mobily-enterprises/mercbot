@@ -296,9 +296,12 @@ describe("an app's bar title", () => {
     const below = await render(AppBarHeading, { app, title: "Apples" });
     expect(below.match(/<h1\b/gu)).toHaveLength(1);
     expect(text(below.slice(below.indexOf("<h1")))).toBe("Apples");
+    // The screen's title is the one the browser tests find; the app's name is not.
+    expect(below).toContain('data-testid="app-screen-title"');
     const top = await render(AppBarHeading, { app, title: "" });
     expect(top.match(/<h1\b/gu)).toHaveLength(1);
     expect(text(top.slice(top.indexOf("<h1")))).toBe("Shopping list");
+    expect(top).not.toContain("app-screen-title");
   });
 });
 
@@ -344,6 +347,8 @@ describe("a field part", () => {
     const html = await render(AppNode, { node: { type: "field", label: "Unit", value: "2 bags" }, path: "content/0" });
     const field = /<dl class="app-field"[\s\S]*?<\/dl>/u.exec(html)?.[0] ?? "";
     expect(field).toMatch(/<dt class="app-field__label"[^>]*>Unit<\/dt><dd class="app-field__value"[^>]*>(<!--\[-->)?2 bags(<!--\]-->)?<\/dd>/u);
+    // The label comes first in the page, so it is read as "Unit, 2 bags"; the value shows above it.
+    expect(rule(styleOf("AppField.vue"), ".app-field")).toMatchObject({ "flex-direction": "column-reverse" });
   });
 });
 

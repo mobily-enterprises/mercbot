@@ -79,16 +79,18 @@ test("what a picture is asked to show is checked first: refused, nothing is draw
   const { run, copy, drawn, posted, pictures } = await turn(t);
   copy.text = { verdict: "block" };
   const blocked = await run.tools.makePicture.execute(ASK);
-  assert.match(blocked.error, /^That picture can't be made from this description, so none was made\./u);
+  const REFUSED = "That picture can't be made from this description, so none was made. Tell the person that plainly, in one line, and don't try again with the same description.";
+  assert.equal(blocked.error, REFUSED);
   assert.deepEqual(copy.asked, [{ text: "A cake with balloons", origin: "picture_prompt", ...CHECKED_AS }]);
   assert.deepEqual([drawn.length, posted.length, (await pictures()).length], [0, 0, 0]);
   assert.equal(run.madePicture(), true, "make_picture answered, so the reply isn't sent back to make one");
 
   copy.text = new Error("the checker is down");
   t.mock.method(console, "warn", () => {});
-  assert.match((await run.tools.makePicture.execute(ASK)).error, /^Pictures can't be checked right now, so none was made\..*try again in a few minutes/u);
+  assert.equal((await run.tools.makePicture.execute(ASK)).error,
+    "Pictures can't be checked right now, so none was made. Tell the person that plainly, in one line: they can try again in a few minutes.");
   copy.text = { verdict: "block", notice: "Pictures like that aren't made here." };
-  assert.match((await run.tools.makePicture.execute(ASK)).error, /Say it in these words: "Pictures like that aren't made here\."$/u);
+  assert.equal((await run.tools.makePicture.execute(ASK)).error, `${REFUSED} Say it in these words: "Pictures like that aren't made here."`);
   assert.deepEqual([drawn.length, posted.length], [0, 0]);
 });
 
@@ -100,8 +102,10 @@ test("each picture made is checked before it's kept or shown: one not allowed is
   assert.equal(drawn.length, 2);
   assert.equal(one.status, "shown");
   assert.equal(one.paths.length, 1);
-  assert.match(one.paths[0], /-2\.png$/u, "the second picture");
-  assert.match(one.note, /Only 1 of the 2 pictures is shown: The picture that was made can't be shown, so it wasn't kept\./u);
+  assert.match(one.paths[0], /^\/files\/chat\/Pictures\/cake-[a-z0-9]+-2\.png$/u, "the second picture");
+  assert.equal(one.note, "The pictures are shown below your message text (say below, never above), and your acknowledgement line is already posted, " +
+    "so don't repeat it. In your text say what you made (for two, \"the first … the second …\") and offer changes in words; don't describe them at length. " +
+    "Only 1 of the 2 pictures is shown: The picture that was made can't be shown, so it wasn't kept. Tell the person that plainly, in one line.");
   assert.equal((await pictures()).length, 1);
   const checked = copy.asked.filter((item) => item.origin === "picture");
   assert.deepEqual(checked.map((item) => [item.mime, item.workspaceId, item.userId, item.botId, item.conversationId, item.path.startsWith("/files/chat/Pictures/cake-")]),
@@ -115,7 +119,7 @@ test("a picture that's blocked, or can't be checked now, is neither kept nor sho
   const blockedTurn = await turn(t);
   blockedTurn.copy.pictures = [{ verdict: "block" }];
   const blocked = await blockedTurn.run.tools.makePicture.execute(ASK);
-  assert.match(blocked.error, /^The picture that was made can't be shown, so it wasn't kept\./u);
+  assert.equal(blocked.error, "The picture that was made can't be shown, so it wasn't kept. Tell the person that plainly, in one line.");
   assert.equal((await blockedTurn.pictures()).length, 0);
   assert.equal(blockedTurn.run.madePicture(), true);
   await blockedTurn.run.finish();
@@ -124,7 +128,8 @@ test("a picture that's blocked, or can't be checked now, is neither kept nor sho
   const heldTurn = await turn(t);
   t.mock.method(console, "warn", () => {});
   heldTurn.copy.pictures = [new Error("the checker is down")];
-  assert.match((await heldTurn.run.tools.makePicture.execute(ASK)).error, /^The picture can't be checked right now, so it wasn't kept or shown\..*try again in a few minutes/u);
+  assert.equal((await heldTurn.run.tools.makePicture.execute(ASK)).error,
+    "The picture can't be checked right now, so it wasn't kept or shown. Tell the person that plainly, in one line: they can try again in a few minutes.");
   assert.equal((await heldTurn.pictures()).length, 0);
 });
 

@@ -25,6 +25,9 @@ const APPS = {
 const integrations = { app: (id) => APPS[id] || null };
 // A template's page is public: a visitor who hasn't signed in reads it too.
 const visitor = requestContextOptions({});
+// What Pantry's template says it does, after its greeting's "Hi {firstName}, I'm {name}.": the test database's first
+// person is Test User 1.
+const PANTRY_DOES = "I plan the week's dinners and write the shopping list, grouped by aisle. Tell me what you need, for example \"plan dinners for this week\", \"what can I make with chicken and rice?\" or \"we're vegetarian on Mondays\".";
 
 /** The person's direct chat with a bot and its messages, oldest first. */
 async function directOf(person, botId) {
@@ -55,8 +58,8 @@ test("adding from a template makes a member of the home pointing at it, greeting
   assert.equal(bot.name, "Pantry");
   assert.deepEqual(bot.template, { tag: "meals", source: "library", description: bot.template.description });
   assert.deepEqual([bot.hasAdditions, bot.madeBy, bot.madeByName, bot.isMain, bot.archivedAt], [false, anna, "you", false, null]);
-  assert.ok(Date.now() - Date.parse(bot.createdAt) < 60_000, "when it was made, for the sidebar's N more");
   const row = await knex("bots").where({ id: bot.id }).first();
+  assert.equal(bot.createdAt, row.created_at.toISOString(), "when it was made, for the sidebar's N more");
   assert.deepEqual([row.library_template, row.home_template_id, row.additions], ["weekly-meal-planner", null, ""], "it points at the template; nothing is copied");
   assert.ok(row.template_since);
   assert.deepEqual((await templateOf(row, kit.records.homeTemplates, as("anna"))).skills.map((skill) => skill.name), LIBRARY.get("weekly-meal-planner").skills.map((skill) => skill.name));
@@ -64,8 +67,7 @@ test("adding from a template makes a member of the home pointing at it, greeting
   const { chat, messages } = await directOf(anna, bot.id);
   assert.deepEqual([chat.kind, chat.onboarding_step, String(chat.workspace_id)], ["private", null, homeId], "its direct chat: Private, no generic script");
   assert.deepEqual(messages.map((message) => message.kind), ["timestamp", "text"]);
-  assert.match(messages[1].body.text, /^Hi(?: [^,]+)?, I'm Pantry\./u, "the template's greeting, with a first name or none");
-  assert.doesNotMatch(messages[1].body.text, /\{firstName\}/u);
+  assert.equal(messages[1].body.text, `Hi Test, I'm Pantry. ${PANTRY_DOES}`, "the template's greeting, with the person's first name");
   assert.equal(String(messages[1].author_bot_id), bot.id, "the bot's own message");
   assert.equal((await knex("chat_bots").where({ bot_id: bot.id })).length, 1, "it's in no other chat");
   assert.equal(await knex("conversations").where({ direct_user_id: ben, direct_bot_id: bot.id }).first(), undefined, "Ben's chat with it comes on his [Message]");
@@ -90,7 +92,7 @@ test("New bot makes a general bot that introduces itself, or one on the template
   const chef = await kit.templates.createBot({ name: "Chef", shape: "cloud", color: "#14C16F", template: { library: "weekly-meal-planner" } }, as("anna"));
   const second = await directOf(anna, chef.id);
   assert.equal(second.chat.onboarding_step, null);
-  assert.match(second.messages.at(-1).body.text, /I'm Chef\./u, "its template's greeting, as the bot it is");
+  assert.equal(second.messages.at(-1).body.text, `Hi Test, I'm Chef. ${PANTRY_DOES}`, "its template's greeting, as the bot it is");
   await assert.rejects(kit.templates.createBot({ name: "Odd", shape: "cloud", color: "#123456" }, as("anna")), { statusCode: 400, code: "bots_colour_unknown" });
   await assert.rejects(kit.templates.createBot({ name: " ", shape: "cloud", color: "#14C16F" }, as("anna")), { statusCode: 400, code: "bots_name_missing" });
 });
@@ -140,9 +142,9 @@ test("changing a bot's template keeps its name, look and additions, and the bot 
   const [event, greeting] = messages.slice(-2);
   assert.deepEqual([event.kind, event.body.text], ["event", "Now a meals bot"]);
   assert.equal(event.body.detail, "Kitchen helper now follows Mercbot's meals template, with its own additions on top.");
-  assert.match(greeting.body.text, /^Hi(?: [^,]+)?, I'm Kitchen helper\. I plan the week's dinners/u, "the new template's greeting, as the bot it is");
+  assert.equal(greeting.body.text, `Hi Test, I'm Kitchen helper. ${PANTRY_DOES}`, "the new template's greeting, as the bot it is");
   assert.equal((await knex("messages").where({ conversation_id: kitchen.id })).length, 0, "the home's other chats are left alone");
-  assert.ok(kit.calls.told.some((notice) => notice.event.type === "bot" && notice.event.botId === helper && notice.event.change === "changed"));
+  assert.deepEqual(kit.calls.told.filter((notice) => notice.event.type === "bot" && notice.event.botId === helper).map((notice) => notice.event.change), ["changed"]);
   // The chat's people hear of its new messages, so the chat open on Ben's page shows the line and the greeting.
   assert.deepEqual(
     kit.calls.told.filter((notice) => notice.event.type === "messages" && notice.event.chatId === String(direct.id)).map((notice) => notice.keys),

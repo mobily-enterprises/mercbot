@@ -4,15 +4,10 @@ import {
   barWidths, daysKeptFrom, duration, kindAmount, kindRows, periodRange, rangeProblem, stepPeriod
 } from "../../src/components/mercbot/spendingView.js";
 
-// Settings → Spending and its reports (D-73, D-76). Dollars are written the way the machine's own
-// locale writes them ("$21.09" in English, "USD 21.09" in some others).
-const usd = (amount, digits = 2) => new Intl.NumberFormat(undefined, {
-  style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: digits
-}).format(amount);
-
+// Settings → Spending and its reports (D-73, D-76), as a viewer in en-US sees them (viewerDefaults.js).
 describe("spending in dollars", () => {
   it("shows nanodollars as dollars", () => {
-    expect(nanoMoney(21_090_000_000)).toBe(usd(21.09));
+    expect(nanoMoney(21_090_000_000)).toBe("$21.09");
   });
 });
 
@@ -46,7 +41,7 @@ describe("what a failed request says to the person", () => {
 describe("a month's spending", () => {
   it("says how much of each kind there was", () => {
     expect(kindAmount({ kind: "premium", calls: 1 })).toBe("1 AI call");
-    expect(kindAmount({ kind: "economy", calls: 1200 })).toBe(`${(1200).toLocaleString()} AI calls`);
+    expect(kindAmount({ kind: "economy", calls: 1200 })).toBe("1,200 AI calls");
     expect(kindAmount({ kind: "images", calls: 3, images: 3 })).toBe("3 pictures");
     expect(kindAmount({ kind: "images", calls: 4, images: 3 })).toBe("3 pictures, 1 photo read");
     expect(kindAmount({ kind: "images", calls: 2, images: 0 })).toBe("2 photos read");
@@ -82,9 +77,9 @@ describe("a month's spending", () => {
 
   it("reports a UTC day, a Monday-to-Sunday week or a month, and steps a period back and forth", () => {
     const thursday = new Date("2026-01-01T09:00:00Z");
-    expect(periodRange("day", thursday)).toMatchObject({ from: "2026-01-01", to: "2026-01-01" });
-    expect(periodRange("week", thursday)).toMatchObject({ from: "2025-12-29", to: "2026-01-04" });
-    expect(periodRange("month", thursday)).toMatchObject({ from: "2026-01-01", to: "2026-01-31" });
+    expect(periodRange("day", thursday)).toEqual({ from: "2026-01-01", to: "2026-01-01", label: "Thu, Jan 1, 2026" });
+    expect(periodRange("week", thursday)).toEqual({ from: "2025-12-29", to: "2026-01-04", label: "Dec 29 – Jan 4, 2026" });
+    expect(periodRange("month", thursday)).toEqual({ from: "2026-01-01", to: "2026-01-31", label: "January 2026" });
     expect(periodRange("month", new Date("2028-02-10T12:00:00Z"))).toMatchObject({ from: "2028-02-01", to: "2028-02-29" });
     expect(periodRange("month", stepPeriod("month", new Date("2026-03-31T12:00:00Z"), -1))).toMatchObject({ from: "2026-02-01", to: "2026-02-28" });
     expect(periodRange("week", stepPeriod("week", thursday, 1))).toMatchObject({ from: "2026-01-05", to: "2026-01-11" });

@@ -82,6 +82,12 @@ test("a new Builder takes over 2 app chats in the statements it takes over 22", 
 function realNotices(context) {
   let sender = null;
   const told = [];
+  // The test waiting in heard(), for this many notices.
+  let waiting = null;
+  const hear = (entry) => {
+    told.push(entry);
+    if (waiting && told.length >= waiting.count) waiting.resolve();
+  };
   const notices = {
     publish: (...args) => sender.publish(...args),
     publishEach: (...args) => sender.publishEach(...args),
@@ -93,7 +99,7 @@ function realNotices(context) {
     sender = createNotices({ knex });
     const elsewhere = createNotices({ knex });
     context.after(() => Promise.all([sender.close(), elsewhere.close()]));
-    for (const person of people) elsewhere.subscribe("bots", person, (event) => told.push(`${person}:${event.chatId}`));
+    for (const person of people) elsewhere.subscribe("bots", person, (event) => hear(`${person}:${event.chatId}`));
     // The listening connection connects in the background: until it hears its own notice.
     let ready = false;
     elsewhere.subscribe("bots", "ready", () => (ready = true));
@@ -105,10 +111,13 @@ function realNotices(context) {
   }
   /** Waits until `count` notices are heard, failing past a coarse bound; answers them, sorted, and forgets them. */
   async function heard(count) {
-    for (let tries = 0; told.length < count; tries += 1) {
-      assert.ok(tries < 500, `heard ${told.length} of ${count} notices`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+    if (told.length < count) {
+      let bound = null;
+      await Promise.race([new Promise((resolve) => (waiting = { count, resolve })), new Promise((resolve) => (bound = setTimeout(resolve, 10_000)))]);
+      clearTimeout(bound);
+      waiting = null;
     }
+    assert.ok(told.length >= count, `heard ${told.length} of ${count} notices`);
     return told.splice(0).sort();
   }
   return { notices, connect, heard };

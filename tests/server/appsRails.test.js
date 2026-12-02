@@ -25,7 +25,10 @@ test("a trailing button that changes records with a script and has no undo is re
     "screens.list.content[0].trailing.button.undo",
     'runs a script that writes (finish) but has no "undo": give it "undo" steps so a slip can be undone, such as { "undo": [{ "runScript": { "script": "<the script that puts it back>", "input": { "id": "=row.id" } } }] }.'
   ]]);
-  assert.match(problems({ button: { label: "Finish", do: [{ if: { when: "=row.done", then: [], else: [run("finish"), run("reopen")] } }] } })[0][1], /^runs scripts that write \(finish, reopen\) but has no "undo"/u, "inside an if too");
+  assert.deepEqual(problems({ button: { label: "Finish", do: [{ if: { when: "=row.done", then: [], else: [run("finish"), run("reopen")] } }] } }), [[
+    "screens.list.content[0].trailing.button.undo",
+    'runs scripts that write (finish, reopen) but has no "undo": give it "undo" steps so a slip can be undone, such as { "undo": [{ "runScript": { "script": "<the script that puts it back>", "input": { "id": "=row.id" } } }] }.'
+  ]], "inside an if too");
 });
 
 test("a button with its undo, one that only reads, a built-in step and a menu are left as they were", () => {

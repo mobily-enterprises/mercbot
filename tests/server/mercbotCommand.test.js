@@ -162,10 +162,9 @@ test("a backup holds the database, the data and the settings, for the person alo
   assert.match(saved.calls[0], /^pg_dump --format=custom --no-owner --file=\S+ password:set$/u);
   assert.ok(!saved.calls[0].includes(DB_PASSWORD), "the password goes by the environment");
   const listed = await new Promise((resolve) => execFile("tar", ["-tzf", archive], (_error, stdout) => resolve(stdout.split("\n").filter(Boolean).sort())));
-  for (const part of ["version", "mercbot.env", "KEEP-THIS-SAFE.txt", "database.dump", "data/mercbot.key", "data/files/notes.txt"]) {
-    assert.ok(listed.includes(part), part);
-  }
-  assert.ok(!listed.some((name) => name.endsWith("open.html")), "the key's page stays out");
+  assert.deepEqual(listed, [
+    "KEEP-THIS-SAFE.txt", "data/", "data/files/", "data/files/notes.txt", "data/mercbot.key", "database.dump", "mercbot.env", "version"
+  ], "the key's page (data/open.html) stays out");
 
   // Later: other data, other settings, this computer's database password changed.
   writeFileSync(path.join(state, "database"), "later data");

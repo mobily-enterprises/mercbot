@@ -16,7 +16,7 @@ test("the old permission columns keep nothing from anyone in the home", async (c
   const [alice, bob] = (await knex("users").orderBy("id").limit(2)).map((user) => String(user.id));
   if (!bob) {
     await knex.destroy();
-    assert.fail("the test database needs two users (the test template seeds them: tests/support/testDatabase.mjs)");
+    assert.fail("the test database needs two users (the test snapshot holds them: tests/support/testUsers.mjs)");
   }
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());

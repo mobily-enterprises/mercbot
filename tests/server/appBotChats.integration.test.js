@@ -165,7 +165,7 @@ test("an app chat's turns send the app's guide and brief in the same system part
     ")"
   ].join("\n"));
   assert.ok(!textOf(first.prompt.at(-1)).includes("def double"), "the state note doesn't carry it");
-  assert.ok(textOf(second.prompt.at(-2)).includes("    return n * 2"), "each message carries its own screen");
+  assert.equal(textOf(second.prompt.at(-2)), asked.replace("Pat: What's wrong with my code?", "Pat: And now?").replace("    return n\n", "    return n * 2\n"), "each message carries its own screen");
 });
 
 test("a new brief for the app changes the start of its bot's prompt once, then it stays the same again", async (context) => {
@@ -176,7 +176,7 @@ test("a new brief for the app changes the start of its bot's prompt once, then i
   const changed = cachedStart(await ask(chat.id, "Hi again", onScreen(CODE)));
   const after = cachedStart(await ask(chat.id, "And again", onScreen(CODE)));
   assert.notEqual(changed, before);
-  assert.ok(changed.includes("Answer only in questions, like Socrates.") && !changed.includes("Give hints before answers."));
+  assert.equal(changed, before.replace("Give hints before answers.", "Answer only in questions, like Socrates."), "the new brief in the old one's place, and nothing else changed");
   assert.equal(after, changed, "the next turn's start is the new one, byte for byte");
 });
 

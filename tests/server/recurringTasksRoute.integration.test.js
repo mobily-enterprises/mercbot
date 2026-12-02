@@ -23,7 +23,7 @@ const runtimeEnv = {
   HOST: "127.0.0.1",
   NODE_ENV: "test",
   APP_ENV: "test",
-  PORT: "3001",
+  PORT: "0",
   SERVER_SURFACE: "all"
 };
 const JSON_API = "application/vnd.api+json";

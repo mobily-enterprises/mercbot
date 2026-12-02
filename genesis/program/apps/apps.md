@@ -66,7 +66,8 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   the home has no apps, where it is the way in. When the apps or the tables can't be read, App Center says so ("The
   apps couldn't load.", "The tables couldn't load.") with Try again, never an empty home.
 - One Builder bot per home (`app_settings.builder_bot_id`), else its main bot, the home's first (`apps.builder`, D-122); each
-  person pins up to 8 apps.
+  person pins up to 8 apps. A home nobody has opened has no main bot until its Builder is first read (D-169), which
+  makes it: the Team list reads the Builder before the bots, so a home's first Team list has it, as the Builder.
   The home's owners and admins choose it in Settings → Main bot and Builder (`MercbotSettingsMainBot.vue`, D-119);
   a bot's card shows a Builder chip, and its Apps section lists only its watches.
 - Every bot knows what apps and their tables are and that only the Builder makes them (D-122): its instructions say,

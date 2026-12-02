@@ -1,9 +1,9 @@
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, expectRefusal, homeApi, openShell, seedChat, seedMessages, shell, sidebarEntry, test, type Page } from "./harness";
+import { connectTestDb, expect, expectRefusal, homeApi, homeWithBen, openShell, seedChat, seedMessages, shell, sidebarEntry, test, type Page } from "./harness";
 
 // Chats with people in them (D-112), on the Test Preview target, in a home of each test's own with a second person, Ben
-// Rossi, and two bots, Chef and Shopper. A person's own copy has one person who signs in (D-81), so Ben is a member of the
+// Rossi, and two bots, Chef and Shopper, besides its main bot, Mercbot, made by its first Team list (D-169). A person's own copy has one person who signs in (D-81), so Ben is a member of the
 // home who never opens a page here: what he may open is checked from the owner's side, as the person a chat of his
 // isn't shared with, and through the server (the server's tests read it as him, chatMembers.integration.test.js and
 // chatVisibility.integration.test.js). The home's everyone chat is the first row under Rooms for everyone in it, with a pin
@@ -21,45 +21,14 @@ import { connectTestDb, expect, expectRefusal, homeApi, openShell, seedChat, see
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
-type Home = Awaited<ReturnType<typeof homeWithBen>>;
-
-/**
- * A home of the test's own, made as New home makes it, with Ben Rossi a member and two bots of the owner's, Chef and
- * Shopper. `remove` deletes it with everything in it, and Ben.
- */
-async function homeWithBen(page: Page, knex: Knex) {
-  const stamp = Date.now().toString(36);
-  const { csrfToken } = await (await page.request.get("/api/session")).json();
-  const made = await page.request.post("/api/workspaces", {
-    headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
-    data: JSON.stringify({ data: { type: "workspaces", attributes: { name: `Hilltop ${stamp}` } } })
-  });
-  expect(made.ok(), await made.text()).toBe(true);
-  const slug = String((await made.json()).data.attributes.slug);
-  const home = await knex("workspaces").where({ slug }).first();
-  const homeId = String(home.id);
-  const owner = String(home.owner_user_id);
-  const [ben] = await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `ben-${stamp}`, email: `ben-${stamp}@example.test`, username: `ben${stamp}`, display_name: "Ben Rossi"
-  }).returning("id");
-  const benId = String(ben.id);
-  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: benId, role_sid: "member", status: "active" });
-  const bot = async (name: string, color: string) =>
-    String((await knex("bots").insert({ made_by: owner, workspace_id: homeId, name, color, library_template: "general" }).returning("id"))[0].id);
-  const chef = await bot("Chef", "#E65100");
-  const shopper = await bot("Shopper", "#1E86FC");
-  const remove = async () => {
-    if (page.url() !== "about:blank") await page.goto("about:blank");
-    await knex("conversations").where({ workspace_id: homeId }).del();
-    await knex("bots").where({ workspace_id: homeId }).del();
-    for (const table of ["usage_events", "usage_daily", "usage_monthly", "workspace_settings", "workspace_memberships"]) {
-      await knex(table).where({ workspace_id: homeId }).del();
-    }
-    await knex("workspaces").where({ id: homeId }).del();
-    await knex("users").where({ id: benId }).del();
-  };
-  return { slug, path: `/w/${slug}`, homeId, name: String(home.name), owner, ben: benId, chef, shopper, stamp, remove };
+/** A home of the test's own (harness.ts homeWithBen), with Ben Rossi a member and two bots of the owner's, Chef and Shopper. */
+async function homeWithShopper(page: Page, knex: Knex) {
+  const home = await homeWithBen(page, knex);
+  const [shopper] = await knex("bots").insert({ made_by: home.owner, workspace_id: home.homeId, name: "Shopper", color: "#1E86FC", library_template: "general" }).returning("id");
+  return { ...home, shopper: String(shopper.id) };
 }
+
+type Home = Awaited<ReturnType<typeof homeWithShopper>>;
 
 /** The home's everyone chat (O9): public, named after the home, with everyone in it and Chef, as the welcome chat makes it. */
 const everyoneChat = (knex: Knex, home: Home) =>
@@ -117,7 +86,7 @@ test("the home's everyone chat is the first row under Rooms for everyone in it, 
   const knex = connectTestDb();
   let home: Home | null = null;
   try {
-    home = await homeWithBen(page, knex);
+    home = await homeWithShopper(page, knex);
     const everyone = await everyoneChat(knex, home);
     await seedChat(knex, { homeId: home.homeId, title: `Garden ${home.stamp}`, people: [home.owner], bots: [home.chef] });
     await openShell(page, "", home.path);
@@ -166,7 +135,7 @@ test("a public room is anyone's in the home to open, faded until they open it, w
   const knex = connectTestDb();
   let home: Home | null = null;
   try {
-    home = await homeWithBen(page, knex);
+    home = await homeWithShopper(page, knex);
     await everyoneChat(knex, home);
     const garden = await seedChat(knex, { homeId: home.homeId, title: `Garden ${home.stamp}`, people: [home.ben], bots: [home.chef] });
     const surprise = await seedChat(knex, { homeId: home.homeId, kind: "private", title: `Surprise ${home.stamp}`, people: [home.ben], bots: [home.chef] });
@@ -217,7 +186,7 @@ test("New room is Public unless Private is picked and needs a name; a private ro
   const knex = connectTestDb();
   let home: Home | null = null;
   try {
-    home = await homeWithBen(page, knex);
+    home = await homeWithShopper(page, knex);
     await everyoneChat(knex, home);
     await openShell(page, "", home.path);
 
@@ -297,7 +266,8 @@ test("New room is Public unless Private is picked and needs a name; a private ro
     await expect(details.getByText(kindLine.private)).toBeVisible();
     await expect(memberNames(details, "People")).toHaveText([/ \(you\)$/u, "Ben Rossi"]);
     await expect(details.getByRole("button", { name: "Take Ben Rossi out of this chat" })).toBeVisible();
-    await expect(memberNames(details, "Bots")).toHaveText(["Chef"]);
+    // Its one bot leads it: it uses the chat's computer and runs its routines (D-197).
+    await expect(memberNames(details, "Bots")).toHaveText(["Chef · leads this chat"]);
     for (const action of ["Leave chat", "Hide from sidebar", "Delete chat"]) await expect(details.getByRole("button", { name: action, exact: true })).toBeVisible();
     await expect(details.getByRole("button", { name: "Archive", exact: true })).toHaveCount(0);
     const detailsAtPhone = async () => {
@@ -324,7 +294,7 @@ test("Invite puts the home's people and bots into a public room its people are i
   const knex = connectTestDb();
   let home: Home | null = null;
   try {
-    home = await homeWithBen(page, knex);
+    home = await homeWithShopper(page, knex);
     const plans = await seedChat(knex, { homeId: home.homeId, title: `Plans ${home.stamp}`, people: [home.owner], bots: [home.chef] });
     await openShell(page, `?chat=${plans.id}`, home.path);
     const title = `Plans ${home.stamp}`;
@@ -338,18 +308,19 @@ test("Invite puts the home's people and bots into a public room its people are i
     await expect(chip(page, title)).toContainText("Public · You and Chef");
 
     // Invite, for its people (8ccf7bd): everyone in the home can open the room already, and whoever is invited joins it,
-    // so it offers the home's people and bots not in it: Ben, then Shopper.
+    // so it offers the home's people and bots not in it: Ben, then the main bot, made with the home's first Team list as
+    // its Builder (D-169), and Shopper.
     await expect(inviteButton(page)).toHaveAccessibleName("Invite");
     await inviteButton(page).click();
     const inviting = page.getByRole("dialog", { name: "Invite", exact: true });
     await expect(inviting.getByText(`Everyone in the home can open “${title}” already. Whoever you invite joins it, so it's in their list; a bot answers here.`)).toBeVisible();
     await inviting.getByRole("combobox", { name: "People and bots" }).click();
-    await expect(page.getByRole("option")).toHaveText([/Ben Rossi/u, /Shopper/u]);
+    await expect(page.getByRole("option")).toHaveText([/Ben Rossi/u, /Mercbot/u, /Shopper/u]);
     await invite(page, inviting, "People and bots", ["Shopper"]);
     await expect(chip(page, title)).toContainText("Public · You, Chef and Shopper");
 
-    // Its maker leaves it, so they read it from outside: Invite a bot, which offers bots only, never a person, and every
-    // bot is in it already.
+    // Its maker leaves it, so they read it from outside: Invite a bot, which offers bots only, never a person: Mercbot,
+    // the one not in it. Once it's in, every bot is.
     await shell.chat(page).getByRole("button", { name: "Leave room", exact: true }).click();
     await shell.question(page).getByRole("button", { name: "Leave", exact: true }).click();
     await expect(inviteButton(page)).toHaveAccessibleName("Invite a bot");
@@ -357,14 +328,19 @@ test("Invite puts the home's people and bots into a public room its people are i
     const fromOutside = page.getByRole("dialog", { name: "Invite a bot" });
     await expect(fromOutside.getByText(`Everyone in the home can open “${title}” already. A bot you invite answers here, and can be taken out again.`)).toBeVisible();
     await fromOutside.getByRole("combobox", { name: "Bots" }).click();
+    await expect(page.getByRole("option")).toHaveText([/Mercbot/u]);
+    await invite(page, fromOutside, "Bots", ["Mercbot"]);
+    await inviteButton(page).click();
+    await fromOutside.getByRole("combobox", { name: "Bots" }).click();
     await expect(page.getByText("Every bot is in this room already.")).toBeVisible();
     await page.keyboard.press("Escape");
     if (await fromOutside.isVisible()) await fromOutside.getByRole("button", { name: "Cancel" }).click();
     await expect(fromOutside).toBeHidden();
 
     expect(await knex("chat_people").where({ conversation_id: plans.id }).pluck("user_id").then((ids) => ids.map(String))).toEqual([]);
+    const main = await knex("bots").where({ workspace_id: home.homeId, is_main: true }).first("id");
     expect(await knex("chat_bots").where({ conversation_id: plans.id }).orderBy("position").pluck("bot_id").then((ids) => ids.map(String)))
-      .toEqual([home.chef, home.shopper]);
+      .toEqual([home.chef, home.shopper, String(main.id)]);
   } finally {
     await home?.remove();
     await knex.destroy();
@@ -375,16 +351,17 @@ test("People and Bots list the home's other people and its bots; each opens the 
   const knex = connectTestDb();
   let home: Home | null = null;
   try {
-    home = await homeWithBen(page, knex);
+    home = await homeWithShopper(page, knex);
     const everyone = await everyoneChat(knex, home);
     await openShell(page, "", home.path);
 
-    // People: Ben; Bots: Chef and Shopper, by name. The two haven't talked, and still each section shows every entry, with
+    // People: Ben; Bots: the home's main bot first, made by this first read of its Team as its Builder (D-169), then Chef
+    // and Shopper, by name. The two haven't talked, and still each section shows every entry, with
     // none under "N more", as it has seven or fewer (4c94837). The person themselves isn't listed.
     const people = shell.section(page, "People");
     await expect(people.locator(".mb-row__name")).toHaveText(["Ben Rossi"]);
     const bots = shell.section(page, "Bots");
-    await expect(bots.locator(".mb-row__name")).toHaveText(["Chef", "Shopper"]);
+    await expect(bots.locator(".mb-row__name")).toHaveText(["Mercbot", "Chef", "Shopper"]);
     for (const section of [people, bots]) await expect(section.getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
     await expect(shell.section(page, "Bots").getByRole("button", { name: "Add bots", exact: true })).toBeVisible();
     await shots(page, testInfo, "people-and-bots", async () => {
@@ -454,7 +431,7 @@ test("leaving a public room leaves it faded, and writing there brings you back; 
   const knex = connectTestDb();
   let home: Home | null = null;
   try {
-    home = await homeWithBen(page, knex);
+    home = await homeWithShopper(page, knex);
     const title = `Hello ${home.stamp}`;
     const hello = await seedChat(knex, { homeId: home.homeId, title, people: [home.owner, home.ben], madeBy: home.owner });
     await openShell(page, `?chat=${hello.id}`, home.path);

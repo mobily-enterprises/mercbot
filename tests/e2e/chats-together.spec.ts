@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, openShell, seedChat, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test, type Page } from "./harness";
 
 // Bots together (D-115, D-129), on the Test Preview target, whose AI is the stand-in model (tools/standInModel.mjs): a
 // bot a message doesn't call replies when the message is a question nobody has answered yet and passes otherwise, and in
@@ -19,42 +19,14 @@ import { connectTestDb, expect, openShell, seedChat, shell, test, type Page } fr
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
-type Home = Awaited<ReturnType<typeof homeWithBen>>;
-
-/** A home of the test's own, made as New home makes it, with Ben Rossi a member and the owner's bots Chef and Shopper. */
-async function homeWithBen(page: Page, knex: Knex) {
-  const stamp = Date.now().toString(36);
-  const { csrfToken } = await (await page.request.get("/api/session")).json();
-  const made = await page.request.post("/api/workspaces", {
-    headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
-    data: JSON.stringify({ data: { type: "workspaces", attributes: { name: `Hilltop ${stamp}` } } })
-  });
-  expect(made.ok(), await made.text()).toBe(true);
-  const slug = String((await made.json()).data.attributes.slug);
-  const home = await knex("workspaces").where({ slug }).first();
-  const homeId = String(home.id);
-  const owner = String(home.owner_user_id);
-  const [ben] = await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `ben-${stamp}`, email: `ben-${stamp}@example.test`, username: `ben${stamp}`, display_name: "Ben Rossi"
-  }).returning("id");
-  const benId = String(ben.id);
-  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: benId, role_sid: "member", status: "active" });
-  const bot = async (name: string, color: string) =>
-    String((await knex("bots").insert({ made_by: owner, workspace_id: homeId, name, color, library_template: "general" }).returning("id"))[0].id);
-  const chef = await bot("Chef", "#E65100");
-  const shopper = await bot("Shopper", "#1E86FC");
-  const remove = async () => {
-    if (!page.isClosed() && page.url() !== "about:blank") await page.goto("about:blank");
-    await knex("conversations").where({ workspace_id: homeId }).del();
-    await knex("bots").where({ workspace_id: homeId }).del();
-    for (const table of ["usage_events", "usage_daily", "usage_monthly", "workspace_settings", "workspace_memberships"]) {
-      await knex(table).where({ workspace_id: homeId }).del();
-    }
-    await knex("workspaces").where({ id: homeId }).del();
-    await knex("users").where({ id: benId }).del();
-  };
-  return { path: `/w/${slug}`, homeId, owner, ben: benId, chef, shopper, stamp, remove };
+/** A home of the test's own (harness.ts homeWithBen), with Ben Rossi a member and the owner's bots Chef and Shopper. */
+async function homeWithShopper(page: Page, knex: Knex) {
+  const home = await homeWithBen(page, knex);
+  const [shopper] = await knex("bots").insert({ made_by: home.owner, workspace_id: home.homeId, name: "Shopper", color: "#1E86FC", library_template: "general" }).returning("id");
+  return { ...home, shopper: String(shopper.id) };
 }
+
+type Home = Awaited<ReturnType<typeof homeWithShopper>>;
 
 /** Where a screenshot goes: SHOTS_DIR when a run collects them, else the test's own output folder. */
 const shotPath = (info: TestInfo, name: string) => (process.env.SHOTS_DIR ? path.join(process.env.SHOTS_DIR, name) : info.outputPath(name));
@@ -88,7 +60,7 @@ test("Chat details' switch lets bots join in when useful: one bot answers a ques
   const knex = connectTestDb();
   let home: Home | null = null;
   try {
-    home = await homeWithBen(page, knex);
+    home = await homeWithShopper(page, knex);
     const title = `Kitchen ${home.stamp}`;
     const chat = await seedChat(knex, { homeId: home.homeId, title, people: [home.owner, home.ben], bots: [home.chef, home.shopper], botsJoinIn: false });
     await openShell(page, `?chat=${chat.id}`, home.path);
@@ -98,7 +70,8 @@ test("Chat details' switch lets bots join in when useful: one bot answers a ques
     const joinIn = details.getByRole("switch", { name: "Bots join in when useful" }).or(details.getByRole("checkbox", { name: "Bots join in when useful" }));
     await expect(joinIn).not.toBeChecked();
     await expect(joinIn).toBeEnabled();
-    await expect(details.getByText("On: a bot may reply without being called. Off: only when called.")).toBeVisible();
+    // Off, a bot answers when called and listens for 30 minutes after (D-174).
+    await expect(details.getByText("On: a bot may reply without being called. Off: only when called, then it listens for 30 minutes.")).toBeVisible();
 
     await joinIn.click();
     await expect(joinIn).toBeChecked();
@@ -112,7 +85,7 @@ test("Chat details' switch lets bots join in when useful: one bot answers a ques
     // A question for nobody in particular: Chef, first, reads it and answers; Shopper reads Chef's answer and passes.
     const lastSaid = async () => String((await knex("messages").where({ conversation_id: chat.id, role: "user" }).orderBy("id", "desc").first())?.id);
     await say(page, "Does anyone know when the hardware shop opens on Sundays?");
-    await expect.poll(() => botMessages(knex, chat.id, home!.chef), { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect.poll(() => botMessages(knex, chat.id, home!.chef), { timeout: 20_000 }).toBe(1);
     expect(await botMessages(knex, chat.id, home.shopper)).toBe(0);
     const asked = await lastSaid();
 
@@ -139,7 +112,7 @@ test("Discuss with the bots: a card says what it may cost, Start runs a round, a
   const knex = connectTestDb();
   let home: Home | null = null;
   try {
-    home = await homeWithBen(page, knex);
+    home = await homeWithShopper(page, knex);
     const [kitchen, garden] = [`Kitchen ${home.stamp}`, `Garden ${home.stamp}`];
     const chat = await seedChat(knex, { homeId: home.homeId, title: kitchen, people: [home.owner], bots: [home.chef, home.shopper] });
     await seedChat(knex, { homeId: home.homeId, title: garden, people: [home.owner], bots: [home.chef] });

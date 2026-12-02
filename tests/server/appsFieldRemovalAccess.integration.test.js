@@ -36,11 +36,17 @@ test("a field of a private table is removed, and its impact shown, only to whom 
   for (const answer of [await impact(as(kim)), await remove(as(kim)), await remove(as(ann))]) {
     assert.deepEqual([answer.status, answer.body?.code], [403, "apps_table_private"], JSON.stringify(answer.body));
   }
-  assert.equal((await impact(as(ann))).status, 200);
+  const seen = await impact(as(ann));
+  assert.deepEqual([seen.status, seen.body], [200, {
+    field: { id: amount.id, key: "amount", label: "Amount", obsolete: false },
+    table: { key: "salaries", label: "Salaries" },
+    calculated: [],
+    uses: []
+  }], "Ann sees what removing it would touch");
   assert.equal((await knex("app_fields").where({ id: amount.id }).first("obsolete_at")).obsolete_at, null, "the field is still there");
 
   // The home's owner may change it, and removes it.
   const done = await remove(home.browser({ member: { userId, workspace } }));
-  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.deepEqual([done.status, done.body], [200, { field: { id: amount.id, label: "Amount" }, table: { id: salaries.id, label: "Salaries" }, affected: [] }]);
   assert.notEqual((await knex("app_fields").where({ id: amount.id }).first("obsolete_at")).obsolete_at, null);
 });

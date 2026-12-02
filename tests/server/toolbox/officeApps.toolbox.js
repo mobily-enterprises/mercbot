@@ -8,6 +8,7 @@ import { createFileStore } from "../../../packages/files/src/server/fileStore.js
 import { toolsDir } from "../../../packages/files/src/server/gvisor.js";
 import { createOfficeApps } from "../../../packages/files/src/server/officeApps.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
+import { testServerEnv } from "../../support/testEnv.mjs";
 
 // The office apps bots work with (D-20), in the bots' gVisor sandbox with the toolbox (D-49): a bot's app saves only
 // into its place's folders, and its previews, text, charts and voice memos come from the apps there. Needs gVisor, the
@@ -19,7 +20,7 @@ const at = (homeId, chatId, botId) => places.placeFor({ homeId, chatId, chatKind
 test("the office apps, in gVisor, save only into the bot's folders", { skip: toolboxSkip(["gvisor", "apps"]) }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-files-test-"));
   const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const apps = createOfficeApps({ store, env: process.env });
+  const apps = createOfficeApps({ store, env: testServerEnv() });
   assert.equal(await apps.available(), true, "the server finds the apps and gVisor where this machine has them");
   const session = apps.session(at(3, 12, 7));
   try {
@@ -31,7 +32,7 @@ test("the office apps, in gVisor, save only into the bot's folders", { skip: too
     const preview = await apps.pagesOf(at(3, 12, 7), "/files/chat/hello.docx");
     assert.equal(preview.pages.length, 1);
     assert.equal(preview.pages[0].subarray(1, 4).toString(), "PNG");
-    assert.match(await apps.textOf(at(3, 12, 7), "/files/chat/hello.docx"), /Hello/u);
+    assert.equal(await apps.textOf(at(3, 12, 7), "/files/chat/hello.docx"), "Hello\n");
     await apps.chartImage(at(3, 12, 7), { title: "Sales", categories: ["A", "B"], series: [{ name: "Sales", values: [3, 5] }] }, "/files/chat/chart.png");
     assert.equal((await fs.readFile(path.join(dir, "homes/3/chats/12/chart.png"))).subarray(1, 4).toString(), "PNG");
   } finally {
@@ -47,7 +48,7 @@ const PIPER = existsSync(path.join(toolsDir(process.env), "piper", "piper")) ? f
 test("a voice memo is spoken in gVisor into the bot's folder", { skip: toolboxSkip(["gvisor"]) || PIPER }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-memo-test-"));
   const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const apps = createOfficeApps({ store, env: process.env });
+  const apps = createOfficeApps({ store, env: testServerEnv() });
   try {
     const memo = await apps.voiceMemo(at(3, 12, 7), "Hello from the sandbox.", "/files/chat/Voice/memo.wav");
     assert.ok(memo.seconds > 0.5, JSON.stringify(memo));

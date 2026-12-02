@@ -74,11 +74,14 @@ test("an empty field is \"\" in formulas: == \"\" finds no value, != \"\" a valu
   const slots = { parent: "string_3", due: "date_2" };
   const sql = (where) => knex("records")
     .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables: {}, values: {} }, (field) => `records.${slots[field]}`, knex))
-    .toSQL().toNative().sql;
-  assert.match(sql('=parent == ""'), /\("records"\."string_3" is null or "records"\."string_3" = \$1\)/u);
-  assert.match(sql('=parent != ""'), /\("records"\."string_3" is not null and "records"\."string_3" <> \$1\)/u);
-  assert.match(sql('=due == ""'), /\("records"\."date_2" is null\)/u);
-  assert.match(sql('=due != "" && due < "2026-01-01T00:00:00Z"'), /\("records"\."date_2" is not null\)\) and \("records"\."date_2" < \$1\)/u);
+    .toSQL().toNative();
+  assert.deepEqual(sql('=parent == ""'), { sql: 'select * from "records" where (("records"."string_3" is null or "records"."string_3" = $1))', bindings: [""] });
+  assert.deepEqual(sql('=parent != ""'), { sql: 'select * from "records" where (("records"."string_3" is not null and "records"."string_3" <> $1))', bindings: [""] });
+  assert.deepEqual(sql('=due == ""'), { sql: 'select * from "records" where (("records"."date_2" is null))', bindings: [] });
+  assert.deepEqual(sql('=due != "" && due < "2026-01-01T00:00:00Z"'), {
+    sql: 'select * from "records" where ((("records"."date_2" is not null)) and ("records"."date_2" < $1))',
+    bindings: ["2026-01-01T00:00:00Z"]
+  });
 });
 
 test("a filter asks only what its field's slot can answer: a number's or a yes/no's empty is null, and only a list holds a tag", () => {
@@ -267,7 +270,7 @@ test("a member's screens read who they are as me; a public screen reads its visi
   ], "a public screen has no me");
 });
 
-test("formulas see a person as their id and tags as a list; screens show names, tags and times", () => {
+test("formulas see a person as their id and tags as a list; screens show names, tags and times", (context) => {
   const owner = table.fields[0];
   const tags = table.fields[3];
   const due = table.fields[5];
@@ -277,7 +280,14 @@ test("formulas see a person as their id and tags as a list; screens show names, 
   assert.deepEqual(formulaValue(tags, ["a"]), ["a"]);
   assert.equal(showValue(owner, { id: "12", label: "Ana" }), "Ana");
   assert.equal(showValue(tags, ["a", "b"]), "a, b");
-  assert.match(showValue(due, "2026-11-24T08:30:00.000Z"), /2[45] Nov 2026, \d{2}:\d{2}/u, "in the reader's zone");
+  // A moment shows in the reader's own time zone: this process's, here Sydney's, where 08:30 UTC is 19:30.
+  const zone = process.env.TZ;
+  context.after(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+  process.env.TZ = "Australia/Sydney";
+  assert.equal(showValue(due, "2026-11-24T08:30:00.000Z"), "24 Nov 2026, 19:30", "in the reader's zone");
 });
 
 test("formulas see a file or picture by its name, and screens show its name", () => {

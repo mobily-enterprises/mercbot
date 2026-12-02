@@ -1,13 +1,12 @@
-import { MADE_UP, expect, test, type Page, type Route } from "./harness";
+import { HOME, MADE_UP, expect, test, type Page, type Route } from "./harness";
 
 // Settings → Vault's Import from a CSV file and its contact form's Scan with camera and Upload a
 // photo (D-17), on the Test Preview target. The photo reader's answer is made up here (the target's stand-in
 // model would read any photo as one made-up contact); the import saves for real, and each test deletes what it added.
 // Chromium's own stand-in camera (a moving test picture) plays the camera. Run with:
 // vibe64-helper playwright --target test-app test tests/e2e/vault.spec.ts
-const HOME = "/w/you";
 // The home's Vault (D8), at the home's address.
-const VAULT = "/api/w/you/vault";
+const VAULT = `/api${HOME}/vault`;
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({
   apiGuard: true,

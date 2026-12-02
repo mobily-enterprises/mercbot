@@ -28,8 +28,9 @@ const WATCH_FIELDS = [
  * belongs to that chat (D13): whoever can open the chat sees it, and it runs as the person who made it
  * (R4). Every server runs the evaluation loop; a watch is
  * claimed with SKIP LOCKED, reads the changes recorded since its cursor, and queues at most one
- * bot task per claim, all in one transaction (D-15). The cursor is a transaction horizon (see the
- * apps_automation migration), so every change is seen exactly once. Every method takes the call's
+ * bot task per claim, all in one transaction (D-15). The cursor is the database's change horizon (the handles'
+ * changeHorizon: below it, every transaction that could write this database had finished; another database's on the
+ * same server holds nothing back, D-210), so every change is seen exactly once. Every method takes the call's
  * options last; the loop runs in each home's system context.
  * @param {object} dependencies
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} dependencies.resources the apps

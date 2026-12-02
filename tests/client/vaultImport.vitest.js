@@ -44,7 +44,10 @@ describe("Import from a CSV file", () => {
     });
     // A login file's "name" is the site's when there's no URL column, but never both website and username.
     expect(matchColumns("login", ["Title", "Login", "Password"])).toEqual({ website: 0, username: 1, password: 2, notes: -1 });
-    expect(matchColumns("contact", ["Name", "E-mail Address", "Mobile Phone", "Zip"])).toMatchObject({ fullName: 0, email: 1, phone: 2, postalCode: 3, label: -1 });
+    // "E-mail Address" is the email, never the address too.
+    expect(matchColumns("contact", ["Name", "E-mail Address", "Mobile Phone", "Zip"])).toEqual({
+      label: -1, fullName: 0, address: -1, address2: -1, city: -1, region: -1, postalCode: 3, country: -1, email: 1, phone: 2
+    });
   });
 
   it("previews what will be saved and which rows can't be, by the server's own rules", () => {

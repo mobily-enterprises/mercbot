@@ -6,7 +6,7 @@ import { createComputerManager } from "../../packages/computer/src/server/comput
 // every sleep and Deploy (the person: one computer per bot, its tabs, cookies and apps as it left them). Putting a
 // computer away keeps which apps its desktop had open (its sandbox lists them, openApps.js) with its saved browser, and
 // a wake opens each again, in the order they were opened. These run through the manager with stand-ins for the desktop
-// and Chrome; tests/server/toolbox/desktopApps.test.js lists and reopens real apps in gVisor.
+// and Chrome; tests/server/toolbox/desktopApps.toolbox.js lists and reopens real apps in gVisor.
 
 const NOTES = Object.freeze({ app: "word", file: "/files/chat/notes.docx" });
 const BUDGET = Object.freeze({ app: "sheet", file: "/files/chat/budget.xlsx" });

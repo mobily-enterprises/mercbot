@@ -4,7 +4,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { testServerEnv, withoutOutsideSettings } from "../support/testEnv.mjs";
+import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
+import { testPreviewEnv, testServerEnv, withoutOutsideSettings } from "../support/testEnv.mjs";
 
 // A test's own server or feature takes only the test database's connection and the machine's basics from the test's
 // process (tests/support/testEnv.mjs): .env and a session's Development Env hold real keys, and a server given them
@@ -36,7 +37,39 @@ test("a test's server env keeps the database's connection and the toolbox, and n
   );
 });
 
-// A node suite's test processes (testRun.mjs's global setup) take from .env only the test database's connection, where
+// A test's server logs only what a person reading a passing run needs, its warnings and errors, not every request
+// (server/lib/loggerOptions.js takes its level from LOG_LEVEL); a run that asks for more (LOG_LEVEL=debug) gets it.
+test("a test's server logs warnings and errors only, unless the run asks for more", (context) => {
+  const level = process.env.LOG_LEVEL;
+  context.after(() => {
+    if (level === undefined) delete process.env.LOG_LEVEL;
+    else process.env.LOG_LEVEL = level;
+  });
+  delete process.env.LOG_LEVEL;
+  assert.equal(buildLoggerOptions(testServerEnv()).level, "warn");
+  process.env.LOG_LEVEL = "debug";
+  assert.equal(buildLoggerOptions(testServerEnv()).level, "debug");
+});
+
+// A Test Preview the browser suite starts (tests/e2e/globalSetup.mjs) takes the test database's connection and the
+// machine's basics from the run's process, and the run's own settings (its Vault key, its template's migrations), and
+// nothing else of it: whatever the shell or a session gives the run never reaches the Preview.
+test("a Test Preview the browser suite starts takes none of the run's process's settings", (context) => {
+  const before = Object.assign({}, process.env);
+  context.after(() => {
+    for (const name of Object.keys(process.env)) if (!(name in before)) delete process.env[name];
+    Object.assign(process.env, before);
+  });
+  Object.assign(process.env, PARENT, { DB_HOST: "db.test", DB_NAME: "development", TEST_DB_NAME: "copy_1", MERCBOT_VAULT_KEY: "parent-vault" });
+  const env = testPreviewEnv({ database: "copy_e0", dataDir: "/run/data-0", settings: { MERCBOT_VAULT_KEY: "run-vault", MERCBOT_TEST_PACKAGE_MIGRATIONS: "[]" } });
+  assert.deepEqual(Object.keys(PARENT).filter((name) => name in env), [], "no setting of the run's process");
+  assert.deepEqual(
+    [env.DB_HOST, env.DB_NAME, env.BROWSER_TEST_DB_NAME, env.TEST_DB_NAME, env.MERCBOT_TEST_DATA_DIR, env.MERCBOT_VAULT_KEY, env.MERCBOT_TEST_PACKAGE_MIGRATIONS],
+    ["db.test", "development", "copy_e0", "copy_e0", "/run/data-0", "run-vault", "[]"]
+  );
+});
+
+// A node suite's test processes (its global setup, nodeRun.mjs) take from .env only the test database's connection, where
 // the copy runs and its session secret; every other setting .env names is empty, so a later load of .env fills none,
 // and so is every credential the shell gives, a payment provider's test-mode key included.
 test("a test process takes no outside service's setting from .env or the shell", async (context) => {
@@ -82,17 +115,15 @@ test("this test process holds no credential", () => {
 });
 
 // Child processes running the project's own scripts and tools get the test process's environment with their own
-// settings on top (each blanks what it must), and so do the browser suite's Test Previews, which load .env themselves
-// and empty every credential but a payment provider's test-mode key (tests/support/start-test-app.mjs, D-116); a server
-// or feature a test starts in its own process never does.
+// settings on top (each blanks what it must); a server or feature a test starts, in its own process or another, and the
+// browser suite's Test Previews (testPreviewEnv), never do.
 const SCRIPT_RUNS = new Set([
   "tests/agent-evals/hard/notes-api/judge.mjs",
-  "tests/e2e/globalSetup.mjs",
   "tests/server/hostingScript.test.js",
   "tests/server/sessionLog.test.js",
   "tests/server/storeToolbox.test.js",
   "tests/server/templateChecks.test.js",
-  "tests/server/toolbox/fileMoves.integration.test.js",
+  "tests/server/toolbox/fileMoves.toolbox.js",
   "tests/server/toolboxRun.test.js",
   "tests/server/toolsStore.test.js",
   "tests/server/xtermWindow.test.js"
@@ -106,11 +137,14 @@ function testFiles(folder) {
   });
 }
 
-// testEnv.mjs reads this process's environment to keep what it may; publicUrl.test.js tests resolveRuntimeEnv itself.
-const READS_THE_WHOLE = new Set(["tests/support/testEnv.mjs", "tests/server/publicUrl.test.js"]);
+// testEnv.mjs reads this process's environment to keep what it may; publicUrl.test.js tests resolveRuntimeEnv itself;
+// start-test-app.mjs is the Test Preview server, which hands its own, already stripped, environment to the steps it runs.
+const READS_THE_WHOLE = new Set(["tests/support/testEnv.mjs", "tests/server/publicUrl.test.js", "tests/support/start-test-app.mjs"]);
 
 test("no test starts a server or feature on the test process's whole environment", () => {
-  const whole = [["...", "process.env"], ["Object.entries(", "process.env)"], ["resolveRuntimeEnv", "()"]].map((parts) => parts.join(""));
+  // Spread, read whole, or handed over as a feature's own environment (the process's whole env as `env` or `runtimeEnv`).
+  const whole = [["...", "process.env"], ["Object.entries(", "process.env)"], ["resolveRuntimeEnv", "()"], ["env: ", "process.env"], ["Env: ", "process.env"]]
+    .map((parts) => parts.join(""));
   const copying = testFiles("tests").filter((file) => {
     if (SCRIPT_RUNS.has(file) || READS_THE_WHOLE.has(file)) return false;
     const text = readFileSync(path.join(ROOT, file), "utf8");

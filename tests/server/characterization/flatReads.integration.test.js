@@ -60,11 +60,12 @@ async function counted(path, list, expected) {
 
 test("the Team list and the chat list send as many statements with 200 bots in 200 chats as with 10", async () => {
   await botsInChats(10, "Few");
-  await counted("/bots", "bots", 10); // the first read may warm caches
-  const few = { bots: await counted("/bots", "bots", 10), chats: await counted("/chats", "chats", 10) };
+  // The Team list holds the home's main bot too (seed.mjs).
+  await counted("/bots", "bots", 11); // the first read may warm caches
+  const few = { bots: await counted("/bots", "bots", 11), chats: await counted("/chats", "chats", 10) };
   await botsInChats(190, "More");
   // The chat list answers a page of 100 (chatRepository.js), read like the page of 10.
-  const many = { bots: await counted("/bots", "bots", 200), chats: await counted("/chats", "chats", 100) };
+  const many = { bots: await counted("/bots", "bots", 201), chats: await counted("/chats", "chats", 100) };
   assert.deepEqual(many, few, `200 bots in 200 chats took ${JSON.stringify(many)} statements, 10 took ${JSON.stringify(few)}`);
 });
 

@@ -309,8 +309,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsBotTools.integration.test.js`
 - `tests/server/appsStudy.integration.test.js`
 - `tests/server/appsShopping.integration.test.js`
-- `tests/server/toolbox/appsLearnToProgram.integration.test.js`
-- `tests/server/toolbox/appsLlmCourse.integration.test.js`
+- `tests/server/toolbox/appsLearnToProgram.toolbox.js`
+- `tests/server/toolbox/appsLlmCourse.toolbox.js`
 - `tests/server/teams.integration.test.js`
 - `tests/server/appsTemplateBots.integration.test.js`
 - `tests/server/appsUpgrades.test.js`

@@ -11,6 +11,8 @@ import { __testables } from "../../../packages/files/src/server/shell.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 
 const { LIMITS } = __testables;
+// What the long command below prints: 40,000 numbered lines, one of 200,000 characters, and its last.
+const WHOLE = `${Array.from({ length: 40000 }, (_, n) => `line ${n + 1}\n`).join("")}${"x".repeat(200000)}\nthe end\n`;
 const SKIP = toolboxSkip(["gvisor"]);
 
 // A command's whole output (D-48): when run_command's result is cut, all of it is the file
@@ -51,10 +53,10 @@ test("a cut command output is kept whole at /runs and read only by its own bot i
   const run = await go(mine, "seq 1 40000 | sed 's/^/line /'; head -c 200000 /dev/zero | tr '\\0' 'x'; echo; echo the end");
   assert.equal(run.truncated, true);
   const whole = await shell.wholeOutputOf({ id: run.run, chatBotId: seatOf(mine) });
-  assert.ok(whole.startsWith("line 1\nline 2\n") && whole.includes("line 40000\n") && whole.trimEnd().endsWith("the end"), "all of it, through the very long line");
+  assert.equal(whole, WHOLE, "all of it, through the very long line");
   const grepped = await go(mine, `grep -c '^line ' /runs/${run.run}.log; grep -n '^line 20000$' /runs/${run.run}.log; touch /runs/x 2>&1 | head -1`);
   assert.match(grepped.output, /^40000\n20000:line 20000\n/u, "the middle is there, and grep works on it");
-  assert.match(grepped.output, /Read-only file system|Permission denied/u, "and the bot can't change it");
+  assert.match(grepped.output, /^touch: cannot touch '\/runs\/x': Read-only file system$/mu, "and the bot can't change it");
 
   // Its own seat reads it; the same bot in another chat, another home and a seat that isn't one read nothing.
   const found = await commandOutput(run.run, seatOf(mine), inHome(homeId));

@@ -1,11 +1,10 @@
-import { directChat, expect, shell, test, type Page } from "./harness";
+import { HOME, directChat, expect, shell, test, type Page } from "./harness";
 
 // The bot templates' honest badge (D-43, D-79), where people choose a bot: the gallery, a template's page, and the
 // preview before Add bot. A Test Preview's own results (tests/support/start-test-app.mjs) have Pantry, the weekly meal
 // planner, passing its end-to-end check today, Fernhill failing it, and nothing else; people see only the badge, never
 // the checks themselves (D-79). Run with:
 // vibe64-helper playwright --target test-app test tests/e2e/templates.spec.ts
-const HOME = "/w/you";
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 

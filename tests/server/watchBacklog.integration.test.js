@@ -128,7 +128,7 @@ test("a watch fired every 5 seconds for 10 minutes runs at most 30 times in the 
   const hot = [...tasks.values()].filter((task) => task.home === "spam");
   const orders = [...tasks.values()].filter((task) => task.home === "shop");
   const worked = hot.filter((task) => task.worked);
-  assert.ok(pausedAt, "the runaway watch paused itself");
+  assert.equal(pausedAt, 31, "the runaway watch paused itself at its 31st firing");
   assert.equal(hot.length, 31, "its firings until the one over its limit: 30 counted, runs and waiting tasks, and that one");
   // At most 30 in the hour: the runner, a run every 15 seconds, got to 10 of them before the 31st firing paused the watch,
   // and the 21 others never ran the bot.

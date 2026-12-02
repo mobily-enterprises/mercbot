@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { toolSchema } from "@jskit-ai/agent/server";
+import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { buildBuilderTools } from "../../packages/bots/src/server/builderTools.js";
+import { SCRIPT_GUIDE } from "../../packages/bots/src/server/scriptWriter.js";
 
 // The Builder's script abilities live in its instructions, so a long chat never drops them (owner,
 // 2026-10-29); other bots don't get them.
@@ -40,7 +43,6 @@ test("the Builder is told to say what a calculated field can and can't do, and t
 // field option, schedule and host call, the patterns to use them for, and what an owner or admin must switch on. This
 // checks the wording the model gets; no model is called.
 test("the Builder knows what apps can do now, and when to use each", async () => {
-  const { readFile } = await import("node:fs/promises");
   const builder = instructionsFor({ id: "1", name: "Bea", isBuilder: true });
   for (const phrase of [
     "\"=params.event\"", "\"search\": true", "time zone", "\"=quantity <= reorder_level\"", "line items", "roll-up field", "board", "calendar", "timeline",
@@ -55,14 +57,14 @@ test("the Builder knows what apps can do now, and when to use each", async () =>
     "notify.member", "docs.pdf", "attach", "Private tables", "app's draft", "people.me", "\"15min\"", "addDays", "\"by\": \"week\" | \"month\""
   ]) assert.ok(skill.toLowerCase().includes(phrase.toLowerCase()), `skill: ${phrase}`);
 
-  const { SCRIPT_GUIDE } = await import("../../packages/bots/src/server/scriptWriter.js");
   for (const phrase of ["people.me()", "notify.member", "notify.email", "docs.pdf", "attach:", "a rule has half a second", "all or nothing", "today() → \"YYYY-MM-DD\": today's date in the home's time zone"]) {
     assert.ok(SCRIPT_GUIDE.includes(phrase), `script guide: ${phrase}`);
   }
 
   const tools = buildBuilderTools({ apps: {}, call: {}, actor: async () => null, ctx: async () => null, failed: (error) => ({ error }), after: [], scriptModel: null });
   const shown = (tool) => `${tool.description}\n${JSON.stringify(toolSchema(tool.inputSchema))}`;
-  for (const phrase of ["rollup", "min", "max", "pattern", "patternMessage", "unique"]) assert.ok(shown(tools.fieldAdd).includes(phrase), `field_add: ${phrase}`);
+  const fieldAdd = Object.keys(toolSchema(tools.fieldAdd.inputSchema).properties);
+  for (const name of ["rollup", "min", "max", "pattern", "patternMessage", "unique"]) assert.ok(fieldAdd.includes(name), `field_add takes ${name}`);
   assert.match(shown(tools.fieldChecks), /required, min, max, pattern/u);
   assert.match(shown(tools.scriptSave), /goes into the app's draft/u);
 
@@ -78,47 +80,39 @@ test("the Builder knows what apps can do now, and when to use each", async () =>
 // Progress bars, celebrations and reading a record's file (D-143): the Builder's skill says how to write each and when,
 // its instructions name them among the patterns, and the script writer knows docs.text. No model is called.
 test("the Builder knows progress bars, celebrations and reading a record's file as text", async () => {
-  const { readFile } = await import("node:fs/promises");
   const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   for (const phrase of ["progress (value, max, label)", "{ \"celebrate\": ", "docs.text({ record: { table, id }, field })"]) {
     assert.ok(skill.includes(phrase), `skill: ${phrase}`);
   }
   const builder = instructionsFor({ id: "1", name: "Bea", isBuilder: true });
   for (const phrase of ["a progress bar", "\"celebrate\"", "docs.text"]) assert.ok(builder.includes(phrase), `rules: ${phrase}`);
-  const { SCRIPT_GUIDE } = await import("../../packages/bots/src/server/scriptWriter.js");
   assert.ok(SCRIPT_GUIDE.includes("await docs.text({ record: { table, id }, field }) → { name, text, more }"), "script guide: docs.text");
 });
 
 // An app's own bot and a link field's choices from a list (D-144): the skill and the script guide say how they work.
 test("the Builder knows a link field's choices from a list, and that an app's AI work goes to its own bot", async () => {
-  const { readFile } = await import("node:fs/promises");
   const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   for (const phrase of ['"choices": "=data.', "the app's own bot"]) assert.ok(skill.includes(phrase), `skill: ${phrase}`);
-  const { SCRIPT_GUIDE } = await import("../../packages/bots/src/server/scriptWriter.js");
   assert.ok(SCRIPT_GUIDE.includes("\"default\" is the app's own bot when it came with one, else the home's main one"), "script guide: default bot");
 });
 
 // Each person's own (D-145): the Builder makes a table personal for anything that's each person's, and never filters by
 // who is looking itself. Its skill, its instructions and the script guide say so.
 test("the Builder makes each person's own data a personal table, never a filter by who is looking", async () => {
-  const { readFile } = await import("node:fs/promises");
   const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   for (const phrase of ['"personal": true', "never filter by me.id yourself", "progress, answers, scores, votes, preferences"]) assert.ok(skill.includes(phrase), `skill: ${phrase}`);
   const builder = instructionsFor({ id: "1", name: "Bea", isBuilder: true });
   assert.ok(builder.includes("each person's own") && builder.includes("personal table"), "rules: personal tables");
-  const { SCRIPT_GUIDE } = await import("../../packages/bots/src/server/scriptWriter.js");
   assert.ok(SCRIPT_GUIDE.includes("A job adding to a personal table sets whose"), "script guide: personal tables");
 });
 
 // Programs on the app's bot's computer (D-146): the skill says how and when, with the app's own files read-only, the
 // instructions name it among the patterns, and the script writer knows computer.run. No model is called.
 test("the Builder knows how an app runs a program on its bot's computer", async () => {
-  const { readFile } = await import("node:fs/promises");
   const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   for (const phrase of ["computer.run({ command, files", "\"computer\": { \"files\""]) assert.ok(skill.includes(phrase), `skill: ${phrase}`);
   const builder = instructionsFor({ id: "1", name: "Bea", isBuilder: true });
   assert.ok(builder.includes("computer.run"), "rules: computer.run");
-  const { SCRIPT_GUIDE } = await import("../../packages/bots/src/server/scriptWriter.js");
   assert.ok(SCRIPT_GUIDE.includes("await computer.run({ command, files, recordFiles, seconds, bring, keep }) → { exitCode, output, seconds, timedOut, files, kept }"), "script guide: computer.run");
 });
 
@@ -144,7 +138,6 @@ test("script_save asks for its key plainly, and a save without one says what to 
 // rows feed a list, the walk round a shop and a shop run, Running low as the list's supporting pane, a row's actions by
 // its state, a whole app's checklist before it says it's done, and waiting for the answer to its own question.
 test("the Builder's skill says how a whole app is built, and to wait for the answer to its own question", async () => {
-  const { readFile } = await import("node:fs/promises");
   const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   const scripts = skill.slice(skill.indexOf("Scripts (logic formulas can't express"));
   assert.match(scripts, /A list of objects feeds a list \("rows": "=data\.best", "title": "=row\.<name>"\) \(or a table only to compare figures/u);
@@ -173,8 +166,6 @@ test("the Builder's skill says how a whole app is built, and to wait for the ans
 // An app's own light tests (D-175): the Builder is told to keep each tryout that worked as one, how, and how many; the two
 // tools say what a cheap model needs to give them; and the skill's one example is a test that passes the save check.
 test("the Builder is told to keep tryouts as a few light tests, with the tools that say how", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const { checkApp } = await import("../../packages/apps/src/shared/check.js");
   const builder = instructionsFor({ id: "1", name: "Bea", isBuilder: true });
   assert.ok(builder.includes("Keep each tryout that worked as a light test with app_test_save"), "rules: tests");
   assert.ok(!instructionsFor({ id: "2", name: "Otto" }).includes("app_test_save"), "only the Builder keeps tests");

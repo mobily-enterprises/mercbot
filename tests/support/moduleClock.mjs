@@ -49,24 +49,36 @@ export function moduleClock(context, file) {
   context.mock.method(performance, "now", () => (ours() ? now : real.now()));
 
   const due = (end) => [...pending].filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
+  const timeouts = () => [...pending].filter((timer) => !timer.every);
+  /** Moves the clock `ms` on: each timer whose time comes runs, in order, and what it starts gets a turn of the event loop. */
+  async function advance(ms) {
+    const end = now + ms;
+    for (let timer = due(end); timer; timer = due(end)) {
+      now = timer.at;
+      if (timer.every) timer.at += timer.every;
+      else pending.delete(timer);
+      timer.run();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    now = end;
+  }
   return {
     /** The module's timers still waiting (an interval waits until cleared). */
     pending,
     /** Every timer the module set. */
     made,
     /** How many of its setTimeouts wait now. */
-    timeouts: () => [...pending].filter((timer) => !timer.every).length,
-    /** Moves the clock `ms` on: each timer whose time comes runs, in order, and what it starts gets a turn of the event loop. */
-    async advance(ms) {
-      const end = now + ms;
-      for (let timer = due(end); timer; timer = due(end)) {
-        now = timer.at;
-        if (timer.every) timer.at += timer.every;
-        else pending.delete(timer);
-        timer.run();
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-      now = end;
+    timeouts: () => timeouts().length,
+    advance,
+    /**
+     * Waits, a turn of the event loop at a time, until the module has set a timeout (a wait it begins next), then moves
+     * the clock `ms` on. Answers the timeouts that were waiting then and wait still: none when `ms` was their length.
+     */
+    async passTimeout(ms) {
+      while (!timeouts().length) await new Promise((resolve) => setImmediate(resolve));
+      const waiting = timeouts();
+      await advance(ms);
+      return waiting.filter((timer) => pending.has(timer));
     }
   };
 }

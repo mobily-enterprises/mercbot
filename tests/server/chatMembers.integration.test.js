@@ -103,7 +103,7 @@ test("people and bots are added and removed; a direct chat takes no one else; th
   // A public chat stays when its people leave: everyone in the home can still open it.
   const garden = await records.chats.create({ title: "Garden" }, asAnna);
   assert.equal(await records.chats.removePerson(garden.id, anna, asAnna), false);
-  assert.ok(await records.chats.find(garden.id, asBen));
+  assert.equal(String((await records.chats.find(garden.id, asBen))?.id), String(garden.id));
 });
 
 test("the everyone chat has every member; joining and leaving the home follow it, and leaving tidies up", async (context) => {
@@ -176,7 +176,9 @@ test("the chat routes' service: anyone in a chat adds, its maker and the home's 
   // Carla isn't in it: she reads it (public) but adds no one until she joins.
   assert.equal((await chats.get(kitchen.id, asCarla)).chat.place, null);
   await assert.rejects(chats.addPerson(kitchen.id, carla, asCarla), { statusCode: 403, code: "bots_chat_join_first" });
-  assert.ok((await chats.join(kitchen.id, asCarla)).chat.place, "joined, she has a place in it");
+  assert.deepEqual((await chats.join(kitchen.id, asCarla)).chat.place, {
+    readUpTo: null, unread: false, mentioned: false, pinPosition: null, sectionId: null, hidden: false, muted: false
+  }, "joined, she has a place in it");
   assert.deepEqual(heard.pop().keys, [anna, ben, carla].sort((a, b) => a - b));
 
   // Only its maker (Ben) and the home's owners and admins (Anna) manage it.
@@ -184,7 +186,7 @@ test("the chat routes' service: anyone in a chat adds, its maker and the home's 
   await assert.rejects(chats.removePerson(kitchen.id, ben, asCarla), { statusCode: 403 });
   assert.equal((await chats.rename(kitchen.id, "Kitchen reno", asAnna)).chat.title, "Kitchen reno");
   assert.equal((await chats.rename(kitchen.id, "Kitchen 2", asBen)).chat.title, "Kitchen 2");
-  assert.equal((await chats.removePerson(kitchen.id, carla, asAnna)).chat.people.length, 2);
+  assert.deepEqual((await chats.removePerson(kitchen.id, carla, asAnna)).chat.people.map((person) => person.userId).sort((a, b) => a - b), both);
   assert.deepEqual(heard.at(-2), { keys: [carla], type: "chat", chatId: kitchen.id, change: "members" }, "who was taken out hears too");
   // Archived (a Public chat, by an owner), its bots' work there pauses, once, and it takes no members; unarchived, its
   // work stays paused, to be resumed there.
@@ -437,7 +439,7 @@ test("joining a public room, as opening a faded one does, brings its news; befor
   await chats.join(lounge.id, asBen);
   told.length = 0;
   await seats.tell(lounge.id, { type: "messages" }, asAnna);
-  assert.equal(heardBy(ben).length, 1);
+  assert.deepEqual(told, [{ keys: [anna, ben].sort((a, b) => a - b), type: "messages", chatId: lounge.id }], "Anna and Ben hear it");
   // He leaves: no more.
   await chats.leave(lounge.id, asBen);
   told.length = 0;

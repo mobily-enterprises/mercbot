@@ -101,10 +101,11 @@ answer. Numbers never change; a later decision that changes an earlier one says 
 - **Tests:** JSKIT's test rules apply ([Test files run in parallel](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-files-run-in-parallel),
   [Test databases are prepared once](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-databases-are-prepared-once), the
   [speed pass](https://mobily-enterprises.github.io/jskit-ai/guide/framework/speed-pass)); README's "Check changes" says how Mercbot's suites apply them. While
-  working, run only the files a change touches (`npm run test:files -- <files>`, `npx vitest run <file>`,
-  `npx playwright test <spec>`); the whole suite (`npm run verify`, the Stack's Verification) runs once, at the end,
+  working, run only the files a change touches (`npm test -- <files>`, `npx vitest run <file>`, and a browser
+  spec as the JSKIT block above says for this host: on Vibe64 `vibe64-helper playwright --target test-app test <spec>`); the whole suite (`npm run verify`, the Stack's Verification) runs once, at the end,
   with the person's OK.
-  Each database test file and browser worker gets its own copy of a template migrated once
+  Each node test file gets its own copy of `TEST_DB_NAME`, restored from JSKIT's snapshot of the migrations and the
+  test users (`jskit test --databases`, `knexfile.js`), and each browser worker its own copy of a template migrated once
   (`tests/support/testDatabase.mjs`), so no test migrates. Tests never reach a real outside service: AI, mail, sign-in
   providers, Google Drive and Sedna are the stand-ins in `tests/support/` and `tools/standInModel.mjs`, and a server
   or feature a test starts gets `testServerEnv()` (`tests/support/testEnv.mjs`) with the settings the test sets, never

@@ -11,8 +11,9 @@ import { startFakeSedna } from "./fakeSedna.mjs";
 import { testPreviewExtensions } from "./testPreviewExtensions.mjs";
 
 // Test Preview (Outputs target `test-app`): the app on the disposable test database, for browser
-// suites that write data. It refuses to start unless it is really connected to TEST_DB_NAME (and
-// that isn't the development database), turns off every outside effect (Turnstile, sign-in providers; the AI
+// suites that write data. It refuses to start unless it is really connected to its test database (and
+// that isn't the development database): BROWSER_TEST_DB_NAME, the browser runs' own, where it is set (a managed run's
+// specs read the same one), else TEST_DB_NAME, turns off every outside effect (Turnstile, sign-in providers; the AI
 // and Google Drive are replaced by local stand-ins), keeps files in .data-test, migrates, and makes its fixtures (its
 // one person and their home's data) before the app answers. It opens with its key, as a person's own copy does: the
 // Preview identity (tools/preview-identity .data-test) and the browser suite take it from its data folder. Usage:
@@ -28,12 +29,19 @@ const dataDir = String(process.env.MERCBOT_TEST_DATA_DIR || "").trim() || ".data
 
 loadEnvFile();
 
-const testDatabase = String(process.env.TEST_DB_NAME || "").trim();
+const testDatabase = String(process.env.BROWSER_TEST_DB_NAME || process.env.TEST_DB_NAME || "").trim();
 const developmentDatabase = String(process.env.DB_NAME || "").trim();
 if (!testDatabase || testDatabase === developmentDatabase) {
-  console.error("TEST_DB_NAME must name a disposable test database, different from DB_NAME.");
+  console.error("BROWSER_TEST_DB_NAME (or TEST_DB_NAME) must name a disposable test database, different from DB_NAME.");
   process.exit(1);
 }
+
+// The Test Preview and every process it starts reach only this machine and the test database, as JSKIT's browser test
+// servers do: its test network guard (scripts/testing/network-guard.mjs, found beside the test budget its package exports)
+// refuses any other host, naming it in this log, before a name is looked up.
+const guard = await import(new URL("./network-guard.mjs", import.meta.resolve("@jskit-ai/jskit-catalog/test-budget")).href);
+Object.assign(process.env, guard.networkGuardEnvironment(process.env, "jskit browser tests"));
+guard.installNetworkGuard();
 
 // No outside service's credential reaches the Test Preview, whatever its name (tools/previewAi.mjs): only the test
 // database's password, the test runs' own secrets and a payment provider's test-mode key (D-116) stay. .env is already loaded, so this sees every variable it set.
@@ -48,10 +56,17 @@ Object.assign(process.env, {
   // A test copy (D-87), whatever .env or the shell says, as JSKIT's browser test servers run: it logs every send.
   APP_ENV: "test",
   DB_NAME: testDatabase,
+  // Its own database is the test database for it and what it starts (fixtures.mjs, testDatabase.mjs check DB_NAME
+  // against TEST_DB_NAME), whichever name it came from.
+  TEST_DB_NAME: testDatabase,
   // Connections never reach the real hub.
   MERCBOT_HUB_URL: "",
   // Notifications are on (D-133), with this run's own keys; a test copy only logs them.
   MERCBOT_PUSH_SECRET: "test-preview-push-secret",
+  // Its own session secret, never the one .env may hold for the development copy, and one whether or not .env has it:
+  // JSKIT's local auth makes one of its own where none is set, but a page's frame is signed with this setting
+  // (packages/files/src/server/pages.js), and without it every page answers 503.
+  AUTH_LOCAL_SESSION_SECRET: "test-preview-session-secret",
   // Links and providers' return address point at this target; with PORT 0, once its port is known.
   APP_PUBLIC_URL: port === "0" ? "" : publicUrl(port),
   MERCBOT_DATA_DIR: dataDir,

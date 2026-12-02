@@ -101,7 +101,7 @@ test("a one-to-one link leaves at most one live record per target, a restore and
   const carl = await gate.create(ctx, "contacts", { name: "Carl" });
   const results = await Promise.allSettled([1, 2, 3].map((n) => gate.create(ctx, "pipeline", { contact: carl.id, stage: `Race ${n}` })));
   assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
-  assert.ok(results.filter((result) => result.status === "rejected").every((result) => result.reason.code === "apps_link_unique_taken"));
+  assert.deepEqual(results.filter((result) => result.status === "rejected").map((result) => result.reason.code), ["apps_link_unique_taken", "apps_link_unique_taken"]);
 });
 
 test("an import into a one-to-one extension takes one row per target, in a fixed number of queries", async (context) => {
@@ -133,7 +133,7 @@ test("an import into a one-to-one extension takes one row per target, in a fixed
   assert.equal((await stages()).length, 64);
 });
 
-test("tags are filtered with \"x\" in tags; a date and time is one instant; a person column imports by name", async (context) => {
+test("shared fields' values: tags, a date and time, a person", async (context) => {
   const { knex, gate, ctx, tasks, idOf, userId } = await setup(context);
   await gate.create(ctx, "tasks", { title: "A", tags: ["urgent", "home"], due: "2026-11-24T09:30:00+01:00", site: "https://example.com", notes: "long ".repeat(3000) });
   await gate.create(ctx, "tasks", { title: "B", tags: "home" });
@@ -145,36 +145,46 @@ test("tags are filtered with \"x\" in tags; a date and time is one instant; a pe
     values: { state, params: {} }
   });
   const titles = async (formula, state) => (await gate.read(ctx, "tasks", { where: where(formula, state) })).records.map((record) => record[idOf(tasks, "title")]).sort();
-  assert.deepEqual(await titles('="home" in tags'), ["A", "B"]);
-  assert.deepEqual(await titles('="urgent" in tags && "home" in tags'), ["A"]);
-  assert.deepEqual(await titles("=state.tag in tags", { tag: "urgent" }), ["A"]);
-  assert.deepEqual(await titles("=state.tag in tags", { tag: "" }), []);
-  const a = (await gate.read(ctx, "tasks", { where: where('="urgent" in tags') })).records[0];
-  assert.equal(new Date(a[idOf(tasks, "due")]).toISOString(), "2026-11-24T08:30:00.000Z");
+  await context.test("tags are filtered with \"x\" in tags", async () => {
+    assert.deepEqual(await titles('="home" in tags'), ["A", "B"]);
+    assert.deepEqual(await titles('="urgent" in tags && "home" in tags'), ["A"]);
+    assert.deepEqual(await titles("=state.tag in tags", { tag: "urgent" }), ["A"]);
+    assert.deepEqual(await titles("=state.tag in tags", { tag: "" }), []);
+  });
+  await context.test("a date and time is kept as one instant", async () => {
+    const a = (await gate.read(ctx, "tasks", { where: where('="urgent" in tags') })).records[0];
+    assert.equal(new Date(a[idOf(tasks, "due")]).toISOString(), "2026-11-24T08:30:00.000Z");
+  });
 
-  const name = (await knex("users").where({ id: userId }).first("display_name", "username"));
-  const label = name.display_name || name.username;
-  const row = (title, who) => ({ [idOf(tasks, "title")]: title, [idOf(tasks, "assignee")]: who, [idOf(tasks, "due")]: "2026-12-01 10:00" });
-  const imported = await gate.importRecords(ctx, "tasks", [row("By name", label.toUpperCase()), row("By id", userId)]);
-  assert.deepEqual(imported.errors, []);
-  assert.equal(imported.imported, 2);
-  const bad = await gate.importRecords(ctx, "tasks", [row("Nobody", "No Such Person")]);
-  assert.equal(bad.errors[0].message, "Assignee: must be someone in this home.");
-  const dueOf = (await gate.read(ctx, "tasks", { page: { size: 100 } })).records.find((record) => record[idOf(tasks, "title")] === "By name")[idOf(tasks, "due")];
-  assert.equal(new Date(dueOf).toISOString(), "2026-12-01T10:00:00.000Z", "a sheet's time without a zone is UTC");
+  await context.test("a person column imports by name or id, and a sheet's time without a zone is UTC", async () => {
+    const name = (await knex("users").where({ id: userId }).first("display_name", "username"));
+    const label = name.display_name || name.username;
+    const row = (title, who) => ({ [idOf(tasks, "title")]: title, [idOf(tasks, "assignee")]: who, [idOf(tasks, "due")]: "2026-12-01 10:00" });
+    const imported = await gate.importRecords(ctx, "tasks", [row("By name", label.toUpperCase()), row("By id", userId)]);
+    assert.deepEqual(imported.errors, []);
+    assert.equal(imported.imported, 2);
+    const bad = await gate.importRecords(ctx, "tasks", [row("Nobody", "No Such Person")]);
+    assert.equal(bad.errors[0].message, "Assignee: must be someone in this home.");
+    const dueOf = (await gate.read(ctx, "tasks", { page: { size: 100 } })).records.find((record) => record[idOf(tasks, "title")] === "By name")[idOf(tasks, "due")];
+    assert.equal(new Date(dueOf).toISOString(), "2026-12-01T10:00:00.000Z", "a sheet's time without a zone is UTC");
+  });
 });
 
-test("an empty number or yes/no is found as \"\" like any field's, and only a list field is asked for a tag", async (context) => {
+test("filters on shared fields' empty values and tags", async (context) => {
   const { gate, ctx, tasks, idOf } = await setup(context);
   await gate.create(ctx, "tasks", { title: "Logged", hours: 2, done: true });
   await gate.create(ctx, "tasks", { title: "Open" });
   const keyToId = new Map(tasks.fields.map((field) => [field.key, field.id]));
   const where = (formula) => ({ plan: planToIds(compileWhere({ ...celSchema(tasks), state: {}, params: {} }, formula), keyToId), variables: { state: {}, params: {} }, values: { state: {}, params: {} } });
   const titles = async (formula) => (await gate.read(ctx, "tasks", { where: where(formula) })).records.map((record) => record[idOf(tasks, "title")]).sort();
-  assert.deepEqual(await titles('=hours == ""'), ["Open"]);
-  assert.deepEqual(await titles('=done != ""'), ["Logged"]);
-  // A text holds no tags: `"x" in title` is refused as a filter, never sent to the database as a list test.
-  assert.throws(() => where('="Logged" in title'), /can't be turned into a database query/u);
+  await context.test("an empty number or yes/no is found as \"\" like any field's", async () => {
+    assert.deepEqual(await titles('=hours == ""'), ["Open"]);
+    assert.deepEqual(await titles('=done != ""'), ["Logged"]);
+  });
+  await context.test("only a list field is asked for a tag", async () => {
+    // A text holds no tags: `"x" in title` is refused as a filter, never sent to the database as a list test.
+    assert.throws(() => where('="Logged" in title'), /can't be turned into a database query/u);
+  });
 });
 
 test("a table refuses a tags, file or picture field past the ones its storage holds, saying so, and stays as it was", async (context) => {
@@ -239,13 +249,13 @@ test("a link is made in an indexed slot, five to a table, and a sixth is refused
 test("a link stored in a plain slot keeps it, and its values, once links are declared indexed", async (context) => {
   // A connection of its own: AnyAPI's registry runs its own transactions.
   const knex = await connectTestDatabase();
-  context.after(() => knex.destroy());
   const anyapi = new AnyapiRegistry({ knex });
   const tenant = `ws:keep-${Date.now()}`;
-  const cleanUp = async () => {
+  context.after(async () => {
     await knex("any_records").where({ tenant_id: tenant }).del();
     await knex("any_resource_configs").where({ tenant_id: tenant }).del();
-  };
+    await knex.destroy();
+  });
   const before = await anyapi.registerResource({ tenant, resource: "t_old", schema: { f_link: { type: "string", nullable: true } } });
   const slot = before.fields.f_link.slot;
   assert.match(slot, /^string_\d+$/u);
@@ -253,5 +263,4 @@ test("a link stored in a plain slot keeps it, and its values, once links are dec
   const after = await anyapi.registerResource({ tenant, resource: "t_old", schema: { f_link: { type: "string", nullable: true, indexed: true } } });
   assert.equal(after.fields.f_link.slot, slot, "the same slot");
   assert.equal((await knex("any_records").where({ tenant_id: tenant }).first(slot))[slot], "42");
-  await cleanUp();
 });

@@ -23,7 +23,8 @@ npm run develop
 The schema starts from one baseline migration (`migrations/20261113120000_baseline.cjs`); later changes are forward
 migrations after it. A database migrated before that baseline can't be migrated any further (Knex finds its earlier
 migrations missing): recreate it empty, then run `npm run db:prepare` again. This covers development databases, the
-test template (`<TEST_DB_NAME>_tpl`, which a test run rebuilds by itself) and a Preview's or Test Preview's database.
+test databases (JSKIT's snapshot, `<TEST_DB_NAME>_snapshot`, and the browser suite's template, `<TEST_DB_NAME>_tpl`,
+which a test run rebuilds by itself) and a Preview's or Test Preview's database.
 
 Open Mercbot with its key, as a person's own copy opens (D-81): http://localhost:3001/open?key= followed by the key in `.data/mercbot.key`, which the first start makes. Without it, Mercbot's server answers only that Mercbot opens with `mercbot open`. `npm run build` followed by `npm start` serves a production build. `npm start` (like the `Procfile`'s web process and `npm run server`) goes through `scripts/serve.sh`, so it starts only on a host that passes the checks below. `PORT` chooses the port.
 
@@ -99,42 +100,56 @@ npm exec --no -- playwright install chromium   # once
 npm run verify
 ```
 
-`npm run verify` is the whole suite, each section once: `jskit check`, lint, the node tests (`npm test`: the files in
-`tests/server` named `<name>.test.js`), the database tests (`npm run test:database`: those named
-`<name>.integration.test.js`, as JSKIT names a database test, there and in `tests/server/characterization`), the
-toolbox tests (`npm run test:toolbox`: those in `tests/server/toolbox`, below), the migration history (`npm run
+`npm run verify` is the whole suite, each section once: `jskit check`, lint (the browser specs too, read as the
+JavaScript Node runs them: `eslint.config.mjs`), the node tests (`npm test`: JSKIT's `jskit test --databases`, which
+takes every file named as a test, `<name>.test.js`, a database test `<name>.integration.test.js` as JSKIT names one, in
+`tests/server` and `tests/server/characterization`), the toolbox tests (`npm run test:toolbox`: those in
+`tests/server/toolbox`, below), the migration history (`npm run
 test:migrations`, JSKIT's `jskit migration-history`: the whole history replayed from empty builds the schema the tests
 run on, which they never replay themselves), the client tests (`npm run test:client`) and
-the browser tests (`npm run test:e2e`), which build the production app they serve. The Stack's Verification lists the same sections. While working, run only the files a change touches, and the
+the browser tests (`npm run test:e2e`), which build the production app they serve. The Stack's Verification lists the same sections. It is JSKIT's `jskit verify`, which runs them in that order (`jskitVerify.parts` in `package.json`), stops at the first that fails, naming it, with its exit status, and records a pass for the exact tree, so a whole run on an unchanged tree runs nothing again. While working, run only the files a change touches, and the
 whole suite once at the end, with the person's OK:
 
 ```sh
-npm run test:files -- tests/server/keys.test.js tests/server/characterization/search.integration.test.js   # node files of either suite
+npm test -- tests/server/keys.test.js tests/server/characterization/search.integration.test.js   # exactly these node files
 npx vitest run tests/client/<file>.vitest.js
 npx playwright test tests/e2e/<file>.spec.ts
 ```
+
+A file or glob given to `npm test` (or any `jskit test` script) that matches no file fails the run, naming it, before
+anything runs, rather than running the whole suite in its place (`patches/`).
 
 The suites follow JSKIT's test rules: [Test files run in parallel](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-files-run-in-parallel),
 [Test databases are prepared once](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-databases-are-prepared-once) and the
 [speed pass](https://mobily-enterprises.github.io/jskit-ai/guide/framework/speed-pass). What Mercbot adds is below.
 
-The database and browser tests never write to `TEST_DB_NAME` itself. A run prepares a template beside it
-(`<TEST_DB_NAME>_tpl`): migrated and seeded with three test users once, and rebuilt only when a migration or the seed
-changes. Each test file and each browser worker then gets its own copy (`CREATE DATABASE … TEMPLATE`), dropped when
-the run ends, so files never see each other's rows. A copy's name carries a mark of the machine and the run's process
-(`<TEST_DB_NAME>_<host>r<pid>_<part>`), so a run drops only its own copies and those of this machine's runs that have
-ended, never another machine's sharing the server. The unit suite opens no database at all: its files run without the
-database settings (`withoutDatabases`, `tests/support/testEnv.mjs`). The database user needs `CREATEDB`, which Vibe64's development
-databases have. Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `TEST_DB_NAME`, in the environment or `.env`.
-A test that connects refuses unless `DB_NAME` is `TEST_DB_NAME` (`tests/support/testDatabase.mjs`), so a file run with
-the development `.env` never migrates or writes the development database.
+Every node test file gets a database of its own (JSKIT's database layer guide, [Integration test
+databases](https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/database-layer#integration-test-databases)):
+`TEST_DB_NAME` or one of its numbered copies (`<TEST_DB_NAME>_1`, `_2`, …), one for each file running at once, as
+`DB_NAME` and `TEST_DB_NAME`, restored from JSKIT's stored snapshot (`<TEST_DB_NAME>_snapshot`) before a file takes it,
+so files never see each other's rows. The snapshot holds the migrations' schema and the three test users every database
+test expects (`knexfile.js`'s `testDatabaseSchema`, `tests/support/testUsers.mjs`), and is rebuilt only when a
+migration, the seed or `package-lock.json` changes. A test needing a second database claims one
+(`connectToAnotherDatabase`, JSKIT's `claimTestDatabaseCopy`), dropped when the test ends. The run's setup
+(`tests/support/nodeRun.mjs`, `--test-global-setup`) does once what every file only reads: it takes from `.env` only
+the test database's connection and the copy's basics (`withoutOutsideSettings`, below), and finds the packages'
+migration directories for `connectTestDatabase`. The database user needs `CREATEDB`, which Vibe64's development
+databases have. Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `TEST_DB_NAME`, in the environment or `.env`. A
+file opens only its own copies: JSKIT's test database guard refuses any other name before anything connects, and a
+test that connects refuses unless `DB_NAME` is `TEST_DB_NAME` (`tests/support/testDatabase.mjs`), so a file never
+migrates or writes the development database.
 
 `npm run test:e2e` starts a Test Preview per worker (`tests/e2e/globalSetup.mjs`), each on its own copy of a
 database with the fixtures made (once a run, while the app builds), a port the system picks (or `PLAYWRIGHT_PORT`
 and the next ones, when set) and its own data folder in a temporary folder outside the source tree, opened with the
 key in that folder as its one person, as `mercbot open` opens a copy (`tools/preview-identity`). One that stops during the
 run, crashed or killed, says so in the suite's output, with its pid, its exit code or signal and its log's end, and its
-log is kept in `test-results/test-preview-<worker>.log` (`tests/support/testPreviewWatch.mjs`). A Test Preview clears every
+log is kept in `test-results/test-preview-<worker>.log` (`tests/support/testPreviewWatch.mjs`). The run gives each only
+the test database's connection, the machine's basics and its own settings (`testPreviewEnv`, `tests/support/testEnv.mjs`),
+never the rest of its own environment. A spec owns what it makes there: what it adds to the fixtures' home (an
+installed app, a room, a bot) it takes away when it ends (`tests/support/homeAdditions.mjs`), and one that would change
+the fixtures' own data makes its own beside them (`tests/support/ownViews.mjs`), so the next spec on the same Test
+Preview finds the home as the fixtures made it. A Test Preview clears every
 credential-shaped variable (`*_API_KEY`, `*_CLIENT_ID`, `*_CLIENT_SECRET`, `*_TOKEN` and the like), mail and the hub
 address, so no real model, mail or sign-in key reaches it; only a payment provider's test-mode key (`sk_test_…`,
 `rk_test_…`) stays, since it can't move money (D-116). Every kind of AI is Mercbot's stand-in model
@@ -142,17 +157,28 @@ address, so no real model, mail or sign-in key reaches it; only a payment provid
 provider: each kind names its provider, with no key. A Preview (`npm run develop`) does the same but keeps its AI keys
 (D-118): a kind of AI with its key in .env uses its provider, so its bots work for real; a kind without one is the
 stand-in. A test-mode payment key lets payments be tried there. Vibe64's managed run
-(`vibe64-helper playwright --target test-app`) uses its one Test Preview instead, one spec at a time.
+(`vibe64-helper playwright --target test-app`) uses its one Test Preview instead, one spec at a time, on the browser test
+database (`BROWSER_TEST_DB_NAME`, which the Stack's database resource binds, apart from the node tests' `TEST_DB_NAME`):
+the Test Preview serves it and the specs that seed or check their own rows open the same one. A Test Preview, as every
+process it starts and the client tests, reaches only this machine and the test database: JSKIT's test network guard,
+which `jskit test` gives its own processes, refuses any other host, naming it (`tests/support/start-test-app.mjs`,
+`tests/client/networkGuard.js`).
 
-Every suite has coarse time bounds, about five times what the test machines measure when busy, so only something
-clearly broken trips them: a hang, a process that stays alive after its tests, minutes where seconds are normal. A test
-file still running at its bound is stopped, and a node suite whose files' times summed are past its own bound fails
-(`tests/support/unitRun.mjs`, `tests/support/databaseRun.mjs`): the work they did, which doesn't depend on how many
-files the machine's test budget runs at once, as the suite's wall time does. Playwright has its `timeout` and
+Every suite has coarse time bounds, so only something clearly broken trips them: a hang, a process that stays alive
+after its tests, minutes where seconds are normal. The node suites have JSKIT's (`jskit test`, its defaults, which
+`test-time-bounds.json` would raise): a file past 10 minutes, or still running at ten times its last recorded time (at
+least two minutes), is stopped and named; one still alive 10 s after its last test is stopped, naming what it holds
+open; and a run past 45 minutes fails. Each run records its files' times in
+`node_modules/.cache/jskit-test/file-times.json`, starts the longest first, and prints its ten slowest files and tests
+against the bounds. Playwright has its `timeout` and
 `globalTimeout`, which follows the workers the run gets, the command line's `--workers` or the config's own: each takes
 its share of a bound on the tests' summed time (`playwright.config.mjs`). A browser test skips the page's own timed
 pauses on the page's clock (`skipPause` in `tests/e2e/harness.ts`) instead of waiting them out. Fix what got slow
-rather than raise a bound. Every run prints its ten slowest files against the bound.
+rather than raise a bound.
+
+A server or feature a test starts gets `testServerEnv()` (or, made in the test's own process, `testFeatureEnv`, with
+what the test sets through `setTestSettings`), both in `tests/support/testEnv.mjs`, and logs warnings and errors only,
+so a passing run's output is what a person reads; `LOG_LEVEL=debug` in the shell gets more.
 
 JSKIT's local auth confirms the email of every account registered by password. Database tests that register accounts
 on a server without the single-user gate expect them signed in at once, so they set
@@ -162,19 +188,22 @@ otherwise want a confirmation sender (`auth.local.confirmation-sender`), which M
 
 ### Toolbox tests
 
-`npm run test:toolbox` runs the tests in `tests/server/toolbox`, which run the bots' sandboxes for real: commands in
+`npm run test:toolbox` runs the tests in `tests/server/toolbox`, named `<name>.toolbox.js` so that `npm test`, given no
+files, leaves them out. They run the bots' sandboxes for real: commands in
 gVisor and their gateway (refusing private, loopback, cloud metadata and mail-port addresses), apps' programs and
 courses on the computer, coding sandboxes, the office apps in gVisor, and Drive mounts and moves through rclone. They
 need this machine's toolbox (`npm run tools:install`, in `.tools`, or the folder `MERCBOT_TOOLS_DIR` names), with a test
-database as the database tests have (each file gets its own copy). Where the toolbox, or a part of it, isn't there, the
+database as `npm test`'s files have (each file gets its own copy). Each sandbox, desktop and office app is many processes
+of the machine's own, so they run as a suite of their own, after `npm test`, rather than beside its files, whose processes
+share the same limit. One of them runs as any node file does: `npm test -- tests/server/toolbox/<name>.toolbox.js`. Where the toolbox, or a part of it, isn't there, the
 tests that need it skip, and the run says so plainly before and after its files, naming what this machine lacks and
 where it looked (`tests/support/toolbox.mjs`); where it is, every one of them runs. A test machine installs the
 toolbox once, outside the copy of the tree it tests, and gives the run `MERCBOT_TOOLS_DIR`.
 
 ### Database integration check
 
-`npm run test:database` runs the database tests, each file on its own copy of
-the test template (above). Its account check verifies the selected database,
+`npm test` runs the database tests, each file on its own copy of `TEST_DB_NAME`
+(above). Its account check verifies the selected database,
 prepares it twice, and tests registration, profile updates, login after a
 server restart, rejected anonymous reads, and separate account profiles through
 the real server. An empty `DB_PASSWORD` is allowed. The server smoke test (health, the

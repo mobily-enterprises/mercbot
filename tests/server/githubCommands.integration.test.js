@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { turnPerson } from "../../packages/bots/src/server/connectedApps.js";
 import { memberOptions } from "../support/botRecords.mjs";
+import { queriesDuring } from "../support/queryCount.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 
@@ -148,10 +149,14 @@ test("in a room, a bot uses the asker's own GitHub and the asker's own yeses, ne
 
   // Ben says yes for this task (before he writes again, which would set his open card aside): his own row, and his
   // next command there gets a key.
+  // The server's clock stands still while he answers, so the yes's end is exact.
+  const answeredAt = Date.now();
+  context.mock.timers.enable({ apis: ["Date"], now: answeredAt });
   await f.kit.turns.chat.answerChoice(f.room.id, String(card.id), [TASK], f.as(f.ben));
+  context.mock.timers.reset();
   const bensGrant = (await f.grants()).find((row) => String(row.user_id) === String(f.ben));
   assert.equal(String(bensGrant.chat_bot_id), f.room.chatBotIds.get(String(f.ada)), "for Ada's seat in this room");
-  assert.ok(new Date(bensGrant.expires_at) > new Date(Date.now() + 3.9 * 3600000), "for four hours");
+  assert.equal(new Date(bensGrant.expires_at).getTime(), answeredAt + 4 * 3600000, "for four hours");
   assert.equal((await f.ask(f.ben, f.room.id, "anna/site")).status, "done");
   assert.equal(f.github.made.length, 1);
 
@@ -210,6 +215,25 @@ test("Remove takes a person's own yes back, never anyone else's, and the bot ask
 
   assert.equal((await f.ask(f.anna, f.room.id, "anna/site")).status, "waiting_for_approval", "Ada asks Anna again");
   assert.equal((await f.ask(f.ben, f.room.id, "anna/site")).status, "done", "Ben's own yes still stands");
+});
+
+test("a bot's repositories a person allowed are listed in the same statements for 2 as for 40", async (context) => {
+  const f = await githubHome(context);
+  /** `count` more of Anna's yeses for Ada: always, each for a repository of its own. */
+  const allow = (from, count) => f.kit.knex("bot_github_repos").insert(Array.from({ length: count }, (_, index) => ({
+    workspace_id: f.homeId, bot_id: f.ada, user_id: f.anna, repository_id: 1000 + from + index, full_name: `anna/repo-${from + index}`
+  })));
+  const list = async () => {
+    let listed = [];
+    const sent = await queriesDuring(f.kit.knex, async () => { listed = await f.kit.records.githubRepos.listFor(f.ada, f.as(f.anna)); });
+    return { sent, listed: listed.length };
+  };
+  await allow(0, 2);
+  const few = await list();
+  await allow(2, 38);
+  const many = await list();
+  assert.deepEqual([few.listed, many.listed], [2, 40]);
+  assert.equal(many.sent, few.sent);
 });
 
 test("on a copy without its GitHub App, a command that names a repository is refused before anyone's GitHub is asked", async (context) => {

@@ -16,8 +16,7 @@ test("additions are capped at 20,000 characters, refused past that with the reas
   assert.throws(() => additionsChange("a".repeat(ADDITIONS_LIMIT + 1)), (error) => {
     assert.equal(error.statusCode ?? error.status, 400);
     assert.equal(error.code, "bots_additions_too_long");
-    assert.match(error.message, /^Additions can be up to 20,000 characters, and these are 20,001\. /u);
-    assert.match(error.message, /long reference material in its Knowledge/u);
+    assert.equal(error.message, "Additions can be up to 20,000 characters, and these are 20,001. Keep the rules it follows every time here, and put long reference material in its Knowledge, where a long piece is searched when it's needed.");
     return true;
   });
   assert.deepEqual(additionsChange("   \n"), { additions: "" }, "none is empty");

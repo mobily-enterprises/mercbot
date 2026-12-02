@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // Discuss (D-115) from the composer: what's written becomes a discussion's question, and the composer clears once the
-// card is there. The card can come after the person has moved to another chat: that chat's unsent text stays. The
-// panel's parts with screens of their own are stand-ins.
+// card is there. The card can come after the person has moved to another chat: that chat's unsent text stays. This is
+// the panel's half (its onDone clears its composer only if it still shows the chat asked in); the shell's half, the
+// asked chat's saved draft let go, is useChatActions', in discussDrafts.vitest.js. The panel's parts with screens of
+// their own are stand-ins.
 const none = vi.hoisted(() => ({ default: { render: () => null } }));
 vi.mock("../../src/components/mercbot/MercbotTimeline.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotPageView.vue", () => none);

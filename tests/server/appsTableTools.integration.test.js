@@ -101,7 +101,7 @@ test("fields and one-to-one extensions wait for the person's yes, then are made 
   assert.ok(history.table.fields.some((field) => field.key === "shoe_size"));
 });
 
-test("the Builder can't make a second table for a shared one, and data_tables shows every link and what's left to add", async (context) => {
+test("shared tables and the Builder", async (context) => {
   const { apps, call, botTools, run } = await setup(context);
   const builder = buildBuilderTools({
     apps,
@@ -114,22 +114,26 @@ test("the Builder can't make a second table for a shared one, and data_tables sh
   });
   const useInstead = (name, label, key) => `"${name}" is what the shared ${label} table ("${key}") is for: add it with table_ensure, then add any fields it lacks ` +
     "with table_field_add, or a one-to-one extension with table_extend. Never make a second table for it.";
-  for (const [key, label, said] of [["clients", undefined, useInstead("clients", "Contacts", "contacts")], ["my_jobs", "Tasks", useInstead("Tasks", "To-dos", "todos")], ["venue", undefined, useInstead("venue", "Places", "places")]]) {
-    const refused = await run(builder.tableCreate, { key, label, fields: [{ key: "name", type: "text" }] });
-    assert.equal(refused.error, said, key);
-  }
-  assert.equal((await run(builder.tableCreate, { key: "bills", fields: [{ key: "title", type: "text" }] })).status, "created");
+  await context.test("the Builder can't make a second table for what a shared one is for, and makes one of the home's own", async () => {
+    for (const [key, label, said] of [["clients", undefined, useInstead("clients", "Contacts", "contacts")], ["my_jobs", "Tasks", useInstead("Tasks", "To-dos", "todos")], ["venue", undefined, useInstead("venue", "Places", "places")]]) {
+      const refused = await run(builder.tableCreate, { key, label, fields: [{ key: "name", type: "text" }] });
+      assert.equal(refused.error, said, key);
+    }
+    assert.equal((await run(builder.tableCreate, { key: "bills", fields: [{ key: "title", type: "text" }] })).status, "created");
+  });
 
-  const tess = botTools("1", "Tess");
-  await run(tess.tools.tableEnsure, { table: "crm_contacts" });
-  await run(tess.tools.tableEnsure, { table: "deals" });
-  const listed = await run(tess.tools.dataTables, {});
-  const of = (key) => listed.tables.find((table) => table.table === key);
-  assert.deepEqual(of("contacts").linksTo, ["organisations"]);
-  assert.deepEqual(of("contacts").linkedFrom, ["deals"]);
-  assert.deepEqual(of("contacts").extendedBy, ["crm_contacts"]);
-  assert.deepEqual(of("organisations").linkedFrom.sort(), ["contacts", "deals"]);
-  const inHome = new Set(listed.tables.map((table) => table.table));
-  assert.deepEqual(listed.sharedTablesToAdd.map((entry) => entry.table), apps.catalog.entries().map((entry) => entry.key).filter((key) => !inHome.has(key)));
-  assert.deepEqual(listed.sharedTablesToAdd.find((entry) => entry.table === "todos").alsoCalled, ["tasks", "actions", "jobs", "to-do list", "todo list", "action items"]);
+  await context.test("data_tables shows every link and extension, and the shared tables left to add", async () => {
+    const tess = botTools("1", "Tess");
+    await run(tess.tools.tableEnsure, { table: "crm_contacts" });
+    await run(tess.tools.tableEnsure, { table: "deals" });
+    const listed = await run(tess.tools.dataTables, {});
+    const of = (key) => listed.tables.find((table) => table.table === key);
+    assert.deepEqual(of("contacts").linksTo, ["organisations"]);
+    assert.deepEqual(of("contacts").linkedFrom, ["deals"]);
+    assert.deepEqual(of("contacts").extendedBy, ["crm_contacts"]);
+    assert.deepEqual(of("organisations").linkedFrom.sort(), ["contacts", "deals"]);
+    const inHome = new Set(listed.tables.map((table) => table.table));
+    assert.deepEqual(listed.sharedTablesToAdd.map((entry) => entry.table), apps.catalog.entries().map((entry) => entry.key).filter((key) => !inHome.has(key)));
+    assert.deepEqual(listed.sharedTablesToAdd.find((entry) => entry.table === "todos").alsoCalled, ["tasks", "actions", "jobs", "to-do list", "todo list", "action items"]);
+  });
 });

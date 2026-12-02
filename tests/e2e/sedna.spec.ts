@@ -1,4 +1,4 @@
-import { HOME, connectTestDb, directChat, expect, expectRefusal, homeApi, openShell, seedMessage, shell, test } from "./harness";
+import { HOME, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, seedMessage, shell, test } from "./harness";
 
 // Sedna connected with the home's API credentials (D-93), on the Test Preview target, whose Sedna is a local stand-in
 // (tests/support/fakeSedna.mjs, the `acme` organisation): the owner enters the credentials in Connect apps, a wrong
@@ -7,7 +7,6 @@ import { HOME, connectTestDb, directChat, expect, expectRefusal, homeApi, openSh
 // in the server tests (sednaTools.test.js, sednaCredentials.integration.test.js). A Sedna draft card's Send in a bot's direct
 // chat (D-112), which a test copy only logs (D-94), is the second test; Sedna's other writes are in sednaWrites.test.js
 // and sednaWrites.integration.test.js. Run with: vibe64-helper playwright --target test-app test tests/e2e/sedna.spec.ts
-test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
@@ -111,10 +110,9 @@ test("a Sedna draft card says its team and that a reply may land outside the thr
 
     // The draft a bot leaves in the person's direct chat with it, past its greeting.
     const name = `Sedna card ${Date.now().toString(36)}`;
-    const { bot } = await api.post("/bots", { name, color: "#1E86FC" });
-    botId = String(bot.id);
-    const chat = await directChat(page, botId);
-    await knex("conversations").where({ id: chat.id }).update({ onboarding_step: null });
+    const bot = await makeBot(page, name);
+    botId = bot.id;
+    const { chat } = bot;
     const { workspace_id: homeId } = await knex("conversations").where({ id: chat.id }).first();
     await seedMessage(knex, {
       homeId, chatId: chat.id, kind: "draft", botId,
@@ -137,9 +135,7 @@ test("a Sedna draft card says its team and that a reply may land outside the thr
     const saved = await knex("messages").where({ conversation_id: chat.id, kind: "draft" }).first();
     expect([saved.body.status, saved.body.simulated, saved.body.text]).toEqual(["sent", true, "Kim, laycan 3-5 Dec works for owners."]);
   } finally {
-    // Left first, so the page doesn't go on reading the bot once it's gone (the API guard would see that).
-    await page.goto("about:blank");
-    if (botId) await api.answer("DELETE", `/bots/${botId}`);
+    if (botId) await deleteBot(page, botId);
     await clear();
     await knex.destroy();
   }

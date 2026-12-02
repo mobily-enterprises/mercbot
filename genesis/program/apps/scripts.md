@@ -179,10 +179,10 @@ everything they read or write goes through the data gate, audited as the script.
 - `tests/server/appsDocs.test.js`
 - `tests/server/appsDocs.integration.test.js`
 - `tests/server/appsStudy.integration.test.js`
-- `tests/server/toolbox/appsComputer.integration.test.js`
+- `tests/server/toolbox/appsComputer.toolbox.js`
 - `tests/server/appsPersonalTables.integration.test.js`
-- `tests/server/toolbox/appsLlmCourse.integration.test.js`
-- `tests/server/toolbox/appsLearnToProgram.integration.test.js`
+- `tests/server/toolbox/appsLlmCourse.toolbox.js`
+- `tests/server/toolbox/appsLearnToProgram.toolbox.js`
 - `tests/server/appsTell.integration.test.js`
 - `tests/server/appTellChats.integration.test.js`
 - `tests/server/appsRemovedApps.integration.test.js`

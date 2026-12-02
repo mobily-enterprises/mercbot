@@ -139,5 +139,6 @@ test("an app whose API credentials are the home's keeps one unlabelled account a
   // Its bin forgets it, with its people matches; the next unlabelled one may then be added.
   await integrations.removeAccount(account.id, admin);
   const { accountId } = await integrations.addAccount("sedna", "", admin);
-  assert.ok(accountId);
+  const sedna = (await integrations.list(owner)).plugins.find((plugin) => plugin.id === "sedna");
+  assert.deepEqual(sedna.accounts.map((entry) => [String(entry.id), entry.name]), [[String(accountId), ""]], "the new one, the home's only one");
 });

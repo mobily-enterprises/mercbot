@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { connectTestDb, directChat, expect, homeApi, openShell, seedChat, shell, sidebarEntry, test, type Page } from "./harness";
+import { connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, shell, sidebarEntry, test, type Page } from "./harness";
 
 // Spending (D-73, D-76) on the Test Preview target: what the home's work cost at its AI providers, by kind, bot and
 // person, for any period and as a CSV; no bot shows a price beside it. Nothing is held and no work is ever refused: a
@@ -11,7 +11,6 @@ import { connectTestDb, directChat, expect, homeApi, openShell, seedChat, shell,
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/spending.spec.ts
 // The test target's AI is the stand-in model (tools/standInModel.mjs): a reply says so in the chat.
 const STAND_IN_REPLY = /runs on a stand-in model, which only plays the bot templates/u;
-test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
@@ -38,15 +37,14 @@ type Use = [who: "person" | "nobody", kind: string, amounts: Record<string, numb
  * Adds a bot called `botName` to the home at `address`, and `uses` of it to the home's totals, today, and in
  * `monthsBack` more months back (monthly totals only). Answers the bot and how to take it all away again.
  */
-async function writeUse(address: string, botName: string, uses: Use[], { monthsBack = [] as Array<{ months: number, uses: Use[] }> } = {}) {
-  const knex = connectTestDb();
-  const home = await knex("workspaces").where({ slug: address.slice("/w/".length) }).first();
-  const [bot] = await knex("bots").insert({ made_by: home.owner_user_id, workspace_id: home.id, name: botName, color: "#5C6BC0", library_template: "general" }).returning("*");
+async function writeUse(page: Page, address: string, botName: string, uses: Use[], { monthsBack = [] as Array<{ months: number, uses: Use[] }> } = {}) {
   // The person's direct chat with it, past the short introduction a bot starts on its first look: that is an AI call,
   // made a moment after the chat opens, which would add to the figures these tests read exactly. Deleting the bot
   // deletes its chat.
-  await seedChat(knex, { homeId: home.id, direct: { userId: home.owner_user_id, botId: bot.id }, onboardingStep: null });
-  const undo: Array<() => Promise<unknown>> = [() => knex("bots").where({ id: bot.id }).del()];
+  const bot = await makeBot(page, botName, { home: address });
+  const knex = connectTestDb();
+  const home = await knex("workspaces").where({ slug: address.slice("/w/".length) }).first();
+  const undo: Array<() => Promise<unknown>> = [() => deleteBot(page, bot.id, address)];
   async function add(table: string, key: Record<string, unknown>, amounts: Record<string, number>) {
     await knex(table).insert({ ...key, bot_name: bot.name, ...amounts });
     undo.push(() => knex(table).where(key).del());
@@ -64,7 +62,7 @@ async function writeUse(address: string, botName: string, uses: Use[], { monthsB
   }
   return {
     home: address,
-    bot: { id: String(bot.id), name: String(bot.name) },
+    bot: { id: bot.id, name: bot.name },
     async remove() {
       for (const step of undo.reverse()) await step();
       await knex.destroy();
@@ -102,7 +100,7 @@ const fitsTheWidth = (page: Page) => page.evaluate(() => document.documentElemen
 
 test("the person sees what the home's work cost by kind, bot and person, and no bot shows a price", async ({ page }, testInfo) => {
   const home = await ownHome(page);
-  const use = await writeUse(home, "Otto", OTTO_USE);
+  const use = await writeUse(page, home, "Otto", OTTO_USE);
   // Each call the page makes for every bot's spending, which it never asks for.
   const perBot: string[] = [];
   page.on("request", (request) => {
@@ -188,7 +186,7 @@ test("the person reads what was spent by day, week and range, and downloads it a
   // $21 today by a bot of the test's own: premium AI and pictures for the person, economy AI for nobody in particular;
   // and a month whose day-by-day totals are gone (14 months back): only its monthly totals, the person's premium AI.
   const home = await ownHome(page);
-  const use = await writeUse(home, `Ledger ${Date.now().toString(36)}`, [
+  const use = await writeUse(page, home, `Ledger ${Date.now().toString(36)}`, [
     ["person", "premium", { calls: 30, cost_nano: 15_000_000_000 }],
     ["person", "images", { calls: 10, images: 10, cost_nano: 1_550_000_000 }],
     ["nobody", "economy", { calls: 40, cost_nano: 4_450_000_000 }]
@@ -320,12 +318,11 @@ test("a bot's reply is recorded with its provider's cost, and nothing is held or
   await openHome(page, home);
   const api = await homeApi(page, home);
   const name = `Counted ${Date.now().toString(36)}`;
-  const { bot } = await api.post("/bots", { name, color: "#1E86FC" });
+  // The person's direct chat with it, past its first greeting, which is an AI call of its own.
+  const bot = await makeBot(page, name, { home });
+  const direct = { id: bot.chatId };
   const knex = connectTestDb();
   try {
-    // The person's direct chat with it, past its first greeting, which is an AI call of its own.
-    const direct = await directChat(page, String(bot.id), home);
-    await knex("conversations").where({ id: direct.id }).update({ onboarding_step: null });
     const sent = await api.post(`/chats/${direct.id}/messages`, { text: "What can you do?", clientId: `e2e-${Date.now()}` });
     // The person's message comes last in the answer, after any earlier ones it changed (A's sendMessage).
     const question = sent.messages.at(-1);
@@ -346,7 +343,6 @@ test("a bot's reply is recorded with its provider's cost, and nothing is held or
     await expect(settings.getByTestId("spending").locator(".mb-report__line").filter({ hasText: name })).toBeVisible();
   } finally {
     await knex.destroy();
-    await page.goto("about:blank");
-    await api.answer("DELETE", `/bots/${bot.id}`);
+    await deleteBot(page, bot.id, home);
   }
 });

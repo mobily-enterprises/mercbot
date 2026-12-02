@@ -29,7 +29,7 @@ const STEP_MS = 2 * 60 * 1000;
 // Cards other than a file's, which a reply may call "the card below".
 const REPLY_CARDS = new Set(["handover", "choice", "secure_form", "connect", "draft", "app_draft", "view"]);
 
-export function inTime(work, what, ms = STEP_MS) {
+export function inTime(work, what) {
   let timer;
   const stillGoing = () => Object.assign(
     new Error(`${what} is still going after two minutes and may yet finish. Look at what it was changing before you try it again.`),
@@ -38,7 +38,7 @@ export function inTime(work, what, ms = STEP_MS) {
   return Promise.race([
     Promise.resolve(work).finally(() => clearTimeout(timer)),
     new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(stillGoing()), ms);
+      timer = setTimeout(() => reject(stillGoing()), STEP_MS);
     })
   ]);
 }

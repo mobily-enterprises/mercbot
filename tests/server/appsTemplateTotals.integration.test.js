@@ -13,6 +13,8 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 const day = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
 async function homeWith(context, slug, templateKey) {
+  // Today stands still while the test runs: the records' days and the screens' "today", "this week" and "this month" agree.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());

@@ -10,6 +10,7 @@ import { program } from "../../../packages/computer/src/server/desktop.js";
 import { startDesktopSandbox } from "../../../packages/computer/src/server/desktopSandbox.js";
 import { craftCommand, openAppsIn, reopenCommand } from "../../../packages/computer/src/server/openApps.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
+import { testServerEnv } from "../../support/testEnv.mjs";
 
 // D-181 with real gVisor and the real office apps: what a computer's desktop has open is read from its sandbox, each app
 // with the file it opened (none for one opened from the dock), oldest first, and each opens again in a new sandbox, as a
@@ -60,7 +61,7 @@ test("the office apps open on a computer's desktop are read with their files, an
   await writeFile(path.join(folders.chat, "notes.md"), "# Notes\n\nThe bot's notes.\n");
   const screen = await display(context);
   const start = async () => {
-    const box = await startDesktopSandbox({ runtimeEnv: process.env, computerId: "apps", display: screen, profile, folders });
+    const box = await startDesktopSandbox({ runtimeEnv: testServerEnv(), computerId: "apps", display: screen, profile, folders });
     boxes.push(box);
     return box;
   };

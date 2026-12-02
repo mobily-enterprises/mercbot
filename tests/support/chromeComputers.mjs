@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { after } from "node:test";
 import { chromium } from "@playwright/test";
 import puppeteer from "puppeteer-core";
 import { createBrowserState } from "../../packages/computer/src/server/browserState.js";
@@ -33,11 +34,15 @@ const freePort = () => new Promise((resolve, reject) => {
   });
 });
 
-/** A site on this machine: each page is titled with its path, and /shop/ sets a cookie. */
+/**
+ * A site on this machine: each page is titled with its address, and /shop/ sets a cookie. A page is the same at any query
+ * (/compose?typing), so each test sharing a Chrome opens a page of its own.
+ */
 export async function standInSite(context) {
   const site = createServer((request, response) => {
     const headers = { "content-type": "text/html" };
-    if (request.url === "/shop/") headers["set-cookie"] = "cart=3; Path=/; Max-Age=86400";
+    const { pathname } = new URL(request.url, "http://site");
+    if (pathname === "/shop/") headers["set-cookie"] = "cart=3; Path=/; Max-Age=86400";
     // A composer: a plain box, a rich one (contenteditable, as social sites' are) and a one-line field.
     const compose = '<textarea aria-label="Plain box" rows="12" cols="60"></textarea><div contenteditable="true" aria-label="Rich box" ' +
       'style="min-height:200px;border:1px solid"></div><input aria-label="Title field"><p aria-label="Some words">Not a box</p>' +
@@ -52,7 +57,7 @@ export async function standInSite(context) {
     // A sign-in: an email, a password and a card's number, which the person types while they teach.
     const login = '<input aria-label="Email" name="email"><input type="password" aria-label="Password" name="pw">' +
       '<input aria-label="Card number" name="card"><button aria-label="Sign in">Sign in</button>';
-    const extra = { "/compose": compose, "/long": long, "/leave": leave, "/login": login }[request.url] || "";
+    const extra = { "/compose": compose, "/long": long, "/leave": leave, "/login": login }[pathname] || "";
     response.writeHead(200, headers).end(`<!doctype html><title>${request.url}</title><h1>${request.url}</h1>${extra}`);
   });
   await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
@@ -66,8 +71,11 @@ export async function servers(context) {
   const volume = path.join(dir, "volume");
   await mkdir(volume);
   // The bot's browser: Playwright's Chromium, headful on the computer's display, as desktopSandbox.js's chrome.sh starts it.
+  // Without the computer's sandbox and gateway it would reach the internet (its New Tab page fetches from Google), so no
+  // name resolves but this machine's: the tests' network guard keeps Node processes the same way.
   const launcher = path.join(dir, "chrome.sh");
-  await writeFile(launcher, `#!/bin/sh\nexec '${CHROMIUM}' --no-sandbox --hide-crash-restore-bubble "$@"\n`);
+  const onlyThisMachine = "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1";
+  await writeFile(launcher, `#!/bin/sh\nexec '${CHROMIUM}' --no-sandbox --hide-crash-restore-bubble '${onlyThisMachine}' "$@"\n`);
   await chmod(launcher, 0o755);
   const row = { saved: null };
   const kept = createBrowserState({
@@ -160,6 +168,20 @@ export async function servers(context) {
     }),
     folderOf: (name) => path.join(dir, name)
   };
+}
+
+/**
+ * For a file whose tests share one Chrome, as none needs a fresh one: the stand-in site and the servers, the first one's
+ * computer (`computer`) awake, all released once the file's tests end. Waking it here, as the file loads, keeps the launch
+ * out of the first test's time.
+ */
+export async function chromeForFile() {
+  const context = { after };
+  const site = await standInSite(context);
+  const shared = await servers(context);
+  const computer = shared.server("first");
+  await computer.wake(BOT);
+  return { site, computer, ...shared };
 }
 
 /** The web tabs open in `browser`, each window's paths in order of path, the windows in order of their first. */

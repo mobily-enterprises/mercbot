@@ -28,20 +28,28 @@ async function recorded(kept, count) {
   for (const by = Date.now() + 2000; kept.length < count && Date.now() < by;) await new Promise((resolve) => setTimeout(resolve, 5));
 }
 
-test("any kind of AI may be left out, and is off; startup stops only for a type a kind doesn't accept, named, never a key", () => {
+test("any kind of AI may be left out without stopping startup", () => {
   assert.doesNotThrow(() => checkAiSettings(ALL));
   assert.doesNotThrow(() => checkAiSettings({}));
   assert.deepEqual(aiSettingsProblems({}), []);
   assert.deepEqual(aiSettingsProblems({ ...ALL, AI_ECONOMY_API_KEY: "  " }), []);
-  // What each kind still needs: its type and its key, or only the one missing.
+});
+
+test("what a kind of AI still needs is its type and its key, or only the one missing", () => {
   assert.deepEqual(aiSettingsNeeded({}, "premium"), ["AI_PREMIUM_PROVIDER", "AI_PREMIUM_API_KEY"]);
   assert.deepEqual(aiSettingsNeeded({ ...ALL, AI_ECONOMY_API_KEY: "  " }, "economy"), ["AI_ECONOMY_API_KEY"]);
   assert.deepEqual(aiSettingsNeeded({ ...ALL, AI_IMAGES_PROVIDER: "" }, "images"), ["AI_IMAGES_PROVIDER"]);
   assert.deepEqual(aiSettingsNeeded(ALL, "premium"), []);
+});
+
+test("a kind of AI left out, or without its key, is off", () => {
   const { AI_IMAGES_PROVIDER: _type, AI_IMAGES_API_KEY: _key, ...twoKinds } = ALL;
   assert.equal(aiReady(twoKinds, "images"), false);
   assert.equal(aiReady({ ...ALL, AI_IMAGES_API_KEY: " " }, "images"), false);
   assert.equal(aiReady(ALL, "images"), true);
+});
+
+test("startup stops only for a type a kind of AI doesn't accept, naming it, never a key", () => {
   assert.deepEqual(aiSettingsProblems({ ...ALL, AI_PREMIUM_PROVIDER: "deepseek", AI_IMAGES_PROVIDER: "together" }), [
     "AI_PREMIUM_PROVIDER is \"deepseek\", which Premium AI doesn't support: it can be \"together\".",
     "AI_IMAGES_PROVIDER is \"together\", which Images doesn't support: it can be \"gemini\"."
@@ -73,8 +81,9 @@ test("bots are off, saying which settings to add, until the premium and economy 
   const { AI_IMAGES_PROVIDER: _type, AI_IMAGES_API_KEY: _key, ...twoKinds } = ALL;
   assert.equal(botsAiOff(twoKinds), "", "images isn't needed for bots to work");
   assert.equal(botsAiOff({ AI_PREMIUM_PROVIDER: "together", AI_ECONOMY_PROVIDER: "deepinfra", MERCBOT_TEST_AI_URL: "http://127.0.0.1:4999", APP_ENV: "test" }), "", "the stand-in needs no key");
+});
 
-  // The meter bots run on pauses every home with that notice, and is the account's own once the AI is set up.
+test("the meter bots run on pauses every home with that notice, and is the account's own once the AI is set up", async () => {
   const meter = Object.freeze({ track: async (_who, run) => run(), pausedMessage: async () => null });
   assert.equal(botsMeter(meter, ALL), meter);
   const off = botsMeter(meter, { AI_PREMIUM_PROVIDER: "together", AI_PREMIUM_API_KEY: "premium-secret" });
@@ -84,8 +93,9 @@ test("bots are off, saying which settings to add, until the premium and economy 
     "Bots can't work on this copy of Mercbot yet: its AI isn't set up. Whoever runs it sets AI_ECONOMY_PROVIDER and AI_ECONOMY_API_KEY, then starts it again."
   );
   assert.equal(off.track, meter.track);
+});
 
-  // A kind with its type and no key sends nothing, and says which setting is missing.
+test("a kind of AI without its type or key sends nothing, and says which setting is missing", async () => {
   let sent = 0;
   globalThis.fetch = async () => {
     sent += 1;
@@ -129,13 +139,21 @@ test("every kind of work runs on one of the three kinds, from one table", () => 
   );
 });
 
-test("a provider's failures are kept in its own words, without the key, and only real failures", async () => {
+/** A meter whose failures go to `kept`, and a fetch whose answer is `provider.answer(url, init)`. */
+function failingProvider() {
   const kept = [];
   // Recorded nowhere: what these calls used isn't what's checked here.
   const recorder = { open: async () => ({}), finish: async () => {} };
   const meter = createMeter({ recorder, recordError: async (failure) => kept.push(failure) });
-  let answer = () => new Response(JSON.stringify({ error: { message: "Invalid API key provided: premium-secret (request 0123456789abcdef0123456789abcdef42)" } }), { status: 401 });
-  globalThis.fetch = async (url, init) => answer(url, init);
+  const provider = { kept, meter, answer: null };
+  globalThis.fetch = async (url, init) => provider.answer(url, init);
+  return provider;
+}
+
+test("a provider's failure is kept in its own words, without the key or any part of it", async () => {
+  const provider = failingProvider();
+  const { kept, meter } = provider;
+  provider.answer = () => new Response(JSON.stringify({ error: { message: "Invalid API key provided: premium-secret (request 0123456789abcdef0123456789abcdef42)" } }), { status: 401 });
   const send = aiFetch(ALL, "chat");
   await meter.track({ userId: "1" }, () => send("https://api.together.xyz/v1/chat/completions", { body: "{}" }));
   await recorded(kept, 1);
@@ -143,14 +161,18 @@ test("a provider's failures are kept in its own words, without the key, and only
 
   // Part of a key said back, its start or its end, goes too, with the word around it.
   kept.length = 0;
-  answer = () => new Response(JSON.stringify({ error: { message: "Incorrect API key provided: premium-****ret. Check it." } }), { status: 401 });
+  provider.answer = () => new Response(JSON.stringify({ error: { message: "Incorrect API key provided: premium-****ret. Check it." } }), { status: 401 });
   await meter.track({ userId: "1" }, () => send("https://t", { body: "{}" }));
   await recorded(kept, 1);
   assert.equal(kept[0].message, "Incorrect API key provided: [key] Check it.");
   assert.equal(withoutSecrets("Key ****-premium-secret!", "premium-secret"), "Key [key]");
+});
 
-  kept.length = 0;
-  answer = () => {
+test("a call that got no answer is a failure, unless its caller stopped it; one outside tracked work is kept nowhere", async () => {
+  const provider = failingProvider();
+  const { kept, meter } = provider;
+  const send = aiFetch(ALL, "chat");
+  provider.answer = () => {
     throw new TypeError("fetch failed");
   };
   await assert.rejects(meter.track({ userId: "1" }, () => aiFetch(ALL, "pictures")("https://g", { body: "{}" })), /fetch failed/u);
@@ -160,7 +182,7 @@ test("a provider's failures are kept in its own words, without the key, and only
   // A request that ran out of its own time (as Gemini's 150 s) is a failure, unlike one its caller stopped.
   const timedOut = AbortSignal.abort(new DOMException("The operation timed out.", "TimeoutError"));
   await assert.rejects(meter.track({ userId: "1" }, () => send("https://t", { body: "{}", signal: timedOut })), /fetch failed/u);
-  answer = () => new Response("Service unavailable", { status: 503 });
+  provider.answer = () => new Response("Service unavailable", { status: 503 });
   await send("https://t", { body: "{}" });
   await recorded(kept, 2);
   assert.deepEqual(
@@ -171,15 +193,18 @@ test("a provider's failures are kept in its own words, without the key, and only
     ],
     "a stopped call is no failure, nor one outside tracked work"
   );
+});
 
-  kept.length = 0;
+test("a Flex call DeepInfra refused and then answered at Standard is no failure", async () => {
+  const provider = failingProvider();
+  const { kept, meter } = provider;
   let tries = 0;
-  answer = () => new Response("{}", { status: (tries += 1) === 1 ? 429 : 200 });
+  provider.answer = () => new Response("{}", { status: (tries += 1) === 1 ? 429 : 200 });
   await meter.track({ userId: "1" }, () => aiFetch(ALL, "background")("https://d", { body: JSON.stringify({ messages: [] }) }));
   // jskit-test: fixed-wait - the window in which the meter would record the refused Flex call as a failure
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(tries, 2);
-  assert.deepEqual(kept, [], "a Flex call DeepInfra refused and then answered at Standard is no failure");
+  assert.deepEqual(kept, []);
 });
 
 test("DeepInfra's balance comes from its billing checklist; Together and Gemini report none", async () => {

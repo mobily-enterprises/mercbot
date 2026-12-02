@@ -20,7 +20,7 @@ import {
 } from "../../packages/files/src/server/pageDocument.js";
 import { createPageFiles, __testables as pageFilesTestables } from "../../packages/files/src/server/pageFiles.js";
 import { pageHeaders } from "../../packages/files/src/server/pageHeaders.js";
-import { __testables as pagesTestables } from "../../packages/files/src/server/pages.js";
+import { createPages, __testables as pagesTestables } from "../../packages/files/src/server/pages.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
@@ -243,8 +243,8 @@ test("a site's redirects are checked as its first address is: at most three, and
   const fetched = (address) => fetchOutside(`http://127.0.0.1:${server.address().port}${address}`, { insecure: true, maxBytes: 1024, until: Date.now() + 5000 })
     .then((answer) => answer.data.toString(), (caught) => caught.message);
   assert.equal(await fetched("/hop/1"), "png", "three redirects are followed");
-  assert.match(await fetched("/hop/0"), /redirects too many times/u);
-  assert.match(await fetched("/to-file"), /isn't a web address/u);
+  assert.equal(await fetched("/hop/0"), "it redirects too many times");
+  assert.equal(await fetched("/to-file"), "it isn't a web address");
 });
 
 test("the server logs at LOG_LEVEL, info without it, so a test server set to warn doesn't log every request", () => {
@@ -281,4 +281,24 @@ test("a page the bot moves with move_file takes its versions along", async (cont
     seat: { id: "2", workspace_id: "1", user_id: "3", chat_id: "4", chat_bot_id: "9", chat: { id: "4", kind: "public" } } }));
   assert.equal((await run.tools.moveFile.execute({ from: "/files/bot/Pages/party.html", to: "/files/bot/Pages/fiesta.html" })).status, "moved");
   assert.deepEqual(changes, [{ homeId: "1", botId: "2", from: "/files/bot/Pages/party.html", to: "/files/bot/Pages/fiesta.html" }]);
+});
+
+// A page opens in its viewer's frame through a signed address (D-74). Where the copy sets no AUTH_LOCAL_SESSION_SECRET (a
+// development or test server: the person's own Preview), the frames are signed with the secret JSKIT's sign-in already
+// keeps there, in its store folder, so every server on that folder reads the same frames; it isn't "can't be shown".
+test("without AUTH_LOCAL_SESSION_SECRET, a development server's pages open in their frames, signed as sign-in signs", async (context) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-frames-"));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  const store = createFileStore({ root: "", fallback: path.join(dir, "files"), ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const real = await store.resolve(store.botPlace({ homeId: "1", botId: "2" }), "/files/bot/Pages/party.html");
+  await mkdir(path.dirname(real), { recursive: true });
+  await writeFile(real, "<h1>Party</h1>");
+  const env = { APP_ENV: "development", AUTH_LOCAL_STORE_DIR: path.join(dir, "auth") };
+  const pagesOn = () => createPages({ store, resources: { pageVersions: {} }, systemContext: () => ({ forWorkspace: () => ({}) }), env });
+  const { src } = await pagesOn().frame({ homeId: "1", botId: "2", path: "/files/bot/Pages/party.html" });
+  const [token, name] = src.replace("/api/pages/", "").split("/");
+  assert.equal(name, "party.html");
+  // Another server on the same store folder reads the frame the first one signed.
+  const shown = await pagesOn().serve({ frameToken: token, rest: "party.html" });
+  assert.match(String(shown.body), /<h1>Party<\/h1>/u);
 });

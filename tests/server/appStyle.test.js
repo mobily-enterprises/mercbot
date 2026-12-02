@@ -5,7 +5,7 @@ import { checkApp } from "../../packages/apps/src/shared/check.js";
 
 // An app's own CSS (owner, 2026-10-30): anything goes inside the app's area, nothing outside it,
 // nothing loaded from elsewhere.
-test("an app's CSS is checked and fenced to its own area", () => {
+test("an app's CSS that loads nothing passes, fenced to its own area", () => {
   const css = `
     @font-face { font-family: "Brand"; src: url(https://fonts.gstatic.com/s/brand/v1/brand.woff2) format("woff2"); }
     :root { --accent: #ff3366; background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>"); }
@@ -14,16 +14,22 @@ test("an app's CSS is checked and fenced to its own area", () => {
     @media (max-width: 600px) { .x-hero { display: none } }
     @keyframes pop { from { transform: scale(0.9) } to { transform: none } }`;
   assert.deepEqual(checkStyle(css).errors, []);
-  const scoped = scopeStyle("a_123", css);
-  assert.match(scoped, /^\[data-app-style="a_123"\] \{ contain: paint; isolation: isolate; \}/u, "the area paints only inside itself");
-  assert.match(scoped, /\[data-app-style="a_123"\] \{ --accent/u, ":root is the app's area");
-  assert.match(scoped, /\[data-app-style="a_123"\] \{ font-family: "aa_123-Brand", serif/u, "body too, with the app's own font name");
-  assert.match(scoped, /\[data-app-style="a_123"\] \.x-hero, \[data-app-style="a_123"\] \.app-node--table \.v-table/u);
-  assert.match(scoped, /@media \(max-width: 600px\) \{ \[data-app-style="a_123"\] \.x-hero/u);
-  assert.match(scoped, /@keyframes aa_123-pop/u);
-  assert.match(scoped, /animation: aa_123-pop 1s/u);
-  assert.match(scoped, /font-family: "aa_123-Brand"; src: url\(https:\/\/fonts\.gstatic\.com/u);
+  const area = '[data-app-style="a_123"]';
+  // The area paints only inside itself; :root and body are the app's area; its fonts and keyframes take the app's own
+  // names, and a font still loads from fonts.gstatic.com.
+  assert.equal(scopeStyle("a_123", css), `${area} { contain: paint; isolation: isolate; }
 
+    @font-face { font-family: "aa_123-Brand"; src: url(https://fonts.gstatic.com/s/brand/v1/brand.woff2) format("woff2"); }
+    ${area} { --accent: #ff3366; background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>"); }
+    ${area} { font-family: "aa_123-Brand", serif; }
+    ${area} .x-hero, ${area} .app-node--table .v-table { animation: aa_123-pop 1s; position: fixed; }
+    @media (max-width: 600px) { ${area} .x-hero { display: none } }
+    @keyframes aa_123-pop { from { transform: scale(0.9) } to { transform: none } }`);
+  assert.deepEqual(checkStyle("").errors, []);
+  assert.equal(scopeStyle("a_1", ""), "", "no CSS, nothing fenced");
+});
+
+test("an app's CSS that loads from elsewhere, runs code, reaches outside its area or doesn't parse is refused, saying why", () => {
   const refused = (text) => checkStyle(text).errors.map((error) => error.message).join(" | ");
   const loaded = "can't be loaded: use a data:image URL (an SVG works well), or a font file from https://fonts.gstatic.com in @font-face.";
   assert.equal(refused('@import url("https://evil.example/x.css");'), "@import isn't allowed in an app's style: nothing is loaded from outside; for fonts, use @font-face with fonts.gstatic.com.");
@@ -32,8 +38,6 @@ test("an app's CSS is checked and fenced to its own area", () => {
   assert.equal(refused(".a { width: expression(alert(1)) }"), '"width: expression(alert(1))" isn\'t allowed.');
   assert.equal(refused("> .v-btn { color: red }"), '"> .v-btn" starts with a combinator; start from a part of the app.');
   assert.equal(refused(".a { color: red"), "CSS doesn't parse (line 1): Unclosed block");
-  assert.deepEqual(checkStyle("").errors, []);
-  assert.equal(scopeStyle("a_1", ""), "");
 });
 
 // The same fence for the other ways CSS names a file: image-set's bare addresses, and url() written with escapes, which

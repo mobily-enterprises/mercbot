@@ -106,7 +106,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   `behaviour` (one recorded under the old generation number) counts for none. Outside staging and
   production, `MERCBOT_TEST_TEMPLATE_RESULTS` names another results file, as Test Previews do. `npm test` ends
   with a warning (never a failure) counting the team's templates Not tested yet for the current
-  fingerprint (`untestedCount`, `tests/support/unitRun.mjs`), and fails while a path the list names
+  fingerprint (`untestedCount`, `tests/support/nodeRun.mjs`), and fails while a path the list names
   is missing.
 - **The checks' results (D-79):** `templateChecks()` answers `{ behaviour, total, untested, templates: [{ slug, name,
   tested, needs, check }] }`; `check` (`lastCheck`) is null or the newest result's date, commit, models, passed,
@@ -127,7 +127,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   named, a `changes` line from the 2 December rewrite, no routine's runs or offer in a template with no routines, every
   "the <Name> app" a ready-made or connected app people find by that name, and a table of its own that a ready-made
   app also makes agreeing with the app's: its types, links and choices, requiring nothing the app's forms don't fill); the stand-in model
-  (`tools/standInModel.mjs`) proves the end-to-end check in the database suite and is every Preview's and
+  (`tools/standInModel.mjs`) proves the end-to-end check in `npm test` and is every Preview's and
   Test Preview's AI (D-83), so a template's first contact can be walked through there by hand: it asks a template's
   must-know facts, then does a first piece of work and offers its routine. It
   also says any bot's additions when asked, and changes them through `change_additions` when told

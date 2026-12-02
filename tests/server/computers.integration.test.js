@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { seedChat } from "../support/chatFixtures.mjs";
+import { FREE_RECORDER } from "../support/freeRecorder.mjs";
 import { startChatRecords } from "../support/botRecords.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -22,20 +23,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 
 // A copy that checks no pictures (Mercbot's own): nothing is queued.
 const NO_CHECKS = createMediaChecks({ guard: createMediaGuard(null), mediaChecks: null, systemContext: null, store: null });
-
-// A recorder that records nothing and refuses nothing, as tests/support/botDoubles.mjs's FREE_RECORDER: the computers
-// need no bots service, so this file doesn't import that one.
-const FREE_RECORDER = Object.freeze({
-  open: async () => ({ id: "0" }),
-  finish: async () => true,
-  release: async () => true,
-  startComputation: async () => ({ id: "0" }),
-  renewComputation: async () => true,
-  finishComputation: async () => true,
-  startComputerTime: async () => ({ id: "0" }),
-  renewComputerTime: async () => true,
-  finishComputerTime: async () => true
-});
 
 // Bot computers shared by several servers (D-15), against the disposable test database.
 // A stand-in replaces the real desktop, so this needs no Xvfb or Chrome.

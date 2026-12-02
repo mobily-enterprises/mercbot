@@ -119,12 +119,17 @@ describe("pressing Stop", () => {
     expect(said.notices).toEqual(["Nothing here was running that Stop can end. A request between bots or a discussion stops from its own card."]);
   });
 
-  it("says why the server refused, or that it couldn't stop it", async () => {
+  it("says why the server refused it", async () => {
     const { made, said } = actions();
     api.stopWork.mockRejectedValueOnce(Object.assign(new Error("Only the person a bot is working for can stop it."), { code: "bots_stop_not_yours" }));
     await made.stopWork("9");
+    expect(said).toEqual({ notices: [], failures: ["Only the person a bot is working for can stop it."] });
+  });
+
+  it("says it couldn't stop it when the request failed on the way", async () => {
+    const { made, said } = actions();
     api.stopWork.mockRejectedValueOnce(new Error("Network down"));
     await made.stopWork("9");
-    expect(said.failures).toEqual(["Only the person a bot is working for can stop it.", "That couldn't be stopped. Try again."]);
+    expect(said).toEqual({ notices: [], failures: ["That couldn't be stopped. Try again."] });
   });
 });

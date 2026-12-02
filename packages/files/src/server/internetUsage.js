@@ -7,12 +7,15 @@ import { sizeText } from "./gateway.js";
 // FLUSH_BYTES are waiting, and when it closes, never once a connection. Each write answers the home's day so far, so
 // a gateway sees what the home's other gateways used, on this server or another, as of its last write: the home may
 // go past its day by about FLUSH_BYTES for each gateway moving data at once. A bot's connections are taken from its
-// minute a few at a time (LEASE_MOST at most), and what a gateway took but didn't use goes back when it closes.
+// minute a few at a time (LEASE_MOST at most), and what a gateway took but didn't use goes back when it closes. A
+// write that fails is tried again after a pause, FLUSH_MS and twice as long each time up to RETRY_MOST_MS, never at
+// once: a database that refuses isn't asked again with every chunk.
 
 const MB = 1024 ** 2;
 const MINUTE_MS = 60 * 1000;
 const FLUSH_MS = 10 * 1000;
 const FLUSH_BYTES = 64 * MB;
+const RETRY_MOST_MS = 5 * MINUTE_MS;
 const LEASE_MOST = 16;
 /** A home's days are kept this long, then removed (the shell's hourly sweep). */
 const DAYS_KEPT = 14;
@@ -163,7 +166,8 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
   /**
    * One gateway's meter (gateway.js): a command's, or a computer's session's, for a bot (`botId`, whose minute its
    * connections are taken from) in a home. A failed read or write is said and the work goes on: a gateway never
-   * refuses for the database, and what it couldn't write is written next time.
+   * refuses for the database, and what it couldn't write is written next time, after a pause that doubles while its
+   * writes keep failing.
    * @param {{ workspaceId: string | number, botId?: string | number | null }} owner
    */
   function forGateway({ workspaceId, botId = null }) {
@@ -177,6 +181,8 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
     let inFlight = 0;
     let timer = null;
     let closed = false;
+    // The pause before the next write since the last one failed, 0 once one is written.
+    let pausing = 0;
     // The connections taken from the bot's minute: how many are left and how many were taken last; the minute
     // refused, until it ends.
     let lease = { minute: -1, left: 0, size: 0 };
@@ -196,15 +202,20 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
       const day = dayOf(now());
       writing = addToDay(home, day, amounts).then((row) => {
         known = { day, bytes: totalOf(row) };
+        pausing = 0;
         return true;
       }, (error) => {
         for (const field of Object.keys(amounts)) waiting[field] += amounts[field];
+        pausing = Math.min(Math.max(pausing * 2, flushMs), RETRY_MOST_MS);
         console.warn(`Writing home ${home}'s internet use failed; it's written next time: ${error?.message}`);
+        // The next try waits the whole pause, not a timer set before this write failed.
+        clearTimeout(timer);
+        timer = null;
         return false;
       }).finally(() => {
         writing = null;
         inFlight = 0;
-        if (waitingBytes() >= flushBytes) write();
+        if (waitingBytes() >= flushBytes && !pausing) write();
         else later();
       });
       return writing;
@@ -215,7 +226,7 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
       timer = setTimeout(() => {
         timer = null;
         write();
-      }, flushMs);
+      }, pausing || flushMs);
       timer.unref();
     }
 
@@ -261,7 +272,7 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
       add(bytesIn, bytesOut) {
         waiting.bytesIn += bytesIn;
         waiting.bytesOut += bytesOut;
-        if (waitingBytes() >= flushBytes) write();
+        if (waitingBytes() >= flushBytes && !pausing) write();
         else later();
         const at = now();
         return known?.day === dayOf(at) && usedToday(known.day) > limits.homeDay ? dayMessage(limits.homeDay, at, "ended") : null;

@@ -19,7 +19,11 @@ const APPROVAL = `async function main(input) {
   return {};
 }`;
 
-test("rules know who acted and their role; a button's script knows who pressed", async (context) => {
+// The rule's refusals, as the gate answers them.
+const OWN_CLAIM = { message: "You can't approve your own claim." };
+const MANAGERS_ONLY = { message: "Only owners and admins approve claims." };
+
+test("scripts know who acted, from the home, never from the browser", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-who" });
   const { knex, userId, workspaceId, workspace } = home;
@@ -49,7 +53,7 @@ test("rules know who acted and their role; a button's script knows who pressed",
     actor: { type: "person", id, name },
     via: { kind: "data" }
   });
-  await registry.createTable(owner, {
+  const claims = await registry.createTable(owner, {
     key: "claims",
     fields: [{ key: "title", type: "text", required: true }, { key: "claimant", type: "person" }, { key: "approved", type: "yesno" }]
   }, home.options);
@@ -64,26 +68,36 @@ test("rules know who acted and their role; a button's script knows who pressed",
 
   const lees = await gate.create(asPerson(lee, "Lee", "admin"), "claims", { title: "Taxi", claimant: lee });
   const kims = await gate.create(asPerson(kim, "Kim", "member"), "claims", { title: "Lunch", claimant: kim });
-  await assert.rejects(gate.update(asPerson(lee, "Lee", "admin"), "claims", lees.id, { approved: true }), /approve your own claim/u);
-  await assert.rejects(gate.update(asPerson(kim, "Kim", "member"), "claims", lees.id, { approved: true }), /Only owners and admins/u);
-  await gate.update(asPerson(lee, "Lee", "admin"), "claims", kims.id, { approved: true });
+  const approvedField = claims.fields.find((field) => field.key === "approved").id;
+  /** Whether each claim is approved, as stored. */
+  const approvedOf = async (...ids) => Promise.all(ids.map(async (id) => (await gate.get(home.ctx(owner), "claims", id))[approvedField] ?? null));
+  await context.test("a rule on saving gets the actor's id and role in the home", async () => {
+    await assert.rejects(gate.update(asPerson(lee, "Lee", "admin"), "claims", lees.id, { approved: true }), OWN_CLAIM);
+    await assert.rejects(gate.update(asPerson(kim, "Kim", "member"), "claims", lees.id, { approved: true }), MANAGERS_ONLY);
+    await gate.update(asPerson(lee, "Lee", "admin"), "claims", kims.id, { approved: true });
+    assert.deepEqual(await approvedOf(lees.id, kims.id), [null, true], "only an admin's approval of another's claim is saved");
+  });
   // A role read from the home, not the request: a job or a bot's save carries no membership.
-  const kimsSecond = await gate.create(asPerson(kim, "Kim", "member"), "claims", { title: "Train", claimant: kim });
-  const asJob = (id, name) => ({ options: home.job, actor: { type: "person", id, name }, via: { kind: "data" } });
-  await assert.rejects(gate.update(asJob(kim, "Kim"), "claims", lees.id, { approved: true }), /Only owners and admins/u);
-  await gate.update(asJob(lee, "Lee"), "claims", kimsSecond.id, { approved: true });
+  await context.test("a job's save gets the actor's role from the home, though it carries no membership", async () => {
+    const kimsSecond = await gate.create(asPerson(kim, "Kim", "member"), "claims", { title: "Train", claimant: kim });
+    const asJob = (id, name) => ({ options: home.job, actor: { type: "person", id, name }, via: { kind: "data" } });
+    await assert.rejects(gate.update(asJob(kim, "Kim"), "claims", lees.id, { approved: true }), MANAGERS_ONLY);
+    await gate.update(asJob(lee, "Lee"), "claims", kimsSecond.id, { approved: true });
+    assert.deepEqual(await approvedOf(lees.id, kimsSecond.id), [null, true]);
+  });
 
-  // ---- A button's script: who pressed it ----
-  assert.deepEqual((await scripts.save(owner, "claims", {
-    key: "whoami", kind: "action", summary: "Says who pressed",
-    code: "async function main() { const me = await people.me(); return { notify: me.name + ' (' + me.role + ')' } }",
-    tests: [{ name: "t", input: {}, me: { id: "1", name: "Ann", role: "member" }, expect: { notify: "Ann (member)" } }]
-  }, home.options)).errors, []);
-  await apps.publish(owner, "claims", {}, home.options);
-  const appId = (await apps.find("claims", home.options)).id;
-  // Kim presses it, signed in: her name is her session's, her role the home's.
-  const kimPressing = home.memberOptions(kim, workspace, { role: "member", permissions: [] });
-  kimPressing.context.actor.displayName = "Kim";
-  const pressed = await scripts.runNamed("action", appId, "whoami", {}, { kind: "button" }, null, kimPressing);
-  assert.equal(pressed.notify, "Kim (member)");
+  await context.test("a button's script asks people.me() for the person pressing it", async () => {
+    assert.deepEqual((await scripts.save(owner, "claims", {
+      key: "whoami", kind: "action", summary: "Says who pressed",
+      code: "async function main() { const me = await people.me(); return { notify: me.name + ' (' + me.role + ')' } }",
+      tests: [{ name: "t", input: {}, me: { id: "1", name: "Ann", role: "member" }, expect: { notify: "Ann (member)" } }]
+    }, home.options)).errors, []);
+    await apps.publish(owner, "claims", {}, home.options);
+    const appId = (await apps.find("claims", home.options)).id;
+    // Kim presses it, signed in: her name is her session's, her role the home's.
+    const kimPressing = home.memberOptions(kim, workspace, { role: "member", permissions: [] });
+    kimPressing.context.actor.displayName = "Kim";
+    const pressed = await scripts.runNamed("action", appId, "whoami", {}, { kind: "button" }, null, kimPressing);
+    assert.equal(pressed.notify, "Kim (member)");
+  });
 });

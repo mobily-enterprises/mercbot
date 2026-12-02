@@ -13,8 +13,8 @@ import { seedChat, seedMessage, seedMessages } from "../support/chatFixtures.mjs
 // message whose transaction committed after a later one's, and what a notice costs (the catch-up,
 // the one chat's row, the chat list, a reply in a chat of two bots) doesn't grow with the chat.
 //
-// The cursor is a transaction horizon for the whole PostgreSQL server, so another test file's
-// transaction running at the same moment may hold it back and a catch-up then also resends some
+// The cursor is the database's change horizon (D-210), so a transaction of this database running at
+// the same moment (a started server's own) may hold it back and a catch-up then also resends some
 // older messages; the page merges by id, so these checks ask that what's new is there, never that
 // nothing else is.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");

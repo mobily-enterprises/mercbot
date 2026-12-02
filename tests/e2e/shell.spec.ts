@@ -8,7 +8,6 @@ import { HOME, MADE_UP, botNamed, connectTestDb, directChat, expect, homeApi, ma
 // vibe64-helper playwright --target test-app test tests/e2e/shell.spec.ts
 // The test target's AI is the stand-in model (tools/standInModel.mjs): a reply says so in the chat.
 const STAND_IN_REPLY = /runs on a stand-in model, which only plays the bot templates/u;
-test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 

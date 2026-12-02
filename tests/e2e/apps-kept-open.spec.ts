@@ -7,9 +7,9 @@ import { connectTestDb, expect, expectRefusal, HOME, homeApi, openShell, seedCha
 // bar; a place outside it (Ask Builder's chat) opens in the chats. On a computer it can be dragged beside the chats, and
 // put back in the bar by its button or by dragging its header down. On a phone the bar is the same, with a long press to
 // close. A chat's computer minimised is a small card while the person chats, one at a time. In BotApp Center a tile's menu
-// doesn't open its app and a Ctrl+click opens the app's address in a new tab; an app removed there leaves the bar; the
-// Scripts tab says when its list didn't load, with Try again, and then lists the scripts (the fixtures' Leads app has
-// some). The sidebar's Apps rows are each app's name alone, never its chat's last words. The tests change no records,
+// doesn't open its app and a Ctrl+click opens the app's address in a new tab; an app removed there leaves the bar (its
+// Scripts tab when its list doesn't load: appsScriptsLoads.vitest.js). The sidebar's Apps rows are each app's name alone,
+// never its chat's last words. The tests change no records,
 // but these: the computer's makes two chats of its own and deletes them; the removal removes the fixtures' Second report
 // app and brings it back; the sidebar's make the person's chat with the Orders app's bot, as its chat button does, when
 // they have none, with a message of theirs, and delete what they made.
@@ -252,26 +252,6 @@ test("an app open in the bar and removed in BotApp Center is gone from the bar w
   }
 });
 
-test("on a phone, BotApp Center's Scripts tab says when the scripts didn't load, and Try again lists them", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await noAppsOpen(page);
-  // The scripts' list fails until it's let through, however often the page asks.
-  let failing = true;
-  expectRefusal(`500 GET /api${HOME}/apps-scripts`);
-  await page.route("**/apps-scripts**", (route) => (failing
-    ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "The scripts are out of reach." }) })
-    : route.fallback()));
-  await page.goto(`${HOME}/apps?tab=scripts`);
-  const problem = page.getByTestId("scripts-problem");
-  await expect(problem.locator(".v-alert__content")).toHaveText("The scripts are out of reach.");
-  await expect(page.locator('[data-testid^="scripts-app-"]')).toHaveCount(0);
-
-  failing = false;
-  await problem.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByTestId("scripts-app-leads")).toHaveText("Leads");
-  await expect(problem).toHaveCount(0);
-});
-
 /**
  * `run` with the person's chat with the Orders app's bot (D-147) holding a message of theirs, which a row showing its
  * chat's last words would show: made as the app's chat button makes it, once the home's main bot is there, when they had
@@ -303,19 +283,16 @@ async function withOrdersChat(page: Page, run: (said: string) => Promise<void>) 
   }
 }
 
-test("on a computer, the sidebar's Apps rows show each app's name alone, not its chat's last words", async ({ page }) => {
+// One rule, the row's words (sidebarApps.vitest.js proves the rows it lists): the sidebar on a computer, then the drawer
+// on a phone, on one chat made for both.
+test("the sidebar's Apps rows show each app's name alone, not its chat's last words, on a computer and in a phone's drawer", async ({ page }) => {
   await withOrdersChat(page, async (said) => {
     await noAppsOpen(page);
     // Orders isn't pinned: its row is there for its chat.
     await expect(shell.appRow(page, "Orders")).toHaveText("Orders");
     await expect(shell.section(page, "Apps")).not.toContainText(said);
-  });
-});
 
-test("on a phone, the drawer's Apps rows show each app's name alone, not its chat's last words", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await withOrdersChat(page, async (said) => {
-    await noAppsOpen(page);
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Your chats" }).first().click();
     await expect(shell.appRow(page, "Orders")).toHaveText("Orders");
     await expect(shell.section(page, "Apps")).not.toContainText(said);

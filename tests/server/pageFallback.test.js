@@ -47,17 +47,15 @@ test("built files are served, and a path that names a file is never the page", a
   // page's relative references against the file's folder. Now each is a 404.
   for (const url of ["/assets/app-3f9a.js/jw33v/mv", "/assets/app-3f9a.css/x", "/assets", "/assets/missing", "/robots.txt/jw33v/mv", "/sitemap.xml/x", "/missing.js"]) {
     const answer = await app.inject({ method: "GET", url });
-    assert.equal(answer.statusCode, 404, url);
-    assert.notEqual(answer.body, PAGE, url);
+    assert.deepEqual([answer.statusCode, answer.json()], [404, { message: `Route GET:${url} not found`, error: "Not Found", statusCode: 404 }], url);
   }
 });
 
 test("API paths and other methods get the JSON 404, and without a build so do pages", async (context) => {
   const app = await fallbackServer(context);
-  assert.equal((await app.inject({ method: "GET", url: "/api/missing" })).json().statusCode, 404);
-  assert.equal((await app.inject({ method: "POST", url: "/help" })).statusCode, 404);
+  assert.deepEqual((await app.inject({ method: "GET", url: "/api/missing" })).json(), { message: "Route GET:/api/missing not found", error: "Not Found", statusCode: 404 });
+  assert.deepEqual((await app.inject({ method: "POST", url: "/help" })).json(), { message: "Route POST:/help not found", error: "Not Found", statusCode: 404 });
   const unbuilt = await fallbackServer(context, { built: false });
   const answer = await unbuilt.inject({ method: "GET", url: "/help" });
-  assert.equal(answer.statusCode, 404);
-  assert.match(answer.json().error, /Frontend build is not available/u);
+  assert.deepEqual([answer.statusCode, answer.json()], [404, { error: "Frontend build is not available. Run `npm run build`." }]);
 });

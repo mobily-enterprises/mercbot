@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import knexLib from "knex";
-import { checkFormula, evaluateFormula } from "../../packages/apps/src/shared/formulas.js";
+import { checkFormula, evaluateFormula, useDaySource } from "../../packages/apps/src/shared/formulas.js";
 import { compileWhere } from "../../packages/apps/src/shared/where.js";
 import { applyPlan } from "../../packages/apps/src/server/sqlPlan.js";
 import { planFields } from "../../packages/apps/src/server/visitorAccess.js";
@@ -68,7 +68,7 @@ test("comparing with an empty value uses IS NULL", () => {
   const nullVariables = { ...variables, state: { ...variables.state, maybe: "dyn" } };
   const plan = compileWhere(nullVariables, "=status == state.maybe");
   const query = knex("records").where((builder) => applyPlan(builder, plan, { variables: { state: nullVariables.state, params: {} }, values: { state: { maybe: null }, params: {} } }, (field) => field, knex));
-  assert.match(query.toSQL().sql, /"status" is null/u);
+  assert.deepEqual(query.toSQL().toNative(), { sql: 'select * from "records" where ("status" is null)', bindings: [] });
 });
 
 test("a field the server marks `trim` is compared trimmed as JavaScript trims, and lowercased with `lower`", () => {
@@ -83,28 +83,38 @@ test("a field the server marks `trim` is compared trimmed as JavaScript trims, a
 });
 
 test("formulas that can't become SQL are refused with the offending part", () => {
-  assert.throws(() => compileWhere(variables, "=name.size() > 3"), /"name.size\(\) > 3" can't be turned into a database query/u);
-  assert.throws(() => compileWhere(variables, "=name.size() == amount"), /can't be turned into a database query/u);
+  assert.throws(() => compileWhere(variables, "=name.size() > 3"), { message: '"name.size() > 3" can\'t be turned into a database query' });
+  assert.throws(() => compileWhere(variables, "=name.size() == amount"), { message: '"name.size() == amount" can\'t be turned into a database query' });
   // Two fields of the record compare in the database since D-140.
   assert.equal(compileWhere(variables, "=name == email").kind, "compareExpr");
 });
 
 test("a method named like an object's inherited names (constructor, toString) is refused, not run as a text method", () => {
-  assert.throws(() => compileWhere(variables, '=name.constructor("a")'), /can't be turned into a database query/u);
-  assert.throws(() => compileWhere(variables, '=name.toString("a")'), /can't be turned into a database query/u);
+  assert.throws(() => compileWhere(variables, '=name.constructor("a")'), { message: '"name.constructor("a")" can\'t be turned into a database query' });
+  assert.throws(() => compileWhere(variables, '=name.toString("a")'), { message: '"name.toString("a")" can\'t be turned into a database query' });
 });
 
 test("the type checker catches unknown fields and wrong types", () => {
-  assert.match(checkFormula(variables, '=stauts == "Won"').error, /stauts/u);
-  assert.match(checkFormula(variables, "=name + 1").error, /no such overload/u);
+  assert.deepEqual(checkFormula(variables, '=stauts == "Won"'), { error: "Unknown variable: stauts" });
+  assert.deepEqual(checkFormula(variables, "=name + 1"), { error: "no such overload: string + int" });
   assert.equal(checkFormula(variables, '=amount >= 10000.0 ? "Large" : "Small"').type, "string");
 });
 
-test("our date functions", () => {
+test("formatDate writes a date in the pattern given, and an empty date as nothing", () => {
   const dates = { started: "string" };
   assert.equal(evaluateFormula(dates, '=formatDate(started, "d MMM yyyy")', { started: "2021-03-03" }), "3 Mar 2021");
   assert.equal(evaluateFormula(dates, '=formatDate(started, "d MMM yyyy")', { started: "" }), "");
-  assert.equal(typeof evaluateFormula(dates, "=yearsSince(started)", { started: "2021-03-03" }), "bigint");
+});
+
+test("yearsSince counts whole years to today, the next one only from its day", (context) => {
+  let day = "2026-03-02";
+  useDaySource(() => day);
+  context.after(() => useDaySource(() => null));
+  const years = (started) => evaluateFormula({ started: "string" }, "=yearsSince(started)", { started });
+  assert.equal(years("2021-03-03"), 4n, "the day before its fifth anniversary");
+  day = "2026-03-03";
+  assert.equal(years("2021-03-03"), 5n, "on it");
+  assert.deepEqual([years(""), years("2027-01-01")], [0n, 0n], "none, or one still to come");
 });
 
 test("two of a record's fields, arithmetic over its numbers and a simple calculated field compare in the database (D-140)", () => {
@@ -125,6 +135,6 @@ test("two of a record's fields, arithmetic over its numbers and a simple calcula
   assert.equal(sqlOf("=2.0 * reorder > quantity").text, '($1::double precision * "records"."reorder") > "records"."quantity"');
   // A public app's visitor must be able to read every field a comparison works out from, a calculated one's too.
   assert.deepEqual(planFields(compileWhere({ ...stock, state: {}, params: {} }, "=value > quantity", { calculated })).sort(), ["price", "quantity", "quantity"].sort());
-  assert.throws(() => compileWhere({ ...stock, state: {}, params: {} }, '=label == "x"', { calculated }), /can't be turned into a database query/u, "text worked out isn't");
-  assert.throws(() => compileWhere({ ...stock, state: {}, params: {} }, '=item + "s" == "pens"', { calculated }), /can't be turned into a database query/u);
+  assert.throws(() => compileWhere({ ...stock, state: {}, params: {} }, '=label == "x"', { calculated }), { message: '"label == "x"" can\'t be turned into a database query' }, "text worked out isn't");
+  assert.throws(() => compileWhere({ ...stock, state: {}, params: {} }, '=item + "s" == "pens"', { calculated }), { message: '"item + "s" == "pens"" can\'t be turned into a database query' });
 });

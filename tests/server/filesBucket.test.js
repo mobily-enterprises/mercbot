@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -399,9 +399,11 @@ test("without the bucket, a bot's working folder is emptied in its files folder 
   const work = await store.work.folder(3);
   await mkdir(path.join(work, "deep", "er"), { recursive: true });
   await writeFile(path.join(work, "deep", "er", "a.csv"), "a");
-  const [listed] = await store.work.list();
-  assert.equal(listed.chatBotId, "3");
-  assert.ok(listed.modified > Date.now() - 60000);
+  await writeFile(path.join(work, "older.csv"), "o");
+  const newest = Date.UTC(2026, 0, 2);
+  await utimes(path.join(work, "deep", "er", "a.csv"), new Date(newest), new Date(newest));
+  await utimes(path.join(work, "older.csv"), new Date(Date.UTC(2026, 0, 1)), new Date(Date.UTC(2026, 0, 1)));
+  assert.deepEqual(await store.work.list(), [{ chatBotId: "3", modified: newest }], "its newest file, however deep");
   await store.work.clear(3);
   assert.deepEqual(await readdir(work), []);
   assert.deepEqual(await store.work.list(), []);

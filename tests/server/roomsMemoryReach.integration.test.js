@@ -95,7 +95,11 @@ test("\"since then\" costs the same for a few chats as for many, and names only 
   await addChats(limits.chats - 2, 12);
   const full = await counted();
   assert.equal(since.chats.length, limits.chats);
-  assert.ok(since.chats.every((chat) => chat.lines.length <= limits.lines), "at most its lines a chat");
+  assert.deepEqual(
+    since.chats.map((chat) => chat.lines.length).sort((a, b) => a - b),
+    [3, 3, ...Array(limits.chats - 2).fill(limits.lines)],
+    "a chat's newest lines up to its limit: the two of 3 whole, the others' 12 cut to it"
+  );
   assert.equal(full, few, `${few} statements for 2 chats, ${full} for ${limits.chats}`);
   assert.deepEqual(since.rest, { chats: 0, lines: 0 });
 

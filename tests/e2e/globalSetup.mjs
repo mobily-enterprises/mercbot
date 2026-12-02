@@ -18,6 +18,7 @@ import path from "node:path";
 import { loadEnvFile } from "../../server/lib/envFile.js";
 import { copyTestTemplate, dropTestCopies, prepareTestTemplate, testCopyName } from "../support/testDatabase.mjs";
 import { signInAsPreviewOwner } from "../support/previewSignIn.mjs";
+import { testPreviewEnv, testServerEnv } from "../support/testEnv.mjs";
 import { watchTestPreview } from "../support/testPreviewWatch.mjs";
 
 // Coarse: a Test Preview answers 10–20 s after it starts on a busy machine (migrations, fixtures, boot).
@@ -123,20 +124,6 @@ function stop(server) {
   });
 }
 
-/**
- * A Test Preview's environment, on its own database and data folder.
- * @param {{ database: string, dataDir: string }} where
- */
-const previewEnvironment = ({ database, dataDir }) => ({
-  AUTH_LOCAL_SESSION_SECRET: "browser-tests-only-session-secret",
-  ...process.env,
-  TEST_DB_NAME: database,
-  MERCBOT_TEST_DATA_DIR: dataDir,
-  MERCBOT_TEST_APP_BUILT: "1",
-  // A copy of the template prepareTestTemplate just checked against the migrations.
-  MERCBOT_TEST_DB_MIGRATED: "1"
-});
-
 /** @param {import("@playwright/test").FullConfig} config */
 export default async function globalSetup(config) {
   loadEnvFile();
@@ -164,7 +151,13 @@ export default async function globalSetup(config) {
     await dropTestCopies(process.pid);
     await rm(runDir, { recursive: true, force: true });
   };
-  const previewEnv = (database, data) => previewEnvironment({ database, dataDir: path.join(runDir, data) });
+  // Each Test Preview's environment (testPreviewEnv): the test database's connection, its own database and data folder,
+  // and this run's Vault key and template, never the rest of this process's environment.
+  const previewEnv = (database, data) => testPreviewEnv({
+    database,
+    dataDir: path.join(runDir, data),
+    settings: { MERCBOT_VAULT_KEY: process.env.MERCBOT_VAULT_KEY, MERCBOT_TEST_PACKAGE_MIGRATIONS: process.env.MERCBOT_TEST_PACKAGE_MIGRATIONS }
+  });
   try {
     // The fixtures are made once, on a copy of the template, while the app builds (they need only its
     // API), instead of once in every Test Preview; each Test Preview starts on a copy of that.
@@ -197,7 +190,7 @@ export default async function globalSetup(config) {
       watches.push(watchTestPreview(server, { name: `Test Preview ${index} at ${origin}`, log, kept, stopping: () => stopped.has(server) }));
       const storageState = path.join(runDir, `signed-in-${index}.json`);
       // A Test Preview that started but can't be signed in to says why in its log, which the teardown deletes.
-      await signInAsPreviewOwner(origin, storageState, { ...process.env, MERCBOT_DATA_DIR: env.MERCBOT_TEST_DATA_DIR }).catch(async (error) => {
+      await signInAsPreviewOwner(origin, storageState, testServerEnv({ MERCBOT_DATA_DIR: env.MERCBOT_TEST_DATA_DIR })).catch(async (error) => {
         throw new Error(`${error.message}\nThe end of the Test Preview's log:\n${logTail(await readLog(log))}`);
       });
       return { baseURL: origin, storageState, database };

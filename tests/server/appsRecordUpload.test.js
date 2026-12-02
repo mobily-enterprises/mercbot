@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
@@ -40,6 +41,8 @@ test("a file past the size limit is refused, naming the limit, and the record is
 test("a file within the limit goes onto the record", async () => {
   const { call, attached } = uploadRoute({ truncated: false });
   const answered = await call();
-  assert.equal(answered.status, 200);
-  assert.equal(attached.length, 1);
+  assert.deepEqual(answered, { status: 200, body: { record: { id: "5" } } });
+  assert.deepEqual(attached.map(([ctx, key, id, field, { name, type, source }]) => [ctx.via, ctx.workspaceId, ctx.userId, key, id, field, name, type, path.basename(source)]), [
+    [{ kind: "data" }, 3, 2, "graphics", "5", "source", "huge.mov", "video/quicktime", "upload"]
+  ]);
 });

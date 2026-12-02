@@ -1,4 +1,4 @@
-import { HOME, connectTestDb, directChat, expect, expectRefusal, homeApi, openShell, seedMessage, shell, test, type Page } from "./harness";
+import { HOME, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, seedMessage, shell, test, type MadeBot, type Page } from "./harness";
 
 // Rich HTML pages (D-74), on the Test Preview target, under the API guard. Each test makes its own bot,
 // puts a page in its own folder's Pages (uploaded as it is, /files/bot: everyone in the home can open it, D-112 R6)
@@ -22,29 +22,22 @@ parent.postMessage({ mercbotPage: 1, kind: "link", href: "https://example.invali
 parent.postMessage({ mercbotPage: 1, kind: "open-app", app: "contacts", screen: "list", params: {} }, "*");</script>
 </body></html>`;
 test.use({ apiGuard: true });
-test.describe.configure({ mode: "serial" });
-
-type PageBot = { id: string; name: string; chatId: string };
 
 /** The bots this file's tests made, deleted after each (their chats, pages and versions with them). */
 const made: string[] = [];
 test.afterEach(async ({ page }) => {
-  if (!made.length) return;
-  // Left first, so the page doesn't go on reading a bot once it's gone (the API guard would see that).
-  await page.goto("about:blank");
-  const api = await homeApi(page);
-  for (const id of made.splice(0)) await api.del(`/bots/${id}`);
+  for (const id of made.splice(0)) await deleteBot(page, id);
 });
 
 /**
  * A new bot of the home, with the probe page in its folder's Pages and its card (and a link to it) in the person's
  * direct chat with it, past the chat's first greeting; `versions` are the page's saves, oldest first.
  */
-async function botWithPage(page: Page, versions: string[] = []): Promise<PageBot> {
+async function botWithPage(page: Page, versions: string[] = []): Promise<MadeBot> {
   const api = await homeApi(page);
-  const { bot } = await api.post("/bots", { name: `Paige ${Date.now().toString(36)}`, color: "#1E86FC" });
-  made.push(String(bot.id));
-  const chat = await directChat(page, String(bot.id));
+  const bot = await makeBot(page, `Paige ${Date.now().toString(36)}`);
+  made.push(bot.id);
+  const { chat } = bot;
   // Into the bot's own folder (?bot= alone: its folder and the home's), as the file browser's upload puts it there.
   const upload = await page.request.post(`/api${HOME}/files/upload?folder=${encodeURIComponent("/files/bot/Pages")}&bot=${bot.id}`, {
     headers: api.headers,
@@ -55,7 +48,6 @@ async function botWithPage(page: Page, versions: string[] = []): Promise<PageBot
   const knex = connectTestDb();
   try {
     const row = await knex("conversations").where({ id: chat.id }).first();
-    await knex("conversations").where({ id: chat.id }).update({ onboarding_step: null });
     const at = { homeId: row.workspace_id, chatId: chat.id };
     await seedMessage(knex, { ...at, userId: row.direct_user_id, body: { text: "Make me a probe page" } });
     await seedMessage(knex, { ...at, botId: bot.id, body: { text: `Here it is: [Probe page](${PAGE}).` } });
@@ -66,11 +58,11 @@ async function botWithPage(page: Page, versions: string[] = []): Promise<PageBot
   } finally {
     await knex.destroy();
   }
-  return { id: String(bot.id), name: String(bot.name), chatId: String(chat.id) };
+  return bot;
 }
 
 /** The bot's direct chat with the probe page open over it, as its card opens it. */
-const pageOpen = (bot: PageBot) => `?chat=${bot.chatId}&page=${encodeURIComponent(PAGE)}&pageBot=${bot.id}&pageChat=${bot.chatId}`;
+const pageOpen = (bot: MadeBot) => `?chat=${bot.chatId}&page=${encodeURIComponent(PAGE)}&pageBot=${bot.id}&pageChat=${bot.chatId}`;
 
 const view = (page: Page) => page.locator(".mb-page-view");
 const sealed = (page: Page) => view(page).frameLocator("iframe");

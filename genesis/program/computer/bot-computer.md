@@ -373,7 +373,7 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   own closes). Every read answers the tabs open afterwards, which the bot's tools pass on (`open_web_page` with
   `newTab`, `browser_tabs`). Tabs the bot opens are Chrome's own, so they're in the profile's session like any other
   and come back on wake with the bot on the tab it was on (proved with a real Chromium in
-  `tests/server/restoredTabsChrome.test.js`).
+  `tests/server/browserTabsChrome.test.js`).
 - **Exact text (D-187, `webPage.js` `typeInto`):** `act(computerId, field, { text, replace })` types `text` into the
   field Stagehand finds for `field`, never through Stagehand's AI: a real click on it, then each line inserted as typed
   text (`keyboard.sendCharacter`) joined by Shift+Enter, after Ctrl+A and Backspace with `replace`, else at the end
@@ -388,7 +388,9 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   the bot left open, each with its history, scroll position, site storage and form fields (not what a rich editor
   held). The wake keeps them all and opens nothing (`browserTabs.js`), and every tab is followed by the recorder and the
   sign-in chain. The bot's tab is brought to the front, where Stagehand's next step is too. After a snapshot's newer cookies are set, the reopened web pages load once more with them.
-  With no tab to reopen (a first wake, or a profile saved before then) it opens the last page, in one tab. The dock's
+  With no tab to reopen (a first wake, or a profile saved before then) it opens the last page, in one new tab, and
+  closes the empty ones Chrome opened: never in Chrome's New Tab page, whose own requests, cut off as it's left, Puppeteer
+  would count in flight for as long as the tab lived, so each step's wait for a quiet network ran to its 5 seconds. The dock's
   Browser opens a new window of the Chrome already running, and reopens nothing again.
 - **The bot's tab (D-182, 30 Nov):** the bot carries on in the tab it was on, though the person left another tab or
   window in front. Chrome gives a tab it reopens no lasting name, so the bot's tab is known by its last pages: as the
@@ -543,7 +545,7 @@ for Stagehand's AI.
 - `tests/server/cdpBridge.test.js`
 - `tests/server/vncBridge.test.js`
 - `tests/server/gateway.test.js`
-- `tests/server/toolbox/codingSandbox.test.js`
+- `tests/server/toolbox/codingSandbox.toolbox.js`
 - `tests/server/codingHandoff.test.js`
 - `tests/server/chatComputers.integration.test.js`
 - `tests/server/computerPlaces.integration.test.js`
@@ -560,4 +562,4 @@ for Stagehand's AI.
 - `tests/server/browserState.test.js`
 - `tests/server/restoredApps.test.js`
 - `tests/server/restoredBeforeSandbox.test.js`
-- `tests/server/toolbox/desktopApps.test.js`
+- `tests/server/toolbox/desktopApps.toolbox.js`

@@ -41,7 +41,8 @@ async function openAccountSettings(page: Page, section = "") {
   await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Account details", exact: true }).click({ timeout: 10_000 });
   await expect(page).toHaveURL(/\/account(?:[?#].*)?$/u);
   if (!section) return;
-  await page.locator(".settings-section-list__item").filter({ hasText: new RegExp(`^${section}$`, "u") }).click({ timeout: 10_000 });
+  // Each section is a link named by its title in the page's list (Profile and Preferences say what they hold under it).
+  await page.getByRole("main").getByRole("link", { name: section, exact: true }).click({ timeout: 10_000 });
   await expect(page).toHaveURL(/\/account\/[a-z]+(?:[?#].*)?$/u);
 }
 

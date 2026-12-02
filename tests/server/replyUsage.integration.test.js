@@ -14,7 +14,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // A bot's reply, through the routes, on the stand-in model (MERCBOT_TEST_AI_URL, D-83): each of its AI calls is
 // recorded for the home, person and bot with what it cost at its provider (D-56, D-73), and however much the home has
 // used, the next reply is never refused or paused.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it in the database suite.");
+assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
   ...testServerEnv(),
@@ -28,7 +28,7 @@ const settings = Object.freeze({
   NODE_ENV: "test",
   APP_ENV: "test",
   HOST: "127.0.0.1",
-  PORT: "3001"
+  PORT: "0"
 });
 const REPLY_BOUND_MS = 60_000;
 

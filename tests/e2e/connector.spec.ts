@@ -1,6 +1,5 @@
-import knexLib from "knex";
 import { seal } from "../../packages/account/src/server/vaultCrypto.js";
-import { expect, test, testDatabaseName, type Page } from "./harness";
+import { connectTestDb, expect, openShell, test } from "./harness";
 
 // The general connector's first apps in Connect apps (D-34), and unlinking this copy from Settings (D-31), on the Test
 // Preview target's fixtures. Signing in to the apps themselves needs a real account (the owner's five-minute test,
@@ -10,20 +9,8 @@ test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
-// The home page, past the first-run introduction a new account sees there once.
-async function openHome(page: Page) {
-  await page.goto(HOME);
-  const next = page.getByRole("button", { name: "Next" });
-  const shell = page.locator(".mb-shell");
-  await expect(shell.or(next).first()).toBeVisible();
-  if (await next.isVisible()) {
-    for (let slide = 0; slide < 3; slide += 1) await next.click();
-  }
-  await expect(shell).toBeVisible();
-}
-
 test("Connect apps offers Calendly, Notion and Todoist to connect, in beta, no longer coming soon", async ({ page }) => {
-  await openHome(page);
+  await openShell(page);
   await page.keyboard.press("Control+Shift+m");
   const modal = page.locator(".mb-apps-modal");
   await expect(modal.getByRole("heading", { name: "Connect apps", level: 2 })).toBeVisible();
@@ -48,10 +35,10 @@ test("Connect apps offers Calendly, Notion and Todoist to connect, in beta, no l
 // here until after Request has answered; a private skill added to it shows, under Your apps and skills, when it has
 // landed.
 test("a read of Connect apps that lands late never undoes what was done meanwhile", async ({ page }) => {
-  const knex = knexLib({ client: "pg", connection: { host: process.env.DB_HOST, port: Number(process.env.DB_PORT) || 5432, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: testDatabaseName() } });
+  const knex = connectTestDb();
   try {
     await knex("app_interest").where({ plugin_id: "dropbox" }).del();
-    await openHome(page);
+    await openShell(page);
     const modal = page.locator(".mb-apps-modal");
     const search = modal.getByRole("textbox", { name: "Search apps and skills" });
     await page.keyboard.press("Control+Shift+m");
@@ -96,13 +83,13 @@ test("a read of Connect apps that lands late never undoes what was done meanwhil
 // The same for a private skill: one deleted while that read is on its way stays deleted when the read lands, though the
 // read was taken before the delete and still lists it. Calendly, marked added in the held read, shows when it has landed.
 test("a private skill deleted while a read of Connect apps is on its way stays deleted when the read lands", async ({ page }) => {
-  const knex = knexLib({ client: "pg", connection: { host: process.env.DB_HOST, port: Number(process.env.DB_PORT) || 5432, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: testDatabaseName() } });
+  const knex = connectTestDb();
   const home = await knex("workspaces").where({ slug: HOME.split("/").pop() }).first();
   const [made] = await knex("user_skills")
     .insert({ workspace_id: home.id, user_id: home.owner_user_id, name: "Gone meanwhile", description: "deleted while a read was on its way", instructions: "Gone." })
     .returning("id");
   try {
-    await openHome(page);
+    await openShell(page);
     const modal = page.locator(".mb-apps-modal");
     const gone = modal.getByRole("button", { name: /Gone meanwhile/u });
     // Skills opens Your apps and skills at Private skills.
@@ -142,12 +129,12 @@ test("a private skill deleted while a read of Connect apps is on its way stays d
 // The person who linked this copy has left (their account is gone), so the home's owner may unlink it, after saying so
 // in the row itself; the home's Activity trail records who did. The hub's address answers nothing, as unlinking allows.
 test("a home's owner unlinks this copy from Settings, and Activity says who did", async ({ page }) => {
-  const knex = knexLib({ client: "pg", connection: { host: process.env.DB_HOST, port: Number(process.env.DB_PORT) || 5432, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: testDatabaseName() } });
+  const knex = connectTestDb();
   try {
     await knex("bridge_link").del();
     const key = Buffer.from(String(process.env.MERCBOT_VAULT_KEY), "base64");
     await knex("bridge_link").insert({ hub_url: "http://127.0.0.1:9", name: "Lee's laptop", linked_by: null, token: seal("e2e-install-token", key) });
-    await openHome(page);
+    await openShell(page);
     await page.keyboard.press("Control+k");
     await page.keyboard.type("Mercbot account");
     await page.keyboard.press("Enter");

@@ -4184,11 +4184,11 @@ Decided:
   from the servers' addresses (scanning, scraping, bulk downloads). A command a bot was talked into can now send a
   chat's files to any public address in one step, as the browser could more slowly; the standing rule never to run
   commands copied from emails, web pages or files stays.
-- **Proof:** `tests/server/toolbox/commandInternet.test.js` (real gVisor, under a TMPDIR as long as Production's: a stand-in
+- **Proof:** `tests/server/toolbox/commandInternet.toolbox.js` (real gVisor, under a TMPDIR as long as Production's: a stand-in
   page by Python and Node, https by Node, plain TCP, the refusals, the mail ports, git clone over https and a git@
   address, an npm install gone by the next command, the session's commands and the person's shell),
-  `tests/server/commandInternetWords.test.js`, `tests/server/gateway.test.js`, `tests/server/toolbox/shell.integration.test.js`,
-  `tests/server/toolbox/codingSandbox.test.js`. Every public address in them is a stand-in on the test machine.
+  `tests/server/commandInternetWords.test.js`, `tests/server/gateway.test.js`, `tests/server/toolbox/shell.toolbox.js`,
+  `tests/server/toolbox/codingSandbox.toolbox.js`. Every public address in them is a stand-in on the test machine.
 
 ## D-127 — Internet limits for bots' commands (2026-11-23)
 
@@ -4237,9 +4237,13 @@ Decided:
   stand-ins), `tests/server/internetLimits.test.js` (the Env names and defaults, the words),
   `tests/server/internetLimits.integration.test.js` (a bot's minute across two gateways, connections given back, two
   gateways sharing a home's day one after another and at once, the writes' count for 1 and 40 connections, the day as
-  Settings reads it, old days removed), `tests/server/toolbox/commandInternet.test.js` (real gVisor: a command cut at its limit
+  Settings reads it, old days removed), `tests/server/toolbox/commandInternet.toolbox.js` (real gVisor: a command cut at its limit
   and its output's words, in its own sandbox and in the session, and the refusals' words),
   `tests/e2e/spending.spec.ts` (Internet today).
+
+*Amended 2026-12-02 (test pass): a day write that fails is tried again after a pause, 10 s and twice as long each time
+up to 5 min, never at once (`internetUsage.js`): it had retried at once without end, hammering the database. Proved by
+`internetLimits.test.js`, seen failing first (about 1,800 attempts in 10 minutes).*
 
 ## D-128 — Bots' commands push to GitHub through the copy's GitHub App (2026-11-23)
 
@@ -4304,7 +4308,7 @@ Decided:
   paged search, the mask, the command's variables), `tests/server/githubAccess.integration.test.js` (only the asker's own
   account, the old account's Sign in again, installations kept), `tests/server/githubCommands.integration.test.js` (no key
   without a yes, only the asker answers, the shared-room rule, choosing another, No, Remove),
-  `tests/server/toolbox/commandGithub.test.js` (real gVisor: a stand-in github.com over https behind git http-backend, a
+  `tests/server/toolbox/commandGithub.toolbox.js` (real gVisor: a stand-in github.com over https behind git http-backend, a
   private clone and a pushed branch as the bot, the key masked and withdrawn), `tests/server/commandInternetWords.test.js`
   and `tests/server/botsRouteGuard.test.js`. Nothing in them reaches GitHub.
 
@@ -4978,6 +4982,8 @@ advancing", updating as the jobs go; books not read yet shouldn't be offered for
 - **Tests that drain watching jobs wait for earlier transactions** (`earlierTransactionsEnded`) before each round: the
   watches read changes up to the database server's transaction horizon, which another test file's open transaction
   holds back, so a drain that didn't wait could stop before its own changes were visible (appsStudy's flake).
+  *Changed 2026-12-02 (D-210): the horizon is now this database's own, so only this database's transactions hold it
+  back; the wait stays for them.*
 
 Proved by `teams.integration.test.js` (made once, a home's own reused), `appsStudy.integration.test.js` (installed with its bot,
 every AI job its bot's, the picker, putting a book away, the round's count), `appsLinkChoices.integration.test.js`,
@@ -5106,11 +5112,11 @@ be TOTALLY OPEN", the bot writing it to the person's wishes with the guidance to
   plainly that it's tiny and continues words rather than understanding them. Learners, work and messages are each
   person's own.
 
-Proved by `appsComputer.integration.test.js` (a program's output, exit code and files; the app's files read-only; no
+Proved by `appsComputer.toolbox.js` (a program's output, exit code and files; the app's files read-only; no
 internet; the time limit; records' files in and out; a visitor; no sandbox; 3 and 10 runs), `appsSandbox.test.js` (the
 wall clock), `appsCheck.test.js` (the save check), `appsPersonalTables.integration.test.js` (a job watching a personal table),
-`appsLlmCourse.integration.test.js` (every lesson's solution passes and its starting code fails, in both languages; a lesson
-checked, a model trained and a chat in both), `appsLearnToProgram.integration.test.js` (a course written, a broken lesson
+`appsLlmCourse.toolbox.js` (every lesson's solution passes and its starting code fails, in both languages; a lesson
+checked, a model trained and a chat in both), `appsLearnToProgram.toolbox.js` (a course written, a broken lesson
 fixed before it opens, an answer checked and explained, its quiz) and the template tests.
 
 ## D-147 — Every app has a bot to talk to, in each person's own chat inside the app (2026-11-28)
@@ -5184,7 +5190,7 @@ Proved by `appGuide.test.js`, `appsCheck.test.js`, `appsTemplates.test.js`, `app
 system part byte for byte across turns while what's on screen differs, a new brief changing it once),
 `appsBotGuide.integration.test.js` (the guide kept on save and publish, a turn never writing it again), `appsTell.integration.test.js`,
 `appTellChats.integration.test.js`, `appsCourseChats.integration.test.js` (one exchange a course), `appsStudy.integration.test.js`,
-`appsLearnToProgram.integration.test.js`, and the client tests `appSnapshot.vitest.js`, `appBotChat.vitest.js`,
+`appsLearnToProgram.toolbox.js`, and the client tests `appSnapshot.vitest.js`, `appBotChat.vitest.js`,
 `sidebarApps.vitest.js`, `chatDirectory.vitest.js` and `chatList.vitest.js`.
 
 ## D-148 — Templates come with their natural bot from the library (2026-11-28)
@@ -6708,7 +6714,7 @@ and its scripts take an `llm_` prefix (its `open` and `check` clashed). Its own 
 in production, an app already made from it keeps its own definition and scripts and goes on working, and none is
 offered an update. An app on Learn to program takes the update with Has updates and keeps every course, lesson and
 person's progress (`tests/server/appsLearnToProgramTemplate.integration.test.js`); the course's checks on the computer
-(`tests/server/toolbox/appsLlmCourse.integration.test.js`) and its chat (`appsCourseChats`) now run in Learn to program.
+(`tests/server/toolbox/appsLlmCourse.toolbox.js`) and its chat (`appsCourseChats`) now run in Learn to program.
 
 Both courses are reshaped as Study was (D-179): no emoji standing in for icons, no restyled platform parts, colours
 from the theme (Python blue, JavaScript amber), a record page with a focal value for a course and a lesson, notices for
@@ -6887,7 +6893,7 @@ sleeping, or the server stopping, closed them for good.
 Proved by `tests/server/restoredApps.test.js` (kept at sleep and at a server's shutdown, opened again in order, kept
 through a failed wake, no second window), `tests/server/browserState.test.js` (with the profile, and from a newer
 snapshot), `tests/server/restoredTabs.test.js` (in the 30-second snapshot), `tests/server/restoredBeforeSandbox.test.js`
-and, with real gVisor and the real apps, `tests/server/toolbox/desktopApps.test.js`.
+and, with real gVisor and the real apps, `tests/server/toolbox/desktopApps.toolbox.js`.
 
 ## D-182 — A wake gives the bot back the tab it was on (2026-11-30)
 
@@ -7020,7 +7026,7 @@ person's tabs, a bot opened four pages one after another in its one tab and said
 - **With the wake, not against it**: the bot's tabs are Chrome's own, so the profile's session keeps them and a wake
   reopens them all with the bot on its tab (D-19, D-182), as tabs the person opened always did.
 
-Proved by `tests/server/restoredTabsChrome.test.js` (a real Chromium: three tabs opened, one already open switched to,
+Proved by `tests/server/browserTabsChrome.test.js` (a real Chromium: three tabs opened, one already open switched to,
 switching and closing, both tabs left back on another server after sleeping, the bot on its own, and a tab the person
 closed replaced by one still open) and `tests/server/browserTabsTool.test.js` (the tools' answers, tab titles marked as
 the pages' own words, errors, the stand-in's tabs, the reply check and the working line).
@@ -7669,8 +7675,20 @@ any address, private and local ones included (a NAS at home).
   Settings → Files shows it as the home's choice, "This copy of Mercbot no longer offers it. The files stay there until
   you choose another place.", with no settings to change. Moving away works as before.
 
-Proved by `tests/server/toolbox/webdavStorage.test.js` (against a stand-in WebDAV server) and
+Proved by `tests/server/toolbox/webdavStorage.toolbox.js` (against a stand-in WebDAV server) and
 `tests/client/filesSettingsWebdav.vitest.js`.
+
+*Amended 2026-12-02 (the person): question 3's answer is "public addresses only", not "no WebDAV": Mercbot Online keeps
+WebDAV storage, but never at an internal address. Recorded first as "no WebDAV" from an earlier message the person's
+follow-up ("No WebDAV at all? Or limited addresses?") had reopened, then built by mistake. A copy built on Mercbot that
+serves many people sets `webdavStorage: { privateAddresses: false }` (on in Mercbot, `config/public.js`): saving a
+WebDAV address that is, or whose name resolves to, a private, loopback or link-local one is refused before it is reached
+(400 `files_storage_webdav_private`, "That address is on a private network, which this copy of Mercbot doesn't reach.
+Use your storage's address on the internet."), through the same list of private ranges as Mercbot's other outside
+requests (`isPrivateAddress`). The check is at saving; the copy's own rclone resolves the name again when it connects,
+so a name its owner later points at a private address isn't caught there. `enabled: false` stays for a copy that offers
+no WebDAV at all. Proved by `tests/server/webdavAddresses.test.js`, seen failing first (the address was reached), and
+`toolbox/webdavStorage.toolbox.js` for a private address allowed on a person's own copy.*
 
 ## D-209 — Teaching records only what the person does (2026-12-02)
 
@@ -7684,3 +7702,31 @@ server's own (`recorder.js`).
 
 Proved by `tests/server/recorderChrome.test.js`, in a real Chromium: a page's own script can't add steps, and a
 step from the recorder's world keeps only its known fields, each clipped.
+
+## D-210 — The change horizon is this database's own (2026-12-02)
+
+*Answers question 17 ("measure in one whole parallel run first, then decide"), measured in the test pass. Changes the
+premise of D-144's note on tests that drain watching jobs.*
+
+Watches, watching jobs and chat catch-ups read what changed since a cursor, up to a change horizon. That was
+`pg_snapshot_xmin(pg_current_snapshot())`, and transaction IDs are the PostgreSQL server's, shared by every database on
+it, so any open transaction in any database held every reader back. Measured in the test pass: other runs' `DROP
+DATABASE … WITH (FORCE)` held it for 40–200 s, watch tests failed after 60 s and appsStudy hit its time bound; in
+production, where Mercbot Online shares a server, one home's long transaction would delay every home's watches.
+
+- **The horizon is the lowest transaction ID that may still write this database:** the snapshot's open transactions,
+  minus those shown to belong to another database (a live backend connected elsewhere, matched through its
+  transaction-ID lock in `pg_locks` and `pg_stat_activity`, or a transaction prepared elsewhere), capped by the
+  snapshot's xmax and the reader's own ID. No backend writes a database other than its own and a transaction's database
+  never changes, so every change is still seen exactly once; a transaction it can't place is kept, which only lowers the
+  horizon. The other databases' transactions are read in a statement before the snapshot, so the horizon doesn't dip
+  when one ends between the reads.
+- **It is JSKIT's `changeHorizon()`, patched** (`patches/@jskit-ai+resource-runtime+0.2.64.patch`): every handle reads
+  it so, the chat catch-up's cursor included, which now resends fewer messages. It belongs upstream; the patch goes once
+  a JSKIT release has it.
+- **The tests' `earlierTransactionsEnded` reads the same horizon**, so it waits only for this database's transactions.
+
+Proved by `appsWatches.integration.test.js`: a transaction open in another database holds neither the horizon nor the
+helper back (seen failing first: the helper timed out after 60 s, the old horizon sat below the other database's open
+transaction), and the watch fires once; one open in this database still holds the horizon, and its change is seen
+exactly once.

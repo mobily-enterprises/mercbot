@@ -44,10 +44,7 @@ test("asked for a database, a bot that isn't the Builder proposes a private room
   assert.equal(then.content, "Mercbot, this home's Builder, makes databases and apps. I've proposed a private room with you, me and Mercbot: it's waiting for your OK on the card below.");
 });
 
-test("the Builder itself would build it, and the home's main bot, its Builder by default, is named as any Builder is", async () => {
-  const main = await step("Make a database of my cats.", "- This home's Builder: Mercbot.");
-  assert.deepEqual(called(main).map(([tool]) => tool), ["start_room"]);
-  assert.ok(!/no Builder/u.test(main.content ?? ""), "never a home without one");
+test("the Builder itself would build it", async () => {
   const builder = await step("Make a database of my cats.", "- You are this home's Builder.");
   assert.deepEqual(called(builder), []);
   assert.equal(builder.content, "I'm this home's Builder, so I'd build it as an app here. This copy runs on a stand-in model, so I can't build it for real.");

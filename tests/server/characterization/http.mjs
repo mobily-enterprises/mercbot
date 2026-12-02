@@ -10,10 +10,10 @@ import { testServerEnv } from "../../support/testEnv.mjs";
 // data-access port: the HTTP routes and the schema stay, the construction behind them changes. They boot the real
 // server in this process and call its routes with app.inject(), as people who signed up with a password, each with
 // their own cookies. Rows are seeded with Knex (seed.mjs); what no route reaches goes through harness.mjs, the one
-// file the port rewires. The server reads its database as it starts, so these run in the database suite, each file
-// on its own copy of the test template (tests/support/testFile.mjs).
+// file the port rewires. The server reads its database as it starts; each file runs on its own copy of TEST_DB_NAME
+// (npm test, `jskit test --databases`).
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it in the database suite.");
+assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const runtimeEnv = Object.freeze({
   ...testServerEnv(),

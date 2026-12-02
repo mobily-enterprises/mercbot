@@ -49,7 +49,9 @@ test("the old chat tables and the bots' modes are gone, and bots name who made t
   const bots = await columns("bots");
   for (const gone of ["kind", "sharing", "label", "instructions", "skills", "origin", "user_id"]) assert.equal(bots.has(gone), false, `bots.${gone} is gone`);
   assert.ok(bots.has("made_by"));
-  assert.deepEqual([...await columns("bot_routines")].filter((name) => ["bot_id", "conversation_id", "chat_bot_id", "made_by"].includes(name)).sort(), ["chat_bot_id", "made_by"]);
+  // A routine is a bot's seat's in a chat, or a chat's own while it waits for a bot there (D-197, 20261215120000).
+  assert.deepEqual([...await columns("bot_routines")].filter((name) => ["bot_id", "conversation_id", "chat_bot_id", "made_by"].includes(name)).sort(),
+    ["chat_bot_id", "conversation_id", "made_by"]);
   assert.ok((await columns("vault_items")).has("workspace_id"), "the vault is the home's");
   assert.equal((await columns("vault_items")).has("user_id"), false);
   assert.equal((await columns("plugin_actions_off")).has("user_id"), false, "the actions a home turned off are the home's");

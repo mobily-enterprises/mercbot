@@ -54,7 +54,9 @@ test("a view only shows them; a public board that moves needs visitors to change
   const { onClick: _click, ...shown } = parts.board;
   assert.deepEqual(checkApp(app(shown), tables, { readOnly: true }), []);
   const open = (rule, part = shown) => app(part, { screen: { public: true }, app: { public: { home: "plan", signIn: "required", tables: { jobs: { can: ["list", "update"], rows: "own", owner: "owner", read: ["name", "stage", "crew"], ...rule } } } } });
-  assert.match(errors(open({})), /stage/u, "moving needs stage in write");
+  assert.deepEqual(checkApp(open({}), tables), [
+    { path: "screens.plan.content[0].groupBy", message: 'visitors can\'t write jobs.stage: add "stage" to public.tables.jobs.write.' }
+  ], "moving needs stage in write");
   assert.deepEqual(checkApp(open({ write: ["stage"] }), tables), [], "visitors may change the stage");
   assert.deepEqual(checkApp(open({ can: ["list"] }, { ...shown, move: false }), tables), [], "a board that doesn't move only reads");
 });

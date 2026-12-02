@@ -303,6 +303,7 @@ test("only the home's owners and admins add Sedna, whose unlabelled account is t
   // A second, labelled one is the home's too; its adder removes it.
   const { accountId: second } = await integrations.addAccount("sedna", "Second desk", as(lee, true));
   await integrations.removeAccount(second, as(lee, true));
+  assert.equal(await knex("plugin_accounts").where({ id: second }).first(), undefined, "its adder removed it");
 
   // A member sees the home's account and, once connected, gets the Sedna tools on their own turns.
   assert.deepEqual((await integrations.toolSwitches(as(sam))).connected, []);

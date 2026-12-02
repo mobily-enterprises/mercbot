@@ -1,4 +1,4 @@
-import { connectTestDb, expect, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, openShell, shell, test, type Page } from "./harness";
 
 // Renaming a home (D-103) as a person does it, on the Test Preview target: in a home of their own, its owner opens
 // Settings → General, where Home name refuses a name of spaces, and saving a new one shows it at once in the sidebar and
@@ -8,18 +8,6 @@ import { connectTestDb, expect, shell, test, type Page } from "./harness";
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/home-rename.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
-
-// The shell, past the introduction a person sees in a home where they have no chats yet, once its welcome chat is made.
-async function pastIntro(page: Page) {
-  const next = page.getByRole("button", { name: "Next" });
-  const shell = page.locator(".mb-shell");
-  await expect(shell.or(next).first()).toBeVisible();
-  if (await next.isVisible()) {
-    for (let slide = 0; slide < 3; slide += 1) await next.click();
-  }
-  await expect(shell).toBeVisible();
-}
-
 
 async function openGeneral(page: Page) {
   await page.keyboard.press("Control+k");
@@ -50,8 +38,7 @@ test("a home's owner renames it in Settings → General, and the sidebar and the
 
     // Screenshots with transitions finished, so the Settings dialog isn't caught fading in.
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(`/w/${slug}`);
-    await pastIntro(page);
+    await openShell(page, "", `/w/${slug}`);
     await expect(shell.sidebar(page).getByRole("button", { name: `Home: Rename ${stamp}. Switch home` })).toBeVisible();
 
     const settings = await openGeneral(page);
@@ -107,8 +94,7 @@ test("a home's owner renames it in Settings → General, and the sidebar and the
       { workspace_id: memberHomeId, user_id: person, role_sid: "member", status: "active" }
     ]);
     await knex("workspace_settings").insert({ workspace_id: memberHomeId });
-    await page.goto(`/w/kims-${stamp}`);
-    await pastIntro(page);
+    await openShell(page, "", `/w/kims-${stamp}`);
     const asMember = await openGeneral(page);
     await expect(asMember.getByRole("textbox", { name: "Home name" })).toHaveCount(0);
     await expect(asMember.getByText("The home's owners and admins can change it.")).toBeVisible();

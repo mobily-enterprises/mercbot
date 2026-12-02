@@ -51,7 +51,7 @@ describe("the help centre's search", () => {
     page.setup.query = "files";
     await vi.waitFor(() => expect(page.setup.results.length).toBeGreaterThan(0));
     page.setup.searchKey(key("Escape"));
-    expect(page.setup.query).toBe("");
+    expect([page.setup.query, page.setup.results]).toEqual(["", []]);
     page.unmount();
   });
 });

@@ -69,10 +69,14 @@ test("a lines part stands for a linked list with Edit and Remove, Add line openi
   assert.equal(expandLines(plain), plain, "a screen without lines comes back as it is");
 });
 
-test("the save check: a valid lines part passes; what it needs is named; never on a public screen", () => {
+const errors = (definition) => checkApp(definition, tables).map((error) => [error.path, error.message]);
+const at = "screens.invoice.content[1]";
+
+test("a lines part with its record, table, link and fields passes the save check", () => {
   assert.deepEqual(checkApp(app(), tables), []);
-  const errors = (definition) => checkApp(definition, tables).map((error) => [error.path, error.message]);
-  const at = "screens.invoice.content[1]";
+});
+
+test("a lines part's wrong record, link, fields or table is refused, saying what it needs", () => {
   assert.deepEqual(errors(app(lines({ record: "=data.nope" }))), [
     [`${at}.record`, 'must be "=data.<query>" naming one of this screen\'s single-record queries, such as one with "id": "=params.id".'],
     [`${at}.record`, "No such key: nope"]
@@ -83,6 +87,9 @@ test("the save check: a valid lines part passes; what it needs is named; never o
     [`${at}.table`, 'there is no table "nope".'],
     [`${at}.table`, "needs an existing table: the one its lines are records of."]
   ]);
+});
+
+test("a lines part on a public screen is refused", () => {
   assert.deepEqual(errors(app(lines(), { public: true })).filter(([path]) => path === at), [[at, "line items are for the home's people: a public screen can't have them."]]);
 });
 

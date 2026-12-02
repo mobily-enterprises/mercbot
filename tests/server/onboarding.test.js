@@ -14,11 +14,12 @@ import {
 
 const { pickNameOptions } = __testables;
 
-test("name options are two distinct ideas plus the default name", () => {
-  const options = pickNameOptions();
-  assert.equal(options.length, 3);
-  assert.equal(options[2], DEFAULT_BOT_NAME);
-  assert.notEqual(options[0], options[1]);
+test("name options are two distinct ideas plus the default name", (context) => {
+  // The same draw twice still gives two ideas: the first is taken out before the second is drawn.
+  context.mock.method(Math, "random", () => 0);
+  assert.deepEqual(pickNameOptions(), ["Juno", "Milo", DEFAULT_BOT_NAME]);
+  context.mock.method(Math, "random", () => 0.99);
+  assert.deepEqual(pickNameOptions(), ["Theo", "Wren", DEFAULT_BOT_NAME]);
 });
 
 test("first name comes from the account's display name", () => {

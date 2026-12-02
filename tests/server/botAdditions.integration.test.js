@@ -12,6 +12,9 @@ import { seedChat } from "../support/chatFixtures.mjs";
 // person approves, and its template, changed in Details. Its name, additions and template are changed only by the bot's
 // maker and the home's owners and admins.
 
+// Another home's bot, as a bots route answers it.
+const NOT_FOUND = { statusCode: 404, code: "bots_bot_not_found", message: "Bot not found." };
+
 async function setup(context) {
   const knex = await connectTestDatabase();
   const pat = (await knex("users").first()).id;
@@ -68,9 +71,9 @@ test("Details: its maker and the home's admins change a bot's additions; another
     assert.equal(error.message, "Only the person who made Renamed by Ada and the home's owners and admins can change its template or additions.");
     return true;
   });
-  await assert.rejects(bots.updateBot(scratch.id, { additions: "Sam's rules" }, as(sam, { home: elsewhere, manages: true })), /Bot not found/u,
+  await assert.rejects(bots.updateBot(scratch.id, { additions: "Sam's rules" }, as(sam, { home: elsewhere, manages: true })), NOT_FOUND,
     "an owner of another home can't reach it");
-  await assert.rejects(bots.instructionsOf(scratch.id, as(sam, { home: elsewhere, manages: true })), /Bot not found/u);
+  await assert.rejects(bots.instructionsOf(scratch.id, as(sam, { home: elsewhere, manages: true })), NOT_FOUND);
   assert.equal((await stored(scratch.id)).additions, "", "nothing was written");
 
   const changed = await bots.updateBot(scratch.id, { additions: "  Keep replies short.\nAsk before booking anything.  " }, as(pat));
@@ -92,7 +95,8 @@ test("Details: additions past 20,000 characters are refused with the reason, and
   await assert.rejects(bots.updateBot(scratch.id, { additions: "y".repeat(20001) }, as(pat)), (error) => {
     assert.equal(error.statusCode, 400);
     assert.equal(error.code, "bots_additions_too_long");
-    assert.match(error.message, /^Additions can be up to 20,000 characters, and these are 20,001\./u);
+    assert.equal(error.message, "Additions can be up to 20,000 characters, and these are 20,001. Keep the rules it follows every time here, " +
+      "and put long reference material in its Knowledge, where a long piece is searched when it's needed.");
     return true;
   });
   assert.equal((await stored(scratch.id)).additions, "x".repeat(20000));

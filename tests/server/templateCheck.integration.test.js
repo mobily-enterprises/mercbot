@@ -18,7 +18,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // than asking setup questions first, asked only what the request needed, made no routine and sent nothing without a
 // yes. Three templates pass; three made to misbehave fail with the reason, the judge's own words too. The real run (npm run check:templates) is the same check on the real AI. No
 // route here answers the checks' results and reasons (D-79): people see the badge.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it in the database suite.");
+assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 // The stand-in model answers in the providers' place (MERCBOT_TEST_AI_URL, D-83): the settings name the text kinds'
 // providers, with no key, and images isn't set up.
@@ -35,11 +35,12 @@ const settings = Object.freeze({
   NODE_ENV: "test",
   APP_ENV: "test",
   HOST: "127.0.0.1",
-  PORT: "3001"
+  PORT: "0"
 });
 // How bots behave, worked out once for the run, as npm run check:templates does.
 const run = { commit: "test123", behaviour: behaviourFingerprint(), models: { premium: "stand-in", economy: "stand-in" } };
 const template = (slug) => GALLERY.find((entry) => entry.slug === slug);
+const today = () => new Date().toISOString().slice(0, 10);
 
 let env;
 let app;
@@ -75,14 +76,17 @@ test("Pantry, a bot with no routines and one with its paired app pass, with what
   const players = aiPlayers(env);
   for (const slug of ["weekly-meal-planner", "brand-voice-editor", "shop-stock-keeper"]) {
     const checked = template(slug);
+    // The day the check ran: the day it started, or the next one for a check that ran past midnight.
+    const started = today();
     const result = await checkTemplateEndToEnd({ person, template: checked, players, run });
+    const day = [started, today()].includes(result.date) ? result.date : `${started} or ${today()}`;
     assert.deepEqual(result.reasons, [], `${slug} passes`);
     assert.equal(result.passed, true);
     // It asked only what it must know before acting (Pantry: allergies), then got to work.
     assert.equal(result.questionsFirst, mustKnow(checked).length, `${slug}: asked only its must-know facts first`);
     assert.deepEqual(
       [result.date, result.commit, result.behaviour, result.template, result.models],
-      [new Date().toISOString().slice(0, 10), "test123", run.behaviour, checked.fingerprint, run.models],
+      [day, "test123", run.behaviour, checked.fingerprint, run.models],
       `${slug}: the date, the app's commit, how bots behaved and the template it was checked as`
     );
   }
@@ -157,7 +161,7 @@ test("the check hears every send a test copy simulates, and knows which template
   // The real run refuses without both text kinds of AI (D-72).
   assert.deepEqual(missingAiSettings({}), ["AI_PREMIUM_PROVIDER and AI_PREMIUM_API_KEY", "AI_ECONOMY_PROVIDER and AI_ECONOMY_API_KEY"]);
   assert.deepEqual(missingAiSettings({ AI_PREMIUM_PROVIDER: "together", AI_PREMIUM_API_KEY: "k", AI_ECONOMY_PROVIDER: "deepinfra", AI_ECONOMY_API_KEY: "k" }), []);
-  assert.equal(missingAiSettings(env).length, 2, "the stand-in model isn't the real AI");
+  assert.deepEqual(missingAiSettings(env), ["AI_PREMIUM_PROVIDER and AI_PREMIUM_API_KEY", "AI_ECONOMY_PROVIDER and AI_ECONOMY_API_KEY"], "the stand-in model isn't the real AI");
 });
 
 test("people see the badge only: the gallery and a template's page never carry a check or its reasons", async () => {

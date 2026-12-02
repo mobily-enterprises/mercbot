@@ -11,7 +11,7 @@ import { shellPreferences } from "../../src/components/mercbot/shellPreferences.
 // no person out of the everyone chat); the bot that leads it (D-197) first, and Make leader on its other bots; Leave,
 // Archive, Unarchive and Delete chat as each is theirs; and its tabs, Chat, Files and Computer; its routines, each with Delete for anyone in the chat, and Resume and Edit for its maker. The
 // routines are a stand-in that answers what the server would; the parts other screens own (the chat's files and its
-// computer) are stand-ins that show the chat they were given.
+// computer) are stand-ins that show the chat row they were given, or that they were given something else.
 // The chat's routines, as the server lists them.
 const routines = vi.hoisted(() => ({ listed: [] }));
 // `listed` an Error: the list fails with it.
@@ -26,7 +26,7 @@ const stub = vi.hoisted(() => (vue, name) => ({
     props: ["chat"],
     setup: (given) => () => vue.h("div", {
       "data-stub": name,
-      "data-chat": typeof given.chat === "object" ? given.chat.id : given.chat
+      "data-chat": given.chat?.id ?? `not a row: ${given.chat}`
     })
   })
 }));
@@ -143,7 +143,7 @@ describe("Chat details", () => {
       "Take Cara Bianchi out of this chat",
       "Take Chef out of this chat"
     ]);
-    expect(takeOuts(await details({ chat: KITCHEN, me: "2" })).filter((label) => !label.includes("Chef"))).toEqual([]);
+    expect(takeOuts(await details({ chat: KITCHEN, me: "2" })), "no one else: only the bot, which anyone may take out").toEqual(["Take Chef out of this chat"]);
   });
 
   it("lets anyone take a bot out of a public room, and anyone in a private room take one out of it", async () => {
@@ -154,14 +154,13 @@ describe("Chat details", () => {
   });
 
   it("takes no one out of the everyone chat, whoever is looking", async () => {
-    const labels = takeOuts(await details({ chat: EVERYONE, me: "1", manages: true }));
-    for (const person of [ANNA, BEN, CARA]) expect(labels).not.toContain(`Take ${person.name} out of this chat`);
+    expect(takeOuts(await details({ chat: EVERYONE, me: "1", manages: true })), "its bot only").toEqual(["Take Chef out of this chat"]);
   });
 
   it("offers Leave chat in a chat you're in, but not in the everyone chat or in a direct chat", async () => {
-    expect(actions(await details({ chat: KITCHEN }))).toContain("Leave chat");
-    expect(actions(await details({ chat: EVERYONE }))).not.toContain("Leave chat");
-    expect(actions(await details({ chat: DIRECT }))).not.toContain("Leave chat");
+    expect(actions(await details({ chat: KITCHEN }))).toEqual(["Leave chat"]);
+    expect(actions(await details({ chat: EVERYONE }))).toEqual([]);
+    expect(actions(await details({ chat: DIRECT })), "its maker: no Archive for a direct chat").toEqual(["Delete chat"]);
   });
 
   it("says everyone in the home is in the everyone chat, which no one archives or deletes", async () => {
@@ -224,7 +223,7 @@ describe("Chat details", () => {
     expect(buttons(html).some((entry) => entry.text === "Try again")).toBe(true);
   });
 
-  it("has the tabs Chat, Files and Computer, and opens the one kept on this device", async () => {
+  it("has the tabs Chat, Files and Computer, and opens the one kept on this device, given the chat's row", async () => {
     const shown = {};
     for (const tab of ["details", "files", "computer"]) {
       shellPreferences.detailsTab = tab;
@@ -236,13 +235,6 @@ describe("Chat details", () => {
       ];
     }
     expect(shown).toEqual({ details: ["People"], files: ["FileBrowser of chat 9"], computer: ["MercbotChatComputers of chat 9"] });
-  });
-
-  it("opens the file browser at this chat, given its row (the browser lists every other place beside it)", async () => {
-    shellPreferences.detailsTab = "files";
-    const html = await details({ chat: KITCHEN });
-    expect(html).toContain("data-stub=\"FileBrowser\" data-chat=\"9\"");
-    expect(html).not.toContain("data-sections");
   });
 
   it("shows whether its bots join in when useful, a switch for its maker and the home's owners and admins only (D-115)", async () => {

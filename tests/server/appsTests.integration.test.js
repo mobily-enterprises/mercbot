@@ -202,6 +202,7 @@ async function labHome(context, slug) {
   const home = await appsHome(cleanup, { slug, knex, records: await startBotRecords(knex, cleanup), extras: { inputs: { "mercbot.app-connected": connected } } });
   await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
   const template = labTemplate(slug);
+  cleanup.after(() => { TEMPLATES.splice(TEMPLATES.indexOf(template), 1); });
   const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
   const { app } = await home.apps.installTemplate(ctx, template.key);
   await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);

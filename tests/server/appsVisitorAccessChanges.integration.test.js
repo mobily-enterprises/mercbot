@@ -138,7 +138,7 @@ test("apps on the earlier visitor rules are listed, then narrowed, restored and 
   });
   assert.deepEqual(after.definition.screens, before.definition.screens, "only the visitor access changes");
   assert.deepEqual(reach(after.definition), reachBefore, "visitors reach exactly what they reached");
-  assert.ok(toNames((await draftOf("stays")).definition, tables).public.tables.people.read.includes("email"), "the draft lists what its own screens use");
+  assert.deepEqual([...toNames((await draftOf("stays")).definition, tables).public.tables.people.read].sort(), ["email", "name", "note", "team"], "the draft lists what its own screens use");
   assert.deepEqual(toNames((await live("board")).definition, tables).public.tables, { people: { can: ["list", "get"], rows: '=note == "public"', read: ["name"], write: [] } }, "rows come from the read rule");
   // Listing what is listed already, or an app without visitors, changes nothing.
   for (const app of [stays, directory, internal]) {
@@ -177,7 +177,7 @@ test("apps on the earlier visitor rules are listed, then narrowed, restored and 
   assert.deepEqual(narrowedDraft.people.write, ["name"]);
   assert.equal(narrowedDraft.teams, undefined);
   assert.equal((await apps.narrowVisitorAccess(person, "stays", { people: { can: ["list", "get", "create"], read: ["name", "team", "email"], write: ["name"] } }, member)).changed, false);
-  await assert.rejects(apps.narrowVisitorAccess(person, "stays", { people: { read: ["wage"] } }, member), (error) => error.statusCode === 400);
+  await assert.rejects(apps.narrowVisitorAccess(person, "stays", { people: { read: ["wage"] } }, member), { statusCode: 400, code: "apps_visitor_access_unknown", message: 'people has no field "wage". Did you mean "name"?' });
 
   // Widening a public app's visitor access: only an owner or admin publishes or restores it.
   assert.deepEqual((await apps.saveDraft(person, "directory", listedApp, "v2", member)).errors, []);
@@ -186,16 +186,17 @@ test("apps on the earlier visitor rules are listed, then narrowed, restored and 
   const wider = structuredClone(listedApp);
   wider.public.tables.people.read.push("salary");
   assert.deepEqual((await apps.saveDraft(person, "directory", wider, "Salaries too", member)).errors, []);
-  await assert.rejects(
-    apps.publish(person, "directory", {}, member),
-    (error) => error.statusCode === 403 && error.code === "apps_visitor_access_widening" && /People: read Salary/u.test(error.message)
-  );
+  await assert.rejects(apps.publish(person, "directory", {}, member), {
+    statusCode: 403,
+    code: "apps_visitor_access_widening",
+    message: "Only the home's owners and admins can let visitors reach more of a public app: People: read Salary."
+  });
   const widened = await apps.publish(person, "directory", { canManage: true }, member);
   const narrower = structuredClone(listedApp);
   narrower.public.tables.people.rows = '=name != "Bob"';
   assert.deepEqual((await apps.saveDraft(person, "directory", narrower, "Not Bob", member)).errors, []);
   await apps.publish(person, "directory", {}, member);
-  await assert.rejects(apps.restore(person, "directory", widened.versionId, {}, member), (error) => error.code === "apps_visitor_access_widening");
+  await assert.rejects(apps.restore(person, "directory", widened.versionId, {}, member), { statusCode: 403, code: "apps_visitor_access_widening" });
   await apps.restore(person, "directory", widened.versionId, { canManage: true }, member);
 
   // An app that isn't public: anyone publishes whatever the Builder listed.
@@ -204,4 +205,5 @@ test("apps on the earlier visitor rules are listed, then narrowed, restored and 
   more.public.tables.people.read.push("email");
   assert.deepEqual((await apps.saveDraft(person, "directory", more, "Emails too", member)).errors, []);
   await apps.publish(person, "directory", {}, member);
+  assert.deepEqual([...toNames((await live("directory")).definition, tables).public.tables.people.read].sort(), ["email", "name", "salary"], "published as listed");
 });

@@ -35,6 +35,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("Account settings' Bots section", () => {
   it("adds a rule, empties the form, edits it and turns Auto-review off", async () => {
+    Object.assign(server, { refuse: false, policyFails: 0, policy: { autoReview: true, rules: [] } });
     const section = bareMount(AccountSettingsBotsSection);
     await settle();
     section.setup.draft = { action: "set up a weekly reminder", behaviour: "ask" };
@@ -55,7 +56,7 @@ describe("Account settings' Bots section", () => {
   });
 
   it("says a refused rule didn't save, and keeps what was typed", async () => {
-    server.policy = { autoReview: true, rules: [] };
+    Object.assign(server, { refuse: false, policyFails: 0, policy: { autoReview: true, rules: [] } });
     const section = bareMount(AccountSettingsBotsSection);
     await settle();
     server.refuse = true;
@@ -69,7 +70,7 @@ describe("Account settings' Bots section", () => {
   });
 
   it("says the settings couldn't load, and shows them after Try again", async () => {
-    server.policy = { autoReview: true, rules: [] };
+    Object.assign(server, { refuse: false, policy: { autoReview: true, rules: [] } });
     server.policyFails = 1;
     server.policyReads = 0;
     const section = bareMount(AccountSettingsBotsSection);

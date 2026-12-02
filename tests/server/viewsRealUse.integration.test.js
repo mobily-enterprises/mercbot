@@ -241,8 +241,7 @@ test("several things at once: saves, restores and same titles", async (context) 
   assert.ok(saves.every((saved) => !saved.errors.length));
   const { versions } = await f.apps.versions(view.key, {}, f.options);
   const numbers = versions.map((version) => version.number);
-  assert.equal(new Set(numbers).size, numbers.length, `every version has its own number: ${numbers}`);
-  assert.equal(Math.max(...numbers), 11);
+  assert.deepEqual(numbers.toSorted((a, b) => a - b), Array.from({ length: 11 }, (_, index) => index + 1), "every save its own number, none lost");
   assert.equal(versions.filter((version) => version.live).length, 1);
   assert.equal(versions.find((version) => version.live).number, 11, "the newest is what shows");
 

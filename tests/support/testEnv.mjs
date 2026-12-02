@@ -21,7 +21,8 @@ const KEPT = new Set([
   "MERCBOT_TOOLBOX_MESA",
   "MERCBOT_TOOLBOX_LIBRARIES",
   "MERCBOT_TOOLBOX_CERTIFICATES",
-  // JSKIT's test database guard: the databases this process may open (withoutDatabases), which a server it starts keeps.
+  // JSKIT's test database guard: the databases this process may open (its own copies, from `jskit test --databases`),
+  // which a server it starts keeps.
   "JSKIT_TEST_DATABASE_GUARD"
 ]);
 
@@ -31,17 +32,84 @@ const FROM_ENV_FILE = new Set(["TEST_DB_NAME", "APP_ENV", "NODE_ENV", "AUTH_LOCA
 const TEST_MODE_PAYMENT_KEY = /^(sk|rk)_test_/u;
 
 /**
- * This process's database connection and machine basics, with `settings` on top.
+ * This process's database connection and machine basics, with `settings` on top. Its server logs warnings and errors
+ * only (server/lib/loggerOptions.js reads LOG_LEVEL), so a passing run prints what a person reads, not every request,
+ * unless the run asks for more (LOG_LEVEL in the shell, which `jskit test` otherwise sets to warn).
  * @param {Record<string, string | undefined>} [settings]
  * @returns {Record<string, string>}
  */
 export function testServerEnv(settings = {}) {
-  const kept = Object.entries(process.env).filter(([name, value]) => value !== undefined && (name.startsWith("DB_") || KEPT.has(name)));
-  return { ...Object.fromEntries(kept), ...settings };
+  const kept = Object.entries(process.env).filter(([name, value]) => value !== undefined && keptFromProcess(name));
+  return { LOG_LEVEL: String(process.env.LOG_LEVEL ?? "").trim() || "warn", ...Object.fromEntries(kept), ...settings };
+}
+
+/** Whether a server or feature a test starts takes this setting from the test's process (testServerEnv). */
+const keptFromProcess = (name) => typeof name === "string" && (name.startsWith("DB_") || KEPT.has(name));
+
+// What a test sets for the features it makes in its own process (setTestSettings): a test copy (D-87) unless it says
+// otherwise.
+const testSettings = { APP_ENV: "test" };
+const testSetting = (name) => (Object.hasOwn(testSettings, name) ? testSettings[name] : keptFromProcess(name) ? process.env[name] : undefined);
+
+/**
+ * testServerEnv() as one live object, for the features a test makes in its own process and reads its settings from as
+ * they are when read (the bots' doubles, tests/support/botDoubles.mjs, and the account beside the bots' records,
+ * botRecords.mjs): this process's database connection and machine basics, and what the test sets with
+ * setTestSettings, never anything else of this process's environment.
+ * @type {Record<string, string | undefined>}
+ */
+export const testFeatureEnv = new Proxy(testSettings, {
+  get: (_settings, name) => testSetting(name),
+  // A test that changes a setting in the middle (`testFeatureEnv.NAME = value`) changes what it set.
+  set: (settings, name, value) => {
+    settings[name] = value;
+    return true;
+  },
+  has: (_settings, name) => testSetting(name) !== undefined,
+  ownKeys: () => [...new Set([...Object.keys(process.env).filter(keptFromProcess), ...Object.keys(testSettings)])],
+  getOwnPropertyDescriptor: (_settings, name) => {
+    const value = testSetting(name);
+    return value === undefined ? undefined : { value, writable: true, enumerable: true, configurable: true };
+  }
+});
+
+/**
+ * Sets `settings` in testFeatureEnv until the function it returns puts back what each was (a test calls it when it
+ * ends); a setting changed in between, with `testFeatureEnv.NAME = value`, is put back too.
+ * @param {Record<string, string>} settings
+ * @returns {() => void}
+ */
+export function setTestSettings(settings) {
+  const saved = Object.keys(settings).map((name) => [name, Object.hasOwn(testSettings, name), testSettings[name]]);
+  Object.assign(testSettings, settings);
+  return () => {
+    for (const [name, had, value] of saved) {
+      if (had) testSettings[name] = value;
+      else delete testSettings[name];
+    }
+  };
 }
 
 /**
- * Keeps every outside service's settings out of a node suite's test processes (testRun.mjs's global setup, whose
+ * A Test Preview's environment in the browser suite's own run (tests/e2e/globalSetup.mjs): testServerEnv() with its
+ * own database and data folder, and the run's `settings` (its Vault key, its template's migrations), never the rest of
+ * the run's process. The Test Preview reads .env itself and empties every credential in it but a payment provider's
+ * test-mode key (tests/support/start-test-app.mjs, D-116), as Vibe64's managed run starts it.
+ * @param {{ database: string, dataDir: string, settings?: Record<string, string> }} where
+ */
+export const testPreviewEnv = ({ database, dataDir, settings = {} }) => testServerEnv({
+  ...settings,
+  // Its own copy, whichever name start-test-app.mjs reads first.
+  BROWSER_TEST_DB_NAME: database,
+  TEST_DB_NAME: database,
+  MERCBOT_TEST_DATA_DIR: dataDir,
+  MERCBOT_TEST_APP_BUILT: "1",
+  // A copy of the template prepareTestTemplate just checked against the migrations.
+  MERCBOT_TEST_DB_MIGRATED: "1"
+});
+
+/**
+ * Keeps every outside service's settings out of a node suite's test processes (nodeRun.mjs's global setup, whose
  * environment each file's process inherits), whatever `file` (.env, in a session the Development Env) or the shell
  * holds, so a feature a test makes with this process's environment, or a module reading it, reaches no outside service
  * with a real credential. From `file` only the test database's connection, APP_ENV, NODE_ENV and the session secret
@@ -64,19 +132,4 @@ export function withoutOutsideSettings(env, file) {
   }
   withoutCredentials(env);
   for (const name of Object.keys(env)) if (TEST_MODE_PAYMENT_KEY.test(String(env[name] ?? "").trim())) env[name] = "";
-}
-
-/**
- * Gives a node suite without databases (npm test) none to open: .env's DB_NAME, the development database's, stays in
- * its files' processes with the rest of the connection, so JSKIT's test database guard (JSKIT_TEST_DATABASE_GUARD,
- * which @jskit-ai/database-runtime's createDatabase() and createKnexMigrationConfig() read) names none, and refuses
- * every database before anything connects, in those processes and the servers they start on testServerEnv().
- * @param {Record<string, string | undefined>} env
- */
-export function withoutDatabases(env) {
-  env.JSKIT_TEST_DATABASE_GUARD = JSON.stringify({
-    databases: [],
-    given: "the unit suite gave its test files",
-    fix: "A test that opens a database is named <name>.integration.test.js: npm run test:database runs it on its own copy of the test template."
-  });
 }

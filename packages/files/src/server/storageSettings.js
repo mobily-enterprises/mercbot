@@ -1,3 +1,6 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import { isPrivateAddress } from "@local/account/public-address";
 import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { hasPermission } from "@jskit-ai/kernel/shared/support";
@@ -34,8 +37,16 @@ const NEARLY_FULL_BYTES = 1024 ** 3;
  * @param {boolean} [dependencies.webdav] whether this copy offers WebDAV storage (D-208, `webdavStorage` in
  *   config/public.js, which a copy built on Mercbot turns off in config/extensions.js). Off, choosing it is refused,
  *   before its address is reached; a home already on it keeps its files there until it chooses another place.
+ * @param {boolean} [dependencies.webdavPrivate] whether a home's WebDAV storage may be at a private, loopback or
+ *   link-local address (a NAS at home: yes on a person's own copy; a copy built on Mercbot that serves many people
+ *   turns it off, `webdavStorage.privateAddresses`, D-208 amended). Off, such an address, or a name resolving to one,
+ *   is refused before it is reached.
+ * @param {(host: string) => Promise<{ address: string }[]>} [dependencies.lookupAll] resolves a name to all its addresses
  */
-export function createStorageSettings({ fileStorage, systemContext, env, mounts, drive, moves, webdav = true }) {
+export function createStorageSettings({
+  fileStorage, systemContext, env, mounts, drive, moves, webdav = true, webdavPrivate = true,
+  lookupAll = (host) => lookup(host, { all: true })
+}) {
   /** The bots' files run on no request, so they open the home's storage in that home's own context. */
   const inHome = (homeId) => ({ context: systemContext("open a home's own file storage for its bots' files and commands").forWorkspace(String(homeId)) });
 
@@ -54,6 +65,21 @@ export function createStorageSettings({ fileStorage, systemContext, env, mounts,
       });
     }
     return { kind: found.kind, ...unseal(found.settings, key) };
+  }
+
+  /**
+   * Refuses a WebDAV address that is, or whose name resolves to, a private, loopback or link-local address (D-208,
+   * amended). A name that doesn't resolve is left to the storage's own check, which then can't reach it either. The
+   * check is at saving: the copy's own rclone resolves the name again when it connects.
+   */
+  async function refusePrivate(url) {
+    const host = new URL(url).hostname.replace(/^\[(.*)\]$/u, "$1");
+    const addresses = isIP(host) ? [host] : (await lookupAll(host).catch(() => [])).map((answer) => answer.address);
+    if (addresses.some(isPrivateAddress)) {
+      throw new FilesError(400, "That address is on a private network, which this copy of Mercbot doesn't reach. Use your storage's address on the internet.", {
+        code: "files_storage_webdav_private"
+      });
+    }
   }
 
   /** Where a running move takes the home's files (fileMoves.js), unsealed, or null. */
@@ -295,6 +321,7 @@ export function createStorageSettings({ fileStorage, systemContext, env, mounts,
         ? String(input.password)
         : previous?.url === url && previous?.user === user ? previous.password : "";
       const settings = { url, user, password, vendor: input.vendor === "nextcloud" ? "nextcloud" : "other" };
+      if (!webdavPrivate) await refusePrivate(url);
       await checkStorage(env, settings);
       next = { kind: "webdav", ...settings, ...remembered };
     }

@@ -1,0 +1,77 @@
+diff --git a/node_modules/@jskit-ai/resource-runtime/src/server/changeHorizon.js b/node_modules/@jskit-ai/resource-runtime/src/server/changeHorizon.js
+--- a/node_modules/@jskit-ai/resource-runtime/src/server/changeHorizon.js
++++ b/node_modules/@jskit-ai/resource-runtime/src/server/changeHorizon.js
+@@ -1,13 +1,57 @@
+ import { detectDialectFromClient } from "@jskit-ai/database-runtime/shared";
+ import { UnsupportedDatabaseError } from "./errors.js";
+ 
++// The transactions open now in the server's other databases, as 32-bit ids: a backend's own transaction (each holds
++// the exclusive lock on its id, which pg_locks names with the backend's process id, and pg_stat_activity names the
++// database that process is connected to) and a prepared one (pg_prepared_xacts names its database). Both are visible
++// to every role.
++const OTHER_DATABASES_OPEN = `
++  select array(
++    select l.transactionid::text
++    from pg_locks l join pg_stat_activity a on a.pid = l.pid
++    where l.locktype = 'transactionid' and l.mode = 'ExclusiveLock' and l.granted and a.datname <> current_database()
++    union all
++    select p.transaction::text from pg_prepared_xacts p where p.database <> current_database()
++  ) as xids`;
++
++// The lowest transaction id that may still write this database: the snapshot's running transactions but those of
++// other databases, its xmax when none is left, and the reading transaction's own id when it has one (as
++// pg_snapshot_xmin counts it).
++const HORIZON = `
++  select least(
++    coalesce((select min(x) from pg_snapshot_xip(snapshot.s) as x where xid(x) <> all(?::xid[])), pg_snapshot_xmax(snapshot.s)),
++    coalesce(pg_current_xact_id_if_assigned(), pg_snapshot_xmax(snapshot.s))
++  )::text as horizon
++  from (select pg_current_snapshot() as s) as snapshot`;
++
+ /**
+- * PostgreSQL's snapshot horizon, `pg_snapshot_xmin(pg_current_snapshot())`, as decimal text: every transaction below it
+- * had finished when it was read. A cursor of what changed starts there: taken before a read, a later read of the rows
+- * whose xid8 change stamp is at or above it finds every row a transaction that read could not see wrote, a row whose
+- * id was taken before its transaction committed and a changed older row included (see the data-access guide, "What
+- * changed since"). It reads no row. MySQL, MariaDB and SQLite have no transaction stamps: it throws
++ * This database's change horizon on PostgreSQL, as decimal text: every transaction below it that could write this
++ * database had finished when it was read. A cursor of what changed starts there: taken before a read, a later read of
++ * the rows whose xid8 change stamp is at or above it finds every row a transaction that read could not see wrote, a row
++ * whose id was taken before its transaction committed and a changed older row included (see the data-access guide,
++ * "What changed since"). It reads no row. MySQL, MariaDB and SQLite have no transaction stamps: it throws
+  * UnsupportedDatabaseError there, before anything runs.
++ *
++ * Transaction ids are the server's, shared by all its databases, so pg_snapshot_xmin(pg_current_snapshot()) waits on
++ * every open transaction of every database on the server: on a shared server, another database's long transaction (a
++ * DROP DATABASE, a migration, a report) held every reader's changes back for as long as it ran. No backend writes a
++ * database other than the one it is connected to (dblink and foreign tables connect a backend of their own), so the
++ * horizon leaves out the transactions it can tell are another database's, and still keeps what made it safe:
++ * - The snapshot S is the one the horizon reads (pg_current_snapshot()). Every id below S's xmax that is not one of S's
++ *   running transactions had finished in S, so every later snapshot of the reader, and S itself in a REPEATABLE READ
++ *   transaction, sees it committed or aborted. The horizon is at most S's xmax, the reader's own id and every running
++ *   id of S that it keeps, so each id below it that could write this database had finished in S.
++ * - It leaves a running id of S out only when the id's holder is another database's: a live backend connected to it
++ *   (by process id) or a transaction prepared there. Which database a transaction belongs to never changes, so this
++ *   holds whenever, and in whichever order, pg_locks, pg_stat_activity and the snapshot are read, and whatever
++ *   pg_stat_activity's copy of a transaction's earlier read still shows. An id it can't place (a transaction that ended
++ *   or began between the reads, a backend with no database) is kept: the horizon is lower, never wrong.
++ * - The stamps are top-level ids (pg_current_xact_id()), as S's running list and the locks read are: a
++ *   subtransaction's rows carry its top-level transaction's id.
++ * The other databases' transactions are read first, in a statement of their own: in READ COMMITTED the snapshot is
++ * then later, so any other database's transaction that already held its id is placed, and the horizon only leaves
++ * one in when it began after that read. In a transaction, pg_stat_activity keeps the copy it read first until the
++ * transaction ends: pg_stat_clear_snapshot() reads it afresh.
+  * @param {string} name The resource's name, for the message.
+  * @param {import("knex").Knex | import("knex").Knex.Transaction} db The caller's transaction, or the runtime's Knex.
+  * @returns {Promise<string>}
+@@ -19,7 +63,9 @@
+       "reads PostgreSQL's snapshot horizon (pg_snapshot_xmin), which MySQL, MariaDB and SQLite do not have."
+     );
+   }
+-  const { rows: [{ horizon }] } = await db.raw("select pg_snapshot_xmin(pg_current_snapshot())::text as horizon");
++  if (db.isTransaction) await db.raw("select pg_stat_clear_snapshot()");
++  const { rows: [{ xids }] } = await db.raw(OTHER_DATABASES_OPEN);
++  const { rows: [{ horizon }] } = await db.raw(HORIZON, [`{${xids.join(",")}}`]);
+   return horizon;
+ }
+ 

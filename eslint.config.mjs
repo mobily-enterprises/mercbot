@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from "node:module";
 import {
   baseConfig,
   clientFeaturesConfig,
@@ -8,6 +9,27 @@ import {
   vueConfig,
   webConfig
 } from "@jskit-ai/config-eslint/server";
+
+// The browser specs (tests/e2e/*.ts) are TypeScript, which ESLint's own parser doesn't read: each is linted as the
+// JavaScript Node runs it, its types stripped by Node itself (node:module's stripTypeScriptTypes), which leaves every
+// line and column where it was, so a finding points at the spec's own text. Node still calls that function experimental
+// and says so once a process; the lint's output stays the findings alone.
+function withoutTypes(text) {
+  const emitWarning = process.emitWarning;
+  process.emitWarning = (warning, ...rest) => {
+    if (!String(warning).includes("stripTypeScriptTypes")) emitWarning.call(process, warning, ...rest);
+  };
+  try {
+    return stripTypeScriptTypes(text, { mode: "strip" });
+  } finally {
+    process.emitWarning = emitWarning;
+  }
+}
+const typesStripped = {
+  meta: { name: "mercbot/types-stripped" },
+  preprocess: (text) => [{ text: withoutTypes(text), filename: "spec.js" }],
+  postprocess: ([messages]) => messages
+};
 
 // The checks of https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features and
 // https://mobily-enterprises.github.io/jskit-ai/guide/framework/client-features, as errors.
@@ -30,6 +52,7 @@ export default [
       }
     }
   },
+  { files: ["tests/e2e/**/*.ts"], processor: typesStripped },
   ...baseConfig,
   // The typed-features rules at error over every package's server and shared code.
   ...typedFeaturesConfig(SERVER_SOURCES),

@@ -63,8 +63,9 @@ describe("chat list menus", () => {
 
   it("archives only a public chat: a private one is hidden by each person for themselves, and one archived before unarchives (plan 5.1)", () => {
     const secret = { ...kitchen, kind: "private" };
-    for (const place of ["row", "tile", "hidden"]) expect(titles(menu(secret, place)), place).not.toContain("Archive");
-    expect(titles(menu(secret, "row"))).toContain("Hide from sidebar");
+    expect(titles(menu(secret, "row"))).toEqual(["Pin", "Move to new section", "Mark as unread", "—", "Rename chat", "—", "Copy chat ID", "—", "Hide from sidebar", "Leave chat", "Delete"]);
+    expect(titles(menu(secret, "tile"))).toEqual(["Unpin", "Mark as unread", "—", "Rename chat", "—", "Copy chat ID", "—", "Hide from sidebar", "Leave chat", "Delete"]);
+    expect(titles(menu(secret, "hidden"))).toEqual(["Mark as unread", "—", "Rename chat", "—", "Copy chat ID", "—", "Show in sidebar", "Leave chat", "Delete"]);
     expect(titles(menu({ ...secret, archivedAt: "2026-11-02T10:00:00Z" }, "archived"))[0]).toBe("Unarchive");
   });
 
@@ -138,9 +139,12 @@ describe("chat list menus", () => {
       .toEqual(["It's private, so you can't open it again unless someone adds you back.", false]);
     const alone = chatQuestion("leave", { ...plans, people: [KIM] }, "Plans");
     expect([alone.title, alone.text, alone.danger]).toEqual(["Leave “Plans”?", "You're the last one here, so this room and everything in it will be deleted.", true]);
-    const removal = chatQuestion("remove", kitchen, "Kitchen");
-    expect([removal.title, removal.confirmLabel, removal.danger]).toEqual(["Delete “Kitchen”?", "Delete", true]);
-    expect(removal.text).toContain("Its bots stay in the home.");
+    expect(chatQuestion("remove", kitchen, "Kitchen")).toEqual({
+      title: "Delete “Kitchen”?",
+      text: "This chat goes for everyone in it, with its whole history, its files and its computer. Its bots stay in the home. This can't be undone.",
+      confirmLabel: "Delete",
+      danger: true
+    });
   });
 });
 
@@ -239,7 +243,7 @@ describe("what a copy built on Mercbot adds (extensions.js)", () => {
     expect(() => checkExtensions({ shellParts: [], peopleActions: [] })).not.toThrow();
     expect(() => checkExtensions({ peopleActions: [{ component: {} }] })).not.toThrow();
     expect(() => checkExtensions({ peopleActions: [], teamActions: [] })).toThrow("extensions.teamActions is gone: use peopleActions, the People section's +.");
-    expect(() => checkExtensions({ peopleActions: [{ component: {} }, { component: {} }] })).toThrow("at most one");
+    expect(() => checkExtensions({ peopleActions: [{ component: {} }, { component: {} }] })).toThrow("extensions.peopleActions takes at most one: the People section's +.");
   });
 
   it("opens a person's first home on the intro slides unless the copy has first-run screens of its own (D-142)", () => {

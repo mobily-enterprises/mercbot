@@ -229,9 +229,11 @@ const RUNS = {
 for (const [language, run] of Object.entries(RUNS)) {
   test(`in ${language}, an answer is checked on the computer: right passes, wrong names its test, unreadable code says so`, { skip: SKIP }, async (context) => {
     const knex = await connectTestDatabase();
-    context.after(() => knex.destroy());
+    // The connection goes last, after the handles that use it.
+    const cleanup = cleanupStack(context);
+    cleanup.after(() => knex.destroy());
     const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) };
-    const { programs: computer } = await startShell(knex, context, { store: null, meter });
+    const { programs: computer } = await startShell(knex, cleanup, { store: null, meter });
     const checked = (code) => computer.run({
       workspaceId: "1",
       botId: "1",

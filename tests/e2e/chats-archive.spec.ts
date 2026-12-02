@@ -74,17 +74,8 @@ test("an archived chat is read-only for everyone in it, sits in Archived chats, 
       await expect(shell.chat(shown).getByRole("button", { name: /^Invite/u })).toHaveCount(0);
     }
     await shots(page, testInfo, "archived-banner", () => expect(banner(page)).toBeVisible());
-
-    // The server refuses anything written to it: a message, a person, a new title.
-    const api = await homeApi(page);
-    const refusals = [
-      await api.answer("POST", `/chats/${chatId}/messages`, { text: "Still here?" }),
-      await api.answer("POST", `/chats/${chatId}/people`, { userId: me }),
-      await api.answer("PATCH", `/chats/${chatId}`, { title: "Renamed" })
-    ];
-    expect(await Promise.all(refusals.map(async (answer) => [answer.status(), (await answer.json()).code])))
-      .toEqual([[409, "bots_chat_archived"], [409, "bots_chat_archived"], [409, "bots_chat_archived"]]);
-    expect((await knex("conversations").where({ id: chatId }).first()).title).toBe(title);
+    // The server refuses anything written to it: every write route (botsRouteGuard.test.js), a message through the real
+    // server (archiveChats.integration.test.js).
 
     // Archived chats: last in the list, collapsed with its count; opened, the chat's row says it's read-only.
     await expect(shell.chatRow(page, title)).toHaveCount(0);

@@ -261,8 +261,11 @@ test("a home of 1,000 files moves with Drive calls that follow the files, and no
   assert.deepEqual([small.uploads, large.uploads], [100, 1000], "each file is sent once");
   // One lookup per file, and one per folder made: the ten folders and the shared folder they're in.
   assert.deepEqual([small.lookups, large.lookups], [100 + 11, 1000 + 11], "a lookup per file and per folder made");
-  // The rest (listing the ten folders, making them, the checks) is the same for ten times the files.
-  assert.ok(large.others <= small.others + 10, `${large.others} other Drive calls for 1,000 files, ${small.others} for 100: ${JSON.stringify(large.kinds)} against ${JSON.stringify(small.kinds)}`);
+  // The rest (listing the ten folders, making them, the checks) is the same for ten times the files, but for Mercbot's
+  // folder in Pat's Drive, made by the first move and looked up once by the second (driveStorage.js).
+  const rest = ({ kinds }) => Object.fromEntries(Object.entries(kinds).filter(([kind]) => kind !== "GET /drive/v3/files?name" && !kind.startsWith("POST /upload/")));
+  assert.deepEqual(rest(small), { "POST /drive/v3/files": 12, "GET /drive/v3/files": 23 });
+  assert.deepEqual(rest(large), { ...rest(small), "GET /drive/v3/files/:id": 1 }, `${large.others} other Drive calls for 1,000 files, ${small.others} for 100`);
 });
 
 test("a server killed in the middle of a move: another server carries it on, and the copy is exact", { skip: SKIP }, async (context) => {

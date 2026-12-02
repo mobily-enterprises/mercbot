@@ -1,5 +1,5 @@
 import { type Knex } from "knex";
-import { HOME, MADE_UP, connectTestDb, directChat, expect, homeApi, openShell, seedMessage, shell, skipPause, test, type Page } from "./harness";
+import { HOME, MADE_UP, connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, seedMessage, shell, skipPause, test, type Page } from "./harness";
 
 // The final sweep's finishing touches, on the Test Preview target: the "new messages" pill while scrolled up,
 // the right-click menus on messages and pictures, how the person's own messages lay out on a phone and on a
@@ -28,20 +28,15 @@ type Made = {
 async function withBot(page: Page, label: string, run: (made: Made) => Promise<void>) {
   await openShell(page);
   const api = await homeApi(page);
-  const name = `${label} ${Date.now().toString(36)}`;
-  const { bot } = await api.post("/bots", { name, color: "#1E86FC" });
-  const direct = await directChat(page, String(bot.id));
+  const bot = await makeBot(page, `${label} ${Date.now().toString(36)}`);
   const knex = connectTestDb();
   try {
-    const row = await knex("conversations").where({ id: direct.id }).first();
-    await knex("conversations").where({ id: direct.id }).update({ onboarding_step: null });
-    const chatOf = { id: String(direct.id), homeId: String(row.workspace_id), personId: String(row.direct_user_id) };
-    await run({ bot: { id: String(bot.id) }, name, chat: chatOf, headers: api.headers, knex });
+    const row = await knex("conversations").where({ id: bot.chatId }).first();
+    const chatOf = { id: bot.chatId, homeId: String(row.workspace_id), personId: String(row.direct_user_id) };
+    await run({ bot: { id: bot.id }, name: bot.name, chat: chatOf, headers: api.headers, knex });
   } finally {
     await knex.destroy();
-    // Left first, so the page doesn't go on reading the bot once it's gone (the API guard would see that).
-    await page.goto("about:blank");
-    await page.request.delete(`/api${HOME}/bots/${bot.id}`, { headers: api.headers });
+    await deleteBot(page, bot.id);
   }
 }
 
@@ -307,17 +302,19 @@ test("the Library shows ages and hover cards, and a page opens, shares and is de
     const pageText = "# Weekly plan\n\nSoup on Monday.\n";
     const pagePath = await upload(page, made, "weekly-plan.md", "text/markdown", Buffer.from(pageText));
     const picturePath = await upload(page, made, "cake.png", "image/png", await pictureBytes(page));
+    // Made 3 hours and 5 days ago: each row's age is its message's (botLibrary.js), whole hours and days (itemAge).
+    const hour = 3_600_000;
     await seed(made, [
-      ["pictures", "bot", { images: [{ path: picturePath, title: "Cake", caption: "A cake" }] }],
-      ["page", "bot", { title: "Weekly plan", path: pagePath, summary: "Meals for the week" }]
+      ["pictures", "bot", { images: [{ path: picturePath, title: "Cake", caption: "A cake" }] }, new Date(Date.now() - 3 * hour)],
+      ["page", "bot", { title: "Weekly plan", path: pagePath, summary: "Meals for the week" }, new Date(Date.now() - 5 * 24 * hour)]
     ]);
     await openChat(page, made.name);
     await chat(page).getByRole("button", { name: `${made.name} details` }).click();
     const details = shell.details(page, `${made.name}'s card`);
     await details.getByRole("tab", { name: "Library" }).click();
     const row = (title: string) => details.locator(".mb-library__row").filter({ hasText: title });
-    await expect(row("Weekly plan").locator(".mb-library__age")).toHaveText(/^(now|\dm)$/u);
-    await expect(row("Cake").locator(".mb-library__age")).toHaveText(/^(now|\dm)$/u);
+    await expect(row("Weekly plan").locator(".mb-library__age")).toHaveText("5d");
+    await expect(row("Cake").locator(".mb-library__age")).toHaveText("3h");
 
     // Hovering a row shows its card: what it is, its bot, when, and for a page who can open it: one in the chat's
     // folder is for everyone who can open that chat (R6), here the direct chat named for its bot.

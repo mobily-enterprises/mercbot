@@ -4,8 +4,8 @@ import { createServer } from "../../server.js";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // The server reads its database as it starts (JSKIT's local auth checks whether the app has an
-// account yet), so this file runs in the database suite, on its own copy of the test template.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm run test:database.");
+// account yet), so this file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`).
+assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 const runtimeEnv = Object.freeze({
   ...testServerEnv(),
   AUTH_LOCAL_SESSION_SECRET: "server-test-only-session-secret",
@@ -13,7 +13,7 @@ const runtimeEnv = Object.freeze({
   HOST: "127.0.0.1",
   NODE_ENV: "test",
   APP_ENV: "test",
-  PORT: "3001",
+  PORT: "0",
   SERVER_SURFACE: "all"
 });
 
@@ -24,7 +24,7 @@ before(async () => {
 });
 after(() => app?.close());
 
-test("health, the anonymous account session and app logos are available", async () => {
+test("the health check says only that the app is up", async () => {
   const healthResponse = await app.inject({
     method: "GET",
     url: "/api/health"
@@ -34,7 +34,9 @@ test("health, the anonymous account session and app logos are available", async 
     ok: true,
     app: "account-app"
   });
+});
 
+test("an anonymous session is signed out, may sign in or register by password, and carries a CSRF token", async () => {
   const sessionResponse = await app.inject({
     method: "GET",
     url: "/api/session"
@@ -44,9 +46,10 @@ test("health, the anonymous account session and app logos are available", async 
   assert.equal(session.authenticated, false);
   assert.equal(session.authCapabilities.features.password.login, true);
   assert.equal(session.authCapabilities.features.password.register, true);
-  assert.equal(typeof session.csrfToken, "string");
-  assert.ok(session.csrfToken.length > 0);
+  assert.match(session.csrfToken, /^\S{16,}$/u);
+});
 
+test("an app's logo is its Simple Icons mark, plain or on its tile, and an unknown app has none", async () => {
   // App logos come from Simple Icons, which loads with the first one asked for.
   const logo = await app.inject({ method: "GET", url: "/api/plugins/github/logo.svg" });
   assert.equal(logo.statusCode, 200);

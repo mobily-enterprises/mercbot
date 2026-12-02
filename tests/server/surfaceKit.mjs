@@ -12,6 +12,7 @@ import { createChatMembers } from "../../packages/bots/src/server/chatMembers.js
 import { createChatRoutines } from "../../packages/bots/src/server/chatRoutines.js";
 import { createOnboarding } from "../../packages/bots/src/server/onboarding.js";
 import { memberOptions, startBotParts } from "../support/botRecords.mjs";
+import { testFeatureEnv } from "../support/testEnv.mjs";
 
 // The bots' surfaces (step 2's B, D-112) put together on real records the way botsService.js composes them, with the
 // other owners' parts as recording doubles: the computer (what sleeps and what a deleted chat removes), the apps (the
@@ -70,14 +71,14 @@ export async function startSurfaces(knex, context, {
   const chats = createChatMembers({ records, notices, computer, systemContext, pauseWork, forget: async () => {} });
   const onboarding = createOnboarding({ records, chats, model, meter, notices, workspaces });
   const botList = createBotList({ records, apps, notices });
-  const templates = createBotTemplates({ records, profiles, integrations, env: process.env, templateLinks, botList, apps });
+  const templates = createBotTemplates({ records, profiles, integrations, env: testFeatureEnv, templateLinks, botList, apps });
   const settings = createBotSettings({ records, computer, notices, tellHome: botList.tellHome, listedBot: botList.listedBot });
   const archive = createBotArchive({ records, apps, notices, pauseWork, tellHome: botList.tellHome, listedBot: botList.listedBot });
   const teams = createBotTeams({ records, botList, templates, onboarding, notices });
   const plans = createBotPlans({ records, workspaces, meter, write });
   const library = createBotLibrary({ records, apps, files });
   const routines = createChatRoutines({ records });
-  const knowledge = createBotKnowledge({ records, files, meter, env: process.env, systemContext });
+  const knowledge = createBotKnowledge({ records, files, meter, env: testFeatureEnv, systemContext });
   return { ...parts, meter, records, calls, builder, chats, onboarding, botList, templates, settings, archive, teams, plans, library, routines, knowledge };
 }
 

@@ -24,9 +24,11 @@ test("a reply saying work is left ready on its screen, with no hand-over card, i
     "I've filled in the form in my browser, so you can press Submit when you're ready.",
     "Everything's set up on my computer, ready to send."
   ]) {
-    const sent = checks(run(), text);
-    assert.equal(sent.length, 1, text);
-    assert.match(sent[0], /^\(Check from Mercbot: you said you've left work on your screen for the person, but you didn't call ask_for_help/u, text);
+    assert.deepEqual(checks(run(), text), [
+      "(Check from Mercbot: you said you've left work on your screen for the person, but you didn't call ask_for_help, so " +
+        "there's no card: they can't reach your screen, and it goes to sleep after 5 idle minutes, losing what's open there. " +
+        "Call ask_for_help now with what they should do there, or tell them plainly what you will do instead.)"
+    ], text);
   }
 });
 

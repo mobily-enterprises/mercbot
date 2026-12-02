@@ -15,7 +15,9 @@ import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("an app sends only what its owners switched on, within its limits, from jobs and public forms", async (context) => {
+test("an app's sends without a button press", async (context) => {
+  // Today stands still: the daily limits count by the day, and so do the counts this test makes.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-sending" });
   const { knex, options } = home;
@@ -48,45 +50,61 @@ test("an app sends only what its owners switched on, within its limits, from job
 
   // ---- Nothing until an owner or admin switches it on ----
   const mail = { to: "sam@example.com", subject: "Reminder", text: "Tomorrow at 9." };
-  assert.equal(await code(sending.email(ctx, await app(), mail)), "apps_email_off");
-  assert.equal(await code(sending.notify(ctx, await app(), { to: "owners", text: "Hi" })), "apps_notify_off");
-  assert.equal(await code(sending.choose(owner, await app(), { email: true }, options)), "apps_sending_mailbox_missing");
-  assert.equal(await code(sending.choose(owner, await app(), { email: true, account: "77" }, options)), "apps_sending_mailbox_unknown");
-  assert.equal(await code(sending.choose(owner, await app(), { notify: true, daily: 501 }, options)), "apps_sending_daily_invalid");
+  await context.test("nothing is sent until an owner or admin switches it on", async () => {
+    assert.equal(await code(sending.email(ctx, await app(), mail)), "apps_email_off");
+    assert.equal(await code(sending.notify(ctx, await app(), { to: "owners", text: "Hi" })), "apps_notify_off");
+  });
+  await context.test("switching email on needs a known mailbox, and the daily limit stays within bounds", async () => {
+    assert.equal(await code(sending.choose(owner, await app(), { email: true }, options)), "apps_sending_mailbox_missing");
+    assert.equal(await code(sending.choose(owner, await app(), { email: true, account: "77" }, options)), "apps_sending_mailbox_unknown");
+    assert.equal(await code(sending.choose(owner, await app(), { notify: true, daily: 501 }, options)), "apps_sending_daily_invalid");
+  });
   await sending.choose(owner, await app(), { notify: true, email: true, account: "9", daily: 3 }, options);
 
   // ---- Within the daily limit, counted in the database; members only; a send costs the same after a year of sends ----
-  assert.deepEqual(await sending.email(ctx, await app(), mail), { sent: 1, logged: true });
+  await context.test("an email goes once it's switched on", async () => {
+    assert.deepEqual(await sending.email(ctx, await app(), mail), { sent: 1, logged: true });
+  });
   const later = (to) => queriesDuring(knex, async () => sending.email(ctx, await app(), { ...mail, to }));
-  const second = await later(["a@example.com", "B@Example.com"]);
-  const events = await app();
-  const days = Array.from({ length: 365 }, (_, index) => new Date(Date.now() - (index + 1) * 86_400_000).toISOString().slice(0, 10));
-  await knex("app_send_counts").insert(days.flatMap((day) => ["email", "notice", "to:sam@example.com"].map((what) => ({ workspace_id: home.workspaceId, app_id: events.id, day, what, count: 9 }))));
-  assert.equal(await later("c@example.com"), second, "a send reads the same with 1,095 earlier counts");
-  assert.equal(await code(sending.email(ctx, await app(), mail)), "apps_send_limit", "the fourth of a limit of 3");
-  assert.deepEqual(sent.emails.map((each) => [each.account, each.to]), [["9", ["sam@example.com"]], ["9", ["a@example.com", "b@example.com"]], ["9", ["c@example.com"]]]);
-  assert.equal(await code(sending.notify(ctx, await app(), { to: "99", text: "Hi" })), "apps_notify_invalid", "not in the home");
-  await sending.notify(ctx, await app(), { to: "owners", text: "New booking" });
-  assert.deepEqual(sent.notices.at(-1), { userIds: [String(home.userId)], text: "From Events: New booking" });
-  assert.deepEqual(await sending.today(await app(), options), { notices: 1, emails: 3 });
+  await context.test("a send reads the same with a year of earlier counts", async () => {
+    const second = await later(["a@example.com", "B@Example.com"]);
+    const events = await app();
+    const days = Array.from({ length: 365 }, (_, index) => new Date(Date.now() - (index + 1) * 86_400_000).toISOString().slice(0, 10));
+    await knex("app_send_counts").insert(days.flatMap((day) => ["email", "notice", "to:sam@example.com"].map((what) => ({ workspace_id: home.workspaceId, app_id: events.id, day, what, count: 9 }))));
+    assert.equal(await later("c@example.com"), second, "a send reads the same with 1,095 earlier counts");
+  });
+  await context.test("an email past the app's daily limit is refused", async () => {
+    assert.equal(await code(sending.email(ctx, await app(), mail)), "apps_send_limit", "the fourth of a limit of 3");
+    assert.deepEqual(sent.emails.map((each) => [each.account, each.to]), [["9", ["sam@example.com"]], ["9", ["a@example.com", "b@example.com"]], ["9", ["c@example.com"]]]);
+  });
+  await context.test("a notice goes only to someone in the home", async () => {
+    assert.equal(await code(sending.notify(ctx, await app(), { to: "99", text: "Hi" })), "apps_notify_invalid", "not in the home");
+    await sending.notify(ctx, await app(), { to: "owners", text: "New booking" });
+    assert.deepEqual(sent.notices.at(-1), { userIds: [String(home.userId)], text: "From Events: New booking" });
+  });
+  await context.test("today's counts are the app's sends today", async () => {
+    assert.deepEqual(await sending.today(await app(), options), { notices: 1, emails: 3 });
+  });
 
-  // ---- A job sends with notify.member and notify.email ----
-  await sending.choose(owner, await app(), { notify: true, email: false, daily: 50 }, options);
-  const job = `async function main() {
-    await notify.member({ to: "owners", text: "Daily summary ready" });
-    await notify.email({ to: "sam@example.com", subject: "Summary", text: "x" });
-    return {};
-  }`;
-  assert.deepEqual((await scripts.save(owner, "events", {
-    key: "daily_summary", kind: "job", summary: "Sends the summary", settings: { every: "day", at: "07:00" }, code: job,
-    tests: [{ name: "sends", input: {}, notify: { member: { notified: 1 }, email: { sent: 1 } }, expect: {} }]
-  }, options)).errors, []);
-  await apps.publish(owner, "events", {}, options);
-  await knex("app_scripts").where({ key: "daily_summary", draft: false }).update({ next_run_at: new Date(Date.now() - 1000) });
-  await scripts.runDue({ matchChanges: async () => [] });
-  assert.equal(sent.notices.at(-1).text, "From Events: Daily summary ready", "the job's notice went");
-  const [run] = await knex("app_script_runs").join("app_scripts", "app_scripts.id", "app_script_runs.script_id").where({ "app_scripts.key": "daily_summary" }).select("app_script_runs.error");
-  assert.equal(run.error, "Error: This app may not send email: an owner or admin switches it on, with a mailbox, in the app's Logic tab.", "its email was refused: email is off");
+  await context.test("a job sends with notify.member, and its email is refused while email is off", async () => {
+    // ---- A job sends with notify.member and notify.email ----
+    await sending.choose(owner, await app(), { notify: true, email: false, daily: 50 }, options);
+    const job = `async function main() {
+      await notify.member({ to: "owners", text: "Daily summary ready" });
+      await notify.email({ to: "sam@example.com", subject: "Summary", text: "x" });
+      return {};
+    }`;
+    assert.deepEqual((await scripts.save(owner, "events", {
+      key: "daily_summary", kind: "job", summary: "Sends the summary", settings: { every: "day", at: "07:00" }, code: job,
+      tests: [{ name: "sends", input: {}, notify: { member: { notified: 1 }, email: { sent: 1 } }, expect: {} }]
+    }, options)).errors, []);
+    await apps.publish(owner, "events", {}, options);
+    await knex("app_scripts").where({ workspace_id: home.workspaceId, key: "daily_summary", draft: false }).update({ next_run_at: new Date(Date.now() - 1000) });
+    await scripts.runDue({ matchChanges: async () => [] });
+    assert.equal(sent.notices.at(-1).text, "From Events: Daily summary ready", "the job's notice went");
+    const [run] = await knex("app_script_runs").join("app_scripts", "app_scripts.id", "app_script_runs.script_id").where({ "app_scripts.workspace_id": home.workspaceId, "app_scripts.key": "daily_summary" }).select("app_script_runs.error");
+    assert.equal(run.error, "Error: This app may not send email: an owner or admin switches it on, with a mailbox, in the app's Logic tab.", "its email was refused: email is off");
+  });
 
   // ---- A public form's onSubmit: the visitor's email at most 3 a day; the owners told; the record kept ----
   await sending.choose(owner, await app(), { notify: true, email: true, account: "9", daily: 50 }, options);
@@ -116,19 +134,27 @@ test("an app sends only what its owners switched on, within its limits, from job
   const appId = (await app()).id;
   const press = (name) => runtime.action(visitorCtx, { slug: appId, screen: "signup", path: "content/0/buttons/0/do", values: { name, email: "Ana@Example.com" } });
   const before = sent.emails.length;
-  for (const name of ["Ana", "Ana 2", "Ana 3", "Ana 4"]) await press(name);
-  assert.deepEqual(sent.emails.slice(before).map((each) => [each.to, each.subject, each.text]), [
-    [["ana@example.com"], "You're in", "See you there, Ana"],
-    [["ana@example.com"], "You're in", "See you there, Ana 2"],
-    [["ana@example.com"], "You're in", "See you there, Ana 3"]
-  ], "one address at most 3 times a day");
-  assert.equal(sent.notices.at(-1).text, "From Events: New sign-up: Ana 4", "the owners are told each time");
-  assert.equal((await gate.read(ctx, "signups", { page: { size: 10 } })).records.length, 4, "every sign-up is kept");
-  const activity = await knex("audit_events").where({ action: "sent" }).whereRaw("changes->'sent'->>'app' = ?", ["Events"]).orderBy("id").select("changes");
-  const email = (to, subject) => ({ app: "Events", kind: "email", to, subject, logged: true });
-  const notice = { app: "Events", kind: "notice", to: 1 };
-  const signUp = [email(1, "You're in"), notice];
-  assert.deepEqual(activity.map((row) => row.changes.sent), [
-    email(1, "Reminder"), email(2, "Reminder"), email(1, "Reminder"), notice, notice, ...signUp, ...signUp, ...signUp, notice
-  ], "each send is in the activity, with how many it went to, and no refused one");
+  await context.test("a public form emails the visitor at most 3 times a day", async () => {
+    for (const name of ["Ana", "Ana 2", "Ana 3", "Ana 4"]) await press(name);
+    assert.deepEqual(sent.emails.slice(before).map((each) => [each.to, each.subject, each.text]), [
+      [["ana@example.com"], "You're in", "See you there, Ana"],
+      [["ana@example.com"], "You're in", "See you there, Ana 2"],
+      [["ana@example.com"], "You're in", "See you there, Ana 3"]
+    ], "one address at most 3 times a day");
+  });
+  await context.test("a public form tells the owners of each sign-up", async () => {
+    assert.equal(sent.notices.at(-1).text, "From Events: New sign-up: Ana 4", "the owners are told each time");
+  });
+  await context.test("a public form keeps every sign-up", async () => {
+    assert.equal((await gate.read(ctx, "signups", { page: { size: 10 } })).records.length, 4, "every sign-up is kept");
+  });
+  await context.test("each send is in the activity, with how many it went to, and no refused one", async () => {
+    const activity = await knex("audit_events").where({ workspace_id: home.workspaceId, action: "sent" }).whereRaw("changes->'sent'->>'app' = ?", ["Events"]).orderBy("id").select("changes");
+    const email = (to, subject) => ({ app: "Events", kind: "email", to, subject, logged: true });
+    const notice = { app: "Events", kind: "notice", to: 1 };
+    const signUp = [email(1, "You're in"), notice];
+    assert.deepEqual(activity.map((row) => row.changes.sent), [
+      email(1, "Reminder"), email(2, "Reminder"), email(1, "Reminder"), notice, notice, ...signUp, ...signUp, ...signUp, notice
+    ], "each send is in the activity, with how many it went to, and no refused one");
+  });
 });

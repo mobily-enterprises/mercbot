@@ -1,5 +1,5 @@
-import knexLib from "knex";
-import { expect, test, testDatabaseName, type Locator, type Page } from "./harness";
+import type { Locator } from "@playwright/test";
+import { connectTestDb, expect, openShell, test, type Page } from "./harness";
 
 // One account workflow for every app (D-110), on the Test Preview target, whose Google is a local stand-in
 // (tests/support/fakeDrive.mjs) that signs in as pat@example.com at once. In Connect apps exactly one control starts a
@@ -16,19 +16,6 @@ const STARTS_SIGN_IN = /^(Sign in\b|Authorize$|Connect$|Reconnect$|Retry$)/u;
 test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
-
-const database = () => knexLib({ client: "pg", connection: { host: process.env.DB_HOST, port: Number(process.env.DB_PORT) || 5432, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: testDatabaseName() } });
-
-async function openHome(page: Page) {
-  await page.goto(HOME);
-  const next = page.getByRole("button", { name: "Next" });
-  const shell = page.locator(".mb-shell");
-  await expect(shell.or(next).first()).toBeVisible();
-  if (await next.isVisible()) {
-    for (let slide = 0; slide < 3; slide += 1) await next.click();
-  }
-  await expect(shell).toBeVisible();
-}
 
 /** Connect apps, on Google Drive's page. */
 async function openDrive(page: Page) {
@@ -49,7 +36,7 @@ async function signInControls(modal: Locator) {
  * The home's Google Drive accounts and its mark for the app set aside for the test and put back after it, so the other
  * specs on this Test Preview find them as they left them.
  */
-async function asideDrive(knex: ReturnType<typeof database>) {
+async function asideDrive(knex: ReturnType<typeof connectTestDb>) {
   const { id: homeId, owner_user_id: person, name: homeName } = await knex("workspaces").where({ slug: "you" }).first("id", "owner_user_id", "name");
   const mine = { workspace_id: homeId, plugin_id: APP };
   const accounts = await knex("plugin_accounts").where(mine);
@@ -71,12 +58,12 @@ async function asideDrive(knex: ReturnType<typeof database>) {
 
 test("one control starts a sign-in; its window closes by itself; the line says who uses it and who added it, and has its bin", async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  const knex = database();
+  const knex = connectTestDb();
   const aside = await asideDrive(knex);
   const everyone = (what: string) => `Everyone in ${aside.homeName}, and their bots, can use ${what}.`;
   let kimId = "";
   try {
-    await openHome(page);
+    await openShell(page);
     const modal = await openDrive(page);
     const head = modal.locator(".mb-detail__head");
 
@@ -209,10 +196,10 @@ test("one control starts a sign-in; its window closes by itself; the line says w
 
 test("on a phone the sign-in takes the tab and comes back to the app, connected", async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const knex = database();
+  const knex = connectTestDb();
   const aside = await asideDrive(knex);
   try {
-    await openHome(page);
+    await openShell(page);
     const modal = await openDrive(page);
     await modal.locator(".mb-detail__head").getByRole("button", { name: "Add to this home", exact: true }).click();
     const step = modal.locator(".mb-add-account");
@@ -258,12 +245,12 @@ test("the page a sign-in ends on: Try again from where it began, else Close, whi
   // A window a page opened closes with Close.
   const opened = page.context().waitForEvent("page");
   await page.evaluate((address) => { window.open(address, "_blank", "popup,width=520,height=720,noopener"); }, ended);
-  const window = await opened;
-  const closed = window.waitForEvent("close");
+  const popup = await opened;
+  const closed = popup.waitForEvent("close");
   // Its click closes the window at once (signInPage.js), which can be gone before the click reports back.
-  await window.getByRole("button", { name: "Close" }).click().catch((error: Error) => {
+  await popup.getByRole("button", { name: "Close" }).click().catch((error: Error) => {
     if (!/has been closed/u.test(String(error?.message))) throw error;
   });
   await closed;
-  expect(window.isClosed()).toBe(true);
+  expect(popup.isClosed()).toBe(true);
 });

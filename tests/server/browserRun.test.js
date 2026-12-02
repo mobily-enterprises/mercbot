@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import os from "node:os";
 import test from "node:test";
 import { runWorkers } from "../support/browserRun.mjs";
 
@@ -41,7 +42,8 @@ test("the run's workers are the command line's, in each of its forms, else the c
   assert.equal(workers(["--workers", "3"]), 3);
   assert.equal(workers(["-j", "4"]), 4);
   assert.equal(workers(["-j2", "tests/e2e/shell.spec.ts"]), 2);
-  assert.ok(workers(["--workers=50%"]) >= 1, "a share of the CPUs, at least one");
+  assert.equal(workers(["--workers=50%"]), Math.max(1, Math.floor(os.cpus().length / 2)), "a share of the CPUs");
+  assert.equal(workers([`--workers=${Math.floor(100 / (os.cpus().length + 1))}%`]), 1, "at least one");
   assert.equal(workers([]), 3, "half the machine's test budget: each worker drives a browser and its own app server");
   assert.equal(workers([], { managed: true }), 1, "Vibe64's managed target, one at a time");
   assert.equal(workers(["--workers=3"], { managed: true }), 3, "the command line wins");

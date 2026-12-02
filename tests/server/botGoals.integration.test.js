@@ -102,8 +102,8 @@ test("blocked is refused before three rounds, and the cap ends a goal that never
     return { text: "Working on it.", transcript: [] };
   });
   await ask("Do the hard thing");
-  assert.match(answers[0].error, /at least 3 rounds/u, "round 1 can't give up");
-  assert.match(answers[1].error, /at least 3 rounds/u, "nor round 2");
+  assert.equal(answers[0].error, "blocked needs at least 3 rounds of real attempts; this is round 1. Keep working.", "round 1 can't give up");
+  assert.equal(answers[1].error, "blocked needs at least 3 rounds of real attempts; this is round 2. Keep working.", "nor round 2");
   assert.equal(answers[2].status, "blocked", "round 3 can");
   const goal = await goalOf(knex, bot);
   assert.equal(goal.status, "blocked");
@@ -154,7 +154,7 @@ test("a reply that runs out of steps carries on by itself, without the person as
   });
   await ask("Tidy up all my files");
   const goal = await goalOf(knex, bot);
-  assert.match(goal.objective, /Finish what the person asked: Tidy up all my files/u, "a goal opened for the request");
+  assert.equal(goal.objective, "Finish what the person asked: Tidy up all my files", "a goal opened for the request");
   assert.equal(goal.status, "complete", "and its round finished the job");
   assert.equal(prompts[0].carriesOn, true, "the first reply was told it carries on by itself");
   assert.match(prompts[1].prompt, /<goal_round>/u, "carried on in a round, not by the person");

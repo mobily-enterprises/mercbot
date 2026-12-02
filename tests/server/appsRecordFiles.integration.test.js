@@ -43,26 +43,34 @@ async function setup(context) {
   return { home, store, gate, registry, watches, views, ctx, graphics, sourceFile, exists, idOf };
 }
 
-test("a picture lands at its record's place in Database files; replaced or cleared, the old one goes; obsolete, it stays", async (context) => {
+test("a record's picture through its life in Database files", async (context) => {
   const { gate, ctx, sourceFile, exists, idOf } = await setup(context);
   const poster = await gate.create(ctx, "graphics", { title: "Poster" });
-  const set = await gate.attachFile(ctx, "graphics", poster.id, "picture", await sourceFile("poster.png", PNG));
-  const first = set[idOf("picture")];
-  assert.deepEqual(first, { path: `/files/db/tables/graphics/${poster.id}/picture/poster.png`, name: "poster.png", size: PNG.length, type: "image/png" });
-  assert.ok(await exists(first.path));
-  assert.deepEqual((await gate.history(ctx, "graphics", poster.id))[0].changes[idOf("picture")][1].path, first.path, "audited");
+  let first = null;
+  let second = null;
+  await context.test("a picture lands at its record's place in Database files, audited", async () => {
+    const set = await gate.attachFile(ctx, "graphics", poster.id, "picture", await sourceFile("poster.png", PNG));
+    first = set[idOf("picture")];
+    assert.deepEqual(first, { path: `/files/db/tables/graphics/${poster.id}/picture/poster.png`, name: "poster.png", size: PNG.length, type: "image/png" });
+    assert.ok(await exists(first.path));
+    assert.deepEqual((await gate.history(ctx, "graphics", poster.id))[0].changes[idOf("picture")][1].path, first.path, "audited");
+  });
 
-  const second = (await gate.attachFile(ctx, "graphics", poster.id, idOf("picture"), await sourceFile("poster-2.png", PNG)))[idOf("picture")];
-  assert.equal(second.path, `/files/db/tables/graphics/${poster.id}/picture/poster-2.png`);
-  assert.equal(await exists(first.path), false, "the replaced picture went");
-  await gate.attachFile(ctx, "graphics", poster.id, "source", await sourceFile("poster.psd", "layers"));
-  await gate.update(ctx, "graphics", poster.id, { source: null });
-  assert.equal(await exists(`/files/db/tables/graphics/${poster.id}/source/poster.psd`), false, "a cleared file went");
+  await context.test("a replaced or cleared file goes once the change is in", async () => {
+    second = (await gate.attachFile(ctx, "graphics", poster.id, idOf("picture"), await sourceFile("poster-2.png", PNG)))[idOf("picture")];
+    assert.equal(second.path, `/files/db/tables/graphics/${poster.id}/picture/poster-2.png`);
+    assert.equal(await exists(first.path), false, "the replaced picture went");
+    await gate.attachFile(ctx, "graphics", poster.id, "source", await sourceFile("poster.psd", "layers"));
+    await gate.update(ctx, "graphics", poster.id, { source: null });
+    assert.equal(await exists(`/files/db/tables/graphics/${poster.id}/source/poster.psd`), false, "a cleared file went");
+  });
 
-  await gate.markObsolete(ctx, "graphics", poster.id);
-  assert.ok(await exists(second.path), "an obsolete record keeps its files");
-  await gate.restore(ctx, "graphics", poster.id);
-  assert.equal((await gate.get(ctx, "graphics", poster.id))[idOf("picture")].path, second.path);
+  await context.test("an obsolete record keeps its files, and has them when restored", async () => {
+    await gate.markObsolete(ctx, "graphics", poster.id);
+    assert.ok(await exists(second.path), "an obsolete record keeps its files");
+    await gate.restore(ctx, "graphics", poster.id);
+    assert.equal((await gate.get(ctx, "graphics", poster.id))[idOf("picture")].path, second.path);
+  });
 });
 
 test("a file or picture field can't be required: its file goes on once the record exists", async (context) => {
@@ -75,17 +83,28 @@ test("a file or picture field can't be required: its file goes on once the recor
   }
 });
 
-test("a picture field takes only pictures, nobody sets a file by sending a path, and a failed change leaves no file", async (context) => {
+test("what a record's file field refuses", async (context) => {
   const { gate, ctx, sourceFile, exists } = await setup(context);
   const poster = await gate.create(ctx, "graphics", { title: "Poster" });
-  await assert.rejects(gate.attachFile(ctx, "graphics", poster.id, "picture", await sourceFile("fake.png", "<svg onload=alert(1)>")), { code: "apps_image_not_picture" });
-  await assert.rejects(gate.attachFile(ctx, "graphics", poster.id, "title", await sourceFile("a.png", PNG)), { code: "apps_record_field_unknown" });
-  await assert.rejects(gate.update(ctx, "graphics", poster.id, { picture: { path: "/files/shared/secret.png", name: "x", size: 1, type: "image/png" } }), { code: "apps_value_file_from_upload" });
-  await assert.rejects(gate.create(ctx, "graphics", { title: "Sneaky", source: { path: "/files/shared/secret.txt" } }), { code: "apps_value_file_from_upload" });
-  await assert.rejects(gate.attachFile(ctx, "graphics", "999999999", "picture", await sourceFile("ghost.png", PNG)), { code: "apps_record_not_found" });
-  assert.equal(await exists("/files/db/tables/graphics/999999999/picture/ghost.png"), false, "no file left by the failed change");
-  await assert.rejects(gate.attachFile({ ...ctx, practice: { id: "p1", changes: [] } }, "graphics", poster.id, "picture", await sourceFile("p.png", PNG)), { code: "apps_files_not_in_practice" });
-  await assert.rejects(gate.attachFile({ ...ctx, visitor: { signedIn: false }, access: {} }, "graphics", poster.id, "picture", await sourceFile("v.png", PNG)), { statusCode: 403, code: "apps_visitor_forbidden", message: "Visitors can't do that." });
+  await context.test("a picture field takes only pictures, and a file goes only on a file field", async () => {
+    await assert.rejects(gate.attachFile(ctx, "graphics", poster.id, "picture", await sourceFile("fake.png", "<svg onload=alert(1)>")), { code: "apps_image_not_picture" });
+    await assert.rejects(gate.attachFile(ctx, "graphics", poster.id, "title", await sourceFile("a.png", PNG)), { code: "apps_record_field_unknown" });
+  });
+
+  await context.test("nobody sets a file by sending a path", async () => {
+    await assert.rejects(gate.update(ctx, "graphics", poster.id, { picture: { path: "/files/shared/secret.png", name: "x", size: 1, type: "image/png" } }), { code: "apps_value_file_from_upload" });
+    await assert.rejects(gate.create(ctx, "graphics", { title: "Sneaky", source: { path: "/files/shared/secret.txt" } }), { code: "apps_value_file_from_upload" });
+  });
+
+  await context.test("a failed change leaves no file", async () => {
+    await assert.rejects(gate.attachFile(ctx, "graphics", "999999999", "picture", await sourceFile("ghost.png", PNG)), { code: "apps_record_not_found" });
+    assert.equal(await exists("/files/db/tables/graphics/999999999/picture/ghost.png"), false, "no file left by the failed change");
+  });
+
+  await context.test("a draft's practice data and a visitor add no file", async () => {
+    await assert.rejects(gate.attachFile({ ...ctx, practice: { id: "p1", changes: [] } }, "graphics", poster.id, "picture", await sourceFile("p.png", PNG)), { code: "apps_files_not_in_practice" });
+    await assert.rejects(gate.attachFile({ ...ctx, visitor: { signedIn: false }, access: {} }, "graphics", poster.id, "picture", await sourceFile("v.png", PNG)), { statusCode: 403, code: "apps_visitor_forbidden", message: "Visitors can't do that." });
+  });
 });
 
 /** A bot's turn in the test's home, as botTools gives buildAppTools. */
@@ -129,8 +148,8 @@ test("a bot puts one of its files on a record as the record's own copy, and read
 
   // In a private chat, its own folder's files stay in it (D13): a record's files are the whole home's.
   const privately = buildAppTools({ ...turnOf(home, { registry, gate, watches, views }, store, place), privateChat: true });
-  const kept = await privately.dataAttachFile.execute({ table: "graphics", id: poster.id, field: "picture", path: "/files/chat/secret.png" }, {});
-  assert.match(kept.error, /private chat.*transfer_file/u);
+  const inPrivate = { error: "That file is in this private chat, and a record's files are the whole home's. Copy it to /files/shared with transfer_file first, which asks the person, then attach the copy." };
+  assert.deepEqual(await privately.dataAttachFile.execute({ table: "graphics", id: poster.id, field: "picture", path: "/files/chat/secret.png" }, {}), inPrivate);
   assert.equal((await privately.dataAttachFile.execute({ table: "graphics", id: poster.id, field: "picture", path: shared }, {})).status, "attached", "the home's own files are fine");
 
   // However the path reaches the chat's own folder: through "..", or a folder in the home's folder that links to it.
@@ -140,8 +159,7 @@ test("a bot puts one of its files on a record as the record's own copy, and read
   await symlink(dirs.chat, path.join(dirs.shared, "chat-link"));
   const inChat = buildAppTools({ ...turnOf(home, { registry, gate, watches, views }, store, chatPlace), privateChat: true });
   for (const sneaky of ["/files/shared/../chat/secret.png", "/files/./chat/secret.png", "/files/shared/chat-link/secret.png"]) {
-    const refused = await inChat.dataAttachFile.execute({ table: "graphics", id: poster.id, field: "picture", path: sneaky }, {});
-    assert.match(String(refused.error), /private chat.*transfer_file/u, sneaky);
+    assert.deepEqual(await inChat.dataAttachFile.execute({ table: "graphics", id: poster.id, field: "picture", path: sneaky }, {}), inPrivate, sneaky);
   }
   assert.equal((await inChat.dataAttachFile.execute({ table: "graphics", id: poster.id, field: "picture", path: shared }, {})).status, "attached");
 });

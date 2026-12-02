@@ -18,7 +18,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // checkable now (the checker failed), 503 media_check_unavailable; and nothing is kept. The copy's checker is a
 // provider of the capability here. The server reads its database as it starts, so this file runs in the database
 // suite.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm run test:database.");
+assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const BLOCKED = Object.freeze({ error: "This file can't be used.", code: "media_blocked" });
 const UNAVAILABLE = Object.freeze({ error: "This file can't be checked right now. Try again in a few minutes.", code: "media_check_unavailable" });

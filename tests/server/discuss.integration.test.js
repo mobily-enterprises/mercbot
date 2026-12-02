@@ -184,8 +184,8 @@ test("a round in which every bot passes ends it; Wrap up has one bot sum it up, 
   assert.deepEqual([body.status, body.ended, body.round], ["ended", "passed", 2], "all passed: it ends early");
   assert.deepEqual(body.passed, [ada, cy]);
   assert.equal((await said(kitchen)).length, 2, "a pass posts nothing");
-  await assert.rejects(press("round", kitchen, card.id, pat), { statusCode: 409 });
-  await assert.rejects(press("wrap", kitchen, card.id, pat), { statusCode: 409 });
+  await assert.rejects(press("round", kitchen, card.id, pat), { statusCode: 409, code: "bots_discussion_not_waiting" });
+  await assert.rejects(press("wrap", kitchen, card.id, pat), { statusCode: 409, code: "bots_discussion_not_waiting" });
 
   const other = await propose(kitchen, kim, "Paint the hall?");
   steer.script = (bot) => `${bot.name}: a point.`;
@@ -278,7 +278,7 @@ test("a bot still answering refuses the press and keeps the others free; Cancel 
   await assert.rejects(chat.cancelDiscussion(kitchen, other.id, as(pat)), { statusCode: 403, code: "bots_discussion_forbidden" });
   assert.equal((await chat.cancelDiscussion(kitchen, other.id, as(kim))).message.body.ended, "cancelled");
   await assert.rejects(press("start", kitchen, other.id, kim), { statusCode: 409, code: "bots_discussion_started" });
-  await assert.rejects(chat.cancelDiscussion(kitchen, card.id, as(kim)), { statusCode: 409 }, "a started one is stopped, not cancelled");
+  await assert.rejects(chat.cancelDiscussion(kitchen, card.id, as(kim)), { statusCode: 409, code: "bots_discussion_started" }, "a started one is stopped, not cancelled");
 });
 
 test("a discussion counts only its own turns: the person's other work with its bots meanwhile doesn't bring its cap nearer", async (context) => {

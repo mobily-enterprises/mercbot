@@ -2,7 +2,7 @@ import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { buildSidebarModel, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
@@ -86,13 +86,15 @@ const OLD_FLAT = listed("9", "Old flat", { archivedAt: "2026-11-20T10:00:00.000Z
 
 const PEOPLE = [{ id: "1", name: "Anna Rossi" }, { id: "2", name: "Ben Rossi" }];
 const BOTS = [{ id: "7", name: "Chef", color: "#E65100", shape: "cloud", isMain: true, archivedAt: null }];
-const PULSE = { id: "9", name: "Pulse", color: "#1E86FC", shape: "cloud", isMain: false, archivedAt: `${new Date().getFullYear()}-11-20T10:00:00.000Z` };
+const PULSE = { id: "9", name: "Pulse", color: "#1E86FC", shape: "cloud", isMain: false, archivedAt: "2026-11-20T10:00:00.000Z" };
 
 /** The list, as the sidebar shows it for `chats` in a home of Anna (looking) and Ben, with Chef. */
 function list(chats, { sections = [], hiddenExpanded = false, archivedExpanded = false, people = PEOPLE, bots = BOTS, publicRooms = [], folded = {}, more = {}, ...props } = {}) {
   const model = buildSidebarModel({ chats, sections, publicRooms, people, bots, me: "1", folded, more, hiddenExpanded, archivedExpanded });
   return rendered(MercbotChatList, { model, sections, me: "1", hiddenExpanded, archivedExpanded, folded, homeName: "Rossi family", ...props });
 }
+
+afterEach(() => vi.useRealTimers());
 
 describe("the chat list", () => {
   it("shows a pinned chat with a bot at the top, then Rooms: the everyone chat, which can't be dragged, the pinned rooms in pin order, the rest; then People and Bots", async () => {
@@ -177,9 +179,10 @@ describe("the chat list", () => {
 
   it("has no People when the person is the home's only one, unless a copy's + lets them invite someone", async () => {
     const alone = await list([KITCHEN], { people: [PEOPLE[0]] });
-    expect(outline(alone)).not.toContain("section People");
+    expect(outline(alone)).toEqual(["section Rooms", "row Kitchen reno", "section Bots", "row Chef"]);
     const invite = { component: { render: () => h("button", { "aria-label": "Invite people" }) } };
-    expect(outline(await list([KITCHEN], { people: [PEOPLE[0]], peopleActions: [invite] }))).toContain("section People");
+    expect(outline(await list([KITCHEN], { people: [PEOPLE[0]], peopleActions: [invite] })))
+      .toEqual(["section Rooms", "row Kitchen reno", "section People", "section Bots", "row Chef"]);
   });
 
   it("lists the public rooms the person isn't in after their own, faded, and more than three under N more public rooms", async () => {
@@ -204,6 +207,9 @@ describe("the chat list", () => {
 
   it("keeps the bots that have left under Archived bots, closed until opened, each opening its card", async () => {
     shellPreferences.language = "en-GB";
+    // The day it left is written without its year within the year it left (archiveBot.js leftLine): today is that year's.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-02T12:00:00Z"));
     const closed = await list([KITCHEN], { bots: [...BOTS, PULSE] });
     expect(outline(closed).slice(-2)).toEqual(["row Chef", "more Archived bots 1"]);
     const opened = await list([KITCHEN], { bots: [...BOTS, PULSE], more: { archivedBots: true } });
@@ -254,10 +260,9 @@ describe("the sidebar", () => {
   // home's name has room.
   it("lists pinned apps as their own section between Rooms and People, each a row with its picture and name", async () => {
     const order = outline(await sidebar([KITCHEN]));
-    const at = (entry) => order.indexOf(entry);
-    expect(at("section Apps")).toBeGreaterThan(at("section Rooms"));
-    expect(at("section Apps")).toBeLessThan(at("section People"));
-    expect(order.slice(at("section Apps") + 1, at("section Apps") + 3)).toEqual(["row Pet care", "row Budget"]);
+    expect(order.filter((entry) => entry.startsWith("section "))).toEqual(["section Rooms", "section Apps", "section People", "section Bots"]);
+    const at = order.indexOf("section Apps");
+    expect(order.slice(at + 1, order.indexOf("section People"))).toEqual(["row Pet care", "row Budget"]);
   });
 
   it("keeps a face for each room, person and bot shown in the compact rail, with no + of its own", async () => {

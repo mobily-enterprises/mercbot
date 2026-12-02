@@ -18,6 +18,8 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 // SUMMARY_LIMITS, four characters a token), so a reply reading them would need a summary first.
 const LONG_LINE = ` ${"About the garden and the week ahead. ".repeat(Math.ceil((LIMITS.summariseNowAt * 4) / 2000 / 37))}`;
 const JOINED = "Ada joined. It reads the last 30 messages; ask it to read further back.";
+/** What read_further_back answers when it moved a bot's start back `moved` messages, then what's left. */
+const readMore = (moved, more) => `From your next turn on, you read ${moved} earlier messages of this chat too (read_chat with this chat shows them now).${more}`;
 
 /**
  * Pat's home with the bot Ada; the turns, whose replies keep what each was handed (its history, state note and tools),
@@ -91,10 +93,9 @@ test("a bot invited into a room reads its last 30 messages and what's said after
   const turn = await ask(longer);
   const read = turn.timeline.map((message) => message.id);
   assert.equal(read[0], before.at(-30), "from its start");
-  assert.ok(!read.includes(before[0]), "never the room's first message");
-  assert.ok(turn.timeline.some((message) => message.body.text === JOINED), "the joined line is in its view");
+  assert.deepEqual(read, [...before.slice(-30), line.id, read.at(-1)].map(String), "the 30 newest, the joined line and Pat's message, never the room's first");
   assert.match(turn.state, /- You read this chat from \w+, \w+ \d+ at [^:]+:\d+ [AP]M UTC: 1 earlier message isn't in your view\. If someone asks you to read further back, call read_further_back\./u);
-  assert.ok(turn.tools.readFurtherBack, "its person's turn has read_further_back");
+  assert.equal(typeof turn.tools.readFurtherBack?.execute, "function", "its person's turn has read_further_back");
 
   // A room it reads whole says nothing of it.
   const whole = await ask(thirty);
@@ -112,15 +113,15 @@ test("read_further_back moves the start back 100 at a time, 200 at most, until t
   const further = (input) => tools.readFurtherBack.execute(input);
 
   // 100 when not told: 421 were before its start.
-  assert.match((await further({})).read, /you read 100 earlier messages of this chat too .* 321 earlier messages are still before them/u);
+  assert.deepEqual(await further({}), { read: readMore(100, " 321 earlier messages are still before them: call read_further_back again to read those.") });
   assert.equal(await startOf(chat), all.at(-130));
   // Never more than 200 in one call.
-  assert.match((await further({ messages: 500 })).read, /you read 200 earlier messages .* 121 earlier messages are still before them/u);
+  assert.deepEqual(await further({ messages: 500 }), { read: readMore(200, " 121 earlier messages are still before them: call read_further_back again to read those.") });
   assert.equal(await startOf(chat), all.at(-330));
   await further({ messages: 100 });
   assert.equal(await startOf(chat), all.at(-430));
   // The last 21: the whole chat now, and then nothing more to read.
-  assert.match((await further({ messages: 200 })).read, /you read 21 earlier messages .* That's the whole chat now\./u);
+  assert.deepEqual(await further({ messages: 200 }), { read: readMore(21, " That's the whole chat now.") });
   assert.equal(await startOf(chat), null);
   assert.deepEqual(await further({}), { read: "You already read this whole chat." });
 

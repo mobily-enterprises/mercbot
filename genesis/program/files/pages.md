@@ -52,7 +52,7 @@ and the files routes call it.
   keeping the current key, by the person who asked.
 - **Shown sealed** (`frame`, `serve`): the viewer gets `/api/pages/<token>/<name>.html`, where the token
   is the home, bot and path, good for 12 hours, signed with an HMAC under a key derived from
-  `AUTH_LOCAL_SESSION_SECRET`, so every server checks it (D-15). The address answers only the page and
+  `AUTH_LOCAL_SESSION_SECRET` (on a development or test server without it, the secret JSKIT's sign-in keeps in its store folder), so every server checks it (D-15). The address answers only the page and
   the files of its folder (`partOf`); anything else is the same 404. The page gets Mercbot's shell first
   (its look, `page-shell/shell.css`, and the helper, `page-shell/helper.js`), with each checklist item
   numbered (`data-tick`) and each link card's domain. `pageHeaders` (`pageHeaders.js`) seals it: a policy allowing only

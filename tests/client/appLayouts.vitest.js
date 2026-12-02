@@ -276,26 +276,7 @@ describe("a screen's actions in its top app bar", () => {
 // D-170: a record's field reads value first, Material 3's two-line list item: its value the headline, its label under it
 // as supporting text; the label still comes first in the page, so it is read as "Unit, bag".
 describe("a field on a record's page", () => {
-  it("shows its value as the headline and its label under it", async () => {
-    const { default: AppField } = await import("../../src/components/apps/AppField.vue");
-    const { APP_SCREEN_KEY } = await import("../../src/components/apps/screenKeys.js");
-    const runtime = {
-      data: { item: { id: "7", unit: "bag" } },
-      loading: new Set(),
-      showsPictures: true,
-      queryTable: () => ({ key: "items", fields: [{ key: "unit", label: "Unit", type: "text" }] }),
-      evaluate: (setting) => setting
-    };
-    const app = createSSRApp({ render: () => h(AppField, { node: { type: "field", label: "Unit", value: "=data.item.unit" } }) });
-    app.provide(APP_SCREEN_KEY, runtime);
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    const html = await renderToString(app);
-    expect(html).toMatch(/<dl class="app-field"[^>]*><dt class="app-field__label"[^>]*>Unit<\/dt><dd class="app-field__value"[^>]*>(?:<!--\[-->)?bag(?:<!--\]-->)?<\/dd><\/dl>/u);
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppField.vue", import.meta.url), "utf8");
-    expect(/\.app-field \{([^}]*)\}/u.exec(source)?.[1]).toContain("flex-direction: column-reverse;");
-  });
-
+  // Its value as the headline and its label under it: appParts.vitest.js's field part.
   // A yes/no field never set reads as off, as its switch shows it: "No", never the dash of a field with nothing in it.
   it("shows a yes/no field that is off or never set as No", async () => {
     const { default: AppField } = await import("../../src/components/apps/AppField.vue");

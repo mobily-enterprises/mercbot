@@ -94,7 +94,7 @@ test("Mercbot reconnects by itself: a reload that still can't reach Mercbot just
   await page.goto(HOME).catch(() => {});
   await expect(page.getByRole("heading", { name: "You're offline" })).toBeVisible();
   // Its icon and script come from the worker's copy: the browser's own cache would ask the server first.
-  await expect.poll(() => page.locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => page.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 
   // Back online, the first load of the page still can't reach Mercbot, as when the worker's network is a moment behind.
   let refused = 0;
@@ -165,66 +165,74 @@ test.describe("notifications", () => {
     await standInPush(page);
     const settings = await openNotifications(page);
     const api = await homeApi(page);
-    const on = settings.getByRole("switch", { name: "Notifications on this device" });
-    await expect(on).toHaveAttribute("aria-checked", "false");
-    // The server keeps this device's save until the switch is checked while it waits, as on a busy server.
-    let release = () => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let saves = 0;
-    await page.route((url) => url.pathname.endsWith("/push/devices"), async (route) => {
-      saves += 1;
-      await held;
-      await route.continue();
-    });
-    await on.click();
-    // While it saves, the switch reads and looks busy, keeps the keyboard's focus, and ignores Space and Enter.
-    await expect(on).toBeDisabled();
-    await expect(on).toHaveCSS("opacity", "0.5");
-    await expect(on).toBeFocused();
-    await page.keyboard.press("Space");
-    await page.keyboard.press("Enter");
-    release();
-    await expect(on).toHaveAttribute("aria-checked", "true");
-    await expect(settings.getByText("· This device")).toBeVisible();
-    expect(saves, "Space and Enter while it saved changed nothing").toBe(1);
-    // From the keyboard, a switch shows a ring of its own, which reads in light and dark alike.
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Shift+Tab");
-    await expect(on).toBeFocused();
-    await expect(on).toHaveCSS("outline-style", "solid");
-    await expect(on).toHaveCSS("outline-width", "2px");
-    expect((await api.get("/push")).devices.map((device: { endpoint: string }) => device.endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/e2e-device"]);
+    try {
+      const on = settings.getByRole("switch", { name: "Notifications on this device" });
+      await expect(on).toHaveAttribute("aria-checked", "false");
+      // The server keeps this device's save until the switch is checked while it waits, as on a busy server.
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let saves = 0;
+      await page.route((url) => url.pathname.endsWith("/push/devices"), async (route) => {
+        saves += 1;
+        await held;
+        await route.continue();
+      });
+      await on.click();
+      // While it saves, the switch reads and looks busy, keeps the keyboard's focus, and ignores Space and Enter.
+      await expect(on).toBeDisabled();
+      await expect(on).toHaveCSS("opacity", "0.5");
+      await expect(on).toBeFocused();
+      await page.keyboard.press("Space");
+      await page.keyboard.press("Enter");
+      release();
+      await expect(on).toHaveAttribute("aria-checked", "true");
+      await expect(settings.getByText("· This device")).toBeVisible();
+      expect(saves, "Space and Enter while it saved changed nothing").toBe(1);
+      // From the keyboard, a switch shows a ring of its own, which reads in light and dark alike.
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Shift+Tab");
+      await expect(on).toBeFocused();
+      await expect(on).toHaveCSS("outline-style", "solid");
+      await expect(on).toHaveCSS("outline-width", "2px");
+      expect((await api.get("/push")).devices.map((device: { endpoint: string }) => device.endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/e2e-device"]);
 
-    await settings.getByRole("button", { name: "Send a test notification" }).click();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { shown: Array<{ title: string, body: string }> }).shown.map((note) => [note.title, note.body])))
-      .toEqual([["Mercbot", "Notifications work on this device."]]);
+      await settings.getByRole("button", { name: "Send a test notification" }).click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { shown: Array<{ title: string, body: string }> }).shown.map((note) => [note.title, note.body])))
+        .toEqual([["Mercbot", "Notifications work on this device."]]);
 
-    await settings.getByRole("switch", { name: "Messages and mentions" }).click();
-    await settings.getByRole("switch", { name: "Show message text" }).click();
-    await settings.getByRole("switch", { name: "Quiet hours" }).click();
-    await expect.poll(async () => (await api.get("/push")).settings).toMatchObject({ messages: false, showText: false, quietFrom: "22:00", quietTo: "07:00" });
+      await settings.getByRole("switch", { name: "Messages and mentions" }).click();
+      await settings.getByRole("switch", { name: "Show message text" }).click();
+      await settings.getByRole("switch", { name: "Quiet hours" }).click();
+      await expect.poll(async () => (await api.get("/push")).settings).toMatchObject({ messages: false, showText: false, quietFrom: "22:00", quietTo: "07:00" });
 
-    await settings.getByRole("button", { name: /^Remove / }).click();
-    await expect(on).toHaveAttribute("aria-checked", "false");
-    expect((await api.get("/push")).devices).toEqual([]);
-    await api.put("/push/settings", { messages: true, showText: true, quietFrom: null, quietTo: null });
+      await settings.getByRole("button", { name: /^Remove / }).click();
+      await expect(on).toHaveAttribute("aria-checked", "false");
+      expect((await api.get("/push")).devices).toEqual([]);
+    } finally {
+      // The fixture home's settings as the other tests find them, whatever failed here.
+      await api.put("/push/settings", { messages: true, showText: true, quietFrom: null, quietTo: null });
+    }
   });
 
   // The owner, 29 Nov: notifications are the most important thing on Mercbot, and nobody turns them on in Settings.
   test("asked about as Mercbot opens, and Turn on keeps this device", async ({ page }) => {
     await standInPush(page);
     await optInNotifyNudge(page);
-    await openShell(page);
-    const ask = page.getByTestId("notify-ask");
-    await expect(ask).toContainText("Turn on notifications");
-    await ask.getByRole("button", { name: "Turn on" }).click();
-    await expect(ask).toBeHidden();
     const api = await homeApi(page);
-    await expect.poll(async () => (await api.get("/push")).devices.length).toBe(1);
-    await expect(page.getByTestId("notify-bar")).toBeHidden();
-    await api.del(`/push/devices/${(await api.get("/push")).devices[0].id}`);
+    try {
+      await openShell(page);
+      const ask = page.getByTestId("notify-ask");
+      await expect(ask).toContainText("Turn on notifications");
+      await ask.getByRole("button", { name: "Turn on" }).click();
+      await expect(ask).toBeHidden();
+      await expect.poll(async () => (await api.get("/push")).devices.length).toBe(1);
+      await expect(page.getByTestId("notify-bar")).toBeHidden();
+    } finally {
+      // No device of this test's left for the next, whatever failed here.
+      for (const device of (await api.get("/push")).devices) await api.del(`/push/devices/${device.id}`);
+    }
   });
 
   test("while they're off, a bar at the top comes back an hour after it's put away, until Do not remind me", async ({ page }) => {

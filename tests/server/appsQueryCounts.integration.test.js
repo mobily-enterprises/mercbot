@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { newId } from "../../packages/apps/src/server/registry.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
@@ -33,7 +34,7 @@ async function home(context, slug) {
   });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
   const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") } });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, notices: started.notices, registry, gate, apps, env: process.env, web });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, notices: started.notices, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
   context.after(() => scripts.close());
   const person = { type: "person", id: started.userId, name: "Pat" };
   await registry.createTable(person, { key: "contacts", fields: [{ key: "name", type: "text", required: true }] }, started.options);

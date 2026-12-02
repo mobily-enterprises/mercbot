@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MAIN_BOT } from "../../../packages/bots/src/server/mainBot.js";
 
 // Rows the characterization tests write straight to the database, as tests/server/testHome.js does, shaped the way the
 // app's own code writes them. The data-access port gave child tables their own workspace_id; a seed fills it wherever
@@ -22,8 +23,9 @@ export async function insertRows(knex, table, rows, workspaceId) {
 }
 
 /**
- * A home (a JSKIT workspace, D-36) that `ownerId` owns and each of `members` belongs to as a member.
- * @returns {Promise<{ id: string, slug: string, url: string }>} `url` is the start of its routes' paths.
+ * A home (a JSKIT workspace, D-36) that `ownerId` owns and each of `members` belongs to as a member, as people find it
+ * once it has been opened: with its main bot, which every home has (D-169), made by its owner.
+ * @returns {Promise<{ id: string, slug: string, url: string, mainBotId: string }>} `url` is the start of its routes' paths.
  */
 export async function seedHome(knex, ownerId, members = []) {
   const slug = `char-${randomUUID().slice(0, 12)}`;
@@ -33,7 +35,11 @@ export async function seedHome(knex, ownerId, members = []) {
     ...members.map((userId) => ({ workspace_id: home.id, user_id: userId, role_sid: "member", status: "active" }))
   ]);
   await knex("workspace_settings").insert({ workspace_id: home.id });
-  return Object.freeze({ id: String(home.id), slug, url: `/api/w/${slug}` });
+  const { name, color, template } = MAIN_BOT;
+  const [main] = await knex("bots")
+    .insert({ workspace_id: home.id, made_by: ownerId, name, color, is_main: true, library_template: template, template_since: new Date() })
+    .returning("id");
+  return Object.freeze({ id: String(home.id), slug, url: `/api/w/${slug}`, mainBotId: String(main.id) });
 }
 
 /** A bot `makerId` made in `home`, in no chat yet (a chat's own tests seed it with tests/support/chatFixtures.mjs). */

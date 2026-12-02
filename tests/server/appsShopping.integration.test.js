@@ -60,6 +60,8 @@ const MEAL_TO_GET = contentAt("meal_planner", "shopping", (part) => part.rows ==
 const MEAL_GOT = contentAt("meal_planner", "shopping", (part) => part.rows === "=data.got");
 
 test("Shopping, from one typed line to a shop's way round, and Pantry saying the same", async (context) => {
+  // Today stands still at noon of TODAY, the day the purchases are dated from, which the scripts' today() is too.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${TODAY}T12:00:00Z`) });
   const home = await appsHome(context, { slug: "apps-shopping" });
   const { knex, apps: capability, userId, options, ctx: ctxOf } = home;
   const { gate, apps, runtime, registry } = capability;
@@ -372,6 +374,8 @@ test("Shopping, from one typed line to a shop's way round, and Pantry saying the
 // At a home's size: everything running low is read, never the first 30 of it, and Add them all takes what one run can
 // write (40) and says to press again; the old list's import reads the whole list before adding to it.
 test("Shopping at a home's size: all that's running low, added in runs, and the old list against a long list", async (context) => {
+  // Today stands still at noon of TODAY, the day the purchases are dated from, which the scripts' today() is too.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${TODAY}T12:00:00Z`) });
   const home = await appsHome(context, { slug: "apps-shopping-size" });
   const { apps: capability, userId, options, ctx: ctxOf } = home;
   const { gate, apps, runtime, registry } = capability;

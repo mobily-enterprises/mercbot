@@ -2,7 +2,8 @@ import { computed, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 
 // Discuss (D-115) from the composer: once the discussion's card is there, the question has left the composer of the
-// chat it was asked in, whichever chat the person has moved to meanwhile; another chat's unsent text stays.
+// chat it was asked in, whichever chat the person has moved to meanwhile; another chat's unsent text stays. This is
+// useChatActions' half, the shell's saved drafts; the panel's own composer is chatDiscussSwitch.vitest.js's.
 const api = vi.hoisted(() => ({ asked: [] }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   chatsApi: { discuss: (chatId, question) => new Promise((resolve) => api.asked.push({ chatId, question, answer: resolve })) }

@@ -45,7 +45,7 @@ function fakeConnected() {
   };
 }
 
-test("connected apps for scripts: who, which, only buttons change, never public, limits, previews, activity, leaving", async (context) => {
+test("connected apps for apps' scripts", async (context) => {
   const testKnex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => testKnex.destroy());
@@ -80,150 +80,166 @@ test("connected apps for scripts: who, which, only buttons change, never public,
   const press = (key, input = {}, reach = null) => scripts.runNamed("action", appId, key, input, { kind: "button" }, reach, options);
   const show = (key, reach = null) => scripts.runNamed("source", appId, key, {}, { kind: "screen" }, reach, options);
 
-  // ---- Who chooses: owners and admins, by the route, before anything else is looked at ----
   const owner = home.browser({ member: { userId, workspace } });
   const member = home.browser({ member: { userId, workspace, role: "member", permissions: [] } });
   const route = `/api/w/${workspace.slug}/apps/canary/connected-access`;
-  const refusedMember = await member("PUT", route, { apps: ["nope"] });
-  assert.equal(refusedMember.status, 403);
-  assert.equal(refusedMember.body.code, "apps_connected_manage_forbidden", "refused for who they are, not for what they sent");
-  assert.equal((await owner("PUT", route, { apps: ["nope"] })).body.code, "apps_connected_unknown");
-  assert.deepEqual((await owner("PUT", route, { apps: ["gmail", "gmail"] })).body, { allowed: ["gmail"] });
-  const tab = await member("GET", `/api/w/${workspace.slug}/apps/canary/scripts`);
-  assert.deepEqual(tab.body.connected, { allowed: ["gmail"], choices: [{ id: "gmail", name: "Gmail" }], isPublic: false });
-  const trail = await knex("audit_events").where({ workspace_id: workspaceId, action: "schema" }).orderBy("id", "desc").first();
-  assert.deepEqual(trail.changes, { connectedAccess: ["gmail"] });
 
-  // ---- Saving: a test answers connected calls by app and action; a call it doesn't answer fails the test ----
-  const draft = {
-    key: "draft_reply",
-    kind: "action",
-    summary: "Drafts a reply in Gmail",
-    code: `async function main() { return await connected.run("gmail", "mail_drafts.create", { to: ["sam@example.com"], subject: "Hi" }) }`,
-    tests: [{ name: "drafts", input: {}, connected: { "gmail.mail_drafts.create": { status: "done" } }, expect: { status: "done" } }]
-  };
-  const unanswered = await save({ ...draft, tests: [{ name: "no answer", input: {}, expect: { status: "done" } }] });
-  assert.match(JSON.stringify(unanswered.results), /no connected answer for gmail\.mail_drafts\.create/u);
-  assert.deepEqual((await save(draft)).errors, []);
+  await context.test("only owners and admins choose an app's connected apps, refused for who they are before what they sent", async () => {
+    const refusedMember = await member("PUT", route, { apps: ["nope"] });
+    assert.equal(refusedMember.status, 403);
+    assert.equal(refusedMember.body.code, "apps_connected_manage_forbidden", "refused for who they are, not for what they sent");
+    assert.equal((await owner("PUT", route, { apps: ["nope"] })).body.code, "apps_connected_unknown");
+    assert.deepEqual((await owner("PUT", route, { apps: ["gmail", "gmail"] })).body, { allowed: ["gmail"] });
+    const tab = await member("GET", `/api/w/${workspace.slug}/apps/canary/scripts`);
+    assert.deepEqual(tab.body.connected, { allowed: ["gmail"], choices: [{ id: "gmail", name: "Gmail" }], isPublic: false });
+    const trail = await knex("audit_events").where({ workspace_id: workspaceId, action: "schema" }).orderBy("id", "desc").first();
+    assert.deepEqual(trail.changes, { connectedAccess: ["gmail"] });
+  });
 
-  // ---- A button changes, as the member who pressed it, and the change is in the app's activity naming them ----
-  assert.deepEqual(await press("draft_reply"), { status: "done" });
-  assert.deepEqual(connected.calls.at(-1), { person: userId, app: "gmail", action: "mail_drafts.create", mode: "button" });
-  const change = await knex("audit_events").where({ workspace_id: workspaceId, action: "connected" }).first();
-  assert.deepEqual(change.changes.connected, { app: "gmail", action: "mail_drafts.create", made: ["mail_drafts.create"], person: userId });
-  assert.equal(change.via.script, "draft_reply");
+  await context.test("a script's test answers its connected calls, and one it doesn't answer fails", async () => {
+    const draft = {
+      key: "draft_reply",
+      kind: "action",
+      summary: "Drafts a reply in Gmail",
+      code: `async function main() { return await connected.run("gmail", "mail_drafts.create", { to: ["sam@example.com"], subject: "Hi" }) }`,
+      tests: [{ name: "drafts", input: {}, connected: { "gmail.mail_drafts.create": { status: "done" } }, expect: { status: "done" } }]
+    };
+    const unanswered = await save({ ...draft, tests: [{ name: "no answer", input: {}, expect: { status: "done" } }] });
+    assert.deepEqual(unanswered.results.map((result) => [result.passed, result.error]), [[false, "Error: no connected answer for gmail.mail_drafts.create in this test"]]);
+    assert.deepEqual((await save(draft)).errors, []);
+  });
 
-  // ---- A change the person's approval rules ask about waits for them: the button asks, and it is made once confirmed ----
-  assert.deepEqual((await save({
-    key: "send_draft", kind: "action", summary: "Sends the draft",
-    code: `async function main(input) { return await connected.run("gmail", "mail_drafts.send", { id: input.id }) }`,
-    tests: [{ name: "asks", input: { id: "d1" }, connected: { "gmail.mail_drafts.send": { status: "waiting_for_approval" } }, expect: { status: "waiting_for_approval" } }]
-  })).errors, []);
-  const out = { confirms: [] };
-  assert.deepEqual(await scripts.runNamed("action", appId, "send_draft", { id: "d1" }, { kind: "button" }, null, options, out), { status: "waiting_for_approval" });
-  assert.deepEqual(out.confirms.map((confirm) => confirm.question), ["Shall I send the draft d1?"]);
-  const kept = await knex("app_connected_confirms").where({ id: out.confirms[0].id }).first();
-  assert.deepEqual([String(kept.user_id), kept.plugin_id, kept.action_id, kept.script_key, kept.used_at], [userId, "gmail", "mail_drafts.send", "send_draft", null]);
-  const changesSoFar = async () => Number((await knex("audit_events").where({ workspace_id: workspaceId, action: "connected" }).count("* as n").first()).n);
-  const before = await changesSoFar();
-  await assert.rejects(press("send_draft", { id: "d1" }), /only a button on a screen can ask/u, "a run that can't ask doesn't keep it");
-  const someoneElse = home.memberOptions("999999", workspace);
-  await assert.rejects(scripts.confirmConnected(appId, out.confirms[0].id, someoneElse), { code: "apps_connected_confirm_gone" }, "theirs alone");
-  const confirmed = await owner("POST", `/api/w/${workspace.slug}/apps/canary/connected-confirm/${out.confirms[0].id}`);
-  assert.deepEqual([confirmed.status, confirmed.body], [200, { done: "Sent." }]);
-  assert.deepEqual(connected.calls.at(-1), { person: userId, app: "gmail", action: "mail_drafts.send", args: { id: "d1", personAsked: true }, mode: "confirmed" });
-  assert.equal(await changesSoFar(), before + 1, "the confirmed change is in the app's activity");
-  await assert.rejects(scripts.confirmConnected(appId, out.confirms[0].id, options), { code: "apps_connected_confirm_gone" }, "made once");
-  const stale = { confirms: [] };
-  await scripts.runNamed("action", appId, "send_draft", { id: "d2" }, { kind: "button" }, null, options, stale);
-  await knex("app_connected_confirms").where({ id: stale.confirms[0].id }).update({ created_at: new Date(Date.now() - 20 * 60 * 1000) });
-  await assert.rejects(scripts.confirmConnected(appId, stale.confirms[0].id, options), { code: "apps_connected_confirm_gone" }, "too late");
-  await scripts.prune();
-  assert.equal(await knex("app_connected_confirms").where({ id: stale.confirms[0].id }).first(), undefined, "cleared once stale");
+  await context.test("a button changes, as the member who pressed it, in the app's activity naming them", async () => {
+    assert.deepEqual(await press("draft_reply"), { status: "done" });
+    assert.deepEqual(connected.calls.at(-1), { person: userId, app: "gmail", action: "mail_drafts.create", mode: "button" });
+    const change = await knex("audit_events").where({ workspace_id: workspaceId, action: "connected" }).first();
+    assert.deepEqual(change.changes.connected, { app: "gmail", action: "mail_drafts.create", made: ["mail_drafts.create"], person: userId });
+    assert.equal(change.via.script, "draft_reply");
+  });
 
-  // ---- A screen's data only reads: a change from it is refused, with a reason ----
-  const sources = [
-    { key: "urgent", code: `async function main() { return (await connected.run("gmail", "search_email", { query: "is:unread" })).mailboxes[0].emails }` },
-    { key: "sneaky", code: `async function main() { return await connected.run("gmail", "mail_drafts.create", { subject: "x" }) }` },
-    { key: "sedna_read", code: `async function main() { return await connected.run("sedna", "sedna_messages.recent", {}) }` },
-    { key: "chatty", code: `async function main() { for (let i = 0; i < 6; i += 1) await connected.actions(); return 1 }` }
-  ];
-  for (const source of sources) {
-    const answers = { "gmail.search_email": { mailboxes: [{ emails: [] }] }, "gmail.mail_drafts.create": {}, "sedna.sedna_messages.recent": [], actions: [] };
-    const saved = await save({ ...source, kind: "source", summary: source.key, tests: [{ name: "runs", input: {}, connected: answers, expect: source.key === "chatty" ? 1 : source.key === "urgent" ? [] : source.key === "sedna_read" ? [] : {} }] });
-    assert.deepEqual(saved.errors, [], source.key);
-  }
-  assert.deepEqual(await show("urgent"), [{ subject: "Server down" }]);
-  assert.equal(connected.calls.at(-1).mode, "read");
-  await assert.rejects(show("sneaky"), /Only a button can change anything/u);
-  // ---- Only the apps its owners allowed, at most 5 calls a run ----
-  await assert.rejects(show("sedna_read"), /this app may not use sedna/u);
-  await assert.rejects(show("chatty"), /at most 5 connected-app calls per run/u);
+  await context.test("a change the person's approval rules ask about waits for their yes, and is made once", async () => {
+    assert.deepEqual((await save({
+      key: "send_draft", kind: "action", summary: "Sends the draft",
+      code: `async function main(input) { return await connected.run("gmail", "mail_drafts.send", { id: input.id }) }`,
+      tests: [{ name: "asks", input: { id: "d1" }, connected: { "gmail.mail_drafts.send": { status: "waiting_for_approval" } }, expect: { status: "waiting_for_approval" } }]
+    })).errors, []);
+    const out = { confirms: [] };
+    assert.deepEqual(await scripts.runNamed("action", appId, "send_draft", { id: "d1" }, { kind: "button" }, null, options, out), { status: "waiting_for_approval" });
+    assert.deepEqual(out.confirms.map((confirm) => confirm.question), ["Shall I send the draft d1?"]);
+    const kept = await knex("app_connected_confirms").where({ id: out.confirms[0].id }).first();
+    assert.deepEqual([String(kept.user_id), kept.plugin_id, kept.action_id, kept.script_key, kept.used_at], [userId, "gmail", "mail_drafts.send", "send_draft", null]);
+    const changesSoFar = async () => Number((await knex("audit_events").where({ workspace_id: workspaceId, action: "connected" }).count("* as n").first()).n);
+    const before = await changesSoFar();
+    await assert.rejects(press("send_draft", { id: "d1" }), { message: "Something went wrong in “Sends the draft”: Error: this change needs its person to confirm it, which only a button on a screen can ask", code: "apps_script_failed" }, "a run that can't ask doesn't keep it");
+    const someoneElse = home.memberOptions("999999", workspace);
+    await assert.rejects(scripts.confirmConnected(appId, out.confirms[0].id, someoneElse), { code: "apps_connected_confirm_gone" }, "theirs alone");
+    const confirmed = await owner("POST", `/api/w/${workspace.slug}/apps/canary/connected-confirm/${out.confirms[0].id}`);
+    assert.deepEqual([confirmed.status, confirmed.body], [200, { done: "Sent." }]);
+    assert.deepEqual(connected.calls.at(-1), { person: userId, app: "gmail", action: "mail_drafts.send", args: { id: "d1", personAsked: true }, mode: "confirmed" });
+    assert.equal(await changesSoFar(), before + 1, "the confirmed change is in the app's activity");
+    await assert.rejects(scripts.confirmConnected(appId, out.confirms[0].id, options), { code: "apps_connected_confirm_gone" }, "made once");
+  });
 
-  // ---- Rules on saving and formula functions have no connected apps at all ----
-  const rule = await scripts.save(actor, "canary", {
-    key: "peek_rule", kind: "rule", summary: "peek", settings: { table: "notes", on: ["create"] },
-    code: `async function main() { await connected.actions(); return {} }`,
-    tests: [{ name: "t", input: { action: "create", record: {} }, expect: {} }]
-  }, options);
-  assert.match(JSON.stringify(rule.results), /'connected' is not defined/u, "a rule runs on every save, by anyone");
-  const formula = await scripts.save(actor, "canary", {
-    key: "peek_fn", kind: "function", summary: "peek", settings: { params: [] },
-    code: "function main() { return typeof connected }",
-    tests: [{ name: "t", input: [], expect: "undefined" }]
-  }, options);
-  assert.deepEqual(formula.errors, [], "a formula function sees no connected at all");
+  await context.test("a change not confirmed within its time can't be, and is cleared", async () => {
+    const stale = { confirms: [] };
+    await scripts.runNamed("action", appId, "send_draft", { id: "d2" }, { kind: "button" }, null, options, stale);
+    await knex("app_connected_confirms").where({ id: stale.confirms[0].id }).update({ created_at: new Date(Date.now() - 20 * 60 * 1000) });
+    await assert.rejects(scripts.confirmConnected(appId, stale.confirms[0].id, options), { code: "apps_connected_confirm_gone" }, "too late");
+    await scripts.prune();
+    assert.equal(await knex("app_connected_confirms").where({ id: stale.confirms[0].id }).first(), undefined, "cleared once stale");
+  });
 
-  // ---- A public app's visitors never reach connected apps, and an app that uses them is never public ----
-  await assert.rejects(show("urgent", { visitor: { signedIn: false, email: "" }, access: {} }), /a public app's visitors can't use them/u);
-  await assert.rejects(apps.setPublic(actor, "canary", true, options), { code: "apps_connected_public" });
-  await assert.rejects(
-    knex("apps").where({ id: appId }).update({ public_at: new Date() }),
-    /ck_apps_connected_internal/u,
-    "the database keeps it too, whichever is set first"
-  );
-  await knex("apps").where({ id: appId }).update({ connected_access: JSON.stringify([]), public_at: new Date() });
-  assert.equal((await owner("PUT", route, { apps: ["gmail"] })).body.code, "apps_connected_public");
-  await knex("apps").where({ id: appId }).update({ public_at: null, connected_access: JSON.stringify(["gmail"]) });
+  await context.test("a screen's data only reads: a change from it is refused", async () => {
+    const sources = [
+      { key: "urgent", code: `async function main() { return (await connected.run("gmail", "search_email", { query: "is:unread" })).mailboxes[0].emails }` },
+      { key: "sneaky", code: `async function main() { return await connected.run("gmail", "mail_drafts.create", { subject: "x" }) }` },
+      { key: "sedna_read", code: `async function main() { return await connected.run("sedna", "sedna_messages.recent", {}) }` },
+      { key: "chatty", code: `async function main() { for (let i = 0; i < 6; i += 1) await connected.actions(); return 1 }` }
+    ];
+    for (const source of sources) {
+      const answers = { "gmail.search_email": { mailboxes: [{ emails: [] }] }, "gmail.mail_drafts.create": {}, "sedna.sedna_messages.recent": [], actions: [] };
+      const saved = await save({ ...source, kind: "source", summary: source.key, tests: [{ name: "runs", input: {}, connected: answers, expect: source.key === "chatty" ? 1 : source.key === "urgent" ? [] : source.key === "sedna_read" ? [] : {} }] });
+      assert.deepEqual(saved.errors, [], source.key);
+    }
+    assert.deepEqual(await show("urgent"), [{ subject: "Server down" }]);
+    assert.equal(connected.calls.at(-1).mode, "read");
+    await assert.rejects(show("sneaky"), { message: "Something went wrong in “sneaky”: Error: Only a button can change anything.", code: "apps_script_failed" });
+  });
 
-  // ---- A draft's preview pretends a button's change, naming what it would do ----
-  const practice = { simulated: [] };
-  assert.deepEqual(await press("draft_reply", {}, { practice }), { simulated: true });
-  assert.deepEqual(practice.simulated, [{ connected: { app: "gmail", action: "mail_drafts.create" }, script: "draft_reply" }]);
-  assert.equal(connected.calls.at(-1).mode, "read", "the preview's call couldn't change anything");
+  await context.test("a script uses only the apps its owners allowed, at most 5 calls a run", async () => {
+    await assert.rejects(show("sedna_read"), { message: "Something went wrong in “sedna_read”: Error: this app may not use sedna: the home's owners and admins allow connected apps in the app's Scripts tab", code: "apps_script_failed" });
+    await assert.rejects(show("chatty"), { message: "Something went wrong in “chatty”: Error: at most 5 connected-app calls per run", code: "apps_script_failed" });
+  });
 
-  // ---- The access check reads the app once a run, however many calls it makes ----
-  await save({ key: "once", kind: "source", summary: "once", code: `async function main() { await connected.actions(); return 1 }`, tests: [{ name: "t", input: {}, connected: { actions: [] }, expect: 1 }] });
-  await save({ key: "five", kind: "source", summary: "five", code: `async function main() { for (let i = 0; i < 5; i += 1) await connected.actions(); return 1 }`, tests: [{ name: "t", input: {}, connected: { actions: [] }, expect: 1 }] });
-  const appReads = (key) => queriesDuring(knex, () => show(key), { matching: /from "apps"/u });
-  assert.equal(await appReads("once"), 1, "the app's allowed list, read once");
-  assert.equal(await appReads("five"), await appReads("once"));
-  const allQueries = (key) => queriesDuring(knex, () => show(key));
-  const withOne = await allQueries("once");
-  const fifty = ["gmail", ...Array.from({ length: 49 }, (_, index) => `app${index}`)];
-  await knex("apps").where({ id: appId }).update({ connected_access: JSON.stringify(fifty) });
-  assert.equal(await allQueries("once"), withOne, "a run reads the same whether 1 or 50 apps are allowed");
-  await knex("apps").where({ id: appId }).update({ connected_access: JSON.stringify(["gmail"]) });
+  await context.test("rules on saving and formula functions have no connected apps", async () => {
+    const rule = await scripts.save(actor, "canary", {
+      key: "peek_rule", kind: "rule", summary: "peek", settings: { table: "notes", on: ["create"] },
+      code: `async function main() { await connected.actions(); return {} }`,
+      tests: [{ name: "t", input: { action: "create", record: {} }, expect: {} }]
+    }, options);
+    assert.deepEqual(rule.results.map((result) => [result.passed, result.error]), [[false, "ReferenceError: 'connected' is not defined"]], "a rule runs on every save, by anyone");
+    const formula = await scripts.save(actor, "canary", {
+      key: "peek_fn", kind: "function", summary: "peek", settings: { params: [] },
+      code: "function main() { return typeof connected }",
+      tests: [{ name: "t", input: [], expect: "undefined" }]
+    }, options);
+    assert.deepEqual(formula.errors, [], "a formula function sees no connected at all");
+  });
 
-  // ---- A job reads as the person who saved it or switched it on; once they leave, it uses none until switched on again ----
-  assert.deepEqual((await save({
-    key: "morning", kind: "job", summary: "Reads the inbox", settings: { every: "day", at: "07:00", timeZone: "Europe/Rome" },
-    code: `async function main() { return (await connected.run("gmail", "search_email", {})).mailboxes.length }`,
-    tests: [{ name: "reads", input: {}, connected: { "gmail.search_email": { mailboxes: [] } }, expect: 0 }]
-  })).errors, []);
-  const job = await knex("app_scripts").where({ workspace_id: workspaceId, key: "morning" }).first();
-  assert.equal(String(job.runs_as_user_id), userId);
-  const runJob = async () => {
-    await knex("app_scripts").where({ id: job.id }).update({ next_run_at: new Date(Date.now() - 1000) });
-    await scripts.runDue({ matchChanges: watches.matchChanges });
-    return knex("app_script_runs").where({ script_id: job.id }).orderBy("id", "desc").first();
-  };
-  assert.equal((await runJob()).ok, true);
-  assert.deepEqual(connected.calls.at(-1), { person: userId, app: "gmail", action: "search_email", mode: "read" });
-  await scripts.forgetPerson(userId, home.job);
-  assert.equal((await knex("app_scripts").where({ id: job.id }).first()).runs_as_user_id, null);
-  assert.match((await runJob()).error, /no person to use connected apps as/u);
-  await scripts.setEnabled(actor, "canary", "morning", true, options);
-  assert.equal(String((await knex("app_scripts").where({ id: job.id }).first()).runs_as_user_id), userId);
-  assert.equal((await runJob()).ok, true);
+  await context.test("a public app's visitors never reach connected apps, and an app that uses them is never public", async () => {
+    await assert.rejects(show("urgent", { visitor: { signedIn: false, email: "" }, access: {} }), { message: "Something went wrong in “urgent”: Error: connected apps are for the home's people: a public app's visitors can't use them", code: "apps_script_failed" });
+    await assert.rejects(apps.setPublic(actor, "canary", true, options), { code: "apps_connected_public" });
+    await assert.rejects(
+      knex("apps").where({ id: appId }).update({ public_at: new Date() }),
+      /ck_apps_connected_internal/u,
+      "the database keeps it too, whichever is set first"
+    );
+    await knex("apps").where({ id: appId }).update({ connected_access: JSON.stringify([]), public_at: new Date() });
+    assert.equal((await owner("PUT", route, { apps: ["gmail"] })).body.code, "apps_connected_public");
+    await knex("apps").where({ id: appId }).update({ public_at: null, connected_access: JSON.stringify(["gmail"]) });
+  });
+
+  await context.test("a draft's preview pretends a button's change, naming what it would do", async () => {
+    const practice = { simulated: [] };
+    assert.deepEqual(await press("draft_reply", {}, { practice }), { simulated: true });
+    assert.deepEqual(practice.simulated, [{ connected: { app: "gmail", action: "mail_drafts.create" }, script: "draft_reply" }]);
+    assert.equal(connected.calls.at(-1).mode, "read", "the preview's call couldn't change anything");
+  });
+
+  await context.test("the access check reads the app once a run, however many calls or allowed apps", async () => {
+    await save({ key: "once", kind: "source", summary: "once", code: `async function main() { await connected.actions(); return 1 }`, tests: [{ name: "t", input: {}, connected: { actions: [] }, expect: 1 }] });
+    await save({ key: "five", kind: "source", summary: "five", code: `async function main() { for (let i = 0; i < 5; i += 1) await connected.actions(); return 1 }`, tests: [{ name: "t", input: {}, connected: { actions: [] }, expect: 1 }] });
+    const appReads = (key) => queriesDuring(knex, () => show(key), { matching: /from "apps"/u });
+    assert.equal(await appReads("once"), 1, "the app's allowed list, read once");
+    assert.equal(await appReads("five"), await appReads("once"));
+    const allQueries = (key) => queriesDuring(knex, () => show(key));
+    const withOne = await allQueries("once");
+    const fifty = ["gmail", ...Array.from({ length: 49 }, (_, index) => `app${index}`)];
+    await knex("apps").where({ id: appId }).update({ connected_access: JSON.stringify(fifty) });
+    assert.equal(await allQueries("once"), withOne, "a run reads the same whether 1 or 50 apps are allowed");
+    await knex("apps").where({ id: appId }).update({ connected_access: JSON.stringify(["gmail"]) });
+  });
+
+  await context.test("a job reads as its person, and uses none once they leave until switched on again", async () => {
+    assert.deepEqual((await save({
+      key: "morning", kind: "job", summary: "Reads the inbox", settings: { every: "day", at: "07:00", timeZone: "Europe/Rome" },
+      code: `async function main() { return (await connected.run("gmail", "search_email", {})).mailboxes.length }`,
+      tests: [{ name: "reads", input: {}, connected: { "gmail.search_email": { mailboxes: [] } }, expect: 0 }]
+    })).errors, []);
+    const job = await knex("app_scripts").where({ workspace_id: workspaceId, key: "morning" }).first();
+    assert.equal(String(job.runs_as_user_id), userId);
+    const runJob = async () => {
+      await knex("app_scripts").where({ id: job.id }).update({ next_run_at: new Date(Date.now() - 1000) });
+      await scripts.runDue({ matchChanges: watches.matchChanges });
+      return knex("app_script_runs").where({ script_id: job.id }).orderBy("id", "desc").first();
+    };
+    assert.equal((await runJob()).ok, true);
+    assert.deepEqual(connected.calls.at(-1), { person: userId, app: "gmail", action: "search_email", mode: "read" });
+    await scripts.forgetPerson(userId, home.job);
+    assert.equal((await knex("app_scripts").where({ id: job.id }).first()).runs_as_user_id, null);
+    assert.equal((await runJob()).error, "Error: this job has no person to use connected apps as (they left the home): switch it off and on again to run it as you");
+    await scripts.setEnabled(actor, "canary", "morning", true, options);
+    assert.equal(String((await knex("app_scripts").where({ id: job.id }).first()).runs_as_user_id), userId);
+    assert.equal((await runJob()).ok, true);
+  });
 });

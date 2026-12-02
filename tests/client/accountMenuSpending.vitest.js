@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // The account menu's Spending row (D-16, D-73): this month's spending, read each time the menu opens, and whose it is.
-// The usage route is a stand-in that answers, or fails, when the test says.
+// The usage route is a stand-in that answers, or fails, when the test says; the money is written as the menu writes it.
 const usage = vi.hoisted(() => ({ asks: [] }));
-vi.mock("../../src/components/mercbot/accountApi.js", () => ({
-  nanoMoney: (nano) => `$${(nano / 1e9).toFixed(2)}`,
+vi.mock("../../src/components/mercbot/accountApi.js", async (importOriginal) => ({
+  ...(await importOriginal()),
   accountApi: { usage: () => new Promise((resolve, reject) => usage.asks.push({ resolve, reject })) }
 }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));

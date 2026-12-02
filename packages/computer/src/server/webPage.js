@@ -356,6 +356,9 @@ async function observedPath(stagehand, field) {
 // The computer's files the browser may upload, as its sandbox shows them (desktopSandbox.js): never its profile.
 const UPLOADABLE = /^\/files\/(chat|bot|shared|db)\/(?!.*(^|\/)\.\.(\/|$))[^\0]+$/u;
 
+/** How long a click on a button or area has to open the file picker. */
+const PICKER_MS = 5000;
+
 /** Whether `file` is one of the computer's files a page may be given (its /files path), never anything else of it. */
 const uploadable = (file) => UPLOADABLE.test(String(file));
 
@@ -381,7 +384,16 @@ export async function attachFile(stagehand, page, field, file, local) {
     if (await handle.evaluate((element) => element.tagName === "INPUT" && element.type === "file")) {
       await handle.uploadFile(local);
     } else {
-      const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 5000 }), handle.click()]).catch(() => [null]);
+      // A click that opens no picker within PICKER_MS opens none. The wait for it ends with this step, a failed click
+      // too, so a picker opened later is never answered with this file.
+      const waited = new AbortController();
+      const timer = setTimeout(() => waited.abort(), PICKER_MS);
+      const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 0, signal: waited.signal }), handle.click()])
+        .catch(() => [null])
+        .finally(() => {
+          clearTimeout(timer);
+          waited.abort();
+        });
       if (!chooser) return { success: false, message: `Clicking ${field} didn't open a file picker. Nothing was uploaded.` };
       await chooser.accept([local]);
     }

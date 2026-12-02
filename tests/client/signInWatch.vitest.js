@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref, toRaw } from "vue";
 
 // Connect apps waiting for a sign-in in its own window (D-31, D-110): at once when that window says it's done, and every
@@ -27,6 +27,7 @@ vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
 }));
 const { useSignInWatch } = await import("../../src/components/mercbot/useSignInWatch.js");
 
+beforeEach(() => server.listening.clear());
 afterEach(() => vi.useRealTimers());
 
 function connectApps() {
@@ -102,15 +103,32 @@ describe("waiting for a sign-in (D-31)", () => {
     expect(server.calls, "neither the timer nor another window reads it again").toEqual(["account 4"]);
   });
 
-  it("stops when the screen closes, and has nothing to wait for without an account", async () => {
+  it("gives up after ten minutes without the account connected", async () => {
     vi.useFakeTimers();
-    const { gmail, outlook, open, watch } = connectApps();
+    const { gmail, toasts, watch } = connectApps();
     server.calls = [];
-    server.account = { id: "4", name: "", status: "needs-auth", label: null, addedByYou: true, canChange: true };
+    server.account = { id: "4", name: "", status: "started", label: null, addedByYou: true, canChange: true };
+    watch.watchSignIn(gmail, gmail.accounts[0]);
+    await vi.advanceTimersByTimeAsync(10 * 60000);
+    expect(server.calls.length, "one read every 3 seconds for ten minutes").toBe(200);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect([server.calls.length, server.listening.size, toasts]).toEqual([200, 0, []]);
+  });
+
+  it("has nothing to wait for without an account", async () => {
+    vi.useFakeTimers();
+    const { outlook, watch } = connectApps();
+    server.calls = [];
     watch.watchSignIn(outlook, undefined);
     await vi.advanceTimersByTimeAsync(9000);
-    expect(server.calls).toEqual([]);
+    expect([server.calls, server.listening.size]).toEqual([[], 0]);
+  });
 
+  it("stops when the screen closes", async () => {
+    vi.useFakeTimers();
+    const { gmail, open, watch } = connectApps();
+    server.calls = [];
+    server.account = { id: "4", name: "", status: "needs-auth", label: null, addedByYou: true, canChange: true };
     watch.watchSignIn(gmail, gmail.accounts[0]);
     await vi.advanceTimersByTimeAsync(3000);
     open.value = false;
