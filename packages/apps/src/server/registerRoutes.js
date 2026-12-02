@@ -12,6 +12,7 @@ import { CATALOG, needsOf } from "./tableCatalog.js";
 import { GateError } from "./validate.js";
 import { sendingOf } from "./appSending.js";
 import { WEBHOOK_BODY_LIMIT } from "./appWebhooks.js";
+import { asCopyRunner } from "./appCatalogue.js";
 
 /**
  * A request's answer: the work's result, or the error it raised as a 4xx with its message, code
@@ -672,11 +673,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
  * @param {{ home: object, testsFirst: object, catalogue: any, copyRunners: any }} dependencies
  */
 function registerCatalogueRoutes(router, { home, testsFirst, catalogue, copyRunners }) {
-  const runner = async (ctx) => {
-    if (!copyRunners || !(await copyRunners.runsThisCopy(String(ctx.actor.id), ctx.options))) {
-      throw new GateError(403, "Only whoever runs this copy can see or refresh its ready-made apps.", { code: "apps_catalogue_runners_only" });
-    }
-  };
+  const runner = (ctx) => asCopyRunner(copyRunners, ctx);
   router.register("GET", "/api/w/:workspaceSlug/apps-catalogue", home, handle(async (_request, ctx) => {
     await runner(ctx);
     return catalogue.status();

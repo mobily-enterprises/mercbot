@@ -10,7 +10,7 @@ import AppSettingsPage from "../../src/components/apps/AppSettingsPage.vue";
 import AppMoreMenu from "../../src/components/apps/AppMoreMenu.vue";
 import AppDialog from "../../src/components/apps/AppDialog.vue";
 import { listPaneOf, platformEntries } from "../../src/components/apps/appPanes.js";
-import { SETTINGS, belowTop, destinationOf, returnsToTop } from "../../src/components/apps/appNavigation.js";
+import { SETTINGS, belowTop, destinationOf, returnsToTop, sameScreenStep } from "../../src/components/apps/appNavigation.js";
 
 // An app's navigation is the platform's, chosen by the window (D-168): Material 3's navigation bar on a phone, on the
 // main screens only, and its navigation rail wider, with the app's Settings page as the rail's last destination.
@@ -203,5 +203,13 @@ describe("a button's go back to where the person came from", () => {
     expect(returnsToTop({ path: `${base}/lesson/7` }, { path: `${base}/lesson/8`, query: {} }, resolve)).toBe(false);
     expect(returnsToTop({ path: `${base}/lesson/7` }, { path: `${base}/unit/3`, query: {} }, resolve)).toBe(false);
     expect(returnsToTop(undefined, { path: `${base}/lesson/7`, query: {} }, resolve)).toBe(false);
+  });
+});
+
+describe("a button's go through the screen on show", () => {
+  it("takes the open entry's place on the same screen (a quiz's next question), and opens a page anywhere else", () => {
+    expect(sameScreenStep("quiz", "quiz")).toBe(true);
+    expect(sameScreenStep("lesson", "quiz")).toBe(false);
+    expect(sameScreenStep("", "quiz")).toBe(false);
   });
 });

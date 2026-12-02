@@ -172,11 +172,17 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
     };
     const table = (await gate.tableFor(row.tableId, home)).table;
     const has = (fieldKey) => table.fields.some((field) => !field.obsolete && field.key === fieldKey);
-    await gate.create(ctx, table.id, {
-      body: text,
-      ...(has("headers") ? { headers: keptHeaders(lower) } : {}),
-      ...(has("received") ? { received: now().toISOString() } : {})
-    });
+    try {
+      await gate.create(ctx, table.id, {
+        body: text,
+        ...(has("headers") ? { headers: keptHeaders(lower) } : {}),
+        ...(has("received") ? { received: now().toISOString() } : {})
+      });
+    } catch (error) {
+      // No record, so the call isn't kept either: the service's retry is taken as new, never refused as a repeat.
+      await appWebhookCalls.deleteWhere({ webhookId: row.id, dedupeKey }, { ...home, returning: "none" });
+      throw error;
+    }
     return { statusCode: 202, answer: { received: true } };
   }
 

@@ -15,24 +15,27 @@ test("an event of the home's own shows on Today and the agenda, and Change saves
     const api = await homeApi(page);
     const { app } = await api.post("/apps-templates/calendar/install", { again: true });
     await api.post(`/apps/${app.slug}/publish`, {});
-    const soon = new Date(Date.now() + 60 * 60 * 1000);
+    // Now, so it is on Today whatever the time of day.
+    const soon = new Date();
     const answer = await api.post("/app-data/tables/events/records", {
       values: { title: "Dentist", starts: soon.toISOString(), ends: new Date(soon.getTime() + 30 * 60 * 1000).toISOString(), status: "Confirmed" }
     });
     const event = answer.record ?? answer;
 
     await page.goto(`${HOME}/apps/${app.slug}/day`);
-    await expect(page.getByRole("main").getByText("Dentist").first()).toBeVisible();
+    await expect(page.getByRole("main").getByText("Dentist", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await page.goto(`${HOME}/apps/${app.slug}/upcoming`);
-    await page.getByRole("main").getByText("Dentist").first().click();
+    await page.getByRole("main").getByText("Dentist", { exact: true }).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`/apps/${app.slug}/event/${event.id}`, "u"));
-    await page.getByRole("button", { name: "Change" }).click();
+    await page.getByRole("banner").getByRole("button", { name: "Change" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox", { name: /Title/u }).fill("Dentist at the new clinic");
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Changed.")).toBeVisible();
-    await expect(page.getByRole("main").getByText("Dentist at the new clinic").first()).toBeVisible();
+    await expect(page.getByRole("main").getByText("Dentist at the new clinic").filter({ visible: true }).first()).toBeVisible();
   } finally {
+    // Off the app first, so its open page isn't left reading an app that's gone.
+    await page.goto("about:blank");
     await additions.remove(knex);
     await knex.destroy();
   }

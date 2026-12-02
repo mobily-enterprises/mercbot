@@ -1,5 +1,6 @@
 import variant from "@jitl/quickjs-wasmfile-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
+import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { checkApp } from "../shared/check.js";
 import { scriptWrites } from "../shared/listParts.js";
 import { CATALOG, needsOf } from "./tableCatalog.js";
@@ -29,6 +30,18 @@ export function repositoryOf(config) {
   const [, owner, name] = REPOSITORY.exec(given) || [];
   if (!owner) throw new Error(`appsCatalogue.repository is a GitHub repository's address, such as https://github.com/<owner>/<repo>: "${given}" isn't.`);
   return { owner, name, address: `https://github.com/${owner}/${name}`, ref: String(config.appsCatalogue.ref || "main") };
+}
+
+/**
+ * Lets only whoever runs this copy (`mercbot.copy-runners`, D-84) see or refresh its catalogue: anyone else, or every
+ * caller on a copy that names no runners, is refused.
+ * @param {{ runsThisCopy: (userId: string, options: object) => Promise<boolean> } | null} copyRunners
+ * @param {{ actor: { id: string }, options: object }} ctx
+ */
+export async function asCopyRunner(copyRunners, ctx) {
+  if (!copyRunners || !(await copyRunners.runsThisCopy(String(ctx.actor.id), ctx.options))) {
+    throw new AppError(403, "Only whoever runs this copy can see or refresh its ready-made apps.", { code: "apps_catalogue_runners_only" });
+  }
 }
 
 /** The tables an app is checked on: the shared ones it uses with those they need, its own, as installing makes them. */
@@ -217,14 +230,19 @@ export function createAppCatalogue({
   }
 
   // The loop's turn: the live catalogue taken in at most once a minute, the repository read at most every 10 minutes.
+  // A refresh checks every app, which takes a while: it runs beside the loop, never holding up the watches and jobs,
+  // one at a time, and says what came of it to `onRefresh`.
   let lastFollow = 0;
   let lastRefresh = 0;
-  async function tick(at = Date.now()) {
+  let refreshing = null;
+  async function tick(at = Date.now(), onRefresh = () => {}) {
     if (!repositoryOf(config)) return;
-    if (at - lastRefresh >= 10 * 60_000) {
+    if (at - lastRefresh >= 10 * 60_000 && !refreshing) {
       lastRefresh = at;
       lastFollow = at;
-      await refresh();
+      refreshing = refresh().then(onRefresh, onRefresh).finally(() => {
+        refreshing = null;
+      });
       return;
     }
     if (at - lastFollow >= 60_000) {

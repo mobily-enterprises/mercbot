@@ -88,7 +88,12 @@ const AppsFeature = defineFeature({
         },
         also: async () => {
           await apps.scripts.runDue({ matchChanges: apps.watches.matchChanges });
-          await catalogue.tick();
+          // A refresh that went wrong is told in the log; the last good catalogue stays.
+          await catalogue.tick(Date.now(), (outcome) => {
+            if (outcome instanceof Error || ["refused", "unreachable"].includes(outcome?.state)) {
+              fastify.log.warn({ outcome: outcome instanceof Error ? outcome.message : outcome }, "The ready-made apps' repository wasn't taken in");
+            }
+          });
         }
       });
     });

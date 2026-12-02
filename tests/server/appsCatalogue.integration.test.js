@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
-import { createAppCatalogue, repositoryOf } from "../../packages/apps/src/server/appCatalogue.js";
+import { asCopyRunner, createAppCatalogue, repositoryOf } from "../../packages/apps/src/server/appCatalogue.js";
 import { BUNDLED_TEMPLATES, templateSummaries, useTemplates } from "../../packages/apps/src/server/templates.js";
 
 // BotApps from their own repository (D-216): a commit whose apps all pass goes live, and every reader of the ready-made
@@ -78,4 +78,32 @@ test("a repository is named by its GitHub address, and nothing else", () => {
   assert.deepEqual(repositoryOf({ appsCatalogue: { repository: "https://github.com/example/botapps.git" } }), { owner: "example", name: "botapps", address: REPOSITORY, ref: "main" });
   assert.throws(() => repositoryOf({ appsCatalogue: { repository: "https://evil.example/botapps" } }), /a GitHub repository's address/u);
   assert.throws(() => repositoryOf({ appsCatalogue: { repository: "https://github.com/../../x" } }), /a GitHub repository's address/u);
+});
+
+test("only whoever runs the copy sees or refreshes the catalogue: anyone else, or a copy that names no runners, is refused", async () => {
+  const ctx = { actor: { id: "7" }, options: {} };
+  const runners = (yes) => ({ runsThisCopy: async (userId) => yes && userId === "7" });
+  await assert.rejects(asCopyRunner(null, ctx), (error) => error.statusCode === 403 && error.code === "apps_catalogue_runners_only");
+  await assert.rejects(asCopyRunner(runners(false), ctx), (error) => error.statusCode === 403);
+  await assert.doesNotReject(asCopyRunner(runners(true), ctx));
+});
+
+test("the loop's turn never waits for a refresh, and starts one at a time", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "apps-catalogue-tick" });
+  cleanup.after(() => useTemplates(null));
+  let reads = 0;
+  let release = null;
+  const slow = async () => {
+    reads += 1;
+    await new Promise((resolve) => { release = resolve; });
+    return new Response(JSON.stringify({ message: "unavailable" }), { status: 503 });
+  };
+  const catalogue = createAppCatalogue({ resources: home.handles, systemContext: () => home.systemContext, config: { appsCatalogue: { repository: REPOSITORY } }, fetch: slow });
+  cleanup.after(() => catalogue.close());
+  const at = Date.now();
+  await catalogue.tick(at);
+  await catalogue.tick(at + 11 * 60_000);
+  assert.equal(reads, 1, "the first refresh still running, the next turn starts none");
+  release();
 });

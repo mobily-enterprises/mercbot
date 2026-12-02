@@ -23,6 +23,17 @@ export function returnsToTop(top, target, resolve) {
 }
 
 /**
+ * Whether a button's `go` steps through the screen on show (a quiz's next question, the next record): the same screen
+ * with other params takes the open entry's place, so a quiz of ten questions leaves one page behind it, not ten, and
+ * its Finish back to the lesson finds the lesson as the trail's last page.
+ * @param {string} shown the screen on show
+ * @param {string} screen the screen the `go` opens
+ */
+export function sameScreenStep(shown, screen) {
+  return Boolean(shown) && shown === screen;
+}
+
+/**
  * The platform's Settings page (D-168), at /apps/<slug>/settings: never a definition's own screen (the save check
  * refuses one), it lists the screens the navigation marks `settings: true`.
  */

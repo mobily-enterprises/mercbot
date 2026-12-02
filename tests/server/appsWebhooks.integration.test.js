@@ -45,7 +45,7 @@ async function setup(context, slug) {
   const pushes = async () => (await gate.read(home.ctx(owner), "pushes", { page: { size: 200, number: 1 } })).records;
   const field = async (key) => (await registry.loadTables(options)).find((table) => table.key === "pushes").fields.find((entry) => entry.key === key).id;
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records: { directory: { seats: async () => [] } } });
-  return { knex, scripts, webhooks, press, pushes, field, watches, owner, home };
+  return { knex, scripts, webhooks, press, pushes, field, watches, owner, home, registry };
 }
 
 test("a call to an opened address becomes one record in the named table, which the app's watching job takes", async (context) => {
@@ -106,4 +106,16 @@ test("a flood stops at the address's limit, and a call reads the same few times 
   assert.equal(answers.filter((status) => status === 429).length, 10, "the rest refused, none recorded");
   assert.equal((await pushes()).length, WEBHOOK_LIMITS.minute);
   await assert.rejects(call(999), (error) => error.statusCode === 429);
+});
+
+test("a call whose record can't be made isn't kept, so the service's retry is taken, not refused as a repeat", async (context) => {
+  const { webhooks, press, pushes, registry, owner, home } = await setup(context, "apps-webhooks-retry");
+  const token = tokenOf(await press("open"));
+  // The table now needs a field no call fills: the record is refused.
+  await registry.addField(owner, "pushes", { key: "source", type: "text", required: true }, home.options);
+  const call = () => webhooks.receive({ token, headers: { "x-request-id": "retry-1" }, body: { n: 1 } });
+  await assert.rejects(call(), (error) => error.statusCode === 400);
+  await assert.rejects(call(), (error) => error.statusCode === 400, "tried again, never answered as a repeat");
+  assert.equal(await home.knex("app_webhook_calls").count({ n: "*" }).first().then((row) => Number(row.n)), 0);
+  assert.equal((await pushes()).length, 0);
 });

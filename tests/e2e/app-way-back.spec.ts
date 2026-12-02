@@ -32,11 +32,11 @@ test("after a lesson's quiz is finished, Up goes back to its unit, not into the 
     }
 
     await page.goto(`${HOME}/apps/${app.slug}/unit/${unit.id}`);
-    await page.getByRole("main").getByText("The reef knot").first().click();
+    await page.getByRole("main").getByText("The reef knot").filter({ visible: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`/apps/${app.slug}/lesson/${lesson.id}`, "u"));
     await page.getByRole("button", { name: "Take the quiz" }).click();
     for (const last of [false, true]) {
-      await page.getByRole("main").getByText("Right over left").first().click();
+      await page.getByRole("main").getByRole("listitem").filter({ hasText: "Right over left", visible: true }).click();
       await page.getByRole("button", { name: last ? "Finish the lesson" : "Next question" }).click();
     }
     // Finish shows the lesson again, done; Up from there is the unit.
@@ -44,7 +44,10 @@ test("after a lesson's quiz is finished, Up goes back to its unit, not into the 
     await expect(page.getByRole("button", { name: "Try the quiz again" })).toBeVisible();
     await up(page).click();
     await expect(page).toHaveURL(new RegExp(`/apps/${app.slug}/unit/${unit.id}`, "u"));
+    await expect(page.getByRole("heading", { name: "First knots", level: 1 })).toBeVisible();
   } finally {
+    // Off the app first, so its open page isn't left reading an app that's gone.
+    await page.goto("about:blank");
     await additions.remove(knex);
     await knex.destroy();
   }
