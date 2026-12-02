@@ -7820,3 +7820,24 @@ Proved by the template's own script tests and the template checks.
 
 Proved by `googleApps.test.js` (a stand-in for Google) and the template's script tests; a real Google account is for
 the owner to try on Staging.
+
+## D-216 — BotApps from their own repository, checked, without a redeploy (2026-12-02)
+*The owner, 2 Dec 2026: "Move botapps to an external repository, where updating the botapps doesn't mean
+redeployment … A separate repository, checked etc."*
+
+- **A copy may name a repository** in its configuration: `appsCatalogue: { repository: "https://github.com/<owner>/<repo>",
+  ref }` (`ref` defaults to main), only a GitHub address, read without a key. Unset, the apps that ship with Mercbot
+  are the catalogue, as before.
+- **A refresh** (`appCatalogue.js`), every 10 minutes on a server that does shared work and on demand by whoever runs
+  the copy (`POST /api/w/:home/apps-catalogue/refresh`; `GET …/apps-catalogue` says what's live), resolves the ref's
+  newest commit and, when it is new, reads that commit's `templates/*.json` (at most 200, each at most 512 KB). It
+  checks every app as the bundled ones are checked (a whole app, its save check on its own tables, its upgrades, each
+  script's shape and its tests) and only when all pass records that exact commit as the live catalogue
+  (`app_catalogues`, migration `20261221120100`, one live at most). A commit with a problem is recorded as refused,
+  with its problems, and not checked again; an unreachable repository changes nothing.
+- **Every server takes in the live catalogue** as it starts and at most a minute after it changes (`useTemplates`,
+  which replaces the apps every reader sees, in place). Homes take an app's new version through Has updates (D-162).
+- Templates are data and scripts that run in the scripts' sandbox, as the Builder's apps do; nothing unchecked
+  reaches a home, and the commit used is the one checked.
+
+Proved by `appsCatalogue.integration.test.js` (a stand-in for GitHub).

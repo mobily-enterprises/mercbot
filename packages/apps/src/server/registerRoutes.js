@@ -75,7 +75,7 @@ const screenTables = (tables) =>
  * @param {Set<import("node:http").ServerResponse>} capabilities.streams the open live streams, closed on shutdown
  * @param {import("@jskit-ai/uploads-runtime/server/types").RuntimeUploads} capabilities.uploads a record's file, uploaded
  */
-export function registerRoutes(http, { appsRuntime, notices, streams, uploads }) {
+export function registerRoutes(http, { appsRuntime, notices, streams, uploads, catalogue, copyRunners = null }) {
   const { registry, gate, apps, icons, practices, views, runtime, scripts, watches, homePeople, recordUploads } = appsRuntime;
   const { starterApps, takeTemplateUpdate, appBots, appRemoval, webhooks } = appsRuntime;
   const router = http.router;
@@ -83,6 +83,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
   // Publishing and taking a template's update first run the app's saved tests, up to a minute of the server's work
   // (D-175): one client does each at most 10 times a minute.
   const testsFirst = Object.freeze({ ...home, rateLimit: { max: 10, timeWindow: "1 minute" } });
+
+  registerCatalogueRoutes(router, { home, testsFirst, catalogue, copyRunners });
 
   // A call to an app's webhook (D-213, appWebhooks.js): no session, its address is its key; a record in the app's
   // table at once, or 404, 413, 429 or a repeat's 200, never a bot or the AI.
@@ -662,4 +664,25 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
     home,
     handle((request, ctx) => watches.remove({ id: String(request.params.id) }, ctx.options))
   );
+}
+
+/**
+ * The ready-made apps' catalogue (D-216): what it is, and reading its repository now, for whoever runs this copy only.
+ * @param {any} router
+ * @param {{ home: object, testsFirst: object, catalogue: any, copyRunners: any }} dependencies
+ */
+function registerCatalogueRoutes(router, { home, testsFirst, catalogue, copyRunners }) {
+  const runner = async (ctx) => {
+    if (!copyRunners || !(await copyRunners.runsThisCopy(String(ctx.actor.id), ctx.options))) {
+      throw new GateError(403, "Only whoever runs this copy can see or refresh its ready-made apps.", { code: "apps_catalogue_runners_only" });
+    }
+  };
+  router.register("GET", "/api/w/:workspaceSlug/apps-catalogue", home, handle(async (_request, ctx) => {
+    await runner(ctx);
+    return catalogue.status();
+  }));
+  router.register("POST", "/api/w/:workspaceSlug/apps-catalogue/refresh", testsFirst, handle(async (_request, ctx) => {
+    await runner(ctx);
+    return catalogue.refresh();
+  }));
 }

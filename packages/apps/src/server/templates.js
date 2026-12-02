@@ -20,6 +20,21 @@ if (upgradeProblems.length) throw new Error(`The app templates' upgrades aren't 
 
 const templateNamed = (key) => TEMPLATES.find((template) => template.key === key) || null;
 
+/** The apps that ship with Mercbot, the catalogue until a repository's checked commit takes their place (D-216). */
+export const BUNDLED_TEMPLATES = Object.freeze([...TEMPLATES]);
+
+/**
+ * Makes `templates` the ready-made apps every reader here sees (D-216), in place, as they are read at each use; null puts
+ * the bundled ones back. Their upgrades are checked first, as at start: a set with a bad one changes nothing.
+ * @param {ReadonlyArray<object> | null} templates
+ */
+export function useTemplates(templates) {
+  const next = templates ?? BUNDLED_TEMPLATES;
+  const problems = next.flatMap(upgradesProblems);
+  if (problems.length) throw new Error(`These apps' upgrades aren't sound: ${problems.join(" ")}`);
+  TEMPLATES.splice(0, TEMPLATES.length, ...[...next].sort((a, b) => a.name.localeCompare(b.name)));
+}
+
 /** A template's version: a short hash of what an app gets from it, its screens and the tables they need (D-130). */
 // Scripts join the hash only when a template has some, and the bot it comes with only when it has one (D-148), so a
 // template that gains a bot has a new version, which the apps following it take with the bot, and every template

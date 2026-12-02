@@ -7,6 +7,7 @@ import { createAppsRepository } from "./appsRepository.js";
 import { createAppsRuntime } from "./appsRuntime.js";
 import { registerRoutes } from "./registerRoutes.js";
 import { createAppJobs } from "./appJobs.js";
+import { createAppCatalogue } from "./appCatalogue.js";
 import { withPlatformSearch } from "./platformTables.js";
 import { TABLE_RESOURCES } from "./tableResources.js";
 import { loadTables } from "./tables.js";
@@ -31,6 +32,12 @@ const AppsFeature = defineFeature({
     // A home's row, held while its apps are changed, in the order its delete takes it (createApps' holdHome).
     workspaces: "workspaces"
   },
+  // Who runs this copy (D-84), who alone may refresh the ready-made apps' catalogue (D-216).
+  optional: {
+    copyRunners: "mercbot.copy-runners",
+    // The app's configuration: whether its ready-made apps come from a repository (`appsCatalogue`, D-216).
+    config: "runtime.config"
+  },
   // Connected apps for scripts (D-136): the bots' tools for one person, from a feature that itself requires apps.
   late: {
     connectedApps: "mercbot.app-connected"
@@ -51,6 +58,7 @@ const AppsFeature = defineFeature({
    */
   async setup(capabilities) {
     const { resources, systemContext, records, http, database, fastify, notices, env, uploads, workspaces } = capabilities;
+    const { copyRunners = null, config = {} } = capabilities;
     // Each home's AnyAPI declares its runtime tables from the home's registry, whoever asks first.
     const anyapi = createAnyapi({
       knex: database.knex,
@@ -63,10 +71,14 @@ const AppsFeature = defineFeature({
     // app_jobs: queued by apps (queueTask), claimed by the bots' app job runner in its system context, and finished
     // ones past their months pruned here (Q14).
     const jobs = createAppJobs({ appJobs: resources.appJobs });
+    // The ready-made apps from their own repository when the configuration names one (D-216): every server takes in the
+    // live catalogue as it starts, and the loop below keeps it current.
+    const catalogue = createAppCatalogue({ resources, systemContext, config });
     // Only a web server that is serving checks watches (D-15, D-131); on shutdown it finishes the
     // claim in hand (D-19).
     let watchLoop = null;
-    fastify.addHook("onListen", () => {
+    fastify.addHook("onListen", async () => {
+      await catalogue.follow().catch((error) => fastify.log.error({ err: error }, "The ready-made apps' catalogue couldn't be read"));
       if (!claimsSharedWork(env)) return;
       watchLoop = apps.watches.start({
         prune: async () => {
@@ -74,7 +86,10 @@ const AppsFeature = defineFeature({
           await jobs.prune({ context: systemContext("prune finished app jobs") });
           await apps.practices.sweep();
         },
-        also: () => apps.scripts.runDue({ matchChanges: apps.watches.matchChanges })
+        also: async () => {
+          await apps.scripts.runDue({ matchChanges: apps.watches.matchChanges });
+          await catalogue.tick();
+        }
       });
     });
     // Live streams close first, so pages reconnect to another server (D-19).
@@ -84,8 +99,9 @@ const AppsFeature = defineFeature({
       // The loop runs only on a server that started listening, as above.
       if (watchLoop) await watchLoop.drain(10000);
       await apps.scripts.close();
+      catalogue.close();
     });
-    registerRoutes(http, { appsRuntime: apps, notices, streams, uploads });
+    registerRoutes(http, { appsRuntime: apps, notices, streams, uploads, catalogue, copyRunners });
     return {
       apps: Object.freeze({
         anyapi: apps.anyapi,
