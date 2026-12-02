@@ -7366,3 +7366,8 @@ Amends D-43 (the setup interview), D-79 (what the end-to-end check plays and jud
   unasked, and a send.
 
 Every template's check result is stale until `npm run check:templates` runs again on the real AI.
+
+Checked on the real AI (`npm run check:templates`, 2 Dec):
+- **Pantry passed** 2 of 2 runs, asking only about allergies before its first plan.
+- **Chorus first failed.** Asked to "write three posts about our new menu", it asked which channels and what was on the menu before writing anything. It now never holds up the work for facts only the person knows: it drafts at once with clearly marked blanks ("[new dish]") and asks for them alongside the drafts, and it writes for the desk's channels, or Instagram and Facebook until told. Then it passed 2 of 2.
+- **Bots that need a connected app** (the GitHub ones) are skipped by the check, whose home can't connect one.
