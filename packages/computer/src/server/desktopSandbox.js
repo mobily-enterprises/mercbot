@@ -60,7 +60,8 @@ export function desktopSandboxAvailable(env) {
  * sandbox, offered here as the Unix socket `cdpSocket` (D-68): a published server may listen on
  * no TCP port but its own. Returns { display, chrome (a script to use as the browser's program),
  * debugPort, cdpSocket, exec(argv) (a script line running a program in it), shared(name) (a file of
- * this server's it sees in /io), stop() }. On a host whose programs come from a store (MERCBOT_TOOLBOX_STORE),
+ * this server's it sees in /io), freeze() and thaw() (every program in it stopped where it is, and started again),
+ * stop() }. On a host whose programs come from a store (MERCBOT_TOOLBOX_STORE),
  * the sandbox sees the store too, where the toolbox's links lead.
  * `runtimeEnv` is the server's env; `env` adds variables inside the sandbox.
  */
@@ -180,6 +181,10 @@ exec ${[
     // A file this server writes for the sandbox to show, such as a coding run's log (codingRuns.js):
     // where it is here, and at /io inside.
     shared: (name) => ({ file: path.join(io, name), inside: `/io/${name}` }),
+    // Frozen (computerManager.js), every program in the sandbox stops where it is, holding its memory, and uses no CPU
+    // until it's thawed: gVisor's own pause, which needs no cgroup. A program started in it meanwhile is refused.
+    freeze: () => run(...runsc(runtimeEnv, ["--root", state, "pause", id]), { timeout: 30000 }),
+    thaw: () => run(...runsc(runtimeEnv, ["--root", state, "resume", id]), { timeout: 30000 }),
     async stop() {
       await run(...runsc(runtimeEnv, ["--root", state, "delete", "-force", id]), { timeout: 30000 }).catch(() => {});
       await gateway.close().catch(() => {});

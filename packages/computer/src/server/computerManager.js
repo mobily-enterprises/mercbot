@@ -6,7 +6,9 @@ import path from "node:path";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { actOnTabs, listTabs, liveBotTab, openInNewTab, readBotTab, toBotTab, wakeTabs, watchBotTab } from "./browserTabs.js";
 import { readApps, reopenApps } from "./openApps.js";
+import { createComputerFreezing } from "./computerFreezing.js";
 import { createComputerHolds } from "./computerHolds.js";
+import { createComputerSnapshots } from "./computerSnapshots.js";
 import { BROWSER_ICON, startDesktop } from "./desktop.js";
 import { canConnect, openOnScreen, sleep, startProcess } from "./helperProcess.js";
 import { createStagehandModel } from "./stagehandModel.js";
@@ -182,7 +184,7 @@ export function createComputerManager({
   function entry(computerId) {
     const key = String(computerId);
     if (!computers.has(key)) {
-      computers.set(key, { computerId: key, state: "asleep", url: "", viewers: 0, lastUsed: 0, heldUntil: 0, error: "" });
+      computers.set(key, { computerId: key, state: "asleep", url: "", viewers: 0, lastUsed: 0, heldUntil: 0, error: "", frozen: null });
     }
     return computers.get(key);
   }
@@ -240,8 +242,9 @@ export function createComputerManager({
   async function launch(computer, until) {
     const left = (step) => Math.min(step, until - Date.now());
     const started = (startBrowser || startDesktopBrowser)(computer, until);
-    const { cdpUrl, extensionCdpUrl, saved } = await within(started, until - Date.now(), "starting its desktop");
+    const { cdpUrl, extensionCdpUrl, saved, freezer = null } = await within(started, until - Date.now(), "starting its desktop");
     computer.kept = { apps: saved.apps || [], botTab: saved.botTab || null };
+    computer.freezer = freezer;
     const { Stagehand, localBrowser, puppeteer } = await libraries();
     // Chrome answers before its connections are always ready: tried again within the step (Stagehand's own wait is longer).
     const connectUntil = Date.now() + left(STEP_MS.connect);
@@ -286,7 +289,8 @@ export function createComputerManager({
     // Before the sandbox starts, which shows Chrome the folder as it was then: one put there after was gone (D-19).
     const saved = await state.restore(computer.computerId, profile);
     computer.profile = profile;
-    const { program: chrome, debugPort, cdpSocket, chromeLog } = (await browser(computer.computerId, { profile, display })) || {};
+    const sandbox = (await browser(computer.computerId, { profile, display })) || {};
+    const { program: chrome, debugPort, cdpSocket, chromeLog } = sandbox;
     if (!chrome) throw new Error("This server can't sandbox the bot's browser, so its computer can't start.");
     computer.chromeLog = chromeLog;
     const launchers = [{
@@ -316,7 +320,8 @@ export function createComputerManager({
       if (Date.now() > deadline || computer.chromeProcess.exitCode !== null) throw retryable(new Error("The bot's browser didn't start."));
       await sleep(300);
     }
-    return { cdpUrl, extensionCdpUrl: insideBrowserUrl(cdpUrl, debugPort), saved };
+    const freezer = sandbox.freeze && sandbox.thaw ? { freeze: sandbox.freeze, thaw: sandbox.thaw } : null;
+    return { cdpUrl, extensionCdpUrl: insideBrowserUrl(cdpUrl, debugPort), saved, freezer };
   }
 
   async function wake(computerId) {
@@ -328,7 +333,7 @@ export function createComputerManager({
     }
     const computer = entry(computerId);
     computer.lastUsed = Date.now();
-    if (computer.state === "awake") return computer;
+    if (computer.state === "awake" && (await thawed(computer))) return computer;
     if (computer.starting) return computer.starting;
     setState(computer, "waking", { error: "" });
     computer.starting = withDay(computer.computerId, () => start(computer))
@@ -352,6 +357,8 @@ export function createComputerManager({
    * window manager and the display.
    */
   async function teardown(computer) {
+    // A frozen computer is thawed first, so its browser can close and be saved as below.
+    await thaw(computer).catch(() => {});
     // A coding run stops first, its sandbox gone and its report passed on, so the tool's sign-in
     // (in the profile) is complete when it's saved; so does a tool's sign-in window.
     await coding.stop(computer, "asleep");
@@ -405,7 +412,9 @@ export function createComputerManager({
       vncSocket: null,
       cdpRoute: null,
       screenStops: [],
-      appsBack: false
+      appsBack: false,
+      freezer: null,
+      frozen: null
     });
   }
 
@@ -460,33 +469,18 @@ export function createComputerManager({
     return computer.puttingAway;
   }
 
-  // Every 30 seconds an awake computer's cookies, open tabs, office apps and bot's tab are snapshotted, kept only when
-  // they changed, so a machine that dies without warning loses at most that much of them (D-19, D-181, D-182).
-  const cookieTimer = setInterval(async () => {
-    for (const computer of computers.values()) {
-      if (computer.state !== "awake" || !computer.cdp) continue;
-      try {
-        const { cookies } = await computer.cdp.send("Storage.getCookies");
-        await Promise.all([readApps(computer, apps), readBotTab(computer)]);
-        computer.snapshotHeld = await state.snapshot(computer.computerId, {
-          cookies,
-          profileDir: computer.profile,
-          url: computer.url,
-          kept: computer.kept,
-          last: computer.snapshotHeld
-        });
-      } catch {
-        // The browser is busy or closing; the next round tries again.
-      }
-    }
-  }, 30000);
-  cookieTimer.unref();
+  // Every 30 seconds an awake computer's browser is snapshotted, unless it's frozen (computerSnapshots.js).
+  const snapshots = createComputerSnapshots({ computers, apps, state });
+
+  // An awake computer nobody uses is frozen, and whatever uses it thaws it first (D-199, computerFreezing.js).
+  const { freeze, thaw, thawed } = createComputerFreezing({ busy, snapshot: snapshots.snapshot, putToSleep });
 
   const idleTimer = setInterval(() => {
     for (const computer of computers.values()) {
       holds.warnIfEnding(computer);
       const idle = Date.now() - computer.lastUsed > idleMs;
       if (computer.state === "awake" && idle && !busy(computer)) putToSleep(computer.computerId);
+      else freeze(computer);
     }
   }, 30000);
   idleTimer.unref();
@@ -497,11 +491,12 @@ export function createComputerManager({
   };
   process.once("exit", killAll);
 
-  /** The screen of an awake computer, for the VNC bridge; viewers keep it awake (D-13). */
-  function screen(computerId) {
+  /** The screen of an awake computer, thawed, for the VNC bridge; viewers keep it awake (D-13) and unfrozen (D-199). */
+  async function screen(computerId) {
     const computer = entry(computerId);
     if (computer.state !== "awake" || !computer.vncSocket) return null;
     computer.lastUsed = Date.now();
+    if (!(await thawed(computer)) || computer.state !== "awake" || !computer.vncSocket) return null;
     return {
       socketPath: computer.vncSocket,
       opened: () => {
@@ -694,8 +689,12 @@ export function createComputerManager({
     return computer.recorder?.stop() || null;
   }
 
-  /** Held for a hand-over (D-14), for an hour at most (D-153); not held, it sleeps when idle again. */
-  const hold = (computerId, held) => holds.hold(entry(computerId), held);
+  /** Held for a hand-over (D-14), for an hour at most (D-153), and thawed for it (D-199); not held, it sleeps when idle again. */
+  function hold(computerId, held) {
+    const computer = entry(computerId);
+    holds.hold(computer, held);
+    if (held) thawed(computer).catch(() => {});
+  }
 
   /** One of the bot's files in its app, on the desktop, for the person to work on (D-23), once: its wake may (D-181). */
   async function open(computerId, virtualPath) {
@@ -715,7 +714,7 @@ export function createComputerManager({
   async function shutdown() {
     stopping = true;
     clearInterval(idleTimer);
-    clearInterval(cookieTimer);
+    snapshots.stop();
     process.removeListener("exit", killAll);
     await Promise.all([...computers.values()].map((computer) => teardown(computer)));
   }

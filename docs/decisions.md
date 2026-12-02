@@ -7199,3 +7199,36 @@ refused), `tests/client/appForm.vitest.js` (the remembered field) and `tests/cli
 rows) and `tests/client/appBoardCards.vitest.js` (a card's link). Seen in Preview: the development home's old Content
 calendar took the update; with the sample's records, the queue (desktop and phone), a brand's chip narrowing it, a
 post's page, the board and a story's page.
+
+## D-199 — An awake computer nobody uses is frozen (2026-12-02)
+
+Builds on D-13 (the computer's desktop) and D-19 (its 30-second snapshot). A machine of 8 vCPU and 16 GiB held only 3
+awake computers: each kept 1.6–2 vCPU busy while it waited, and CPU, not memory, was the limit. The person, 1 Dec: two
+CPUs for an idle browser is insanity.
+
+- **Where an idle computer's CPU goes** (`scripts/measure-idle-computer.mjs`): nearly all of it is Chrome in its gVisor
+  sandbox (the sentry and its stub processes, which run Chrome's own work), and it follows the page left open, not
+  Mercbot. On a bare-metal machine an idle computer took 0.02 vCPU on a blank page and 0.1–0.8 on real pages: a page
+  that animates draws 50–60 frames a second for nobody (Wikipedia's front page), and a news page's scripts run their
+  timers (BBC News: 84 timers a second, most of them advertising and measurement scripts). Xvfb, x11vnc, the desktop and
+  the Mercbot server took about 0. What a page does can't be cut from outside it without changing how it behaves for the
+  bot.
+- **Frozen after a minute nobody uses it** (`computerFreezing.js`, used by `computerManager.js`; `desktopSandbox.js`
+  `freeze()`, `thaw()`): once a computer isn't busy (nobody watching, no hold, recording, coding run, or step of a bot on it
+  in the last minute) and no sign-in the person asked for is open on it, its browser is snapshotted, and its desktop
+  sandbox is paused with gVisor's own `runsc pause`, which needs no cgroup: everything in it stops where it is, holding
+  its memory, and uses no CPU. Whatever uses it thaws it first (`runsc resume`, about 0.1 s) and everything carries on
+  where it stopped: a call through `wake` (every step, screenshot, recording, file opened and coding run), its live
+  screen opened, a hold. A call that comes while it's being frozen keeps it from being frozen. A chat's computer (D-197)
+  is one like any other, by its chat's id: its live view, a take-over (a wake) and a reset (put away) each thaw it first.
+- **Kept as before:** the 30-second snapshot (passing a frozen computer over, as nothing in it can change, and taking
+  one just before it freezes), the live screen, sign-in chains (D-77: a computer with one open isn't frozen, as its
+  pages may be waiting on the person by themselves), coding runs, wake and sleep, and sleep after 5 idle minutes (a
+  frozen computer is thawed first, so its browser closes and is saved as before).
+- **Failures:** a sandbox that can't be frozen stays awake as it was, and isn't tried again until its next wake; one
+  that can't be thawed is put to sleep, and the call that wanted it wakes it afresh, its browser as saved just before it
+  froze.
+- **gVisor's KVM platform** (D-49) isn't the answer for a hosted machine: a computer in use took less CPU under it on
+  bare metal, but in a virtual machine it needs nested virtualization, which gVisor's guidance calls not recommended for
+  production, and it opens the host's KVM to a sandbox that escapes gVisor's own kernel. It stays a per-server setting
+  for a bare-metal machine.

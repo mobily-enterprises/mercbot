@@ -253,6 +253,22 @@ started with the computers' own Xvfb arguments (`xvfbArgs`). Up to `MERCBOT_MAX_
 idle ones sleep after 5 minutes unless someone is watching or a hand-over is
 pending.
 
+**An awake computer nobody uses is frozen** (D-199; `computerFreezing.js`, used by `computerManager.js`;
+`desktopSandbox.js` `freeze()`, `thaw()`): at the idle timer's round, once it isn't busy (nobody watching, no hold,
+recording, coding run, or step of a bot on it in the last minute) and no sign-in the person asked for is open on it, its
+browser is snapshotted as every 30 seconds, and then its desktop sandbox is paused (`runsc pause`, gVisor's own, which
+needs no cgroup): Chrome, the apps and everything else in it stop where they are, holding their memory, and use no CPU.
+Whatever uses it thaws it first (`runsc resume`), and everything in it carries on where it stopped: every call that goes
+through `wake` (each step a bot takes on it, a screenshot, a recording, a file opened on it, a coding run), opening its live
+screen (`screen`, now async), and a hold. The 30-second snapshot passes a frozen computer over, as nothing in it can
+change. It still sleeps after 5 idle minutes, thawed first so its browser closes and is saved as before. A call that
+comes while it's being frozen keeps it from being frozen. A sandbox that can't be frozen stays awake as it was, and
+isn't tried again until its next wake; one that can't be thawed is put to sleep, and the call that wanted it wakes it
+afresh, its browser as saved just before it froze. `scripts/measure-idle-computer.mjs` measures where an awake
+computer's CPU goes, idle, in use and frozen, and how many awake computers a machine holds.
+A chat's computer (D-197) is frozen and thawed like any other, by its chat's id: its live view (`screen`), a take-over
+(a wake) and Settings → Reset (put away, thawed first) each thaw it before they act.
+
 **A hand-over holds its computer for an hour at most** (D-153, `computerHolds.js`; `computerManager.js` `holdLimits`, beside `idleMs`): from
 `hold(computerId, true)`, as the bot's hand-over card is posted, the computer is busy, so neither idleness nor another
 bot's wake puts it to sleep; `hold(computerId, false)` (the person answered the card) or the hour ending lets it sleep
@@ -309,7 +325,7 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   into it just before it's archived). While it's awake, every 30 seconds its cookies (read from Chrome), its open tabs
   (that folder, read from the profile Chrome is using), its open office apps (read from its desktop) and the bot's tab
   are snapshotted, sealed, to `cookies.sealed` (written whole, then renamed into place) when they've changed, with the
-  current address.
+  current address; once more just before it's frozen, and not while it's frozen (D-199).
 - **Shutting down:** a server that's closing puts every computer away (`serveComputers`, in Fastify's
   `preClose`) before Fastify waits for its connections to end, because Puppeteer and Stagehand reach
   each browser through the server's own port (D-68): left until those had ended, it never came. A
