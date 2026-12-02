@@ -1,0 +1,60 @@
+import { effectScope } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useOpenApps } from "../../src/components/apps/useOpenApps.js";
+import { usePinnedApps } from "../../src/components/apps/usePinnedApps.js";
+
+// The sidebar reads the home's apps, and the bar keeps only the open apps the home has (D-202). A read takes time: an
+// app made and opened while it ran isn't in its answer, and stays open all the same. The apps routes are a stand-in
+// answering when the test says; the clock is the test's.
+
+const reads = vi.hoisted(() => []);
+vi.mock("vue", async (importOriginal) => ({ ...(await importOriginal()), onMounted: (run) => run(), onBeforeUnmount: () => {} }));
+vi.mock("vue-router", () => ({ useRoute: () => ({ params: { workspaceSlug: "casa" }, path: "/w/casa" }), useRouter: () => ({ push: () => {} }) }));
+vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
+vi.mock("../../src/components/apps/appsApi.js", () => ({
+  appsApi: { list: () => new Promise((resolve) => reads.push((slugs) => resolve({ apps: slugs.map((slug) => ({ id: slug, slug, name: slug })), pins: [] }))) }
+}));
+
+const app = (slug) => ({ slug, name: slug });
+// The read's answer taken in (Date alone is the test's, so a real timer still runs).
+const answered = () => new Promise((resolve) => setTimeout(resolve));
+const openSlugs = () => useOpenApps("casa").state.apps.map((each) => each.slug);
+
+describe("the sidebar's read of the home's apps", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", { addEventListener: () => {}, removeEventListener: () => {} });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1000);
+    reads.length = 0;
+    const bar = useOpenApps("casa");
+    for (const slug of [...openSlugs()]) bar.close(slug);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves open an app opened while it ran, which its answer doesn't have", async () => {
+    useOpenApps("casa").open(app("crm"));
+    vi.setSystemTime(2000);
+    effectScope().run(() => usePinnedApps({ appChats: () => [] }));
+    vi.setSystemTime(3000);
+    useOpenApps("casa").open(app("trips"));
+    reads[0](["crm"]);
+    await answered();
+    expect(openSlugs()).toEqual(["crm", "trips"]);
+    expect(useOpenApps("casa").state.active).toBe("trips");
+  });
+
+  it("closes an app opened before it started that its answer doesn't have", async () => {
+    useOpenApps("casa").open(app("crm"));
+    useOpenApps("casa").open(app("gone"));
+    vi.setSystemTime(2000);
+    effectScope().run(() => usePinnedApps({ appChats: () => [] }));
+    reads[0](["crm"]);
+    await answered();
+    expect(openSlugs()).toEqual(["crm"]);
+    expect(useOpenApps("casa").state.active).toBe("");
+  });
+});

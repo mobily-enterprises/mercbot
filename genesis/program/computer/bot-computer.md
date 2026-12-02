@@ -118,7 +118,7 @@ done" when the bot asked the person to do something there); Escape hands back. A
 refuses shows the server's own sentence (`accountApi.js` `saidByServer`), as Reset and Hand back in Chat details do. One computer is open at a time (D-185,
 `useLiveView.js`): opening another puts the open one away as closing it does (a person in control hands it back), and
 opening the one open brings it back full size. Minimise (beside the close) shrinks the same view, still connected, to a
-card at the chat's top right, below its header and left of the apps' panel and details (320 × 236, 208 × 166 on a
+card at the chat's top right, below its header and left of the app beside the chats and details (320 × 236, 208 × 166 on a
 phone): the screen scaled down, "This chat's computer", "Watching" or "You have control", Restore and Close. The screen
 takes no keys or clicks there (control waits), a click on it restores, and the shell's keys and Escape are the chats'
 again. Opened on another chat, the screen starts asleep until that computer's stream says otherwise, never as the last

@@ -39,8 +39,8 @@ export function useAppExit(app = () => "", { closes = () => true, embed = { mode
     const name = await chatsApi.get(chatId).then((answer) => (answer?.chat ? chatTitle(answer.chat, me.value) : ""), () => "");
     if (place.value.chatId === chatId) chatName.value = name;
   }, { immediate: true });
-  const EMBEDDED_LABELS = { panel: embed.on === "layer" ? "Back to chats" : "Close" };
-  const label = computed(() => EMBEDDED_LABELS[embed.mode] || exitLabel(place.value, chatName.value));
+  const embeddedLabel = embed.mode === "panel" ? (embed.on === "layer" ? "Back to chats" : "Close") : "";
+  const label = computed(() => embeddedLabel || exitLabel(place.value, chatName.value));
 
   const leave = () => {
     if (embed.mode === "panel") return tellParent({ action: "close", slug: embed.slug });

@@ -7,7 +7,7 @@ const RAIL_FORCED_BELOW = 704;
 export const DETAILS_MIN = 280;
 export const DETAILS_MAX = 336;
 export const DETAILS_CLOSE_WIDTH = 235;
-// The open apps' panel beside the chat (D-185): its least and widest.
+// The app kept beside the chat (D-185, D-202): its least and widest.
 export const DOCK_MIN = 360;
 export const DOCK_MAX = 760;
 const CHAT_MIN = 424;
@@ -42,7 +42,7 @@ export function computeShellGeometry({ viewportWidth, compact, sidebarWidth, det
   const details = detailsVisible
     ? clamp(viewportWidth - sidebar - CHAT_MIN, DETAILS_MIN, clamp(detailsWidth, DETAILS_MIN, DETAILS_MAX))
     : 0;
-  // The open apps' panel takes what the chat can spare past its least width, up to its own width; where even its least
+  // The app kept beside the chat takes what the chat can spare past its least width, up to its own width; where even its least
   // doesn't fit, it floats over the chat instead.
   const spare = viewportWidth - sidebar - details - CHAT_MIN;
   const dockVisible = dockOpen && spare >= DOCK_MIN;

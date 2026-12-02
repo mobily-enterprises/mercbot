@@ -3,7 +3,8 @@ import { sidebarApps } from "../../src/components/apps/usePinnedApps.js";
 
 // The sidebar's Apps section (D-147): the person's pinned apps in their order, then the apps they've talked to the bot
 // of, newest chat first; one row an app, with its chat's news. A row opens the app beside the chats (D-185), with its
-// chat open when the chat has something new.
+// chat open when the chat has something new. A row is an app, not a chat (the owner, 2 Dec): its full name and at most
+// an unread dot, never its chat's last line.
 
 const app = (id, name) => ({ id, slug: name.toLowerCase().replace(/ /gu, "-"), name, icon: "school", color: "#335599", picture: null });
 const APPS = [app("a_budget", "Budget"), app("a_learn", "Learn to program"), app("a_study", "Study"), app("a_gone", "Gone")];
@@ -19,14 +20,15 @@ describe("the sidebar's Apps section", () => {
       addressOf: (entry) => `/w/home/apps/${entry.slug}`
     });
     expect(rows.map((row) => [row.name, row.chatId, row.detail, row.opensChat, row.selected])).toEqual([
-      ["Budget", null, "", false, false],
-      ["Learn to program", "9", "Try n * 2", false, false],
-      ["Study", "8", "", false, true]
+      ["Budget", null, undefined, false, false],
+      ["Learn to program", "9", undefined, false, false],
+      ["Study", "8", undefined, false, true]
     ]);
   });
 
-  it("opens a pinned app with its chat when the chat has something new, and marks it", () => {
-    const [row] = sidebarApps({ apps: APPS, pins: ["a_learn"], chats: [chat("9", "a_learn", { unread: true, preview: "Lesson 4 is ready" })], here: "/", addressOf: (entry) => `/apps/${entry.slug}` });
-    expect([row.unread, row.opensChat, row.detail]).toEqual([true, true, "Lesson 4 is ready"]);
+  it("opens a pinned app with its chat when the chat has something new, and marks it with the unread dot alone", () => {
+    const news = { ...chat("9", "a_learn", { unread: true, preview: "Lesson 4 is ready" }), mentioned: true };
+    const [row] = sidebarApps({ apps: APPS, pins: ["a_learn"], chats: [news], here: "/", addressOf: (entry) => `/apps/${entry.slug}` });
+    expect([row.unread, row.mentioned, row.opensChat, row.detail]).toEqual([true, undefined, true, undefined]);
   });
 });

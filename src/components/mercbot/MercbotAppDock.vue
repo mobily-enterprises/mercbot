@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from "vue";
+import { onBeforeUnmount, ref, watch } from "vue";
 import AppTile from "../apps/AppTile.vue";
 import { frameKey, useAppFrames } from "../apps/useAppFrames.js";
 import MercbotTooltip from "./MercbotTooltip.vue";
@@ -32,7 +32,7 @@ const frameProps = {
 const { sources, framed, keepFrame } = useAppFrames(frameProps, { emit });
 
 // Dragging the header back down: the bar says it takes it, and letting go over the bar puts the app back there.
-const dragging = ref(null);
+const dragging = ref(false);
 let pressed = null;
 function press(event) {
   if (event.button !== 0 || event.target.closest("button")) return;
@@ -40,15 +40,14 @@ function press(event) {
   event.currentTarget.setPointerCapture(event.pointerId);
 }
 function move(event) {
-  if (!pressed) return;
-  if (!dragging.value && !movedEnough(pressed, event)) return;
-  if (!dragging.value) emit("dragging", true);
-  dragging.value = { x: event.clientX, y: event.clientY };
+  if (!pressed || dragging.value || !movedEnough(pressed, event)) return;
+  dragging.value = true;
+  emit("dragging", true);
 }
 function release(event) {
   const was = dragging.value;
   pressed = null;
-  dragging.value = null;
+  dragging.value = false;
   if (!was) return;
   emit("dragging", false);
   const over = document.elementFromPoint(event.clientX, event.clientY);
@@ -57,8 +56,15 @@ function release(event) {
 function cancel() {
   if (dragging.value) emit("dragging", false);
   pressed = null;
-  dragging.value = null;
+  dragging.value = false;
 }
+// Escape drops the drag: the app stays beside the chats.
+const escapeDrag = (event) => event.key === "Escape" && cancel();
+watch(dragging, (on) => {
+  if (on) window.addEventListener("keydown", escapeDrag);
+  else window.removeEventListener("keydown", escapeDrag);
+});
+onBeforeUnmount(() => window.removeEventListener("keydown", escapeDrag));
 </script>
 
 <template>

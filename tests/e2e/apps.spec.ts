@@ -61,6 +61,29 @@ test("a pinned app opens, a record is edited, and Activity shows the change", as
 test.describe("a draft", () => {
   test.use({ apiGuard: true });
 
+  // On a wide window a record opens beside its list (D-170); Reset starts that list again too, never leaving it on the
+  // copy Reset cleared.
+  test("Reset starts again the list beside an open record, as well as the record", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${HOME}/apps/contacts?version=draft`);
+    const banner = page.locator(".app-frame__draft");
+    await expect(banner).toContainText("Practice data");
+    await page.getByRole("row", { name: /Ana Ruiz/u }).click();
+    const list = page.getByTestId("app-list-pane");
+    await expect(list.getByRole("row", { name: /Ana Ruiz/u })).toBeVisible();
+    await page.getByRole("textbox", { name: "Notes" }).fill("Beside the record");
+    await page.locator(".app-form").getByRole("button", { name: "Save" }).click();
+    await expect(snackbar(page)).toHaveText("Saved Ana Ruiz");
+    // Open again: the list beside it shows the saved note.
+    await page.getByRole("row", { name: /Ana Ruiz/u }).first().click();
+    await expect(list.getByRole("row", { name: /Ana Ruiz/u })).toContainText("Beside the record");
+
+    await banner.getByRole("button", { name: "Reset" }).click();
+    await expect(snackbar(page)).toHaveText("Practice data reset: it's a fresh copy of the live records.");
+    await expect(list.getByRole("row", { name: /Ana Ruiz/u })).toBeVisible();
+    await expect(list.getByRole("row", { name: /Ana Ruiz/u })).not.toContainText("Beside the record");
+  });
+
   test("a draft preview works on practice data: Save shows in the list, Reset starts again, and Publish leaves it behind", async ({ page }) => {
     await page.goto(`${HOME}/apps/contacts?version=draft`);
     const banner = page.locator(".app-frame__draft");
@@ -150,14 +173,14 @@ test.describe("a draft", () => {
       await shell.chatRow(page, name).click();
       const card = shell.chat(page).getByRole("region", { name: `Draft of ${app.name}` });
       await expect(card).toContainText("Try it in Preview on practice data, then press Publish to start using it.");
-      await expect(card.getByRole("link", { name: "Preview" })).toBeVisible();
+      await expect(card.getByRole("button", { name: "Preview" })).toBeVisible();
       await card.getByRole("button", { name: "Publish" }).click();
       await expect(card).toContainText("Published as version 1.");
       await expect(card.getByRole("button", { name: "Publish" })).toHaveCount(0);
       const published = await knex("apps").where({ id: app.id }).first();
       expect([published.draft_version_id, published.live_version_id === null]).toEqual([null, false]);
       await page.goto(`${HOME}/apps/${app.slug}`);
-      await expect(page.getByRole("button", { name: "New item" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Add an item" })).toBeVisible();
       await expect(page.locator(".app-frame__draft")).toHaveCount(0);
     } finally {
       await knex.destroy();

@@ -18,7 +18,7 @@ import AppTile from "./AppTile.vue";
 import AppUpdateDialog from "./AppUpdateDialog.vue";
 import { APP_COLOURS } from "@/theme/palettes.js";
 import { useAppExit } from "./useAppExit.js";
-import { useOpenApp } from "./useOpenApps.js";
+import { opensInPlace, useOpenApp } from "./useOpenApps.js";
 import { useSnackbar } from "./useSnackbar.js";
 
 // The Apps area of a home (D-35): its apps, its tables and everything that changed. Owners and admins remove an app
@@ -37,6 +37,13 @@ useAppExit();
 // published opens its draft, where it's previewed and published.
 const openApp = useOpenApp();
 const firstScreen = (app) => (!app.liveVersionId && app.draftVersionId ? `/apps/${app.slug}?version=draft` : "");
+// A tile is a link to the app's address: a plain click opens it here, but not one its menu took, and a click asking for
+// another tab or window is the browser's.
+function openTile(event, app) {
+  if (!opensInPlace(event)) return;
+  event.preventDefault();
+  openApp(app, firstScreen(app));
+}
 const tab = computed({
   get: () => (["apps", "data", "activity", "templates", "scripts", "look"].includes(route.query.tab) ? route.query.tab : "apps"),
   set: (value) => router.replace({ query: { ...route.query, tab: value === "apps" ? undefined : value } })
@@ -236,7 +243,7 @@ async function newApp() {
             class="pa-4 apps-home__tile"
             :href="paths.page(`/apps/${app.slug}`)"
             :data-testid="`app-tile-${app.slug}`"
-            @click.prevent="openApp(app, firstScreen(app))"
+            @click="openTile($event, app)"
           >
             <div class="d-flex align-start ga-3">
               <AppTile :icon="app.icon" :color="app.color" :picture="app.picture" :size="44" />

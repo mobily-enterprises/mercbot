@@ -30,7 +30,7 @@ To go back, open the view and choose **Versions**, then **Restore** on the one y
 
 Everyone in your home can see every view from the moment it's saved, whichever chat it was asked for in, Public or Private, and every bot in the home can find it. Views, like apps, belong to the whole home, so there's nothing to share: an app can use a new view straight away.
 
-A view only shows figures that everyone in the home can already see in the Data tab.
+A view only shows figures that everyone in the home can already see in My data.
 
 ## Find a view again
 

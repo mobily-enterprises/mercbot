@@ -17,15 +17,17 @@ export const noApps = () => ({ apps: [], active: "", beside: "" });
 /** `app` opened (or shown again) at `path`, or at its last screen: it becomes the one on show, on its own screen. */
 export function opened(state, app, now, path = "") {
   const known = state.apps.find((each) => each.slug === app.slug);
+  // Only a screen inside the app is kept (D-202).
+  const named = Boolean(path) && insideApp(app.slug, path);
   const entry = {
     slug: app.slug,
     name: app.name || known?.name || app.slug,
     icon: app.icon || known?.icon || "",
     color: app.color || known?.color || "",
     picture: app.picture || known?.picture || "",
-    path: path || known?.path || `/apps/${app.slug}`,
+    path: named ? path : known?.path || `/apps/${app.slug}`,
     // When it was last opened at a screen named (a draft's Preview, a page's doorway): its frame goes there, loaded or not.
-    asked: path ? now : known?.asked || 0,
+    asked: named ? now : known?.asked || 0,
     usedAt: now
   };
   let apps = known ? state.apps.map((each) => (each.slug === app.slug ? entry : each)) : [...state.apps, entry];
@@ -53,6 +55,27 @@ export const besideChats = (state, slug) => (state.apps.some((each) => each.slug
 /** The app beside the chats back in the bar, still open. */
 export const backToBar = (state) => ({ ...state, beside: "" });
 
+/**
+ * Only the open apps the home still has (`slugs`, its apps and views, as read from `since`): one removed, or never the
+ * home's, goes. One opened or shown at `since` or later stays, as it may be newer than the read (made while it ran).
+ */
+export function knownOnly(state, slugs, since = Infinity) {
+  const known = new Set(slugs);
+  const apps = state.apps.filter((each) => known.has(each.slug) || each.usedAt >= since);
+  const kept = new Set(apps.map((each) => each.slug));
+  return {
+    apps,
+    active: kept.has(state.active) ? state.active : "",
+    beside: kept.has(state.beside) ? state.beside : ""
+  };
+}
+
+/** Where the bar's focus goes when `slug` closes: the next open app, else the one before, else "" (the chats). */
+export function neighbourOf(apps, slug) {
+  const at = apps.findIndex((each) => each.slug === slug);
+  return apps[at + 1]?.slug || apps[at - 1]?.slug || "";
+}
+
 /** `slug` on show again on its own screen (now its last use; no longer beside the chats), or the chats when "". */
 export function shown(state, slug, now) {
   if (!slug) return { ...state, active: "" };
@@ -64,10 +87,15 @@ export function shown(state, slug, now) {
   };
 }
 
-// A screen of app `slug`: its own address, or a path below it, with nothing a URL would read as another place.
+// A screen of app `slug` (a slug as the server makes them): its own address, or a path below it, with nothing a URL
+// would read as another place: no backslash (a slash to a URL) and no dot segment, written or percent-encoded (a step up
+// the address, which the browser takes). Its frame's address is this path, so nothing else is ever kept (D-202).
+const SLUG = /^[a-z0-9][a-z0-9-]*$/u;
+const DOT_SEGMENT = /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/iu;
 function insideApp(slug, path) {
   const base = `/apps/${slug}`;
-  if (typeof path !== "string" || path.includes("\\") || !path.startsWith(base)) return false;
+  if (typeof slug !== "string" || !SLUG.test(slug) || typeof path !== "string" || path.includes("\\") || !path.startsWith(base)) return false;
+  if (DOT_SEGMENT.test(path.split(/[?#]/u)[0])) return false;
   return path === base || /^[/?#]/u.test(path.slice(base.length));
 }
 
@@ -86,7 +114,8 @@ export function readOpenApps(home, storage = globalThis.localStorage) {
   try {
     const kept = JSON.parse(storage?.getItem(KEY(home)) || "null");
     if (!kept || !Array.isArray(kept.apps)) return noApps();
-    const apps = kept.apps.filter((each) => each && typeof each.slug === "string" && typeof each.path === "string").slice(0, OPEN_MOST);
+    // Only a screen inside its app: the path is the app's frame's address.
+    const apps = kept.apps.filter((each) => each && insideApp(each.slug, each.path)).slice(0, OPEN_MOST);
     const known = (slug) => apps.some((each) => each.slug === slug);
     return { apps, active: known(kept.active) ? kept.active : "", beside: known(kept.beside) && kept.beside !== kept.active ? kept.beside : "" };
   } catch {
@@ -108,7 +137,7 @@ const homes = new Map();
 /**
  * A home's open apps on this device, shared by everything that shows or opens them: `state` ({ apps, active, beside })
  * and `open`, `close`, `show`, `hide`, `beside` (keep one beside the chats), `back` (to the bar), `at` (a screen or a
- * title an app told), and `live()`.
+ * title an app told), `keepKnown` (the home's apps as read), and `live()`.
  * @param {string} home the home's slug
  */
 export function useOpenApps(home) {
@@ -129,9 +158,19 @@ export function useOpenApps(home) {
     beside: (slug) => set(besideChats(state, slug)),
     back: () => set(backToBar(state)),
     at: (slug, change) => set(told(state, slug, change)),
+    // The home's apps as read from `since` (`slugs`): the bar keeps only those, and any opened since.
+    keepKnown: (slugs, since) => set(knownOnly(state, slugs, since)),
     live: () => liveSlugs(state)
   };
 }
+
+/**
+ * Whether a click on a link to an app (an App Center tile) opens it here, the one way: not when a control inside took
+ * the click (the tile's menu), nor when it asks the browser for another tab or window, which opens the app's address.
+ * @param {MouseEvent} event
+ */
+export const opensInPlace = (event) => !event.defaultPrevented && event.button === 0 &&
+  !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 
 /**
  * The one way to open an app (D-202): wherever it's opened from (the sidebar, App Center, a chat's card, Settings), it

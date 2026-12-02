@@ -5,9 +5,8 @@ import { useOpenApps } from "../apps/useOpenApps.js";
 
 /**
  * The home's open apps as the shell shows them (D-185, D-202): each in the bar at the foot of the page, the one on show
- * on its own screen above it, and on a computer one kept beside the chats. Closing one takes it out of the bar. A place
- * in Mercbot outside the app that an open app goes to (Ask Builder's chat, a link to a chat) opens here, in the chats,
- * which come back on show.
+ * on its own screen above it, and on a computer one kept beside the chats. A place in Mercbot outside the app that an
+ * open app goes to (Ask Builder's chat, a link to a chat) opens here, in the chats, which come back on show.
  * @param {{ home: string, router: import("vue-router").Router }} options
  */
 export function useAppDock({ home, router }) {
@@ -32,7 +31,6 @@ export function useAppDock({ home, router }) {
     live,
     besideApp,
     go,
-    homeBase: computed(() => paths.page("/").replace(/\/$/u, "")),
-    closeApp: (slug) => openApps.close(slug)
+    homeBase: computed(() => paths.page("/").replace(/\/$/u, ""))
   };
 }

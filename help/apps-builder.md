@@ -152,7 +152,7 @@ If the home picks another Builder later, the new one joins every app's chat by i
 
 You never edit an app's screens, formulas or scripts by hand. You can:
 
-- add, edit and mark records obsolete, on the app's screens and in the **Data** tab
+- add, edit and mark records obsolete, on the app's screens and in **My data**
 - publish a draft, and restore an earlier version
 - remove a field, after seeing what uses it (see [Your data](/help/apps-data))
 - pin apps to your sidebar

@@ -1,7 +1,8 @@
 <script setup>
-import { ref } from "vue";
+import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 import AppTile from "../apps/AppTile.vue";
 import { frameKey, useAppFrames } from "../apps/useAppFrames.js";
+import { neighbourOf } from "../apps/useOpenApps.js";
 import MercbotTooltip from "./MercbotTooltip.vue";
 import { pressMoved } from "./appDrag.js";
 
@@ -54,6 +55,35 @@ let held = false;
 const letGo = () => clearTimeout(holding);
 const offer = (app, event) => { menu.value = { open: true, app, target: event.currentTarget }; };
 
+// The keyboard's focus in the bar (D-202). Each button, by its app's slug ("" the chats'). Closing an app from the bar
+// (Delete, its menu, its ×) moves the focus to the next app, else the one before, else the chats. The focus that was in
+// an app that leaves the screen (its own Back to chats, Back to the bar beside the chats, its own close there) or in the
+// menu as it closes (Escape) comes back to the app's button, or the chats' when the app has closed (from the menu, Close
+// app has already moved it on).
+const buttons = new Map();
+const keepButton = (slug) => (element) => (element ? buttons.set(slug, element) : buttons.delete(slug));
+const focusButton = (slug) => nextTick(() => (buttons.get(slug) || buttons.get(""))?.focus());
+const layer = ref(null);
+const focusLost = (around = null) => {
+  const focused = document.activeElement;
+  return !focused || focused === document.body || Boolean(around?.contains(focused));
+};
+function close(slug) {
+  const next = neighbourOf(props.apps, slug);
+  emit("close", slug);
+  focusButton(next);
+}
+watch(() => props.active, (now, before) => {
+  if (before && !now && focusLost(layer.value)) focusButton(before);
+});
+watch(() => props.beside, (now, before) => {
+  if (before && !now && focusLost()) focusButton(before);
+});
+watch(() => menu.value.open, (open) => {
+  const { app } = menu.value;
+  if (!open && app && (focusLost() || document.activeElement.closest(".v-overlay__content"))) nextTick(() => buttons.get(app.slug)?.focus());
+});
+
 // A computer's drag of an app's icon: once it has moved far enough, a picture of the icon follows the pointer and the
 // drop target shows; let go over it, the app goes beside the chats.
 const dragging = ref(null);
@@ -97,6 +127,17 @@ function cancel() {
   dragging.value = null;
   pressed = null;
 }
+// Escape drops a drag where it started; the click that ends it doesn't show the app.
+function escapeDrag(event) {
+  if (event.key !== "Escape") return;
+  cancel();
+  held = true;
+}
+watch(() => Boolean(dragging.value), (on) => {
+  if (on) window.addEventListener("keydown", escapeDrag);
+  else window.removeEventListener("keydown", escapeDrag);
+});
+onBeforeUnmount(() => window.removeEventListener("keydown", escapeDrag));
 function tap(slug) {
   if (held) {
     held = false;
@@ -104,11 +145,17 @@ function tap(slug) {
   }
   emit("show", slug);
 }
-const besideLabel = (app) => `${app.name}${app.slug === props.beside ? ", beside the chats" : ""}. ${props.computer ? "Drag it to the right to keep it beside the chats; right click" : "Press and hold"} for more`;
+// Each app's name for a screen reader: whether it's beside the chats, and how to reach its menu (Shift+F10 is the
+// keyboard's right click); one already beside the chats isn't told to go there.
+function appLabel(app) {
+  if (!props.computer) return `${app.name}. Press and hold for more`;
+  if (app.slug === props.beside) return `${app.name}, beside the chats. Right click or Shift+F10 for more`;
+  return `${app.name}. Drag it to the right to keep it beside the chats; right click or Shift+F10 for more`;
+}
 </script>
 
 <template>
-  <div v-show="active" class="mb-switcher__layer" :style="besideWidth ? { right: `${besideWidth}px` } : undefined">
+  <div v-show="active" ref="layer" class="mb-switcher__layer" :style="besideWidth ? { right: `${besideWidth}px` } : undefined">
     <iframe
       v-for="app in framed"
       v-show="app.slug === active"
@@ -141,6 +188,7 @@ const besideLabel = (app) => `${app.name}${app.slug === props.beside ? ", beside
           :aria-current="!active ? 'page' : undefined"
           aria-label="Chats"
           data-testid="switcher-chats"
+          :ref="keepButton('')"
           @click="emit('show', '')"
         >
           <span class="mb-switcher__pill"><v-icon icon="$chat" size="22" /></span>
@@ -154,31 +202,34 @@ const besideLabel = (app) => `${app.name}${app.slug === props.beside ? ", beside
           v-bind="computer ? tip : {}"
           type="button"
           class="mb-switcher__item"
-          :class="{ 'mb-switcher__item--on': app.slug === active, 'mb-switcher__item--beside': app.slug === beside }"
+          :class="{ 'mb-switcher__item--on': app.slug === active }"
           :aria-current="app.slug === active ? 'page' : undefined"
-          :aria-label="besideLabel(app)"
-          aria-keyshortcuts="Delete"
+          :aria-label="appLabel(app)"
+          aria-keyshortcuts="Delete Shift+F10"
           :data-testid="`switcher-${app.slug}`"
+          :ref="keepButton(app.slug)"
           @pointerdown="press(app, $event)"
           @pointermove="move"
           @pointerup="release"
           @pointercancel="cancel"
           @pointerleave="letGo"
           @contextmenu.prevent="offer(app, $event)"
-          @keydown.delete.prevent="emit('close', app.slug)"
+          @keydown.delete.prevent="close(app.slug)"
+          @keydown.shift.f10.prevent="offer(app, $event)"
           @click="tap(app.slug)"
         >
           <span class="mb-switcher__pill">
             <AppTile :icon="app.icon || 'apps'" :color="app.color || 'secondary'" :picture="app.picture || null" :size="24" />
           </span>
           <span v-if="app.slug === beside" class="mb-switcher__beside" aria-hidden="true"><v-icon icon="$sideNavigation" size="12" /></span>
-          <span v-if="computer" class="mb-switcher__close" aria-hidden="true" :title="`Close ${app.name}`" @pointerdown.stop @click.stop="emit('close', app.slug)">
+          <span v-if="computer" class="mb-switcher__close" aria-hidden="true" :title="`Close ${app.name}`" @pointerdown.stop @click.stop="close(app.slug)">
             <v-icon icon="$close" size="12" />
           </span>
         </button>
       </template>
     </MercbotTooltip>
-    <v-menu v-model="menu.open" :target="menu.target" location="top" content-class="mb-popover">
+    <!-- A context menu: it takes the focus as it opens, so the arrows and Enter work it from the keyboard. -->
+    <v-menu v-model="menu.open" :target="menu.target" location="top" context-menu content-class="mb-popover">
       <v-list v-if="menu.app" density="compact">
         <v-list-subheader>{{ menu.app.name }}</v-list-subheader>
         <v-list-item
@@ -187,7 +238,7 @@ const besideLabel = (app) => `${app.name}${app.slug === props.beside ? ", beside
           title="Keep beside the chats"
           @click="emit('beside', menu.app.slug)"
         />
-        <v-list-item prepend-icon="$close" title="Close app" @click="emit('close', menu.app.slug)" />
+        <v-list-item prepend-icon="$close" title="Close app" @click="close(menu.app.slug)" />
       </v-list>
     </v-menu>
   </nav>

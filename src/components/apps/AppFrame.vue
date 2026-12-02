@@ -66,7 +66,7 @@ const paths = usePaths();
 
 const home = computed(() => String(route.params.workspaceSlug || ""));
 const slug = computed(() => String(route.params.slug || ""));
-// Kept open beside the chats or over them, or in a window of its own (D-185): read once, as the page loads.
+// Kept open, on its own screen above the bar or beside the chats (D-185, D-202): read once, as the page loads.
 const embed = { ...embedMode({ search: globalThis.window?.location?.search || "" }), slug: slug.value };
 const version = computed(() => (route.query.version === "draft" ? "draft" : "live"));
 const loaded = shallowRef(null);
@@ -95,8 +95,8 @@ const stopForgetting = router.afterEach((to) => {
 onBeforeRouteLeave((to) => {
   const stepBack = popped;
   popped = false;
-  // Kept open beside the chats, over them or in a window (D-185), a place outside the app (Ask Builder's chat, a link to a
-  // chat) opens in the chats around it, and the app stays where it is; a window whose Mercbot is gone goes there itself.
+  // Kept open (D-185, D-202), a place outside the app (Ask Builder's chat, a link to a chat) opens in the chats around
+  // it, and the app stays where it is; with no page around it to tell, it goes there itself.
   if (embed.mode && tellParent({ action: "go", slug: embed.slug, path: to.fullPath })) return false;
   if (embed.mode) return true;
   if (!asksBeforeLeaving({ popped: stepBack, to: to.fullPath, app: paths.page(`/apps/${slug.value}`) })) return true;
@@ -120,7 +120,7 @@ onBeforeRouteUpdate((to, from) => {
   const toList = up && paneRuntime.value && fromKey === shownKey.value ? screenLocation(paneRuntime.value.screenKey, paneShownParams.value) : null;
   const instead = up && !toList ? upInstead(definition.value, fromKey) : null;
   const leavesDraft = sameApp && from.query.version === "draft" && to.query.version !== "draft" && !goingLive;
-  // Kept open beside the chats or in a window, it stays so on every move between its screens (D-185).
+  // Kept open, it stays so on every move between its screens (D-185, D-202).
   const leavesEmbed = Boolean(embed.mode) && to.query.in !== embed.mode;
   if (!toList && !instead && !leavesDraft && !leavesEmbed) return true;
   const path = toList ? toList.path : instead ? `${base}/${instead}` : to.path;
@@ -167,7 +167,6 @@ const settingsShown = computed(() => Boolean(loaded.value?.definition) && shownK
 const below = computed(() => (settingsShown.value || Boolean(runtime.value?.screen ?? screen.value)) && belowTop(definition.value, shownKey.value));
 const { label: exitWords, leave } = useAppExit(() => paths.page(`/apps/${slug.value}`), { closes: () => !below.value, embed });
 
-// A note handed over by the page that opened this app (say, after installing a template).
 // A note left for this app's next load, such as its template's draft just installed (appEmbed.js leaveNotice).
 const notice = takeNotice(slug.value);
 if (notice) notify(notice.text, notice.color);
@@ -237,7 +236,7 @@ async function loadApp() {
     // "Today" in the app's formulas is in the home's time zone (D-140).
     useTimeZoneSource(() => next.timeZone || "UTC");
     loaded.value = next;
-    // The page around an embedded app shows its name and icon on its tab or in its bar (D-185).
+    // The page around an embedded app shows its name and icon in the bar and beside the chats (D-185, D-202).
     if (embed.mode === "panel" && next.app) {
       tellParent({ action: "title", slug: embed.slug, name: next.app.name, icon: next.app.icon || "", color: next.app.color || "", picture: next.app.picture || "" });
     }
@@ -269,6 +268,8 @@ const runs = ref(0);
 // progress line while that takes long enough to notice. A newer move wins: an older one still reading is dropped.
 const switching = ref(false);
 let opening = 0;
+// The screens still reading their first answers (openScreen), not yet on show.
+let stillOpening = [];
 /** A screen of the app as it runs, whose buttons' effects are its own. */
 function screenRuntime(key, params) {
   const made = createScreenRuntime({ slug: slug.value, version: version.value, tables: loaded.value.tables, screen: expandLines(definition.value.screens[key]), screens: definition.value.screens, screenKey: key, params, onEffects: (result) => carryOut(result, made), onError, functions: functions.value, me: loaded.value.me ?? null, people: loaded.value.people ?? [] });
@@ -293,6 +294,7 @@ async function openScreen() {
   const kept = paneShowing(key, params);
   const next = kept || screenRuntime(key, params);
   const pane = paneFor(key, params);
+  stillOpening = [kept ? null : next, pane?.fresh ? pane.made : null].filter(Boolean);
   switching.value = Boolean(runtime.value);
   await Promise.all([kept ? null : next.loadAll(), pane?.fresh ? pane.made.loadAll() : null]);
   if (turn !== opening) {
@@ -300,6 +302,7 @@ async function openScreen() {
     if (pane?.fresh) pane.made.stop();
     return;
   }
+  stillOpening = [];
   // The screens before these read nothing more, even what they were still waiting for.
   for (const before of [runtime.value, paneRuntime.value]) if (before && before !== next && before !== pane?.made) before.stop();
   if (paneRuntime.value === next) showPane(null);
@@ -453,11 +456,20 @@ const onScreen = () => screenSnapshot({
   notice: lastSaid.value
 });
 
+// The screen on show, the list beside it and any screen still opening read nothing more: Reset and Publish clear the copy
+// they read (D-71). A screen still opening is dropped, never shown, and the list closes, so the screen opens a fresh one.
+function stopReading() {
+  opening += 1;
+  for (const made of [runtime.value, ...stillOpening]) made?.stop();
+  stillOpening = [];
+  closePane();
+}
+
 // Reset: the practice data starts again from the live records as they are now.
 async function resetPractice() {
   resetting.value = true;
   // Reads still on their way read the copy Reset clears (D-71): they stop, and the screen reads the new copy after.
-  runtime.value?.stop();
+  stopReading();
   try {
     await appsApi.resetPractice(slug.value);
     notify("Practice data reset: it's a fresh copy of the live records.");
@@ -472,7 +484,7 @@ async function resetPractice() {
 async function publish() {
   publishing.value = true;
   // The draft's reads still on their way are no longer needed, and publishing clears the copy they read (D-71).
-  runtime.value?.stop();
+  stopReading();
   try {
     const result = await appsApi.publish(slug.value);
     notify(`Published as version ${result.number}.`);
@@ -502,7 +514,7 @@ async function publish() {
           <ViewActions
             v-if="isView"
             :loaded="loaded"
-            :full-page-link="false"
+            :opens="false"
             @restored="reopenApp"
             @retired="router.push(paths.page('/apps'))"
           />

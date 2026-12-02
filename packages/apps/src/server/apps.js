@@ -76,7 +76,7 @@ const toApp = (record) => ({
  * @param {object} options
  */
 export async function liveAndDraftVersions({ apps, appVersions }, filters, options) {
-  const found = await apps.queryAll({ filters, sort: ["name"] }, passedOn(options));
+  const found = await apps.queryAll({ filters, sort: ["name"], fields: ["name", "slug", "liveVersionId", "draftVersionId"] }, passedOn(options));
   const ids = found.flatMap((app) => [app.liveVersionId, app.draftVersionId]).filter(Boolean).map(String);
   const versions = ids.length ? await appVersions.queryAll({ filters: { id: ids } }, passedOn(options)) : [];
   const byId = new Map(versions.map((version) => [String(version.id), version]));
@@ -209,8 +209,8 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   /** One app or view of the home by id, retired or not (`kind` narrows it), for the bots' chats and settings. */
   async function findApp(appId, options, { kind } = {}) {
     const { records: [app] } = await appRows.query(
-      { filters: { id: String(appId || ""), ...(kind ? { kind } : {}) }, page: { size: 1 } },
-      { ...passedOn(options), fields: ["id", "name", "slug", "kind"] }
+      { filters: { id: String(appId || ""), ...(kind ? { kind } : {}) }, fields: ["id", "name", "slug", "kind"], page: { size: 1 } },
+      passedOn(options)
     );
     return app ? { id: app.id, name: app.name, slug: app.slug, kind: app.kind ?? "app" } : null;
   }
@@ -218,8 +218,8 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   /** The home's views whose name has the text, in name order (D-55): every one, whoever's chat made it (D-66). */
   async function searchViews(text, options, { limit = 5 } = {}) {
     const { records: views } = await appRows.query(
-      { filters: { kind: "view", retired: false, nameHas: String(text) }, sort: ["name"], page: { size: limit } },
-      { ...passedOn(options), fields: ["slug", "name"] }
+      { filters: { kind: "view", retired: false, nameHas: String(text) }, sort: ["name"], fields: ["slug", "name"], page: { size: limit } },
+      passedOn(options)
     );
     return views.map(({ slug, name }) => ({ slug, name }));
   }

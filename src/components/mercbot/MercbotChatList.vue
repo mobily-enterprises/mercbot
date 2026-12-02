@@ -39,7 +39,7 @@ const props = defineProps({
   // People's +, when a copy built on Mercbot gives one (extensions.js peopleActions) and the person may use it.
   peopleActions: { type: Array, default: () => [] },
   // The person's pinned apps and the apps whose bot they talk to (usePinnedApps' sidebarApps), each { id, name, icon,
-  // color, picture, selected, detail, unread, mentioned, opensChat }: their own section, above People.
+  // color, picture, selected, unread, opensChat }: their own section, above People.
   apps: { type: Array, default: () => [] },
   homeName: { type: String, default: "" }
 });
@@ -415,9 +415,7 @@ const SECTIONS = computed(() => [
           <MercbotSidebarRow
             :label="app.name"
             :name="app.name"
-            :detail="app.detail"
             :unread="app.unread"
-            :mentioned="app.mentioned"
             :selected="app.selected"
             @click="emit('open-app', app)"
           >

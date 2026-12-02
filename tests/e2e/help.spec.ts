@@ -17,13 +17,13 @@ test("a help page reads on a phone: the page first, nothing wider than the scree
     scrollWidth: document.documentElement.scrollWidth,
     titleTop: document.querySelector(".mb-help__title")!.getBoundingClientRect().top,
     navTop: document.querySelector(".mb-help__nav")!.getBoundingClientRect().top,
-    // How far past its box each table reaches: the settings table is wider than a phone.
+    // How far past its box each table reaches: a long name in a cell breaks, so even the settings table fits a phone.
     tableOverflows: [...document.querySelectorAll(".mb-help__table")].map((box) => box.scrollWidth - box.clientWidth)
   }));
   expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.width);
   expect(geometry.navTop).toBeGreaterThan(geometry.titleTop);
-  // So that table scrolls inside its own box instead of widening the page.
-  expect(Math.max(...geometry.tableOverflows)).toBeGreaterThan(0);
+  // Each table fits the phone's width, none of its cells cut off at a scroller's edge.
+  expect(Math.max(...geometry.tableOverflows)).toBe(0);
 
   await page.locator(".mb-help__nav a", { hasText: "Security overview" }).click();
   await expect(page).toHaveURL(/\/help\/security$/u);

@@ -45,20 +45,21 @@ describe("the bar of open apps", () => {
     expect(html).toMatch(/aria-current="page"[^>]*aria-label="Pet care\. Press and hold for more"/u);
   });
 
-  it("on a computer, says an app can be dragged beside the chats, and closes from the mouse's × or the keyboard's Delete", async () => {
+  it("on a computer, says an app can be dragged beside the chats, opens its menu from Shift+F10 as from a right click, and closes from the mouse's × or the keyboard's Delete", async () => {
     const html = await bar({ active: "", computer: true });
-    expect(html).toContain('aria-label="Budget. Drag it to the right to keep it beside the chats; right click for more"');
+    expect(html).toContain('aria-label="Budget. Drag it to the right to keep it beside the chats; right click or Shift+F10 for more"');
     const items = [...html.matchAll(/<button[^>]*data-testid="switcher-(pets|budget|trips)"[^>]*>([\s\S]*?)<\/button>/gu)];
     expect(items).toHaveLength(3);
     // The × is inside the app's button, so it isn't a button of its own (nested buttons are invalid).
     expect(items.filter(([, , inside]) => inside.includes("<button"))).toEqual([]);
     expect(items.map(([, , inside]) => /mb-switcher__close/u.test(inside))).toEqual([true, true, true]);
-    expect(items.map(([tag]) => tag.match(/aria-keyshortcuts="([^"]*)"/u)?.[1])).toEqual(["Delete", "Delete", "Delete"]);
+    expect(items.map(([tag]) => tag.match(/aria-keyshortcuts="([^"]*)"/u)?.[1])).toEqual(["Delete Shift+F10", "Delete Shift+F10", "Delete Shift+F10"]);
   });
 
   it("marks the app beside the chats, by its words and a mark, and keeps no frame of it above the bar", async () => {
     const html = await bar({ active: "", beside: "pets", computer: true });
-    expect(html).toContain('aria-label="Pet care, beside the chats. Drag it to the right to keep it beside the chats; right click for more"');
+    // Already beside the chats, it isn't told to go there.
+    expect(html).toContain('aria-label="Pet care, beside the chats. Right click or Shift+F10 for more"');
     expect(html.match(/mb-switcher__beside/gu)).toHaveLength(1);
     expect(frames(html)).toEqual([]);
   });

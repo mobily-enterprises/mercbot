@@ -1,4 +1,4 @@
-import { connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, expectRefusal, HOME, homeApi, openShell, seedChat, seedMessage, shell, test, type Page } from "./harness";
 
 // Apps kept open (D-185, D-202), and a chat's computer minimised (D-197), on the Test Preview target: its fixtures give the
 // owner's home a published Contacts app pinned in the sidebar (Ana Ruiz, Ben Okafor, Carla Mendes; tabs People and
@@ -6,8 +6,13 @@ import { connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, test,
 // open apps at the foot of the page, which stays over a reload; its close comes back to the chats and keeps it in the
 // bar; a place outside it (Ask Builder's chat) opens in the chats. On a computer it can be dragged beside the chats, and
 // put back in the bar by its button or by dragging its header down. On a phone the bar is the same, with a long press to
-// close. A chat's computer minimised is a small card while the person chats, one at a time. The tests change no records;
-// the last makes two chats of its own and deletes them.
+// close. A chat's computer minimised is a small card while the person chats, one at a time. In App Center a tile's menu
+// doesn't open its app and a Ctrl+click opens the app's address in a new tab; an app removed there leaves the bar; the
+// Scripts tab says when its list didn't load, with Try again, and then lists the scripts (the fixtures' Leads app has
+// some). The sidebar's Apps rows are each app's name alone, never its chat's last words. The tests change no records,
+// but these: the computer's makes two chats of its own and deletes them; the removal removes the fixtures' Second report
+// app and brings it back; the sidebar's make the person's chat with the Orders app's bot, as its chat button does, when
+// they have none, with a message of theirs, and delete what they made.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/apps-kept-open.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
@@ -191,4 +196,128 @@ test("a computer minimised is a small card while the person chats, and opening a
     }
     await knex.destroy();
   }
+});
+
+test("in App Center, a tile's App menu opens the menu and doesn't open the app", async ({ page }) => {
+  await noAppsOpen(page);
+  await page.goto(`${HOME}/apps`);
+  await page.getByTestId("app-tile-orders").getByRole("button", { name: "App menu" }).click();
+  await expect(page.locator(".v-overlay--active .mb-popover .v-list-item-title")).toHaveText(["Pin to sidebar", "Rename", "Change picture", "Remove app"]);
+  await expect(page).toHaveURL(new RegExp(`${HOME}/apps$`, "u"));
+  await expect(page.locator('[data-testid^="switcher-frame-"]')).toHaveCount(0);
+});
+
+test("in App Center, a Ctrl+click on a tile opens the app's address in a new tab and App Center stays", async ({ page }) => {
+  await noAppsOpen(page);
+  await page.goto(`${HOME}/apps`);
+  const opened = page.context().waitForEvent("page");
+  await page.getByTestId("app-tile-orders").click({ modifiers: ["ControlOrMeta"] });
+  const tab = await opened;
+  await expect(tab).toHaveURL(new RegExp(`${HOME}/apps/orders$`, "u"));
+  await expect(page).toHaveURL(new RegExp(`${HOME}/apps$`, "u"));
+  await expect(page.locator('[data-testid^="switcher-frame-"]')).toHaveCount(0);
+  await tab.close();
+});
+
+test("an app open in the bar and removed in App Center is gone from the bar when the home comes back", async ({ page }) => {
+  // The removed app's frame, loaded with the home before the bar drops it, may ask for it once.
+  expectRefusal(`404 GET /api${HOME}/apps/second-report`);
+  let removed = false;
+  try {
+    await noAppsOpen(page);
+    await page.goto(`${HOME}/apps`);
+    await page.getByTestId("app-tile-second-report").click();
+    await expect(bar(page).getByTestId("switcher-second-report")).toHaveAttribute("aria-current", "page");
+
+    await page.goto(`${HOME}/apps`);
+    await page.getByTestId("app-tile-second-report").getByRole("button", { name: "App menu" }).click();
+    await page.locator(".v-overlay--active .mb-popover .v-list-item", { hasText: "Remove app" }).click();
+    await expect(shell.question(page).locator(".mb-confirm__title")).toHaveText("Remove Second report?");
+    await shell.question(page).getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.locator(".v-snackbar__content")).toHaveText("Second report is removed. Bring it back any time from Removed.");
+    removed = true;
+
+    await openShell(page);
+    await expect.poll(() => kept(page)).toEqual({ apps: [], active: "", beside: "" });
+    await expect(bar(page)).toHaveCount(0);
+
+    // As it was: back from App Center's Removed.
+    await page.goto(`${HOME}/apps`);
+    await page.getByRole("radio", { name: "Removed" }).or(page.locator(".v-chip", { hasText: "Removed" })).first().click();
+    await page.locator('[data-removed="second-report"]').getByRole("button", { name: "Bring back" }).click();
+    await expect(page.locator(".v-snackbar__content")).toHaveText("Second report is back.");
+    removed = false;
+  } finally {
+    if (removed) await (await homeApi(page)).answer("POST", "/apps/retired/second-report/bring-back").catch(() => null);
+  }
+});
+
+test("on a phone, App Center's Scripts tab says when the scripts didn't load, and Try again lists them", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noAppsOpen(page);
+  // The scripts' list fails until it's let through, however often the page asks.
+  let failing = true;
+  expectRefusal(`500 GET /api${HOME}/apps-scripts`);
+  await page.route("**/apps-scripts**", (route) => (failing
+    ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "The scripts are out of reach." }) })
+    : route.fallback()));
+  await page.goto(`${HOME}/apps?tab=scripts`);
+  const problem = page.getByTestId("scripts-problem");
+  await expect(problem.locator(".v-alert__content")).toHaveText("The scripts are out of reach.");
+  await expect(page.locator('[data-testid^="scripts-app-"]')).toHaveCount(0);
+
+  failing = false;
+  await problem.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByTestId("scripts-app-leads")).toHaveText("Leads");
+  await expect(problem).toHaveCount(0);
+});
+
+/**
+ * `run` with the person's chat with the Orders app's bot (D-147) holding a message of theirs, which a row showing its
+ * chat's last words would show: made as the app's chat button makes it, once the home's main bot is there, when they had
+ * none. The message goes afterwards, and the chat too when this made it.
+ */
+async function withOrdersChat(page: Page, run: (said: string) => Promise<void>) {
+  const knex = connectTestDb();
+  let chatId = "";
+  let made = false;
+  let message = "";
+  try {
+    await openShell(page);
+    const home = await knex("workspaces").where({ slug: HOME.split("/").pop() }).first();
+    const [homeId, me] = [String(home.id), String(home.owner_user_id)];
+    const api = await homeApi(page);
+    const orders = (await api.get("/apps")).apps.find((app: { slug: string }) => app.slug === "orders");
+    const had = await knex("conversations").where({ bot_app_id: String(orders.id), made_by: me }).first("id");
+    await expect.poll(async () => (await api.answer("POST", "/apps/orders/bot-chat")).status(), { message: "the home's main bot takes the Orders app's chat" }).toBe(200);
+    chatId = String((await api.post("/apps/orders/bot-chat")).chat.id);
+    made = !had;
+    const said = `Order more paper ${Date.now().toString(36)}`;
+    message = await seedMessage(knex, { homeId, chatId, userId: me, body: { text: said } });
+    await run(said);
+  } finally {
+    if (page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
+    if (message) await knex("messages").where({ id: message }).del();
+    if (made) await knex("conversations").where({ id: chatId }).del();
+    await knex.destroy();
+  }
+}
+
+test("on a computer, the sidebar's Apps rows show each app's name alone, not its chat's last words", async ({ page }) => {
+  await withOrdersChat(page, async (said) => {
+    await noAppsOpen(page);
+    // Orders isn't pinned: its row is there for its chat.
+    await expect(shell.appRow(page, "Orders")).toHaveText("Orders");
+    await expect(shell.section(page, "Apps")).not.toContainText(said);
+  });
+});
+
+test("on a phone, the drawer's Apps rows show each app's name alone, not its chat's last words", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await withOrdersChat(page, async (said) => {
+    await noAppsOpen(page);
+    await page.getByRole("button", { name: "Your chats" }).first().click();
+    await expect(shell.appRow(page, "Orders")).toHaveText("Orders");
+    await expect(shell.section(page, "Apps")).not.toContainText(said);
+  });
 });

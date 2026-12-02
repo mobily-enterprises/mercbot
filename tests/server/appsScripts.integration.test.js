@@ -183,6 +183,8 @@ test("scripts: saving, buttons, data, rules, functions, jobs and the web", async
   assert.deepEqual([closeDeal.app.slug, closeDeal.lastRun.ok], ["sales", true]);
   const sales = await knex("apps").where({ workspace_id: workspaceId, slug: "sales" }).first("name", "icon", "color", "picture");
   assert.deepEqual(closeDeal.app, { slug: "sales", ...sales });
+  // Someone in another home sees none of this home's scripts, nor its apps' names and looks.
+  assert.deepEqual(await scripts.overview({}, home.memberOptions(userId, { id: String(Number(workspaceId) + 1000000), slug: "elsewhere" })), []);
   // Only one kind when asked (the home's recurring tasks read its jobs, D-132): close_deal is a button's.
   assert.deepEqual((await scripts.overview({ kind: "job" }, options)).map((script) => script.key), []);
   assert.deepEqual((await scripts.overview({ kind: "action" }, options)).map((script) => script.key), ["close_deal"]);

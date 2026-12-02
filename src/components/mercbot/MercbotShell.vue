@@ -1,5 +1,5 @@
 <script setup>
-import { computed, provide, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
 import { loadBuilderBot } from "./builderBot.js";
 import { useRoute, useRouter } from "vue-router";
 import { useWebPlacementContext } from "@jskit-ai/shell-web/client/placement";
@@ -320,6 +320,11 @@ function onComputer(news) {
 function focusComposer() {
   chatPanel.value?.focusComposer();
 }
+// The last app closed from the bar takes the bar with it (D-202): the keyboard's focus, which was on its button, goes to
+// the chat's message box rather than to nowhere.
+watch(() => dock.state.apps.length, (now, before) => {
+  if (before && !now) nextTick(() => (!document.activeElement || document.activeElement === document.body) && focusComposer());
+});
 
 // Edit goes through the chat: the composer gets a request naming the routine, in the chat it's in.
 async function editRoutine(routine) {
@@ -351,8 +356,8 @@ const { liveView, liveBot, openComputer, minimise: minimiseLive, restore: restor
   useLiveView({ store, work, chatBotFace, chatLeader, reportFailure });
 /** A chat's computer opened from its details: to watch, or taken over (D16). */
 const openLive = (target) => (target.control ? takeOver(target) : openComputer(target));
-// The live view full screen; minimised (D-185) it's a small card at the chat's top right, left of the apps' panel and the
-// details when they show, and the shell's keys work again.
+// The live view full screen; minimised (D-185) it's a small card at the chat's top right, left of the app beside the chats
+// and the details when they show, and the shell's keys work again.
 const liveFull = computed(() => (liveView.value && !liveView.value.minimised ? liveView.value : null));
 const liveCorner = computed(() => {
   const beside = (geometry.value.dockVisible ? geometry.value.dockWidth : 0) + (detailsShown.value && geometry.value.detailsVisible ? geometry.value.detailsWidth : 0);
@@ -670,7 +675,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             :width="geometry.dockVisible ? geometry.dockWidth : DOCK_MIN"
             :app="dock.besideApp.value"
             :home-base="dock.homeBase.value"
-            @close="dock.closeApp"
+            @close="dock.openApps.close"
             @back="dock.openApps.back()"
             @told="dock.openApps.at"
             @resize="resizeDock"
@@ -720,7 +725,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           :receiving="barReceiving"
           :beside-width="dockShown && geometry.dockVisible ? geometry.dockWidth : 0"
           @show="$event ? dock.openApps.show($event) : dock.openApps.hide()"
-          @close="dock.closeApp"
+          @close="dock.openApps.close"
           @hide="dock.openApps.hide()"
           @told="dock.openApps.at"
           @go="dock.go"

@@ -186,7 +186,7 @@ test.afterAll(async () => {
 test("the live view shows the chat's computer through x11vnc's Unix socket, follows its pages, and x11vnc opens no TCP port", async ({ page }) => {
   await manager!.wake(COMPUTER);
   await manager!.browse(COMPUTER, `${site}/bot/left`);
-  const { socketPath } = manager!.screen(COMPUTER)!;
+  const { socketPath } = (await manager!.screen(COMPUTER))!;
   const pid = x11vncOf(socketPath);
   expect(pid, `an x11vnc serves ${socketPath}`).toBeGreaterThan(0);
   expect(tcpListening(pid), "x11vnc listens on no TCP port, IPv4 or IPv6 (D-68)").toEqual([]);
@@ -219,9 +219,11 @@ async function errorsDuring(work: (screenLines: () => string[]) => Promise<void>
 test("a screen server that stops by itself while the computer is awake is logged and starts again, and the view shows the screen", async ({ page }) => {
   await manager!.wake(COMPUTER);
   await manager!.browse(COMPUTER, `${site}/bot/right`);
-  const { socketPath } = manager!.screen(COMPUTER)!;
+  const { socketPath } = (await manager!.screen(COMPUTER))!;
   await errorsDuring(async (screenLines) => {
     const first = x11vncOf(socketPath);
+    // Never 0: process.kill(0) would kill this test's own process group.
+    expect(first, `an x11vnc serves ${socketPath}`).toBeGreaterThan(0);
     process.kill(first, "SIGKILL");
     await expect.poll(() => x11vncOf(socketPath)).not.toBe(first);
     await expect.poll(() => x11vncOf(socketPath)).toBeGreaterThan(0);
@@ -235,7 +237,7 @@ test("a screen server that stops by itself while the computer is awake is logged
 
 test("a computer put to sleep stops its screen server without calling that a failure or starting it again, and is put away once", async () => {
   await manager!.wake(COMPUTER);
-  const { socketPath } = manager!.screen(COMPUTER)!;
+  const { socketPath } = (await manager!.screen(COMPUTER))!;
   const vnc = x11vncOf(socketPath);
   const [saved, slept] = [saves.length, sleeps.length];
   await errorsDuring(async (screenLines) => {

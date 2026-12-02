@@ -31,7 +31,7 @@ export function createHomeZone({ resources }) {
     const home = homeIdOf(options);
     const known = kept.get(home);
     if (known && known.until > Date.now()) return known.zone;
-    const { records: [settings] } = await appSettings.query({ page: { size: 1 } }, { ...passedOn(options), fields: ["timeZone"] });
+    const { records: [settings] } = await appSettings.query({ fields: ["timeZone"], page: { size: 1 } }, passedOn(options));
     const zone = settings?.timeZone || "UTC";
     kept.set(home, { zone, until: Date.now() + KEPT_MS });
     return zone;

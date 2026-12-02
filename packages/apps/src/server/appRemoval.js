@@ -80,7 +80,7 @@ export function createAppRemoval({ resources, systemContext, records, apps }) {
     if (!row) throw notFound(key);
     return appRows.withTransaction(options, async (txOptions) => {
       await appRows.lockWhere({ retired: false }, { ...txOptions, fields: ["id"] });
-      const live = await appRows.queryAll({ filters: { retired: false } }, { ...txOptions, fields: ["name"] });
+      const live = await appRows.queryAll({ filters: { retired: false }, fields: ["name"] }, txOptions);
       const name = freeName(row.name, live.map((app) => app.name));
       await appRows.patch(String(row.id), { retiredAt: null, name }, { ...txOptions, returning: "none" });
       await startAgain(String(row.id), txOptions);

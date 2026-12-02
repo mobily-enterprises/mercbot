@@ -45,9 +45,8 @@ export function embeddedAddress(address, mode, on = "") {
  * ... }`. Answers whether there was one to tell.
  */
 export function tellParent(message, view = globalThis.window) {
-  const around = view?.parent && view.parent !== view ? view.parent : null;
-  if (!around) return false;
-  around.postMessage({ source: SOURCE, ...message }, view.location.origin);
+  if (!view?.parent || view.parent === view) return false;
+  view.parent.postMessage({ source: SOURCE, ...message }, view.location.origin);
   return true;
 }
 

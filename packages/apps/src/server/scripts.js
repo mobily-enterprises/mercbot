@@ -71,7 +71,7 @@ async function wholeRun(gate, ctx, start) {
  */
 export const jobsRestarter = (appScripts) => async function startAgain(appId, txOptions) {
   const filters = { appId: String(appId), kind: "job", draft: false };
-  const jobs = await appScripts.queryAll({ filters }, { ...passedOn(txOptions), fields: ["settings"] });
+  const jobs = await appScripts.queryAll({ filters, fields: ["settings"] }, passedOn(txOptions));
   const horizon = jobs.some((job) => job.settings?.watch) ? await appScripts.changeHorizon(txOptions) : null;
   // readable-check: allow per-row-query - every row: each job its own next slot, and an app has a handful of jobs
   for (const job of jobs) {
@@ -108,6 +108,22 @@ const show = (row, tables = []) => ({
   createdBy: row.createdBy,
   // In the app's draft (D-139): changed or new there and not live yet, or taken away there.
   ...(row.draft ? { draft: row.removed ? "removed" : "changed" } : {})
+});
+// What App Center's Scripts tab and the home's recurring tasks read of a script and of its app (scripts.overview): never
+// its code and tests, which only the Logic tab shows.
+const LISTED_FIELDS = Object.freeze(["appId", "key", "kind", "summary", "settings", "enabled", "nextRunAt"]);
+const APP_LOOK = Object.freeze(["slug", "name", "icon", "color", "picture"]);
+/** A script as the Scripts tab lists it: with its app and its look for the tab's headings (D-202), and its last run. */
+const listed = (row, { slug, name, icon, color, picture }, run, tables) => ({
+  id: row.id,
+  key: row.key,
+  kind: row.kind,
+  summary: row.summary,
+  settings: withTableNames(row.settings, tables),
+  enabled: row.enabled,
+  nextRunAt: row.nextRunAt,
+  app: { slug, name, icon, color, picture },
+  lastRun: run ? { at: run.startedAt, ok: run.ok, error: run.error } : null
 });
 
 /**
@@ -319,26 +335,19 @@ export function createScripts({
    * @param {{ kind?: string | null }} where
    */
   async function overview({ kind = null } = {}, options) {
-    const rows = await appScripts.queryAll({ filters: { draft: false, ...(kind ? { kind } : {}) }, sort: ["key"] }, passedOn(options));
+    // Only the scripts of apps still in the home (appLive): a removed app's scripts and their runs are never read.
+    const filters = { draft: false, appLive: true, ...(kind ? { kind } : {}) };
+    const rows = await appScripts.queryAll({ filters, sort: ["key"], fields: LISTED_FIELDS }, passedOn(options));
     const appIds = [...new Set(rows.map((row) => row.appId))];
-    const owners = appIds.length ? await appRows.queryAll({ filters: { id: appIds, retired: false }, sort: ["name"] }, passedOn(options)) : [];
+    const owners = appIds.length ? await appRows.queryAll({ filters: { id: appIds }, sort: ["name"], fields: APP_LOOK }, passedOn(options)) : [];
     const order = new Map(owners.map((app, index) => [app.id, index]));
     const ownerOf = new Map(owners.map((app) => [app.id, app]));
     const last = await repository.latestRuns(rows.map((row) => row.id), 1, passedOn(options));
     const lastOf = new Map(last.map((run) => [run.scriptId, run]));
     const tables = await registry.loadTables(options);
     return rows
-      .filter((row) => ownerOf.has(row.appId))
       .sort((a, b) => order.get(a.appId) - order.get(b.appId))
-      .map((row) => {
-        const run = lastOf.get(row.id);
-        return {
-          ...show(row, tables),
-          // Its app, with its look for the tab's headings (D-202).
-          app: (({ slug, name, icon, color, picture }) => ({ slug, name, icon, color, picture }))(ownerOf.get(row.appId)),
-          lastRun: run ? { at: run.startedAt, ok: run.ok, error: run.error } : null
-        };
-      });
+      .map((row) => listed(row, ownerOf.get(row.appId), lastOf.get(row.id), tables));
   }
 
   /** The coding loop's rounds, shown in the Logic tab. */

@@ -6,7 +6,7 @@ import { useOpenApp, useOpenApps } from "./useOpenApps.js";
 
 /**
  * The sidebar's Apps section: the person's pinned apps in their order, then the apps whose bot they talk to (D-147), the
- * newest chat first, one row an app, with its chat's news (its id, unread, the last words). A row opens the app the one
+ * newest chat first, one row an app, with its chat's news (its id and whether it's unread). A row opens the app the one
  * way an app opens (D-202), with its chat open when the chat has something new.
  * @param {{ apps: object[], pins: string[], chats: object[], here: string, shown?: string, addressOf: (app: object) => string }} home
  *   `chats` the person's app chats (chatDirectory's appChats), `here` the page's path, `shown` the slug of the open app
@@ -26,9 +26,9 @@ export function sidebarApps({ apps, pins, chats, here, shown = "", addressOf }) 
       address,
       selected: here === address || here?.startsWith(`${address}/`) || (Boolean(shown) && shown === app.slug),
       chatId: chat?.id ?? null,
+      // A row is an app, not a chat (the owner, 2 Dec): its full name and at most an unread dot, never its chat's last
+      // line or an "@".
       unread,
-      mentioned: Boolean(chat?.mentioned),
-      detail: chat?.preview || "",
       opensChat: unread
     };
   });
@@ -50,9 +50,13 @@ export function usePinnedApps({ appChats }) {
 
   async function load() {
     try {
+      const asked = Date.now();
       const result = await appsApi.list();
       apps.value = result.apps;
       pins.value = result.pins;
+      // An open app the home no longer has (removed, or a slug this device kept that it never had) leaves the bar (D-202);
+      // one opened while the read ran (made then, so not in it) stays.
+      openApps.keepKnown(result.apps.map((app) => app.slug), asked);
     } catch {
       apps.value = [];
     }

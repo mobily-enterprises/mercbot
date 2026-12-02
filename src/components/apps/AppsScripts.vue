@@ -13,6 +13,8 @@ const openApp = useOpenApp();
 const emit = defineEmits(["notify"]);
 
 const scripts = ref(null);
+// The scripts didn't load: said in the tab, with Try again, rather than a skeleton that never ends.
+const problem = ref("");
 const groups = computed(() => scriptGroups(scripts.value || []));
 const entries = ref([]);
 const canManage = ref(false);
@@ -22,13 +24,14 @@ const saving = ref(false);
 const toEntry = (item) => ({ origin: item.origin, headers: item.secretHeaders.map((name) => ({ name, value: "", kept: true })) });
 
 async function load() {
+  problem.value = "";
   try {
     const result = await appsApi.homeScripts();
     scripts.value = result.scripts;
     entries.value = result.webAccess.map(toEntry);
     canManage.value = result.canManage;
   } catch (error) {
-    emit("notify", errorText(error, "The scripts couldn't load."), "error");
+    problem.value = errorText(error, "The scripts couldn't load. Try again.");
   }
 }
 
@@ -49,7 +52,11 @@ onMounted(load);
 
 <template>
   <div class="apps-scripts">
-    <v-skeleton-loader v-if="!scripts" type="list-item-two-line@4" />
+    <v-alert v-if="problem" type="error" variant="tonal" density="compact" data-testid="scripts-problem">
+      {{ problem }}
+      <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+    </v-alert>
+    <v-skeleton-loader v-else-if="!scripts" type="list-item-two-line@4" />
     <template v-else>
       <section v-for="group in groups" :key="group.app.slug" class="apps-scripts__group" :aria-label="group.app.name">
         <button type="button" class="apps-scripts__app" :data-testid="`scripts-app-${group.app.slug}`" @click="openApp(group.app)">
@@ -116,7 +123,7 @@ onMounted(load);
   display: flex;
   gap: 10px;
   align-items: center;
-  min-height: 40px;
+  min-height: 48px;
   padding: 4px 8px;
   border: 0;
   border-radius: 20px;

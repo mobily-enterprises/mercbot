@@ -280,9 +280,13 @@ test("a link the person clicks opens outside; the doorway opens only the home's 
   await expect(page.locator(".mb-toast")).toContainText("There's no app \"no-such-app\" in this home.");
   await expect(view(page)).toBeVisible();
 
+  // The app opens the one way an app opens (D-202): on its own screen above the bar, at the screen asked for, and its
+  // close comes back to the page.
   await sealed(page).getByRole("link", { name: "Open Contacts" }).click();
-  await expect(page, "only the parameters its screen takes").toHaveURL(new RegExp(`${HOME}/apps/contacts/stages$`, "u"));
-  await page.goBack();
+  const contacts = page.getByTestId("switcher-frame-contacts");
+  await expect(contacts, "only the parameters its screen takes").toHaveAttribute("src", new RegExp(`${HOME}/apps/contacts/stages\\?in=panel&on=layer$`, "u"));
+  await expect(page.getByRole("navigation", { name: "App switcher" }).getByTestId("switcher-contacts")).toHaveAttribute("aria-current", "page");
+  await page.frameLocator('[data-testid="switcher-frame-contacts"]').getByTestId("jskit-shell-back").click();
   await expect(sealed(page).getByRole("heading", { name: "Probe page" })).toBeVisible();
 });
 

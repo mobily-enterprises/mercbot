@@ -171,8 +171,8 @@ export function createScriptAi({ resources, systemContext, registry, homeBots })
    */
   async function listFor(appId, options) {
     const jobs = await appJobs.queryAll(
-      { filters: { appId }, sort: ["-id"], take: 20 },
-      { ...passedOn(options), fields: ["id", "kind", "title", "status", "steps", "error", "createdAt", "finishedAt"] }
+      { filters: { appId }, sort: ["-id"], take: 20, fields: ["id", "kind", "title", "status", "steps", "error", "createdAt", "finishedAt"] },
+      passedOn(options)
     );
     return jobs.map((job) => ({
       id: String(job.id),
@@ -182,8 +182,9 @@ export function createScriptAi({ resources, systemContext, registry, homeBots })
       done: (job.steps || []).filter((item) => item.done).length,
       total: (job.steps || []).length,
       error: job.error || null,
-      createdAt: job.createdAt,
-      finishedAt: job.finishedAt || null
+      // Read by name, the times come as the database has them (microseconds): answered as ISO times, as before.
+      createdAt: new Date(job.createdAt).toISOString(),
+      finishedAt: job.finishedAt ? new Date(job.finishedAt).toISOString() : null
     }));
   }
 

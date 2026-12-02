@@ -1,6 +1,6 @@
 import { effectScope, nextTick } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { LIVE_MOST, OPEN_MOST, backToBar, besideChats, closed, liveSlugs, noApps, opened, readOpenApps, shown, told, useOpenApps } from "../../src/components/apps/useOpenApps.js";
+import { LIVE_MOST, OPEN_MOST, backToBar, besideChats, closed, knownOnly, liveSlugs, neighbourOf, noApps, opened, opensInPlace, readOpenApps, shown, told, useOpenApps } from "../../src/components/apps/useOpenApps.js";
 
 // The apps kept open in the bar (D-185, D-202), per home on each device: in the order they were opened, the one on show,
 // the one beside the chats, each one's last screen, at most eight, the four used last kept loaded.
@@ -31,6 +31,11 @@ describe("open apps", () => {
     for (const path of ["/apps/other/x", "/apps/crmx", "//evil.test/apps/crm", "/apps/crm\\..\\..\\settings", "https://evil.test/apps/crm", "/settings"]) {
       expect(at(path), path).toBe("/apps/crm");
     }
+    // A dot segment, written or percent-encoded, is a step up the address the browser takes: out of the app, the home.
+    for (const path of ["/apps/crm/../../settings", "/apps/crm/%2e%2E/%2E./../other/apps/x", "/apps/crm/./..", "/apps/crm/..?tab=x"]) {
+      expect(at(path), path).toBe("/apps/crm");
+    }
+    expect(at("/apps/crm/deal/7?q=../x")).toBe("/apps/crm/deal/7?q=../x", "dots in the query are only words");
   });
 
   it("are at most eight: past that, the one used longest ago goes", () => {
@@ -79,6 +84,39 @@ describe("an open app beside the chats (D-202, a computer's)", () => {
   });
 });
 
+describe("open apps the home no longer has (D-202)", () => {
+  // An app removed (here, in its own screen, or on another device) or a slug this device kept that the home never had
+  // leaves the bar once the home's apps are read, from its screen and from beside the chats too.
+  it("leave the bar, and their screen and their place beside the chats", () => {
+    const state = besideChats(shown(openAll(["crm", "todos", "trips"]), "todos", 9), "crm");
+    expect(knownOnly(state, ["trips"])).toEqual({ apps: [state.apps[2]], active: "", beside: "" });
+    expect(knownOnly(state, ["crm", "todos", "trips", "other"])).toEqual(state);
+  });
+});
+
+describe("the bar's keyboard focus (D-202)", () => {
+  // Closing the app whose button has the focus moves it to the next app in the bar, else the one before, else the chats.
+  it("goes from a closed app to the next one, else the one before, else the chats", () => {
+    const apps = openAll(["crm", "todos", "trips"]).apps;
+    expect(neighbourOf(apps, "todos")).toBe("trips");
+    expect(neighbourOf(apps, "trips")).toBe("todos");
+    expect(neighbourOf(apps.slice(0, 1), "crm")).toBe("");
+  });
+});
+
+describe("a click that opens an app the one way (D-202)", () => {
+  const click = (change = {}) => ({ defaultPrevented: false, button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...change });
+  it("opens it here when nothing inside took it and it asks for no other tab or window", () => {
+    expect(opensInPlace(click())).toBe(true);
+  });
+
+  it("leaves a click a control inside took (an App Center tile's menu) and one asking for another tab or window", () => {
+    expect(opensInPlace(click({ defaultPrevented: true })), "the tile's menu").toBe(false);
+    for (const key of ["ctrlKey", "metaKey", "shiftKey", "altKey"]) expect(opensInPlace(click({ [key]: true })), key).toBe(false);
+    expect(opensInPlace(click({ button: 1 })), "the middle button").toBe(false);
+  });
+});
+
 describe("open apps kept on a device", () => {
   const storage = (value) => ({ getItem: () => value });
   it("are each home's own, and what isn't a list of apps is ignored", () => {
@@ -90,6 +128,23 @@ describe("open apps kept on a device", () => {
     expect(readOpenApps("home", storage("{nope"))).toEqual(noApps());
     expect(readOpenApps("home", storage(null))).toEqual(noApps());
     expect(readOpenApps("home", { getItem: () => { throw new Error("private browsing"); } })).toEqual(noApps());
+  });
+
+  // A kept app's path becomes its frame's address: one that isn't a screen of that app, or a slug that isn't an app's, is
+  // dropped, as an app's own word about its screen is (told).
+  it("keep only apps whose kept screen is inside that app", () => {
+    const outside = [
+      { slug: "crm", path: "/settings", usedAt: 1 },
+      { slug: "crm", path: "/apps/crm/../../../other/apps/crm", usedAt: 2 },
+      { slug: "x/../..", path: "/apps/x/../..", usedAt: 3 },
+      { slug: "todos", path: "/apps/todos?chat=1", usedAt: 4 }
+    ];
+    expect(readOpenApps("home", storage(JSON.stringify({ apps: outside, active: "crm" })))).toEqual({ apps: [outside[3]], active: "", beside: "" });
+  });
+
+  it("are opened only at a screen inside the app", () => {
+    expect(opened(noApps(), app("crm"), 1, "/apps/crm/../../settings").apps[0].path).toBe("/apps/crm");
+    expect(opened(noApps(), app("crm"), 1, "/apps/crm/deal/7?chat=1").apps[0].path).toBe("/apps/crm/deal/7?chat=1");
   });
 
   // The first to read a home's open apps is a screen (the sidebar), which closes when the person opens App Center or an

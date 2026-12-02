@@ -16,8 +16,8 @@ import { shellPreferences } from "./shellPreferences.js";
 
 /**
  * The shell's layout: the columns' sizes for the window, the details panel docked or floating, resizing either side,
- * the open apps' panel beside the chat (D-185), and the phone's bot drawer.
- * @param {{ dockOpen?: () => boolean }} [options] whether an open app is on show beside the chats
+ * the app kept beside the chat (D-185, D-202), and the phone's bot drawer.
+ * @param {{ dockOpen?: () => boolean }} [options] whether an app is kept beside the chats
  */
 export function useShellLayout({ dockOpen = () => false } = {}) {
   const display = useDisplay();
@@ -79,7 +79,7 @@ export function useShellLayout({ dockOpen = () => false } = {}) {
     shellPreferences.detailsWidth = clamp(width, DETAILS_MIN, DETAILS_MAX);
   }
 
-  // The open apps' panel, between the chat and the details: dragged by its left edge, never past its least or widest.
+  // The app kept beside the chat, between the chat and the details: dragged by its left edge, never past its least or widest.
   function resizeDock({ x }) {
     const rightEdge = display.width.value - geometry.value.detailsWidth;
     shellPreferences.dockWidth = clamp(rightEdge - Math.round(x), DOCK_MIN, DOCK_MAX);

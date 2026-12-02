@@ -28,7 +28,7 @@ Every app is internal: everyone in your home uses it, such as a customer list, s
 
 ## One shared set of data
 
-All the apps in a home share one set of tables. If your customer list and your invoices app both need customers, they use the same customers table, so a change in one shows in the other at once. The **Data** tab lists every table, how many records it holds and which apps use it.
+All the apps in a home share one set of tables. If your customer list and your invoices app both need customers, they use the same customers table, so a change in one shows in the other at once. App Center's **My data** lists every table, how many records it holds and which apps use it.
 
 Three rules hold everywhere:
 
@@ -65,9 +65,9 @@ An app's own address opened in a new tab or from a bookmark shows the app on its
 
 An app opens the same way wherever you open it from: the sidebar's **Apps** section, an App Center tile, a draft's **Preview** in a chat, or a link. It gets its own screen, where you left it last time, and its icon joins the bar at the bottom of the page, after **Chats**. Your chats are one tap away, and the app stays open while you carry on chatting.
 
-**The bar** shows **Chats** and each open app. Select one to jump straight there: each app is still where you left it, and a dot on Chats means another chat has news. The app's **X** goes back to your chats and keeps the app open. To close an app, press and hold it in the bar (or right-click it) and choose **Close app**; on a computer you can also point at it and select its small **×**, or press **Delete** on it after moving there with the keyboard. Your open apps are remembered on each device, up to eight. Links an app opens to Mercbot itself, such as **Ask Builder**, open in your chats.
+**The bar** shows **Chats** and each open app. Select one to jump straight there: each app is still where you left it, and a dot on Chats means another chat has news. The app's **X** goes back to your chats and keeps the app open. To close an app, press and hold it in the bar (or right-click it) and choose **Close app**; on a computer you can also point at it and select its small **×**, or press **Delete** on it after moving there with the keyboard (**Shift+F10** opens its menu). Your open apps are remembered on each device, up to eight; an app removed from your home leaves the bar. Links an app opens to Mercbot itself, such as **Ask Builder**, open in your chats.
 
-**Beside your chats, on a computer.** Drag an app's icon from the bar towards the right of the window: a box appears saying **Drop here to keep it beside the chats**. Let go there, and the app sits to the right of your chats, so you can use both at once. One app at a time sits there: dragging another one there swaps them. Its icon in the bar shows a small panel mark while it's beside your chats. You can also right-click an app in the bar and choose **Keep beside the chats**.
+**Beside your chats, on a computer.** Drag an app's icon from the bar towards the right of the window: a box appears saying **Drop here to keep it beside the chats**. Let go there, and the app sits to the right of your chats, so you can use both at once. One app at a time sits there: dragging another one there swaps them. Its icon in the bar shows a small panel mark while it's beside your chats. You can also right-click an app in the bar (or press **Shift+F10** on it) and choose **Keep beside the chats**. Press **Escape** while dragging to leave the app where it was.
 
 To put it back in the bar, select **Back to the bar** at the top of its panel, or drag the panel's top strip down onto the bar, which says **Drop here to put it back in the bar**. The app stays open in the bar. Drag the panel's left edge to make it wider or narrower. In a narrow window it slides over the chat instead; select outside it to put it back in the bar. If there isn't room for both the app beside your chats and a chat's details, the one you opened last shows.
 
@@ -84,7 +84,7 @@ Every app has a bot you can talk to from inside it: the bot the app came with (S
 - **It works as you.** It reads and changes the app's records as you can, and sees only your own records in tables that are each person's own.
 - **Questions to start with.** The screen's suggested questions show as chips while the message box is empty.
 
-The app can also message you there, such as when your course is ready, and the chat's dot says when there's something new. Your app chats are also in the sidebar's **Apps** section: selecting one with something new opens the app beside your chats with its chat.
+The app can also message you there, such as when your course is ready, and the chat's dot says when there's something new. Your app chats are also in the sidebar's **Apps** section: selecting one with something new opens the app with its chat.
 
 ## Removing an app
 

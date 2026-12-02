@@ -117,7 +117,16 @@ test("a removed app comes back as it was: listed and pinned, its job from now on
   await knex("app_scripts").where({ id: (await nightly()).id }).update({ next_run_at: new Date(Date.now() - 60_000) });
   await apps.createApp(actor, { name: "Notes" }, home.options);
 
-  assert.deepEqual(await appRemoval.bringBack(owner, app.slug, home.options), { app: "notes", title: "Notes (2)", renamed: true });
+  // Starting its jobs again reads only their timetables and watches, never a job's code or tests.
+  const answered = [];
+  const heard = (response) => answered.push(...(Array.isArray(response) ? response : response?.rows || []).map((row) => JSON.stringify(row)));
+  knex.on("query-response", heard);
+  try {
+    assert.deepEqual(await appRemoval.bringBack(owner, app.slug, home.options), { app: "notes", title: "Notes (2)", renamed: true });
+  } finally {
+    knex.removeListener("query-response", heard);
+  }
+  assert.deepEqual(answered.filter((row) => row.includes("records.list")), [], "no job's code is read to start it again");
   assert.deepEqual(await listed(), { names: ["Notes", "Notes (2)"], pins: [app.id] });
   assert.ok(new Date((await nightly()).next_run_at) > new Date(), "its job's next slot is ahead");
   await home.apps.scripts.runDue({ matchChanges: home.apps.watches.matchChanges });

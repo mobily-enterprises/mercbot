@@ -163,7 +163,8 @@ render across compact, medium, and expanded layouts.
   - **Apps** (D-151, between Rooms and People, only while there's something in it; `MercbotChatList.vue`'s slot, which
     the sidebar fills with `MercbotAppsEntry` `list`): the person's pinned apps in their order, then the apps whose bot
     they've talked to, newest chat first (`usePinnedApps.js` `sidebarApps`, D-147), one `MercbotSidebarRow` an app with
-    its `AppTile` and name, its chat's last words and unread mark, selected while it's on show; a row opens the app the
+    its `AppTile` and its full name, and at most its chat's unread dot (an app, not a chat: never the chat's last words
+    or an "@", the owner, 2 Dec), selected while it's on show; a row opens the app the
     one way an app opens (D-202, below), with its chat (`?chat=1`) when it isn't open yet and its chat has news. The
     compact rail's app buttons do the same. Its heading's + ("Get apps") goes to App Center's Get apps
     (`/apps?tab=templates`). A removed app isn't listed (D-149).
@@ -327,8 +328,15 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
     the row (`?in=panel&on=layer`), leaving the panel beside the chats in view; its own close says "Back to chats" and
     keeps it open. Press and hold (500 ms; a finger's tremble keeps the hold, a real move along the bar ends it, and
     the bar scrolls under a finger, `appDrag.js` `pressMoved`) or a right click offers "Close app", and on a computer "Keep beside the
-    chats"; a computer also closes it from a × on hover or Delete on the focused one (`aria-keyshortcuts`), and its
-    tooltip names it. An app put on show closes the drawer.
+    chats"; a computer also closes it from a × on hover or Delete on the focused one, and opens the menu from Shift+F10
+    (`aria-keyshortcuts`; the menu takes the focus as it opens), and its tooltip names it. Closing one from the bar moves
+    the focus to the next app, else the one before; the last one closed takes the bar with it, and the focus goes to the
+    chat's message box (`MercbotShell.vue`); focus that was in an app leaving the screen (its Back to
+    chats, Back to the bar) or in its menu comes back to its button. Escape drops a drag where it started. An app the
+    home no longer has (removed, or a slug the device kept that it never had) leaves the bar when the sidebar reads the
+    home's apps (`usePinnedApps.js`, `knownOnly`); one opened while that read ran stays. An app put on show closes the drawer. An App Center tile is a link to
+    the app's address: a plain click opens it the one way, its ⋮ menu doesn't, and a click asking for another tab or
+    window is the browser's (`opensInPlace`).
   - **Beside the chats, a computer's** (`MercbotAppDock.vue`): dragging an app's icon from the bar (a mouse or pen,
     8 px before it's a drag, `appDrag.js`) shows a drop target over the right of the column ("Drop here to keep it
     beside the chats"); dropped there, the app sits in a panel between the chat and the details, one at a time (another

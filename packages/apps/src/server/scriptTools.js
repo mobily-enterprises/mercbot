@@ -36,7 +36,7 @@ export function createGroupedQuery({ apps, appScripts, registry, gate }) {
    */
   async function tablesOfApp(appId, options) {
     const used = new Set((await apps.tablesUsed({ app: appId }, options)).keys());
-    const own = await appScripts.queryAll({ filters: { appId: String(appId) } }, { ...passedOn(options), fields: ["settings"] });
+    const own = await appScripts.queryAll({ filters: { appId: String(appId) }, fields: ["settings"] }, passedOn(options));
     for (const { settings } of own) for (const id of [settings?.table, settings?.watch?.table]) if (id) used.add(id);
     for (const table of await registry.loadTables(options)) {
       if (!used.has(table.id)) continue;
