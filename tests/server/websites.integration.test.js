@@ -275,7 +275,7 @@ test("a website set up by someone who doesn't run the copy reaches its storage a
 
   // Someone who runs the copy uses both, as before.
   await websites.save({ ...storage, endpoint: s3.endpoint, baseUrl: `${s3.endpoint}/website/` }, options);
-  assert.ok(s3.requests.length > 0, "their storage on this machine is reached");
+  assert.equal(s3.requests.length, 1, `their storage on this machine is reached: ${JSON.stringify(s3.requests)}`);
   const page = { ...home, path: "/files/bot/Pages/party.html" };
   await writePage(page.path, "<h1>Party</h1>");
   assert.deepEqual((await websites.publish({ ...page, confirmed: true }, options)).check, { ok: true }, "and their address on it read back");

@@ -50,13 +50,23 @@ onMounted(async () => {
     await beginLent();
     return;
   }
-  // The home the sign-in was started in (D-37): its accounts are reached through it.
+  // The home the sign-in was started in (D-37): its accounts are reached through it, so a link without one can't start.
+  if (!route.query.home) {
+    problem.value = "This sign-in link isn't complete. Close this and start again from Connect apps.";
+    wayBack.value = takeWayBack() || "/";
+    return;
+  }
   setCurrentHome(route.query.home);
   rememberSignInStart();
   try {
     plugins.value = (await pluginsApi.list()).plugins;
     const account = route.query.account || plugin.value?.accounts.find((entry) => entry.status !== "connected")?.id;
-    if (!plugin.value) return;
+    // An app this copy doesn't have (a Try again kept from before it was removed): said, never a blank page.
+    if (!plugin.value) {
+      problem.value = "That app isn't one this copy of Mercbot connects. Close this and choose it again in Connect apps.";
+      wayBack.value = takeWayBack() || "/";
+      return;
+    }
     if (!account) {
       problem.value = `Add an account of ${plugin.value.name} in Connect apps first, then sign in from there.`;
       wayBack.value = takeWayBack() || "/";
@@ -88,7 +98,12 @@ onMounted(async () => {
       <h1 class="mb-connect-page__title">Signing in{{ lentApp ? ` to ${lentApp}` : "" }}</h1>
       <p class="mb-connect-page__text">{{ problem || "Taking you there to approve the link…" }}</p>
     </div>
-    <p v-else-if="problem" class="mb-connect-page__text">{{ problem }}</p>
+    <div v-else-if="problem" class="mb-connect-page__card">
+      <h1 class="mb-connect-page__title">Signing in</h1>
+      <p class="mb-connect-page__text">{{ problem }}</p>
+      <p v-if="closeRefused" class="mb-connect-page__text">You can close this tab now.</p>
+      <button v-else type="button" class="mb-connect-page__close" @click="close">Close</button>
+    </div>
   </div>
 </template>
 

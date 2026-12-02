@@ -16,6 +16,7 @@ chat (D-35).
 - `packages/bots/src/server/scriptWriter.js`
 - `packages/bots/src/server/botAgent.js`
 - `src/components/apps/MercbotFieldRemovalCard.vue`
+- `packages/bots/src/server/builderTestTools.js`
 
 ## Public contract
 

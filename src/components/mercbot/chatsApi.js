@@ -148,7 +148,7 @@ export const chatsApi = {
   teachStart: (chatId, botId) => post(chat(chatId, `/bots/${botId}/teach/start`)),
   teachStop: (chatId, botId, discard = false) => post(chat(chatId, `/bots/${botId}/teach/stop`), { discard }),
   // Routines belong to a bot in a chat: a chat's, and a bot's in the chats the person can open, each { routines }.
-  routinesIn: (chatId) => request(chat(chatId, "/routines")),
+  routinesIn: (chatId, botId = null) => request(chat(chatId, botId ? `/routines?bot=${encodeURIComponent(botId)}` : "/routines")),
   routinesOf: (botId) => request(`/bots/${encodeURIComponent(botId)}/routines`),
   switchRoutine: (routineId, enabled) => patch(`/routines/${encodeURIComponent(routineId)}`, { enabled }),
   removeRoutine: (routineId) => remove(`/routines/${encodeURIComponent(routineId)}`)

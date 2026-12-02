@@ -145,6 +145,10 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
   const functions = functionsForCheck(definition.formulas, scripts);
   const known = knownCalls(definition.formulas, scripts);
   for (const [screenKey, screen] of Object.entries(screens)) {
+    if (!isObject(screen)) {
+      report(`screens.${screenKey}`, 'is a screen: an object with its parts, such as { "content": [ … ] }.');
+      continue;
+    }
     // A screen is checked as it runs, its records pieces (library.js) and line items (lines.js) as the parts they stand for.
     const pieced = piecedScreen(`screens.${screenKey}`, screen, { screens, tableNamed, report, named, tables: live, before: before === undefined ? undefined : before?.screens?.[screenKey] ?? null });
     const running = checkLines(`screens.${screenKey}`, pieced, { tableNamed, report }) ? expandLines(pieced) : pieced;
@@ -153,7 +157,8 @@ export function checkApp(definition, tables, { bots = null, scripts = null, view
     if (isObject(running)) [checkOnePurpose, ...(running.copiedFrom ? [] : [checkMaterialParts])].forEach((check) => check(`screens.${screenKey}`, running, { report }));
   }
   // Titles, parents and the back arrow the platform gives every screen below the top level (D-167).
-  checkScreenPlaces(expandApp(definition, live), { report, icons: ICONS, readOnly });
+  const placeOf = (node, path) => PIECE_ORIGINS.get(node)?.path ?? path; // a part a records piece made: the piece's
+  checkScreenPlaces(expandApp(definition, live), { report, icons: ICONS, readOnly, placeOf });
   if (before !== undefined) refuseOverlappingScreens(definition, before, report); // the Builder's main screens (D-177)
   return errors.map((error) => ({ ...error, path: pieceNamed(error.path, pieceNames) }));
 }
@@ -369,21 +374,21 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     if (query.where && !named.has(`${path}.where`)) {
       const variables = { ...celSchema(table), state, params, ...who };
       formula(`${path}.where`, query.where, variables, "bool", { noFunctions: true });
+      // A calculated number or money field is worked out in the database (arithmetic over number fields, D-140); the
+      // compile below refuses one that isn't. Any other calculated field can't be filtered on, which says why, alone.
+      const refusals = [...new Set(fieldsIn(query.where, { bareTable: table.key }).map(([, used]) => used))].map((name) => {
+        const field = table.fields.find((entry) => !entry.obsolete && entry.key === name);
+        return ["number", "money"].includes(field?.type) ? null : calculatedRefusal(table, name, "a filter");
+      }).filter(Boolean);
       try {
         // A record's own id is matched as ids are (D-166): with ==, != or in, such as the shops picked in a screen value.
         if (!idsOnlyMatched(compileWhere(variables, query.where, { calculated: calculatedFormulas(table) }))) {
           report(`${path}.where`, 'a record\'s id is matched with == or in, like "=id == params.id" or "=id in state.picked.split(\\",\\")".');
         }
       } catch (error) {
-        report(`${path}.where`, error.message);
+        if (!refusals.length) report(`${path}.where`, error.message);
       }
-      // A calculated number or money field is worked out in the database (arithmetic over number fields, D-140); the
-      // compile above refuses one that isn't. Any other calculated field can't be filtered on.
-      for (const name of new Set(fieldsIn(query.where, { bareTable: table.key }).map(([, used]) => used))) {
-        const field = table.fields.find((entry) => !entry.obsolete && entry.key === name);
-        const refusal = ["number", "money"].includes(field?.type) ? null : calculatedRefusal(table, name, "a filter");
-        if (refusal) report(`${path}.where`, refusal);
-      }
+      for (const refusal of refusals) report(`${path}.where`, refusal);
     }
     if (typeof query.sort === "string") {
       // A calculated number or money field sorts when it's arithmetic over number fields (D-140).
@@ -692,8 +697,10 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
           : null;
       if (table) {
         const formVariables = { ...variables, form: { ...celSchema(table), valid: "bool", changed: "bool", values: "map" } };
-        (node.fields || []).forEach((entry, index) => {
+        if (node.fields !== undefined && !Array.isArray(node.fields)) report(`${path}.fields`, 'is a list of the fields the form shows, each a field\'s name or { "field": "<name>", … }.');
+        (Array.isArray(node.fields) ? node.fields : []).forEach((entry, index) => {
           const item = typeof entry === "string" ? { field: entry } : entry;
+          if (!isObject(item)) return report(`${path}.fields[${index}]`, 'is a field\'s name, or { "field": "<name>", … }.');
           for (const key of ["showIf", "required"]) formula(`${path}.fields[${index}].${key}`, item[key], formVariables, "bool");
           // A form's own name for a field ("Aisle" for a shared list's Group), its hint and its suffix: plain words.
           checkFormFieldWords(`${path}.fields[${index}]`, item, report);

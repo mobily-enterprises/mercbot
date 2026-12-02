@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts, botsOf } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
@@ -35,7 +36,7 @@ test("ai for scripts: allowed apps, buttons and jobs, the main bot, limits, prev
     beforeSave: (...args) => scripts.beforeSave(...args),
     beforeSaveEach: (...args) => scripts.beforeSaveEach(...args)
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, homeBots: async () => bots });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => bots });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps });
   cleanup.after(() => scripts.close());
   const actor = { type: "person", id: userId, name: "Pat" };

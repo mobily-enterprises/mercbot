@@ -226,7 +226,7 @@
               {
                 "tone": "danger",
                 "title": "Late",
-                "text": "=\"It was expected \" + due_words(row.expected) + \".\"",
+                "text": "=\"It was expected \" + (daysBetween(row.expected, today()) == 1 ? \"yesterday\" : string(daysBetween(row.expected, today())) + \" days ago\") + \".\"",
                 "showIf": "=(row.status == \"Ordered\" || row.status == \"Part received\") && row.expected != \"\" && row.expected < today()"
               }
             ],
@@ -395,7 +395,7 @@
                 }
               }
             ],
-            "empty": "No suppliers yet: tag a contact as a supplier."
+            "empty": "No suppliers yet: tag an organisation as a supplier."
           }
         ]
       },
@@ -616,7 +616,7 @@
               "screen": "order",
               "shows": [
                 "Late",
-                "It was expected 3 days late."
+                "It was expected 3 days ago."
               ]
             }
           },

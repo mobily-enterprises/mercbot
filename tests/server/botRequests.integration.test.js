@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { RUN_LIMITS } from "@jskit-ai/agent-runtime/server";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
+import { REQUEST_LIMITS } from "../../packages/bots/src/server/botRequests.js";
 import { RunTakenOver } from "../../packages/bots/src/server/runLease.js";
 import { botsOf, homeOfPeople, sharedNotices, startChatTurns, turnDoubles } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 
 // Bots asking bots (D-46, O22), against the disposable test database, with scripted replies in place of the model: a
@@ -13,7 +16,6 @@ import { seedChat } from "../support/chatFixtures.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-const FAST = { retryMs: 200, resumeMs: 200, nextTurnMs: 200 };
 
 /**
  * Pat's home with Pat's bots of `names` (`${name} ${tag}`), and the turns, whose model is `options.reply`. The asking
@@ -22,7 +24,7 @@ const FAST = { retryMs: 200, resumeMs: 200, nextTurnMs: 200 };
  * there once asked, as an asked bot joins to use its computer: then it can pass the job on.
  */
 async function setup(context, names, { together = false, ...options }) {
-  const kit = await startChatTurns(context, { requestLimits: FAST, ...options });
+  const kit = await startChatTurns(context, options);
   const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
   const tag = Date.now().toString(36);
   const ids = await botsOf(kit, homeId, pat, names.map((key) => `${key} ${tag}`));
@@ -51,26 +53,30 @@ async function setup(context, names, { together = false, ...options }) {
   return { ...kit, homeId, pat, bots, chat, seats, ask, askBot, as: kit.as(pat, homeId), name: (key) => `${key} ${tag}` };
 }
 
-// Every due step runs until nothing is left to do. A step due later (a short retry, the pause
-// before the next turn, a lease running out) is waited for until the moment it can be claimed, by
-// the database's clock (botRequests.js claim: run_after and lease_until past); 10 s of waiting in all.
+// Every due step runs until nothing is left to do. A step due later (a retry, the pause before the next turn, a lease
+// running out), at its real length (REQUEST_LIMITS), comes due on the requests' clock, which the test moves: their times
+// (run_after, lease_until and deadline_at, read against the database's now() by botRequests.js's claim) move back by
+// the wait, with nothing running meanwhile, as if that time had passed; 2 minutes of it in all.
 async function settle({ turns, drain, knex, chat }) {
-  let waited = 0;
+  let moved = 0;
   for (let round = 0; round < 40; round += 1) {
     await drain(10000);
     await turns.requests.runDue();
     await drain(10000);
-    const { pending, ms } = await knex("bot_requests")
-      .where({ conversation_id: chat })
-      .whereNotNull("next_step")
-      .first(
-        knex.raw("count(*)::int as pending"),
-        knex.raw("ceil(greatest(0, extract(epoch from min(greatest(run_after, coalesce(lease_until, run_after))) - now()) * 1000))::int as ms")
-      );
+    const open = knex("bot_requests").where({ conversation_id: chat }).whereNotNull("next_step");
+    const { pending, ms } = await open.clone().first(
+      knex.raw("count(*)::int as pending"),
+      knex.raw("ceil(greatest(0, extract(epoch from min(greatest(run_after, coalesce(lease_until, run_after))) - now()) * 1000))::int as ms")
+    );
     if (!pending) return;
-    if (waited + ms > 10_000) break;
-    waited += ms;
-    await new Promise((resolve) => setTimeout(resolve, ms + 1));
+    if (moved + ms > 120_000) break;
+    moved += ms;
+    const back = knex.raw("make_interval(secs => ?)", [(ms + 1) / 1000]);
+    await knex("bot_requests").where({ conversation_id: chat }).update({
+      run_after: knex.raw("run_after - ?", [back]),
+      lease_until: knex.raw("lease_until - ?", [back]),
+      deadline_at: knex.raw("deadline_at - ?", [back])
+    });
   }
   const stuck = await knex("bot_requests").where({ conversation_id: chat }).select("status", "next_step", "turns", "questions", "attempts", "last_error", "lease_until", "run_after");
   assert.fail(`requests didn't settle: ${JSON.stringify(stuck)}`);
@@ -122,7 +128,7 @@ test("a bot asks another, waits, and carries on with its answer; the asking chat
   const builderTurns = prompts.filter(([name]) => name === f.name("Builder"));
   assert.ok(builderTurns.length && builderTurns.every(([, , history]) => !history.some((message) => /plant watering app/iu.test(message.body?.text || ""))));
   assert.equal(await lastText(f, f.bots.Builder), "Sent it back.", "what it said is in the asking chat, under its name");
-  assert.match(await lastText(f, f.bots.Asker), /Done: I used it\. I made the app Plant Watering\./u);
+  assert.equal(await lastText(f, f.bots.Asker), "Done: I used it. I made the app Plant Watering.");
   assert.equal(await f.knex("agent_runs").whereIn("conversation_id", f.seats).first(), undefined, "no turn is left claimed");
 });
 
@@ -168,13 +174,12 @@ test("work another bot asked for never counts as the person's own request", asyn
   const seat = { id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "public" } };
   const byPerson = buildTools(turnDoubles({ approvals, computer: null, seat }));
   const byBot = buildTools(turnDoubles({ approvals, computer: null, seat, viaBot: true, workingRequestId: "42" }));
-  await assert.rejects(byPerson.attempt("delete_calendar_event", args), "the person's own request runs (and fails here without a calendar)");
+  await assert.rejects(byPerson.attempt("delete_calendar_event", args), { message: "calendar isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead." }, "the person's own request runs (and fails here without a calendar)");
   const parked = await byBot.attempt("delete_calendar_event", args);
   assert.deepEqual(seen, [true, false], "the same request is only reversible when the person asked");
   assert.equal(parked.status, "waiting_for_approval");
   assert.equal(byBot.after[0].body.requestId, "42", "the card belongs to the request");
-  const sending = await byBot.tools.sendDraft?.execute({});
-  if (sending) assert.match(sending.error, /Only the person can send/u);
+  assert.deepEqual(await byBot.tools.sendDraft.execute({}), { error: "Only the person can send this: they press Send on the card, or tell you in their own chat." });
 });
 
 test("an approval asked during a request waits for the person, then the work carries on", async (context) => {
@@ -184,7 +189,11 @@ test("an approval asked during a request waits for the person, then the work car
     approvals: { decide: async () => "ask" },
     reply: async (current, _history, tools, _state, prompt) => {
       if (String(current.id) === String(f.bots.Asker.id)) {
-        if (!prompt) await f.askBot(tools, "Builder", "Set up a daily 9am check of the plants.");
+        if (!prompt) {
+          await f.askBot(tools, "Builder", "Set up a daily 9am check of the plants.");
+          // Only a chat's leader sets up routines there (D-197): the Builder, seated now, leads the room.
+          await f.knex("conversations").where({ id: f.chat }).update({ lead_chat_bot_id: f.seats.at(-1) });
+        }
         return { text: "OK.", transcript: [] };
       }
       builderTurns += 1;
@@ -216,7 +225,6 @@ test("limits: no asking a bot already in the job, no second open request, and tu
   const results = {};
   const f = await setup(context, ["Asker", "Middle", "Last"], {
     together: true,
-    requestLimits: { ...FAST, turns: 2 },
     reply: async (current, _history, tools, _state, prompt) => {
       if (String(current.id) === String(f.bots.Asker.id)) {
         if (!prompt) {
@@ -238,13 +246,13 @@ test("limits: no asking a bot already in the job, no second open request, and tu
   await f.ask("Ask Middle for the plan");
   await settle(f);
   assert.equal(results.first.status, "asked");
-  assert.match(results.second.error, /already asked/u);
-  assert.match(results.back.error, /already working on this job/u);
+  assert.equal(results.second.error, `You've already asked ${f.name("Middle")} something that isn't finished yet. Wait for that answer first.`);
+  assert.equal(results.back.error, `${f.name("Asker")} is already working on this job, so it can't be asked again.`);
   assert.equal(results.onward.status, "asked", "passing it on a second time is allowed");
   const [asker, middle] = f.seats;
   const first = await requestOf(f, { from_chat_bot_id: asker });
   assert.equal(first.status, "failed", "a request that never answers stops after its turns");
-  assert.equal(first.turns, 2);
+  assert.equal(first.turns, REQUEST_LIMITS.turns);
   const onward = await requestOf(f, { from_chat_bot_id: middle });
   assert.equal(onward.depth, 1);
   assert.deepEqual(onward.chain.map(String), [f.bots.Asker.id, f.bots.Middle.id]);
@@ -267,7 +275,7 @@ test("an asked bot outside the asking chat can't pass the job on", async (contex
   });
   await f.ask("Ask Middle for the plan");
   await settle(f);
-  assert.match(onward.error, /can't pass this on from here/u, "it has no seat to ask from: its request would be no chat's");
+  assert.equal(onward.error, "You can't pass this on from here: do it yourself, or say what's needed.", "it has no seat to ask from: its request would be no chat's");
   assert.equal(await f.knex("bot_requests").where({ to_bot_id: f.bots.Last.id }).first(), undefined);
 });
 
@@ -293,11 +301,80 @@ test("the person cancels a request; a late answer is ignored", async (context) =
   assert.equal(request.status, "cancelled");
   assert.equal(request.answer, null);
   assert.equal(late.status, "closed");
-  assert.ok(cancelled, "the asking bot hears it was cancelled");
+  assert.equal(cancelled, `(Pat cancelled what you asked ${f.name("Builder")} to do. Say so in one line, and don't ask it again unless they want you to.)`, "the asking bot hears it was cancelled");
   // Someone else in the home can't cancel Pat's request.
   const { people: [kim] } = await homeOfPeople(f, ["Kim"]);
   await f.knex("workspace_memberships").insert({ workspace_id: f.homeId, user_id: kim, role_sid: "member", status: "active" });
-  await assert.rejects(f.turns.cancelRequest(request.id, memberOptions({ userId: kim, homeId: f.homeId })), /isn't yours/u);
+  await assert.rejects(f.turns.cancelRequest(request.id, memberOptions({ userId: kim, homeId: f.homeId })), { statusCode: 404, code: "bots_request_not_found", message: "That request isn't yours." });
+});
+
+/**
+ * The request as one side (`armed`: "cancel" or "answer") reads it, with the other side landing just after that read,
+ * before its own change: as when the person's Cancel and the asked bot's answer arrive together on two servers.
+ */
+const raceAfterRead = (race) => (records) => ({
+  ...records,
+  work: {
+    ...records.work,
+    request: async (id, options, filters) => {
+      const found = await records.work.request(id, options, filters);
+      const side = filters?.userId ? "cancel" : "answer";
+      if (race.armed === side) {
+        race.armed = null;
+        await race.other(found);
+      }
+      return found;
+    }
+  }
+});
+
+test("an answer that lands while the person's Cancel is on its way stands: the Cancel changes nothing", async (context) => {
+  const race = { armed: null, other: null };
+  let cancelled = null;
+  const f = await setup(context, ["Asker", "Builder"], {
+    records: raceAfterRead(race),
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Builder.id)) {
+        race.other = () => tools.answerRequest.execute({ answer: "Made it." });
+        race.armed = "cancel";
+        cancelled = await f.turns.cancelRequest((await requestOf(f)).id, f.as);
+        return { text: "Sent.", transcript: [] };
+      }
+      if (!prompt) await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make an app." });
+      return { text: "OK.", transcript: [] };
+    }
+  });
+  await f.ask("Ask the Builder for an app");
+  await settle(f);
+  const request = await requestOf(f);
+  assert.deepEqual([request.status, request.answer], ["done", "Made it."]);
+  assert.deepEqual(cancelled, { status: "done" }, "the Cancel says it was already done");
+  assert.equal((await card(f)).status, "done");
+});
+
+test("a Cancel that lands while the asked bot's answer is on its way stands: the answer is refused", async (context) => {
+  const race = { armed: null, other: null };
+  let late = null;
+  const f = await setup(context, ["Asker", "Builder"], {
+    records: raceAfterRead(race),
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Builder.id)) {
+        race.other = (request) => f.turns.cancelRequest(request.id, f.as);
+        race.armed = "answer";
+        late = await tools.answerRequest.execute({ answer: "Made it." });
+        return { text: "Sent.", transcript: [] };
+      }
+      if (!prompt) await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make an app." });
+      return { text: prompt.includes("cancelled") ? "Cancelled, as you asked." : "OK.", transcript: [] };
+    }
+  });
+  await f.ask("Ask the Builder for an app");
+  await settle(f);
+  const request = await requestOf(f);
+  assert.deepEqual([request.status, request.answer], ["cancelled", null]);
+  assert.equal(late.status, "closed");
+  assert.equal((await card(f)).status, "cancelled");
+  assert.equal(await lastText(f, f.bots.Asker), "Cancelled, as you asked.");
 });
 
 /** How long the asked bot's model call would stream: a Cancel must end it long before. */
@@ -306,10 +383,11 @@ const STREAMS_FOR_MS = 20_000;
 /**
  * A Cancel pressed while the asked bot works, against a stand-in of its model call: it streams for STREAMS_FOR_MS unless
  * its signal stops it, and then asks for save_skill, a tool that changes data, and says it's done, as a turn left
- * running after Cancel would. `cancelFrom(kit)` is the turns the person's Cancel reaches (this server or another).
- * Answers what the turn saw and did, and how long its stop took after the Cancel.
+ * running after Cancel would. `cancelFrom(kit)` is the turns the person's Cancel reaches (this server or another), and
+ * `afterCancel()` what passes after it, before the step is waited for. Answers what the turn saw and did, and how long
+ * its stop took after the Cancel.
  */
-async function cancelWhileStreaming(context, { cancelFrom, ...options } = {}) {
+async function cancelWhileStreaming(context, { cancelFrom, afterCancel = async () => {}, ...options } = {}) {
   context.mock.method(console, "warn", () => {});
   const seen = { started: false, stoppedBy: null, stoppedAfter: null, saved: [], told: null };
   let cancelledAt = null;
@@ -344,6 +422,7 @@ async function cancelWhileStreaming(context, { cancelFrom, ...options } = {}) {
   const request = await requestOf(f);
   cancelledAt = performance.now();
   await turns.cancelRequest(request.id, f.as);
+  await afterCancel();
   await stepping;
   await settle(f);
   return { f, seen, request };
@@ -357,7 +436,7 @@ async function assertStopped({ f, seen, request }) {
   assert.equal(await lastText(f, f.bots.Builder), undefined, "nothing it would have said is posted");
   const after = await requestOf(f);
   assert.deepEqual([after.status, after.answer, after.attempts, after.next_step], ["cancelled", null, 0, null], "cancelled, not a failed attempt, and nothing left to run");
-  assert.ok(seen.told, "the asking bot hears it was cancelled");
+  assert.equal(seen.told, `(Pat cancelled what you asked ${f.name("Builder")} to do. Say so in one line, and don't ask it again unless they want you to.)`, "the asking bot hears it was cancelled");
   assert.equal(await lastText(f, f.bots.Asker), "Cancelled, as you asked.");
   assert.equal(await f.knex("agent_runs").whereIn("conversation_id", f.seats).first(), undefined, "no turn is left claimed");
 }
@@ -367,12 +446,14 @@ test("the person's Cancel stops the asked bot's turn at once, mid model call: th
 });
 
 test("a Cancel on another server stops the asked bot's turn at its next heartbeat, mid model call", async (context) => {
+  // The step's heartbeat (botRequests.js) beats only when the test moves its clock, at its real length.
+  const clock = moduleClock(context, "bots/src/server/botRequests.js");
   await assertStopped(await cancelWhileStreaming(context, {
-    runLimits: { staleSeconds: 60, heartbeatMs: 200 },
     cancelFrom: async (f, reply) => {
-      const other = await startChatTurns(context, { requestLimits: FAST, reply: (...args) => reply(f)(...args) });
+      const other = await startChatTurns(context, { reply: (...args) => reply(f)(...args) });
       return other.turns;
-    }
+    },
+    afterCancel: () => clock.advance(RUN_LIMITS.heartbeatMs)
   }));
 });
 
@@ -416,7 +497,7 @@ test("a Cancel just after the asked bot's step is picked up, before it starts wo
   assert.deepEqual([request.status, request.answer, request.turns, request.attempts, request.next_step], ["cancelled", null, 0, 0, null], "it stays cancelled");
   assert.equal((await card(f)).status, "cancelled", "and its card says so");
   assert.equal(await lastText(f, f.bots.Builder), undefined, "the asked bot said nothing");
-  assert.ok(told, "the asking bot hears it was cancelled");
+  assert.equal(told, `(Pat cancelled what you asked ${f.name("Builder")} to do. Say so in one line, and don't ask it again unless they want you to.)`, "the asking bot hears it was cancelled");
   assert.equal(await lastText(f, f.bots.Asker), "Cancelled, as you asked.");
   assert.equal(await f.knex("agent_runs").whereIn("conversation_id", f.seats).first(), undefined, "no turn is left claimed");
 });
@@ -474,7 +555,6 @@ test("a server that stops hands its request's step over at once: the asked bot's
   });
   // The other server's Builder answers.
   const other = await startChatTurns(context, {
-    requestLimits: FAST,
     notices,
     reply: async (current, _history, tools, _state, prompt) => {
       if (String(current.id) === String(f.bots.Builder.id)) {
@@ -489,12 +569,14 @@ test("a server that stops hands its request's step over at once: the asked bot's
   const stepping = f.turns.requests.runDue();
   for (let waited = 0; !started && waited < 5000; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.ok(started, "this server's Builder started its turn");
-  // The other server's loop: it looks once now (the step is this server's) and next in an hour.
-  const runner = other.turns.requests.start({ everyMs: 3_600_000 });
+  // The other server's loop: it looks once now (the step is this server's), and its own interval runs on a clock the
+  // test never moves, so only the notice can wake it again.
+  moduleClock(context, "bots/src/server/botRequests.js");
+  const runner = other.turns.requests.start();
   context.after(() => runner.drain(1000));
 
   const stopping = performance.now();
-  await f.turns.requests.start({ everyMs: 3_600_000 }).drain(20_000);
+  await f.turns.requests.start().drain(20_000);
   const took = performance.now() - stopping;
   await stepping;
   for (let waited = 0; (await requestOf(f)).status !== "done" && waited < 5000; waited += 25) await new Promise((resolve) => setTimeout(resolve, 25));
@@ -510,7 +592,6 @@ test("a job is passed on at most twice, and a request past its time stops", asyn
   const results = {};
   const f = await setup(context, ["Asker", "Middle", "Last", "Extra"], {
     together: true,
-    requestLimits: { ...FAST, turns: 1 },
     reply: async (current, _history, tools, _state, prompt) => {
       const is = (key) => String(current.id) === String(f.bots[key].id);
       if (is("Asker") && !prompt) results.first = await f.askBot(tools, "Middle", "Plan the week.");
@@ -523,7 +604,7 @@ test("a job is passed on at most twice, and a request past its time stops", asyn
   await settle(f);
   assert.equal(results.first.status, "asked");
   assert.equal(results.second.status, "asked", "passed on a second time");
-  assert.match(results.third.error, /passed on as far as it can go/u, "but not a third");
+  assert.equal(results.third.error, "This job has already been passed on as far as it can go. Do it yourself, or tell the person what's needed.", "but not a third");
 
   // A request whose 30 minutes ran out stops as Couldn't finish, and the asking bot hears so.
   const [late] = await f.knex("bot_requests").where({ conversation_id: f.chat, from_chat_bot_id: f.seats[0] }).update({ status: "working", next_step: "target_turn", turns: 0, deadline_at: f.knex.raw("now() - interval '1 minute'"), lease_until: null, run_after: f.knex.fn.now() }).returning("*");
@@ -550,6 +631,33 @@ test("an asked bot gets at most three questions back", async (context) => {
   await f.ask("Ask the Builder for something");
   await settle(f);
   assert.deepEqual(answers.slice(0, 3).map((answer) => answer.status), ["asked", "asked", "asked"]);
-  assert.match(answers[3].error, /enough questions/u);
+  assert.equal(answers[3].error, "You've asked enough questions about this request. Decide for yourself with what you have, or answer with what you could do.");
   assert.equal((await requestOf(f)).questions, 3);
+});
+
+// An archived bot takes no requests (D-108): one asked before it was archived ends as a request past its time does.
+test("a request whose asked bot was archived before its turn stops as Couldn't finish: its card says so, and the asking bot hears it", async (context) => {
+  const f = await setup(context, ["Asker", "Builder"], {
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Builder.id)) {
+        await tools.answerRequest.execute({ answer: "Here it is." });
+        return { text: "Sent it back.", transcript: [] };
+      }
+      if (prompt.includes("couldn't finish what you asked")) return { text: "The Builder couldn't take that on.", transcript: [] };
+      if (!prompt) await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make something." });
+      return { text: "OK.", transcript: [] };
+    }
+  });
+  await f.ask("Ask the Builder for something");
+  await settle(f);
+  // Its next turn is due again, as it was before the Builder answered, and the Builder is archived meanwhile.
+  const [due] = await f.knex("bot_requests").where({ conversation_id: f.chat })
+    .update({ status: "working", answer: null, next_step: "target_turn", turns: 0, lease_until: null, run_after: f.knex.fn.now() })
+    .returning("*");
+  await f.knex("messages").where({ id: due.message_id }).update({ body: f.knex.raw("jsonb_set(body, '{status}', '\"working\"')") });
+  await f.knex("bots").where({ id: f.bots.Builder.id }).update({ archived_at: f.knex.fn.now() });
+  await settle(f);
+  assert.equal((await requestOf(f)).status, "failed");
+  assert.equal((await card(f)).status, "failed", "its card in the asking chat says so");
+  assert.equal(await lastText(f, f.bots.Asker), "The Builder couldn't take that on.", "the asking bot hears it couldn't be finished");
 });

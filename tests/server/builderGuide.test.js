@@ -41,7 +41,9 @@ test("the Builder can't make or save an app until it has read its guide in this 
   await skills.readSkill.execute({ acknowledgement: "Reading my guide.", name: "Pictures" });
   assert.deepEqual(await tools.appCreate.execute({ name: "Social posting queue" }), refused, "another skill isn't the guide");
   const guide = await skills.readSkill.execute({ acknowledgement: "Reading my guide.", name: "Building apps" });
-  assert.ok(guide.instructions.length > 60000, "the whole guide comes back");
+  const { readFile } = await import("node:fs/promises");
+  const file = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
+  assert.equal(guide.instructions, file.split(/^---$/mu).slice(1).join("---").trim(), "the whole guide comes back");
   assert.deepEqual(await tools.appCreate.execute({ name: "Social posting queue" }), { status: "created", slug: "queue" });
 });
 
@@ -62,8 +64,7 @@ test("a skill read in an earlier reply stays whole in the history; other long re
   };
   const [{ content: [skill, file] }] = toModelHistory([reply], { botId: "35" });
   assert.equal(skill.output.value.instructions, long, "the guide, all of it");
-  assert.match(file.output.value, /… \[the rest of this result is no longer shown\]$/u);
-  assert.ok(file.output.value.length < 7000);
+  assert.equal(file.output.value, `${"x".repeat(6000)}… [the rest of this result is no longer shown]`);
 });
 
 // D-191: the Builder thinks with DeepSeek's most effort; every other bot keeps JSKIT's.

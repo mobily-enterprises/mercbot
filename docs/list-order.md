@@ -168,7 +168,7 @@ From `packages/`, each call's line, function and reason.
 - `bots/src/server/records/turnRepository.js`: 52 messages (sorted).
 - `bots/src/server/records/workRepository.js`: 123 request (unique), 260 claimStalledRoutine (unique), 312 routinesOf
   (sorted), 322 routinesIn (sorted), 333 routinesOfHome (sorted), 342 routineIdsOfHome (sorted), 352 routine
-  (unique), 375 routineOf (unique).
+  (unique).
 - `computer/src/server/computerRecords.js`: 90 awakeInHome (set), 147 liveServer (unique), 160 liveServers
   (id), 175 servers (id).
 - `files/src/server/fileMoves.js`: 329 putAway (unique), 379 sweep (sweep).

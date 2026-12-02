@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { z } from "zod";
+import { activity } from "../../packages/bots/src/server/githubApps.js";
 import { GITHUB_ACTIONS, buildGithubTools } from "../../packages/bots/src/server/githubTools.js";
-import { accessOf } from "../support/appKey.mjs";
+import { accessOf, appKey } from "../support/appKey.mjs";
 
 // The rest of the person's GitHub (D-42), against a stand-in for GitHub's API.
 function fakeGithub(context, routes) {
@@ -87,6 +88,54 @@ test("changes go through approvals, ask unless the person asked, and say what ch
   assert.deepEqual(calls.at(-1).body, { merge_method: "squash" });
 });
 
+test("issues: the list asks GitHub for issues only, so pull requests don't take places in it", async (context) => {
+  const row = (number, pull) => ({ number, title: `#${number}`, state: "open", user: { login: "pat" }, labels: [{ name: "bug" }], updated_at: "2026-11-01T00:00:00Z", html_url: `https://github.com/pat/app/issues/${number}`, ...(pull ? { pull_request: {} } : {}) });
+  const calls = fakeGithub(context, {
+    "/search/issues": [200, { total_count: 40, items: Array.from({ length: 30 }, (_, index) => row(index + 1, false)) }],
+    "/repos/pat/app/issues": [200, Array.from({ length: 30 }, (_, index) => row(index + 1, index > 0))]
+  });
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const listed = await tools.githubIssues.execute({ action: "list", repo: "pat/app", labels: ["bug", "needs info"] });
+  assert.equal(listed.result.length, 30);
+  assert.deepEqual(listed.result[0], { number: 1, title: "#1", state: "open", author: "pat", labels: ["bug"], updated: "2026-11-01T00:00:00Z", link: "https://github.com/pat/app/issues/1" });
+  const asked = new URL(calls.at(-1).url.replaceAll("+", "%20"));
+  assert.equal(asked.pathname, "/search/issues");
+  assert.equal(asked.searchParams.get("q"), 'repo:pat/app is:issue state:open label:"bug" label:"needs info"');
+  assert.equal(asked.searchParams.get("per_page"), "30");
+});
+
+// The person's week: GitHub keeps up to 300 events, 100 a page, newest first.
+const events = (count, at) => Array.from({ length: count }, () => ({ type: "PushEvent", created_at: at, repo: { name: "pat/app" }, payload: { size: 1, commits: [] } }));
+function githubEvents(context, pages) {
+  const asked = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const address = new URL(String(url));
+    if (address.pathname === "/user") return new Response(JSON.stringify({ login: "pat" }), { status: 200 });
+    if (address.pathname === "/search/issues") return new Response(JSON.stringify({ total_count: 0, items: [] }), { status: 200 });
+    asked.push(Number(address.searchParams.get("page")));
+    return new Response(JSON.stringify(pages[Number(address.searchParams.get("page")) - 1] || []), { status: 200 });
+  };
+  context.after(() => { globalThis.fetch = original; });
+  return asked;
+}
+
+test("activity: a busy week reads further pages of events until one is older than the week", async (context) => {
+  const asked = githubEvents(context, [events(100, "2026-11-28T00:00:00Z"), [...events(20, "2026-11-27T00:00:00Z"), ...events(80, "2026-11-01T00:00:00Z")], events(100, "2026-10-30T00:00:00Z")]);
+  const week = await activity(appKey("gh"), { since: "2026-11-25T00:00:00Z" });
+  assert.deepEqual(asked, [1, 2], "stops at the page that reaches past the week");
+  assert.equal(week.commits, 120);
+  assert.equal(week.incomplete, undefined);
+});
+
+test("activity: past GitHub's 300 events it stops and says the week was cut short", async (context) => {
+  const asked = githubEvents(context, [events(100, "2026-11-28T00:00:00Z"), events(100, "2026-11-27T00:00:00Z"), events(100, "2026-11-26T00:00:00Z"), events(100, "2026-11-26T00:00:00Z")]);
+  const week = await activity(appKey("gh"), { since: "2026-11-25T00:00:00Z" });
+  assert.deepEqual(asked, [1, 2, 3]);
+  assert.equal(week.commits, 300);
+  assert.equal(week.incomplete, "GitHub keeps only a person's latest 300 events, and all of them are in this week: earlier activity in it isn't counted.");
+});
+
 test("each GitHub action is its own switch", () => {
   const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: ["github_change.pr_merge", "github_find.code", "github_find.repos", "github_find.commits", "github_find.users", "github_find.orgs"] });
   assert.equal(tools.githubFind, undefined, "every search action off: no search tool");
@@ -106,7 +155,7 @@ test("GitHub's requests go through the account's own paced fetch; out of request
   const tools = buildGithubTools({ ...shared, failed: (error) => ({ error: error.message, code: error.code }), attempt: async () => ({}), attempted: [], removed: [] });
   handed.length = 0;
   await tools.githubCode.execute({ action: "file", repo: "pat/app", path: "src/main.js" });
-  assert.ok(calls.length > 0);
+  assert.equal(calls.length, 1, "the file is one request");
   assert.equal(handed.reduce((sum, key) => sum + key.sent, 0), calls.length, "every request went through the account's paced fetch");
   const before = calls.length;
   const busy = await tools.githubPulls.execute({ action: "diff", repo: "pat/app", number: 12 });

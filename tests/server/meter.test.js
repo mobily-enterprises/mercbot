@@ -194,7 +194,7 @@ test("a streamed reply is recorded once its stream ends", async () => {
     headers: { "content-type": "text/event-stream" }
   });
   const response = await meter.track({ userId: "1" }, () => send());
-  assert.match(await response.text(), /DONE/u, "the caller reads the whole stream");
+  assert.equal(await response.text(), "data: {\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2}}\n\ndata: [DONE]\n", "the caller reads the whole stream");
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 7, output: 2 });
 });

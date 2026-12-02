@@ -141,6 +141,7 @@ function personOrNull(options) {
 export function createChatRepository({ resources, systemContext, profiles, memberships }) {
   const { bots, conversations, chatPeople, chatBots, conversationSections: sections } = resources;
   const windows = createSeatWindows(resources);
+  const shared = createSharedChatRepository(resources);
   const { homeOf, personOf, asRow } = createCallerReaders();
   /** The first record of `handle` matching `filters` the caller may read, or null. */
   const firstOf = async (handle, filters, options) =>
@@ -691,7 +692,8 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     botsOf,
     ofPerson,
     publicRooms: roomsToVisit(conversations, chatPeople),
-    tuckedAwayWith: createSharedChatRepository(resources).tuckedAwayWith,
+    tuckedAwayWith: shared.tuckedAwayWith,
+    aloneIn: shared.aloneIn,
     place,
     isPerson,
     create,

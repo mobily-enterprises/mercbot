@@ -1,5 +1,7 @@
 <script setup>
+import { ref } from "vue";
 import { useEscapeToClose } from "./useEscapeToClose.js";
+import { useViewerFocus } from "./useViewerFocus.js";
 
 // A screenshot shown large: caption below, download and close at the top right.
 const props = defineProps({
@@ -9,11 +11,13 @@ const props = defineProps({
 });
 const emit = defineEmits(["close"]);
 
+const root = ref(null);
 useEscapeToClose(() => emit("close"));
+useViewerFocus(root);
 </script>
 
 <template>
-  <v-theme-provider theme="dark" with-background class="mb-lightbox" role="dialog" aria-label="Screenshot" @click.self="emit('close')">
+  <v-theme-provider ref="root" theme="dark" with-background class="mb-lightbox" role="dialog" aria-modal="true" aria-label="Screenshot" @click.self="emit('close')">
     <div class="mb-lightbox__buttons">
       <a class="mb-lightbox__button" :href="props.src" :download="fileName" aria-label="Download"><v-icon icon="$download" size="18" /></a>
       <button type="button" class="mb-lightbox__button" aria-label="Close" @click="emit('close')"><v-icon icon="$close" size="18" /></button>

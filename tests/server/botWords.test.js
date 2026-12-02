@@ -63,7 +63,9 @@ test("every template keeps what it learns in a notes document of its own in the 
   for (const { file, template } of templates) {
     const written = /\bin the "([^"]+ notes)" document in \/files\/chat\b/u.exec(setupSkillOf(template).instructions)?.[1];
     assert.ok(written, `${file}: its Getting started skill keeps what it learns in its notes document in /files/chat`);
-    assert.match(template.instructions, /\bRead the notes before every piece of work, routine runs included\./u, `${file}: it reads them before working`);
+    // Routine runs are named only where there are routines to run (templateChecks.test.js).
+    const before = template.routines.length ? /\bRead the notes before every piece of work, routine runs included\./u : /\bRead the notes before every piece of work\./u;
+    assert.match(template.instructions, before, `${file}: it reads them before working`);
     assert.ok(template.instructions.includes(`"${written}" document`), `${file}: its job names the same document, "${written}"`);
     assert.ok(!names.has(written), `${file}: "${written}" is ${names.get(written)}'s too, and two bots in one chat would share it`);
     names.set(written, file);

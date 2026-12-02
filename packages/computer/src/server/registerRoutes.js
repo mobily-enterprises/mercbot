@@ -3,6 +3,9 @@ import { hasPermission } from "@jskit-ai/kernel/shared/support";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 
 const ID = /^\d+$/u;
+// The computers Settings → Reset starts fresh together: a person alone in dozens of chats doesn't start dozens of
+// computers' work on the servers at once.
+const RESETS_AT_ONCE = 3;
 
 /**
  * Routes for the chats' computers, one per chat (D-197): /chats/:chatId/computer… is that chat's computer, for anyone
@@ -166,21 +169,17 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
 
   // Settings → Reset: the computers of the chats the person is alone in start fresh, those there are (a chat whose
   // computer never ran has nothing to reset); a chat with other people keeps its computer, which is theirs too (D14).
-  // Their chat list a page at a time (ofPerson), then three reads.
+  // An archived chat's is read-only (D-101). One read of those chats however many the person has, then which have a
+  // computer; those start fresh a few at a time.
   router.register("POST", "/api/w/:workspaceSlug/computers/reset", home, async function resetComputers(request, reply) {
-    const options = await request.callOptions();
-    const ids = [];
-    let page = { next: null };
-    do {
-      page = await chats.ofPerson(options, { hidden: true, after: page.next });
-      ids.push(...page.chats.map((chat) => String(chat.id)));
-    } while (page.next);
-    const people = await chats.peopleOf(ids, options);
-    const alone = ids.filter((id) => (people.get(id) ?? []).every((person) => String(person.user_id) === String(request.user.id)));
+    const alone = await chats.aloneIn(await request.callOptions());
     const there = await computer.existing(alone);
     const toReset = alone.filter((id) => there.has(id));
-    const results = await Promise.allSettled(toReset.map((id) => computer.reset(id)));
-    const failed = results.filter((result) => result.status === "rejected").length;
+    let failed = 0;
+    for (let start = 0; start < toReset.length; start += RESETS_AT_ONCE) {
+      const results = await Promise.allSettled(toReset.slice(start, start + RESETS_AT_ONCE).map((id) => computer.reset(id)));
+      failed += results.filter((result) => result.status === "rejected").length;
+    }
     if (failed) {
       reply.code(502).send({ error: `${failed} of ${toReset.length} computers couldn't be reset. Try again.` });
       return;

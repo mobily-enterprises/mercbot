@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { AI_KINDS, WORK } from "../../packages/account/src/server/providers/index.js";
-import { templateSummaries } from "../../packages/apps/src/server/templates.js";
+import { __testables as appTemplates, templateSummaries } from "../../packages/apps/src/server/templates.js";
 import { createBotTemplates } from "../../packages/bots/src/server/botTemplates.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import {
@@ -27,9 +27,10 @@ import {
 import { loadCatalogue } from "../../packages/integrations/src/server/catalogue.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 
-// The static checks of every bot template (D-43, D-79): what can be read from a template's file without a model. Its
-// schema, the skills and tools it relies on, no personal details, routines created paused, nothing sent without a yes,
-// and a setup interview. The end-to-end check (npm run check:templates) plays each one with a real model.
+// The static checks of every bot template (D-43, D-79, D-203): what can be read from a template's file without a model.
+// Its schema, the skills and tools it relies on, no personal details, routines offered after a first good result and made
+// only on a yes, nothing sent without a yes, and a Getting started skill with no interview. The end-to-end check (npm run
+// check:templates) plays each one with a real model.
 
 // Every JSON file in the folder but its teams (D-105), which teams.test.js checks.
 const files = templateFiles();
@@ -45,6 +46,7 @@ const wordsOf = (template) => [
   ...template.routines.flatMap((routine) => [routine.name, routine.when, routine.what])
 ].join("\n");
 const sentencesOf = (text) => text.split(/(?<=[.!?])\s+|\n+/u).filter(Boolean);
+const templatesOfApps = appTemplates.TEMPLATES;
 
 test("every template file is a valid template, listed once, with no tested date of its own", () => {
   assert.ok(files.length >= 40, "about 40–60 templates (D-43)");
@@ -143,7 +145,7 @@ test("every skill a template names is one of its own, and every tool its steps r
     [/\/files\/chat/iu, "list_files"]
   ];
   for (const [, id] of needs) assert.ok(offered.has(id), `the bots have ${id}`);
-  // Routines are created paused and started only on a yes.
+  // A routine can still be made paused and started later (a home's template written before D-203 does so).
   assert.ok(offered.get("create_routine").inputSchema.shape.paused, "create_routine can create a routine paused");
   assert.ok(offered.get("update_routine").inputSchema.shape.running, "update_routine can start a paused routine");
   for (const { file, template } of written) {
@@ -193,7 +195,6 @@ test("every routine is offered once, after a first good result, and made only on
   }
 });
 
-
 // Words that send something to someone outside the chat, and words that let it go without the person.
 const SENDS = /\b(?:send|sends|sent|email|emails|post|posts|publish|publishes|share|shares|reply|replies|invite|invites|forward|forwards|message|messages|notify|contact|submit|book|pay|order)\b/iu;
 const UNASKED = /\b(?:automatically|without (?:asking|checking|a yes|their ok|confirmation|approval)|on your own|by yourself)\b/iu;
@@ -229,6 +230,70 @@ test("every template introduces itself, then listens: no interview", () => {
       assert.doesNotMatch(`${routine.when} ${routine.what}`, /setup|paused/iu, `${file}: "${routine.name}" isn't made in a setup, paused`);
     }
     if (template.routines.length) assert.match(start.instructions, /\boffer once\b/iu, `${file}: it offers its routine once, after a first good result`);
+  }
+});
+
+// One question at a time means one the task can't go on without (D-203), never a list worked through before the work:
+// "ask one question at a time: purpose, team, pay, ..." or "ask about leaves, soil, light, ..., one question at a time".
+const QUESTION_LIST = /\bone question at a time\s*:|\bask(?:ing)? about (?:[^,.;:]+,\s*){2,}[^.;]*\bone question at a time\b/iu;
+
+test("no template works through a list of questions, one at a time, before it gets to work (D-203)", () => {
+  for (const { file, template } of written) {
+    for (const sentence of sentencesOf(wordsOf(template))) {
+      assert.doesNotMatch(sentence, QUESTION_LIST, `${file}: "${sentence}" asks a list of questions`);
+    }
+  }
+});
+
+// All 50 library templates were rewritten to introduce themselves, each with a changes line saying so (D-203).
+test("every template has a changes line from its rewrite to introduce itself (D-203)", () => {
+  for (const { file, template } of written) {
+    assert.ok(Array.isArray(template.changes) && template.changes.some((change) => change.date >= "2026-12-02"), `${file}: says what changed on 2 Dec`);
+  }
+});
+
+test("a template with no routines never mentions a routine's runs, nor says it offers one", () => {
+  for (const { file, template } of written) {
+    if (template.routines.length) continue;
+    assert.doesNotMatch(wordsOf(template), /\broutine runs?\b/iu, `${file}: has no routines to run`);
+    for (const change of template.changes || []) assert.doesNotMatch(change.text, /\boffers its routine\b/iu, `${file}: has no routine to offer`);
+  }
+});
+
+// "The <Name> app" in a template is one of Apps → Templates or one of Connect apps, by the name people see there.
+test("every app a template names is one people can find by that name", async () => {
+  const names = new Set([...templateSummaries().map((app) => app.name), ...(await loadCatalogue()).map((app) => app.name)]);
+  for (const { file, template } of written) {
+    for (const [, name] of wordsOf(template).matchAll(/\bthe ([A-Z][\w,&' -]{1,40}?) app\b/gu)) {
+      assert.ok(names.has(name), `${file}: "the ${name} app" is neither a ready-made app nor a connected one`);
+    }
+  }
+});
+
+// A bot and the app it comes with keep the same records (D-148): a table of the bot's own that a ready-made app also makes
+// is one table in a home with both, and each only gains the fields it lacks (ensureOwnTable, prepareTables). So the bot's
+// table takes the app's types, links and choices, requires nothing the app's forms don't fill, and fills what the app requires.
+test("a template's own table that a ready-made app also makes agrees with the app's", () => {
+  const apps = templatesOfApps.flatMap((app) => app.tables.map((table) => ({ app: app.key, table })));
+  for (const { file, template } of written) {
+    for (const own of (template.tables || []).filter((table) => typeof table === "object")) {
+      for (const { app, table } of apps.filter((entry) => entry.table.key === own.key)) {
+        const where = `${file}: its ${own.key} is ${app}'s too`;
+        for (const field of own.fields) {
+          const theirs = table.fields.find((entry) => entry.key === field.key);
+          if (!theirs) {
+            assert.ok(!field.required, `${where}, which has no ${field.key} to require`);
+            continue;
+          }
+          assert.equal(field.type, theirs.type, `${where}: ${field.key}'s type`);
+          assert.equal(field.target, theirs.target, `${where}: what ${field.key} links to`);
+          for (const choice of field.choices || []) assert.ok((theirs.choices || []).includes(choice), `${where}: ${field.key} "${choice}" is one of its choices`);
+        }
+        for (const required of table.fields.filter((entry) => entry.required && !entry.rollup)) {
+          assert.ok(own.fields.some((field) => field.key === required.key), `${where}, which requires ${required.key}`);
+        }
+      }
+    }
   }
 });
 
@@ -305,7 +370,7 @@ test("a template shows as tested only while its newest result passed for it and 
   assert.equal(templateFingerprint({ name: "Fern", slug: "plant-care" }), template.fingerprint);
   assert.equal(templateFingerprint({ slug: "plant-care", tag: "plants", name: "Fern", changes: [{ date: "2026-11-20", text: "Waters less." }] }), template.fingerprint);
   assert.deepEqual(resultProblems({ ...passed, passed: false, reasons: [] }), ["reasons: why it failed"]);
-  assert.ok(resultProblems({ ...passed, template: "abc" }).length);
+  assert.deepEqual(resultProblems({ ...passed, template: "abc" }), ["template: the template's fingerprint"]);
   assert.deepEqual(resultProblems({ ...passed, behaviour: "a generation" }), ["behaviour: the fingerprint of how bots behaved"]);
 });
 

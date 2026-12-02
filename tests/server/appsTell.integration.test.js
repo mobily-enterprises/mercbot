@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
 // An app's scripts message a person in their own chat with the app's bot (D-147), on the test database: a job's or a
@@ -26,13 +27,13 @@ async function setup(context) {
   const faces = [{ id: otto, name: "Otto", main: true, archived: false }, { id: coach, name: "Coach", main: false, archived: false }];
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, homeBots: async () => faces, connected: () => bots });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => faces, connected: () => bots });
   cleanup.after(() => scripts.close());
   const app = await apps.createApp(owner, { name: "Learn" }, home.options);
   await home.knex("apps").where({ id: app.id }).update({ bot_id: coach });
   const ctx = { ...home.ctx(owner), via: { kind: "script", appId: app.id, script: "x" } };
   const code = async (work) => (await work.catch((error) => error)).code;
-  return { home, owner, told, scripts, apps, app, ctx, code, coach };
+  return { home, owner, told, scripts, apps, app, ctx, code, coach, otto, faces };
 }
 
 test("a job's chat.tell messages a person of the home in their own chat with the app's bot", async (context) => {
@@ -73,4 +74,18 @@ test("chat.tell is never a public app's visitor's, and only pretends in a draft'
   assert.deepEqual(await scripts.sending.tellFromRun({ ...ctx, practice }, app.id, ["8", "Hi"]), { simulated: true });
   assert.deepEqual(practice.simulated, [{ sent: { kind: "message" }, script: "x" }]);
   assert.deepEqual(told, []);
+});
+
+test("chat.tell speaks as the home's main bot when the app's own is archived or it has none, and is refused with no bot to say it", async (context) => {
+  const { home, told, scripts, app, ctx, code, coach, otto, faces } = await setup(context);
+  const tell = (text) => scripts.sending.tellFromRun(ctx, app.id, ["8", text]);
+  faces[1] = { ...faces[1], archived: true };
+  await tell("Coach is archived");
+  await home.knex("apps").where({ id: app.id }).update({ bot_id: null });
+  await tell("No bot of its own");
+  assert.deepEqual(told.map((message) => [message.botId, message.text]), [[otto, "Coach is archived"], [otto, "No bot of its own"]]);
+  assert.notEqual(otto, coach);
+  faces.length = 0;
+  assert.equal(await code(tell("Nobody to say it")), "apps_bot_missing");
+  assert.equal(told.length, 2);
 });

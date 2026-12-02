@@ -228,7 +228,7 @@ describe("the live view of a chat's computer", () => {
   it("while you have control, says its leader waits until you hand it back, with Hand back", async () => {
     const html = await live({ inControl: true });
     expect(text(html)).toContain("You have control. Shopper waits until you hand it back.");
-    expect(button(html, "Hand back")).toBeDefined();
+    expect(button(html, "Hand back")).toEqual({ text: "Hand back", disabled: false });
     expect(button(html, "Take over")).toBeUndefined();
   });
 
@@ -245,7 +245,8 @@ describe("the live view of a chat's computer", () => {
   it("while you watch, offers Take over", async () => {
     const html = await live({});
     expect(text(html)).toContain("Watching");
-    expect(button(html, "Take over")).toBeDefined();
+    // Held until its screen has connected (as it never does on the server), so a press reaches a screen.
+    expect(button(html, "Take over")).toEqual({ text: "Take over", disabled: true });
     expect(button(html, "Hand back")).toBeUndefined();
   });
 });

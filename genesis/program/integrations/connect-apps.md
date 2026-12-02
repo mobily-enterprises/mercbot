@@ -59,6 +59,7 @@ the home's accounts, and keeps the private skills their bots have made.
 - `packages/integrations/src/server/appRequests.js`
 - `migrations/20261119220000_request_pace.cjs`
 - `src/components/mercbot/MercbotRequestPace.vue`
+- `src/components/mercbot/MercbotPluginLogo.vue`
 
 ## Public contract
 
@@ -97,7 +98,9 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
 - `DELETE …/plugin-accounts/:accountId` (the line's bin): any account the person may change, connected or not, the
   first or only one included. It withdraws the sign-in first (`connections.withdraw`: the app's own revocation where it
   offers one, and the hub of a borrowed one), then deletes; a Sedna account's people matches go with it. The app stays on
-  the home's list.
+  the home's list. A Google sign-in made with this copy's own app is revoked at Google
+  (`https://oauth2.googleapis.com/revoke`, its long-lived key, `oauth.js`), for a removal or a departure alike; a
+  revocation that fails is logged and the removal goes ahead.
 - `PATCH …/skills/:skillId` and `DELETE …/skills/:skillId`: a private skill is its person's in
   the home it's open in (D-112), so another home's skill of theirs answers 404 there (`tests/server/skillRoutes.integration.test.js`).
 - `PUT …/plugin-accounts/:accountId/pace {pace}`: the account's Request pace, `gentle`, `normal` or `fast` (400
@@ -182,6 +185,8 @@ for everyone's bots in every chat: 403 otherwise).
 **Account states:**
 - `sign_in_state` is `started` when a sign-in begins and `failed` when it's cancelled or refused; it's cleared on success.
 - Lines show Connected, Needs more access, or Needs sign-in with Sign in again, Sign in, Reconnect or Retry.
+- Each app's tile is its own logo on its brand colour (D-33), else a generic icon for its kind of app; a maker's own
+  icon sits on a white tile with a thin border (D-34, `MercbotPluginLogo.vue`).
 - The installed overview shows each app's worst state as words (Connected, Needs sign-in, or No account yet), its parts
   ("1 connector, 2 skills"), and six apps before "Show all N plugins"; a row opens the app, and starts no sign-in.
 - Private skills follow it, with "Open a skill to change its name, description or instructions." once there is one. Skills
@@ -199,6 +204,10 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
 - **Close** calls `window.close()`; a window the browser keeps (one a page didn't open) shows "You can close this tab
   now." 300 ms later instead. Only a path on this site is followed. The script is served at
   `/api/connections/sign-in-page.js`, for a Content Security Policy without inline scripts.
+- `/account/connect` for an app this copy doesn't connect (a Try again kept from before it was removed) says so ("That
+  app isn't one this copy of Mercbot connects. Close this and choose it again in Connect apps."), never a blank page.
+- `/account/connect` without a `home` (a sign-in link cut short) asks nothing of the server and says "This sign-in
+  link isn't complete. Close this and start again from Connect apps.", never the server's own words.
 - `/account/connect`'s problem page has Close: it closes the sign-in's window, or, in a tab the sign-in took (a
   phone), replaces the page with where the sign-in began (`takeWayBack`), through the router.
 
@@ -297,7 +306,8 @@ no default, and without it Settings says none is set up and linking refuses) bor
 long-lived permission and the copy fetches hourly keys, calling the provider itself. Linking is Settings → Mercbot
 account (`POST /api/bridge/link`, `POST /api/bridge/link/check`; its status and unlinking are asked from the current
 home, `GET/DELETE /api/w/:workspaceSlug/bridge/link`): the copy asks the hub for a link request
-(`POST /api/bridge/link-requests`), the person approves its code at the hub's approval address, and the copy claims its
+(`POST /api/bridge/link-requests`), the person approves its code at the hub's approval address (the page checks for
+15 minutes, then says "The link wasn't approved in time. Start again."), and the copy claims its
 install token once (`POST /api/bridge/link-requests/:id/claim`). It then calls the hub's
 `POST /api/bridge/connections`, `GET /api/bridge/connections/:ref`, `POST /api/bridge/connections/:ref/token`,
 `DELETE /api/bridge/connections/:ref` and `DELETE /api/bridge/install` with `Authorization: Bearer <install token>`
@@ -431,6 +441,7 @@ remove it with its bin, which forgets its people matches too; **Change credentia
 ## Proved by
 
 - `tests/server/githubApp.test.js`
+- `tests/server/integrationsQueryCounts.integration.test.js`
 - `tests/server/githubAccess.integration.test.js`
 - `tests/server/sednaCredentials.integration.test.js`
 - `tests/e2e/sedna.spec.ts`
@@ -438,6 +449,7 @@ remove it with its bin, which forgets its people matches too; **Change credentia
 - `tests/server/signInBinding.test.js`
 - `tests/server/connector.integration.test.js`
 - `tests/client/appsCatalogue.vitest.js`
+- `tests/client/connectPage.vitest.js`
 - `tests/server/accountWorkflow.integration.test.js`
 - `tests/server/signInReturn.test.js`
 - `tests/e2e/accounts.spec.ts`

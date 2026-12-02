@@ -25,7 +25,7 @@ test("drafts, publishing, versions, restore and pins", async (context) => {
 
   // A broken draft is refused and nothing is stored.
   const refused = await apps.saveDraft(builder, "our-crm", definition("fone"), "First try", options);
-  assert.match(refused.errors[0].message, /no field "fone"\. Did you mean "phone"\?/u);
+  assert.deepEqual(refused.errors, [{ path: "screens.list.content[0].columns[1].value", message: 'contacts has no field "fone". Did you mean "phone"?' }]);
   assert.equal((await apps.get("our-crm", {}, options)).version, null);
 
   // A good draft is stored by ids; the live app is still empty until a person publishes.
@@ -37,7 +37,7 @@ test("drafts, publishing, versions, restore and pins", async (context) => {
   assert.equal((await apps.get("our-crm", { version: "draft" }, options)).version.draft, true);
   const first = await apps.publish(person, "our-crm", {}, options);
   assert.equal(first.number, 1);
-  await assert.rejects(apps.publish(person, "our-crm", {}, options), /no draft/u);
+  await assert.rejects(apps.publish(person, "our-crm", {}, options), { message: "There is no draft to publish.", code: "apps_draft_missing" });
 
   // Renaming a field changes what every version shows, without a new version.
   await registry.renameField(person, contacts.fields[1].id, { key: "mobile" }, options);

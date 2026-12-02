@@ -227,17 +227,17 @@
             "notices": [
               {
                 "tone": "warning",
-                "text": "=\"Service due \" + due_words(row.service_due) + \".\"",
+                "text": "=\"Service \" + due_phrase(row.service_due) + \".\"",
                 "showIf": "=row.service_due != \"\" && daysBetween(today(), row.service_due) <= 30"
               },
               {
                 "tone": "warning",
-                "text": "=\"Insurance renews \" + due_words(row.insurance_renews) + \".\"",
+                "text": "=\"Insurance renewal \" + due_phrase(row.insurance_renews) + \".\"",
                 "showIf": "=row.insurance_renews != \"\" && daysBetween(today(), row.insurance_renews) <= 30"
               },
               {
                 "tone": "warning",
-                "text": "=\"Tax due \" + due_words(row.tax_due) + \".\"",
+                "text": "=\"Tax \" + due_phrase(row.tax_due) + \".\"",
                 "showIf": "=row.tax_due != \"\" && daysBetween(today(), row.tax_due) <= 30"
               }
             ],
@@ -403,11 +403,11 @@
         ],
         "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
       },
-      "due_words": {
+      "due_phrase": {
         "params": [
           "d"
         ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+        "formula": "=d == \"\" ? \"with no date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day overdue\" : \" days overdue\") : daysBetween(today(), d) == 0 ? \"due today\" : daysBetween(today(), d) == 1 ? \"due tomorrow\" : \"due in \" + string(daysBetween(today(), d)) + \" days\""
       },
       "due_tone": {
         "params": [
@@ -421,7 +421,7 @@
           "insurance",
           "tax"
         ],
-        "formula": "=service != \"\" && (insurance == \"\" || service <= insurance) && (tax == \"\" || service <= tax) ? \"Service \" + due_words(service) : insurance != \"\" && (tax == \"\" || insurance <= tax) ? \"Insurance \" + due_words(insurance) : tax != \"\" ? \"Tax \" + due_words(tax) : \"\""
+        "formula": "=service != \"\" && (insurance == \"\" || service <= insurance) && (tax == \"\" || service <= tax) ? \"Service \" + due_phrase(service) : insurance != \"\" && (tax == \"\" || insurance <= tax) ? \"Insurance renewal \" + due_phrase(insurance) : tax != \"\" ? \"Tax \" + due_phrase(tax) : \"\""
       },
       "next_date": {
         "params": [
@@ -455,7 +455,7 @@
                 "The blue car",
                 "AB12 CDE",
                 "Skoda Octavia",
-                "Tax In 12 days"
+                "Tax due in 12 days"
               ]
             }
           }
@@ -495,7 +495,7 @@
             "expect": {
               "screen": "vehicle",
               "shows": [
-                "Tax due In 12 days.",
+                "Tax due in 12 days.",
                 "Fuel",
                 "61240 miles",
                 "62.80"

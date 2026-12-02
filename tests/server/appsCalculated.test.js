@@ -228,7 +228,7 @@ test("one use of a named formula sets off at most 1,000: formulas that each call
 test("named formulas are called from any formula, call each other, and see only their parameters", () => {
   const functions = withNamedFormulas(app().formulas, null);
   const value = evaluateFormula({ row: { total: "double" } }, "=price_text(row.total)", { row: { total: 1000 } }, functions);
-  assert.match(value, /^\$12(\.0)?$/u);
+  assert.equal(value, "$12");
   // Alongside an app's script functions, which keep their own names.
   const scripts = { id: "s1", list: [{ name: "double_it", arity: 1, call: (x) => x * 2 }] };
   const both = withNamedFormulas({ quad: { params: ["x"], formula: "=double_it(double_it(x))" } }, scripts);
@@ -246,7 +246,7 @@ test("a visitor reads a calculated field only with what it's worked out from, an
   definition.screens.list.public = true;
   const found = messages(definition).join("\n");
   assert.match(found, /rows: rows run in the database, where the calculated field "big" isn't stored/u);
-  assert.match(found, /read: total is worked out from (price, quantity|quantity, price): list them in read too, or leave total out\./u);
+  assert.match(found, /read: total is worked out from price, quantity: list them in read too, or leave total out\./u);
   assert.match(found, /write: total is a calculated field, worked out from the record's other fields: leave it out of write\./u);
 });
 

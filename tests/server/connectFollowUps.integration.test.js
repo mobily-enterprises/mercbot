@@ -13,6 +13,7 @@ import { createConnections } from "../../packages/integrations/src/server/connec
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createOAuth } from "../../packages/integrations/src/server/oauth.js";
 import { botsOf, homeOfPeople, sharedNotices, startChatTurns } from "../support/botDoubles.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 
 // Connect follow-ups (D-77) against the disposable test database, on two servers that share it: each is
 // its own Knex pool with its own chats' turns and sign-ins, and a stand-in provider stands in for the app's sign-in.
@@ -282,7 +283,7 @@ test("a server that stops hands its follow-up over at once: its chat is freed, a
   await asked.promise;
 
   // A shuts down (D-19): its sweeps stop, and its run stops at its next step and is handed over.
-  await a.followUps.startSweeping({ everyMs: 3600000 }).drain(0);
+  await a.followUps.startSweeping().drain(0);
   await a.drain(10000);
   assert.equal(await knex("agent_runs").where({ conversation_id: bot.chat_bot_id }).first(), undefined, "the chat is free");
   assert.deepEqual(await botTexts(), [], "A posted nothing");
@@ -304,16 +305,17 @@ test("a stopping server hands its follow-up over without waiting for it, and tel
     },
     b: async () => ({ text: "Filed the receipts on B.", transcript: [] })
   }, { notices: sharedNotices() });
+  // The sweepers' own interval (SWEEP_MS) runs on a clock the test never moves: B sweeps once now and only again when told.
+  moduleClock(context, "bots/src/server/connectFollowUps.js");
   await b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as);
-  // B sweeps once now and next in an hour.
-  const sweeper = b.followUps.startSweeping({ everyMs: 3600000 });
+  const sweeper = b.followUps.startSweeping();
   context.after(() => sweeper.drain(1000));
   await signIn();
   await asked.promise;
 
   // A shuts down with the usual time to drain: nothing waits for it.
   const stopping = performance.now();
-  await a.followUps.startSweeping({ everyMs: 3600000 }).drain(20000);
+  await a.followUps.startSweeping().drain(20000);
   const took = performance.now() - stopping;
   for (let waited = 0; !(await botTexts()).length && waited < 5000; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
   await a.drain(10000);

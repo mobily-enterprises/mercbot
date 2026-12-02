@@ -204,7 +204,7 @@ test("\"the card below\" runs the reply once when a card really shows there, and
   assert.equal(passes.length, 1, "a real card: the work isn't done again");
   makesCard = false;
   await asked("And another");
-  assert.equal(passes.length >= 2, true, "no card: sent back");
+  assert.equal(passes.length, 2, "no card: sent back once");
   assert.match(passes[1], /you didn't call ask_for_help/u);
   assert.equal(lastSeen.body.text, "It's ready: open it from the card below.", "the second pass sees what the first one did");
 });
@@ -229,7 +229,7 @@ test("the final-reply check sends back a claim the tools don't support, once, an
   assert.equal(passes.length, 2, "sent back once");
   assert.match(passes[1], /"emailed it to Sam", but no tool in this reply did that/u);
   assert.match(checked[0].record, /no tool ran/u);
-  assert.match((await said()).body.text, /I haven't emailed Sam/u);
+  assert.equal((await said()).body.text, "I've made the report. I haven't emailed Sam: want me to draft it?");
   passes.length = 0;
   checked.length = 0;
   await ask("What's the capital of France?");

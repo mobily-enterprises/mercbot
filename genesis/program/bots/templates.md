@@ -70,23 +70,28 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   never tested, never listed, and a bot added from it came from a `link`. Pages: `/templates`,
   `/templates/<slug>`, and the share page `/t/<code>`, all without signing in.
 - **Curated (D-43):** only files in `bot-templates/` are listed, credited to the Mercbot team. Each is
-  checked when Mercbot starts (`checkTemplate`): one job, a greeting with `{firstName}`, a setup
-  interview skill, routines described, allowed apps, and no `tested` of its own. Its `tables` (D-130) list shared
+  checked when Mercbot starts (`checkTemplate`): one job, a greeting with `{firstName}`, a Getting
+  started skill (D-203: what the bot needs to know, learned as it works, never an interview; `setupSkillOf`),
+  routines described, allowed apps, and no `tested` of its own. Its `tables` (D-130) list shared
   tables by key and tables of its own (never a shared table's name or alias, known types, links to shared tables or
   its own declared before them), and no text of it tells the bot to make a spreadsheet unless the person asks for one.
   Every way a bot is made on one (adding from a template, New bot, Change template, teams and suggestions) makes its
   tables once the bot is made, as the person adding it (`templateTables`; a failure is logged and the bot kept).
 - **Tested badge (D-43, D-79):** `npm run check:templates [-- <slug> ...]` adds each template's bot
-  as a new person through the routes, plays its setup interview with an AI-played person and an AI
-  judge (which gives a reason for each question; a question not asked fails with it), and records
-  `{date, commit, behaviour, template, models, passed, reasons, turns, asked}` per slug in
+  as a new person through the routes and plays first contact (D-203): an AI-played person asks for the first thing the
+  greeting suggests, answers briefly and says "not now" to a regular job, and an AI judge fails a greeting that asks
+  something, a bot that doesn't get to work, more than two questions before anything is given, a question the request
+  didn't need (judged against Getting started), a routine nobody said yes to, or a send without a yes. Each template has
+  up to three runs, each as a new person, and passes on two; it records `{date, commit, behaviour, template, models,
+  passed, reasons, turns, questionsFirst, runs}` per slug in
   `bot-templates/checks/results.json` (committed). It needs both text kinds of AI (D-72)
   and refuses with exit 2 and writes nothing without them, or where `APP_ENV` is staging or
   production (D-87); it runs on its own copy of the test database and a temporary folder for
   files, uploads and computers (`checkCopyEnv`), as a test copy with `APP_ENV=test`, so sends are
-  logged, not sent (D-69), and any send line fails the template. After setup, each table the template declares must
-  be in the home, and a spreadsheet the bot saved in the chat fails it (D-130). Templates
-  whose setup needs GitHub connected (`setupNeeds`) are skipped. The results are read once at start
+  logged, not sent (D-69), and any send line fails the template. After the conversation, each table the template
+  declares must be in the home, and a spreadsheet the bot saved in the chat fails it (D-130). Templates
+  whose Getting started needs GitHub connected (`setupNeeds`: its numbered "Check that <App> is connected." lines) are
+  skipped. The results are read once at start
   (`templateResults.js`): a template is tested only while its newest result passed, for its
   current `templateFingerprint` (sha256 of the key-sorted file) and the current
   `behaviourFingerprint()`: sha256 of every file `BEHAVIOUR_SOURCES` names (Mercbot's rules and
@@ -104,12 +109,22 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   shows the checks decides who sees them. A team template's page shows, under its badge, the parts a copy built on
   Mercbot adds there (`extensions.js` `templateParts`, each `{ component, visible }`), to someone signed in whose
   `visible` answered yes; Mercbot adds none.
-  The public gallery and template routes never carry a check. The gallery,
-  a template's page and the preview show `TemplateTested.vue`: "Tested <date>" or "Not tested yet".
+  The public gallery and template routes never carry a check. The gallery's lead says "Ready-made bots for one job
+  each. Each one says what it does, starts on what you ask, and asks before it sends anything." (D-203,
+  `TemplateGallery.vue`), never that a bot starts by asking about you. The gallery,
+  a template's page and the preview show `TemplateTested.vue`: "Tested <date>" or "Not tested yet". A gallery row's
+  link to the template and its Add link sit side by side, never one inside the other (`TemplateBrowser.vue`). A
+  template's page or share page that couldn't load says so with Try again; one that isn't there says so instead ("There's
+  no bot template here.", "There's no bot at this link. It may have been removed.").
   `tests/server/templateChecks.test.js` checks every file statically (schema, skills and tools,
-  no personal details, routines paused, asks before sending, a setup interview); the stand-in model
+  no personal details, asks before sending, Getting started first with no interview, a greeting that asks nothing and
+  gives an example, one question at a time, the routine offered once after a first good result, the notes document
+  named, a `changes` line from the 2 December rewrite, no routine's runs or offer in a template with no routines, every
+  "the <Name> app" a ready-made or connected app people find by that name, and a table of its own that a ready-made
+  app also makes agreeing with the app's: its types, links and choices, requiring nothing the app's forms don't fill); the stand-in model
   (`tools/standInModel.mjs`) proves the end-to-end check in the database suite and is every Preview's and
-  Test Preview's AI (D-83), so a template's setup interview can be walked through there by hand. It
+  Test Preview's AI (D-83), so a template's first contact can be walked through there by hand: it asks a template's
+  must-know facts, then does a first piece of work and offers its routine. It
   also says any bot's additions when asked, and changes them through `change_additions` when told
   to (D-98), for the browser suite.
 - **Adding:** the share page's button opens Mercbot at `/?template=<code>`, which carries on into the
@@ -122,11 +137,13 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   opens, a new home template made from it, `home_template_id`, its tag from its own or its name made
   free with `freeTag`), with no additions, and greets the person in their direct chat with it with the
   template's greeting and the person's real first name (none rather than an account handle).
-  Routines aren't copied: the setup interview creates them paused, and they start only on a yes.
+  Routines aren't copied: the bot offers them once, after a first piece of work the person is happy with, and makes
+  them only on a yes, running (D-203).
 - **Where:** the gallery, details, the checks' results and adding are `templateGallery`,
   `templateDetails`, `templateChecks` and `addFromTemplate` in `botTemplates.js`; the bot's own job and
   skills reach the model through `instructionsFor` (`botAgent.js`), and `read_skill`,
-  `create_routine` (`paused`) and `update_routine` (`running`) in `skillTools.js` and `routineTools.js`.
+  `create_routine` (running on the person's yes; `paused` only when they ask for it not to run yet) and
+  `update_routine` (`running`) in `skillTools.js` and `routineTools.js`.
 - **Template plus additions (D-98):** every bot points at one template, one of Mercbot's library
   (`library_template`: a file's slug, or `general`, the all-round helper defined in `templates.js`,
   which isn't in the gallery and is every bot made without one) or one of its home's
@@ -145,11 +162,13 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
 - **Change template:** `PUT …/bots/:botId/template {library: slug} | {home: id}` points a bot at
   another template (`changeTemplate`): the bot's maker and the home's owners and admins only (403),
   a library slug or one of the home's templates (404 otherwise, a choice is required: 400), the same template changes nothing; it keeps its additions, posts an event "Now a
-  <tag> bot" and the template's greeting under the bot's own name, which asks its setup questions.
+  <tag> bot" and the template's greeting under the bot's own name, which says who it is and gives examples, asking nothing (D-203).
   `GET …/home-templates` lists the home's templates with how many bots use each (one aggregate read)
   and `canManage`, and `GET …/home-templates/:id` gives one in full with its `updatedAt`, for everyone
   in the home. `{ draft, foldAdditions }` keeps a draft as a new home template and points the bot at
-  it in one transaction, emptying its additions only when `foldAdditions` is true.
+  it in one transaction, emptying its additions only when `foldAdditions` is true. Change template's picker says when
+  the home's templates couldn't load, with Try again, above the library it still shows
+  (`MercbotChangeTemplateDialog.vue`).
 - **Drafted templates (D-98, amended 20 November):** `POST …/bots/templates/draft` with
   `{ purpose: "new" | "from-bot" | "change", botId?, describe?, draft?, request?, foldAdditions?, templateId? }`
   answers `{ draft, problems }` and keeps nothing (`createTemplateDrafts`, `templateDrafts.js`): one
@@ -212,8 +231,8 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   `addBots`; each `{library}`, `{home, name, shape, color}` or `{draft, name, shape, color}`, at most 8 and 4 drafts,
   400 `bots_add_*`) makes them through `make` as a team's are, each draft checked whole (422).
   The page: `MercbotDescribeBox.vue` on Add bots' start, `useBotPlan.js` (the plan, each new bot's `plan-bot` draft
-  written at once, ticks, a change keeping drafts, the batch) and `MercbotPlanReview.vue` (the groups, View, Asks first,
-  Read it all, Edit on the draft screen, Try again and Remove, Not quite right?, Add N bots). The stand-in
+  written at once, ticks, a change keeping drafts, the batch) and `MercbotPlanReview.vue` (the groups, View, which a Hide while it loads keeps hidden, Learns as it works: the Getting started skill's first
+  three facts, each up to its first colon or full stop, Read it all, Edit on the draft screen, Try again and Remove, Not quite right?, Add N bots). The stand-in
   model plans library bots named by tag or name and one new bot for a request's last word, and a question for under
   three words.
 - **The upgrade (D-98)** ran once: it pointed an unchanged gallery bot at its library template, a bot with no
@@ -238,6 +257,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
 - `tests/server/botPlans.test.js`
 - `tests/server/botPlans.integration.test.js`
 - `tests/client/templateBadge.vitest.js`
+- `tests/client/templateGalleryRows.vitest.js`
 - `tests/client/templateDraft.vitest.js`
 - `tests/client/teams.vitest.js`
 - `tests/client/botPlan.vitest.js`

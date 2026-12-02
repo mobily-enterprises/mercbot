@@ -9,12 +9,9 @@ import { forget, seedHome } from "./seed.mjs";
 // errors name the sheet's rows, a dry run writes nothing, link columns resolve by title, at most 500 rows go at once and
 // each imported record gets its own audit entry. The tables come from harness.mjs (only the Builder's tools make them).
 
-// The import's statements today, measured by the last test on the code before the port (da/port-baseline at e442972,
-// 08 Nov: "import statements today: 10 rows 70, 200 rows 1020"). The port may send fewer, never more.
-const TODAY = Object.freeze({ ten: 70, twoHundred: 1020 });
-// The server trusts a home's cached tables for 5 s (packages/apps/src/server/registry.js TRUST_MS); a measured import
-// that comes just after that reads them again (app_tables and app_fields).
-const TABLES_REREAD = 2;
+// Before the port (da/port-baseline at e442972, 08 Nov) an import sent 70 statements for 10 rows and 1,020 for 200; it
+// now sends a fixed number whatever its rows. The server trusts a home's cached tables for 5 s
+// (packages/apps/src/server/registry.js TRUST_MS), so each measured import comes just after a dry run that warms them.
 
 let app;
 let knex;
@@ -123,7 +120,7 @@ test("500 rows import at once, each with its own audit entry; 501 are refused", 
   assert.equal(await total(), had + 500, "nothing of the 501 was written");
 });
 
-test("an import's statements at 10 rows and at 200 stay within today's", async (context) => {
+test("an import through its route sends the same statements for 10 rows as for 200", async (context) => {
   const measured = async (count, file) => {
     const rows = Array.from({ length: count }, (_, index) => row(`${file} ${index + 1}`, "1", "Ana"));
     // A dry run first warms the server's caches, its cached tables among them, just before the measured import.
@@ -139,11 +136,6 @@ test("an import's statements at 10 rows and at 200 stay within today's", async (
   };
   const ten = await measured(10, "ten.csv");
   const twoHundred = await measured(200, "two-hundred.csv");
-  context.diagnostic(`import statements today: 10 rows ${ten}, 200 rows ${twoHundred}`);
-  if (TODAY.ten === null || TODAY.twoHundred === null) {
-    context.todo("TODAY in this file needs the counts measured on the code before the port");
-    return;
-  }
-  assert.ok(ten <= TODAY.ten + TABLES_REREAD, `10 rows took ${ten} statements; today ${TODAY.ten}`);
-  assert.ok(twoHundred <= TODAY.twoHundred + TABLES_REREAD, `200 rows took ${twoHundred} statements; today ${TODAY.twoHundred}`);
+  context.diagnostic(`import statements: 10 rows ${ten}, 200 rows ${twoHundred}`);
+  assert.equal(twoHundred, ten, `200 rows took ${twoHundred} statements, 10 rows ${ten}`);
 });

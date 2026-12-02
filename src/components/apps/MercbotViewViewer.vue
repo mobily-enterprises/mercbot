@@ -4,7 +4,8 @@ import { useEscapeToClose } from "@/components/mercbot/useEscapeToClose.js";
 import ViewActions from "./ViewActions.vue";
 import ViewSurface from "./ViewSurface.vue";
 
-// A view opened from its card, the Library or search (D-55): drawn live, with what people do with it.
+// A view opened from its card, the Library or search (D-55): drawn live, with what people do with it. Its Open puts it
+// on its own screen in the bar (D-202), and the viewer closes.
 const props = defineProps({
   slug: { type: String, required: true },
   title: { type: String, required: true }
@@ -21,7 +22,7 @@ useEscapeToClose(() => emit("close"));
     <v-theme-provider theme="dark" with-background class="mb-view-viewer__bar">
       <v-icon icon="$dashboard" size="20" />
       <span class="mb-view-viewer__name">{{ loaded?.app.name || title }}</span>
-      <ViewActions v-if="loaded" :loaded="loaded" @restored="reloads += 1" @retired="emit('close')" />
+      <ViewActions v-if="loaded" :loaded="loaded" @restored="reloads += 1" @retired="emit('close')" @opened="emit('close')" />
       <button type="button" class="mb-view-viewer__close" aria-label="Close" @click="emit('close')"><v-icon icon="$close" size="18" /></button>
     </v-theme-provider>
     <div class="mb-view-viewer__body" @click.self="emit('close')">

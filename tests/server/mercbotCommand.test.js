@@ -110,7 +110,7 @@ test("start installs the service on this release and waits for Mercbot; status a
   server.healthy = false;
   const starting = await mercbot(["status"]);
   assert.equal(starting.status, 1);
-  assert.match(starting.stdout, /^Mercbot is starting, or isn't answering at .+ See why with: journalctl --user -u mercbot\.service -n 50\n$/u);
+  assert.equal(starting.stdout, `Mercbot is starting, or isn't answering at ${address}. See why with: journalctl --user -u mercbot.service -n 50\n`);
   const stopped = await mercbot(["stop"]);
   assert.deepEqual([stopped.stdout, stopped.calls], ["Mercbot has stopped. Start it again with: mercbot start\n", ["systemctl --user --quiet disable --now mercbot.service"]]);
   assert.deepEqual([(await mercbot(["status"])).status, (await mercbot(["status"])).stdout], [3, "Mercbot isn't running. Start it with: mercbot start\n"]);
@@ -118,7 +118,7 @@ test("start installs the service on this release and waits for Mercbot; status a
   // A start that dies says where to look.
   const died = await mercbot(["start"], { NEVER_ACTIVE: "1" });
   assert.equal(died.status, 1);
-  assert.match(died.stderr, /^Mercbot stopped while starting\. See why with: journalctl/u);
+  assert.equal(died.stderr, "Mercbot stopped while starting. See why with: journalctl --user -u mercbot.service -n 50\n");
 });
 
 test("open takes the browser in with the key, through a page only the person can read; new-key signs everyone out", async (context) => {
@@ -147,7 +147,7 @@ test("open takes the browser in with the key, through a page only the person can
   assert.equal(existsSync(page), false, "the old key's page goes");
 
   writeFileSync(path.join(home, "data", "mercbot.key"), "not a key\n");
-  assert.match((await mercbot(["open"])).stderr, /^Mercbot has no key yet/u);
+  assert.equal((await mercbot(["open"])).stderr, "Mercbot has no key yet: start it once with: mercbot start\n");
 });
 
 test("a backup holds the database, the data and the settings, for the person alone; restore brings them back", async (context) => {
@@ -156,7 +156,7 @@ test("a backup holds the database, the data and the settings, for the person alo
   writeFileSync(path.join(home, "data", "open.html"), "the key's page");
   const saved = await mercbot(["backup", archive]);
   assert.equal(saved.status, 0, saved.stderr);
-  assert.match(saved.stdout, /It holds the vault key and Mercbot's key: keep it where only you can read it\.\n$/u);
+  assert.equal(saved.stdout, `Mercbot's backup is ${archive}. It holds the vault key and Mercbot's key: keep it where only you can read it.\n`);
   assert.equal(statSync(archive).mode & 0o777, 0o600);
   assert.equal(saved.calls.length, 1);
   assert.match(saved.calls[0], /^pg_dump --format=custom --no-owner --file=\S+ password:set$/u);
@@ -192,7 +192,10 @@ test("a backup holds the database, the data and the settings, for the person alo
   ]);
   assert.ok(restored.calls.includes("systemctl --user --quiet enable --now mercbot.service"), "it was running, so it runs again");
 
-  assert.match((await mercbot(["restore", path.join(home, "mercbot.env")])).stderr, /can't be read as a backup\.\n$/u);
+  // tar says why first, in its own words; Mercbot's line is the last.
+  const unread = await mercbot(["restore", path.join(home, "mercbot.env")]);
+  assert.equal(unread.status, 1);
+  assert.equal(unread.stderr.split("\n").at(-2), `${path.join(home, "mercbot.env")} can't be read as a backup.`);
 });
 
 test("a backup and the settings restore brings back stay the person's alone in a folder whose ACL lets its group in", {

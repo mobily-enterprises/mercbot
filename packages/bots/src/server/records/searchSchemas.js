@@ -96,7 +96,7 @@ export const CHAT_BOT_SEARCH = Object.freeze({
 });
 
 export const MESSAGE_SEARCH = Object.freeze({
-  // A page before the oldest message shown, the messages past a summary, and what a continued room knew.
+  // A page before the oldest message shown, the messages past a summary, and a window of lines around one (read_chat).
   beforeId: idBound("<"),
   afterId: idBound(">"),
   atMostId: idBound("<="),
@@ -115,6 +115,16 @@ export const MESSAGE_SEARCH = Object.freeze({
   madeBy: Object.freeze({ type: "id", actualField: "authorBotId", filterOperator: "=" }),
   // The messages of some chats.
   conversationIds: idList("conversationId"),
+  // A line said in words, a person's or a bot's: not Mercbot's own, nor a bot's one-line lead (what read_chat reads).
+  spoken: Object.freeze({
+    type: "boolean",
+    applyFilter(query, _spoken, { column }) {
+      query
+        .whereNot(column("role"), "system")
+        .whereRaw("coalesce(?? ->> 'text', '') <> ''", [column("body")])
+        .whereRaw("?? ->> 'lead' is null", [column("body")]);
+    }
+  }),
   // A made message holding a Library pin: its own (a page, chart or view), or one of its files' or pictures'.
   pinned: Object.freeze({
     type: "boolean",

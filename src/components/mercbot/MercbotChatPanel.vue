@@ -177,20 +177,21 @@ const { awayFromBottom, unseen, dockHeight, updateScrollState, scrollToBottom, s
 
 // A chat opens on its newest page: scrolling near the top reads the page before and puts
 // it above, and the reader stays on the message they were reading.
+// One read at a time per chat: another chat's, still going after a switch, doesn't hold this one back.
 const OLDER_WITHIN_PX = 600;
-let readingOlder = false;
+const readingOlder = new Set();
 async function readOlder() {
   const element = scroller.value;
-  if (readingOlder || !props.hasOlder || !element || element.scrollTop > OLDER_WITHIN_PX) return;
-  readingOlder = true;
   const reading = chatId.value;
+  if (readingOlder.has(reading) || !props.hasOlder || !element || element.scrollTop > OLDER_WITHIN_PX) return;
+  readingOlder.add(reading);
   const fromBottom = element.scrollHeight - element.scrollTop;
   try {
     await props.loadOlder();
     await nextTick();
     if (chatId.value === reading) element.scrollTop = element.scrollHeight - fromBottom;
   } finally {
-    readingOlder = false;
+    readingOlder.delete(reading);
   }
 }
 function onScroll() {
@@ -246,8 +247,17 @@ function send() {
   replyTarget.value = null;
 }
 
-// Discuss (D-115): what's written becomes the question of a discussion card; the composer clears once it's there.
-const discuss = () => emit("discuss", { question: withMarkers(draft.value.trim()), onDone: () => { draft.value = ""; } });
+// Discuss (D-115): what's written becomes the question of a discussion card; the composer clears once it's there, if
+// it's still that chat's: the person may have moved to another, whose unsent text stays.
+function discuss() {
+  const asking = chatId.value;
+  emit("discuss", {
+    question: withMarkers(draft.value.trim()),
+    onDone: () => {
+      if (chatId.value === asking) draft.value = "";
+    }
+  });
+}
 const { onComposerKeydown } = useComposerKeys({ draft, input, quotes, replyTarget, tokens: composerTokens, send });
 
 function focusComposer() {

@@ -56,6 +56,6 @@ describe("what turning notifications on tells the person", () => {
     const { notificationsOutcome } = await import("../../src/components/mercbot/appInstall.js");
     expect(notificationsOutcome("allowed")).toBe("");
     expect(notificationsOutcome("refused")).toBe("");
-    expect(notificationsOutcome("unavailable")).toMatch(/didn't answer/u);
+    expect(notificationsOutcome("unavailable")).toBe("This browser's notification service didn't answer. Try again in a moment, or in another browser.");
   });
 });

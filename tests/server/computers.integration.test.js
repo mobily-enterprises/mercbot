@@ -142,7 +142,7 @@ async function startServer(knex, context, name, log, store, { placement = PLACE_
   const notices = createNotices({ knex });
   const parts = await computerParts(knex, context);
   const computers = createComputers({
-    ...parts, env: process.env, notices, files: { store, media }, meter: createMeter({ recorder: FREE_RECORDER }),
+    ...parts, env: testServerEnv({ MERCBOT_SERVER_ID: name }), notices, files: { store, media }, meter: createMeter({ recorder: FREE_RECORDER }),
     createManager: fakeDesktops(log, name, profile), placement, events
   });
   const httpServer = http.createServer(async (request, response) => {
@@ -156,9 +156,7 @@ async function startServer(knex, context, name, log, store, { placement = PLACE_
     }
   });
   await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
-  process.env.MERCBOT_SERVER_ID = name;
   await computers.register(httpServer.address());
-  delete process.env.MERCBOT_SERVER_ID;
   return {
     computers,
     notices,
@@ -202,8 +200,7 @@ test("two servers share one bot computer through the database", async (context) 
   };
   const a = await startServer(knex, context, "integration-A", log, store, { media });
   const b = await startServer(knex, context, "integration-B", log, store, { media });
-  const user = await knex("users").insert({ username: `computers-${Date.now()}` }).returning("id").catch(() => null);
-  const userId = user?.[0]?.id ?? (await knex("users").first())?.id;
+  const userId = (await knex("users").first())?.id;
   assert.ok(userId, "the test database needs a user row");
   const bot = await testBot(knex, userId, { name: "Shared" });
   const other = await testBot(knex, userId, { name: "Other" });
@@ -229,7 +226,7 @@ test("two servers share one bot computer through the database", async (context) 
   // The other server's work runs on the owner, and its screenshot is readable anywhere.
   const page = await there.computers.browse(computerId, "example.com");
   assert.ok(log.includes(`${owner} browsed example.com`));
-  assert.ok(await there.computers.screenshotData(computerId, page.screenshot));
+  assert.deepEqual(await there.computers.screenshotData(computerId, page.screenshot), Buffer.from("jpeg"));
   // Screenshots are files on the shared volume, never in the database (D-50).
   assert.ok(existsSync(path.join(volume, "rooms", computerId, "screenshots", page.screenshot)));
   assert.equal(await knex.schema.hasTable("bot_screenshots"), false);
@@ -421,7 +418,8 @@ test("a person who takes over a chat's computer holds its bot off until it's han
   await computers.hold(computerId, true);
   assert.ok(log.includes(`control-A held ${computerId}`));
   assert.deepEqual(await computers.open(computerId, "/files/chat/notes.docx"), { opened: "/files/chat/notes.docx" });
-  assert.ok(Array.isArray((await computers.code(computerId, { action: "status" })).tools));
+  const coding = await computers.code(computerId, { action: "status" });
+  assert.deepEqual([coding.tools.map(({ id, signedIn }) => [id, signedIn]), coding.run], [[["claude-code", false], ["codex", false]], null]);
 
   // Priya takes it from Sam, then hands it back to the bot, which acts on it again.
   const fromSam = await computers.takeOver(computerId, as(priya));
@@ -691,7 +689,7 @@ test("a copy that says where computers run passes them to the servers it chooses
   const web = await startServer(knex, context, "placement-web", log, store, { placement, events: listener });
   const a = await startServer(knex, context, "placement-A", log, store, { placement });
   const b = await startServer(knex, context, "placement-B", log, store, { placement });
-  const userId = (await knex("users").first())?.id ?? (await knex("users").insert({ username: `placement-${Date.now()}` }).returning("id"))[0].id;
+  const userId = (await knex("users").first())?.id;
   const first = await testBot(knex, userId, { name: "Placed" });
   const second = await testBot(knex, userId, { name: "Placed too" });
   context.after(async () => {

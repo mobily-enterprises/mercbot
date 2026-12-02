@@ -193,7 +193,7 @@
                 "image": "=row.title",
                 "colour": "=kind_colour(row.kind)",
                 "chip": {
-                  "value": "=row.notice_by != \"\" ? \"Notice by \" + formatDate(row.notice_by, \"d MMM\") : \"Ends \" + formatDate(row.ends, \"d MMM\")",
+                  "value": "=row.renewal == \"Renews by itself\" && row.notice_by != \"\" ? \"Notice by \" + formatDate(row.notice_by, \"d MMM\") : \"Ends \" + formatDate(row.ends, \"d MMM\")",
                   "tone": "warning"
                 },
                 "open": "contract",
@@ -263,7 +263,7 @@
                 "tone": "warning",
                 "title": "Give notice",
                 "text": "=\"Give notice by \" + formatDate(row.notice_by, \"d MMM yyyy\") + \" if you don't want it to renew.\"",
-                "showIf": "=row.status == \"Active\" && row.notice_by != \"\" && row.notice_by >= today() && daysBetween(today(), row.notice_by) <= 60"
+                "showIf": "=row.status == \"Active\" && row.renewal == \"Renews by itself\" && row.notice_by != \"\" && row.notice_by >= today() && daysBetween(today(), row.notice_by) <= 60"
               }
             ],
             "fields": [
@@ -473,6 +473,81 @@
               "shows": [
                 "Renews on",
                 "Give notice by 1 Jul 2026 if you don't want it to renew."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A contract that ends, or rolls on, asks for no notice",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Office lease",
+              "kind": "Lease",
+              "ends": "2026-07-31",
+              "renewal": "Ends",
+              "notice_days": 30,
+              "status": "Active"
+            }
+          },
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Phone line",
+              "kind": "Supplier",
+              "ends": "2026-07-15",
+              "renewal": "Rolling",
+              "notice_days": 30,
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Ending soon",
+                "Office lease",
+                "Ends 31 Jul",
+                "Phone line",
+                "Ends 15 Jul"
+              ],
+              "hides": [
+                "Notice by"
+              ]
+            }
+          },
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Office lease"
+            },
+            "expect": {
+              "screen": "contract",
+              "shows": [
+                "31 Jul 2026"
+              ],
+              "hides": [
+                "Give notice"
+              ]
+            }
+          },
+          {
+            "screen": "contracts",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Phone line"
+            },
+            "expect": {
+              "screen": "contract",
+              "shows": [
+                "15 Jul 2026"
+              ],
+              "hides": [
+                "Give notice"
               ]
             }
           }

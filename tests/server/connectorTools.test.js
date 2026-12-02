@@ -68,19 +68,19 @@ test("a bot reads an app's actions and guidance, or one action's whole descripti
     changes: true,
     input: TOOLS[1].inputSchema
   });
-  assert.match((await tools.connectedAppActions.execute({ app: "Tasks", action: "nope" })).error, /^Tasks has no action called nope\. Its actions: list-tasks, add-task/u);
+  assert.equal((await tools.connectedAppActions.execute({ app: "Tasks", action: "nope" })).error, "Tasks has no action called nope. Its actions: list-tasks, add-task, delete-task, add-comment.");
 
   // Switched off in Connect apps: not offered, and named so the bot doesn't do it on the website either.
   const switched = standIns({ off: ["delete-task"] });
   const read = await switched.tools.connectedAppActions.execute({ app: "Tasks" });
   assert.equal(read.actions.some((action) => action.action === "delete-task"), false);
-  assert.match(read.switchedOff, /switched these off in Connect apps, so don't do them, nor on the website: delete-task\./u);
+  assert.equal(read.switchedOff, "The person switched these off in Connect apps, so don't do them, nor on the website: delete-task.");
 
   // Not one of these apps, or not connected.
   assert.equal((await tools.connectedAppActions.execute({ app: "Gmail" })).error, "Gmail isn't used through these tools: use its own tools, or its website in your browser.");
   assert.equal((await tools.connectedAppActions.execute({ app: "Trello" })).error, "There's no app called Trello among the apps these tools use (Tasks).");
   const none = standIns({ accounts: [] });
-  assert.match((await none.tools.connectedAppActions.execute({ app: "Tasks" })).error, /^Tasks isn't connected\. Offer to connect it in Connect apps/u);
+  assert.equal((await none.tools.connectedAppActions.execute({ app: "Tasks" })).error, "Tasks isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead.");
 });
 
 test("reading runs at once and is guarded as information; a change goes through approvals", async () => {
@@ -107,7 +107,7 @@ test("reading runs at once and is guarded as information; a change goes through 
   assert.equal(reversible({ ...attempted[0][1], personAsked: false }), false);
   assert.equal(question(attempted[1][1]), "Shall I delete Buy milk in Tasks?");
 
-  assert.match((await tools.useConnectedApp.execute({ app: "Tasks", action: "nope", summary: "do it" })).error, /no action called nope that you may use/u);
+  assert.equal((await tools.useConnectedApp.execute({ app: "Tasks", action: "nope", summary: "do it" })).error, "Tasks has no action called nope that you may use. Read its actions with connected_app_actions first.");
   const failing = standIns({ answer: { text: "No such project.", isError: true } });
   assert.equal((await failing.tools.useConnectedApp.execute({ app: "Tasks", action: "list-tasks", summary: "list" })).error, "Tasks answered with an error: No such project.");
   const signedOut = Object.assign(new Error("Tasks isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect apps."), {
@@ -121,7 +121,8 @@ test("reading runs at once and is guarded as information; a change goes through 
     { id: "4", pluginId: "tasks", name: "", label: "pat@example.com", status: "connected" },
     { id: "5", pluginId: "tasks", name: "work", label: "pat@work.example", status: "connected" }
   ] });
-  assert.match((await several.tools.useConnectedApp.execute({ app: "Tasks", action: "list-tasks", summary: "list" })).error, /^Several Tasks accounts are connected/u);
+  assert.equal((await several.tools.useConnectedApp.execute({ app: "Tasks", action: "list-tasks", summary: "list" })).error,
+    "Several Tasks accounts are connected (pat@example.com; work · pat@work.example). Say which one; if the person didn't say, ask them with ask_with_options.");
   await several.tools.useConnectedApp.execute({ app: "Tasks", action: "list-tasks", summary: "list", account: "pat@work.example" });
   assert.deepEqual(several.used.at(-1).slice(0, 2), ["5", "list-tasks"]);
 });

@@ -3,6 +3,7 @@ import { computed, onMounted, ref, shallowRef } from "vue";
 import { useDisplay } from "vuetify";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
+import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 
 // Settings → Templates (D-98, amended 20 November): the home's own templates, each with its tag, its line and how many
@@ -73,7 +74,10 @@ async function save() {
     await load();
   } catch (error) {
     saveProblems.value = error?.params?.problems || [];
-    saveError.value = saveProblems.value.length ? "Put the template's problems right, then save it again." : error?.message || "That didn't work. Try again.";
+    // The template's own problems (422) show beside it; any other refusal in the server's words, else a plain sentence.
+    saveError.value = saveProblems.value.length
+      ? "Put the template's problems right, then save it again."
+      : saidByServer(error, "The template didn't save. Try again.");
   }
   saving.value = false;
 }

@@ -11,19 +11,20 @@
  */
 export function createWorkPause({ records, apps, seats }) {
   /**
-   * The line in each chat with something paused, naming what paused there.
+   * The line in each chat with something paused, naming what paused there: one write for every chat, and one read of
+   * their people, who each hear of their chat's line.
    * @param {Array<{ chatBotId: string, name: string }>} paused
    * @param {Map<string, string>} chatOf each seat's chat, by seat
    */
   async function sayPaused(paused, chatOf, line, txOptions) {
-    for (const [chatId, list] of Map.groupBy(paused, (entry) => chatOf.get(entry.chatBotId))) {
-      await records.messages.append(chatId, [{
-        kind: "event",
-        role: "system",
-        body: { text: line.text, icon: "routine", detail: line.detail(list.map((entry) => entry.name).join(", ")) }
-      }], txOptions);
-      await seats.tell(chatId, { type: "messages" }, txOptions);
-    }
+    const byChat = [...Map.groupBy(paused, (entry) => chatOf.get(entry.chatBotId))];
+    if (!byChat.length) return;
+    await records.messages.appendLines(byChat.map(([chatId, list]) => ({
+      chatId,
+      kind: "event",
+      body: { text: line.text, icon: "routine", detail: line.detail(list.map((entry) => entry.name).join(", ")) }
+    })), txOptions);
+    await seats.tellEach(byChat.map(([chatId]) => chatId), { type: "messages" }, txOptions);
   }
 
   const named = (routines, watches) => [

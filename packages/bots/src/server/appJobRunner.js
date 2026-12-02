@@ -1,5 +1,10 @@
 import { RUN_LEASE, RunTakenOver, handOverRuns, keepLease, tellHandedOver } from "./runLease.js";
 
+// How often a server looks for queued tasks (a notice wakes it sooner), and how many it runs at once. A task is held
+// by RUN_LEASE.
+const EVERY_MS = 5000;
+const CONCURRENCY = 2;
+
 /**
  * Runs tasks that Apps queues for bots (D-35): watch runs and button hand-offs, from app_jobs.
  * Every server runs this loop; a task is claimed in one transaction with SKIP LOCKED, so exactly
@@ -16,11 +21,8 @@ import { RUN_LEASE, RunTakenOver, handOverRuns, keepLease, tellHandedOver } from
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
  * @param {(job: object, signal: AbortSignal) => Promise<void>} dependencies.run runs one claimed task until `signal`,
  *   its lease's, aborts; it throws RunTakenOver when the task stopped for its lease
- * @param {number} [dependencies.everyMs]
- * @param {number} [dependencies.concurrency]
- * @param {typeof RUN_LEASE} [dependencies.lease]
  */
-export function startAppJobRunner({ jobs, systemContext, notices, run, everyMs = 5000, concurrency = 2, lease = RUN_LEASE }) {
+export function startAppJobRunner({ jobs, systemContext, notices, run }) {
   let active = 0;
   /** @type {Map<Promise<void>, import("./types.js").RunningRun>} */
   const running = new Map();
@@ -31,7 +33,7 @@ export function startAppJobRunner({ jobs, systemContext, notices, run, everyMs =
 
   /** A queued task, or else one a stopped server left. */
   const claim = () => jobs.withTransaction({ context: systemContext("app job runner") }, async (txOptions) =>
-    (await jobs.claimNext(txOptions, lease.seconds)) || jobs.claimStalled(txOptions, lease.seconds));
+    (await jobs.claimNext(txOptions, RUN_LEASE.seconds)) || jobs.claimStalled(txOptions, RUN_LEASE.seconds));
 
   /** The job's own home, where its end is written. */
   const inHome = (job) => ({ context: systemContext("app job runner").forWorkspace(job.workspaceId) });
@@ -57,11 +59,11 @@ export function startAppJobRunner({ jobs, systemContext, notices, run, everyMs =
 
   /** Claims and starts tasks while this server has room for them and any is queued. */
   async function claimWhileFree() {
-    while (!stopped && active < concurrency) {
+    while (!stopped && active < CONCURRENCY) {
       const job = await claim();
       if (!job) break;
       active += 1;
-      const held = keepLease(() => jobs.renew(job, lease.seconds, inHome(job)), `Task ${job.id}`, lease);
+      const held = keepLease(() => jobs.renew(job, RUN_LEASE.seconds, inHome(job)), `Task ${job.id}`);
       // A run that ended with its result has already written its end; this one then changes nothing.
       // One stopped for its lease (RunTakenOver) is left to the server that carries it on.
       const work = Promise.resolve()
@@ -78,7 +80,7 @@ export function startAppJobRunner({ jobs, systemContext, notices, run, everyMs =
     }
   }
 
-  const timer = setInterval(tick, everyMs);
+  const timer = setInterval(tick, EVERY_MS);
   timer.unref();
   const unsubscribe = notices.subscribe("apps-jobs", "all", () => tick());
   tick();

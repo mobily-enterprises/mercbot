@@ -1,7 +1,7 @@
 import { effectScope, nextTick, reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
-import { useShellAddress } from "../../src/components/mercbot/useShellAddress.js";
+import { followUnlistedChat, useShellAddress } from "../../src/components/mercbot/useShellAddress.js";
 
 // What the shell shows, named in the address (D-112): a member's card the address names opens in Details beside the
 // chat, from a reload or a link as from a tap; a link to a bot's files opens its direct chat with its card at Files; the
@@ -73,5 +73,46 @@ describe("the shell's address", () => {
     first.address.showChat("5");
     expect([first.router.replace.mock.calls, first.router.push.mock.calls]).toEqual([[[{ query: { chat: "4" } }]], [[{ query: { chat: "5" } }]]]);
     first.stop();
+  });
+});
+
+// A chat the address names that's not on the list (a public room the person isn't in) is read once; one that can't be
+// read opens the first chat. The read is a stand-in the test answers, so a quick switch can happen while it's out.
+describe("a chat the address names that isn't on the list", () => {
+  function followAt(chatId, listed = []) {
+    const shell = shellAt({ chat: chatId }, listed[0] || "");
+    const reads = [];
+    const readChat = vi.fn((id) => new Promise((resolve, reject) => reads.push({ id, resolve, reject })));
+    const unreadable = vi.fn();
+    const scope = effectScope();
+    scope.run(() => followUnlistedChat({ addressedChatId: shell.address.addressedChatId, listed: (id) => listed.includes(id), readChat, unreadable }));
+    return { ...shell, reads, readChat, unreadable, stop: () => { scope.stop(); shell.stop(); } };
+  }
+
+  it("reads only a chat the list hasn't got", async () => {
+    const listed = followAt("4", ["4"]);
+    expect(listed.readChat).not.toHaveBeenCalled();
+    listed.stop();
+    const unlisted = followAt("12", ["4"]);
+    expect(unlisted.readChat.mock.calls).toEqual([["12"]]);
+    unlisted.stop();
+  });
+
+  it("says so and opens the first chat when the chat it names can't be read", async () => {
+    const room = followAt("12", ["4"]);
+    const refusal = Object.assign(new Error("Not found"), { status: 404 });
+    room.reads[0].reject(refusal);
+    await vi.waitFor(() => expect(room.unreadable.mock.calls).toEqual([[refusal]]));
+    room.stop();
+  });
+
+  it("leaves the person on the chat they went to while the one before was still being read, when that read fails", async () => {
+    const room = followAt("12", ["4", "5"]);
+    room.address.showChat("5");
+    await nextTick();
+    room.reads[0].reject(Object.assign(new Error("Not found"), { status: 404 }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(room.unreadable).not.toHaveBeenCalled();
+    room.stop();
   });
 });

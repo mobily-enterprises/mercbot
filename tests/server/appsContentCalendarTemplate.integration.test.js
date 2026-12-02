@@ -89,7 +89,7 @@ test("a post takes its brand, kind and limit from its channel, and one too long 
 
   await assert.rejects(
     gate.create(ctx, "publishing_posts", { channel: channel.id, title: "Long", text: "x".repeat(281), status: "Queued" }),
-    (error) => error.message.includes("Too long for X post: 281 characters, and it takes 280. Shorten it, or keep it as a draft.")
+    { message: "Too long for X post: 281 characters, and it takes 280. Shorten it, or keep it as a draft.", code: "apps_rule_refused" }
   );
   const draft = await gate.create(ctx, "publishing_posts", { channel: channel.id, title: "Long", text: "x".repeat(281), status: "Draft" });
   assert.equal((await page(draft.id)).status, "Draft");

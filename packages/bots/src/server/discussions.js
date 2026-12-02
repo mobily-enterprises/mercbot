@@ -47,11 +47,6 @@ export const DISCUSSION_LIMITS = Object.freeze({
   defaultRounds: 2,
   // The longest question.
   questionChars: 500,
-  // How often a round renews its runs and its card's lease, and looks for a Stop: the runs' own heartbeat unless set.
-  heartbeatMs: null,
-  // How long a round's card holds without a renewal before it reads as interrupted: a heartbeat past the time its runs
-  // go stale, unless set (tests), so a card read as interrupted has its runs free.
-  leaseMs: null,
   // What one turn and the wrap-up may write: the reply's own output limit, so the estimate holds.
   turnOutputTokens: 1200,
   wrapOutputTokens: 2000,
@@ -106,14 +101,17 @@ export function discussionTokens({ bots, baseTokens, limits = DISCUSSION_LIMITS 
  * @param {import("./types.js").BotHistory} dependencies.chatHistory the reply runs a round holds, and the chat's summary
  * @param {import("./types.js").BotReplies} dependencies.replies
  * @param {{ add: (work: Promise<unknown>) => void }} dependencies.background
- * @param {Partial<typeof DISCUSSION_LIMITS>} [dependencies.limits]
  */
-export function createDiscussions({ records, systemContext, meter, env, seats, chatHistory, replies, background, notices, limits = {} }) {
-  const LIMITS = { ...DISCUSSION_LIMITS, ...limits };
+export function createDiscussions({ records, systemContext, meter, env, seats, chatHistory, replies, background, notices }) {
+  const LIMITS = DISCUSSION_LIMITS;
   const { runs } = chatHistory;
-  const heartbeatMs = LIMITS.heartbeatMs || runs.limits.heartbeatMs;
-  const leaseMs = LIMITS.leaseMs || Number(runs.limits.staleSeconds) * 1000 + Number(runs.limits.heartbeatMs);
-  const leaseFrom = () => new Date(Date.now() + leaseMs).toISOString();
+  // A round renews its runs and its card's lease, and looks for a Stop, at its runs' own heartbeat; its card holds a
+  // heartbeat past the time those runs go stale, so a card read as interrupted has its runs free.
+  const heartbeatMs = Number(runs.limits.heartbeatMs);
+  // The lease is kept on the database's clock, as every server's lease is: a body's `leaseUntil: RENEW` is written as
+  // leaseMs from the database's now (changeCard), and read back judged by it (records.messages withLeases).
+  const leaseMs = Number(runs.limits.staleSeconds) * 1000 + Number(runs.limits.heartbeatMs);
+  const RENEW = Symbol("the lease renewed by the database's clock");
   const inHome = (homeId) => ({ context: systemContext("a discussion's card is kept as it runs").forWorkspace(String(homeId)) });
   const refused = (status, message, code) => new BotsError(status, message, { code });
   const notFound = () => refused(404, "Discussion not found.", "bots_discussion_not_found");
@@ -213,9 +211,11 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     const result = await records.chats.withTransaction(options, async (txOptions) => {
       const card = await records.messages.lockMessageIn(String(chatId), String(cardId), txOptions, { kind: "discussion" });
       if (!card) throw notFound();
-      const next = change(discussionNow(card.body));
+      const next = change(discussionNow(card.body, card.lease_left_ms));
       if (!next) return { message: toMessage(card), changed: false };
-      return { message: await records.messages.setBody(String(card.id), next, txOptions), changed: true };
+      if (next.leaseUntil !== RENEW) return { message: await records.messages.setBody(String(card.id), next, txOptions), changed: true };
+      const { leaseUntil: _renewed, ...body } = next;
+      return { message: await records.messages.setBody(String(card.id), body, txOptions, { leaseMs }), changed: true };
     });
     if (result.changed) await seats.tell(String(chatId), { type: "messages" }, options);
     return result;
@@ -275,13 +275,13 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     const card = await records.messages.messageIn(String(chat.id), String(cardId), options, { kind: "discussion" });
     if (!card) throw notFound();
     requireStarter(card.body, me);
-    change(discussionNow(card.body));
+    change(discussionNow(card.body, card.lease_left_ms));
     const { held, present } = await claimSpeakers(chat, card.body, me);
     const token = randomUUID();
     const since = Number(await records.messages.latestId(chat.id, options)) || 0;
     let result;
     try {
-      result = await changeCard(chat.id, cardId, options, (body) => ({ ...change(body), status: "running", run: token, passed: [], leaseUntil: leaseFrom() }));
+      result = await changeCard(chat.id, cardId, options, (body) => ({ ...change(body), status: "running", run: token, passed: [], leaseUntil: RENEW }));
     } catch (error) {
       await release(held);
       throw error;
@@ -320,7 +320,7 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     if (handingOver) return;
     const home = inHome(homeId);
     const card = await records.messages.messageIn(String(chatId), String(cardId), home, { kind: "discussion" });
-    const body = card && discussionNow(card.body);
+    const body = card && discussionNow(card.body, card.lease_left_ms);
     const left = body?.status === "running" ? body.handedOver : null;
     if (!left) return;
     const chat = await records.chats.get(String(chatId), home);
@@ -335,7 +335,7 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     const { held, present } = claimed;
     const token = randomUUID();
     const { changed } = await changeCard(chat.id, cardId, home, (now) =>
-      (isRunning(now, body.run) && now.handedOver ? { ...now, run: token, handedOver: null, leaseUntil: leaseFrom() } : null));
+      (isRunning(now, body.run) && now.handedOver ? { ...now, run: token, handedOver: null, leaseUntil: RENEW } : null));
     if (!changed) {
       await release(held);
       return;
@@ -434,7 +434,7 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     let handedOver = null;
     const current = async () => {
       const card = await records.messages.messageIn(String(chat.id), cardId, home, { kind: "discussion" });
-      return card ? discussionNow(card.body) : null;
+      return card ? discussionNow(card.body, card.lease_left_ms) : null;
     };
     const stopped = () => control.abort(new Error("The discussion was stopped."));
     // Each heartbeat renews the runs and the card's lease while the card says this round runs; once it doesn't (Stop,
@@ -443,7 +443,7 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
       for (const { seat } of held) {
         runs.heartbeat(seat.chat_bot_id).catch((error) => console.warn("A discussion's heartbeat failed; the next one renews it.", error));
       }
-      changeCard(chat.id, cardId, home, (body) => (isRunning(body, token) ? { ...body, leaseUntil: leaseFrom() } : null)).then(
+      changeCard(chat.id, cardId, home, (body) => (isRunning(body, token) ? { ...body, leaseUntil: RENEW } : null)).then(
         ({ changed }) => changed || stopped(),
         (error) => (error?.statusCode === 404 ? stopped() : console.warn("Renewing a discussion's lease failed; the next heartbeat renews it.", error))
       );
@@ -501,7 +501,7 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     } finally {
       clearInterval(heartbeat);
       if (handedOver) {
-        await finish((now) => ({ ...now, handedOver: { ...handedOver, where, since }, leaseUntil: leaseFrom() }))
+        await finish((now) => ({ ...now, handedOver: { ...handedOver, where, since }, leaseUntil: RENEW }))
           .catch((error) => console.warn(`Handing a discussion over failed; its card reads as interrupted once its lease lapses: ${error?.message || error}`));
       }
       await release(held);

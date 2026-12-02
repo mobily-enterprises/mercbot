@@ -5,7 +5,7 @@ import { GateError } from "./validate.js";
 const PERIOD_DAYS = 4000;
 
 /** The first day of the week (Monday), month or year a date (YYYY-MM-DD) is in, or the day itself; null for none. */
-function periodStart(day, by) {
+export function periodStart(day, by) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/u.exec(String(day || ""));
   if (!match) return null;
   if (by === "year") return `${match[1]}-01-01`;
@@ -47,12 +47,15 @@ export async function periodTotals(api, table, where, { groupBy, by, measure, fi
     }
     if (data.length < PAGE_MAX) break;
   }
-  return [...periods.values()]
-    .sort((first, second) => String(first.key ?? "").localeCompare(String(second.key ?? "")))
-    .slice(-100)
+  return newestPeriods([...periods.values()])
     .map(({ key, count, sum, values }) => ({
       key,
       count,
       ...(summed && values ? { total: measure === "avg" ? sum / values : sum } : {})
     }));
+}
+
+/** Periods keyed by their first day (periodStart): the newest 100, oldest first. */
+export function newestPeriods(periods) {
+  return periods.sort((first, second) => String(first.key ?? "").localeCompare(String(second.key ?? ""))).slice(-100);
 }

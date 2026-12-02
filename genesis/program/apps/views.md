@@ -17,6 +17,7 @@ any bot saves at once, which apps can share or copy (D-55, `docs/views-design.md
 - `src/components/apps/MercbotViewViewer.vue`
 - `src/components/apps/askInChat.js`
 - `src/components/apps/useLiveData.js`
+- `packages/apps/src/shared/viewCopies.js`
 
 ## Public contract
 
@@ -37,7 +38,10 @@ any bot saves at once, which apps can share or copy (D-55, `docs/views-design.md
   `view-<key>` with `copiedFrom { view, version }`. `GET /apps/:slug` lists `copyUpdates` when an original has
   a newer version; `POST copies/:screen/update` puts it in the draft. View parts stay out of table rows,
   forms and public screens, at most 6 a screen. A view part runs its own screen runtime (`AppViewBody.vue`), whose
-  reads stop with the app screen's and when it goes; in a draft, a copy reads the practice data (D-71).
+  reads stop with the app screen's and when it goes; in a draft, a copy reads the practice data (D-71). A view part
+  says "This view isn't available here." only when the view isn't there (404); any other failed read says "This view
+  couldn't load." with Try again. A view's card and viewer in a chat (`ViewSurface.vue`) say it was retired only on a
+  404; another failure says it couldn't load and reads it again when it next comes into sight.
 - Live: both write paths of the data gate call `publishIn(transaction, "apps-data", home, { tables })`, delivered
   on commit and dropped on rollback, identical ones once. `GET /api/w/:workspaceSlug/apps-events` relays it as
   server-sent `data` events, ends with its page (even one gone before the stream started) and closes on shutdown. `useLiveData` keeps one stream per page, re-reads the

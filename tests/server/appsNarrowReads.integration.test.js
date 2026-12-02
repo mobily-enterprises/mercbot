@@ -86,17 +86,17 @@ test("an app's details count only the tables it uses; pickers and filters get th
   const call = h.browser({ member: { userId: h.userId, workspace: h.workspace } });
   const tables = async (query) => {
     let answer = null;
-    const counts = await queriesDuring(h.knex, async () => (answer = await call("GET", `/api/w/${h.workspace.slug}/app-data/tables${query}`)), { matching: /count\(\*\)/iu });
+    const sent = await statementsDuring(h.knex, async () => (answer = await call("GET", `/api/w/${h.workspace.slug}/app-data/tables${query}`)), /count\(\*\)/iu);
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    return { tables: answer.body.tables, counts };
+    // Every table counted is counted in one statement, one part a table.
+    return { tables: answer.body.tables, counts: sent.reduce((total, { sql }) => total + sql.match(/count\(\*\)/giu).length, 0) };
   };
 
   const every = await tables("");
   assert.deepEqual(every.tables.map((table) => table.key).sort(), ["deals", "notes", "people"]);
   const one = await tables(`?app=${crm.id}`);
   assert.deepEqual(one.tables.map((table) => [table.key, table.count, table.usedBy.map((app) => app.name)]), [["deals", 0, ["CRM"]]]);
-  assert.ok(one.counts >= 1, "the app's table is counted");
-  assert.equal(one.counts * 3, every.counts, `one table counted, not three (${one.counts} of ${every.counts} counts)`);
+  assert.deepEqual([one.counts, every.counts], [1, 3], "the app's one table is counted, not three");
   const brief = await tables("?brief=true");
   assert.deepEqual(brief.tables.map((table) => table.key).sort(), ["deals", "notes", "people"]);
   assert.equal(brief.counts, 0, "nothing is counted for a picker");
@@ -171,7 +171,7 @@ test("a copy's update is found and taken from the copied view alone", async (con
   const withFive = await updated();
   for (const name of ["Four", "Five", "Six"]) await saveView(h, name, name);
   const withEight = await updated();
-  assert.ok(withEight - withFive <= 3 * 2, `each view adds its row and live version to the save check alone (${withFive} → ${withEight} rows)`);
+  assert.equal(withEight - withFive, 3 * 2, `each view adds its row and live version to the save check alone (${withFive} → ${withEight} rows)`);
   assert.equal((await apps.get(keeps.slug, { version: "draft" }, h.options)).definition.screens[screen].copiedFrom.version, 2);
 });
 

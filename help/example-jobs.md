@@ -53,7 +53,7 @@ A good scenario becomes a reliable bot when its job is clear and stays clear. To
 5. **Then make it repeat.** Ask for a routine, such as "every Friday at 4", in the chat where the results should go, one the bot leads: only a chat's leader runs routines there. The bot tells you when it will run, with your time zone, and you can pause or edit it under **Routines** in **Chat details**, or on the bot's card.
 6. **Set your limits.** In **Settings**, add rules for what the bot may do on its own and what it should always ask about first.
 
-You don't have to start from scratch. The **Bot templates** gallery at [/templates](/templates) has ready-made bots, each with one clear job, made by the Mercbot team for families, small businesses and companies. Each template starts by asking about you, shows you its full instructions, skills and routines before you add it, creates its routines paused until you say yes, and asks before it sends anything.
+You don't have to start from scratch. The **Bot templates** gallery at [/templates](/templates) has ready-made bots, each with one clear job, made by the Mercbot team for families, small businesses and companies. Each template shows you its full instructions, skills and routines before you add it. Once added, it says what it does and starts on what you ask, offers a routine only after a first piece of work you're happy with, and asks before it sends anything.
 
 ## Related pages
 

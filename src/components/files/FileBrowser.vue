@@ -50,11 +50,14 @@ const signIn = ref("");
 const route = useRoute();
 const paths = usePaths();
 const signInLink = computed(() => ({ path: paths.page("/"), query: { ...route.query, connect: "google-drive" } }));
+// Only the latest folder read's answer applies: an older one answering late never shows.
+let signInRead = 0;
 watch(failure, (error) => {
+  const read = ++signInRead;
   signIn.value = "";
   if (error?.code !== "files_storage_sign_in_again") return;
   storageApi.get().then((storage) => {
-    signIn.value = storage.canSignIn ? "can" : "ask";
+    if (read === signInRead) signIn.value = storage.canSignIn ? "can" : "ask";
   }, () => {});
 });
 
@@ -208,8 +211,9 @@ function menuFor(entry) {
     { title: "Open", action: () => open(entry) },
     ...(entry.folder ? [] : [{ title: "Download", href: fileUrl(item.botId, entry.path, { chat: item.chat }) }])
   ];
-  // Database files are opened and copied out, never changed by hand (D-130).
-  if (item.locked) return [...reading, { title: "Copy to…", action: () => startPicker("copy", entry) }];
+  // Database files are opened and copied out, never changed by hand (D-130); so is an archived chat, which is
+  // read-only (the transfer route refuses a move out of it).
+  if (item.locked || item.archived) return [...reading, { title: "Copy to…", action: () => startPicker("copy", entry) }];
   return [
     ...reading,
     { title: "Rename", action: () => startDialog("rename", entry) },
@@ -228,8 +232,8 @@ function startDrag(event, entry) {
   event.dataTransfer.effectAllowed = "copyMove";
   event.dataTransfer.setData("text/plain", nameOf(entry.path));
 }
-// A file dragged out of Database files is copied, never moved; nothing is dropped into them.
-const dragMode = (event, from) => (from?.locked ? "copy" : dropMode(event, mac));
+// A file dragged out of Database files or an archived chat is copied, never moved; nothing is dropped into them.
+const dragMode = (event, from) => (from?.locked || from?.archived ? "copy" : dropMode(event, mac));
 function dragOver(event, item) {
   if (!dragging.value || item.archived || item.locked) return;
   event.preventDefault();

@@ -2,8 +2,8 @@ import { effectScope, nextTick } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { LIVE_MOST, OPEN_MOST, backToBar, besideChats, closed, liveSlugs, noApps, opened, readOpenApps, shown, told, useOpenApps } from "../../src/components/apps/useOpenApps.js";
 
-// The apps kept open beside the chats or over them (D-185), per home on each device: in the order they were opened,
-// the one on show, each one's last screen, at most eight, the four used last kept loaded.
+// The apps kept open in the bar (D-185, D-202), per home on each device: in the order they were opened, the one on show,
+// the one beside the chats, each one's last screen, at most eight, the four used last kept loaded.
 const app = (slug) => ({ slug, name: slug.toUpperCase(), icon: "star", color: "blue" });
 const openAll = (slugs) => slugs.reduce((state, slug, index) => opened(state, app(slug), index + 1), noApps());
 
@@ -22,7 +22,7 @@ describe("open apps", () => {
     expect(again.active).toBe("crm");
   });
 
-  // What an app says about its screen becomes its frame's and its window's address: only a path inside that app counts.
+  // What an app says about its screen becomes its frame's address: only a path inside that app counts.
   it("keep a screen an app tells only when it's a path inside that app", () => {
     const start = openAll(["crm"]);
     const at = (path) => told(start, "crm", { path }).apps[0].path;
@@ -93,7 +93,7 @@ describe("open apps kept on a device", () => {
   });
 
   // The first to read a home's open apps is a screen (the sidebar), which closes when the person opens App Center or an
-  // app's own page; what's opened after that (an app's "Open beside chats") is kept all the same.
+  // app's own page; what's opened after that (an App Center tile's app) is kept all the same.
   it("go on being kept after the screen that first read them has closed", async () => {
     const saved = new Map();
     vi.stubGlobal("localStorage", { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) });

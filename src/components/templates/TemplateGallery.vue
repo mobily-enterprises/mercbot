@@ -16,7 +16,7 @@ const paths = usePaths();
     </header>
     <main class="mb-gallery__main">
       <h1 class="mb-gallery__title">Bot templates</h1>
-      <p class="mb-gallery__lead">Ready-made bots for one job each. Every one starts by asking about you, and asks before it sends anything.</p>
+      <p class="mb-gallery__lead">Ready-made bots for one job each. Each one says what it does, starts on what you ask, and asks before it sends anything.</p>
 
       <TemplateBrowser />
     </main>

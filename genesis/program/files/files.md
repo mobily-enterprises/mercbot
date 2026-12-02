@@ -43,6 +43,7 @@ card in the chat with a viewer and a download (D-20, D-21).
 - `src/components/mercbot/filesApi.js`
 - `src/components/mercbot/storageNotices.js`
 - `src/components/mercbot/MercbotFileViewer.vue`
+- `src/components/mercbot/useViewerFocus.js`
 - `src/components/mercbot/useEscapeToClose.js`
 - `src/components/files/FileBrowser.vue`
 - `src/components/files/FileBrowser.css`
@@ -52,6 +53,8 @@ card in the chat with a viewer and a download (D-20, D-21).
 - `src/components/files/HomeFiles.vue`
 - `src/components/files/MercbotFilesEntry.vue`
 - `src/pages/w/[workspaceSlug]/files/index.vue`
+- `packages/files/src/server/computerFolders.js`
+- `packages/files/src/server/tableResources.js`
 
 ## Public contract
 
@@ -95,7 +98,8 @@ files are kept.
   folder. **Database files** (D-130): `homes/<home>/db/` (`/files/db`) is in every place and always read-only, by
   people, bots' file tools and office apps (403 `files_db_protected`: "Database files belong to their table's records:
   copy one out instead of moving it."), and mounted read-only for bots' commands and computers; it is never a Move-to
-  destination. Copying out works everywhere. Only the apps' data gate writes there, through the writer the files
+  destination. Copying out works everywhere: Copy to… (`POST …/files/transfer`) takes a path under `/files/db` from any
+  place, while moving one is refused. Only the apps' data gate writes there, through the writer the files
   feature plugs into apps at start (`recordFileStore.js`: `writeRecordFile` to `tables/<table>/<record>/<field>/<name>`,
   a taken name numbered, the name without folders, control or text-direction characters or leading dots, and at most
   200 bytes with its extension kept, and `removeRecordFile` only inside `tables/`). The file browser lists it as **Database files**,
@@ -115,7 +119,7 @@ files are kept.
   makes and answers `<files folder>/<name>` (mode 700, pulled from the bucket first; `store.settlePrivate(name)` sends
   what's written there), beside the store's own folders and outside every place, so no route
   serves it and no sandbox mounts it. `name` is 3 to 41 lowercase letters, digits and hyphens, starting with a letter,
-  and not one the store uses (`homes`, `runs`, `computers`, `profile-pictures`, `usage-archive`); while the files
+  and not one the store uses (`homes`, `runs`, `rooms`, `work`, `profile-pictures`, `usage-archive`); while the files
   aren't available it answers 503 `files_unavailable`.
 - **Checking pictures and videos (D-90):** a copy built on Mercbot may provide `mercbot.media-check` (`MediaCheck`,
   `@local/account/server/types`), which the files feature reads and gives on as `files.media` (`mediaChecks.js`):
@@ -131,8 +135,8 @@ files are kept.
   command's `changed` names its newest 50, so the shell queues the rest itself from `store.changedSince(place,
   since)` (every file, hidden ones too, without `list`'s limits, read only with a checker), and all of them once the
   command runs on after its turn. Each picture or video among them gets a `media_checks` row (`{workspaceId, origin,
-  place, path, chatBotId, userId, conversationId, attempts, checkAfter}`; a screenshot's computer is its
-  `chatBotId`, and the check is handed it as `conversationId`), a shown screenshot's once its reply's turn is
+  place, path, chatBotId, userId, conversationId, attempts, checkAfter}`; a screenshot's computer is its chat's
+  (D-197), so its row and its check name it as `conversationId`), a shown screenshot's once its reply's turn is
   over (botTools.js `close`, after it was written) and taken 30 seconds later, a turn's once its saves are settled;
   a screenshot nobody is shown is never queued. Every server sweeps every 20 seconds once it listens: one
   transaction claims up to 25 due rows (`SKIP LOCKED`) and holds them five minutes; they're checked three at a time,
@@ -147,8 +151,8 @@ files are kept.
   nothing. A path outside the place is refused (`files_path_outside`), as are a place missing or in another home
   than the item's (`media_place_invalid`) and a name or computer that isn't a screenshot's
   (`media_screenshot_invalid`), each a 400 `FilesError`.
-- `store.prepare(place)` answers the place's real folders, `{chat, bot, shared, readOnly}` (each null when the place
-  has none; `readOnly` the ones it may only read). `resolve`, `existingFile`,
+- `store.prepare(place)` answers the place's real folders, `{chat, bot, shared, db, readOnly}` (`chat` and `bot` null when
+  the place has none; `readOnly` the ones it may only read, always `db`). `resolve`, `existingFile`,
   `list(place)` (the files of each folder and its sub-folders, newest first, `{chat?, bot?,
   shared, left, partial}`: each folder's newest 300 files, and in `left` how many older ones each
   longer folder has; a folder's walk stops at 5,000 files, so listings stay cheap on every turn
@@ -285,7 +289,8 @@ through `chatPlace.js` `placeQuery`), and `path` is a bot path (`/files/chat/…
 - `GET …/files?folder=` lists one of the place's folders (`listFolder`), and
   `GET …/files/folders` every folder there is (`folderTree`, for Move to…); `POST …/files/move
   {from, to}` (moving and renaming inside one place), `POST …/files/folder {path}` and `DELETE …/files?path=` change
-  them.
+  them. An archived chat's files are read and downloaded, never written: an upload, move, new folder, delete or
+  checklist tick naming it answers 409 `bots_chat_archived` ("This chat is archived. Unarchive it to continue.").
 
 Two routes name their places in the body instead (`fileTransfer.js`, D-120), each place
 `{kind: "home"} | {kind: "bot", botId} | {kind: "chat", chatId}`, resolved with the caller's rights as `placeOf` does
@@ -321,6 +326,8 @@ widened, the person's own doing):
 - `POST …/files/upload` (multipart, field `file`, up to 150 MB, `UPLOAD_LIMIT`, through
   JSKIT's `runtime.uploads`) keeps a file the person attached in `Uploads` in the chat's folder, whoever else is in
   the chat, people alone included (D-114; with only a bot, the bot's; with neither, the home's), or the folder named by `?folder=` (a taken name gets a number) and answers `{path, name, size, type}`.
+  A name a link holds (one a bot's command left) counts as taken, and the write opens only a free name, so an upload
+  never writes through a link; a name taken meanwhile is refused with 409 `files_destination_taken`.
   A copy that checks pictures and videos (D-90) checks one before anything is written, read whole up to the limit:
   422 `media_blocked` ("This file can't be used.") or 503 `media_check_unavailable` ("This file can't be checked
   right now. Try again in a few minutes."), or the checker's own sentence; the chat's attachments and the file
@@ -343,9 +350,9 @@ widened, the person's own doing):
   the Drive is nearly full or full; the home's Files page tells everyone the same. Every answer has `move`, the home's
   latest move (`{status, cancelling, from, to, stage, files, bytes, filesDone, bytesDone, error, sourceUnreadable,
   startedAt, finishedAt}`, `from` and `to` as `{kind, label}`) or null; Settings → Files follows a running one every
-  2 s, with Cancel for owners and admins (Cancelling… until the move ends), and the Files page says the files are
+  2 s until the move ends or the section closes, with Cancel for owners and admins (Cancelling… until the move ends), and the Files page says the files are
   read-only meanwhile.
-  `PUT …/files/storage` (owners and admins, else 403) chooses one: `{kind:
+  `PUT …/files/storage` (owners and admins, else 403 `files_storage_manage_forbidden`, nothing changed) chooses one: `{kind:
   "drive", accountId}` makes or reuses Mercbot's folder (400
   `files_storage_drive_account_unknown` for an account the person doesn't
   reach, 409 `files_storage_sign_in_again` when it needs signing in again);
@@ -370,7 +377,9 @@ the chat it was opened from, so the viewer offers Edit on computer there). The s
 (D-158), opens `/w/<home>/files`, the browser at Home files; chat details' Files tab opens it at the chat; a
 bot's card's Files tab at the bot's own files (`?bot=<id>&files=1` still opens that card on Files).
 
-Every file and folder has Open, Download (files), Rename, Copy to…, Move to… and Delete. Copy to… and Move to… open
+Every file and folder has Open, Download (files), Rename, Copy to…, Move to… and Delete; in an archived chat, as in
+Database files, only Open, Download and Copy to…, and a drag out copies. When a folder read asks for Google Drive to be
+signed in again, the Sign in again offer follows only the latest read's answer. Copy to… and Move to… open
 `MercbotPlacePicker` (a place, then a folder in it, then "Copy here" or "Move here"; it refuses an archived chat, a
 folder into itself and a move to where it already is). Rows drag onto the places in the left column: a move, or a copy
 with Ctrl held (⌥ on a Mac), the place saying "Move to <place>" or "Copy to <place>" while something is over it.
@@ -393,11 +402,15 @@ most 10 sheets, 500 rows and 40 columns each, cells as text with dates as `2026-
 one, empty rows at the end and empty columns on the right left out; one it can't read falls back on pictures), which
 the viewer draws as a table with column letters and row numbers that stay in view, numbers to the right, and a tab per
 sheet; a Markdown file formatted, tables and task boxes included, with Formatted and Source to read it as written;
-other text as it is; and documents, other spreadsheets, slides and PDFs as page pictures.
+other text as it is; and documents, other spreadsheets, slides and PDFs as page pictures. Given another file while
+open, the viewer shows that one, a late preview of the one before never showing; it takes the keyboard's focus as it
+opens, keeps Tab inside it and gives focus back as it closes (`useViewerFocus.js`).
 
 ## Proved by
 
 - `tests/server/files.test.js`
+- `tests/server/ownerOnlyRoutes.test.js`
+- `tests/server/filesQueryCounts.integration.test.js`
 - `tests/server/toolbox/officeApps.test.js`
 - `tests/server/databaseFiles.test.js`
 - `tests/server/sheetPreview.test.js`

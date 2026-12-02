@@ -1,13 +1,23 @@
 import { nextRunAt } from "./routineSchedule.js";
 import { RUN_LEASE, handOverRuns, keepLease, tellHandedOver } from "./runLease.js";
 
+// How often a server looks for due routines, and how many it runs at once. A run holds its routine by RUN_LEASE.
+const EVERY_MS = 30000;
+const CONCURRENCY = 2;
+
 /** What a server that handed routines over says, and every routine runner listens to (tellHandedOver). */
 const ROUTINES_HANDED_OVER = "routines";
 
-/** The routine's next run time, or null when its schedule can't say (it stops). */
+/**
+ * The routine's next run time, or null when its schedule can't say (it stops): the first after now and after the run
+ * just claimed, which was due by the database's clock (D-15), so a server whose own clock is behind never sets the run
+ * it claimed as the next one, due again at once.
+ */
 function nextRunOf(routine) {
   try {
-    return nextRunAt(routine.cron, routine.timezone);
+    const claimed = Date.parse(routine.nextRunAt);
+    const after = Number.isFinite(claimed) && claimed > Date.now() ? new Date(claimed) : new Date();
+    return nextRunAt(routine.cron, routine.timezone, after);
   } catch {
     return null;
   }
@@ -32,11 +42,8 @@ function nextRunOf(routine) {
  *   runs are told, and heard
  * @param {(routine: object, signal: AbortSignal) => Promise<void>} dependencies.run runs one claimed routine
  *   until `signal`, its lease's, aborts
- * @param {number} [dependencies.everyMs]
- * @param {number} [dependencies.concurrency]
- * @param {typeof RUN_LEASE} [dependencies.lease]
  */
-export function startRoutineRunner({ work, systemContext, notices, run, everyMs = 30000, concurrency = 2, lease = RUN_LEASE }) {
+export function startRoutineRunner({ work, systemContext, notices, run }) {
   let active = 0;
   /** @type {Map<Promise<void>, import("./types.js").RunningRun>} */
   const running = new Map();
@@ -49,10 +56,10 @@ export function startRoutineRunner({ work, systemContext, notices, run, everyMs 
 
   /** A due routine, or else a run a stopped server left; a run its routine no longer wants ends unrun. */
   async function claim() {
-    const due = await work.claimRoutine(nextRunOf, lease.seconds, options());
+    const due = await work.claimRoutine(nextRunOf, RUN_LEASE.seconds, options());
     if (due) return due;
     for (;;) {
-      const stalled = await work.claimStalledRoutine(lease.seconds, options());
+      const stalled = await work.claimStalledRoutine(RUN_LEASE.seconds, options());
       if (!stalled?.superseded) return stalled;
     }
   }
@@ -77,11 +84,11 @@ export function startRoutineRunner({ work, systemContext, notices, run, everyMs 
 
   /** Claims and starts routines while this server has room for them and any is due. */
   async function claimWhileFree() {
-    while (!stopped && active < concurrency) {
+    while (!stopped && active < CONCURRENCY) {
       const routine = await claim();
       if (!routine) break;
       active += 1;
-      const held = keepLease(() => work.renewRoutineRun(routine, lease.seconds, options()), `Routine ${routine.id} ("${routine.name}")`, lease);
+      const held = keepLease(() => work.renewRoutineRun(routine, RUN_LEASE.seconds, options()), `Routine ${routine.id} ("${routine.name}")`);
       const job = Promise.resolve()
         .then(() => run(routine, held.signal))
         .catch(() => {})
@@ -94,7 +101,7 @@ export function startRoutineRunner({ work, systemContext, notices, run, everyMs 
     }
   }
 
-  const timer = setInterval(tick, everyMs);
+  const timer = setInterval(tick, EVERY_MS);
   timer.unref();
   // Another server handed its runs over as it stopped: they're claimed here at once.
   const unsubscribe = notices?.subscribe(ROUTINES_HANDED_OVER, "all", () => tick()) ?? (() => {});

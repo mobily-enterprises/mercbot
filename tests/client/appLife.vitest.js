@@ -319,6 +319,6 @@ describe("a list item's life indicator", () => {
   it("offers Undo after a trailing button that can be undone", async () => {
     const { html } = await render(false, 1400, (setup) => setup.pressButton(ROWS[2]));
     const snackbar = /<div class="v-snackbar app-snackbar"[^>]*>[\s\S]*$/u.exec(html)?.[0] ?? "";
-    expect(text(snackbar)).toContain("Undo");
+    expect(text(snackbar)).toBe("Opened: Long-life milk Undo");
   });
 });

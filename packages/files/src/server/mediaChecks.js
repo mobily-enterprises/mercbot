@@ -72,11 +72,8 @@ const unlessGone = (work) => work.catch((error) => {
  * @param {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} dependencies.mediaChecks the media_checks handle
  * @param {(reason: string) => object} dependencies.systemContext the files feature's system scope
  * @param {import("./types.js").FileStore} dependencies.store
- * @param {{ sweepMs?: number, batch?: number, leaseSeconds?: number, screenshotWaitSeconds?: number }} [dependencies.timing]
- *   tests shorten them
  */
-export function createMediaChecks({ guard, mediaChecks, systemContext, store, timing = {} }) {
-  const { sweepMs = SWEEP_MS, batch = BATCH, leaseSeconds = LEASE_SECONDS, screenshotWaitSeconds = SCREENSHOT_WAIT_SECONDS } = timing;
+export function createMediaChecks({ guard, mediaChecks, systemContext, store }) {
   const everyHome = () => ({ context: systemContext("check the pictures and videos waiting for a copy's check, in every home") });
   const inHome = (homeId) => ({ context: systemContext("queue a home's pictures and videos for a copy's check").forWorkspace(String(homeId)) });
   const secondsFromNow = (seconds) => mediaChecks.raw("now() + make_interval(secs => ?)", [Number(seconds)]);
@@ -90,7 +87,7 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
 
   /**
    * A screenshot a reply shows people (its name in the computer's folder, computers.js storeScreenshot), queued once the
-   * reply's turn is over (botTools.js close), after it was written, and taken about `screenshotWaitSeconds` later (by
+   * reply's turn is over (botTools.js close), after it was written, and taken about SCREENSHOT_WAIT_SECONDS later (by
    * this server's clock: a new row's time can't be the database's). A computer is its chat's (D-197), so its row names
    * the chat.
    * @param {{ computerId: string, name: string, workspaceId: string | null, userId?: string | null }} screenshot
@@ -101,7 +98,7 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
       path: name,
       conversationId: String(computerId),
       userId,
-      checkAfter: new Date(Date.now() + screenshotWaitSeconds * 1000).toISOString()
+      checkAfter: new Date(Date.now() + SCREENSHOT_WAIT_SECONDS * 1000).toISOString()
     }]);
   }
 
@@ -130,12 +127,12 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
     await queue(workspaceId, rows);
   }
 
-  /** Takes up to `batch` rows whose time has come, for this server, for `leaseSeconds`. */
+  /** Takes up to BATCH rows whose time has come, for this server, for LEASE_SECONDS. */
   function claim() {
     return mediaChecks.withTransaction(everyHome(), async (txOptions) => {
-      const rows = await mediaChecks.claim({ filters: { due: true }, sort: ["checkAfter", "id"], take: batch }, { ...txOptions, fields: [...FIELDS] });
+      const rows = await mediaChecks.claim({ filters: { due: true }, sort: ["checkAfter", "id"], take: BATCH }, { ...txOptions, fields: [...FIELDS] });
       if (rows.length) {
-        await mediaChecks.patchWhere({ id: rows.map((row) => String(row.id)) }, { checkAfter: secondsFromNow(leaseSeconds) }, {
+        await mediaChecks.patchWhere({ id: rows.map((row) => String(row.id)) }, { checkAfter: secondsFromNow(LEASE_SECONDS) }, {
           ...txOptions,
           returning: "none"
         });
@@ -174,19 +171,28 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
     return { real: found.real, remove };
   }
 
-  /** A row whose check can't be made now waits again, further each time. It answers false: the row isn't done. */
-  async function again(row) {
-    const attempts = Number(row.attempts || 0) + 1;
-    await mediaChecks.patchWhere({ id: String(row.id) }, { attempts, checkAfter: secondsFromNow(retryAfter(attempts)) }, {
-      ...everyHome(),
-      returning: "none"
-    });
-    return false;
+  /**
+   * The rows whose check can't be made now wait again, further each time: one statement for the rows that wait as long,
+   * so a sweep's statements never grow with its batch (retryAfter has a handful of waits).
+   */
+  async function waitAgain(rows) {
+    const byWait = new Map();
+    for (const row of rows) {
+      const seconds = retryAfter(Number(row.attempts || 0) + 1);
+      byWait.set(seconds, [...(byWait.get(seconds) ?? []), String(row.id)]);
+    }
+    for (const [seconds, ids] of byWait) {
+      await mediaChecks.patchWhere(
+        { id: ids },
+        { attempts: mediaChecks.raw("?? + 1", [mediaChecks.column("attempts")]), checkAfter: secondsFromNow(seconds) },
+        { ...everyHome(), returning: "none" }
+      );
+    }
   }
 
   const where = (row) => `${row.origin === "screenshot" ? "screenshot" : "file"} ${row.path} (home ${row.workspaceId})`;
 
-  /** One row: checked, or its file gone, answering true; or, when it can't be checked now, waiting again (false). */
+  /** One row: checked, or its file gone, answering true; or false when it can't be checked now, so it waits again. */
   async function checkRow(row) {
     const file = await fileOf(row);
     const size = file ? await unlessGone(fs.stat(file.real).then((stat) => stat.size)) : null;
@@ -214,7 +220,7 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
       path: row.path,
       ip: null
     });
-    if (answer.verdict === "unavailable") return again(row);
+    if (answer.verdict === "unavailable") return false;
     if (answer.verdict === "block") {
       await file.remove();
       console.info(`A ${where(row)} was removed: its check blocked it${answer.ref ? ` (${answer.ref})` : ""}.`);
@@ -272,28 +278,32 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
   }
 
   /**
-   * One sweep: a batch of the rows whose time has come, AT_ONCE at a time; then the rows done go, in one statement.
-   * Answers how many it took.
+   * One sweep: a batch of the rows whose time has come, AT_ONCE at a time; then the rows done go, in one statement, and
+   * those that couldn't be checked wait again. Answers how many it took.
    */
   async function sweep() {
     if (!guard.on) return 0;
     const rows = await claim();
     const done = [];
+    const waiting = [];
     for (let start = 0; start < rows.length; start += AT_ONCE) {
       const group = rows.slice(start, start + AT_ONCE);
       const finished = await Promise.all(group.map((row) => checkRow(row).catch((error) => {
         console.warn(`Checking a ${where(row)} failed; it's tried again later: ${String(error?.message || error).split("\n")[0]}`);
-        return again(row).catch(() => false);
+        return false;
       })));
       for (const [index, row] of group.entries()) {
         if (finished[index]) done.push(String(row.id));
+        else waiting.push(row);
       }
     }
     if (done.length) await mediaChecks.deleteWhere({ id: done }, { ...everyHome(), returning: "none" });
+    // A row its server can't make wait again is taken again once its lease runs out.
+    await waitAgain(waiting).catch((error) => console.warn("Media checks that couldn't be made now wait for their lease instead:", error?.message));
     return rows.length;
   }
 
-  /** Every server sweeps, every `sweepMs`, one sweep at a time; without a checker, never. */
+  /** Every server sweeps, every SWEEP_MS, one sweep at a time; without a checker, never. */
   function startSweeping() {
     if (!guard.on) return;
     sweeper ??= setInterval(() => {
@@ -302,7 +312,7 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, ti
         .finally(() => {
           sweeping = null;
         });
-    }, sweepMs);
+    }, SWEEP_MS);
     sweeper.unref();
   }
 

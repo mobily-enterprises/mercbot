@@ -171,3 +171,23 @@ describe("sending", () => {
     expect(welcome.asked).toEqual([]);
   });
 });
+
+describe("a card answered just before another chat opens", () => {
+  it("still lets the welcome chat it was answered in carry on by itself, asking for no reply there", async () => {
+    let answer;
+    chatsApi.answer.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const asked = [];
+    const currentChat = ref(chatOf({ onboardingStep: "name" }));
+    const actions = useChatActions({
+      currentChat,
+      store: { messagesByChat: ref({}), updateChat: () => {}, appendMessages: () => {}, replaceMessage: () => {}, removeMessage: () => {} },
+      work: { playMood: () => {}, requestReply: async (chatId, options) => asked.push([chatId, options]), describeWork: () => {} },
+      reportFailure: () => {}, notify: () => {}, openAddBots: () => {}, me: () => "1"
+    });
+    const answering = actions.answerChoice({ message: { id: "91" }, selected: ["Otto"] });
+    currentChat.value = chatOf({ id: "8", title: "Garden" });
+    answer({ messages: [] });
+    await answering;
+    expect(asked).toEqual([]);
+  });
+});

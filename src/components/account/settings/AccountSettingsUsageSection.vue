@@ -13,19 +13,26 @@ watch(() => props.summary, (value) => {
   if (value) usage.value = value;
 });
 
-onMounted(async () => {
-  if (usage.value) return;
+// A read that failed says so, with Try again.
+async function load() {
+  failed.value = false;
   try {
     usage.value = await accountApi.usage();
   } catch {
     failed.value = true;
   }
+}
+onMounted(() => {
+  if (!usage.value) load();
 });
 </script>
 
 <template>
   <section class="mb-usage">
-    <p v-if="failed" class="mb-usage__caption">Your spending couldn't be loaded. Try again in a moment.</p>
+    <v-alert v-if="failed" type="error" variant="tonal" density="compact">
+      Your spending couldn't be loaded.
+      <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+    </v-alert>
     <div v-else-if="!usage" class="mb-usage__card mb-usage__card--loading" aria-hidden="true" />
     <div v-else class="mb-usage__cards">
       <div class="mb-usage__card">

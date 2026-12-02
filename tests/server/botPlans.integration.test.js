@@ -241,7 +241,7 @@ test("Add N bots is all or none, within its limits, and refuses what isn't a bot
   await refused({ bots: [{ library: "dog-walker" }] }, { statusCode: 400, code: "bots_add_template_unknown" });
   await refused({ bots: [{ library: "general" }] }, { statusCode: 400, code: "bots_add_template_unknown" });
   await refused({ bots: [{ library: "habit-tracker", home: "1" }] }, { statusCode: 400, code: "bots_add_template" });
-  await refused({ bots: [{ home: String(theirs.id), ...look("Theirs") }] }, (error) => error.statusCode === 404 || error.statusCode === 400);
+  await refused({ bots: [{ home: String(theirs.id), ...look("Theirs") }] }, { statusCode: 404, code: "bots_template_not_found" });
   await refused({ bots: [{ draft: draftOf(fresh()), name: "Rota", shape: "cloud", color: "#123456" }] }, { statusCode: 400, code: "bots_colour_unknown" });
 });
 

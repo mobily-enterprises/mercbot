@@ -62,10 +62,9 @@ export function filesHandles(knex, context) {
 
 /**
  * One server: its files modules wired as filesRuntime.js wires them, and its own route for its rclone's Drive keys.
- * @param {{ handles: Awaited<ReturnType<typeof filesHandles>>, env: Record<string, string>, timing?: object }} options
- *   `timing` shortens the moves' waits (fileMoves.js)
+ * @param {{ handles: Awaited<ReturnType<typeof filesHandles>>, env: Record<string, string> }} options
  */
-export async function startFilesServer({ handles, env, timing }) {
+export async function startFilesServer({ handles, env }) {
   const { profiles, features } = handles;
   const integrationsFeature = features["mercbot.integrations"];
   const { resources, systemContext } = features["mercbot.files"];
@@ -99,7 +98,7 @@ export async function startFilesServer({ handles, env, timing }) {
     settle: mounts.settle,
     explain: (homeId) => storage.explain(homeId)
   });
-  const moves = createFileMoves({ fileStorage: resources.fileStorage, systemContext, env, store, mounts, drive, runs, timing });
+  const moves = createFileMoves({ fileStorage: resources.fileStorage, systemContext, env, store, mounts, drive, runs });
   const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts, drive, moves });
   const server = Fastify();
   await registerDriveTokenRoute(server, mounts);

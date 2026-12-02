@@ -70,3 +70,26 @@ export function useShellAddress({ route, router, openDirect, showDetails, shownC
 
   return { addressedChatId, memberKey, chatQuery, showChat, showMember, backToChat };
 }
+
+/**
+ * A chat the address names that's not on the list (a public room the person isn't in, from Rooms, search or a link):
+ * read once (`readChat`), and shown. One that can't be read goes to `unreadable` with its error (a private chat the
+ * person isn't in is a 404, and the first chat opens), unless the address names another chat by the time it answers:
+ * a late refusal never takes the person off the chat they went to meanwhile.
+ * @param {{
+ *   addressedChatId: import("vue").ComputedRef<string>,
+ *   listed: (chatId: string) => boolean,
+ *   readChat: (chatId: string) => Promise<void>,
+ *   unreadable: (error: unknown) => void
+ * }} options
+ */
+export function followUnlistedChat({ addressedChatId, listed, readChat, unreadable }) {
+  watch(addressedChatId, async (chatId) => {
+    if (!chatId || listed(chatId)) return;
+    try {
+      await readChat(chatId);
+    } catch (error) {
+      if (addressedChatId.value === chatId) unreadable(error);
+    }
+  }, { immediate: true });
+}

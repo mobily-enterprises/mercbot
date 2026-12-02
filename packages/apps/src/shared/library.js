@@ -424,11 +424,14 @@ function recordParts(node, at, { table, screen, data, tail, free, remember, titl
   if (screen.title === undefined) titles.push(read(node.title ?? `=row.${firstText(table)}`));
   const parts = [remember({ type: "header", title: read(node.title ?? `=row.${firstText(table)}`), ...(node.subtitle === undefined ? {} : { subtitle: read(node.subtitle) }), ...(node.image === undefined ? {} : { image: read(node.image) }) }, at)];
   if (node.focus) parts.push(remember({ type: "focus", value: read(node.focus.value), label: read(node.focus.label), tone: read(node.focus.tone ?? "primary") }, `${at}.focus`));
-  (node.notices || []).forEach((notice, index) => parts.push(remember({ type: "notice", tone: read(notice.tone ?? "primary"), text: read(notice.text), ...(notice.title === undefined ? {} : { title: read(notice.title) }), ...(notice.showIf === undefined ? {} : { showIf: read(notice.showIf) }) }, `${at}.notices[${index}]`)));
-  if (node.chips?.length) parts.push(remember({ type: "row", content: node.chips.map((chip, index) => remember({ type: "chip", value: read(chip.value), tone: read(chip.tone ?? "neutral"), ...(chip.showIf === undefined ? {} : { showIf: read(chip.showIf) }) }, `${at}.chips[${index}]`)) }, `${at}.chips`));
+  // Each list keeps only the entries of its shape: the save check reports the rest (checkRecordPiece).
+  const listed = (value) => (Array.isArray(value) ? value : []);
+  listed(node.notices).forEach((notice, index) => isObject(notice) && parts.push(remember({ type: "notice", tone: read(notice.tone ?? "primary"), text: read(notice.text), ...(notice.title === undefined ? {} : { title: read(notice.title) }), ...(notice.showIf === undefined ? {} : { showIf: read(notice.showIf) }) }, `${at}.notices[${index}]`)));
+  if (listed(node.chips).some(isObject)) parts.push(remember({ type: "row", content: listed(node.chips).flatMap((chip, index) => !isObject(chip) ? [] : remember({ type: "chip", value: read(chip.value), tone: read(chip.tone ?? "neutral"), ...(chip.showIf === undefined ? {} : { showIf: read(chip.showIf) }) }, `${at}.chips[${index}]`)) }, `${at}.chips`));
   // Every row has an icon, so its words line up: its type's (the platform picks it), else one that fits what it holds.
   const iconOf = (entry) => entry.icon ?? (entry.field ? { text: "notes", number: "tag", link: "box" }[typed(table, entry.field)?.type] : "tag");
-  const rows = (node.fields || []).map((item, index) => {
+  const rows = listed(node.fields).flatMap((item, index) => {
+    if (typeof item !== "string" && !isObject(item)) return [];
     const entry = typeof item === "string" ? { field: item } : item;
     const shown = entry.field ? { label: entry.label ?? label(entry.field), value: `=data.${query}.${entry.field}` } : { label: entry.label, value: read(entry.value) };
     const icon = iconOf(entry);
@@ -436,7 +439,7 @@ function recordParts(node, at, { table, screen, data, tail, free, remember, titl
     return remember({ type: "field", ...shown, ...(icon === undefined ? {} : { icon }), ...(entry.always ? {} : { hideEmpty: true }) }, `${at}.fields[${index}]`);
   });
   if (rows.length) parts.push(remember({ type: "grid", columns: 2, content: rows }, `${at}.fields`));
-  const shownFields = (node.fields || []).map((item) => (typeof item === "string" ? item : item.field)).filter((key) => key && typing(table).includes(key));
+  const shownFields = listed(node.fields).map((item) => (typeof item === "string" ? item : item?.field)).filter((key) => key && typing(table).includes(key));
   const editable = Array.isArray(node.edit) ? node.edit : shownFields;
   // Its own actions first, in the bar, their formulas over the shown record; then Edit and Remove.
   const over = (value) => (value === "=row" ? record : read(value));
@@ -444,13 +447,14 @@ function recordParts(node, at, { table, screen, data, tail, free, remember, titl
     if (Array.isArray(value)) return value.map(deep);
     return isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, deep(inner)])) : over(value);
   };
-  const buttons = (node.actions || []).map((item) => ({
+  // Each named at the action the piece wrote, as the save check names what it finds in one.
+  const buttons = listed(node.actions).flatMap((item, index) => (!isObject(item) ? [] : [remember({
     type: "button",
     label: item.label,
     ...(item.icon ? { icon: item.icon } : {}),
     do: deep(item.do),
     ...(item.showIf === undefined ? {} : { showIf: over(item.showIf) })
-  }));
+  }, `${at}.actions[${index}]`)]));
   if (node.edit !== false && editable.length) {
     const dialog = free(`edit_${node.from}_record`);
     buttons.push({ type: "button", label: "Edit", icon: "edit", do: [{ openDialog: dialog }] });

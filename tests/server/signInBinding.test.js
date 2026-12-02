@@ -29,7 +29,7 @@ test("only the cookie a sign-in's browser was given proves the browser; the sign
   assert.equal(cookie.name, "mercbot_sign_in_abcdefghijklmnop");
   assert.match(cookie.value, /^[\w-]{43}$/u);
   assert.notEqual(binding, cookie.value);
-  assert.ok(binding.length <= 64, "fits oauth_states.binding");
+  assert.match(binding, /^[\w-]{43}$/u, "a SHA-256 in base64url: it fits oauth_states.binding");
   const row = { id: state, binding };
   assert.equal(sameBrowser(row, { [cookie.name]: cookie.value }), true);
   assert.equal(sameBrowser(row, {}), false, "no cookie");

@@ -49,6 +49,12 @@ Owns local authentication and self-service profiles through installed JSKIT pack
 - Table `database` `default` `auth_local_users`
 - Table `database` `default` `auth_local_sessions`
 - Table `database` `default` `auth_local_recovery`
+- Table `database` `default` `auth_local_identities`
+- Table `database` `default` `auth_local_oauth_attempts`
+- Table `database` `default` `auth_local_registrations`
+- Table `database` `default` `auth_local_second_factors`
+- Table `database` `default` `auth_local_sign_in_failures`
+- Table `database` `default` `auth_local_used_passes`
 - Table `database` `default` `users`
 - Table `database` `default` `user_settings`
 
@@ -116,6 +122,7 @@ subsystems read chats, seats and bots.
 - Table `database` `default` `agent_summaries`
 - Table `database` `default` `agent_summary_queue`
 - Table `database` `default` `agent_commands`
+- Table `database` `default` `bot_thoughts`
 
 ### Data used
 

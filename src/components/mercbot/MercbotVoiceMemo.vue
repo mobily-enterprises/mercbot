@@ -17,6 +17,8 @@ const playing = ref(false);
 const position = ref(0);
 const speed = ref(1);
 const showTranscript = ref(false);
+// Play that couldn't play (the file gone, a format this browser can't read) says so.
+const problem = ref("");
 audio.addEventListener("timeupdate", () => { position.value = audio.currentTime; });
 audio.addEventListener("ended", () => { playing.value = false; position.value = 0; });
 audio.addEventListener("pause", () => { playing.value = false; });
@@ -29,7 +31,8 @@ const shown = computed(() => {
 });
 
 function toggle() {
-  if (audio.paused) audio.play().catch(() => {});
+  problem.value = "";
+  if (audio.paused) audio.play().catch(() => { problem.value = "This memo couldn't play. Try again."; });
   else audio.pause();
 }
 
@@ -62,6 +65,7 @@ onBeforeUnmount(() => audio.pause());
         <v-icon :icon="showTranscript ? '$collapse' : '$expand'" size="18" />
       </button>
     </div>
+    <p v-if="problem" class="mb-memo__problem" role="alert">{{ problem }}</p>
     <p v-if="showTranscript" class="mb-memo__transcript">{{ memo.words }}</p>
   </div>
 </template>
@@ -139,6 +143,12 @@ onBeforeUnmount(() => audio.pause());
   background: transparent;
   color: rgb(var(--v-theme-on-surface-variant));
   cursor: pointer;
+}
+
+.mb-memo__problem {
+  margin: 6px 4px 0;
+  font-size: 12px;
+  color: rgb(var(--v-theme-error));
 }
 
 .mb-memo__transcript {

@@ -37,6 +37,7 @@ notifications on their devices when a bot has news (D-133).
 - `src/components/mercbot/accountApi.js`
 - `src/styles/mercbot.css`
 - `help/install.md`
+- `src/components/mercbot/sharedIn.js`
 
 ## Public contract
 
@@ -44,7 +45,9 @@ The web app manifest (`/manifest.webmanifest`) installs Mercbot as a standalone 
 theme colours, shortcuts (`/?go=new-chat`, `/?settings=recurring-tasks`, `/?settings=files`) and a share target
 (`POST /share`, multipart: title, text, url, files). The service worker (`/sw.js`, scope `/`) answers a page that can't
 load with `/offline.html`, never for `/api`, `/a`, `/p` or `/console`, and the offline page's script and icon from
-its own copy when the network can't give them; it keeps the built files under `/assets/` that the server marks `immutable` (a release's, named by their content; never a development server's bundle, D-160) and nothing else, and turns a share into `/?go=share&key=<key>`, where the shell asks **Send to a chat**.
+its own copy when the network can't give them; it keeps the built files under `/assets/` that the server marks `immutable` (a release's, named by their content; never a development server's bundle, D-160) and nothing else, and turns a share into `/?go=share&key=<key>`, where the shell asks **Send to a chat**: the share, kept an hour under
+its one-time key, is read once a chat is chosen and goes into that chat's message box once it's the chat open, or says
+it's gone (`sharedIn.js`).
 
 `GET /api/w/:workspaceSlug/push` answers the signed-in person's own `{ enabled, publicKey, settings, devices }`:
 `enabled` is false without `MERCBOT_PUSH_SECRET`; `settings` are `results`, `waiting`, `messages`, `showText`,
@@ -108,7 +111,8 @@ at the top of the shell (first in its column, pushing the frame down) says they'
 close, or **Not now**), it comes back an hour later (localStorage). On an iPhone or iPad not on the Home Screen both say
 to add it there, with **Show me how**; with permission refused, there's no question (the browser won't ask) and the bar
 says to allow it in the site settings. **Do not remind me about notifications being off** (Settings → General →
-Notifications, under this device's switch, per device in localStorage) is the only thing that silences both. Browser
+Notifications, under this device's switch, per device in localStorage) is the only thing that silences both. A change
+there that fails says what went wrong under the card until the next change is made (`MercbotSettingsNotifications.vue`). Browser
 specs run as a person who chose it (the harness's init script), but those that test it (`optInNotifyNudge`).
 
 ## Data

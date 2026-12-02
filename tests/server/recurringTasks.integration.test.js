@@ -186,12 +186,12 @@ test("a routine's run is counted once, by the server that started it, with the A
   };
   const runs = async () => Number((await knex("usage_tasks_daily").where({ workspace_id: homeId, task_kind: "routine", task_id: id }).first())?.runs || 0);
   await run(1);
-  // Counted without holding the run up: waited for here.
-  for (let wait = 0; wait < 50 && (await runs()) < 1; wait += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  // Counted without holding the run up: the count the run started is waited for here.
+  await kit.taskRunsCounted();
   assert.equal(await runs(), 1);
   await run(2);
-  // jskit-test: fixed-wait - the window in which a run carried on after its server stopped must not be counted again
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  // Any count the carried-on run started would be under way by the time it ended: none is, and the count stays.
+  await kit.taskRunsCounted();
   assert.equal(await runs(), 1, "a run carried on after its server stopped isn't counted again");
   const row = await knex("usage_tasks_daily").where({ workspace_id: homeId, task_kind: "routine", task_id: id }).first();
   assert.equal(String(row.user_id), olive, "for the person it runs as");

@@ -13,11 +13,13 @@ import { theme } from "../../src/theme/index.js";
 // server would.
 const log = vi.hoisted(() => []);
 // The chat a create makes (or the error it answers), and the hand-over note.
-const answers = vi.hoisted(() => ({ made: null, note: null }));
+// `gate`, when set, holds the create's answer until it settles, as a server still making the room.
+const answers = vi.hoisted(() => ({ made: null, note: null, gate: null }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   chatsApi: {
     create: async (choice) => {
       log.push(["create", choice]);
+      if (answers.gate) await answers.gate;
       if (answers.made instanceof Error) throw answers.made;
       return { chat: answers.made };
     },
@@ -180,6 +182,24 @@ describe("making a room", () => {
     await flow.startNewChat();
     expect(flow.newChat.value).toEqual({ kind: "public", name: "x", problem: "Give the room a name." });
     expect(log.filter(([what]) => what === "reportFailure")).toEqual([]);
+  });
+
+  it("keeps the name typed while the room was being made when the server refuses the name", async () => {
+    answers.made = Object.assign(new Error("That name is taken."), { status: 400 });
+    let answer;
+    answers.gate = new Promise((resolve) => (answer = resolve));
+    try {
+      const flow = newChatFlow();
+      flow.openNewChat();
+      flow.changeNewChat({ name: "Kitchen" });
+      const made = flow.startNewChat();
+      flow.changeNewChat({ name: "Kitchen reno" });
+      answer();
+      await made;
+      expect(flow.newChat.value).toEqual({ kind: "public", name: "Kitchen reno", problem: "That name is taken." });
+    } finally {
+      answers.gate = null;
+    }
   });
 });
 

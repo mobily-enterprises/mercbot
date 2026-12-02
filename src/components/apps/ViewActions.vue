@@ -15,13 +15,18 @@ const props = defineProps({
   // In the viewer: a link to the full page. The full page has no need of one.
   fullPageLink: { type: Boolean, default: true }
 });
-const emit = defineEmits(["restored", "retired"]);
+const emit = defineEmits(["restored", "retired", "opened"]);
 
 const router = useRouter();
 const paths = usePaths();
-// A view opens the one way an app opens (D-202): on its own screen, its icon in the bar.
+// A view opens the one way an app opens (D-202): on its own screen, its icon in the bar; then "opened", so the viewer
+// it was opened from closes rather than stay over it.
 const openApp = useOpenApp();
 const app = computed(() => props.loaded.app);
+function open() {
+  openApp(app.value);
+  emit("opened");
+}
 const problem = reactive({ open: false, text: "" });
 const showProblem = (error, fallback) => Object.assign(problem, { open: true, text: errorText(error, fallback) });
 
@@ -78,7 +83,7 @@ async function retire() {
   <div class="d-flex align-center flex-wrap ga-1 view-actions">
     <v-btn prepend-icon="$history" variant="text" size="small" @click="openVersions">Versions</v-btn>
     <v-btn v-if="loaded.bot" prepend-icon="$smartToy" variant="text" size="small" @click="ask">Ask {{ loaded.bot.name }}</v-btn>
-    <v-btn v-if="fullPageLink" prepend-icon="$openInFull" variant="text" size="small" @click="openApp(app)">Open</v-btn>
+    <v-btn v-if="fullPageLink" prepend-icon="$openInFull" variant="text" size="small" @click="open">Open</v-btn>
     <v-btn icon="$archive" variant="text" size="small" aria-label="Retire this view" @click="confirmRetire = true" />
 
     <v-dialog :model-value="Boolean(versions)" max-width="480" @update:model-value="versions = null">

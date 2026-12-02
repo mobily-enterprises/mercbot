@@ -1,9 +1,11 @@
 <script setup>
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 
 // A settings dropdown: an outlined pill showing the value, opening a list with a tick
 // on the current one. Searchable lists (language, timezone) get a field on top. Options are
 // { value, label, hint }; the hint shows grey on the right.
+// By keyboard, as a listbox: the arrows (and Home and End, outside a search field) move through the options, Enter
+// (and Space, outside a search field) chooses, Escape closes without choosing, and focus goes back to the button.
 const props = defineProps({
   options: { type: Array, required: true },
   label: { type: String, required: true },
@@ -13,7 +15,12 @@ const props = defineProps({
 const model = defineModel({ type: String, default: "" });
 const open = ref(false);
 const query = ref("");
+const button = ref(null);
 const field = ref(null);
+const list = ref(null);
+// The option the keyboard is at, in what's shown: the list's active option for a screen reader.
+const active = ref(0);
+const listId = `mb-select-${useId().replace(/[^\w-]/gu, "")}`;
 
 const current = computed(() => props.options.find((option) => option.value === model.value) || props.options[0]);
 const shown = computed(() => {
@@ -21,20 +28,53 @@ const shown = computed(() => {
   if (!text) return props.options;
   return props.options.filter((option) => `${option.label} ${option.hint || ""} ${option.value}`.toLowerCase().includes(text));
 });
+const optionId = (index) => `${listId}-${index}`;
+const activeId = computed(() => (shown.value[active.value] ? optionId(active.value) : undefined));
 
+// Opening starts at the option chosen now, with the search empty.
 watch(open, (value) => {
-  if (value) query.value = "";
-});
+  if (!value) return;
+  query.value = "";
+  active.value = Math.max(0, props.options.findIndex((option) => option.value === model.value));
+}, { flush: "sync" });
 
-// Searchable lists take typing at once: the field gets focus once the list has opened.
+// Searchable lists take typing at once: the field gets focus once the list has opened; other lists, the list itself.
 async function focusSearch() {
   await nextTick();
-  field.value?.focus();
+  (field.value || list.value)?.focus();
+}
+
+// Typing in the search starts again at the first match.
+function searched() {
+  active.value = 0;
+}
+
+function close() {
+  open.value = false;
+  button.value?.focus();
 }
 
 function choose(option) {
   model.value = option.value;
-  open.value = false;
+  close();
+}
+
+function onKeydown(event) {
+  const last = shown.value.length - 1;
+  const inField = props.searchable;
+  if (event.key === "ArrowDown") active.value = Math.min(active.value + 1, last);
+  else if (event.key === "ArrowUp") active.value = Math.max(active.value - 1, 0);
+  else if (event.key === "Home" && !inField) active.value = 0;
+  else if (event.key === "End" && !inField) active.value = last;
+  else if (event.key === "Enter" || (event.key === " " && !inField)) {
+    if (shown.value[active.value]) choose(shown.value[active.value]);
+  } else if (event.key === "Escape") {
+    // Only the list closes: Settings, under it, stays open.
+    event.stopPropagation();
+    close();
+  } else return;
+  event.preventDefault();
+  nextTick(() => list.value?.querySelector(`#${activeId.value}`)?.scrollIntoView({ block: "nearest" }));
 }
 </script>
 
@@ -48,7 +88,7 @@ function choose(option) {
     @after-enter="focusSearch"
   >
     <template #activator="{ props: activator }">
-      <button v-bind="activator" type="button" class="mb-select" :aria-label="label">
+      <button ref="button" v-bind="activator" type="button" class="mb-select" :aria-label="label">
         <span class="mb-select__value">{{ current?.label }}</span>
         <v-icon icon="$expand" size="14" />
       </button>
@@ -56,19 +96,43 @@ function choose(option) {
     <div class="mb-select__menu" :style="{ width: `${width}px` }">
       <div v-if="searchable" class="mb-select__search">
         <v-icon icon="$search" size="14" />
-        <input ref="field" v-model="query" :aria-label="`Search ${label}`" placeholder="Search">
-        <button v-if="query" type="button" aria-label="Clear the search" @click="query = ''">
+        <input
+          ref="field"
+          v-model="query"
+          role="combobox"
+          aria-autocomplete="list"
+          :aria-expanded="open"
+          :aria-controls="listId"
+          :aria-activedescendant="activeId"
+          :aria-label="`Search ${label}`"
+          placeholder="Search"
+          @input="searched"
+          @keydown="onKeydown"
+        >
+        <button v-if="query" type="button" aria-label="Clear the search" @click="query = ''; searched()">
           <v-icon icon="$close" size="12" />
         </button>
       </div>
-      <ul class="mb-select__list" role="listbox" :aria-label="label">
+      <ul
+        :id="listId"
+        ref="list"
+        class="mb-select__list"
+        role="listbox"
+        :aria-label="label"
+        :tabindex="searchable ? -1 : 0"
+        :aria-activedescendant="searchable ? undefined : activeId"
+        @keydown="onKeydown"
+      >
         <li
-          v-for="option in shown"
+          v-for="(option, index) in shown"
+          :id="optionId(index)"
           :key="option.value"
           role="option"
           class="mb-select__option"
+          :class="{ 'mb-select__option--active': index === active }"
           :aria-selected="option.value === model"
           @click="choose(option)"
+          @mousemove="active = index"
         >
           <v-icon icon="$check" size="14" class="mb-select__tick" :style="{ opacity: option.value === model ? 1 : 0 }" />
           <span class="mb-select__label">{{ option.label }}</span>
@@ -94,6 +158,11 @@ function choose(option) {
   font-size: 13px;
   color: rgb(var(--v-theme-on-surface));
   cursor: pointer;
+}
+
+.mb-select:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-select__value {
@@ -156,8 +225,20 @@ function choose(option) {
   cursor: pointer;
 }
 
-.mb-select__option:hover {
+.mb-select__option:hover,
+.mb-select__option--active {
   background: rgb(var(--v-theme-surface-container-high));
+}
+
+/* The keyboard's focus is on the list (or its search field); the option it's at carries the ring, inside the list. */
+.mb-select__list:focus-visible {
+  outline: none;
+}
+
+.mb-select__list:focus-visible .mb-select__option--active,
+.mb-select__search:focus-within + .mb-select__list .mb-select__option--active {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: -2px;
 }
 
 .mb-select__tick {

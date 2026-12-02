@@ -13,6 +13,7 @@ outside.
 - `src/components/apps/AppDetailsPanel.vue`
 - `src/components/apps/ViewActions.vue`
 - `migrations/20261113120000_baseline.cjs`
+- `src/components/apps/appReadOnly.js`
 
 ## Public contract
 
@@ -24,6 +25,9 @@ outside.
   table they may only read (`appReadOnly.js`: buttons, the FAB, quick add, forms' buttons, a list's tick, trailing button,
   menu items and swipe, a table's row buttons, a button opening a dialog that changes it; boards don't move; a record's
   form is read-only), each part keeping its place. The server refuses such a change anyway.
+- On a private table, a field's removal impact (`GET …/app-data/fields/:id/impact`) is shown only to whom may read the
+  table, and the field is removed (`POST …/app-data/fields/:id/remove`) only by whom may change it; anyone else gets 403
+  `apps_table_private`.
 - Anyone in the home may retire a view or bring it back. Only the Builder changes a view an app
   shows, so apps don't break.
 - Owners and admins (`workspace.settings.update`) choose the Builder, make an app public, set the

@@ -50,7 +50,9 @@ every 10 minutes ("Routines can run at most every 10 minutes."). The state note 
 
 **Running** (`routineRunner.js`, `backgroundRuns.js`): every server, once listening, claims due routines every 30
 seconds with `FOR UPDATE SKIP LOCKED` and moves the next run on before running it, so each run happens on exactly one
-server, and runs missed while every server was down collapse into one. A run is a bot reply in the routine's seat, as
+server, and runs missed while every server was down collapse into one. The next run is the schedule's first after both
+now and the run just claimed (due by the database's clock), so a server whose own clock is behind never sets the
+claimed run as the next one and runs it twice (D-15). A run is a bot reply in the routine's seat, as
 its maker, to a scheduler prompt; it reads the routine's instructions and its own last 3 runs, not the chat or its
 summary (D-57). It posts an ordinary message (marking the chat unread), nothing when the bot calls `nothing_new`, or a
 short failure message. A claimed run holds its routine with a run id and a 90-second lease its server renews every 20
@@ -64,7 +66,8 @@ a run that works, a resume, or a run whose work was refused (D-73) sets the coun
 working line (D-172, `genesis/program/bots/turns.md`'s agent loop) marks the run (`run_stop_asked_at`), which the server
 holding it reads at its next heartbeat, at once on the server the Stop reaches: the run ends there, unfailed, with a
 "Stopped" line and nothing it would have posted, and the routine runs again at its next time. A one-off is deleted after
-its run with a "Routine finished and removed" line. In a paused home the bot starts nothing new and says why once.
+its run with a "Routine finished and removed" line. In a paused home the bot starts nothing new and says why once; a
+one-off that comes due then stays, and runs once the home is resumed.
 
 **Who it runs as** (R4): only its maker. One whose maker can no longer open its chat (they left it, or the home) or
 whose account is gone pauses with a "Routine paused" line saying why; one whose seat, chat or bot is gone or archived
@@ -73,7 +76,8 @@ archived" line, and unarchiving leaves them paused, to be resumed by their maker
 watches they made are paused first with a "Paused: its maker left" line (`workPause.js`).
 
 **Routes** (under `/api/w/:workspaceSlug`; `chatRoutines.js`):
-- `GET …/chats/:chatId/routines`: the routines of every bot in the chat, for anyone who can open it (404 otherwise).
+- `GET …/chats/:chatId/routines`: the routines of every bot in the chat, for anyone who can open it (404 otherwise);
+  with `?bot=<botId>`, that bot's routines there alone, as its card in the chat shows them.
 - `GET …/bots/:botId/routines`: a bot's routines in the chats the person can open, and no others (R11).
 - Each routine is shown as `{ id, name, schedule, enabled, once, failures, nextRunAt, lastRunAt, botId, chatId, chatTitle,
   madeBy, canResume }`, naming its
@@ -124,7 +128,8 @@ attention" and the last 30 days' cost the person sees), filter chips (All, Routi
 attention; each shown when it has tasks), By bot or By cost, the tasks grouped under each bot's face (apps' jobs last),
 each row with its name, kind, where (a link that opens its chat or app), when, why, cost, a switch (disabled with a
 tooltip saying who may) and a menu (Open chat or Open app, Edit, Delete, confirmed); then the unseen and no-longer-listed
-lines and how costs are counted. With none: "No recurring tasks yet" and an example to ask for. A bot's card links to it
+lines and how costs are counted. Reads may overlap (the page opening, a change, the home's news): only the latest
+one's answer shows. With none: "No recurring tasks yet" and an example to ask for. A bot's card links to it
 under its routines, opening it at that bot ("Only Scout", closable); `?settings=recurring-tasks&bot=<id>` does the same.
 
 ## Proved by

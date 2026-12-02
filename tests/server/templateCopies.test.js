@@ -10,7 +10,8 @@ const named = (key) => __testables.TEMPLATES.find((template) => template.key ===
 test("a fresh copy names its own tables apart where a table is named, and nothing else", () => {
   const invoices = named("invoices");
   const copy = ownCopy(invoices, 2);
-  assert.deepEqual(copy.tables.map((table) => table.key), ["invoices_copy_2", "invoice_lines_copy_2"]);
+  // Quotes and invoices (D-162, amended 30 Nov): Quotes' tables came with the merge.
+  assert.deepEqual(copy.tables.map((table) => table.key), ["invoices_copy_2", "invoice_lines_copy_2", "quotes_copy_2", "quote_lines_copy_2"]);
   const fields = Object.fromEntries(copy.tables.flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field])));
   assert.equal(fields["invoices_copy_2.total"].rollup.from, "invoice_lines_copy_2", "a roll-up");
   assert.equal(fields["invoice_lines_copy_2.invoice"].target, "invoices_copy_2", "a link to its own table");
@@ -29,7 +30,10 @@ test("a fresh copy's scripts name its own tables in their code, settings and tes
   assert.match(code, /records\.get\("study_courses_copy_3"/u);
   assert.doesNotMatch(code, /records\.\w+\("study_courses"/u);
   const tests = copy.scripts.flatMap((script) => script.tests || []);
-  assert.ok(tests.some((entry) => entry.records?.study_courses_copy_3), "a test's records, by table");
+  assert.deepEqual([...new Set(tests.flatMap((entry) => Object.keys(entry.records || {})))].sort(), [
+    "book_parts_copy_3", "books_copy_3", "study_answers_copy_3", "study_courses_copy_3", "study_lessons_copy_3", "study_progress_copy_3",
+    "study_questions_copy_3", "study_units_copy_3"
+  ], "a test's records, by table");
   const canary = ownCopy(named("canary"), 2);
   assert.match(JSON.stringify(canary.scripts[0].tests), /"emails":\[/u, "a test's own data named like a table keeps its name");
   assert.match(canary.scripts[0].code, /records\.list\("emails_copy_2"/u);

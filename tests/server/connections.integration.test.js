@@ -22,8 +22,9 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 const VAULT = randomBytes(32).toString("base64");
 
 // The stand-in provider: a token endpoint that hands out codes' and refreshes' tokens, and "who am I", whoever `who`
-// says signed in (pat@example.com unless a test changes it; null when the provider says no one).
-async function standInProvider(context, who) {
+// says signed in (pat@example.com unless a test changes it; null when the provider says no one); and a revocation
+// endpoint, which keeps each form it's sent in `revocations.sent` and fails while `revocations.fail` says so.
+async function standInProvider(context, who, revocations = { sent: [], fail: false }) {
   let refreshes = 0;
   const server = http.createServer((request, response) => {
     let body = "";
@@ -33,6 +34,10 @@ async function standInProvider(context, who) {
       const send = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
       if (request.url === "/me") return who.email ? send(200, { email: who.email }) : send(401, { error: "invalid_token" });
       if (form.get("client_secret") !== "secret") return send(401, { error: "invalid_client" });
+      if (request.url === "/revoke") {
+        revocations.sent.push(Object.fromEntries(form));
+        return revocations.fail ? send(503, { error: "temporarily_unavailable" }) : response.writeHead(200).end();
+      }
       if (form.get("grant_type") === "authorization_code" && form.get("code") === "partial" && form.get("code_verifier")) {
         return send(200, { access_token: "access-1", refresh_token: "refresh-1", expires_in: 3600, token_type: "Bearer", scope: "profile" });
       }
@@ -56,7 +61,7 @@ async function standInProvider(context, who) {
     test: {
       name: "Testmail",
       env: "TESTMAIL",
-      server: { issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token` },
+      server: { issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, revocation_endpoint: `${base}/revoke` },
       scopes: ["profile"],
       params: {},
       hint: "login_hint",
@@ -137,7 +142,8 @@ async function setup(context) {
   const userId = (await knex("users").first())?.id;
   assert.ok(userId, "the test database needs a user row");
   const who = { email: "pat@example.com" };
-  const providers = await standInProvider(context, who);
+  const revocations = { sent: [], fail: false };
+  const providers = await standInProvider(context, who, revocations);
   const homeId = await separateHome(knex, userId);
   const [account] = await knex("plugin_accounts").insert({ user_id: userId, workspace_id: homeId, plugin_id: "testmail", name: "default" }).returning("*");
   context.after(async () => {
@@ -161,7 +167,7 @@ async function setup(context) {
   // The person signed in, in a home of the test's own where the account is, as the Connect apps routes' options
   // describe them (every account is a home's, D-111).
   const as = requestContextOptions({ user: { id: String(userId) }, workspace: { id: homeId } });
-  return { knex, userId, homeId, account, service, connections, accounts, as, who };
+  return { knex, userId, homeId, account, service, connections, accounts, as, who, revocations };
 }
 
 const HUB_ENV = Object.freeze({ APP_PUBLIC_URL: "https://hub.example", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
@@ -344,6 +350,29 @@ test("a copy with its own app signs in directly", async (context) => {
   assert.equal((await local.accessToken(account.id, as)).accessToken, "access-1");
 });
 
+// Removing an account, or its person leaving the home (departures.js), withdraws its permission at the provider where it
+// offers that (Google's revocation endpoint): a courtesy, so the account goes here even when the provider fails.
+test("removing an account withdraws its sign-in at the provider's revocation endpoint, and goes even when that fails", async (context) => {
+  const { knex, account, service, accounts, as, revocations } = await setup(context);
+  const local = service({ APP_PUBLIC_URL: "http://localhost:4000", TESTMAIL_TEST_CLIENT_ID: "client", TESTMAIL_TEST_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
+  const signIn = async (id) => {
+    const started = await local.connect(id, as);
+    await local.callback({ code: "good", state: stateOf(started) }, browserOf(started), NO_ONE);
+  };
+  await signIn(account.id);
+  await local.withdraw(await accounts.reachableAccount(account.id, as, { tokens: true }), as);
+  assert.deepEqual(revocations.sent.map((form) => [form.token, form.client_id]), [["refresh-1", "client"]], "its long-lived key, withdrawn as this copy's app");
+
+  const [other] = await knex("plugin_accounts").insert({ user_id: account.user_id, workspace_id: account.workspace_id, plugin_id: "testmail", name: "second" }).returning("*");
+  await signIn(other.id);
+  revocations.fail = true;
+  const found = await accounts.reachableAccount(other.id, as, { tokens: true });
+  await local.withdraw(found, as);
+  await accounts.deleteAccount(found, as);
+  assert.equal(revocations.sent.length, 2, "asked to withdraw it");
+  assert.equal(await knex("plugin_accounts").where({ id: other.id }).first(), undefined, "removed here anyway");
+});
+
 // Signing an account in again keeps it the same mailbox (D-110): the provider is asked for the account chooser with the
 // address the account has, and a sign-in that comes back as anyone else is refused, the account left as it was.
 test("signing in again suggests the account's address and refuses another one, keeping the account as it was", async (context) => {
@@ -442,6 +471,29 @@ test("a sign-in that couldn't come back is finished from the pasted address, onl
   // A code the provider no longer accepts gets a plain answer.
   const late = new URL((await local.connect(account.id, as)).url).searchParams.get("state");
   await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${late}&code=stale`, as), /didn't accept the sign-in/u);
+});
+
+// A sign-in may take SIGN_IN_MINUTES (15) from its start: one older, still kept because no sign-in started since cleared
+// it, is never finished, by its browser's callback, a pasted address or a lent sign-in's begin.
+test("a sign-in older than its 15 minutes isn't finished, by its browser, a pasted address or a lent begin", async (context) => {
+  const { knex, userId, account, service, as } = await setup(context);
+  const local = service({ APP_PUBLIC_URL: "http://127.0.0.1:4000", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
+  const aged = (state) => knex("oauth_states").where({ state }).update({ created_at: knex.raw("now() - interval '16 minutes'") });
+  const started = await local.connect(account.id, as);
+  await aged(stateOf(started));
+  await assert.rejects(local.callback({ code: "good", state: stateOf(started) }, browserOf(started), NO_ONE), { code: "integrations_sign_in_link_expired" });
+  const pasted = new URL((await local.connect(account.id, as)).url).searchParams.get("state");
+  await aged(pasted);
+  await assert.rejects(
+    local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${pasted}&code=good`, as),
+    { code: "integrations_sign_in_link_expired" }
+  );
+  const row = await knex("plugin_accounts").where({ id: account.id }).first();
+  assert.deepEqual([row.status, row.tokens], ["needs-auth", null], "nothing is connected");
+  const lender = service(HUB_ENV, null, { pluginOf: async () => "testmail", signedIn: async () => assert.fail("nothing is signed in") });
+  const lent = new URL((await lender.startBridgedSignIn("testmail", { connectionFor: async () => "41", lentTo: userId }, NO_ONE)).url).searchParams.get("lent");
+  await aged(lent);
+  await assert.rejects(lender.beginLentSignIn(lent, as), { code: "integrations_sign_in_link_expired" });
 });
 
 test("a sign-in where the person unticked part of the access isn't connected", async (context) => {

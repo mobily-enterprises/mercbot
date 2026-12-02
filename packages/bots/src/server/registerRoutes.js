@@ -266,7 +266,7 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   // Routines belong to a bot in a chat (D-112): a chat's, a bot's in the chats the person can open, and one switched
   // off, on or deleted.
   router.register("GET", `${chat}/routines`, auth, handle(async (request, _user, options) =>
-    bots.chat.routinesIn(request.params.chatId, options)));
+    bots.chat.routinesIn(request.params.chatId, options, { botId: request.query?.bot ? String(request.query.bot) : null })));
   router.register("GET", `${home}/bots/:botId/routines`, auth, handle(async (request, _user, options) =>
     bots.chat.routinesOf(request.params.botId, options)));
   router.register("PATCH", `${home}/routines/:routineId`, auth, handle(async (request, _user, options) =>

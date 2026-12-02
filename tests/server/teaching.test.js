@@ -14,10 +14,15 @@ const demo = [
 ];
 
 test("a recording becomes plain lines, with secrets kept hidden", () => {
-  const lines = demoLines(demo);
-  assert.ok(lines.includes('5s: typed "kittens" into "Search" on example.com'));
-  assert.ok(lines.includes('6s: typed "(hidden)" into "Password" on example.com'));
-  assert.ok(lines.includes('7s: pressed Enter in "Search" (value "kittens")'));
+  assert.deepEqual(demoLines(demo), [
+    "0s: page loaded: (about:blank)",
+    "2s: opened https://www.example.com/",
+    '3s: page loaded: "Example" (https://www.example.com/)',
+    '5s: typed "kittens" into "Search" on example.com',
+    '6s: typed "(hidden)" into "Password" on example.com',
+    '7s: pressed Enter in "Search" (value "kittens")',
+    '9s: page loaded: "Results for kittens" (https://www.example.com/s?q=kittens)'
+  ]);
 });
 
 test("the summary names the site and where it ended", () => {
@@ -69,5 +74,7 @@ test("a recording with steps the bot can't make a skill of gets the too-short an
   });
   await teaching.stopTeaching("1", "3", {}, {});
   await Promise.all(pending);
-  assert.match(posted.at(-1).body.text, /^That recording was too short to show me a task.*Teach Tripbot a task/u);
+  assert.equal(posted.at(-1).body.text,
+    "That recording was too short to show me a task, so I've deleted it and haven't saved a skill. Want to try again? " +
+      "Open + in the message box, then Teach Tripbot a task, start recording, and go through the whole task from beginning to end.");
 });

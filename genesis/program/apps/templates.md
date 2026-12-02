@@ -39,6 +39,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `packages/apps/templates/invoices.json`
 - `packages/apps/templates/job_applications.json`
 - `packages/apps/templates/journal.json`
+- `packages/apps/templates/learn_to_program.json`
 - `packages/apps/templates/leave.json`
 - `packages/apps/templates/meal_planner.json`
 - `packages/apps/templates/meetings.json`
@@ -78,31 +79,45 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 
 ## Public contract
 
-- 65 templates (D-141, D-143, D-146), each passing the app check against its own tables and the shared tables it `uses` (D-130),
+- 59 templates, one file each in `packages/apps/templates/` (D-141, D-143, D-146; D-162's amendments of 30 Nov merged
+  Household bills into Bills and subscriptions, Quotes into Quotes and invoices, Bookings into Appointments, Wish list
+  into Gift ideas and Packing list into Trip planner, each old file gone and its apps kept working with no update
+  offered), each passing the app check against its own tables and the shared tables it `uses` (D-130),
   which installing makes with `ensureTable`; a table of its own with a shared table's key adds its fields to that
   table (Meal planner's `meal` on `shopping_wants`). Each has `glyph` (its picture, `APP_ICON_NAMES`) and `audiences`
   (`corporate`, `business`, `family`, `personal`), optionally `needs` (what an owner or admin must switch on: its
   words in the install notice and the Builder's answer) and `scripts`. Contacts, To-dos and CRM are built on the
   shared tables; Gift ideas' wishes on `list_items` (data.md), filtering on its `kind`; Shopping and Meal
   planner on Shopping's `shopping_*` tables (D-166). Contacts and To-dos are every home's starter apps (data.md).
+  Canary (urgent email, D-136) checks the home's Gmail every hour (`check_mail`): each unread message of the last day
+  (the first 40 found) is kept once, matched by its id among those it already keeps however many that is, and judged by
+  the main bot (`ai.work`); `judge_again` sends up to 50 without a verdict, and `draw_it` draws a canary for one.
 - `templateSummaries` answers each template's `icon` (its glyph), `audiences`, `abilities` (lines, board, calendar,
   timeline, public, sends, from its definition), `needs` and `bot` (the library bot it comes with, or null, D-148); the Templates tab filters by kind of use and searches
   (`templateFilter.js`), both kept in the address; the Builder's `template_list` filters by `audience` and `search`
   and answers `{ key, name, description, audiences, needs, comesWith }` (`comesWith`: its bot's library name).
 - A template's `scripts` are saved into the new app's draft before its definition, as the person installing it, their
   tests run (D-139), errors under `scripts.<key>`; on update too. Roll-up fields are added once every table exists.
-  Invoices, quotes, orders, supplier orders and work orders bring a rule keeping each line's amount (quantity ×
-  price) and a `total` roll-up summing it; expenses, trips, car log, pet care and habits bring roll-ups over stored
+  Quotes and invoices (its invoice lines and its quote lines), customer orders, supplier orders and work orders bring a
+  rule keeping each line's amount or line cost (quantity × price) and a `total` roll-up summing it; an accepted quote's
+  Make the invoice (`invoice_from_quote`) makes a draft invoice with the next number, due in 30 days, with the quote's
+  lines (D-162's amendment); expenses, trips, car log, pet care and habits bring roll-ups over stored
   fields. A roll-up adding up another roll-up is added after it (D-143).
 - Study (D-143) shares `books` with Reading list (its own `contents_status`, `contents_note`, `file`), adds
-  `book_parts` and its own `study_courses`, `study_units`, `study_lessons` and `study_questions`, brings ten scripts
-  (reading a book in parts, a part's heading, planning, building the plan with lessons kept by title, writing lessons,
-  their quizzes, and buttons) and its own `style`, and needs AI. Its Learn form offers only books whose contents are
-  written (a link's `choices`, D-144), a book is put away with its parts by a job, and its course page counts lessons as
-  they're written with a rough time left (`time_left`, a formula function). Learn lists the person's courses first with
-  New course (screen state `adding`), the form shown by itself only while there are none; a course is archived
-  (`study_courses.archived`, a yes/no) from its card or page, off Learn, into the `archived` screen with Unarchive; a
-  lesson's `picture` shows under its title, put in by the person or drawn on request by `draw_picture` (`ai.picture`),
+  `book_parts` and its own `study_courses`, `study_units`, `study_lessons` and `study_questions` (with the personal
+  `study_progress` and `study_answers`), brings 20 scripts (jobs reading a book in parts, planning a course, building
+  the plan with lessons kept by title, writing lessons, making their quizzes and putting lessons and books away; the rule
+  keeping a part's heading; the formula function `time_left`; the sources `my_courses`, `up_next` and `quiz_choices`;
+  and the buttons `answer`, `draw_picture`, `finish`, `next`, `retake`, `move`, `remove_unit` and `carry_on`) and its
+  own `style`, and needs AI. Its course page counts lessons as they're written with a rough time left (`time_left`).
+  Learn (its home) opens with Carry on, naming the lesson `up_next` finds (the first not done in the course the person
+  last finished a lesson in, else in the newest) and opening it (`carry_on`), shown only when there is one; then Your
+  courses, cards from `my_courses` (the person's courses not archived, newest first, with lessons done and stars won;
+  "No courses yet: press Make a course and say what you want to learn."); Archived courses, shown only while one is; and a
+  Make a course button opening a dialog (I want to learn…, From my book (optional), offering only books whose contents
+  are written, a link's `choices`, D-144, and How much I know already) whose Make my course creates the course in
+  Planning. A course is archived (`study_courses.archived`, a yes/no) from its page, off Learn, into the `archived`
+  screen with Unarchive (and Undo); a lesson's `picture` shows under its title, put in by the person or drawn on request by `draw_picture` (`ai.picture`),
   never for every lesson (D-159).
 - **Shopping (D-166)** keeps the template key `shopping_list` (apps from the old list take it through Has updates,
   D-162) on six shared tables: `shopping_shops`, `shopping_units`, `shopping_items`, `shopping_item_shops` (an item at
@@ -130,13 +145,26 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   query both ways, then the items compared in the script where the database folds only A to Z); a shop asked by name is
   one shop, the one named exactly so, else the first in the home's order; Add them all adds 40 a press (a run's 50 record calls), saying
   to press again for the rest.
+  **The Kitchen (D-171):** a purchase not used up is in the kitchen, so a tick on the list puts the thing there
+  (`shopping_purchases.opened_on`, `used_up`; an item's `open_days`, `closed_days` and `opens_at_once`, set in its
+  Edit under In the kitchen); the upgrade `kitchen-old-purchases` marked every earlier purchase used up, once. The
+  `kitchen` source works out each thing's life (opened or opening at once: days since opened or bought over
+  `open_days`; unopened: days since bought over `closed_days`; capped at 1; no `closed_days` "Keeps unopened", no
+  `open_days` "No time set"), worded "N days left", "1 day left", "Use today", "Past its open life" or "Past its shelf
+  life", open things first, then the most used, then the longest there; it reads at most the 100 longest in the kitchen
+  and says when there are more. The Kitchen screen (a main one) groups them Open then Unopened, each with its life ring
+  (screens.md), Opened (`opened`, on unopened things) and Used up (`used_up`, a swipe or its button), each with Undo
+  (`not_opened`, `put_in_kitchen`), and a Use first pane (the reddest three past half their life); Pantry reads the same
+  script as its `kitchen()` tool.
   Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` and ticks off with its own `bought`: its
   meal's page lists what's on the list for it, and its Shopping list tab is the same checklist with How many and Got
   today, unticking to its own `put_back`.
 - **The bot it comes with (D-144, D-148):** a template may name one of the bot library's templates (`"bot": "learner"`);
-  every template whose work a library bot naturally does names it (D-148 lists the 28 and those left without), and
-  several may share one (Meal planner, Shopping and Family recipes: Pantry). A library bot's `appTemplate`, the app
-  Add bots offers with it, is one of the apps that come with it (`appsTemplates.test.js` holds it to that). Installing
+  every template whose work a library bot naturally does names it (D-148 lists the pairs and those left without; with
+  D-162's merges, 25 templates name a bot, among them Bills and subscriptions, Billfold's app, and Quotes and invoices,
+  Docket's, which Tender also names as its app), and several may share one (Meal planner, Shopping and Family recipes: Pantry). A library bot that comes with apps names one of
+  them as its `appTemplate`, the app Add bots offers with it (`appsTemplates.test.js` holds it to that); a bot that
+  comes with none may still name one (Keel CRM, Par Level Stock, Tender Quotes and invoices). Installing
   asks the bots for the home's bot on it, a working one first, made only when the home has none (`mercbot.app-connected`
   `appBot`), so a home has one Pantry however many of its apps it has; the app remembers it (`apps.bot_id`,
   `migrations/20261207140000_apps_bot.cjs`). Study comes with Learner. Each person's answers and progress are theirs (`study_progress`, `study_answers`, personal tables, D-145); its
@@ -216,7 +244,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   `app_data_upgrade` runs the same steps on an app's own tables (`upgradeAppData`: its draft's, live and template's
   tables written, any table the person reads copied from), all or nothing, `dry_run` undoing them with the same counts,
   for owners and admins only (403 `apps_upgrade_forbidden`).
-- Installing (`POST /api/w/:slug/apps-templates/:key/install`, owners and admins, or the
+- Installing (`POST /api/w/:slug/apps-templates/:key/install`, owners and admins, else 403
+  `apps_template_install_forbidden`, "…; or ask the Builder.", or the
   Builder's `template_install`) reuses tables with the same key, adding only missing fields, or
   creates them; creates the app with the template as a draft; optionally adds sample records
   through the gate (audited `via template`), skipping and counting ones that don't fit. A sample
@@ -231,6 +260,15 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsTemplateTotals.integration.test.js`
 - `tests/server/appsTemplates.test.js`
 - `tests/server/appsTemplates.integration.test.js`
+- `tests/server/ownerOnlyRoutes.test.js`
+- `tests/server/appsTemplateScripts.test.js`
+- `tests/server/appsCanaryTemplate.integration.test.js`
+- `tests/server/appsTemplatesInstallAll.integration.test.js`
+- `tests/server/appsStudyTemplate.integration.test.js`
+- `tests/server/appsInvoicesTemplate.integration.test.js`
+- `tests/server/appsSubscriptionsTemplate.integration.test.js`
+- `tests/server/appsKitchen.test.js`
+- `tests/server/appsKitchen.integration.test.js`
 - `tests/server/appsStarter.integration.test.js`
 - `tests/client/templateFilter.vitest.js`
 - `tests/server/appsBotTools.integration.test.js`

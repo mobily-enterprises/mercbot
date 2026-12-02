@@ -27,7 +27,8 @@ const slug = computed(() => String(route.params.slug || PAGES[0]?.slug || ""));
 const page = computed(() => PAGES.find((entry) => entry.slug === slug.value) || null);
 const raw = ref("");
 const plain = ref(false);
-const copied = ref(false);
+// "done" for a moment after Copy for AI, or "failed" when the browser refused the copy.
+const copied = ref("");
 
 // Headings get ids from their words, so the outline and links can point at them.
 const markdown = new MarkdownIt({ html: false, linkify: true, typographer: true });
@@ -68,17 +69,33 @@ function follow(event) {
 }
 
 async function copyForAi() {
-  await navigator.clipboard.writeText(`${raw.value}\n\nSource: ${window.location.origin}/help/${slug.value}\n`);
-  copied.value = true;
-  setTimeout(() => { copied.value = false; }, 2000);
+  try {
+    await navigator.clipboard.writeText(`${raw.value}\n\nSource: ${window.location.origin}/help/${slug.value}\n`);
+    copied.value = "done";
+  } catch {
+    copied.value = "failed";
+  }
+  setTimeout(() => { copied.value = ""; }, 2000);
 }
 
-// Search over every page: titles count most, then headings, then the text, with a snippet.
+// Search over every page: titles count most, then headings, then the text, with a snippet. The pages are read the first
+// time something is typed; when they can't be (the connection dropped, a new release replaced them) the search says so,
+// and what's typed next reads them again.
 const query = ref("");
 const everything = ref(null);
+const searchFailed = ref(false);
+let readingPages = false;
 watch(query, async (words) => {
-  if (!words.trim() || everything.value) return;
-  everything.value = await Promise.all(PAGES.map(async (entry) => ({ ...entry, text: await source(entry.slug)() })));
+  if (!words.trim() || everything.value || readingPages) return;
+  readingPages = true;
+  searchFailed.value = false;
+  try {
+    everything.value = await Promise.all(PAGES.map(async (entry) => ({ ...entry, text: await source(entry.slug)() })));
+  } catch {
+    searchFailed.value = true;
+  } finally {
+    readingPages = false;
+  }
 });
 const results = computed(() => {
   const words = query.value.trim().toLowerCase().split(/\s+/u).filter(Boolean);
@@ -96,6 +113,27 @@ function open(entry) {
   query.value = "";
   router.push(paths.page(`/${entry.slug}`));
 }
+
+// The keyboard's way through the results, as a combobox's: Down and Up choose one (the first to begin with), Enter
+// opens it and Escape clears the search.
+const active = ref(0);
+watch(query, () => { active.value = 0; });
+function searchKey(event) {
+  if (event.key === "Escape") {
+    query.value = "";
+    return;
+  }
+  if (!results.value.length) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    active.value = Math.min(Math.max(active.value + step, 0), results.value.length - 1);
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    open(results.value[Math.min(active.value, results.value.length - 1)]);
+  }
+}
+const resultId = (entry) => `mb-help-result-${entry.slug}`;
 </script>
 
 <template>
@@ -105,14 +143,34 @@ function open(entry) {
       <div class="mb-help__search">
         <label class="mb-help__search-box">
           <v-icon icon="$search" size="18" />
-          <input v-model="query" type="search" placeholder="Search the help centre" aria-label="Search the help centre" @keydown.enter="results[0] && open(results[0])">
+          <input
+            v-model="query"
+            type="search"
+            role="combobox"
+            placeholder="Search the help centre"
+            aria-label="Search the help centre"
+            aria-autocomplete="list"
+            aria-controls="mb-help-results"
+            :aria-expanded="Boolean(query.trim())"
+            :aria-activedescendant="results[active] ? resultId(results[active]) : undefined"
+            @keydown="searchKey"
+          >
         </label>
-        <ul v-if="query.trim()" class="mb-help__results" role="listbox">
-          <li v-for="entry in results" :key="entry.slug" role="option" @mousedown.prevent="open(entry)">
+        <ul v-if="query.trim()" id="mb-help-results" class="mb-help__results" role="listbox" aria-label="Help pages found">
+          <li
+            v-for="(entry, at) in results"
+            :id="resultId(entry)"
+            :key="entry.slug"
+            role="option"
+            :aria-selected="at === active"
+            :class="{ 'mb-help__result--active': at === active }"
+            @mousedown.prevent="open(entry)"
+          >
             <strong>{{ entry.title }}</strong>
             <span>{{ entry.snippet }}</span>
           </li>
           <li v-if="everything && !results.length" class="mb-help__no-results">Nothing found</li>
+          <li v-else-if="searchFailed" class="mb-help__no-results" role="alert">The help pages couldn't load. Type again to try again.</li>
         </ul>
       </div>
       <router-link :to="paths.page('/', { surface: 'start' })" class="mb-help__app">Open Mercbot</router-link>
@@ -137,7 +195,7 @@ function open(entry) {
           <p class="mb-help__crumb">{{ page.group }}</p>
           <h1 class="mb-help__title">{{ page.title }}</h1>
           <div class="mb-help__tools">
-            <button type="button" class="mb-help__tool" @click="copyForAi"><v-icon icon="$contentCopy" size="14" /> {{ copied ? "Copied" : "Copy for AI" }}</button>
+            <button type="button" class="mb-help__tool" @click="copyForAi"><v-icon icon="$contentCopy" size="14" /> {{ { done: "Copied", failed: "Couldn't copy" }[copied] || "Copy for AI" }}</button>
             <button type="button" class="mb-help__tool" :aria-pressed="plain" @click="plain = !plain"><v-icon icon="$article" size="14" /> {{ plain ? "Formatted" : "Plain text" }}</button>
             <component :is="tool.component" v-for="(tool, at) in extensions.helpPageTools" :key="at" :page="page" />
           </div>
@@ -241,7 +299,8 @@ function open(entry) {
   cursor: pointer;
 }
 
-.mb-help__results li:hover {
+.mb-help__results li:hover,
+.mb-help__results .mb-help__result--active {
   background: rgb(var(--v-theme-surface-container-high));
 }
 

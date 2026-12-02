@@ -7,6 +7,7 @@ then asks what the home is for and whether anyone else will use it, which makes 
 ## Sources
 
 - Main: `packages/bots/src/server/onboarding.js`
+- `packages/bots/src/server/mainBot.js`
 - `packages/bots/src/server/botWriting.js`
 - `packages/bots/src/server/botTeams.js`
 - `packages/bots/src/server/botList.js`
@@ -24,12 +25,13 @@ then asks what the home is for and whether anyone else will use it, which makes 
 **The welcome chat** (`POST /api/w/:workspaceSlug/chats/welcome`, the page's first visit): the person's direct chat
 with the home's main bot, Private and readable only from itself like every chat with a bot (D-117), made once (two first visits at once make one), answered as the
 chat list shows it. In a home with no bot yet, the main bot comes with it ("Mercbot", colour `#1C1C1C`, on Mercbot's
-general template) and the chat's script starts at `start`; in a home that has one, a newcomer is greeted at
+general template, `mainBot.js` `MAIN_BOT`: never archived or removed, and the home's Builder until another is chosen) and the chat's script starts at `start`; in a home that has one, a newcomer is greeted at
 `intro-greet`. The chat's `onboarding_step` names where the script is.
 
 **The script** (`ONBOARDING_STEPS`): each step appends messages and names the next; the page waits the step's delay,
 then asks `POST …/chats/:chatId/onboarding/advance {step}`, which runs only while the chat is still at that step
-(another page may have moved it on). Each step's words come first, outside the transaction (a model call is never held
+(another page may have moved it on). A card answered just before the person switched chats still lets the welcome
+chat carry on: the page reads that chat's step, not the chat now open. Each step's words come first, outside the transaction (a model call is never held
 under the chat's lock), and a paused home (D-73) gets the steps' own words with no AI call.
 - `start`: "Good to have you here, <first name>. From now on I'll be looking after things for you, at work and at
   home." and a name card ("First things first: pick a name for me. You're free to rename me any time.") with name
@@ -52,15 +54,16 @@ under the chat's lock), and a paused home (D-73) gets the steps' own words with 
   `about`, without a rename, bots offered or the everyone chat; typing makes the Gmail nudge unneeded.
 
 **A bot's first chat** with a person (a new bot's direct chat with its maker, a bot opened from the sidebar's Bots, the
-main bot meeting someone new), Private like the welcome chat: `intro-greet` greets with its template's greeting, which starts its setup questions; a bot on
+main bot meeting someone new), Private like the welcome chat: `intro-greet` greets with its template's greeting, which says who the bot is and gives examples of what to ask,
+asking nothing (D-203); a bot on
 Mercbot's general template writes a greeting instead (falling back on "Hi <first name>, I'm <Bot>. Happy to get started
 whenever you are."), then `intro-ask` posts a generated first question as a `first-task` card (single or several picks,
 with "Something else"; falling back on "Where should I start helping?"). A first question is dropped once the person
 has already asked for something.
 
 **Bots added together** (a team, or Add bots' batch, D-105, D-109) are introduced in the person's welcome chat by the
-main bot as one message, "Your team's here: <names>. Start a chat with one of them whenever you like.", with a Message
-for each (`team`); they open no chats of their own.
+main bot as one message, "Your home's new bots are here: <names>. Start a chat with one of them whenever you like."
+(with "it" for a single bot), with a Message for each (`team`); they open no chats of their own.
 
 **On the page** (`src/pages/w/[workspaceSlug]/index.vue`, `MercbotIntro.vue`, `useOnboarding.js`): a person's first
 visit to a home with no chats yet makes their welcome chat, shows the intro slides, then opens the shell on it; opening

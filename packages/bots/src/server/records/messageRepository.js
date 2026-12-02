@@ -32,6 +32,31 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   const containing = (text) => `%${text.replace(/[\\%_]/gu, (char) => `\\${char}`)}%`;
 
   /**
+   * `rows`, each running discussion card among them given what's left of its lease by the database's clock
+   * (`lease_left_ms`, in whole seconds; zero or less once it has lapsed), as every server's lease is judged (D-115,
+   * botRows.js discussionNow): one read for them all, none when there's no such card.
+   * @param {object[]} rows message rows (asRow)
+   * @param {CallOptions} options
+   */
+  // Knex: report - running discussion cards' leases against the database's clock, by id
+  async function withLeases(rows, options) {
+    const running = rows.filter((row) => row?.kind === "discussion" && row.body?.status === "running");
+    if (!running.length) return rows;
+    const { query } = await messages.scopedQuery({ alias: "m" }, passedOn(options));
+    const id = messages.column("id", "m");
+    const found = await query.whereIn(id, running.map((row) => String(row.id))).select(
+      { id },
+      messages.raw("ceil(date_part('epoch', (?? ->> 'leaseUntil')::timestamptz - now()))::integer * 1000 as left_ms", [messages.column("body", "m")])
+    );
+    const left = new Map(found.map((row) => [String(row.id), row.left_ms == null ? null : Number(row.left_ms)]));
+    for (const row of running) row.lease_left_ms = left.get(String(row.id)) ?? null;
+    return rows;
+  }
+
+  /** Message rows as the page shows them, a running discussion card's lease judged by the database (withLeases). */
+  const shown = async (rows, options) => (await withLeases(rows, options)).map(toMessage);
+
+  /**
    * Messages written in a chat, in order: each `{ role, kind, body, authorUserId?, authorBotId? }`, a person's message
    * written by the caller's person unless it names its author. They count as the chat's activity, and anything by
    * someone (a person or a bot, not Mercbot's own lines) is unread for the chat's other people until they open it.
@@ -70,6 +95,22 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   }
 
   /**
+   * Mercbot's own lines (role system) in several chats at once, each `{ chatId, kind, body }`: one insert and one update
+   * of the chats' activity, however many chats. A line is nobody's, so it leaves the chats' people's unread as it is and
+   * notifies no one, as append does with one. Answers the messages added, in order.
+   * @param {Array<{ chatId: string, kind: string, body: object }>} lines
+   * @param {CallOptions} options
+   */
+  async function appendLines(lines, options) {
+    if (!lines.length) return [];
+    const rows = lines.map((line) => ({ conversationId: String(line.chatId), kind: line.kind, role: "system", body: line.body, authorUserId: null, authorBotId: null }));
+    const created = await messages.createMany(rows, { ...passedOn(options), returning: "records" });
+    const home = { ...passedOn(options), context: systemContext("a chat's new messages are its activity").forWorkspace(homeOf(options)) };
+    await conversations.patchWhere({ id: [...new Set(rows.map((row) => row.conversationId))] }, { lastActivityAt: new Date().toISOString() }, { ...home, returning: "none" });
+    return rowsOf(created, options).sort((a, b) => Number(a.id) - Number(b.id)).map(toMessage);
+  }
+
+  /**
    * A page of a chat: its newest messages, or with `before` (a message id) those just before that one, oldest first;
    * `more` says whether older ones are left. A chat opens on its newest page and reads older ones as the person scrolls
    * up, so opening an old chat doesn't read its whole history.
@@ -80,7 +121,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   async function timeline(chatId, { before } = {}, options) {
     const filters = { conversationId: String(chatId), ...(before ? { beforeId: before } : {}) };
     const { records, page } = await messages.query({ filters, sort: ["-id"], page: { size: PAGE } }, passedOn(options));
-    return { messages: rowsOf(records, options).reverse().map(toMessage), more: page.hasMore };
+    return { messages: await shown(rowsOf(records, options).reverse(), options), more: page.hasMore };
   }
 
   /**
@@ -91,7 +132,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
    */
   async function catchUp(conversationId, since, options) {
     const records = await messages.queryAll({ filters: { conversationId, changedSince: since }, sort: ["id"] }, passedOn(options));
-    return rowsOf(records, options).map(toMessage);
+    return shown(rowsOf(records, options), options);
   }
 
   /** Where the next catch-up starts: the database's change horizon, read before the messages. @param {CallOptions} options */
@@ -121,21 +162,30 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     return ids.length ? rowsOf(await messages.queryAll({ filters: { id: ids } }, passedOn(options)), options) : [];
   }
 
-  /** One message of a conversation (of one kind, when given), or null. */
+  /** One message of a conversation (of one kind, when given), or null; a running discussion card's lease judged (withLeases). */
   async function messageIn(conversationId, messageId, options, { kind } = {}) {
     const [message] = await messages.queryAll({ filters: { id: messageId, conversationId, ...(kind ? { kind } : {}) } }, passedOn(options));
-    return asRow(message ?? null, options);
+    return message ? (await withLeases([asRow(message, options)], options))[0] : null;
   }
 
-  /** One message, locked until the transaction ends, when it is in that conversation (and of that kind), or null. */
+  /**
+   * One message, locked until the transaction ends, when it is in that conversation (and of that kind), or null; a
+   * running discussion card's lease judged (withLeases).
+   */
   async function lockMessageIn(conversationId, messageId, txOptions, { kind } = {}) {
     const [message] = await messages.lockWhere({ id: messageId, conversationId, ...(kind ? { kind } : {}) }, passedOn(txOptions));
-    return asRow(message ?? null, txOptions);
+    return message ? (await withLeases([asRow(message, txOptions)], txOptions))[0] : null;
   }
 
-  /** A message's body replaced; answers the message as the page shows it. */
-  async function setBody(messageId, body, options) {
-    return toMessage(asRow(await messages.patch(messageId, { body }, passedOn(options)), options));
+  /**
+   * A message's body replaced; answers the message as the page shows it. With `leaseMs`, its `leaseUntil` is that long
+   * from now by the database's clock: a discussion card's round renewing its lease (D-115).
+   */
+  async function setBody(messageId, body, options, { leaseMs = null } = {}) {
+    if (leaseMs == null) return (await shown([asRow(await messages.patch(messageId, { body }, passedOn(options)), options)], options))[0];
+    const leased = messages.raw("?::jsonb || jsonb_build_object('leaseUntil', now() + make_interval(secs => ?))", [JSON.stringify(body), Number(leaseMs) / 1000]);
+    const [line] = await rewriteBodies({ id: String(messageId) }, leased, options);
+    return line || null;
   }
 
   /**
@@ -180,12 +230,6 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   async function messagesAfter(conversationId, after, options) {
     const filters = { conversationId, ...(Number(after) > 0 ? { afterId: String(after) } : {}) };
     return rowsOf(await messages.queryAll({ filters, sort: ["id"] }, passedOn(options)), options);
-  }
-
-  /** Up to `limit` messages of a conversation at or before one message, newest first: what a room it continues knew (D-36). */
-  async function messagesUpTo(conversationId, messageId, limit, options) {
-    const { records } = await messages.query({ filters: { conversationId, atMostId: String(messageId) }, sort: ["-id"], page: { size: limit } }, passedOn(options));
-    return rowsOf(records, options);
   }
 
   /** A routine's last few runs in its chat, newest first (D-57). */
@@ -371,7 +415,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   /** The messages `filters` names, each given `body` (SQL over its old body); answers them. */
   async function rewriteBodies(filters, body, options) {
     const lines = await messages.patchWhere(filters, { body }, { ...passedOn(options), returning: "records" });
-    return lines.map((line) => toMessage(asRow(line, options)));
+    return shown(rowsOf(lines, options), options);
   }
 
   /** A body with `fields` merged in. */
@@ -441,11 +485,12 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     const changed = await messages.patchWhere(filters, { body }, { ...everywhere, returning: "records" });
     if (!changed.length) return [];
     const seen = await messages.queryAll({ filters: { id: changed.map((line) => String(line.id)) }, sort: ["id"] }, passedOn(options));
-    return rowsOf(seen, options).map((row) => ({ ...toMessage(row), chatId: String(row.conversation_id) }));
+    return (await withLeases(rowsOf(seen, options), options)).map((row) => ({ ...toMessage(row), chatId: String(row.conversation_id) }));
   }
 
   return Object.freeze({
     append,
+    appendLines,
     timeline,
     catchUp,
     changeHorizon,
@@ -465,7 +510,6 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     latestId,
     messageById,
     messagesAfter,
-    messagesUpTo,
     routineRuns,
     recentText,
     madeIn,

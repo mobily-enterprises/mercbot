@@ -137,8 +137,8 @@ test("a Preview keeps a payment provider's test-mode key, sk_test_ and rk_test_"
   assert.deepEqual(env, { STRIPE_SECRET_KEY: "sk_test_51Example", PAYMENTS_RESTRICTED_SECRET_KEY: "rk_test_51Example", SHOP_API_KEY: " sk_test_padded " });
 });
 
-// Every other credential is emptied as before: a live payment key, which would take real money, and the AI keys, so
-// the Preview's AI stays the stand-in model (D-83).
+// Every other credential is emptied as before: a live payment key, which would take real money, and the AI keys, which
+// a Preview reads first (aiKeysOf, D-118) and a Test Preview never keeps, so its AI is the stand-in model (D-83).
 test("a Preview empties a live payment key (sk_live_, rk_live_) and an AI key", () => {
   const env = { STRIPE_SECRET_KEY: "sk_live_51Example", PAYMENTS_RESTRICTED_SECRET_KEY: "rk_live_51Example", AI_PREMIUM_API_KEY: "ai-key", AI_IMAGES_API_KEY: "sk-images" };
   withoutCredentials(env);

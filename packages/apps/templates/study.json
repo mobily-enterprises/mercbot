@@ -493,7 +493,7 @@
     {
       "key": "read_book",
       "kind": "job",
-      "summary": "When a book's file is added (or Read it again is pressed), reads its text in parts and has the main bot summarise each part.",
+      "summary": "When a book's file is added (or Read it again is pressed), reads its text in parts and has the app's bot summarise each part.",
       "settings": {
         "watch": {
           "table": "books",
@@ -501,10 +501,10 @@
           "condition": "=\"file\" in changed || (row.contents_status == \"Waiting\" && \"contents_status\" in changed)"
         }
       },
-      "code": "// A book's text, read once its file is there, in parts the home's main bot summarises one by one into each part's\n// summary (the rule part_heading takes the heading off its first line).\nconst MAX_PARTS = 80;\nconst PART_MAX = 7000;\nconst PART_MIN = 2500;\nconst TASK = \"This is one part of a book someone uploaded so they can learn from it. Answer with a first line that starts with \\\"# \\\" and gives this part a short, clear heading (at most 8 words), then 2 to 4 friendly sentences on what this part teaches. Write in the language of the book. No other text.\";\n\nfunction partsOf(whole) {\n  const text = String(whole || \"\").replace(/\\r\\n?/g, \"\\n\").replace(/[ \\t]+\\n/g, \"\\n\").replace(/\\n{3,}/g, \"\\n\\n\").trim();\n  const usable = text.slice(0, MAX_PARTS * PART_MAX);\n  const size = Math.min(PART_MAX, Math.max(PART_MIN, Math.ceil(usable.length / MAX_PARTS)));\n  const parts = [];\n  let start = 0;\n  while (start < usable.length && parts.length < MAX_PARTS) {\n    let end = Math.min(usable.length, start + size);\n    if (end < usable.length) {\n      const floor = start + Math.floor(size * 0.6);\n      const paragraph = usable.lastIndexOf(\"\\n\\n\", end);\n      const line = usable.lastIndexOf(\"\\n\", end);\n      const sentence = usable.lastIndexOf(\". \", end);\n      if (paragraph > floor) end = paragraph + 2;\n      else if (line > floor) end = line + 1;\n      else if (sentence > floor) end = sentence + 2;\n    }\n    const part = usable.slice(start, end).trim();\n    if (part) parts.push(part);\n    start = end;\n  }\n  return { parts, cut: text.length > usable.length || start < usable.length };\n}\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  for (const id of ids) {\n    const book = await records.get(\"books\", id);\n    if (!book || !book.file) continue;\n    // Whatever stops the reading (AI not switched on for the app, a part that can't be saved) shows on the book, with\n    // why: it never stays waiting.\n    try {\n      return await readBook(id, book);\n    } catch (error) {\n      const why = String((error && error.message) || error).slice(0, 240);\n      await records.update(\"books\", id, { contents_status: \"Problem\", contents_note: \"I couldn't finish reading this book: \" + why });\n      return { read: id, parts: 0, problem: why };\n    }\n  }\n  return { read: null, parts: 0 };\n}\n\nasync function readBook(id, book) {\n  let read;\n  try {\n    read = await docs.text({ record: { table: \"books\", id }, field: \"file\" });\n  } catch (error) {\n    await records.update(\"books\", id, { contents_status: \"Problem\", contents_note: \"I couldn't read this file: \" + String((error && error.message) || error).slice(0, 240) });\n    return { read: id, parts: 0 };\n  }\n  const { parts, cut } = partsOf(read.text);\n  if (!parts.length) {\n    await records.update(\"books\", id, { contents_status: \"Problem\", contents_note: \"This file has no text I can read. A scanned book needs its text first: try a text, Word or PDF file with words in it.\" });\n    return { read: id, parts: 0 };\n  }\n  const earlier = await records.list(\"book_parts\", { where: \"=book == params.book\", params: { book: id }, limit: 100 });\n  for (const part of earlier) await records.markObsolete(\"book_parts\", part.id);\n  const about = \"the book \\\"\" + (book.title || \"Untitled\") + \"\\\"\" + (book.author ? \" by \" + book.author : \"\");\n  const items = [];\n  for (let index = 0; index < parts.length; index += 1) {\n    const made = await records.create(\"book_parts\", { book: id, position: index + 1, text: parts[index] });\n    items.push({ record: { table: \"book_parts\", id: made.id }, text: \"Part \" + (index + 1) + \" of \" + parts.length + \" of \" + about + \":\\n\" + parts[index] });\n  }\n  await records.update(\"books\", id, {\n    contents_status: \"Reading\",\n    contents_note: read.more || cut ? \"It's a long one: I read the first \" + parts.length + \" parts, about \" + Math.round(parts.join(\"\").length / 2000) + \" pages.\" : \"\"\n  });\n  await ai.work({ bot: \"default\", task: TASK, items, into: \"summary\" });\n  return { read: id, parts: parts.length };\n}\n",
+      "code": "// A book's text, read once its file is there, in parts the app's bot summarises one by one into each part's\n// summary (the rule part_heading takes the heading off its first line).\nconst MAX_PARTS = 80;\nconst PART_MAX = 7000;\nconst PART_MIN = 2500;\nconst TASK = \"This is one part of a book someone uploaded so they can learn from it. Answer with a first line that starts with \\\"# \\\" and gives this part a short, clear heading (at most 8 words), then 2 to 4 friendly sentences on what this part teaches. Write in the language of the book. No other text.\";\n\nfunction partsOf(whole) {\n  const text = String(whole || \"\").replace(/\\r\\n?/g, \"\\n\").replace(/[ \\t]+\\n/g, \"\\n\").replace(/\\n{3,}/g, \"\\n\\n\").trim();\n  const usable = text.slice(0, MAX_PARTS * PART_MAX);\n  const size = Math.min(PART_MAX, Math.max(PART_MIN, Math.ceil(usable.length / MAX_PARTS)));\n  const parts = [];\n  let start = 0;\n  while (start < usable.length && parts.length < MAX_PARTS) {\n    let end = Math.min(usable.length, start + size);\n    if (end < usable.length) {\n      const floor = start + Math.floor(size * 0.6);\n      const paragraph = usable.lastIndexOf(\"\\n\\n\", end);\n      const line = usable.lastIndexOf(\"\\n\", end);\n      const sentence = usable.lastIndexOf(\". \", end);\n      if (paragraph > floor) end = paragraph + 2;\n      else if (line > floor) end = line + 1;\n      else if (sentence > floor) end = sentence + 2;\n    }\n    const part = usable.slice(start, end).trim();\n    if (part) parts.push(part);\n    start = end;\n  }\n  return { parts, cut: text.length > usable.length || start < usable.length };\n}\n\n// A run's limits (a job's): at most 3 files read, one batch of at most 100 parts for the bot, 200 record calls.\nconst FILES_A_RUN = 3;\nconst PARTS_A_RUN = 100;\nconst CALLS_A_RUN = 200;\nconst LATER = \"I read the other books added with it first: press Read it again to read this one.\";\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  // Every book of the batch is read, its parts all in the one batch the bot gets, while the run's limits allow; one\n  // that doesn't fit is put to Problem, saying to read it again. Whatever stops a reading (AI not switched on for the\n  // app, a part that can't be saved) shows on the book, with why: none stays waiting. One record call is kept back for\n  // each book, to say so on it.\n  const read = [];\n  const items = [];\n  let calls = ids.length;\n  let files = 0;\n  // Whether a book's parts and its record calls past the list of its earlier parts still fit, taking them if they do.\n  const fits = (more, parts) => {\n    calls += 1;\n    if (items.length + parts > PARTS_A_RUN || calls + more > CALLS_A_RUN) return false;\n    calls += more;\n    return true;\n  };\n  for (const id of ids) {\n    const book = await records.get(\"books\", id);\n    calls += 1;\n    if (!book || !book.file) continue;\n    if (files === FILES_A_RUN) {\n      await records.update(\"books\", id, { contents_status: \"Problem\", contents_note: LATER });\n      read.push({ book: id, parts: 0, later: true });\n      continue;\n    }\n    files += 1;\n    try {\n      const done = await readBook(id, book, fits);\n      if (done.later) {\n        await records.update(\"books\", id, { contents_status: \"Problem\", contents_note: LATER });\n        read.push({ book: id, parts: 0, later: true });\n      } else {\n        items.push(...done.items);\n        read.push({ book: id, parts: done.items.length });\n      }\n    } catch (error) {\n      const why = String((error && error.message) || error).slice(0, 240);\n      await records.update(\"books\", id, { contents_status: \"Problem\", contents_note: \"I couldn't finish reading this book: \" + why });\n      read.push({ book: id, parts: 0, problem: why });\n    }\n  }\n  if (items.length) {\n    try {\n      await ai.work({ bot: \"default\", task: TASK, items, into: \"summary\" });\n    } catch (error) {\n      const why = String((error && error.message) || error).slice(0, 240);\n      for (const entry of read.filter((each) => each.parts > 0)) {\n        await records.update(\"books\", entry.book, { contents_status: \"Problem\", contents_note: \"I couldn't finish reading this book: \" + why });\n        Object.assign(entry, { parts: 0, problem: why });\n      }\n    }\n  }\n  return { read };\n}\n\n// One book's file read into parts, kept as its parts, with the items for the bot; `fits(calls, parts)` says whether the\n// run has room for them, else it's left for later ({ later: true }).\nasync function readBook(id, book, fits) {\n  let read;\n  try {\n    read = await docs.text({ record: { table: \"books\", id }, field: \"file\" });\n  } catch (error) {\n    await records.update(\"books\", id, { contents_status: \"Problem\", contents_note: \"I couldn't read this file: \" + String((error && error.message) || error).slice(0, 240) });\n    return { items: [] };\n  }\n  const { parts, cut } = partsOf(read.text);\n  if (!parts.length) {\n    await records.update(\"books\", id, { contents_status: \"Problem\", contents_note: \"This file has no text I can read. A scanned book needs its text first: try a text, Word or PDF file with words in it.\" });\n    return { items: [] };\n  }\n  const earlier = await records.list(\"book_parts\", { where: \"=book == params.book\", params: { book: id }, limit: 100 });\n  // Its earlier parts put away, its parts made and the book said to be reading.\n  if (!fits(earlier.length + parts.length + 1, parts.length)) return { later: true };\n  for (const part of earlier) await records.markObsolete(\"book_parts\", part.id);\n  const about = \"the book \\\"\" + (book.title || \"Untitled\") + \"\\\"\" + (book.author ? \" by \" + book.author : \"\");\n  const items = [];\n  for (let index = 0; index < parts.length; index += 1) {\n    const made = await records.create(\"book_parts\", { book: id, position: index + 1, text: parts[index] });\n    items.push({ record: { table: \"book_parts\", id: made.id }, text: \"Part \" + (index + 1) + \" of \" + parts.length + \" of \" + about + \":\\n\" + parts[index] });\n  }\n  await records.update(\"books\", id, {\n    contents_status: \"Reading\",\n    contents_note: read.more || cut ? \"It's a long one: I read the first \" + parts.length + \" parts, about \" + Math.round(parts.join(\"\").length / 2000) + \" pages.\" : \"\"\n  });\n  return { items };\n}\n",
       "tests": [
         {
-          "name": "reads a new book's file in parts and hands them to the main bot",
+          "name": "reads a new book's file in parts and hands them to the app's bot",
           "input": {
             "changes": [
               {
@@ -543,8 +543,12 @@
             "work": {}
           },
           "expect": {
-            "read": "1",
-            "parts": 1
+            "read": [
+              {
+                "book": "1",
+                "parts": 1
+              }
+            ]
           }
         },
         {
@@ -586,8 +590,12 @@
             "work": {}
           },
           "expect": {
-            "read": "1",
-            "parts": 1
+            "read": [
+              {
+                "book": "1",
+                "parts": 1
+              }
+            ]
           }
         },
         {
@@ -615,8 +623,7 @@
             ]
           },
           "expect": {
-            "read": null,
-            "parts": 0
+            "read": []
           }
         },
         {
@@ -648,8 +655,12 @@
             ]
           },
           "expect": {
-            "read": "1",
-            "parts": 0
+            "read": [
+              {
+                "book": "1",
+                "parts": 0
+              }
+            ]
           }
         },
         {
@@ -688,9 +699,196 @@
             }
           },
           "expect": {
-            "read": "1",
-            "parts": 0,
-            "problem": "no ai answer for ai.work in this test"
+            "read": [
+              {
+                "book": "1",
+                "parts": 0,
+                "problem": "no ai answer for ai.work in this test"
+              }
+            ]
+          }
+        },
+        {
+          "name": "every book of a batch is read, all their parts handed to the app's bot in one batch",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "file"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              },
+              {
+                "action": "update",
+                "changed": [
+                  "file"
+                ],
+                "record": {
+                  "id": "2"
+                }
+              }
+            ]
+          },
+          "records": {
+            "books": [
+              {
+                "title": "Seeds",
+                "file": {
+                  "name": "seeds.txt",
+                  "size": 52,
+                  "type": "text/plain"
+                },
+                "contents_status": "Waiting"
+              },
+              {
+                "title": "Soil",
+                "file": {
+                  "name": "soil.txt",
+                  "size": 52,
+                  "type": "text/plain"
+                },
+                "contents_status": "Waiting"
+              }
+            ]
+          },
+          "docs": {
+            "text": {
+              "name": "book.txt",
+              "text": "Seeds sleep in the soil.\n\nThey wake up when it rains.",
+              "more": false
+            }
+          },
+          "ai": {
+            "work": {}
+          },
+          "expect": {
+            "read": [
+              {
+                "book": "1",
+                "parts": 1
+              },
+              {
+                "book": "2",
+                "parts": 1
+              }
+            ]
+          }
+        },
+        {
+          "name": "past the three files a run reads, a book of the batch is put to Problem to be read again",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "file"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              },
+              {
+                "action": "update",
+                "changed": [
+                  "file"
+                ],
+                "record": {
+                  "id": "2"
+                }
+              },
+              {
+                "action": "update",
+                "changed": [
+                  "file"
+                ],
+                "record": {
+                  "id": "3"
+                }
+              },
+              {
+                "action": "update",
+                "changed": [
+                  "file"
+                ],
+                "record": {
+                  "id": "4"
+                }
+              }
+            ]
+          },
+          "records": {
+            "books": [
+              {
+                "title": "Seeds",
+                "file": {
+                  "name": "seeds.txt",
+                  "size": 52,
+                  "type": "text/plain"
+                },
+                "contents_status": "Waiting"
+              },
+              {
+                "title": "Soil",
+                "file": {
+                  "name": "soil.txt",
+                  "size": 52,
+                  "type": "text/plain"
+                },
+                "contents_status": "Waiting"
+              },
+              {
+                "title": "Leaves",
+                "file": {
+                  "name": "leaves.txt",
+                  "size": 52,
+                  "type": "text/plain"
+                },
+                "contents_status": "Waiting"
+              },
+              {
+                "title": "Roots",
+                "file": {
+                  "name": "roots.txt",
+                  "size": 52,
+                  "type": "text/plain"
+                },
+                "contents_status": "Waiting"
+              }
+            ]
+          },
+          "docs": {
+            "text": {
+              "name": "book.txt",
+              "text": "Seeds sleep in the soil.\n\nThey wake up when it rains.",
+              "more": false
+            }
+          },
+          "ai": {
+            "work": {}
+          },
+          "expect": {
+            "read": [
+              {
+                "book": "1",
+                "parts": 1
+              },
+              {
+                "book": "2",
+                "parts": 1
+              },
+              {
+                "book": "3",
+                "parts": 1
+              },
+              {
+                "book": "4",
+                "parts": 0,
+                "later": true
+              }
+            ]
           }
         }
       ]
@@ -698,7 +896,7 @@
     {
       "key": "part_heading",
       "kind": "rule",
-      "summary": "Keeps the heading the main bot gives a book's part in its own field.",
+      "summary": "Keeps the heading the app's bot gives a book's part in its own field.",
       "settings": {
         "table": "book_parts",
         "on": [
@@ -752,7 +950,7 @@
     {
       "key": "plan_course",
       "kind": "job",
-      "summary": "When a course is new or planned again, has the main bot plan its units and lessons from the person's goal and book, and draws its cover.",
+      "summary": "When a course is new or planned again, has the app's bot plan its units and lessons from the person's goal and book, and draws its cover.",
       "settings": {
         "watch": {
           "table": "study_courses",
@@ -760,7 +958,7 @@
           "condition": "=row.status == \"Planning\" && \"status\" in changed"
         }
       },
-      "code": "// A course to plan (its status set to Planning: a new one, or Plan again): the home's main bot plans it from what the\n// person wants to learn, their level, what to change, the course so far and the book's parts, into its plan; a cover\n// is drawn for a course without one.\nconst ROOM = 7900;\nconst TASK = \"Plan a complete, fun course that teaches the person what they want to learn, at their level, step by step from easy to harder. When a book is given, build the course on its parts. Answer only in this format, one item a line, no other text:\\nCOURSE: <one emoji> <a short, catchy course title>\\nUNIT: <one emoji> <unit title> | <one line on what the unit covers>\\nLESSON: <one emoji> <lesson title> | <one line on what they will learn> | <the numbers of the book parts it uses, such as 3, 4; blank without a book>\\nGive 3 to 6 units, each with 2 to 5 lessons, at most 30 lessons in all; every LESSON line belongs to the UNIT line above it. Keep every line short. If the course so far is given, change it only as asked and keep the exact titles of the lessons that stay.\";\n\nconst firstSentence = (text) => String(text || \"\").split(/(?<=[.!?])\\s/)[0].slice(0, 160);\n\nfunction planText(course, book, parts, units, lessons) {\n  const lines = [\"What I want to learn: \" + course.goal];\n  if (course.level) lines.push(\"How much I know already: \" + course.level);\n  if (course.changes) lines.push(\"What to change this time: \" + course.changes);\n  if (lessons.length) {\n    lines.push(\"The course so far (keep the exact titles of the lessons that stay):\");\n    for (const unit of units) {\n      lines.push(\"UNIT: \" + unit.title + \" | \" + (unit.about || \"\"));\n      for (const lesson of lessons.filter((entry) => entry.unit === unit.id)) lines.push(\"LESSON: \" + lesson.title + \" | \" + (lesson.goal || \"\") + \" | \" + (lesson.parts || \"\"));\n    }\n  }\n  let text = lines.join(\"\\n\");\n  if (book && parts.length) {\n    text += \"\\nThe book \\\"\" + book.title + \"\\\"\" + (book.author ? \" by \" + book.author : \"\") + \", part by part:\";\n    const full = parts.map((part) => part.position + \". \" + (part.heading || \"\") + \" - \" + (firstSentence(part.summary) || String(part.text || \"\").slice(0, 120).replace(/\\s+/g, \" \")));\n    const short = parts.map((part) => part.position + \". \" + (part.heading || String(part.text || \"\").slice(0, 60).replace(/\\s+/g, \" \")));\n    const contents = full.join(\"\\n\").length + text.length < ROOM ? full : short;\n    for (const line of contents) {\n      if (text.length + line.length + 1 > ROOM) break;\n      text += \"\\n\" + line;\n    }\n  }\n  return text.slice(0, ROOM);\n}\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  for (const id of ids) {\n    const course = await records.get(\"study_courses\", id);\n    if (!course || course.status !== \"Planning\") continue;\n    const book = course.book ? await records.get(\"books\", course.book) : null;\n    const parts = book ? await records.list(\"book_parts\", { where: \"=book == params.book\", params: { book: book.id }, sort: \"position\", limit: 100 }) : [];\n    const units = await records.list(\"study_units\", { where: \"=course == params.course\", params: { course: id }, sort: \"position\", limit: 100 });\n    const lessons = await records.list(\"study_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: id }, sort: \"position\", limit: 100 });\n    await records.update(\"study_courses\", id, { plan: \"\", note: \"\" });\n    try {\n      await ai.work({ bot: \"default\", task: TASK, items: [{ record: { table: \"study_courses\", id }, text: planText(course, book, parts, units, lessons) }], into: \"plan\" });\n    } catch (error) {\n      const why = String((error && error.message) || error).slice(0, 240);\n      await records.update(\"study_courses\", id, { status: \"Problem\", note: \"I couldn't plan this course: \" + why });\n      return { planning: id, problem: why };\n    }\n    if (!course.cover) {\n      await ai.picture({\n        prompt: \"A bright, cheerful flat illustration for a course cover, bold simple shapes and happy colours, no words or letters. The course is about: \" + String(course.goal).slice(0, 300),\n        into: { table: \"study_courses\", id, field: \"cover\" }\n      });\n    }\n    return { planning: id };\n  }\n  return { planning: null };\n}",
+      "code": "// A course to plan (its status set to Planning: a new one, or Plan again): the app's bot plans it from what the\n// person wants to learn, their level, what to change, the course so far and the book's parts, into its plan; a cover\n// is drawn for a course without one.\nconst ROOM = 7900;\nconst TASK = \"Plan a complete, fun course that teaches the person what they want to learn, at their level, step by step from easy to harder. When a book is given, build the course on its parts. Answer only in this format, one item a line, no other text:\\nCOURSE: <one emoji> <a short, catchy course title>\\nUNIT: <one emoji> <unit title> | <one line on what the unit covers>\\nLESSON: <one emoji> <lesson title> | <one line on what they will learn> | <the numbers of the book parts it uses, such as 3, 4; blank without a book>\\nGive 3 to 6 units, each with 2 to 5 lessons, at most 30 lessons in all; every LESSON line belongs to the UNIT line above it. Keep every line short. If the course so far is given, change it only as asked and keep the exact titles of the lessons that stay.\";\n\nconst firstSentence = (text) => String(text || \"\").split(/(?<=[.!?])\\s/)[0].slice(0, 160);\n\nfunction planText(course, book, parts, units, lessons) {\n  const lines = [\"What I want to learn: \" + course.goal];\n  if (course.level) lines.push(\"How much I know already: \" + course.level);\n  if (course.changes) lines.push(\"What to change this time: \" + course.changes);\n  if (lessons.length) {\n    lines.push(\"The course so far (keep the exact titles of the lessons that stay):\");\n    for (const unit of units) {\n      lines.push(\"UNIT: \" + unit.title + \" | \" + (unit.about || \"\"));\n      for (const lesson of lessons.filter((entry) => entry.unit === unit.id)) lines.push(\"LESSON: \" + lesson.title + \" | \" + (lesson.goal || \"\") + \" | \" + (lesson.parts || \"\"));\n    }\n  }\n  let text = lines.join(\"\\n\");\n  if (book && parts.length) {\n    text += \"\\nThe book \\\"\" + book.title + \"\\\"\" + (book.author ? \" by \" + book.author : \"\") + \", part by part:\";\n    const full = parts.map((part) => part.position + \". \" + (part.heading || \"\") + \" - \" + (firstSentence(part.summary) || String(part.text || \"\").slice(0, 120).replace(/\\s+/g, \" \")));\n    const short = parts.map((part) => part.position + \". \" + (part.heading || String(part.text || \"\").slice(0, 60).replace(/\\s+/g, \" \")));\n    const contents = full.join(\"\\n\").length + text.length < ROOM ? full : short;\n    for (const line of contents) {\n      if (text.length + line.length + 1 > ROOM) break;\n      text += \"\\n\" + line;\n    }\n  }\n  return text.slice(0, ROOM);\n}\n\n// A run's limits (a job's): one batch for the bot, 5 pictures and 200 record calls.\nconst CALLS_A_RUN = 200;\nconst PICTURES_A_RUN = 5;\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  // Every course of the batch waiting for a plan goes to the bot, all in one batch; past the run's room, one is put to\n  // Problem, saying to plan it again, so none stays planning. Each course is read and has one call kept back (to say\n  // why on it); one planned takes 5 more (its book, its parts, units and lessons, and its plan cleared).\n  const room = Math.floor((CALLS_A_RUN - 2 * ids.length) / 5);\n  const courses = [];\n  const items = [];\n  const later = [];\n  for (const id of ids) {\n    const course = await records.get(\"study_courses\", id);\n    if (!course || course.status !== \"Planning\") continue;\n    if (courses.length >= room) {\n      later.push(id);\n      continue;\n    }\n    const book = course.book ? await records.get(\"books\", course.book) : null;\n    const parts = book ? await records.list(\"book_parts\", { where: \"=book == params.book\", params: { book: book.id }, sort: \"position\", limit: 100 }) : [];\n    const units = await records.list(\"study_units\", { where: \"=course == params.course\", params: { course: id }, sort: \"position\", limit: 100 });\n    const lessons = await records.list(\"study_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: id }, sort: \"position\", limit: 100 });\n    await records.update(\"study_courses\", id, { plan: \"\", note: \"\" });\n    courses.push(course);\n    items.push({ record: { table: \"study_courses\", id }, text: planText(course, book, parts, units, lessons) });\n  }\n  for (const id of later) {\n    await records.update(\"study_courses\", id, { status: \"Problem\", note: \"I planned the other courses asked for with it first: press Plan again to plan this one.\" });\n  }\n  if (!items.length) return { planning: [] };\n  try {\n    await ai.work({ bot: \"default\", task: TASK, items, into: \"plan\" });\n  } catch (error) {\n    const why = String((error && error.message) || error).slice(0, 240);\n    for (const course of courses) await records.update(\"study_courses\", course.id, { status: \"Problem\", note: \"I couldn't plan this course: \" + why });\n    return { planning: courses.map((course) => course.id), problem: why };\n  }\n  // A cover for each course without one, as many as a run draws.\n  for (const course of courses.filter((entry) => !entry.cover).slice(0, PICTURES_A_RUN)) {\n    await ai.picture({\n      prompt: \"A bright, cheerful flat illustration for a course cover, bold simple shapes and happy colours, no words or letters. The course is about: \" + String(course.goal).slice(0, 300),\n      into: { table: \"study_courses\", id: course.id, field: \"cover\" }\n    });\n  }\n  return { planning: courses.map((course) => course.id) };\n}\n",
       "tests": [
         {
           "name": "a new course is planned from the book and gets a cover",
@@ -808,7 +1006,9 @@
             "picture": {}
           },
           "expect": {
-            "planning": "1"
+            "planning": [
+              "1"
+            ]
           }
         },
         {
@@ -837,7 +1037,9 @@
             ]
           },
           "expect": {
-            "planning": "1",
+            "planning": [
+              "1"
+            ],
             "problem": "no ai answer for ai.work in this test"
           }
         },
@@ -865,7 +1067,58 @@
             ]
           },
           "expect": {
-            "planning": null
+            "planning": []
+          }
+        },
+        {
+          "name": "every course of a batch waiting for a plan is planned, in one batch for the app's bot",
+          "input": {
+            "changes": [
+              {
+                "action": "create",
+                "changed": [
+                  "goal",
+                  "status"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              },
+              {
+                "action": "create",
+                "changed": [
+                  "goal",
+                  "status"
+                ],
+                "record": {
+                  "id": "2"
+                }
+              }
+            ]
+          },
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "level": "Just starting",
+                "status": "Planning"
+              },
+              {
+                "goal": "Knitting",
+                "level": "Know a little",
+                "status": "Planning"
+              }
+            ]
+          },
+          "ai": {
+            "work": {},
+            "picture": {}
+          },
+          "expect": {
+            "planning": [
+              "1",
+              "2"
+            ]
           }
         }
       ]
@@ -881,7 +1134,7 @@
           "condition": "=\"plan\" in changed && row.plan != \"\""
         }
       },
-      "code": "// The bot's plan made into the course's units and lessons. The forgiving rule for a changed plan: a unit or lesson\n// whose title stays the same (emoji, case and punctuation aside) is kept, with its lessons' text, quiz and progress,\n// moved to its new place; a new one is made (a lesson to be written, so it shows as new); one the plan leaves out is\n// put away (marked obsolete).\nconst keyOf = (title) => String(title || \"\").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, \" \").trim();\n\nfunction parsePlan(text) {\n  const plan = { title: \"\", units: [] };\n  for (const raw of String(text || \"\").split(\"\\n\")) {\n    const line = raw.replace(/^[\\s*#>-]+/, \"\").replace(/\\*\\*/g, \"\").trim();\n    const found = /^(COURSE|UNIT|LESSON)\\s*:\\s*(.+)$/i.exec(line);\n    if (!found) continue;\n    const [title = \"\", second = \"\", third = \"\"] = found[2].split(\"|\").map((part) => part.trim());\n    const kind = found[1].toUpperCase();\n    if (kind === \"COURSE\") plan.title = title.slice(0, 200);\n    else if (kind === \"UNIT\" && title) plan.units.push({ title: title.slice(0, 200), about: second.slice(0, 300), lessons: [] });\n    else if (kind === \"LESSON\" && title && plan.units.length) {\n      plan.units[plan.units.length - 1].lessons.push({ title: title.slice(0, 200), goal: second.slice(0, 300), parts: third.replace(/[^0-9,\\s]/g, \"\").replace(/\\s+/g, \" \").trim().slice(0, 60) });\n    }\n  }\n  plan.units = plan.units.filter((unit) => unit.lessons.length).slice(0, 8);\n  return plan;\n}\n\n/** The first record of `left` (a Map of key to records) with this title's key, taken out of it. */\nfunction take(left, title) {\n  const found = left.get(keyOf(title));\n  if (!found || !found.length) return null;\n  return found.shift();\n}\n\nconst byKey = (rows) => {\n  const map = new Map();\n  for (const row of rows) map.set(keyOf(row.title), [...(map.get(keyOf(row.title)) || []), row]);\n  return map;\n};\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  const built = [];\n  for (const id of ids) {\n    const course = await records.get(\"study_courses\", id);\n    if (!course || !course.plan) continue;\n    const plan = parsePlan(course.plan);\n    if (!plan.units.length) {\n      await records.update(\"study_courses\", id, { status: \"Problem\", note: \"The plan came back in a shape I can't use. Press Plan again.\" });\n      continue;\n    }\n    const units = byKey(await records.list(\"study_units\", { where: \"=course == params.course\", params: { course: id }, sort: \"position\", limit: 100 }));\n    const lessons = byKey(await records.list(\"study_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: id }, sort: \"position\", limit: 100 }));\n    let writing = 0;\n    let kept = 0;\n    let putAway = 0;\n    // Lessons it keeps that are still being written (a plan redone meanwhile, or another run's): the course isn't ready.\n    let stillWriting = 0;\n    for (let place = 0; place < plan.units.length; place += 1) {\n      const spec = plan.units[place];\n      const position = place + 1;\n      let unit = take(units, spec.title);\n      if (!unit) unit = await records.create(\"study_units\", { course: id, title: spec.title, about: spec.about, position });\n      else if (unit.position !== position) await records.update(\"study_units\", unit.id, { position });\n      for (let step = 0; step < spec.lessons.length; step += 1) {\n        const wanted = spec.lessons[step];\n        const at = position * 100 + step + 1;\n        const same = take(lessons, wanted.title);\n        if (!same) {\n          await records.create(\"study_lessons\", { course: id, unit: unit.id, position: at, title: wanted.title, goal: wanted.goal, parts: wanted.parts, status: \"Writing\" });\n          writing += 1;\n          continue;\n        }\n        kept += 1;\n        if (same.status === \"Writing\") stillWriting += 1;\n        if (same.unit !== unit.id || same.position !== at) await records.update(\"study_lessons\", same.id, { unit: unit.id, position: at });\n      }\n    }\n    for (const rows of units.values()) for (const row of rows) await records.markObsolete(\"study_units\", row.id);\n    const leftOut = [...lessons.values()].flat();\n    if (leftOut.length) {\n      // Everyone's progress in a lesson left out goes with it (each person's own: a job reaches them all).\n      const gone = new Set(leftOut.map((row) => row.id));\n      for (const row of await records.list(\"study_progress\", { where: \"=course == params.course\", params: { course: id }, limit: 100 })) {\n        if (gone.has(row.lesson)) await records.markObsolete(\"study_progress\", row.id);\n      }\n    }\n    for (const row of leftOut) {\n      await records.markObsolete(\"study_lessons\", row.id);\n      putAway += 1;\n    }\n    // How many lessons this round writes, and when it started: the course page's count and rough time left.\n    const toWrite = writing + stillWriting;\n    const round = toWrite ? { to_write: toWrite, ...(writing ? { writing_started: new Date().toISOString() } : {}) } : {};\n    const status = toWrite ? \"Writing\" : \"Ready\";\n    await records.update(\"study_courses\", id, { title: plan.title || course.title || course.goal.slice(0, 80), status, changes: \"\", note: \"\", ...round });\n    built.push({ course: id, units: plan.units.length, writing, kept, putAway, status });\n  }\n  return { built };\n}",
+      "code": "// The bot's plan made into the course's units and lessons. The forgiving rule for a changed plan: a unit or lesson\n// whose title stays the same (emoji, case and punctuation aside) is kept, with its lessons' text, quiz and progress,\n// moved to its new place; a new one is made (a lesson to be written, so it shows as new); one the plan leaves out is\n// put away (marked obsolete).\nconst keyOf = (title) => String(title || \"\").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, \" \").trim();\n\nfunction parsePlan(text) {\n  const plan = { title: \"\", units: [] };\n  for (const raw of String(text || \"\").split(\"\\n\")) {\n    const line = raw.replace(/^[\\s*#>-]+/, \"\").replace(/\\*\\*/g, \"\").trim();\n    const found = /^(COURSE|UNIT|LESSON)\\s*:\\s*(.+)$/i.exec(line);\n    if (!found) continue;\n    const [title = \"\", second = \"\", third = \"\"] = found[2].split(\"|\").map((part) => part.trim());\n    const kind = found[1].toUpperCase();\n    if (kind === \"COURSE\") plan.title = title.slice(0, 200);\n    else if (kind === \"UNIT\" && title) plan.units.push({ title: title.slice(0, 200), about: second.slice(0, 300), lessons: [] });\n    else if (kind === \"LESSON\" && title && plan.units.length) {\n      plan.units[plan.units.length - 1].lessons.push({ title: title.slice(0, 200), goal: second.slice(0, 300), parts: third.replace(/[^0-9,\\s]/g, \"\").replace(/\\s+/g, \" \").trim().slice(0, 60) });\n    }\n  }\n  plan.units = plan.units.filter((unit) => unit.lessons.length).slice(0, 8);\n  return plan;\n}\n\n/** The first record of `left` (a Map of key to records) with this title's key, taken out of it. */\nfunction take(left, title) {\n  const found = left.get(keyOf(title));\n  if (!found || !found.length) return null;\n  return found.shift();\n}\n\nconst byKey = (rows) => {\n  const map = new Map();\n  for (const row of rows) map.set(keyOf(row.title), [...(map.get(keyOf(row.title)) || []), row]);\n  return map;\n};\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  const built = [];\n  for (const id of ids) {\n    const course = await records.get(\"study_courses\", id);\n    if (!course || !course.plan) continue;\n    const plan = parsePlan(course.plan);\n    if (!plan.units.length) {\n      await records.update(\"study_courses\", id, { status: \"Problem\", note: \"The plan came back in a shape I can't use. Press Plan again.\" });\n      continue;\n    }\n    const units = byKey(await records.list(\"study_units\", { where: \"=course == params.course\", params: { course: id }, sort: \"position\", limit: 100 }));\n    const lessons = byKey(await records.list(\"study_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: id }, sort: \"position\", limit: 100 }));\n    let writing = 0;\n    let kept = 0;\n    let putAway = 0;\n    // Lessons it keeps whose text is in but not yet made into their quiz (make_quiz's): the course isn't ready.\n    let stillWriting = 0;\n    for (let place = 0; place < plan.units.length; place += 1) {\n      const spec = plan.units[place];\n      const position = place + 1;\n      let unit = take(units, spec.title);\n      if (!unit) unit = await records.create(\"study_units\", { course: id, title: spec.title, about: spec.about, position });\n      else if (unit.position !== position) await records.update(\"study_units\", unit.id, { position });\n      for (let step = 0; step < spec.lessons.length; step += 1) {\n        const wanted = spec.lessons[step];\n        const at = position * 100 + step + 1;\n        const same = take(lessons, wanted.title);\n        if (!same) {\n          await records.create(\"study_lessons\", { course: id, unit: unit.id, position: at, title: wanted.title, goal: wanted.goal, parts: wanted.parts, status: \"Writing\" });\n          writing += 1;\n          continue;\n        }\n        kept += 1;\n        if (same.status === \"Writing\" && !same.material) {\n          // Still waiting for its text: its writing may have failed (the course went to Problem), so it's sent to be\n          // written again, its status set afresh for write_lessons to hear (a script's own writes never set it off\n          // again, another's do), as Read it again does a book's.\n          await records.update(\"study_lessons\", same.id, { status: \"New\" });\n          await records.update(\"study_lessons\", same.id, { status: \"Writing\" });\n          writing += 1;\n        } else if (same.status === \"Writing\") {\n          stillWriting += 1;\n        }\n        if (same.unit !== unit.id || same.position !== at) await records.update(\"study_lessons\", same.id, { unit: unit.id, position: at });\n      }\n    }\n    for (const rows of units.values()) for (const row of rows) await records.markObsolete(\"study_units\", row.id);\n    const leftOut = [...lessons.values()].flat();\n    if (leftOut.length) {\n      // Everyone's progress in a lesson left out goes with it (each person's own: a job reaches them all).\n      const gone = new Set(leftOut.map((row) => row.id));\n      for (const row of await records.list(\"study_progress\", { where: \"=course == params.course\", params: { course: id }, limit: 100 })) {\n        if (gone.has(row.lesson)) await records.markObsolete(\"study_progress\", row.id);\n      }\n    }\n    for (const row of leftOut) {\n      await records.markObsolete(\"study_lessons\", row.id);\n      putAway += 1;\n    }\n    // How many lessons this round writes, and when it started: the course page's count and rough time left.\n    const toWrite = writing + stillWriting;\n    const round = toWrite ? { to_write: toWrite, ...(writing ? { writing_started: new Date().toISOString() } : {}) } : {};\n    const status = toWrite ? \"Writing\" : \"Ready\";\n    await records.update(\"study_courses\", id, { title: plan.title || course.title || course.goal.slice(0, 80), status, changes: \"\", note: \"\", ...round });\n    built.push({ course: id, units: plan.units.length, writing, kept, putAway, status });\n  }\n  return { built };\n}",
       "tests": [
         {
           "name": "a plan becomes units and lessons to write",
@@ -981,7 +1234,7 @@
           }
         },
         {
-          "name": "planned while a lesson it keeps is still being written, the course is still being written",
+          "name": "planned again, a lesson it keeps that's still waiting for its text is sent to be written again",
           "input": {
             "changes": [
               {
@@ -1025,7 +1278,7 @@
               {
                 "course": "1",
                 "units": 1,
-                "writing": 0,
+                "writing": 1,
                 "kept": 1,
                 "putAway": 0,
                 "status": "Writing"
@@ -1060,13 +1313,67 @@
           "expect": {
             "built": []
           }
+        },
+        {
+          "name": "planned again, a lesson it keeps whose text is in, still to become its quiz, isn't written again",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "plan"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "study_courses": [
+              {
+                "goal": "How plants grow",
+                "status": "Planning",
+                "plan": "COURSE: Plants\nUNIT: Seeds | How seeds start\nLESSON: Water | Why seeds need water | 1"
+              }
+            ],
+            "study_units": [
+              {
+                "course": "1",
+                "title": "Seeds",
+                "position": 1
+              }
+            ],
+            "study_lessons": [
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Water",
+                "position": 101,
+                "status": "Writing",
+                "material": "All about water.\nQUIZ\nQ: Why?\nA: a\nB: b\nC: c\nD: d\nANSWER: A\nWHY: So."
+              }
+            ]
+          },
+          "expect": {
+            "built": [
+              {
+                "course": "1",
+                "units": 1,
+                "writing": 0,
+                "kept": 1,
+                "putAway": 0,
+                "status": "Writing"
+              }
+            ]
+          }
         }
       ]
     },
     {
       "key": "write_lessons",
       "kind": "job",
-      "summary": "Has the main bot write each new or changed lesson and its quiz, from the course and the book's parts it uses.",
+      "summary": "Has the app's bot write each new or changed lesson and its quiz, from the course and the book's parts it uses.",
       "settings": {
         "watch": {
           "table": "study_lessons",
@@ -1074,10 +1381,10 @@
           "condition": "=row.status == \"Writing\" && \"status\" in changed"
         }
       },
-      "code": "// Lessons to write (new ones, and ones someone asked to rewrite): the home's main bot writes each, with its quiz, from\n// the course, its unit and the book parts it uses, into the lesson's material; make_quiz takes them from there.\nconst ROOM = 7900;\nconst TASK = \"Write one short, fun lesson of a course for the person learning it, and a quiz on it. Build it on the book's text when it is given. Answer only in this format.\\nFirst the lesson: 3 to 6 short paragraphs, at most 350 words, friendly and clear, with one example from everyday life. Plain text: no headings, lists or markdown.\\nThen a line with only the word QUIZ, then 4 questions, each exactly like this:\\nQ: <the question>\\nA: <a choice>\\nB: <a choice>\\nC: <a choice>\\nD: <a choice>\\nANSWER: <the letter of the right choice>\\nWHY: <one short sentence on why>\\nOnly one choice is right; vary which letter it is. Write in the language of the course.\";\n\nfunction lessonText(course, unit, lesson, parts) {\n  const lines = [\n    \"The course: \" + (course.title || course.goal) + \", for someone who wants to learn: \" + course.goal + (course.level ? \" (\" + course.level + \")\" : \"\"),\n    \"Unit: \" + (unit ? unit.title + (unit.about ? \" - \" + unit.about : \"\") : \"\"),\n    \"This lesson: \" + lesson.title,\n    \"They will learn: \" + (lesson.goal || lesson.title)\n  ];\n  if (lesson.request) lines.push(\"Change this time: \" + lesson.request);\n  let text = lines.join(\"\\n\");\n  const wanted = String(lesson.parts || \"\").split(/[^0-9]+/).filter(Boolean).map(Number);\n  const used = parts.filter((part) => wanted.includes(Number(part.position)));\n  if (used.length) {\n    text += \"\\nFrom the book, part\" + (used.length > 1 ? \"s \" : \" \") + used.map((part) => part.position).join(\", \") + \":\";\n    for (const part of used) {\n      const room = ROOM - text.length - 1;\n      if (room < 200) break;\n      text += \"\\n\" + String(part.text || part.summary || \"\").slice(0, room);\n    }\n  }\n  return text.slice(0, ROOM);\n}\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  const courses = {};\n  const units = {};\n  const books = {};\n  const items = [];\n  for (const id of ids) {\n    const lesson = await records.get(\"study_lessons\", id);\n    if (!lesson || lesson.status !== \"Writing\") continue;\n    if (!(lesson.course in courses)) courses[lesson.course] = await records.get(\"study_courses\", lesson.course);\n    const course = courses[lesson.course];\n    if (!course) continue;\n    if (lesson.unit && !(lesson.unit in units)) units[lesson.unit] = await records.get(\"study_units\", lesson.unit);\n    if (course.book && !(course.book in books)) {\n      books[course.book] = await records.list(\"book_parts\", { where: \"=book == params.book\", params: { book: course.book }, sort: \"position\", limit: 100 });\n    }\n    items.push({ record: { table: \"study_lessons\", id }, text: lessonText(course, units[lesson.unit], lesson, books[course.book] || []) });\n  }\n  if (items.length) {\n    try {\n      await ai.work({ bot: \"default\", task: TASK, items, into: \"material\" });\n    } catch (error) {\n      const why = String((error && error.message) || error).slice(0, 240);\n      for (const course of Object.values(courses)) {\n        if (course) await records.update(\"study_courses\", course.id, { status: \"Problem\", note: \"I couldn't write its lessons: \" + why });\n      }\n      return { writing: 0, problem: why };\n    }\n  }\n  return { writing: items.length };\n}",
+      "code": "// Lessons to write (new ones, and ones someone asked to rewrite): the app's bot writes each, with its quiz, from\n// the course, its unit and the book parts it uses, into the lesson's material; make_quiz takes them from there.\nconst ROOM = 7900;\nconst TASK = \"Write one short, fun lesson of a course for the person learning it, and a quiz on it. Build it on the book's text when it is given. Answer only in this format.\\nFirst the lesson: 3 to 6 short paragraphs, at most 350 words, friendly and clear, with one example from everyday life. Plain text: no headings, lists or markdown.\\nThen a line with only the word QUIZ, then 4 questions, each exactly like this:\\nQ: <the question>\\nA: <a choice>\\nB: <a choice>\\nC: <a choice>\\nD: <a choice>\\nANSWER: <the letter of the right choice>\\nWHY: <one short sentence on why>\\nOnly one choice is right; vary which letter it is. Write in the language of the course.\";\n\nfunction lessonText(course, unit, lesson, parts) {\n  const lines = [\n    \"The course: \" + (course.title || course.goal) + \", for someone who wants to learn: \" + course.goal + (course.level ? \" (\" + course.level + \")\" : \"\"),\n    \"Unit: \" + (unit ? unit.title + (unit.about ? \" - \" + unit.about : \"\") : \"\"),\n    \"This lesson: \" + lesson.title,\n    \"They will learn: \" + (lesson.goal || lesson.title)\n  ];\n  if (lesson.request) lines.push(\"Change this time: \" + lesson.request);\n  let text = lines.join(\"\\n\");\n  const wanted = String(lesson.parts || \"\").split(/[^0-9]+/).filter(Boolean).map(Number);\n  const used = parts.filter((part) => wanted.includes(Number(part.position)));\n  if (used.length) {\n    text += \"\\nFrom the book, part\" + (used.length > 1 ? \"s \" : \" \") + used.map((part) => part.position).join(\", \") + \":\";\n    for (const part of used) {\n      const room = ROOM - text.length - 1;\n      if (room < 200) break;\n      text += \"\\n\" + String(part.text || part.summary || \"\").slice(0, room);\n    }\n  }\n  return text.slice(0, ROOM);\n}\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  const courses = {};\n  const units = {};\n  const books = {};\n  const items = [];\n  for (const id of ids) {\n    const lesson = await records.get(\"study_lessons\", id);\n    if (!lesson || lesson.status !== \"Writing\") continue;\n    if (!(lesson.course in courses)) courses[lesson.course] = await records.get(\"study_courses\", lesson.course);\n    const course = courses[lesson.course];\n    if (!course) continue;\n    if (lesson.unit && !(lesson.unit in units)) units[lesson.unit] = await records.get(\"study_units\", lesson.unit);\n    if (course.book && !(course.book in books)) {\n      books[course.book] = await records.list(\"book_parts\", { where: \"=book == params.book\", params: { book: course.book }, sort: \"position\", limit: 100 });\n    }\n    items.push({ record: { table: \"study_lessons\", id }, text: lessonText(course, units[lesson.unit], lesson, books[course.book] || []) });\n  }\n  if (items.length) {\n    try {\n      await ai.work({ bot: \"default\", task: TASK, items, into: \"material\" });\n    } catch (error) {\n      const why = String((error && error.message) || error).slice(0, 240);\n      for (const course of Object.values(courses)) {\n        if (course) await records.update(\"study_courses\", course.id, { status: \"Problem\", note: \"I couldn't write its lessons: \" + why });\n      }\n      return { writing: 0, problem: why };\n    }\n  }\n  return { writing: items.length };\n}",
       "tests": [
         {
-          "name": "a lesson to write goes to the main bot with its book parts",
+          "name": "a lesson to write goes to the app's bot with its book parts",
           "input": {
             "changes": [
               {

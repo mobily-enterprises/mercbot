@@ -93,7 +93,10 @@ const headers = computed(() => [
 ]);
 const fail = (error) => notify(errorText(error, "That didn't work."), "error");
 
+// A newer read wins: the answer for a table, page or search left meanwhile is dropped, never shown over the next one's.
+let reads = 0;
 async function load() {
+  const turn = ++reads;
   loading.value = true;
   problem.value = "";
   try {
@@ -106,13 +109,14 @@ async function load() {
       desc: sort?.order === "desc" ? "true" : undefined,
       obsolete: showObsolete.value ? "true" : undefined
     });
+    if (turn !== reads) return;
     table.value = result.table;
     records.value = result.records;
     total.value = result.total ?? result.records.length;
   } catch (error) {
-    problem.value = error?.status === 404 ? "This table doesn't exist in this home." : "The table couldn't load.";
+    if (turn === reads) problem.value = error?.status === 404 ? "This table doesn't exist in this home." : "The table couldn't load.";
   } finally {
-    loading.value = false;
+    if (turn === reads) loading.value = false;
   }
 }
 
@@ -131,9 +135,11 @@ watch(search, () => {
   }, 300);
 });
 watch(showObsolete, load);
-// Another table (a Related or links chip): the open record belongs to the one before, so its dialog closes.
+// Another table (a Related or links chip): the open record belongs to the one before, so its dialog closes, and it starts
+// at its first page in its own order (the sort named a field of the table before).
 watch(key, () => {
   Object.assign(editor, { open: false, record: null });
+  Object.assign(options, { page: 1, sortBy: [] });
   load();
 });
 

@@ -162,9 +162,9 @@ test("an app is found from what it says about itself, registered once, signed in
   await assert.rejects(integrations.connectors.use(accountId, "delete-task", { content: "Buy milk" }, as), { code: "integrations_connector_action_off" });
   await assert.rejects(integrations.switchAction(pluginId, "no-such-action", false, as), { code: "integrations_action_not_found" });
 
-  // Each conversation ends its session at the app.
-  for (let waited = 0; fake.state.ended < 5 && waited < 2000; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.ok(fake.state.ended >= 5, `sessions ended: ${fake.state.ended}`);
+  // Each of the test's eight conversations with the app ends its session there, once it's over.
+  for (let waited = 0; fake.state.ended < 8 && waited < 2000; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(fake.state.ended, 8);
 });
 
 
@@ -270,26 +270,26 @@ test("an app whose sign-in can't be trusted or used gets a plain answer", async 
   assert.equal(fake.state.registrations, 0);
   const refusal = (code, message) => (error) => {
     assert.equal(error.code, code);
-    assert.match(error.message, message);
+    assert.equal(error.message, message);
     return true;
   };
 
   // Describing another address: another app could be passing itself off as this one.
   fake.settings.resource = "https://elsewhere.example/mcp";
-  await assert.rejects(connect(), refusal("integrations_connector_discovery_failed", /Couldn't reach Tasks's sign-in \(it described another address\)/u));
+  await assert.rejects(connect(), refusal("integrations_connector_discovery_failed", "Couldn't reach Tasks's sign-in (it described another address). Try again in a few minutes."));
   fake.settings.resource = null;
 
   // A sign-in without PKCE isn't used.
   fake.settings.pkce = false;
-  await assert.rejects(connect(), refusal("integrations_connector_discovery_failed", /doesn't offer PKCE/u));
+  await assert.rejects(connect(), refusal("integrations_connector_discovery_failed", "Couldn't reach Tasks's sign-in (its sign-in doesn't offer PKCE). Try again in a few minutes."));
   fake.settings.pkce = true;
 
   // Registration refused, and an app that doesn't let Mercbot register with no app of this copy's own set up.
   fake.settings.refuseRegistration = true;
-  await assert.rejects(connect(), refusal("integrations_connector_registration_refused", /didn't let Mercbot register for sign-in \(invalid_client_metadata: redirect_uri must start with https in Production\)/u));
+  await assert.rejects(connect(), refusal("integrations_connector_registration_refused", "Tasks didn't let Mercbot register for sign-in (invalid_client_metadata: redirect_uri must start with https in Production)."));
   fake.settings.refuseRegistration = false;
   fake.settings.registration = false;
-  await assert.rejects(connect(), refusal("integrations_connector_unregistered", /doesn't let Mercbot register itself/u));
+  await assert.rejects(connect(), refusal("integrations_connector_unregistered", "Tasks doesn't let Mercbot register itself, and no Tasks app is set up on this copy."));
   assert.equal(await app(), undefined, "nothing is stored for a sign-in that can't work");
   fake.settings.registration = true;
 
@@ -298,7 +298,10 @@ test("an app whose sign-in can't be trusted or used gets a plain answer", async 
   const started = await integrations.connections.connect(accountId, as);
   const back = await fake.consent(new URL(started.url));
   fake.forgetClients();
-  await assert.rejects(integrations.connections.callback(Object.fromEntries(back.searchParams), browserOf(started), NO_ONE), /Tasks/u);
+  context.mock.method(console, "error", () => {});
+  await assert.rejects(integrations.connections.callback(Object.fromEntries(back.searchParams), browserOf(started), NO_ONE), {
+    statusCode: 400, code: "integrations_sign_in_refused", message: "Tasks didn't accept the sign-in (invalid_client: Unknown client)."
+  });
   for (let waited = 0; (await app()) && waited < 2000; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(await app(), undefined, "the forgotten registration is dropped");
   await signIn(serve(), fake, accountId, as);

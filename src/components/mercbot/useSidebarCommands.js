@@ -73,9 +73,18 @@ export function useSidebarCommands({ sections, editingSectionId, store, team, dr
         editingSectionId.value = "";
         sections.value = sections.value.map((entry) => (entry.id === section.id ? section : entry));
       }),
-    toggleSection: ({ section }) => {
-      sections.value = sections.value.map((entry) => (entry.id === section.id ? { ...entry, collapsed: !entry.collapsed } : entry));
-      return chatsApi.updateSection(section.id, { collapsed: !section.collapsed });
+    // Folded at once; a fold the server refuses goes back as it was.
+    toggleSection: async ({ section }) => {
+      const fold = (collapsed) => {
+        sections.value = sections.value.map((entry) => (entry.id === section.id ? { ...entry, collapsed } : entry));
+      };
+      fold(!section.collapsed);
+      try {
+        await chatsApi.updateSection(section.id, { collapsed: !section.collapsed });
+      } catch (error) {
+        fold(Boolean(section.collapsed));
+        throw error;
+      }
     },
     moveSection: ({ sectionId, direction }) => chatsApi.moveSection(sectionId, direction).then(takeList),
     deleteSection: ({ sectionId }) => chatsApi.removeSection(sectionId).then(takeList),

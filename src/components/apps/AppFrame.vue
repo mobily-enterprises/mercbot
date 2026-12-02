@@ -223,11 +223,15 @@ const onError = (error) => notify(errorText(error, "That didn't work. Try again.
 // After a restore or a saved change: the app is read again and its screen opens afresh.
 const reopenApp = () => loadApp().then(openScreen);
 
+// A newer read wins (D-161): the answer for an app or version left meanwhile is dropped, never shown over the next one's.
+let appReads = 0;
 async function loadApp() {
+  const turn = ++appReads;
   problem.value = "";
   loaded.value = null;
   try {
     const next = await appsApi.get(slug.value, version.value);
+    if (turn !== appReads) return;
     // The app's named formulas (D-78) and script functions, callable from its formulas.
     functions.value = withNamedFormulas(next.definition?.formulas, await browserFunctions(next.functions).catch(() => null));
     // "Today" in the app's formulas is in the home's time zone (D-140).
@@ -241,6 +245,7 @@ async function loadApp() {
       problem.value = version.value === "draft" ? "This app has no draft." : "This app hasn't been published yet.";
     }
   } catch (error) {
+    if (turn !== appReads) return;
     // An address that answers 404 may have been an app or a view; it says neither as a guess.
     problem.value = error?.status === 404 ? "There's no app or view at this address in this home. An app may have been removed, or a view retired." : "This couldn't load. Try again.";
   }

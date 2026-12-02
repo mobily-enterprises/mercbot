@@ -5,7 +5,7 @@ import { connectTestDb, expect, homeApi, openShell, shell, test } from "./harnes
 // home of the test's own. The target's AI is the stand-in model (tools/standInModel.mjs): it plans the library bots
 // whose tag the request names, plus a new bot for its last word that names none, and writes a new bot's template on the
 // name, tag and job it was given. A shop's request shows Kindly and Restock from the library, each with why, and a new
-// Rota, its template written meanwhile, with what it asks first and all of it on Read it all; Not quite right? adds a
+// Rota, its template written meanwhile, with what it learns as it works and all of it on Read it all; Not quite right? adds a
 // Payroll, keeping Rota's template; Add 3 bots makes Restock, Rota and Payroll, in the order suggested, new templates
 // with them, listed in the sidebar's Bots, with no chats of their own (D-112): the welcome chat introduces them. Opened again, the home is asked
 // what's missing and Restock says it's already there. A request too short to plan from gets a question. Screenshots

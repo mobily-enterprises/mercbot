@@ -18,7 +18,7 @@ personal preferences.
 
 A Bots section holds the Auto-review switch and the person's
 plain-language rules (Action / Behaviour, with inline edit and delete), the same
-ones as in Settings → Permissions. What belongs to the home rather than the person, such as its main bot and Builder
+ones as in Settings → Permissions; settings that couldn't load say so, with Try again. What belongs to the home rather than the person, such as its main bot and Builder
 and the bots' common knowledge, is in the shell's Settings dialog (`genesis/program/application/shell-navigation.md`,
 D-119), not here.
 

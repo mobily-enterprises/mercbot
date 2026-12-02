@@ -11,6 +11,7 @@ import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { testDatabaseConfig } from "../support/testDatabase.mjs";
 
 // Practice data for draft previews (D-71, owner 2026-11-11): a draft's preview, and the Builder trying it, read and
@@ -43,7 +44,7 @@ test("a draft preview works on practice data, and nothing reaches the live app",
     beforeSaveEach: (...args) => scripts.beforeSaveEach(...args)
   });
   const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64"), APP_ENV: "production" }, insecure: true });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, web });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
   const runtime = createRuntime({ apps, gate, scripts, practices });
   const trial = createTrial({ apps, runtime, scripts });
   cleanup.after(async () => {
@@ -225,7 +226,7 @@ test("a draft preview works on practice data, and nothing reaches the live app",
   assert.equal(tried.shown.parts[0].text, "People: 3", "the screen it ended on shows the new record");
   const refused = await trial.tryScreen(ctx, { slug: "crm", press: "content/3/content/0/buttons/0/do", values: { email: "nobody@example.test" } });
   assert.equal(refused.pressed.ok, false);
-  assert.match(refused.pressed.error, /Name is required/u);
+  assert.equal(refused.pressed.error, "Name is required.");
   const pressedWin = await trial.tryScreen(ctx, { slug: "crm", press: "Win", row: ana.id });
   assert.deepEqual(pressedWin.pressed.simulated, [{ web: { method: "POST", url: `${origin}/won` }, script: "win" }]);
   assert.deepEqual(pressedWin.pressed.saved.map(({ table, action }) => [table, action]), [["contacts", "update"], ["log", "create"]]);
@@ -255,7 +256,7 @@ test("a draft preview works on practice data, and nothing reaches the live app",
   assert.equal(await tenantRows(idle.id), 0);
   await names("draft");
   const left = await practiceRow();
-  assert.ok(await tenantRows(left.id) > 0);
+  assert.equal(await tenantRows(left.id), 3, "the live contacts copied again, Ana and Ben, and their company");
   await knex("app_practices").where({ id: left.id }).del();
   await practices.sweep();
   assert.equal(await tenantRows(left.id), 0);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { createRuntime } from "../../packages/apps/src/server/runtime.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
@@ -36,7 +37,7 @@ test("an app sends only what its owners switched on, within its limits, from job
     trustMs: Infinity,
     beforeSave: (...args) => scripts.beforeSave(...args)
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, homeBots: async () => [], connected: () => bots });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [], connected: () => bots });
   cleanup.after(() => scripts.close());
   const runtime = createRuntime({ apps, gate, scripts, practices });
   const { sending } = scripts;
@@ -85,7 +86,7 @@ test("an app sends only what its owners switched on, within its limits, from job
   await scripts.runDue({ matchChanges: async () => [] });
   assert.equal(sent.notices.at(-1).text, "From Events: Daily summary ready", "the job's notice went");
   const [run] = await knex("app_script_runs").join("app_scripts", "app_scripts.id", "app_script_runs.script_id").where({ "app_scripts.key": "daily_summary" }).select("app_script_runs.error");
-  assert.match(run.error, /may not send email/u, "its email was refused: email is off");
+  assert.equal(run.error, "Error: This app may not send email: an owner or admin switches it on, with a mailbox, in the app's Logic tab.", "its email was refused: email is off");
 
   // ---- A public form's onSubmit: the visitor's email at most 3 a day; the owners told; the record kept ----
   await sending.choose(owner, await app(), { notify: true, email: true, account: "9", daily: 50 }, options);

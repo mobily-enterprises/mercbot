@@ -251,7 +251,8 @@ export async function startGateway({ socketPath, standIns = new Map(), limits = 
       let firstBytes = null;
       if (method === "CONNECT") {
         const match = /^(\[[^\]]+\]|[^:]+):(\d+)$/u.exec(target);
-        if (!match) return refuse(client, "400 Bad Request", "Bad CONNECT target.");
+        // A port no address has is refused here: connecting to one throws, which would end this server.
+        if (!match || !(Number(match[2]) >= 1 && Number(match[2]) <= 65535)) return refuse(client, "400 Bad Request", "Bad CONNECT target.");
         host = match[1];
         port = Number(match[2]);
         if (host.toLowerCase() === DATA_HOST) return answer(client, "403 Forbidden", `${DATA_HOST} is reached with http://, never through CONNECT.`);

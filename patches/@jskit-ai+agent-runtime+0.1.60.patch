@@ -1,0 +1,13 @@
+diff --git a/node_modules/@jskit-ai/agent-runtime/src/server/goals.js b/node_modules/@jskit-ai/agent-runtime/src/server/goals.js
+--- a/node_modules/@jskit-ai/agent-runtime/src/server/goals.js
++++ b/node_modules/@jskit-ai/agent-runtime/src/server/goals.js
+@@ -182,7 +182,8 @@
+     await goals.markStatus(goal.id, "blocked", reason);
+     const row = await find(goal);
+     if (row) {
+-      await record(row, { text: "Stopped working on the goal", detail: `${detail}: ${goal.objective}. Ask to carry on to continue.` });
++      const objective = /[.!?]$/u.test(goal.objective) ? goal.objective : `${goal.objective}.`;
++      await record(row, { text: "Stopped working on the goal", detail: `${detail}: ${objective} Ask to carry on to continue.` });
+       await notify(row, { type: "messages" });
+     }
+   }

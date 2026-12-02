@@ -1,10 +1,9 @@
 import { unsupportedClaims } from "@jskit-ai/agent/server";
-import { GOAL_LIMITS } from "@jskit-ai/agent-runtime/server";
 import { currentWork } from "@local/account/meter";
 import { generateReply } from "./botAgent.js";
 import { NO_THOUGHTS, keepsThoughts } from "./records/thoughtRepository.js";
 import { describeActivity } from "./botWriting.js";
-import { REQUEST_LIMITS, createBotRequests } from "./botRequests.js";
+import { createBotRequests } from "./botRequests.js";
 import { createBotHistory } from "./botHistory.js";
 import { createBotCards } from "./botCards.js";
 import { createBotTurns } from "./botTurns.js";
@@ -54,12 +53,6 @@ import { createWorkStops } from "./workStops.js";
  * @param {(bot: object, userMessage: object) => Promise<{ status: string, emoji: string | null }>} [dependencies.activity]
  *   the status line and the bot's reaction
  * @param {(input: { previous: string, text: string }) => Promise<string>} [dependencies.summarize] replaces the summary's model call
- * @param {import("./types.js").SummaryLimits} [dependencies.compactionLimits]
- * @param {Partial<typeof REQUEST_LIMITS>} [dependencies.requestLimits]
- * @param {Partial<typeof GOAL_LIMITS>} [dependencies.goalLimits]
- * @param {Partial<typeof import("./discussions.js").DISCUSSION_LIMITS>} [dependencies.discussionLimits] a discussion's limits (tests)
- * @param {{ staleSeconds: number, heartbeatMs: number }} [dependencies.runLimits] a reply's run's staleness and heartbeat,
- *   agent-runtime's RUN_LIMITS unless given (tests)
  */
 export function createChatTurns({
   records,
@@ -84,12 +77,7 @@ export function createChatTurns({
   reply = generateReply,
   checkClaims = reply === generateReply ? (text, record) => unsupportedClaims({ model, reply: text, record }) : null,
   activity = (bot, userMessage) => describeActivity(model, bot, userMessage),
-  summarize,
-  compactionLimits,
-  requestLimits,
-  goalLimits,
-  discussionLimits,
-  runLimits
+  summarize
 }) {
   const seats = createChatSeats({ records, systemContext, notices });
   const workPause = createWorkPause({ records, apps, seats });
@@ -100,8 +88,6 @@ export function createChatTurns({
     meter,
     notices,
     summarize,
-    compactionLimits,
-    runLimits,
     background: background.add
   });
 
@@ -116,8 +102,7 @@ export function createChatTurns({
     runs: chatHistory.runs,
     // Late-bound, a cycle: the replies below work on requests, and a request's step replies through them.
     respond: (seat, options) => replies.respond(seat, options),
-    background: background.add,
-    ...(requestLimits ? { limits: { ...REQUEST_LIMITS, ...requestLimits } } : {})
+    background: background.add
   });
 
   // Goals and goal rounds (D-48, @jskit-ai/agent-runtime goals), one per bot in a chat (its chat_bots id, the runtime's
@@ -151,8 +136,7 @@ export function createChatTurns({
       )) || 0,
     track: (goal, run) =>
       meter.track({ userId: String(goal.user_id), botId: String(goal.bot_id), workspaceId: String(goal.workspace_id), work: "background" }, run),
-    background: background.add,
-    ...(goalLimits ? { limits: { ...GOAL_LIMITS, ...goalLimits } } : {})
+    background: background.add
   });
 
   const cards = createBotCards({
@@ -226,8 +210,7 @@ export function createChatTurns({
     chatHistory,
     replies,
     background,
-    notices,
-    ...(discussionLimits ? { limits: discussionLimits } : {})
+    notices
   });
   const connectFollowUps = createConnectFollowUps({
     records,

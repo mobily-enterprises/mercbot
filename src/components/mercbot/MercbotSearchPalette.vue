@@ -36,6 +36,8 @@ const messages = ref([]);
 // Files, charts and pages bots made in the person's chats, found by name before messages.
 const files = ref([]);
 const searching = ref(false);
+// What the palette says when the server's search of messages and files didn't answer: not "No results".
+const searchProblem = ref("");
 
 watch(open, async (value) => {
   if (!value) return;
@@ -56,16 +58,18 @@ watch(query, (text) => {
   clearTimeout(messageTimer);
   messages.value = [];
   files.value = [];
+  searchProblem.value = "";
   if (text.trim().length < 2) {
     searching.value = false;
     return;
   }
   searching.value = true;
   messageTimer = setTimeout(async () => {
-    const found = await botsApi.search(text.trim()).catch(() => ({ messages: [], files: [] }));
+    const found = await botsApi.search(text.trim()).catch(() => null);
     if (query.value !== text) return;
-    messages.value = found.messages || [];
-    files.value = found.files || [];
+    messages.value = found?.messages || [];
+    files.value = found?.files || [];
+    searchProblem.value = found ? "" : "Messages and files couldn't be searched just now. Try again.";
     searching.value = false;
   }, 150);
 });
@@ -193,6 +197,7 @@ function onKeydown(event) {
             </span>
           </li>
         </template>
+        <li v-else-if="searchProblem" class="mb-palette__empty mb-palette__problem" role="alert">{{ searchProblem }}</li>
         <li v-else-if="!entries.length" class="mb-palette__empty">No results</li>
       </ul>
     </div>
@@ -392,5 +397,12 @@ function onKeydown(event) {
   height: 100%;
   font-size: 12px;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* The search that didn't answer: under what matched, as tall as its line. */
+.mb-palette__problem {
+  height: auto;
+  min-height: 45px;
+  text-align: center;
 }
 </style>

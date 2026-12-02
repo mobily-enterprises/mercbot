@@ -206,9 +206,7 @@ describe("a record page's grid of rows", () => {
       { type: "field", label: "Missing", value: "=var.missing", hideEmpty: true },
       { type: "field", label: "Always", value: "=var.missing" }
     ] });
-    expect(words(html)).toContain("Herb");
-    expect(words(html)).not.toContain("Missing");
-    expect(words(html)).toContain("Always");
+    expect(words(html)).toBe("Kind Herb Always Not set");
   });
 });
 

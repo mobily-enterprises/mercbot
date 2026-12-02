@@ -53,10 +53,9 @@ export function createReplyHandover({ records, systemContext, seats, chatHistory
   /**
    * Carries on the replies stopped servers left: at each scan (agent-runtime's resumer), and at once when a stopping
    * server says it handed its replies over (handOverReplies).
-   * @param {{ everyMs?: number }} [options]
    */
-  function startResumer(options) {
-    const scans = startRunResumer({ runs: chatHistory.runs, resume: resumeRun, resumable, ...options });
+  function startResumer() {
+    const scans = startRunResumer({ runs: chatHistory.runs, resume: resumeRun, resumable });
     const unsubscribe = notices.subscribe(REPLIES_HANDED_OVER, "all", () => {
       if (!stopping) resumeStalled().catch((error) => console.error(`Resuming replies handed over: ${error?.message || error}`));
     });

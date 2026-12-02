@@ -121,7 +121,7 @@ test("uploads, Vault photos and profile pictures are checked before anything is 
       ["upload", "image/png", homeId, userId, botId, chat.id, "/files/chat/Uploads/cat.png"]
     );
     assert.deepEqual(asked[0].bytes, PICTURE);
-    assert.ok(asked[0].ip, "with the address it came from");
+    assert.equal(asked[0].ip, "127.0.0.1", "with the address it came from");
     assert.deepEqual(placeText(asked[0].place), { homeId, chatId: chat.id, chatKind: "private", botId }, "and the place it would be kept in");
 
     answer = failing;
@@ -197,14 +197,13 @@ test("uploads, Vault photos and profile pictures are checked before anything is 
     answer = { verdict: "block" };
     const blocked = await request("POST", "/api/settings/profile/avatar", { upload: ["avatar", "me.png", "image/png", PICTURE] });
     assert.equal(blocked.status, 422, JSON.stringify(blocked.body));
-    assert.match(JSON.stringify(blocked.body), /This file can't be used\./u);
-    assert.match(JSON.stringify(blocked.body), /media_blocked/u);
+    assert.deepEqual(refusal(blocked), BLOCKED);
     assert.equal(existsSync(picture), false);
     assert.deepEqual([asked.at(-1).origin, asked.at(-1).userId, asked.at(-1).place], ["profile_picture", userId, null]);
     answer = failing;
     const held = await request("POST", "/api/settings/profile/avatar", { upload: ["avatar", "me.png", "image/png", PICTURE] });
     assert.equal(held.status, 503, JSON.stringify(held.body));
-    assert.match(JSON.stringify(held.body), /media_check_unavailable/u);
+    assert.deepEqual(refusal(held), UNAVAILABLE);
     assert.equal(existsSync(picture), false);
     answer = { verdict: "allow" };
     assert.equal((await request("POST", "/api/settings/profile/avatar", { upload: ["avatar", "me.png", "image/png", PICTURE] })).status, 200);

@@ -392,6 +392,60 @@
             }
           }
         ]
+      },
+      {
+        "name": "Ticking a habit counts today, and unticking takes today's tick back",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "habits",
+            "values": {
+              "name": "Walk 30 minutes",
+              "per_week": 5,
+              "active": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/leading/checkbox/do",
+            "row": {
+              "name": "Walk 30 minutes"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "habit_checks",
+                  "action": "create",
+                  "values": {
+                    "day": "2026-06-08"
+                  }
+                }
+              ],
+              "notify": "Walk 30 minutes: done today.",
+              "shows": [
+                "1 of 5 this week"
+              ]
+            }
+          },
+          {
+            "press": "content/0/leading/checkbox/undo",
+            "row": {
+              "name": "Walk 30 minutes"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "habit_checks",
+                  "action": "markObsolete"
+                }
+              ],
+              "shows": [
+                "0 of 5 this week"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -560,7 +614,8 @@
               }
             ]
           },
-          "expect": {}
+          "expect": {},
+          "today": "2020-01-01"
         }
       ]
     }

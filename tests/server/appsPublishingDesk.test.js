@@ -42,3 +42,25 @@ test("the app's bot may call what's due, each channel's week, how publishing wen
   const tools = Object.fromEntries(desk().scripts.filter((script) => script.settings.tool).map((script) => [script.key, Boolean(script.settings.tool.writes)]));
   assert.deepEqual(tools, { channel_week: false, due_now: false, publish_result: true, newsletter_roundup: true });
 });
+
+// Copy to a channel's dialog (its app test presses Copy with no channel picked, and is asked for one): it asks which
+// channel and when, and copies with both, an empty time keeping the post's own (copy_post's tests).
+test("Copy to a channel's dialog asks which channel and when, and copies with both", () => {
+  const dialogs = [];
+  const walk = (node) => {
+    if (Array.isArray(node)) node.forEach(walk);
+    else if (node && typeof node === "object") {
+      if (node.type === "dialog" && node.key === "copy") dialogs.push(node);
+      Object.values(node).forEach(walk);
+    }
+  };
+  walk(desk().definition.screens.post);
+  assert.equal(dialogs.length, 1);
+  const [form] = dialogs[0].content;
+  assert.deepEqual(form.fields, [
+    { field: "channel", hint: "It's copied there as a draft, to fit it" },
+    { field: "ideal_at", label: "Ideal time", hint: "Empty keeps this post's time" }
+  ]);
+  const copy = form.buttons.find((button) => button.label === "Copy");
+  assert.deepEqual(copy.do[0], { runScript: { script: "copy_post", input: { post: "=params.id", channel: "=form.channel", ideal_at: "=form.ideal_at" } } });
+});

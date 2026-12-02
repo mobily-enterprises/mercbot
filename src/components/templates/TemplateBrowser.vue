@@ -183,36 +183,42 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
             <button v-if="section.more" type="button" class="mb-tbrowse__view-all" @click="choose(section.id)">View all</button>
           </div>
           <div class="mb-tbrowse__rows">
-            <component
-              :is="entryTag"
+            <!-- On the page, the row's link and its Add link sit side by side in one line, never one inside the other. -->
+            <div
               v-for="entry in section.rows"
               :key="entry.key"
-              v-bind="entryOf(entry.template)"
-              class="mb-tbrowse__row"
-              data-template-entry
+              class="mb-tbrowse__line"
+              :class="{ 'mb-tbrowse__line--add': !picking }"
               @mouseenter="looking = entry.key"
               @mouseleave="looking = ''"
-              @focus="looking = entry.key"
-              @blur="looking = ''"
             >
-              <span v-if="entry.template.home" class="mb-tbrowse__home-face"><v-icon icon="$home" size="20" /></span>
-              <TemplateAvatar v-else :template="entry.template" :size="40" :state="looking === entry.key ? 'hover' : 'idle'" />
-              <span v-if="entry.template.home" class="mb-tbrowse__row-text">
-                <span class="mb-tbrowse__row-head"><strong>{{ entry.template.tag }}</strong> <span class="mb-tbrowse__by">Your home's · {{ usedText(entry.template) }}</span></span>
-                <span class="mb-tbrowse__description">{{ entry.template.description }}</span>
-              </span>
-              <span v-else class="mb-tbrowse__row-text">
-                <span class="mb-tbrowse__row-head">
-                  <strong>{{ entry.template.name }}</strong>
-                  <MercbotTemplateTag v-if="entry.template.tag" :bot="tagOf(entry.template)" :tooltip="false" />
-                  <span v-if="!picking" class="mb-tbrowse__by">by {{ entry.template.creator }}</span>
-                  <TemplateTested v-if="!picking || entry.template.tested" :template="entry.template" />
+              <component
+                :is="entryTag"
+                v-bind="entryOf(entry.template)"
+                class="mb-tbrowse__row"
+                data-template-entry
+                @focus="looking = entry.key"
+                @blur="looking = ''"
+              >
+                <span v-if="entry.template.home" class="mb-tbrowse__home-face"><v-icon icon="$home" size="20" /></span>
+                <TemplateAvatar v-else :template="entry.template" :size="40" :state="looking === entry.key ? 'hover' : 'idle'" />
+                <span v-if="entry.template.home" class="mb-tbrowse__row-text">
+                  <span class="mb-tbrowse__row-head"><strong>{{ entry.template.tag }}</strong> <span class="mb-tbrowse__by">Your home's · {{ usedText(entry.template) }}</span></span>
+                  <span class="mb-tbrowse__description">{{ entry.template.description }}</span>
                 </span>
-                <span class="mb-tbrowse__description">{{ entry.template.description }}</span>
-              </span>
-              <v-icon v-if="picking" icon="$chevronRight" size="18" class="mb-tbrowse__open" />
-              <RouterLink v-else class="mb-tbrowse__add" :to="shareLink(entry.template.slug)" @click.stop>Add</RouterLink>
-            </component>
+                <span v-else class="mb-tbrowse__row-text">
+                  <span class="mb-tbrowse__row-head">
+                    <strong>{{ entry.template.name }}</strong>
+                    <MercbotTemplateTag v-if="entry.template.tag" :bot="tagOf(entry.template)" :tooltip="false" />
+                    <span v-if="!picking" class="mb-tbrowse__by">by {{ entry.template.creator }}</span>
+                    <TemplateTested v-if="!picking || entry.template.tested" :template="entry.template" />
+                  </span>
+                  <span class="mb-tbrowse__description">{{ entry.template.description }}</span>
+                </span>
+                <v-icon v-if="picking" icon="$chevronRight" size="18" class="mb-tbrowse__open" />
+              </component>
+              <RouterLink v-if="!picking" class="mb-tbrowse__add" :to="shareLink(entry.template.slug)" :aria-label="`Add ${entry.template.name}`">Add</RouterLink>
+            </div>
           </div>
         </section>
         <slot name="foot" />
@@ -429,8 +435,38 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
   background: rgb(var(--v-theme-surface-container-high));
 }
 
+/* A row and, on the page, its Add: one line that looks as one row, Add at its end inside the row's padding. */
+.mb-tbrowse__line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.mb-tbrowse__line > .mb-tbrowse__row {
+  flex: 1;
+}
+
+.mb-tbrowse__line--add {
+  gap: 12px;
+  padding-right: 8px;
+  border-radius: 12px;
+}
+
+.mb-tbrowse__line--add:hover {
+  background: rgb(var(--v-theme-surface-container-high));
+}
+
+.mb-tbrowse__line--add > .mb-tbrowse__row {
+  padding-right: 0;
+}
+
+.mb-tbrowse__line--add > .mb-tbrowse__row:hover {
+  background: transparent;
+}
+
 .mb-tbrowse__card:focus-visible,
 .mb-tbrowse__row:focus-visible,
+.mb-tbrowse__add:focus-visible,
 .mb-tbrowse__chip:focus-visible,
 .mb-tbrowse__view-all:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));

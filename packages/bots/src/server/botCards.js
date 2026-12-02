@@ -249,10 +249,9 @@ export function createBotCards({
    * page asks the bot to carry on.
    */
   async function settleSecureForm(chatId, messageId, input = {}, options) {
+    const formClosed = () => new BotsError(409, "That form has already been dealt with.", { code: "bots_form_closed" });
     const message = await messages.messageIn(String(chatId), String(messageId), options);
-    if (!message || message.kind !== "secure_form" || message.body.status !== "pending") {
-      throw new BotsError(409, "That form has already been dealt with.", { code: "bots_form_closed" });
-    }
+    if (!message || message.kind !== "secure_form" || message.body.status !== "pending") throw formClosed();
     const me = answerer(message, options);
     const seat = await seatFor(String(chatId), message, me, options);
     let body = { ...message.body, status: "closed" };
@@ -262,16 +261,22 @@ export function createBotCards({
         ? { code: String(input.code || "").slice(0, 64) }
         : { username: String(input.username || "").slice(0, 200), password: String(input.password || "").slice(0, 500) };
       if (!values.code && !values.password) throw new BotsError(400, "Fill in the form first.", { code: "bots_form_empty" });
+      // Claimed first, so a second press (or another server) can't type it into the page again; a fill that fails
+      // opens the form again.
+      if (!(await messages.claimBody(message.id, "pending", { ...message.body, status: "filling" }, options))) throw formClosed();
+      const reopen = () => messages.setBody(message.id, message.body, options);
       let result;
       try {
         result = await computer.fill(String(seat.chat_id), { site: message.body.site, url: message.body.url, ...values });
       } catch (error) {
+        await reopen();
         throw new BotsError(409, `It couldn't be filled in: ${error.message}`, {
           code: "bots_form_fill_failed",
           params: { reason: error.message }
         });
       }
       if (!result.filled.length) {
+        await reopen();
         throw new BotsError(409, "The bot's page has no form to fill in right now.", { code: "bots_form_missing" });
       }
       const saved = input.save && message.body.form === "login"
@@ -280,6 +285,8 @@ export function createBotCards({
       body = { ...message.body, status: "submitted", filled: result.filled, ...(saved ? { vaultItem: saved.label } : {}) };
       lines.push({ kind: "event", role: "bot", body: { text: SIGN_IN_LINE, detail: `Signed in to ${message.body.site} on this chat's computer. ${SIGN_IN_LINE}` } });
     }
+    // Closing claims the form as it closes it; a submitted one was claimed before it was filled.
+    if (input.action !== "submit" && !(await messages.claimBody(message.id, "pending", body, options))) throw formClosed();
     const settled = await messages.setBody(message.id, body, options);
     return { messages: [settled, ...await posted(seat, lines, options)], chat: await chatOf(seat.chat_id, options) };
   }
@@ -354,7 +361,10 @@ export function createBotCards({
       }
       return done([await messages.setBody(message.id, { ...body, status: "sent", sentAt: new Date().toISOString() }, options)]);
     }
-    return done([await messages.setBody(message.id, { ...body, status: send ? "send" : "discarded" }, options)]);
+    // Claimed as it's settled, so of two presses (or two servers) only one sends or discards it.
+    const settled = { ...body, status: send ? "send" : "discarded" };
+    if (!(await messages.claimBody(message.id, "pending", settled, options))) throw draftClosed();
+    return done([await messages.setBody(message.id, settled, options)]);
   }
 
   /**

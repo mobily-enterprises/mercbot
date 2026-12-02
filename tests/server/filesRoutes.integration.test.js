@@ -131,3 +131,52 @@ test("the files routes open a chat the caller can, a bot only in its chat, and n
   const listed = await call("GET", "/folders", { homeId, userId: ben, query: { chat: family.id, bot: tripbot } });
   assert.deepEqual([listed.body.bot, listed.body.shared], [["/files/bot/Trips"], ["/files/shared/Trips"]], "and everyone in the home sees it there");
 });
+
+test("an archived chat's files can still be read and downloaded, and nothing is written to them", async (context) => {
+  const knex = await connectTestDatabase();
+  const { anna, home, bot, made } = await homes(knex);
+  context.after(async () => {
+    await knex("workspaces").whereIn("id", made).del();
+    await knex.destroy();
+  });
+  const { records } = await startChatRecords(knex, context);
+  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-files-archived-"));
+  context.after(() => fs.rm(volume, { recursive: true, force: true }));
+  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const { call, moved } = filesRoutes({ store, records });
+
+  const homeId = await home("Bianchi", [anna]);
+  const tripbot = await bot(homeId, "Tripbot");
+  const trips = await seedChat(knex, { homeId, kind: "public", title: "Trips", people: [anna], bots: [tripbot] });
+  const kept = await store.resolve(store.placeFor({ homeId, chatId: trips.id, chatKind: "public" }), "/files/chat/plan.md");
+  await fs.mkdir(path.dirname(kept), { recursive: true });
+  await fs.writeFile(kept, "- [ ] Rome in May");
+  await knex("conversations").where({ id: trips.id }).update({ archived_at: knex.fn.now(), archived_by: anna });
+
+  const asked = (method, route, query, body) => call(method, route, { homeId, userId: anna, query, body });
+  const chat = { chat: trips.id };
+  const withBot = { chat: trips.id, bot: tripbot };
+  const read = await Promise.all([
+    asked("GET", "/content", { ...chat, path: "/files/chat/plan.md" }),
+    asked("GET", "/content", { ...chat, path: "/files/chat/plan.md", download: "1" }),
+    asked("GET", "/folders", withBot)
+  ]);
+  assert.deepEqual(read.map((answer) => answer.status), [200, 200, 200]);
+  assert.equal(String(read[1].body), "- [ ] Rome in May");
+
+  const writes = [
+    ["POST", "/upload", { ...chat, folder: "/files/chat" }, undefined, "an upload"],
+    ["POST", "/move", withBot, { from: "/files/chat/plan.md", to: "/files/bot/plan.md" }, "a move"],
+    ["POST", "/folder", chat, { path: "/files/chat/Rome" }, "a new folder"],
+    ["DELETE", "", { ...chat, path: "/files/chat/plan.md" }, undefined, "a delete"],
+    ["POST", "/check", chat, { path: "/files/chat/plan.md", line: 0, checked: true }, "a ticked checklist item"]
+  ];
+  const answers = [];
+  for (const [method, route, query, body] of writes) answers.push(await asked(method, route, query, body));
+  assert.deepEqual(answers.map((answer, index) => [writes[index][4], answer.status, answer.body?.code, answer.body?.error]), writes.map((write) => [
+    write[4], 409, "bots_chat_archived", "This chat is archived. Unarchive it to continue."
+  ]));
+  assert.equal(await fs.readFile(kept, "utf8"), "- [ ] Rome in May", "the file is where it was, as it was");
+  assert.deepEqual(await fs.readdir(path.dirname(kept)), ["plan.md"]);
+  assert.deepEqual(moved, []);
+});

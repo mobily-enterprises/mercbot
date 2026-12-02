@@ -48,7 +48,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Timesheets** | Log hours by client and project; see this week's hours by person and what's billable. | Small business |
 | **To-dos** | Named lists of to-dos, by department and person: who does what, by when, and what's overdue. | Small business, Family, Personal |
 | **Training records** | Courses and certificates: who completed what, their scores, and which certificates expire soon. | Small business |
-| **Visitor sign-in** | A sign-in page for the reception tablet: visitors say who they're seeing, and their host is told. | Small business |
+| **Visitor sign-in** | A sign-in page for the reception tablet: visitors say who they're seeing, and the home's owners and admins are told. | Small business |
 
 ### Small business
 

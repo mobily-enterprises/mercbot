@@ -7,8 +7,8 @@ import { memberOptions, startBotRecords } from "../support/botRecords.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
-// Reads that ask the database for the rows they use, against the disposable test database: a bot's computer in a chat
-// reads that bot's seat there, not every chat the bot is in; a bot asking another by name reads that bot; and the
+// Reads that ask the database for the rows they use, against the disposable test database: a chat's computer reads
+// that chat's row, not every chat of the home; a bot asking another by name reads that bot; and the
 // home's Files page reads the home's bots alone. Each answers as before; its cost is counted as the rows the database
 // sends back (a page of n rows reads n + 1, to know whether there are more). The group chats' and the notebook's reads
 // went with their tables (D-112).
@@ -85,12 +85,13 @@ function routeOf(register, key, options) {
   };
 }
 
-test("a bot's computer in a chat is found by its seat there, reading that seat and not every chat the bot is in", async (context) => {
+test("a chat's computer is found by the chat in the address, reading that chat's row and not every chat of the home", async (context) => {
   const { knex, records, options, bot, chatsWith } = await setup(context);
   const busy = await bot({ name: "Busy" });
-  const other = await bot({ name: "Other" });
   const chats = await chatsWith(busy, 30);
-  const [elsewhere] = await chatsWith(other, 1);
+  // A private chat of someone else's in the same home: as if it weren't there.
+  const [theirs] = (await knex("conversations").insert({ workspace_id: (await knex("conversations").where({ id: chats[0] }).first()).workspace_id, kind: "private", title: "Theirs" })
+    .returning("id")).map((row) => String(row.id ?? row));
   const status = routeOf(
     (http) => registerComputerRoutes(http, {
       computer: { status: async (computerId) => ({ state: "asleep", computerId }) },
@@ -98,21 +99,18 @@ test("a bot's computer in a chat is found by its seat there, reading that seat a
       records,
       streams: new Set()
     }),
-    "GET /api/w/:workspaceSlug/bots/:botId/computer",
+    "GET /api/w/:workspaceSlug/chats/:chatId/computer",
     options
   );
-  const asked = (chat, botId = busy.id) => status({ botId: String(botId) }, chat === undefined ? {} : { chat });
-  const seatIn = async (chatId) => String((await knex("chat_bots").where({ conversation_id: chatId, bot_id: busy.id }).first("id")).id);
 
   let found = null;
-  const rows = await rowsFrom(knex, "chat_bots", async () => (found = (await asked(chats[17])).body?.computerId));
-  assert.equal(found, await seatIn(chats[17]), "the bot's computer in the chat asked for");
-  assert.ok(rows >= 2 && rows <= 4, `the seat, found and then read, not the bot's 30: ${rows} rows`);
-  // A chat that isn't one of this bot's is refused, never another of its computers instead (D-99), and so is no chat.
-  assert.equal((await asked(elsewhere)).status, 404, "another bot's chat has no computer of this bot");
-  assert.equal((await asked(elsewhere, other.id)).body?.computerId, String((await knex("chat_bots").where({ conversation_id: elsewhere }).first("id")).id));
-  assert.equal((await asked("not-a-chat")).status, 404);
-  assert.equal((await asked(undefined)).status, 404, "a computer is its bot's in one chat: the chat is named");
+  const rows = await rowsFrom(knex, "conversations", async () => (found = (await status({ chatId: chats[17] })).body?.computerId));
+  assert.equal(found, chats[17], "the chat's own computer (D-197)");
+  assert.equal(rows, 1, "the chat asked for, not the home's 31");
+  assert.equal(await rowsFrom(knex, "chat_bots", () => status({ chatId: chats[17] })), 0, "and none of the bot's seats");
+  for (const chatId of [theirs, "not-a-chat", "999999999"]) {
+    assert.deepEqual(await status({ chatId }), { status: 404, body: { error: "That computer isn't here.", code: "computer_not_found" } }, chatId);
+  }
 });
 
 test("a bot asking another by name reads that bot, in any case, never itself", async (context) => {
@@ -127,7 +125,7 @@ test("a bot asking another by name reads that bot, in any case, never itself", a
   let found = null;
   const rows = await rowsFrom(knex, "bots", async () => (found = await records.directory.botNamed("  bUILDER ", options, { except: asker.id })));
   assert.deepEqual([found?.id, found?.name, found?.color], [String(builder.id), "Builder", "#E5484D"]);
-  assert.ok(rows >= 1 && rows <= 3, `the bot asked for, not the home's 35 bots: ${rows} rows`);
+  assert.equal(rows, 1, "the bot asked for, not the home's 34 bots");
   assert.equal((await records.directory.botNamed("PLANNER", options, { except: asker.id }))?.id, String(twin.id), "a namesake, never the asker");
   assert.equal((await records.directory.botNamed("Planner", options, { except: twin.id }))?.id, String(asker.id));
   assert.equal(await records.directory.botNamed("solo", options, { except: solo.id }), null, "only the asker has that name");

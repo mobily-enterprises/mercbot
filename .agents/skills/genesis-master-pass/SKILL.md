@@ -30,8 +30,9 @@ If the current task already contains `GENESIS CONTEXT` whose task is
 
 Otherwise, run the Genesis `prompt --task master-pass` operation once using the
 invocation rule above. For a bare `Master pass`, pass no request argument: it
-runs every pass the project offers over the whole app. When the user names
-passes, pass `Master pass (<their names>) the whole app.` with the names
+runs every pass the project offers over the whole app, except a pass that runs
+only when named, such as the UI masterclass pass, which a Master pass runs only
+when its request names it. When the user names passes, pass `Master pass (<their names>) the whole app.` with the names
 separated by commas; a pass's id or title works, with or without "pass". When
 the user asks for the changes since the last completed Master pass, pass that
 run's request from `genesis inspect passes --json` exactly. Genesis refuses a
@@ -61,12 +62,14 @@ end and the combined report.
 
 Before the first pass, write the Master ledger at the path the `MASTER PASS`
 section names. It lives in Git's own directory, outside the project's tracked
-files, so an interrupted Master pass finds it again. Record the request, the
-commit it starts from, and each listed pass with its status (to do, running,
-questions, done or skipped), the path of its checklist (the one its `DEEP RUN`
-names), its commits and its checklist count, and, at the end, the whole-suite
-question, the person's answer and the run's result. Update it as each pass
-starts and finishes. A pass is done in the ledger once its work is committed
+files, so an interrupted Master pass finds it again. It is the Master pass's
+own resume state, not a plan, so it stays there even when the host keeps a
+plan the person sees. Record the request, the commit it starts from, and each
+listed pass with its status (to do, running, questions, done or skipped),
+where its checklist is (as its `DEEP RUN` says), its commits and its checklist
+count, and, at the end, the whole-suite question, the person's answer and the
+run's result. Update it as each pass starts and finishes.
+A pass is done in the ledger once its work is committed
 and its run of lint and its tests passes; no pass needs a whole run of its own.
 
 When a ledger for the same request is already there and not finished, continue

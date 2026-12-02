@@ -9,7 +9,8 @@ export const PLACE = Object.freeze(["readUpTo", "unread", "mentionedAt", "pinPos
 
 /**
  * The caller's hidden and archived chats that a bot or another person is in too: what a card adds under "Show hidden
- * and archived", a page at a time, narrowed in one statement however many chats the caller has tucked away.
+ * and archived", a page at a time, narrowed in one statement however many chats the caller has tucked away; and the
+ * chats no one else is in, whose computers are the caller's alone.
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} resources the records feature's handles
  */
 export function createSharedChatRepository({ conversations, chatPeople, chatBots }) {
@@ -61,5 +62,30 @@ export function createSharedChatRepository({ conversations, chatPeople, chatBots
     return { chats, next: more ? ids.at(-1) : null };
   }
 
-  return Object.freeze({ tuckedAwayWith });
+  /**
+   * The caller's chats no other person is in (bots don't count), archived ones left out: the chats whose computers
+   * Settings → Reset starts fresh (D14), every one of them, in one read however many chats the caller has. The row
+   * policies keep it to chats the caller can open, and the people it compares to those they can see there.
+   * @param {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} options
+   * @returns {Promise<string[]>} their ids, oldest chat first
+   */
+  // Knex: subquery - the caller's unarchived chats with no other person in them (ix_chat_people_person)
+  async function aloneIn(options) {
+    const me = String(personOf(options));
+    const mine = await chatPeople.joinSource({ alias: "p" }, passedOn(options));
+    const others = await chatPeople.joinSource({ alias: "o" }, passedOn(options));
+    const { query } = await conversations.scopedQuery({ alias: "c" }, passedOn(options));
+    const found = await query
+      .whereNull(chat("archivedAt"))
+      .whereExists(mine.query.select(1).whereColumn(mine.column("conversationId"), chat("id")).where(mine.column("userId"), me))
+      .whereNotExists(others.query.select(1).whereColumn(others.column("conversationId"), chat("id")).whereNot(others.column("userId"), me))
+      .orderBy(chat("id"))
+      .select({ id: chat("id") });
+    return found.map((row) => String(row.id));
+  }
+
+  return Object.freeze({
+    tuckedAwayWith,
+    aloneIn
+  });
 }

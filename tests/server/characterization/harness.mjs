@@ -41,8 +41,9 @@ async function within(promise, message) {
 /**
  * Runs one loop's claims until a claim finds nothing due, and answers the ids it claimed, in claim order. The loop is
  * the app's own; `start(watch)` starts it with its claim wrapped by `watch`, which counts the claims, records what each
- * answers (its record, or null) and waits `pauseMs` first, so two sweeps at once interleave. Its timer is an hour, so
- * only its first tick and the ticks its own finished work starts run.
+ * answers (its record, or null) and waits `pauseMs` first, so two sweeps at once interleave. The loop runs as a server
+ * runs it, its first tick and the ticks its own finished work starts claiming everything due; a tick of its own timer
+ * meanwhile (the Apps runner's comes every 5 s) only looks again, and the claims stay the same.
  */
 async function sweep(pauseMs, start) {
   const claimed = [];
@@ -69,10 +70,10 @@ async function sweep(pauseMs, start) {
   try {
     await within(nothingLeft, () => `No claim came back empty within ${BOUND_MS / 1000} s: a claim waited on a lock, or failed (${lastError?.message || "no error"}).`);
   } catch (error) {
-    await loop.drain(0);
+    await loop.drain();
     throw error;
   }
-  await loop.drain(BOUND_MS);
+  await loop.drain();
   // A run that finished may have started one more claim (it finds nothing); the sweep ends after it.
   const deadline = Date.now() + BOUND_MS;
   while (open > 0) {
@@ -129,7 +130,7 @@ async function appJobs(runtime, rules) {
 export async function sweepRoutines(knex, { pauseMs = 0 } = {}) {
   const { work, systemContext } = await botsWork(knex);
   return sweep(pauseMs, (watch) =>
-    startRoutineRunner({ work: { ...work, claimRoutine: watch(work.claimRoutine) }, systemContext, run: async () => {}, everyMs: HOUR_MS, concurrency: 1000 }));
+    startRoutineRunner({ work: { ...work, claimRoutine: watch(work.claimRoutine) }, systemContext, run: async () => {} }));
 }
 
 /**
@@ -142,7 +143,7 @@ export async function sweepAppJobs(knex, { pauseMs = 0 } = {}) {
   const { runtime, rules, systemContext } = await botsWork(knex);
   const jobs = await appJobs(runtime, rules);
   return sweep(pauseMs, (watch) =>
-    startAppJobRunner({ jobs: { ...jobs, claimNext: watch(jobs.claimNext) }, systemContext, notices: QUIET, run: async () => {}, everyMs: HOUR_MS, concurrency: 1000 }));
+    startAppJobRunner({ jobs: { ...jobs, claimNext: watch(jobs.claimNext) }, systemContext, notices: QUIET, run: async () => {} }));
 }
 
 /**

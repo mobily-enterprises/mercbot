@@ -4,8 +4,8 @@
 // and after its files, whether this machine has the toolbox and what it lacks, so a whole run where it doesn't shows
 // that its toolbox tests didn't run rather than passing them over among the skipped. Measured on the test machine usone
 // with the toolbox (two files at a time, 2026-11-29): the slowest file 27 s (shell.integration.test.js), then 20 s
-// (driveMount.test.js) and 18 s (fileMoves.integration.test.js), and the 12 files' times summed 127 s; the bounds are
-// about five times those.
+// (driveMount.test.js) and 18 s (fileMoves.integration.test.js), and the 12 files it had then summed 127 s (it has 14
+// since desktopApps.test.js and desktopFreeze.test.js came); the bounds are about five times those.
 import { testRun } from "./testRun.mjs";
 import { toolboxSentence } from "./toolbox.mjs";
 

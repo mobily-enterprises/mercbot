@@ -73,6 +73,6 @@ test("a period's group as people read it, and the check of a grouping by period"
   const tables = [{ id: "t1", key: "orders", label: "Orders", titleFieldId: "f1", fields: [field("f1", "name", "text"), field("f2", "ordered_on", "date"), field("f3", "amount", "money")] }];
   const app = (query) => ({ home: "s", screens: { s: { data: { q: query }, content: [{ type: "totals", label: "By month", rows: "=data.q" }] } } });
   assert.deepEqual(checkApp(app({ from: "orders", groupBy: "ordered_on", by: "month", sum: "amount" }), tables), []);
-  assert.match(JSON.stringify(checkApp(app({ from: "orders", groupBy: "name", by: "month" }), tables)), /needs groupBy to be a date field/u);
-  assert.match(JSON.stringify(checkApp(app({ from: "orders", groupBy: "ordered_on", by: "fortnight" }), tables)), /groups a date by day, week, month, year/u);
+  assert.deepEqual(checkApp(app({ from: "orders", groupBy: "name", by: "month" }), tables), [{ path: "screens.s.data.q.by", message: "needs groupBy to be a date field." }]);
+  assert.deepEqual(checkApp(app({ from: "orders", groupBy: "ordered_on", by: "fortnight" }), tables), [{ path: "screens.s.data.q.by", message: "groups a date by day, week, month, year." }]);
 });

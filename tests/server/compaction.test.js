@@ -30,7 +30,7 @@ test("a reply's transcript is replayed, with long results cut the same way every
   assert.equal(history.length, 4, "the person's message and the reply's three steps");
   assert.equal(history[1].content[0].toolName, "openWebPage");
   const result = history[2].content[0].output.value;
-  assert.ok(result.length < 6100 && result.endsWith("no longer shown]"));
+  assert.equal(result, `${"x".repeat(6000)}… [the rest of this result is no longer shown]`);
   assert.deepEqual(toModelHistory([answer(2, "x", transcript)]), toModelHistory([answer(2, "x", transcript)]), "deterministic");
   const routine = toModelHistory([{ id: "3", kind: "text", role: "bot", body: { text: "Done", trigger: "Routine: check the price", transcript: [{ role: "assistant", content: "Done" }] } }]);
   assert.deepEqual(routine.map((message) => message.role), ["user", "assistant"], "a routine run replays the prompt that started it");
@@ -40,5 +40,5 @@ test("a reply's transcript is replayed, with long results cut the same way every
   assert.match(text, /Bot used openWebPage\(\{"url":"https:\/\/example\.com"\}\)/u);
   assert.match(text, /Result of openWebPage: x{100}/u);
   assert.ok(!text.includes("x".repeat(900)), "the summariser reads results shortened");
-  assert.ok(estimateTokens(history) > 1500 && estimateTokens(history) < 2000);
+  assert.equal(estimateTokens(history), 1577);
 });

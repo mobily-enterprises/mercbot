@@ -15,7 +15,7 @@ database.
 ## Public contract
 
 - Settings per app, `apps.sending` { notify, email, account, daily }: owners and admins choose them
-  (`PUT …/apps/:slug/sending`, 403 for others; `GET` gives the settings, today's counts and, to them, the home's
+  (`PUT …/apps/:slug/sending`, 403 `apps_sending_manage_forbidden` for others; `GET` gives the settings, today's counts and, to them, the home's
   mailboxes); the mailbox must be one of the home's connected Gmail or Outlook accounts; the daily limit is 1 to 500
   (50). Refusals `apps_sending_daily_invalid`, `apps_sending_mailbox_unknown`, `apps_sending_mailbox_missing`. Audited.
 - `notify` (to "owners", the home's owners and admins, or members by id, up to 20; 1 to 1,000 characters, read as
@@ -30,6 +30,8 @@ database.
   added record as `record`, stored by ids) runs after its button's steps succeed, never in a preview
   (`submitSends.js`); on a public screen its formulas read only what visitors may read besides that record. The record
   stays whatever a send does: a refusal is said to a member and logged for a visitor.
+- The Logic tab's "What it sends by itself" says when its settings couldn't load, with Try again, instead of leaving
+  the section out (`AppLogic.vue`).
 - The bots make the sends (`mercbot.app-connected`, `genesis/program/bots/app-connected.md`): a notice is the home's
   main bot's message in each person's own chat with it; an email goes through Gmail's or Outlook's send, logged
   instead outside production (D-69).
@@ -37,4 +39,5 @@ database.
 ## Proved by
 
 - `tests/server/appsSending.integration.test.js`
+- `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/appsSending.test.js`

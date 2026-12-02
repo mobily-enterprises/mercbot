@@ -18,7 +18,7 @@ const push = ref(null);
 const loadFailed = ref(false);
 const thisEndpoint = ref("");
 const busy = ref(false);
-// What went wrong last, in the person's words, under the card.
+// What went wrong last, in the person's words, under the card, until the next change is made.
 const problem = ref("");
 const permission = ref(globalThis.Notification ? globalThis.Notification.permission : "unsupported");
 
@@ -88,6 +88,7 @@ async function stop() {
 }
 
 async function test() {
+  problem.value = "";
   try {
     if (await app.testNotification()) emit("notify", "Test notification sent");
     else problem.value = "Turn notifications on for this device first.";
@@ -97,6 +98,7 @@ async function test() {
 }
 
 async function forget(device) {
+  problem.value = "";
   try {
     if (device.id === thisDevice.value?.id) await app.stopNotifications(device.id);
     else push.value = await accountApi.removePushDevice(device.id);
@@ -110,6 +112,7 @@ async function forget(device) {
 async function save(changes) {
   const before = push.value.settings;
   push.value = { ...push.value, settings: { ...before, ...changes } };
+  problem.value = "";
   try {
     push.value = await accountApi.savePushSettings(changes);
   } catch (error) {

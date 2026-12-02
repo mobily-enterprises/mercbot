@@ -14,7 +14,7 @@ export function builderChanger(conversations, chatBots, botRoutines, personOrNul
    * The home's Builder changed (O26, D-112): in every app's chat the new Builder (`toBotId`) is seated after the bots
    * there, where it isn't already, and leads it (D-197: an app's chat is its Builder's), with the other bots' routines
    * there; the old one stays a member until someone removes it. Answers the ids of every app's chat, whose Builder each
-   * changed, for their lines. Four reads and writes, then two for each app's chat.
+   * changed, for their lines. The same few reads and writes however many app chats.
    * @param {{ toBotId: string }} change
    */
   return async function changeAppBuilder({ toBotId }, txOptions) {
@@ -40,15 +40,26 @@ export function builderChanger(conversations, chatBots, botRoutines, personOrNul
       });
     }
     // In each app's chat, the new Builder's seat there leads it, and the other bots' routines there go to it: its seats
-    // in one read, then the chat and its routines changed, one statement each.
+    // and the routines to move in one read each, then the chats and the routines changed in one statement each.
     const builderSeats = await chatBots.queryAll({ filters: { conversationIds: ids, botId: String(toBotId) }, fields: ["conversationId"] }, passedOn(txOptions));
-    for (const seat of builderSeats) {
-      const chatId = String(seat.conversationId);
-      await conversations.patch(chatId, { leadChatBotId: String(seat.id) }, { ...passedOn(txOptions), returning: "none" });
-      const others = seats
-        .filter((entry) => String(entry.conversationId) === chatId && String(entry.botId) !== String(toBotId))
-        .map((entry) => String(entry.id));
-      if (others.length) await botRoutines.patchWhere({ chatBotIds: others }, { chatBotId: String(seat.id) }, { ...passedOn(txOptions), returning: "none" });
+    const builderIn = new Map(builderSeats.map((seat) => [String(seat.conversationId), String(seat.id)]));
+    if (builderIn.size) {
+      await conversations.patchMany(
+        [...builderIn].map(([chatId, seatId]) => ({ id: chatId, leadChatBotId: seatId })),
+        { ...passedOn(txOptions), returning: "none" }
+      );
+    }
+    const chatOfOther = new Map(seats
+      .filter((seat) => String(seat.botId) !== String(toBotId) && builderIn.has(String(seat.conversationId)))
+      .map((seat) => [String(seat.id), String(seat.conversationId)]));
+    const routines = chatOfOther.size
+      ? await botRoutines.queryAll({ filters: { chatBotIds: [...chatOfOther.keys()] }, fields: ["chatBotId"] }, passedOn(txOptions))
+      : [];
+    if (routines.length) {
+      await botRoutines.patchMany(
+        routines.map((routine) => ({ id: String(routine.id), chatBotId: builderIn.get(chatOfOther.get(String(routine.chatBotId))) })),
+        { ...passedOn(txOptions), returning: "none" }
+      );
     }
     return ids;
   };

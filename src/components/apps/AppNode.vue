@@ -9,7 +9,7 @@ import { groupRows } from "./appLists.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { EVERY_GROUPS, isCalculated, progressPercent } from "@local/apps/shared";
-import { FIELD_REFERENCE, ICON_PATHS, dayText, groupLabel, isDay, refersToRemovedField, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, ICON_PATHS, dayText, groupLabel, isDay, listProblem, refersToRemovedField, showValue } from "./appRuntime.js";
 import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
@@ -178,8 +178,7 @@ const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/
 
 // A table with no rows says so with an icon (D-167): why it can't show, else nothing matched, else its own `empty`.
 const emptyState = computed(() => {
-  if (runtime.attention[queryName.value] === "private") return { icon: "$lock", text: "This list isn't available to you: its table is private." };
-  if (runtime.attention[queryName.value]) return { icon: "$warning", text: "This list needs attention: it uses a field that has been removed. Ask the Builder to tidy it." };
+  if (listProblem(runtime.attention[queryName.value])) return listProblem(runtime.attention[queryName.value]);
   if (list.value.search) return { icon: "$searchOff", text: "Nothing matches that search." };
   return { icon: "$inbox", text: props.node.empty || "Nothing here yet." };
 });

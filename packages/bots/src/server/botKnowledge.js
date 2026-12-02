@@ -5,7 +5,7 @@ import { z } from "zod";
 import { settledWithin } from "./backgroundWork.js";
 import { mayChangeBot } from "./botAdditions.js";
 import { BotsError } from "./botsError.js";
-import { fileText } from "./fileTools.js";
+import { TEXT_FILE_LIMIT, fileText } from "./fileTools.js";
 import { CHARS_PER_TOKEN, numbered, partSource } from "./knowledgePrompt.js";
 import { createCallerReaders } from "./records/recordRows.js";
 
@@ -38,6 +38,8 @@ const SEARCH_WORDS_CHARS = 1000;
 // How many parts are written in one statement, and how long a run holds a piece before another server may take it on.
 const PARTS_A_BATCH = 200;
 const LEASE_SECONDS = 120;
+// How often each serving server's loop looks for pieces to read.
+const INDEX_EVERY_MS = 5000;
 const TEXT_TITLE = "Pasted text";
 
 const tokensOf = (chars) => Math.ceil(chars / CHARS_PER_TOKEN);
@@ -266,25 +268,34 @@ export function createBotKnowledge({ records, files, meter, env, systemContext }
    */
   async function add(botId, input, options) {
     const row = await changeable(botId, options);
-    const pieces = await store.list(row.id, options);
-    const known = pieces.reduce((sum, piece) => sum + piece.chars, 0);
     const createdBy = personOf(options);
+    /** What it knows now and how many pieces, counted under the bot's lock with the piece's insert (whileBotHeld). */
+    const known = async (txOptions) => {
+      const pieces = await store.list(row.id, txOptions);
+      return { chars: pieces.reduce((sum, piece) => sum + piece.chars, 0), count: pieces.length };
+    };
     if (input?.file !== undefined) {
       const path = String(input.file || "");
       if (!path.startsWith("/files/bot/")) {
         throw new BotsError(400, "Add a file from the bot's folder for everyone using it (/files/bot).", { code: "bots_knowledge_file_place" });
       }
-      checkSize(0, known, pieces.length + 1);
       // The file must be there now; it's read in the background, on whichever server takes it.
       await files.store.existingFile(botFolder(row.workspace_id, row.id), path);
       const title = titleOf(input.title, "", path.split("/").pop());
-      await store.add({ botId: row.id, title, kind: "file", filePath: path, createdBy }, options);
+      await store.whileBotHeld(row.id, options, async (txOptions) => {
+        const now = await known(txOptions);
+        checkSize(0, now.chars, now.count + 1);
+        await store.add({ botId: row.id, title, kind: "file", filePath: path, createdBy }, txOptions);
+      });
     } else {
       const text = String(input?.text ?? "").trim();
       if (!text) throw new BotsError(400, "Paste the text it should know.", { code: "bots_knowledge_empty" });
       const chars = characters(text);
-      checkSize(chars, known, pieces.length + 1);
-      await store.add({ botId: row.id, title: titleOf(input.title, text, TEXT_TITLE), kind: "text", text, chars, createdBy }, options);
+      await store.whileBotHeld(row.id, options, async (txOptions) => {
+        const now = await known(txOptions);
+        checkSize(chars, now.chars, now.count + 1);
+        await store.add({ botId: row.id, title: titleOf(input.title, text, TEXT_TITLE), kind: "text", text, chars, createdBy }, txOptions);
+      });
     }
     indexer.wake();
     return list(botId, options);
@@ -307,11 +318,17 @@ export function createBotKnowledge({ records, files, meter, env, systemContext }
       if (piece.kind !== "text") throw new BotsError(400, "A file's text comes from the file: add the changed file instead.", { code: "bots_knowledge_file_text" });
       const text = String(input.text ?? "").trim();
       if (!text) throw new BotsError(400, "Paste the text it should know, or remove this instead.", { code: "bots_knowledge_empty" });
-      const others = (await store.list(row.id, options)).filter((other) => other.id !== piece.id);
-      checkSize(characters(text), others.reduce((sum, other) => sum + other.chars, 0), others.length + 1);
       changes.text = text;
     }
-    if (!(await store.change(row.id, id, changes, options))) throw notFound();
+    // A new text is counted under the bot's lock with its write, as an add is.
+    const changed = await store.whileBotHeld(row.id, options, async (txOptions) => {
+      if (changes.text !== undefined) {
+        const others = (await store.list(row.id, txOptions)).filter((other) => other.id !== piece.id);
+        checkSize(characters(changes.text), others.reduce((sum, other) => sum + other.chars, 0), others.length + 1);
+      }
+      return store.change(row.id, id, changes, txOptions);
+    });
+    if (!changed) throw notFound();
     if (changes.text !== undefined) indexer.wake();
     return list(botId, options);
   }
@@ -441,6 +458,9 @@ export function createBotKnowledge({ records, files, meter, env, systemContext }
       return { problem: "The file isn't in the bot's files any more. Add it again, or paste its text instead." };
     }
     const text = (await fileText(files, place, piece.filePath, file))?.trim();
+    if (text === undefined && file.stat.size > TEXT_FILE_LIMIT) {
+      return { problem: "This file is too big to read (over 32 MB). Split it into smaller files, or paste its text in parts." };
+    }
     if (text === undefined) {
       return { problem: "Mercbot can't read text from this kind of file. Add a document, PDF, spreadsheet, presentation or text file, or paste the text." };
     }
@@ -528,10 +548,10 @@ export function createBotKnowledge({ records, files, meter, env, systemContext }
       await settledWithin(running || Promise.resolve(), ms);
     }
 
-    /** Every serving server runs this loop; a piece added on another is taken within `everyMs`. */
-    function start({ everyMs = 5000 } = {}) {
+    /** Every serving server runs this loop; a piece added on another is taken within INDEX_EVERY_MS. */
+    function start() {
       stopped = false;
-      timer = setInterval(() => runDue(), everyMs);
+      timer = setInterval(() => runDue(), INDEX_EVERY_MS);
       timer.unref();
       runDue();
       return Object.freeze({ drain });

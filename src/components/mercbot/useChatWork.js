@@ -66,15 +66,23 @@ export function useChatWork({ store }) {
 
   // A long reply finishes on the server in the background. Its page waits for the events to say it's done, and asks
   // again every 30 seconds in case the server running it went away (another then takes it over).
+  // Each wait ends at the news or at its time, whichever comes first, and leaves nothing queued or timed behind it.
   const replyWaiters = new Map();
   function replyNews(chatId) {
-    for (const resolve of replyWaiters.get(chatId) || []) resolve();
-    replyWaiters.delete(chatId);
+    for (const done of [...(replyWaiters.get(chatId) || [])]) done();
   }
   function waitForReplyNews(chatId, ms) {
     return new Promise((resolve) => {
-      replyWaiters.set(chatId, new Set([...(replyWaiters.get(chatId) || []), resolve]));
-      setTimeout(resolve, ms);
+      const waiters = replyWaiters.get(chatId) || new Set();
+      replyWaiters.set(chatId, waiters);
+      const done = () => {
+        clearTimeout(timer);
+        waiters.delete(done);
+        if (!waiters.size && replyWaiters.get(chatId) === waiters) replyWaiters.delete(chatId);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      waiters.add(done);
     });
   }
 

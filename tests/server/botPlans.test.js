@@ -120,3 +120,13 @@ test("the plan before a change is told only as the server knows its bots", () =>
   assert.equal(planBefore(null), "");
   assert.equal(planBefore({ bots: Array.from({ length: 20 }, () => ({ library: "habit-tracker" })) }).split("; ").length, PLAN_LIMITS.bots);
 });
+
+// A library bot's line lists the skills it brings to its job: its Getting started skill (D-203), which every one has, is
+// how it starts, not a job, so no line names it.
+test("the planning call's catalogue lists each library bot's job skills, never its Getting started", () => {
+  const system = planSystem();
+  const pantry = GALLERY.find((template) => template.slug === "weekly-meal-planner");
+  const line = system.split("\n").find((entry) => entry.startsWith(`${pantry.slug} | `));
+  assert.equal(/ \| skills: ([^|]*) \| /u.exec(line)?.[1], pantry.skills.slice(1).map((skill) => skill.name).join(", "));
+  assert.doesNotMatch(system, /skills: [^|]*Getting started/u);
+});

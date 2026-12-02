@@ -121,7 +121,10 @@ The suites follow JSKIT's test rules: [Test files run in parallel](https://mobil
 The database and browser tests never write to `TEST_DB_NAME` itself. A run prepares a template beside it
 (`<TEST_DB_NAME>_tpl`): migrated and seeded with three test users once, and rebuilt only when a migration or the seed
 changes. Each test file and each browser worker then gets its own copy (`CREATE DATABASE … TEMPLATE`), dropped when
-the run ends, so files never see each other's rows. The database user needs `CREATEDB`, which Vibe64's development
+the run ends, so files never see each other's rows. A copy's name carries a mark of the machine and the run's process
+(`<TEST_DB_NAME>_<host>r<pid>_<part>`), so a run drops only its own copies and those of this machine's runs that have
+ended, never another machine's sharing the server. The unit suite opens no database at all: its files run without the
+database settings (`withoutDatabases`, `tests/support/testEnv.mjs`). The database user needs `CREATEDB`, which Vibe64's development
 databases have. Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `TEST_DB_NAME`, in the environment or `.env`.
 A test that connects refuses unless `DB_NAME` is `TEST_DB_NAME` (`tests/support/testDatabase.mjs`), so a file run with
 the development `.env` never migrates or writes the development database.

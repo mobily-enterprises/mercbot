@@ -20,13 +20,15 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
 - A watch (`app_watches`) belongs to a bot in the chat it was made in (its seat, `chat_bot_id`, D-112) and runs as
   the person who made it (`created_by`, R4): a table, `on` create/update/any, an optional CEL condition over the
   record's fields (bare or `row.x`), `before` and `changed`, and instructions; its name is its own among that bot's
-  watches in that chat. Bots make and manage them with `watch_*` tools; people list, pause, resume or remove the ones
+  watches in that chat. Its maker must be able to read the table: a watch on a private table they can't read is
+  refused (403 `apps_table_private`, D-138). Bots make and manage them with `watch_*` tools; people list, pause, resume or remove the ones
   in the chats they can open (`/api/w/:slug/apps/watches[?bot=]`, the row policy of the watch's chat; one in a chat
   they can't open is 404). Taking the bot out of the chat, or deleting the chat, deletes its watches there.
 - Every serving server runs the evaluation loop. A watch is claimed with SKIP LOCKED and reads
   `audit_events` between its cursor and the transaction horizon (`pg_snapshot_xmin`), so every
   change is seen exactly once even when transactions commit out of order. The changed records
-  are read together (`gate.getMany`), so the claim's lock is short at any size. Matches become one
+  are read together (`gate.getMany`), so the claim's lock is short at any size, and as the watch's maker (D-138), so
+  it fires on a private table they may read. Matches become one
   task per claim (20 records shown, the rest counted). Changes made by the watch's own run never
   fire it. It runs at most 30 times an hour (D-134): at each firing its limit counts its runs in the hour and its
   tasks still waiting (`repository.waitingTasks`, the `ix_app_jobs_waiting_watch` index), so a backlog in the shared

@@ -39,8 +39,9 @@ const WALK_LIMIT = 5000;
 // thousands of files on the shared volume waited for each in turn.
 const STAT_BATCH = 32;
 // The folders at the volume's top that Mercbot keeps there: homes' files, command outputs, chats' computers' files,
-// profile pictures and the usage archive (account retention.js). A private folder (privateFolder) is never one of them.
-const STORE_FOLDERS = new Set(["homes", "runs", "rooms", "profile-pictures", "usage-archive"]);
+// bots' working folders (workFolders.js), profile pictures and the usage archive (account retention.js). A private
+// folder (privateFolder) is never one of them.
+const STORE_FOLDERS = new Set(["homes", "runs", "rooms", "work", "profile-pictures", "usage-archive"]);
 const PRIVATE_NAME = /^[a-z][a-z0-9-]{2,40}$/u;
 
 export class FilesError extends AppError {

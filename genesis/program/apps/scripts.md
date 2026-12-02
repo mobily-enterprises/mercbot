@@ -34,6 +34,7 @@ everything they read or write goes through the data gate, audited as the script.
 - `packages/apps/src/shared/rhythm.js`
 - `packages/apps/src/shared/route.js`
 - `packages/bots/src/server/appTools.js`
+- `packages/apps/src/shared/computerCheck.js`
 
 ## Public contract
 
@@ -48,12 +49,14 @@ everything they read or write goes through the data gate, audited as the script.
   public screens, where it runs with the visitor's access and reaches only what the app lists,
   D-66), `rule` (settings `{ table, on }`; runs inside the data gate before every
   create and update by anyone; `{ refuse }` stops the save with that message, `{ set }` fills
-  fields; a failing rule stops the save; rules only read), `function` (settings `{ params }`; pure
+  fields; a failing rule stops the save; rules only read; a save in a transaction runs its rules in it, seeing what
+  the transaction wrote, D-200), `function` (settings `{ params }`; pure
   and synchronous; formulas call it by key on the server and in the browser, never in filters),
   `job` (settings `{ every, at, day, days, dayOfMonth, timeZone }`, `every` 15min, hour, day, week or month
   (`scriptSchedule.js`, described in words by `shared/schedules.js` `jobSchedule`), or `{ watch: { table, on, condition } }`,
   given up to 100 changes a run with how many more; claimed
-  once across servers by the watches loop; a job's own writes don't set it off again). A removed app's jobs and rules
+  once across servers by the watches loop; a job's own writes don't set it off again; the changed records are read as
+  the job's person, D-138, so it sees a private table's changes only when they may read it). A removed app's jobs and rules
   don't run (D-149): the timetable and watch claims and the rules a save runs read only `appLive` scripts
   (`platformTables.js`, through the apps' join source), and bringing the app back starts its jobs from then on
   (`jobsRestarter`: each timetable's next slot from now, each watch from the change horizon).
@@ -70,7 +73,8 @@ everything they read or write goes through the data gate, audited as the script.
   already has, and on `records.query` each group's `title` from one read of the linked table (`gate.getMany`);
   without it records keep their shape. A table with a field called `titles` refuses it.
 - `web.fetch(url, options)` reaches only https origins on the home's list (`app_web_access`,
-  owners and admins: `GET /api/w/:slug/apps-scripts`, `PUT /api/w/:slug/apps-web-access`), never
+  owners and admins: `GET /api/w/:slug/apps-scripts`, `PUT /api/w/:slug/apps-web-access`, else 403
+  `apps_web_access_manage_forbidden`), never
   private addresses (checked on the connected address), no redirects, 10 s and 1 MB per call;
   secret headers are sealed with `MERCBOT_VAULT_KEY`, added by the server and never shown again.
   In a test copy (`APP_ENV` development, test or staging, D-69, D-87) any method but GET is logged,
@@ -81,7 +85,8 @@ everything they read or write goes through the data gate, audited as the script.
   opens; a row says what the script does, its key, its kind as a chip and its last run from now ("OK · 2 h ago",
   "Failed · 5 min ago" in the error colour with its icon, "Not run yet", "Runs in formulas"), the full time in its
   title; then the web addresses above.
-- Owners and admins switch a script off and on (`PUT /api/w/:slug/apps/:app/scripts/:key/enabled`,
+- Owners and admins switch a script off and on (`PUT /api/w/:slug/apps/:app/scripts/:key/enabled`, else 403
+  `apps_script_switch_forbidden`,
   the Logic tab's Turn off): a switched-off rule stops checking saves, a switched-off button or
   data script says so in place, and a job stops running. The Builder removes one with
   `script_remove` when the person agrees.
@@ -179,3 +184,5 @@ everything they read or write goes through the data gate, audited as the script.
 - `tests/server/appsBotFunctions.integration.test.js`
 - `tests/server/appsEvery.test.js`
 - `tests/server/appsEvery.integration.test.js`
+- `tests/client/appsScripts.vitest.js`
+- `tests/server/ownerOnlyRoutes.test.js`

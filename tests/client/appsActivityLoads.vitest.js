@@ -1,0 +1,55 @@
+import { describe, expect, it, vi } from "vitest";
+import { bareMount } from "./bareMount.js";
+
+// The audit trail (D-35) as its filters change: what it shows is the last filter's answer, whichever answers last, and a
+// read that fails says so rather than "No changes yet.". The activity route answers only when the test says.
+const calls = vi.hoisted(() => ({ reads: [] }));
+vi.mock("@jskit-ai/http-web/client/components/SelectField", () => ({ default: { render: () => null } }));
+vi.mock("../../src/components/apps/appsApi.js", () => ({
+  appsApi: {
+    tables: async () => ({ tables: [] }),
+    list: async () => ({ apps: [] }),
+    activity: (filters) => new Promise((resolve, reject) => calls.reads.push({
+      filters,
+      answer: (id) => resolve({ events: [{ id, action: "create", tableId: "t", recordId: "1", at: "2026-12-01T10:00:00Z" }], actors: [] }),
+      fail: () => reject(Object.assign(new Error("Server error"), { status: 500 }))
+    }))
+  }
+}));
+
+const { default: AppsActivity } = await import("../../src/components/apps/AppsActivity.vue");
+const settle = async () => {
+  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
+};
+
+describe("the activity list as its filters change", () => {
+  it("shows the last filter's changes, even when an earlier filter answers last", async () => {
+    calls.reads.length = 0;
+    const list = bareMount(AppsActivity);
+    await settle();
+    calls.reads[0].answer("first");
+    await settle();
+    list.setup.filterTable = "contacts";
+    await settle();
+    list.setup.filterTable = "todos";
+    await settle();
+    expect(calls.reads.map((read) => read.filters.table)).toEqual([null, "contacts", "todos"]);
+    calls.reads[2].answer("todos-event");
+    await settle();
+    calls.reads[1].answer("contacts-event");
+    await settle();
+    expect(list.setup.events.map((event) => event.id)).toEqual(["todos-event"]);
+    list.unmount();
+  });
+
+  it("says the changes couldn't load when the read fails, never that there are none", async () => {
+    calls.reads.length = 0;
+    const list = bareMount(AppsActivity);
+    await settle();
+    calls.reads[0].fail();
+    await settle();
+    expect(list.setup.problem).toBe("The changes couldn't load. Try again.");
+    expect(list.setup.loading).toBe(false);
+    list.unmount();
+  });
+});

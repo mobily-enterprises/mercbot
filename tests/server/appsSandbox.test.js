@@ -6,13 +6,25 @@ import { runFunction } from "../../packages/apps/src/shared/sandbox.js";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { __testables as webAccessTestables, createWebAccess } from "../../packages/apps/src/server/webAccess.js";
 import { __testables as scriptsTestables } from "../../packages/apps/src/server/scripts.js";
+import { moduleClock } from "../support/moduleClock.mjs";
 
 const { isPrivateAddress, originOf } = webAccessTestables;
 const { nextSlot } = scriptsTestables;
+// The pool's wall clock (scriptPool.js) runs on a clock the test moves; the sandbox's own CPU limit on the real one.
+const POOL = "apps/src/server/scriptPool.js";
+/** A host call's stand-in that never answers, and a promise of its first call. */
+function unanswered() {
+  let heard;
+  const called = new Promise((resolve) => {
+    heard = resolve;
+  });
+  return { called, call: () => (heard(), new Promise(() => {})) };
+}
 
 // The script sandbox (D-35): runaway scripts are stopped without affecting the server, only JSON
 // crosses, host calls are answered one at a time, and the pool keeps working afterwards.
 test("scripts run sealed off, and runaway ones are stopped", async (context) => {
+  const clock = moduleClock(context, POOL);
   const pool = createScriptPool({ warm: 1, size: 2 });
   context.after(() => pool.close());
   const calls = [];
@@ -43,7 +55,11 @@ test("scripts run sealed off, and runaway ones are stopped", async (context) => 
   // Running out of time while answers keep coming is "ran too long", not "never happens".
   await failure("async function main() { let n = 0; for (;;) { n += (await records.list('x')).length; for (let i = 0; i < 2000; i += 1) n += i } }", /ran too long/u);
   // A worker stuck past its wall time is replaced; the next run still works.
-  await failure("async function main() { await records.list('slow') }", /longer than 1 seconds/u, { wallMs: 1000, call: () => new Promise(() => {}) });
+  const slow = unanswered();
+  const stuck = run("async function main() { await records.list('slow') }", { wallMs: 1000, call: slow.call }).catch((error) => error);
+  await slow.called;
+  await clock.advance(1000);
+  assert.match((await stuck).message, /longer than 1 seconds/u);
   assert.equal((await run("function main() { return 'fine' }")).value, "fine");
 });
 
@@ -122,14 +138,32 @@ test("a script's saved tests sort a list as a live run does, a sort given as a l
 // A program on the computer (D-146) keeps its own time limit: while a script waits for one, its wall clock stands still,
 // and it runs on once the answer comes; any other call's wait counts.
 test("a script's wall clock stops while the computer runs its program", async (context) => {
+  const clock = moduleClock(context, POOL);
   const pool = createScriptPool({ warm: 1, size: 1 });
   context.after(() => pool.close());
-  const slow = () => new Promise((resolve) => setTimeout(() => resolve({ exitCode: 0 }), 600));
-  const run = (group) => pool.run({
+  const run = (group, call) => pool.run({
     code: `async function main() { const answer = await ${group}.run(); return answer.exitCode; }`,
     input: null, cpuMs: 300, memory: 16 * 1024 * 1024, wallMs: 300, untimed: ["computer"],
-    host: { [group]: { run: true } }, call: slow
+    host: { [group]: { run: true } }, call
   });
-  assert.equal((await run("computer")).value, 0);
-  await assert.rejects(run("web"), /longer than 0 seconds/u);
+  // The program takes twice the script's wall time; the script runs on once it answers.
+  let answer;
+  let heard;
+  const called = new Promise((resolve) => {
+    heard = resolve;
+  });
+  const computer = run("computer", () => new Promise((resolve) => {
+    answer = () => resolve({ exitCode: 0 });
+    heard();
+  }));
+  await called;
+  await clock.advance(600);
+  answer();
+  assert.equal((await computer).value, 0);
+  // Another call's wait counts.
+  const web = unanswered();
+  const waited = run("web", web.call).catch((error) => error);
+  await web.called;
+  await clock.advance(300);
+  assert.match((await waited).message, /longer than 0 seconds/u);
 });

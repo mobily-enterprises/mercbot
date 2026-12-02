@@ -277,18 +277,18 @@ test("Gmail, Google Calendar, Contacts and Drive, Outlook and OneDrive send ever
     "/me/drive/recent": [200, { value: [{ id: "d1", name: "Notes.docx", file: {}, lastModifiedDateTime: "2026-11-19T08:00:00Z" }] }]
   });
   const uses = [
-    ["Gmail", (key) => searchEmail(key, "from:air")],
-    ["Google Calendar", (key) => calendarEvents(key, { from: "2026-11-19", to: "2026-11-20", timeZone: "UTC" })],
-    ["Google Contacts", (key) => google.findContacts(key, "Ana")],
-    ["Google Drive", (key) => google.recentFiles(key, 5)],
-    ["Outlook", (key) => microsoft.searchEmail(key, "in:inbox newer_than:7d")],
-    ["OneDrive", (key) => microsoft.recentFiles(key, 5)]
+    ["Gmail", (key) => searchEmail(key, "from:air"), 1],
+    ["Google Calendar", (key) => calendarEvents(key, { from: "2026-11-19", to: "2026-11-20", timeZone: "UTC" }), 2],
+    ["Google Contacts", (key) => google.findContacts(key, "Ana"), 2],
+    ["Google Drive", (key) => google.recentFiles(key, 5), 1],
+    ["Outlook", (key) => microsoft.searchEmail(key, "in:inbox newer_than:7d"), 1],
+    ["OneDrive", (key) => microsoft.recentFiles(key, 5), 1]
   ];
-  for (const [app, use] of uses) {
+  for (const [app, use, requests] of uses) {
     const before = calls.length;
     const key = appKey(`key-${app}`, { app });
     await use(key);
-    assert.ok(calls.length > before, `${app} was asked`);
+    assert.equal(calls.length - before, requests, `${app} was asked`);
     assert.equal(key.sent, calls.length - before, `every ${app} request went through the account's paced fetch`);
     assert.ok(key.turns.rows.get(`key-${app}`)?.nextAt, `${app}'s requests took the account's turns`);
   }
@@ -309,7 +309,7 @@ test("a busy Google or Microsoft answer stops at once and says when to try again
   assert.equal(calls.length, 1, "while Gmail asked to wait, nothing more is sent to it");
 
   const contacts = appKey("c", { app: "Google Contacts" });
-  await assert.rejects(google.findContacts(contacts, "Ana"), { code: "integrations_app_busy", message: /^Google Contacts is busy: try again in \d+ s\./u });
+  await assert.rejects(google.findContacts(contacts, "Ana"), { code: "integrations_app_busy", message: "Google Contacts is busy: try again in 5 s. Nothing was done." });
   assert.equal(calls.filter((call) => call.url.includes("searchContacts")).length, 2, "Google's rate-limit refusal is waited out once, then reported");
 
   const outlook = appKey("o", { app: "Outlook" });

@@ -250,7 +250,7 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
     }
     for (const found of appAccounts) await connections.withdraw(found, options);
     await homePlugins.withTransaction(passedOn(options), async (txOptions) => {
-      for (const found of appAccounts) await accounts.deleteAccount(found, txOptions);
+      await accounts.deleteAccounts(appAccounts, txOptions);
       await homePlugins.deleteWhere({ pluginId: entry.id }, passedOn(txOptions));
     });
     return list(options);

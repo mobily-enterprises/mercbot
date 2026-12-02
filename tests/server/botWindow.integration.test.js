@@ -14,8 +14,9 @@ import { memberOptions } from "../support/botRecords.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-// Summaries early enough that 2,000 earlier messages, read from a room's beginning, would need one before a reply.
-const limits = { ...LIMITS, compactAt: 4000, summariseNowAt: 4000, keepTurns: 2, keepTokens: 400, minTokens: 50 };
+// A long room's lines: 2,000 of them, read from its beginning, are past the summaries' summariseNowAt (JSKIT's
+// SUMMARY_LIMITS, four characters a token), so a reply reading them would need a summary first.
+const LONG_LINE = ` ${"About the garden and the week ahead. ".repeat(Math.ceil((LIMITS.summariseNowAt * 4) / 2000 / 37))}`;
 const JOINED = "Ada joined. It reads the last 30 messages; ask it to read further back.";
 
 /**
@@ -27,7 +28,6 @@ async function setup(context, { writeMemory } = {}) {
   const seen = [];
   const calls = { summaries: 0, replies: 0 };
   const kit = await startChatTurns(context, {
-    compactionLimits: limits,
     summarize: async () => {
       calls.summaries += 1;
       return "SUMMARY";
@@ -42,10 +42,10 @@ async function setup(context, { writeMemory } = {}) {
   const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
   const [ada] = await botsOf(kit, homeId, pat, ["Ada"]);
   const as = memberOptions({ userId: pat, homeId, role: "owner", permissions: ["workspace.settings.update"] });
-  /** A room with `earlier` messages in all, its start line first, the rest Pat's "line-N" (from 1). */
-  const room = async (title, earlier) => {
+  /** A room with `earlier` messages in all, its start line first, the rest Pat's "line-N" (from 1), each followed by `more`. */
+  const room = async (title, earlier, more = "") => {
     const { chat } = await kit.chats.create({ title }, as);
-    const rows = Array.from({ length: earlier - 1 }, (_, index) => ({ userId: pat, body: { text: `line-${String(index + 1).padStart(4, "0")} of ${title}`, authorName: "Pat" } }));
+    const rows = Array.from({ length: earlier - 1 }, (_, index) => ({ userId: pat, body: { text: `line-${String(index + 1).padStart(4, "0")} of ${title}${more}`, authorName: "Pat" } }));
     for (let start = 0; start < rows.length; start += 500) await seedMessages(kit.knex, { homeId, chatId: chat.id, rows: rows.slice(start, start + 500) });
     return chat.id;
   };
@@ -161,8 +161,8 @@ test("a bot's memory of a room it joined late starts from its start, not the roo
 
 test("joining a long room makes no model call over the history before its start: the same calls at 30 messages and at 2,000", async (context) => {
   const { kit, calls, ada, as, room, startOf, ask } = await setup(context);
-  const measured = async (title, earlier) => {
-    const chat = await room(title, earlier);
+  const measured = async (title, earlier, more) => {
+    const chat = await room(title, earlier, more);
     await kit.chats.addBot(chat, ada, as);
     const before = { ...calls };
     await ask(chat);
@@ -173,7 +173,7 @@ test("joining a long room makes no model call over the history before its start:
     return { replies: calls.replies - before.replies, summaries: calls.summaries - before.summaries, queued, start: await startOf(chat) };
   };
   const short = await measured("Short", 30);
-  const long = await measured("Long", 2000);
+  const long = await measured("Long", 2000, LONG_LINE);
   assert.equal(short.start, null);
   assert.notEqual(long.start, null);
   assert.deepEqual({ ...long, start: null }, { ...short, start: null }, "the same model calls at 2,000 earlier messages as at 30");

@@ -11,8 +11,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-// Each step without the minutes a real request waits between its turns.
-const FAST = { retryMs: 200, resumeMs: 200, nextTurnMs: 200 };
 const CANARY = /CANARY-[a-z-]+/gu;
 const BRIEF = "Look up the market's opening hours on its website.";
 
@@ -21,7 +19,6 @@ test("the asked bot sees only the brief, answers in the asking chat, and never u
   const browsed = [];
   const ids = {};
   const kit = await startChatTurns(context, {
-    requestLimits: FAST,
     computer: {
       browse: async (computerId, url) => {
         browsed.push(String(computerId));
@@ -51,8 +48,11 @@ test("the asked bot sees only the brief, answers in the asking chat, and never u
   const as = kit.as(pat, homeId);
   const sent = await kit.turns.chat.sendMessage(chat, { text: "Ask the Builder when the market opens" }, as);
   await kit.turns.chat.reply(chat, { afterMessageId: sent.messages.at(-1).id }, undefined, as);
-  // Its steps run until none is left, each when it comes due, by the database's clock; 10 s of waiting in all.
-  let waited = 0;
+  // Its steps run until none is left, each when it comes due at its real length (REQUEST_LIMITS), on the requests' clock,
+  // which the test moves: their times (run_after, lease_until and deadline_at, read against the database's now() by
+  // botRequests.js's claim) move back by the wait, with nothing running meanwhile, as if that time had passed; 2 minutes
+  // of it in all.
+  let moved = 0;
   for (let round = 0; round < 40; round += 1) {
     await kit.drain();
     await kit.turns.requests.runDue();
@@ -61,13 +61,18 @@ test("the asked bot sees only the brief, answers in the asking chat, and never u
       kit.knex.raw("count(*)::int as pending"),
       kit.knex.raw("ceil(greatest(0, extract(epoch from min(greatest(run_after, coalesce(lease_until, run_after))) - now()) * 1000))::int as ms")
     );
-    if (!pending || waited + ms > 10_000) break;
-    waited += ms;
-    await new Promise((resolve) => setTimeout(resolve, ms + 1));
+    if (!pending || moved + ms > 120_000) break;
+    moved += ms;
+    const back = kit.knex.raw("make_interval(secs => ?)", [(ms + 1) / 1000]);
+    await kit.knex("bot_requests").where({ conversation_id: chat }).update({
+      run_after: kit.knex.raw("run_after - ?", [back]),
+      lease_until: kit.knex.raw("lease_until - ?", [back]),
+      deadline_at: kit.knex.raw("deadline_at - ?", [back])
+    });
   }
 
   // Only the brief: no message of the asking chat, nor of any other chat, reached the asked bot's model.
-  assert.ok(seen.length, "the asked bot had its turn");
+  assert.equal(seen.length, 1, "the asked bot had its turn");
   for (const input of seen) {
     assert.deepEqual(input.match(CANARY) ?? [], [], "nothing of the asking chat or the bot's other chats");
     assert.ok(input.includes(BRIEF), "the brief, whole");

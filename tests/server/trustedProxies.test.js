@@ -32,6 +32,11 @@ test("anyone else's X-Forwarded-For is not believed", async () => {
 });
 
 test("a TRUSTED_PROXIES that would believe everyone stops the start", () => {
-  assert.throws(() => trustedProxies({ TRUSTED_PROXIES: "true" }), /TRUSTED_PROXIES/u);
-  assert.throws(() => trustedProxies({ TRUSTED_PROXIES: "2" }), /TRUSTED_PROXIES/u);
+  const fix = "List the addresses or ranges of the proxies in front of the server, comma-separated, such as TRUSTED_PROXIES=loopback,10.0.0.5 or TRUSTED_PROXIES=10.0.0.0/24.";
+  assert.throws(() => trustedProxies({ TRUSTED_PROXIES: "true" }), {
+    message: `TRUSTED_PROXIES=true believes every request's X-Forwarded-For, so any client could choose its own address. ${fix}`
+  });
+  assert.throws(() => trustedProxies({ TRUSTED_PROXIES: "2" }), {
+    message: `TRUSTED_PROXIES=2 is a hop count, which believes X-Forwarded-For from whoever sends it, so any client could choose its own address. ${fix}`
+  });
 });

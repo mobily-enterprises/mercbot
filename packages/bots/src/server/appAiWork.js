@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { generateOnce } from "@jskit-ai/agent/server";
 import { refusalOf } from "@local/account/meter";
-import { PICTURES_NOT_SET_UP, canMakePictures, makePicture, pictureRefusal } from "./pictureMaker.js";
+import { PICTURES_NOT_SET_UP_FOR_PERSON, canMakePictures, makePicture, pictureRefused } from "./pictureMaker.js";
 import { RunTakenOver } from "./runLease.js";
 
 // AI work apps' scripts queued (D-136, the apps' scriptAi.js), done by the bots' app job runner as the person whose
@@ -15,7 +15,7 @@ import { RunTakenOver } from "./runLease.js";
 //   over goes on from the first item without an answer.
 // - ai_picture: a picture made from a prompt with the home's picture model, checked as a bot's pictures are, and saved
 //   into a record's files field.
-// What can't go on fails the job with why, for the app's Logic tab.
+// What can't go on fails the job with why, for the app's Logic tab: words for the person who reads it there.
 const KEPT_TURNS = 3;
 const ANSWER_CHARS = 4000;
 
@@ -98,24 +98,26 @@ export function createAppAiWork({ model, meter, records, apps, files, env, syste
 
   async function runPicture(job) {
     const { home, person, asPerson, bot, ctx, who } = await partsOf(job);
-    if (!canMakePictures(env)) return failWith(job, PICTURES_NOT_SET_UP, asPerson);
+    // Every refusal names the bot whose picture it was.
+    const unmade = (why) => failWith(job, `${bot?.name || "The bot"} couldn't make the picture: ${why}`, asPerson);
+    if (!canMakePictures(env)) return unmade(PICTURES_NOT_SET_UP_FOR_PERSON);
     const [target] = job.steps || [];
     const whose = { workspaceId: home, userId: person, botId: String(job.botId), conversationId: null, chatBotId: null };
     const folder = await mkdtemp(path.join(tmpdir(), "mercbot-app-picture-"));
     try {
       await meter.track(who, async () => {
         const asked = await files.media.checkText({ text: job.prompt, origin: "picture_prompt", ...whose });
-        if (asked.verdict !== "allow") throw new Error(pictureRefusal("prompt", asked));
+        if (asked.verdict !== "allow") throw pictureRefused("prompt", asked);
         const picture = await makePicture(env, job.prompt);
         const name = `${job.prompt.toLowerCase().replace(/[^\w\s-]/gu, "").trim().replace(/\s+/gu, "-").slice(0, 50) || "picture"}.png`;
         const checked = await files.media.check({ bytes: picture.data, origin: "picture", ...whose, path: `/apps/${name}` });
-        if (checked.verdict !== "allow") throw new Error(pictureRefusal("picture", checked));
+        if (checked.verdict !== "allow") throw pictureRefused("picture", checked);
         const source = path.join(folder, name);
         await writeFile(source, picture.data);
         await apps.gate.attachFile(ctx, target.table, target.id, target.into, { source, name, type: picture.type || "image/png" });
       });
     } catch (error) {
-      await failWith(job, refusalOf(error) ? error.message : `${bot?.name || "The bot"} couldn't make the picture: ${error.message}`, asPerson);
+      await unmade(error.forPerson ?? error.message);
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

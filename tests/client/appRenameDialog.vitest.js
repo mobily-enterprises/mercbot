@@ -53,6 +53,17 @@ describe("renaming an app", () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  it("sends a name pressed twice while it saves once", async () => {
+    api.sent = [];
+    globalThis.window ??= new EventTarget();
+    const { emitted } = await dialog(async (setup) => {
+      setup.name = "Study: maths";
+      await Promise.all([setup.rename(), setup.rename()]);
+    });
+    expect(api.sent).toEqual([["study-2", "Study: maths"]]);
+    expect(emitted).toEqual([["renamed", "Study: maths"]]);
+  });
+
   it("sends nothing for an empty name or one over 80 characters, saying why", async () => {
     api.sent = [];
     const { emitted, seen } = await dialog(async (setup, shown) => {

@@ -12,23 +12,36 @@ const LISTS = [
   { behaviour: "allow", title: "Allow without asking", text: "Carry on without asking when an action matches one of these rules.", placeholder: "e.g. add events to my calendar" }
 ];
 const policy = ref(null);
+// The rules didn't load: said in place, with Try again.
+const loadFailed = ref(false);
 const saving = ref(false);
 const adding = ref("");
 const draft = ref("");
 const inputs = ref({});
 
+/** Saves a change, showing the rules the server answers; answers whether it saved (a refusal is told as a failure). */
 async function run(work) {
   saving.value = true;
   try {
     policy.value = await work();
+    return true;
   } catch (error) {
     emit("failure", error);
+    return false;
   } finally {
     saving.value = false;
   }
 }
 
-onMounted(() => run(() => botsApi.policy()));
+async function load() {
+  loadFailed.value = false;
+  try {
+    policy.value = await botsApi.policy();
+  } catch {
+    loadFailed.value = true;
+  }
+}
+onMounted(load);
 
 function setAutoReview(value) {
   run(() => botsApi.setAutoReview(value));
@@ -44,8 +57,8 @@ async function startAdding(behaviour) {
 async function add() {
   const action = draft.value.trim();
   if (!action || saving.value) return;
-  await run(() => botsApi.addRule({ action, behaviour: adding.value }));
-  adding.value = "";
+  // A refused rule keeps its words in the open field, to put right or try again.
+  if (await run(() => botsApi.addRule({ action, behaviour: adding.value }))) adding.value = "";
 }
 
 function remove(rule) {
@@ -96,6 +109,12 @@ function remove(rule) {
       <p v-else class="mb-perm__empty">No rules yet.</p>
     </template>
   </section>
+  <div v-else-if="loadFailed" class="mb-set-card">
+    <div class="mb-set-row" role="alert">
+      <span class="mb-set-row__text"><span class="mb-set-row__description">Your permission rules didn't load.</span></span>
+      <button type="button" class="mb-set-pill" @click="load">Try again</button>
+    </div>
+  </div>
 </template>
 
 <style scoped>

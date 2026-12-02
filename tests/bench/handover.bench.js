@@ -1,4 +1,4 @@
-// Real-model regression checks for hand-overs (D-14). They call DeepSeek, so they run
+// Real-model regression checks for hand-overs (D-14). They call the chat AI, so they run
 // on demand with `npm run bench`, not in `npm run verify`. Each case runs several times.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -9,6 +9,8 @@ import { turnDoubles } from "../support/botDoubles.mjs";
 
 const RUNS = Number(process.env.BENCH_RUNS) || 3;
 const bot = { id: "bench", name: "Muse" };
+// The bot's seat in a private chat it leads, so it has the chat's computer (D-197), as buildTools takes it.
+const SEAT = Object.freeze({ id: "bench", workspace_id: "1", user_id: "1", chat_id: "1", chat_bot_id: "1", chat: { id: "1", kind: "private" } });
 
 function state({ awake = false, url = "", waiting = "" } = {}) {
   return [
@@ -31,7 +33,7 @@ async function run(timeline, currentState) {
     browse: async (_botId, url) => { calls.push("browse"); return { url, title: "GitHub", text: "Sign in to GitHub", screenshot: "x" }; },
     act: async () => { calls.push("act"); return { success: true, message: "", url: "", title: "", screenshot: "x" }; }
   };
-  const tools = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer, userId: 1, botId: "bench" }));
+  const tools = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer, seat: SEAT }));
   await generateReply(bot, timeline, tools.tools, currentState, "", { languageModel: createChatModel(process.env) });
   return { handover: tools.after.some((message) => message.kind === "handover"), calls };
 }

@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { createRuntime } from "../../packages/apps/src/server/runtime.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 import { createTableCatalog } from "../../packages/apps/src/server/tableCatalog.js";
+import { createWatches } from "../../packages/apps/src/server/watches.js";
+import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 
 // Private tables (D-138), on the test database: owners and admins choose who may read and who may change a table's
 // records, and every way in keeps to it, for a member who isn't allowed, a named person and an admin: the data gate's
@@ -39,7 +42,7 @@ test("a private table's records reach only whom its owners chose, every way in, 
     trustMs: Infinity,
     beforeSave: (...args) => scripts.beforeSave(...args)
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, homeBots: async () => [] });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());
   const runtime = createRuntime({ apps, gate, scripts, practices });
   const owner = { type: "person", id: String(userId), name: "Pat" };
@@ -119,11 +122,12 @@ test("a private table's records reach only whom its owners chose, every way in, 
   const runJob = async (person) => {
     await knex("app_scripts").where({ key: "nightly_pay", draft: false }).update({ runs_as_user_id: person, next_run_at: new Date(Date.now() - 1000) });
     await scripts.runDue({ matchChanges: async () => [] });
-    return (await knex("app_script_runs").join("app_scripts", "app_scripts.id", "app_script_runs.script_id").where({ "app_scripts.key": "nightly_pay" }).orderBy("app_script_runs.id", "desc").first("app_script_runs.ok")).ok;
+    return (await knex("app_script_runs").join("app_scripts", "app_scripts.id", "app_script_runs.script_id").where({ "app_scripts.key": "nightly_pay" }).orderBy("app_script_runs.id", "desc").first("app_script_runs.ok", "app_script_runs.error"));
   };
-  assert.equal(await runJob(ann), true, "as Ann, it reads");
-  assert.equal(await runJob(kim), false, "as Kim, it's refused");
-  assert.equal(await runJob(null), false, "with no person, it's refused");
+  const refused = { ok: false, error: "Error: Salaries is private: only owners, admins and 1 person can see its records." };
+  assert.deepEqual(await runJob(ann), { ok: true, error: null }, "as Ann, it reads");
+  assert.deepEqual(await runJob(kim), refused, "as Kim, it's refused");
+  assert.deepEqual(await runJob(null), refused, "with no person, it's refused");
 
   // ---- A public app's visitors keep to its visitor access ----
   const visitor = { signedIn: false, email: "" };
@@ -140,4 +144,35 @@ test("a private table's records reach only whom its owners chose, every way in, 
   }
   await registry.loadTables(options);
   assert.equal(await once(), withOne, "the same reads with 50 private tables");
+});
+
+test("a job watching a private table hears its changes as its person, who may read them", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "apps-private-watch" });
+  const { knex, workspaceId, userId, options } = home;
+  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  let scripts = null;
+  const parts = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
+  cleanup.after(() => scripts.close());
+  const owner = { type: "person", id: String(userId), name: "Pat" };
+  await registry.createTable(owner, { key: "salaries", fields: [{ key: "label", type: "text" }, { key: "seen", type: "yesno" }] }, options);
+  await registry.chooseAccess(owner, "salaries", { read: "managers", change: "managers" }, options);
+  await apps.createApp(owner, { name: "Payroll" }, options);
+  const code = `async function main(input) {
+    for (const change of input.changes) await records.update("salaries", change.record.id, { seen: true });
+    return input.changes.length;
+  }`;
+  const settings = { watch: { table: "salaries", on: "create" } };
+  const saved = await scripts.save(owner, "payroll", { key: "mark_seen", kind: "job", summary: "Marks new pay seen", code, settings, tests: [{ name: "none", input: { changes: [] }, expect: 0 }] }, options);
+  assert.deepEqual(saved.errors, []);
+  await earlierTransactionsEnded(knex);
+  await apps.publish(owner, "payroll", {}, options);
+  const pay = await gate.create(home.ctx(owner), "salaries", { label: "Sam's pay" });
+  const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records: { directory: { seats: async () => [] } } });
+  await earlierTransactionsEnded(knex);
+  await scripts.runDue({ matchChanges: watches.matchChanges });
+  const seen = (await registry.loadTables(options)).find((table) => table.key === "salaries").fields.find((field) => field.key === "seen").id;
+  assert.equal((await gate.get(home.ctx(owner), "salaries", pay.id))[seen], true, "the job, as Pat, heard the new pay and marked it");
 });

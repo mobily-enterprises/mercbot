@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
-import { setTimeout as delay } from "node:timers/promises";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
@@ -14,12 +13,12 @@ import { FilesError } from "./fileStore.js";
 // under that row's lock and holds it by a lease it renews (D-15), so when its server stops another one carries on. The
 // old copy then goes: a person's Google Drive folder to that Drive's bin, Mercbot's own copy deleted; a WebDAV copy
 // stays. A move that fails or is cancelled leaves the home on its old storage, unchanged.
-const LEASE_SECONDS = 60;
-const BEAT_MS = 10000;
-const SWEEP_MS = 30000;
+export const LEASE_SECONDS = 60;
+export const BEAT_MS = 10000;
+export const SWEEP_MS = 30000;
 // Saves still on their way through other servers' mounts of a Drive or WebDAV storage when the move starts: rclone's
 // 1-second upload delay and 10-second listings. Mercbot's own storage is written at once.
-const SETTLE_MS = 15000;
+export const SETTLE_MS = 15000;
 const CHECK_ROUNDS = 3;
 // A command started before the move may still write; one runs at most 30 minutes (shell.js).
 const COMMANDS_MS = 31 * 60 * 1000;
@@ -37,6 +36,22 @@ export const FILE_STORAGE_FILTERS = Object.freeze({
     }
   }
 });
+
+/** Waits `ms`, or until `signal` aborts, rejecting then with its reason. */
+function pause(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", stop, { once: true });
+  });
+}
 
 /** Why a move stopped short, in words for the person; `sourceUnreadable` when it was reading the files where they are. */
 class MoveError extends Error {
@@ -69,13 +84,11 @@ export function placeOf(settings) {
  * @param {import("./types.js").RemoteMounts} dependencies.mounts
  * @param {import("./types.js").DriveStorage} dependencies.drive
  * @param {import("./types.js").ShellRuns} dependencies.runs
- * @param {{ settleMs?: number, beatMs?: number, sweepMs?: number, leaseSeconds?: number }} [dependencies.timing] tests shorten them
  */
-export function createFileMoves({ fileStorage, systemContext, env, store, mounts, drive, runs, timing = {} }) {
-  const { settleMs = SETTLE_MS, beatMs = BEAT_MS, sweepMs = SWEEP_MS, leaseSeconds = LEASE_SECONDS } = timing;
+export function createFileMoves({ fileStorage, systemContext, env, store, mounts, drive, runs }) {
   const inHome = (homeId) => ({ context: systemContext("move a home's files to the storage it chose, claiming and finishing that move").forWorkspace(String(homeId)) });
   const everyHome = () => ({ context: systemContext("find the moves of homes' files whose server stopped, in every home") });
-  const lease = () => fileStorage.raw("now() + make_interval(secs => ?)", [Number(leaseSeconds)]);
+  const lease = () => fileStorage.raw("now() + make_interval(secs => ?)", [LEASE_SECONDS]);
   // The moves this server runs, by home, and what's told when one starts (bots' computers go to sleep).
   const going = new Map();
   const starting = [];
@@ -171,7 +184,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
   async function run(job) {
     const stop = new AbortController();
     going.set(job.homeId, stop);
-    const beating = setInterval(() => beat(job).catch((error) => stop.abort(error)), beatMs);
+    const beating = setInterval(() => beat(job).catch((error) => stop.abort(error)), BEAT_MS);
     try {
       if (job.status === "running") await copyAndSwitch(job, stop.signal);
       await cleanUp(job);
@@ -261,7 +274,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
         await beat(job);
       }
       waited = true;
-      await delay(beatMs, null, { signal });
+      await pause(BEAT_MS, signal);
     }
     return waited;
   }
@@ -273,7 +286,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
     const target = unseal(move.target, key);
     if (move.stage === "waiting") {
       for (const listener of starting) await listener(job.homeId).catch((error) => console.warn("Telling a home's files are moving failed.", error?.message));
-      if (source.kind !== "mercbot") await delay(settleMs, null, { signal });
+      if (source.kind !== "mercbot") await pause(SETTLE_MS, signal);
     }
     if (source.kind === "drive") {
       await drive.ready(job.homeId, source).catch((error) => Promise.reject(new MoveError(`Mercbot couldn't read the files where they are now: ${error.message}`, { sourceUnreadable: true })));
@@ -381,7 +394,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
   }
 
   function startSweeping() {
-    sweeper ??= setInterval(() => sweep().catch((error) => console.warn("Sweeping moves of homes' files failed.", error?.message)), sweepMs);
+    sweeper ??= setInterval(() => sweep().catch((error) => console.warn("Sweeping moves of homes' files failed.", error?.message)), SWEEP_MS);
     sweeper.unref();
   }
 

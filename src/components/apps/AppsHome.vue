@@ -42,7 +42,8 @@ const tab = computed({
   set: (value) => router.replace({ query: { ...route.query, tab: value === "apps" ? undefined : value } })
 });
 
-const state = reactive({ loading: true, apps: [], pins: [], builder: null, tables: [], tablesLoading: true, retired: [] });
+// A list that couldn't be read says so (`problem`, `tablesProblem`), with Try again, never an empty home.
+const state = reactive({ loading: true, problem: "", apps: [], pins: [], builder: null, tables: [], tablesLoading: true, tablesProblem: "", retired: [] });
 const { snackbar, notify } = useSnackbar();
 const pinned = computed(() => new Set(state.pins));
 const liveTables = computed(() => state.tables.filter((table) => !table.obsolete));
@@ -71,13 +72,18 @@ const changed = (at) => {
 };
 
 async function load() {
-  state.loading = true;
+  Object.assign(state, { loading: true, problem: "", tablesProblem: "" });
   try {
     Object.assign(state, await appsApi.list());
+  } catch {
+    state.problem = "The apps couldn't load. Try again.";
   } finally {
     state.loading = false;
   }
-  appsApi.tables().then(({ tables }) => Object.assign(state, { tables, tablesLoading: false }), () => (state.tablesLoading = false));
+  appsApi.tables().then(
+    ({ tables }) => Object.assign(state, { tables, tablesLoading: false }),
+    () => Object.assign(state, { tablesLoading: false, tablesProblem: "The tables couldn't load. Try again." })
+  );
   appsApi.retiredViews().then((removed) => (state.retired = removedTiles(removed)), () => {});
 }
 
@@ -192,6 +198,10 @@ async function newApp() {
 
     <main class="apps-home__main">
       <template v-if="tab === 'apps'">
+        <v-alert v-if="state.problem" type="error" variant="tonal" density="compact" class="mb-4">
+          {{ state.problem }}
+          <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+        </v-alert>
         <div v-if="state.loading" class="apps-home__grid">
           <v-skeleton-loader v-for="index in 4" :key="index" type="card" height="140" />
         </div>
@@ -212,7 +222,7 @@ async function newApp() {
             </div>
           </v-card>
         </div>
-        <div v-else-if="!state.loading" class="apps-home__grid">
+        <div v-else-if="!state.loading && !state.problem" class="apps-home__grid">
           <v-card v-if="createTile" flat class="pa-4 apps-home__tile apps-home__create" role="button" data-testid="create-app" @click="explaining = true">
             <span class="apps-home__plus"><v-icon icon="$add" size="28" /></span>
             <div class="font-weight-medium mt-3">Create an app</div>
@@ -285,7 +295,10 @@ async function newApp() {
                 <td>{{ table.fields.filter((field) => !field.obsolete).length }}</td>
                 <td>{{ table.usedBy.map((app) => app.name).join(", ") || "—" }}</td>
               </tr>
-              <tr v-if="!liveTables.length"><td colspan="4" class="text-on-surface-variant">No tables yet. The Builder makes them when it makes an app.</td></tr>
+              <tr v-if="state.tablesProblem">
+                <td colspan="4" class="text-error">{{ state.tablesProblem }} <v-btn variant="text" size="small" @click="load">Try again</v-btn></td>
+              </tr>
+              <tr v-else-if="!liveTables.length"><td colspan="4" class="text-on-surface-variant">No tables yet. The Builder makes them when it makes an app.</td></tr>
             </tbody>
           </v-table>
         </v-card>

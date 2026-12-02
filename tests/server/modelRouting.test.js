@@ -29,7 +29,7 @@ function capture(reply = () => answer()) {
   const calls = [];
   globalThis.fetch = async (url, init) => {
     const body = JSON.parse(init.body);
-    calls.push({ url: String(url), body, key: new Headers(init.headers).get("authorization") });
+    calls.push({ url: String(url), body, chars: init.body.length, key: new Headers(init.headers).get("authorization") });
     return reply(body, calls.length);
   };
   return calls;
@@ -153,7 +153,7 @@ test("a reply that's stopped doesn't go again at Standard", async () => {
 test("a call is written down before it goes out, and recorded with who served it and what it really cost", async () => {
   const recorder = keptCalls();
   const meter = createMeter({ recorder });
-  capture(() => answer({ tier: "flex", usage: { estimated_cost: 0.00042 } }));
+  const sent = capture(() => answer({ tier: "flex", usage: { estimated_cost: 0.00042 } }));
   await meter.track({ userId: "1", botId: "2", work: "background" }, () => ask(createChatModel(ENV)));
   capture(() => answer());
   await meter.track({ userId: "1", botId: "2", workspaceId: "3" }, async () => {
@@ -163,11 +163,12 @@ test("a call is written down before it goes out, and recorded with who served it
   assert.equal(recorder.calls[0].call.provider, "deepinfra");
   assert.equal(recorder.calls[0].call.work, "background");
   assert.equal(recorder.calls[0].call.kind, "economy", "recorded as the kind of AI its work runs on");
-  assert.ok(recorder.calls[0].call.requestChars > 0, "the request's size is kept for an estimate");
+  assert.equal(recorder.calls[0].call.requestChars, sent[0].chars, "the request's size is kept for an estimate");
   assert.equal(recorder.calls[0].outcome.tier, "flex");
   assert.equal(recorder.calls[0].outcome.reportedCost, 0.00042);
   assert.equal(recorder.calls[0].outcome.state, "done");
   assert.equal(recorder.calls[1].call.provider, "together", "a browser step's call says who served it too");
   assert.equal(recorder.calls[1].call.workspaceId, "3");
+  assert.equal(recorder.calls[1].call.requestChars, 2);
   assert.equal(recorder.calls[1].outcome.reportedCost, undefined);
 });

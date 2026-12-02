@@ -107,10 +107,11 @@ test("read_command_output reads a cut output in parts, from its own chat only", 
     from = Number(next.output.match(/from_line: (\d+)/u)?.[1] || 0);
   }
   assert.ok(text.includes("line 40000\n") && text.trimEnd().endsWith("the end"), "reading on reaches the end, through the very long line");
-  assert.match((await toolsFor(other).readCommandOutput.execute({ run: run.run })).error, /no such command in this (conversation|chat)/u, "another chat can't read it");
+  assert.equal((await toolsFor(other).readCommandOutput.execute({ run: run.run })).error, "There's no such command in this chat.", "another chat can't read it");
   const short = await tools.runCommand.execute({ why: "a short output", script: "echo hello" });
   assert.equal(short.wholeOutput, undefined);
-  assert.match((await tools.readCommandOutput.execute({ run: short.run })).note, /wasn't cut/u);
+  const NOT_KEPT = "Its output wasn't cut, so the result already showed all of it (or a week has passed and it's gone).";
+  assert.deepEqual(await tools.readCommandOutput.execute({ run: short.run }), { note: NOT_KEPT, output: "hello\n" });
   await shell.removeOldOutputs({ now: Date.now() + 8 * 86400 * 1000 });
-  assert.match((await tools.readCommandOutput.execute({ run: run.run })).note, /gone/u);
+  assert.equal((await tools.readCommandOutput.execute({ run: run.run })).note, NOT_KEPT);
 });

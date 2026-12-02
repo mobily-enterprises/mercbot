@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { GOAL_LIMITS } from "@jskit-ai/agent-runtime/server";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { startChatTurns } from "../support/botDoubles.mjs";
 import { testBot } from "./testHome.js";
@@ -12,7 +13,7 @@ import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-async function setup(context, reply, goalLimits = { retryMs: 200 }, { onEvent = async () => {} } = {}) {
+async function setup(context, reply, { onEvent = async () => {} } = {}) {
   const knex = await connectTestDatabase();
   const userId = (await knex("users").first())?.id;
   const bot = await testBot(knex, userId, { name: `Goal ${Date.now().toString(36)}` });
@@ -29,18 +30,19 @@ async function setup(context, reply, goalLimits = { retryMs: 200 }, { onEvent = 
       await onEvent(event);
     }
   };
-  const { turns: service, drain } = await startChatTurns(context, { reply, goalLimits, notices });
+  const { turns: service, drain } = await startChatTurns(context, { reply, notices });
   const as = (person) => memberOptions({ userId: person, homeId: bot.workspace_id });
   async function ask(text) {
     const sent = await service.chat.sendMessage(bot.conversation_id, { text, clientId: `g-${Date.now()}-${Math.random()}` }, as(userId));
     await service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
     await settle();
   }
-  // Rounds run until none is due and no reply runs. A round due later (a retry while a reply
-  // runs) is waited for until it can be claimed, by the database's clock (agent-runtime goals:
-  // round_at and lease_until past); 15 s of waiting in all.
+  // Rounds run until none is due and no reply runs. A round due later (a retry while a reply runs, at its real length,
+  // GOAL_LIMITS.retryMs) comes due on the goals' clock, which the test moves: their times (round_at and lease_until,
+  // read against the database's now() by agent-runtime's claimDue) move back by the wait, with nothing running
+  // meanwhile, as if that time had passed; 2 minutes of it in all.
   async function settle() {
-    let waited = 0;
+    let moved = 0;
     for (let round = 0; round < 60; round += 1) {
       await drain(10000);
       await service.goals.runDue();
@@ -52,9 +54,13 @@ async function setup(context, reply, goalLimits = { retryMs: 200 }, { onEvent = 
           knex.raw("ceil(greatest(0, extract(epoch from min(greatest(round_at, coalesce(lease_until, round_at))) - now()) * 1000))::int as ms")
         );
       if (!due && !await knex("agent_runs").where({ bot_id: bot.id }).first()) break;
-      if (waited + (ms || 0) > 15_000) break;
-      waited += ms || 0;
-      await new Promise((resolve) => setTimeout(resolve, (ms || 0) + 1));
+      if (moved + (ms || 0) > 120_000) break;
+      moved += ms || 0;
+      const back = knex.raw("make_interval(secs => ?)", [((ms || 0) + 1) / 1000]);
+      await knex("agent_goals").where({ bot_id: bot.id }).update({
+        round_at: knex.raw("round_at - ?", [back]),
+        lease_until: knex.raw("lease_until - ?", [back])
+      });
     }
   }
   return { knex, userId, bot, service, ask, settle, as, events };
@@ -94,7 +100,7 @@ test("blocked is refused before three rounds, and the cap ends a goal that never
     if (!prompt) await tools.createGoal.execute({ objective: "Do something hard." });
     else answers.push(await tools.updateGoal.execute({ action: "blocked", reason: "stuck" }));
     return { text: "Working on it.", transcript: [] };
-  }, { retryMs: 200, maxRounds: 5 });
+  });
   await ask("Do the hard thing");
   assert.match(answers[0].error, /at least 3 rounds/u, "round 1 can't give up");
   assert.match(answers[1].error, /at least 3 rounds/u, "nor round 2");
@@ -105,15 +111,23 @@ test("blocked is refused before three rounds, and the cap ends a goal that never
 });
 
 test("the round cap stops a goal that never completes", async (context) => {
+  // A goal keeps the cap it opened with (agent_goals.max_rounds), GOAL_LIMITS.maxRounds: this one's is lowered to 3 once
+  // it opens, so the cap is reached in 3 rounds rather than 24.
+  let opened = null;
   const { knex, bot, ask } = await setup(context, async (_bot, _history, tools, _state, prompt) => {
-    if (!prompt) await tools.createGoal.execute({ objective: "Endless." });
+    if (!prompt) {
+      await tools.createGoal.execute({ objective: "Endless." });
+      opened = (await goalOf(knex, bot)).max_rounds;
+      await knex("agent_goals").where({ bot_id: bot.id }).update({ max_rounds: 3 });
+    }
     return { text: "Still going.", transcript: [] };
-  }, { retryMs: 200, maxRounds: 3 });
+  });
   await ask("Go");
+  assert.equal(opened, GOAL_LIMITS.maxRounds, "it opened with the goals' cap");
   const goal = await goalOf(knex, bot);
   assert.equal(goal.status, "blocked");
   assert.equal(goal.rounds, 3);
-  assert.match(goal.reason, /limit of 3 rounds/u);
+  assert.equal(goal.reason, "Goal reached its limit of 3 rounds.");
   const line = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "event" }).orderBy("id", "desc").first();
   assert.equal(line.body.text, "Stopped working on the goal", "the person is told");
 });
@@ -146,31 +160,31 @@ test("a reply that runs out of steps carries on by itself, without the person as
   assert.match(prompts[1].prompt, /<goal_round>/u, "carried on in a round, not by the person");
 });
 
-test("a job stops at its cost limit and says so", async (context) => {
+test("a job stops at its cost limit and says so, its objective's own full stop not doubled", async (context) => {
   let goalBot = null;
   const { knex, userId, bot, ask } = await setup(context, async (_bot, _history, tools, _state, prompt) => {
     if (!prompt) {
       await tools.createGoal.execute({ objective: "A big job." });
-      // What the job has cost so far, as the meter records it ($0.75 in nanodollars).
+      // What the job has cost so far, as the meter records it: half as much again as its limit, in nanodollars.
       await knex("usage_events").insert({
         workspace_id: goalBot.workspace_id,
         created_at: new Date(),
         user_id: userId,
         bot_id: goalBot.id,
         kind: "premium",
-        cost_nano: 750000000
+        cost_nano: Math.round(GOAL_LIMITS.costUsd * 1.5 * 1e9)
       });
     }
     return { text: "Working on it.", transcript: [] };
-  }, { retryMs: 200, costUsd: 0.5 });
+  });
   goalBot = bot;
   await ask("Do the big job");
   const goal = await goalOf(knex, bot);
   assert.equal(goal.status, "blocked");
   assert.equal(goal.rounds, 0, "no round after the limit");
-  assert.match(goal.reason, /cost limit of \$0.5/u);
+  assert.equal(goal.reason, `Goal reached its cost limit of $${GOAL_LIMITS.costUsd}.`);
   const line = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "event" }).orderBy("id", "desc").first();
-  assert.match(line.body.detail, /cost limit \(\$0.5\)/u);
+  assert.equal(line.body.detail, `Stopped at the job's cost limit ($${GOAL_LIMITS.costUsd}) without finishing: A big job. Ask to carry on to continue.`);
   await knex("usage_events").where({ bot_id: bot.id }).del();
 });
 
@@ -219,7 +233,7 @@ test("a pick made while the reply that asked is still finishing is answered once
     if (calls.length > 1) return { text: "Its own list it is.", transcript: [] };
     await tools.askWithOptions.execute({ question: "Which would you like?", options: ["Share the Shopping list", "Its own separate list"] });
     return { text: "Which would you like?", transcript: [] };
-  }, { retryMs: 200 }, {
+  }, {
     // The chat hears of the card while the reply still holds the bot's run: the person picks then, and the page asks for
     // the bot's reply, which finds the bot busy.
     onEvent: async (event) => {

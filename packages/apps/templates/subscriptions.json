@@ -296,7 +296,7 @@
             "notices": [
               {
                 "tone": "warning",
-                "text": "=\"This was due \" + due_words(row.next_due) + \" ago: tick it paid once it's paid.\"",
+                "text": "=\"This is \" + due_words(row.next_due) + \": tick it paid once it's paid.\"",
                 "showIf": "=daysBetween(row.next_due, today()) > 0 && row.direct_debit != true"
               }
             ],

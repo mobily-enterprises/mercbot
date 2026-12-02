@@ -12,8 +12,8 @@ import { botsApi } from "./botsApi.js";
 
 // Change template (D-98): the picker (the home's own templates first, then Mercbot's library, as New bot shows them),
 // then a confirm showing the chosen template's instructions and skills in full and the bot's additions, which it keeps
-// under the new template. Change template points the bot at it; the bot then says so and asks the new template's setup
-// questions in the person's chat with it. Escape on the confirm goes back to the picker. At the picker's foot, Make a new template
+// under the new template. Change template points the bot at it; the bot then says so and greets with the new template's
+// greeting, which asks nothing (D-203), in the person's chat with it. Escape on the confirm goes back to the picker. At the picker's foot, Make a new template
 // drafts one from a sentence, and Start from this bot drafts one from the bot itself (amended 20 November), on the draft
 // screen: Save and use makes it a template of the home's and points the bot at it, in one go. On a phone it fills the
 // screen, with its close, title and action in a bar at the top.
@@ -28,6 +28,8 @@ const emit = defineEmits(["changed"]);
 const display = useDisplay();
 const phone = computed(() => display.width.value < 600);
 const home = ref(null);
+// The home's own templates couldn't be read: the picker says so, with Try again, above the library it still shows.
+const homeFailed = ref(false);
 // The choice as the browser gave it, kept as is (not made reactive), so a reply is matched to the choice it answers.
 const chosen = shallowRef(null);
 const detail = ref(null);
@@ -61,11 +63,21 @@ watch(open, async (value) => {
   detail.value = null;
   problem.value = "";
   drafting.value = "";
-  home.value = null;
-  botsApi.homeTemplates().then((read) => { home.value = read.templates; }).catch(() => { home.value = []; });
+  loadHome();
   await nextTick();
   browser.value?.focusSearch();
 }, { immediate: true });
+
+async function loadHome() {
+  home.value = null;
+  homeFailed.value = false;
+  try {
+    home.value = (await botsApi.homeTemplates()).templates;
+  } catch {
+    home.value = [];
+    homeFailed.value = true;
+  }
+}
 
 async function pick(choice) {
   chosen.value = choice;
@@ -178,6 +190,10 @@ function onKeydown(event) {
 
       <div class="mb-ctemp__body">
         <div class="mb-ctemp__picker" :class="{ 'mb-ctemp__picker--behind': chosen || drafting }" :inert="Boolean(chosen || drafting)">
+          <v-alert v-if="homeFailed" class="mb-ctemp__home-failed" type="error" variant="tonal" density="compact">
+            Your home's templates couldn't load.
+            <template #append><v-btn variant="text" size="small" @click="loadHome">Try again</v-btn></template>
+          </v-alert>
           <TemplateBrowser ref="browser" class="mb-ctemp__browser" picking :home="home || []" @pick="pick" />
           <div class="mb-ctemp__foot mb-ctemp__picker-foot">
             <span class="mb-ctemp__hint">Nothing that fits?</span>

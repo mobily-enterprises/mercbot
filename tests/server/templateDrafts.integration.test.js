@@ -9,6 +9,7 @@ import { serviceDoubles } from "../support/botDoubles.mjs";
 import { memberOptions, startBotParts } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
+import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 
 // A home's templates made and edited by drafting (D-98, amended 20 November): one billed call per draft, metered like a
 // reply, with nothing kept; Save and use in New bot and Change template; Settings → Templates' Edit and Delete for the
@@ -235,8 +236,8 @@ test("Save and use: New bot makes the template and the bot on it, from the draft
     [row.workspace_id, tag, claimed.description, claimed.greeting, claimed.instructions, claimed.skills, String(pat)]
   );
   assert.equal(bots.templateGallery().templates.some((entry) => entry.tag === tag), false, "never in Mercbot's library");
-  assert.match((await bots.templateDetails("weekly-meal-planner", as(pat))).instructions, /allerg/u, "the library's template is its file's");
-  assert.match((await patsChatWith(made1.id)).at(-1).body.text, /^Hi(?: [^,]+)?, I'll keep your garden watered\.$/u);
+  assert.equal((await bots.templateDetails("weekly-meal-planner", as(pat))).instructions, LIBRARY.get("weekly-meal-planner").instructions, "the library's template is its file's");
+  assert.equal((await patsChatWith(made1.id)).at(-1).body.text, "Hi Test, I'll keep your garden watered.");
 
   // A library choice and a draft at once is refused; the library's own and Mercbot's general one still work.
   await assert.rejects(bots.createBot({ name: "Both", color: "#1E86FC", template: { library: "weekly-meal-planner", draft: draftOf(freshTag()) } }, as(pat)), {
@@ -245,7 +246,7 @@ test("Save and use: New bot makes the template and the bot on it, from the draft
   const pantry = await bots.createBot({ name: "Larder", color: "#1E86FC", template: { library: "weekly-meal-planner", instructions: "Mine." } }, as(pat));
   made.push(pantry.id);
   assert.deepEqual([pantry.template.tag, pantry.template.source], ["meals", "library"]);
-  assert.match((await patsChatWith(pantry.id)).at(-1).body.text, /I'm Larder\./u, "the template's greeting, as the bot");
+  assert.equal((await patsChatWith(pantry.id)).at(-1).body.text, LIBRARY.get("weekly-meal-planner").greeting.replace("{firstName}", "Test").replace("I'm Pantry.", "I'm Larder."), "the template's greeting, as the bot");
   const plain = await bots.createBot({ name: "Plain", color: "#1E86FC", template: { library: "general" } }, as(pat));
   made.push(plain.id);
   assert.deepEqual([plain.template.tag, await onboardingWith(plain.id)], ["general", "intro-greet"]);

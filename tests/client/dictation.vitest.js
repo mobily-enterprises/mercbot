@@ -6,10 +6,14 @@ import { describe, expect, it, vi } from "vitest";
 // chat's message box.
 vi.mock("vue", async (importOriginal) => ({ ...(await importOriginal()), onBeforeUnmount: () => {} }));
 const sessions = [];
+// `gate`, when set, holds the microphone check until it settles, as a browser still asking for the microphone.
+const microphone = vi.hoisted(() => ({ gate: null }));
 vi.mock("../../src/components/mercbot/voice.js", () => ({
   UNSUPPORTED: "unsupported",
   voiceSupported: () => true,
-  checkMicrophone: async () => {},
+  checkMicrophone: async () => {
+    if (microphone.gate) await microphone.gate;
+  },
   microphoneProblem: (error) => String(error),
   listen: (handlers) => {
     const session = { ...handlers, stop: vi.fn() };
@@ -68,5 +72,21 @@ describe("dictation", () => {
     heard.onText("Dinner at seven please", "");
     heard.onEnd("Dinner at seven please");
     expect([draft.value, dictation.dictating.value]).toEqual(["", false]);
+  });
+
+  it("a second press while the microphone is still being checked stops it: nothing listens", async () => {
+    const { dictation } = composer();
+    let allow;
+    microphone.gate = new Promise((resolve) => (allow = resolve));
+    const before = sessions.length;
+    try {
+      dictation.toggleDictation();
+      dictation.toggleDictation();
+      allow();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect([sessions.length - before, dictation.dictating.value]).toEqual([0, false]);
+    } finally {
+      microphone.gate = null;
+    }
   });
 });

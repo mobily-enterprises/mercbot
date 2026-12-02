@@ -49,7 +49,10 @@ export async function standInSite(context) {
     // A page that asks "Leave site?" when it's left with something typed in it, as a social site's composer does.
     const leave = '<textarea aria-label="Post box"></textarea><script>addEventListener("beforeunload", (event) => { ' +
       'if (document.querySelector("textarea").value) { event.preventDefault(); event.returnValue = ""; } });</script>';
-    const extra = { "/compose": compose, "/long": long, "/leave": leave }[request.url] || "";
+    // A sign-in: an email, a password and a card's number, which the person types while they teach.
+    const login = '<input aria-label="Email" name="email"><input type="password" aria-label="Password" name="pw">' +
+      '<input aria-label="Card number" name="card"><button aria-label="Sign in">Sign in</button>';
+    const extra = { "/compose": compose, "/long": long, "/leave": leave, "/login": login }[request.url] || "";
     response.writeHead(200, headers).end(`<!doctype html><title>${request.url}</title><h1>${request.url}</h1>${extra}`);
   });
   await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));

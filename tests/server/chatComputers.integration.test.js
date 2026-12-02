@@ -299,7 +299,7 @@ test("a chat's computer is reset by whoever started the chat or the home's owner
   assert.deepEqual(log, [`reset ${kitchen.id}`, `reset ${kitchen.id}`, `reset ${carlas.id}`]);
 });
 
-test("Settings → Reset starts fresh the computers of every chat the person is alone in, past a page of their chats, and only computers there are", async (context) => {
+test("Settings → Reset starts fresh the computers of every chat the person is alone in, hidden ones and past a page of their chats, never an archived one, and only computers there are", async (context) => {
   const { routes, log } = await startComputers(context);
   const { homeId, ben, carla, bots } = await rossiHome(context);
   // Kitchen has Ben too, so its computer stays; Carla is alone with Chef in 120 chats, more than a page of her list.
@@ -309,11 +309,14 @@ test("Settings → Reset starts fresh the computers of every chat the person is 
     .returning("id")).map((row) => String(row.id));
   await knex("chat_people").insert(alone.map((id) => ({ workspace_id: homeId, conversation_id: id, user_id: carla })));
   await knex("chat_bots").insert(alone.map((id) => ({ workspace_id: homeId, conversation_id: id, bot_id: bots.Chef, position: 0 })));
-  // The chats with a computer: one with a saved browser past the first page, one that ran and none saved yet, and
-  // Kitchen's; the others never had one, so there's nothing to reset there.
-  const used = [alone[110], alone[3]];
+  // She has hidden one of them, and archived another: an archived chat is read-only (D-101), its computer too.
+  await knex("chat_people").where({ conversation_id: alone[50], user_id: carla }).update({ hidden: true });
+  await knex("conversations").where({ id: alone[60] }).update({ archived_at: knex.fn.now() });
+  // The chats with a computer: one with a saved browser past the first page, one that ran and none saved yet, the
+  // hidden one's, the archived one's and Kitchen's; the others never had one, so there's nothing to reset there.
+  const used = [alone[110], alone[3], alone[50]];
   await knex("chat_browser_state").insert({ conversation_id: used[0], workspace_id: homeId });
-  await knex("chat_computers").insert([used[1], kitchen.id].map((id) => ({ conversation_id: id, workspace_id: homeId, server_id: "gone", state: "asleep" })));
+  await knex("chat_computers").insert([used[1], used[2], alone[60], kitchen.id].map((id) => ({ conversation_id: id, workspace_id: homeId, server_id: "gone", state: "asleep" })));
   const handler = routes.get("POST /api/w/:workspaceSlug/computers/reset");
   const reply = {
     statusCode: 200,
@@ -329,9 +332,8 @@ test("Settings → Reset starts fresh the computers of every chat the person is 
   };
   const options = memberOptions({ userId: carla, homeId });
   await handler({ params: { workspaceSlug: `home-${homeId}` }, body: {}, query: {}, workspace: { id: homeId }, user: { id: carla }, permissions: [], callOptions: async () => options }, reply);
-  assert.deepEqual({ status: reply.statusCode, body: reply.body }, { status: 200, body: { reset: 2 } });
-  assert.deepEqual([...log].sort(), used.map((id) => `reset ${id}`).sort(), "every computer in a chat she's alone in, and not Kitchen's");
-  assert.ok(!log.includes(`reset ${kitchen.id}`));
+  assert.deepEqual({ status: reply.statusCode, body: reply.body }, { status: 200, body: { reset: 3 } });
+  assert.deepEqual([...log].sort(), used.map((id) => `reset ${id}`).sort(), "every computer in a chat she's alone in, not the archived one's nor Kitchen's");
 });
 
 test("teaching a chat's leader takes over the chat's computer to record, and stopping hands it back and teaches it", async (context) => {
@@ -392,8 +394,23 @@ test("teaching a chat's leader takes over the chat's computer to record, and sto
   const { messages } = await records.messages.timeline(family.id, {}, as(anna));
   const fromTripbot = messages.filter((message) => message.role === "bot");
   assert.ok(fromTripbot.every((message) => message.authorBotId === bots.Tripbot));
-  assert.equal(fromTripbot[0].body.text, "Got your demo, thanks. Pulling up the recording now.");
-  assert.match(fromTripbot.at(-1).body.text, /^I've saved your demo as a skill: \[Search for kittens\]\(skill:77\)/u);
+  assert.deepEqual(fromTripbot.map((message) => message.body.text), [
+    "Got your demo, thanks. Pulling up the recording now.",
+    "You worked on example.com and ended up on \"Results for kittens\".",
+    [
+      "I've saved your demo as a skill: [Search for kittens](skill:77)",
+      "",
+      "Here's what I learned:",
+      "",
+      "1. Open example.com",
+      "2. Search for kittens",
+      "",
+      "It doesn't need anything new from you each time. I'll use quicker ways where it's safe and my browser when I need it. " +
+        "I've deleted the recording now that I've learned from it.",
+      "",
+      "Want me to try it now?"
+    ].join("\n")
+  ]);
   const stored = await knex("messages").where({ id: finished.id }).first("body");
   assert.deepEqual({ chip: stored.body.chip, recording: stored.body.recording }, { chip: "Learn from demonstration", recording: undefined },
     "the recording is deleted once learned, the chip stays");

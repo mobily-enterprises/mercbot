@@ -65,13 +65,17 @@ D-76, docs/architecture.md §3.8).
 - `src/components/mercbot/MercbotSettingsAbout.vue`
 - `src/components/mercbot/MercbotSettingsSelect.vue`
 - `src/components/mercbot/MercbotSwitch.vue`
+- `src/pages/help/index.vue`
+- `src/pages/help/[slug].vue`
 
 ## Public contract
 
 What Mercbot's own outside requests may reach: `@local/account/public-address` gives `isPrivateAddress`,
 `publicLookup`, a DNS lookup for node's requests that refuses a name leading to a private address, so the
 address actually connected to is the one checked, and `publicFetch`, a fetch through both that never follows a
-redirect itself. A refusal's error has the code `PRIVATE_ADDRESS`. Scripts' web calls (apps), pages' copied files,
+redirect itself. It refuses what the bots' commands' gateway refuses (files, D-126): the private, reserved and
+documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 100::/64, 2001:db8::/32 among them) and this
+machine's own addresses. A refusal's error has the code `PRIVATE_ADDRESS`. Scripts' web calls (apps), pages' copied files,
 the general connector's requests to apps (integrations, through `publicFetch`) and the storage and read-back of a
 website set up by someone who doesn't run the copy (websites) use them.
 
@@ -251,13 +255,16 @@ AI's provider gemini failed with 500: Internal error". Mercbot keeps no table of
 The first account-menu line is **Spending**, with this month's figure; its hover panel adds the month, whose figure it
 is ("Everyone in this home" or "Your bots' work for you") or, in its place, the summary's `note` (shown as needing
 attention when `attention` says so), an item named by the summary's `action` when there is one, and See spending; both
-items open Settings → Spending (D-73). Above the composer the shell shows the parts a copy built on
+items open Settings → Spending (D-73). When the month's spending can't be read, the line says "Spending couldn't be
+read just now. Open this menu again to retry." instead of checking forever, and opening the menu asks again. Above the composer the shell shows the parts a copy built on
 Mercbot adds there (`extensions.js` `shellParts` whose `place` is `notice`): each gets `pulse`, the open chat's
 message count, and may emit `open-settings` with a section's `value` to open it. Mercbot adds none. The shell opens a
 Settings section for `?settings=<section>` (a link in an email, or back from another site), takes `settings` out of the
 address and leaves the rest for the section to read (`useShellDialogs.js`). The sidebar shows no bot's price, with
 the pointer over it or not (D-73, the owner, 2026-11-20).
-Settings → Permissions holds the auto-review switch and the Always ask and Allow without asking rule lists.
+Settings → Permissions holds the auto-review switch and the Always ask and Allow without asking rule lists; a rule the
+server refuses keeps its words in the field, to put right or try again, and rules that didn't load say so with Try
+again.
 Settings' on/off switches are `MercbotSwitch.vue`. One disabled, for good or while its change saves (Notifications on
 this device, Auto-review), reads as disabled (`aria-disabled`), looks it and ignores
 clicks, Space and Enter, but keeps the keyboard's focus: the disabled attribute would drop it to the page at once, so
@@ -271,7 +278,7 @@ D-113, D-119) lists the home's common knowledge (`genesis/program/bots/knowledge
 `section`).
 
 The account menu also has Help and support and Settings. Help and support opens a Help centre
-tab on `/help`, the shortcuts sheet and About. A person's own copy has no other account and no signing out (D-81). A
+tab on `/help` (a page at `/help/<slug>`, both on the `help` surface), the shortcuts sheet and About. A person's own copy has no other account and no signing out (D-81). A
 copy built on Mercbot adds its own there (`extensions.js`): menu items (`accountMenu`, each `{ title, icon, place, run
 }`, before Help and support for `place` `menu`, at the end of Help and support for `support` and at the menu's foot,
 after Settings and a divider, for `foot`, such as Add another account and Sign out; choosing one closes the menu and
@@ -280,12 +287,18 @@ the shell's `notify` and `failure`, and holding the shell's shortcuts while its 
 `holdKeys`, `shellChat.js`), tools beside a help page's Copy for AI and Plain text (`helpPageTools`), help pages
 (`help/extensions.json`, which `helpGroups.js` adds to Mercbot's group of the same name or as a group after
 Mercbot's, refusing a page listed twice) and what About says about updates (`aboutUpdates`, null for `updatesLine`).
+The Help centre's search reads the pages the first time something is typed, one read at a time; pages that couldn't
+load say so ("The help pages couldn't load. Type again to try again."). It works by keyboard as a combobox: Down and
+Up choose a result, Enter opens it, Escape clears the search. Copy for AI says "Couldn't copy" when the browser
+refuses.
 About shows the version and build date from the build (a reproducible build's from `SOURCE_DATE_EPOCH`, so the same sources build the same files), and copies version, build time, channel and system.
 
 Settings is a 900×655 window over the app, with a section
 list on the left (General, Computer, Permissions, Files, Website where a copy has it, Templates, Vault, Spending,
 Mercbot account, About; `settingsSections.js`, with a copy's own sections in their place) and grouped
-cards on the right. Every control applies at once. Ctrl+, and the menu's Settings
+cards on the right. Every control applies at once. Its dropdowns (`MercbotSettingsSelect.vue`) work by keyboard as a
+listbox: the arrows, Home and End move, Enter and Space choose, Escape closes without choosing, and focus goes back to
+the button. Ctrl+, and the menu's Settings
 open General; the palette's section commands and See spending open their section.
 ×, Escape or a click outside closes it. The sections:
 - **General:** the account (name, email with copy, Account details to the JSKIT
@@ -307,7 +320,8 @@ open General; the palette's section commands and See spending open their section
   It answers `{reset}`, or 502 naming how many couldn't be reset.
 - **Templates (D-98):** the home's own templates with their tag, description and "Used by N bots", for everyone;
   owners and admins Edit (the draft screen, Save after "Changes reach N bots from their next reply") and Delete one no
-  bot uses. Its rules and routes are in the bot templates module (`genesis/program/bots/templates.md`).
+  bot uses; a save refused says why in the server's words, else "The template didn't save. Try again.". Its rules and
+  routes are in the bot templates module (`genesis/program/bots/templates.md`).
 - **Vault (D-17, D8):** the home's, used by its bots in any chat of it. Tabs with counts, search, New item (login,
   card, contact info, Import from a CSV file), and dialogs that save only when valid. `GET/POST
   /api/w/:workspaceSlug/vault` and `DELETE /api/w/:workspaceSlug/vault/:itemId`, the home's routes, keep items in `vault_items`, the home's, each with who added it (`madeBy`, null once their account
@@ -326,14 +340,14 @@ open General; the palette's section commands and See spending open their section
     are matched to the chosen kind's fields by the names password managers, browsers
     and address books use (`guessKind`, `matchColumns`), and the person can change
     each. The preview shows the count, the first five items with secrets masked, and
-    the rows that can't be saved with their reason. `POST /api/w/:workspaceSlug/vault/import` takes
+    the rows that can't be saved with their reason; another file chosen while one is read is the one shown. `POST /api/w/:workspaceSlug/vault/import` takes
     `{ kind, items: [{ row, data }] }`, 1 to 100 items (`VAULT_IMPORT_LIMIT`), runs
     each through `vaultEntry` and saves them in one `createMany`, all or none; a
     refusal names the file's row (`Row 3: …`, `params.row`). The client sends 100 at a
     time and stops at a refused batch, reporting how many were added; Import again sends
     only the rows not added yet.
   - **Contact info from a photo** (`MercbotVaultPhoto.vue`, `vaultPhoto.js` on both
-    sides): Scan with camera (getUserMedia, on only while its view shows, which it does
+    sides; its note says "The pictures AI reads it; Mercbot doesn't keep the photo.", never a provider by name): Scan with camera (getUserMedia, on only while its view shows, which it does
     at once, so Cancel works while the browser asks) or Upload a
     photo makes a JPEG of at most 1600 px and posts it to `POST /api/w/:home/vault/read-photo`
     (multipart field `photo`, at most 8 MB, an image by its bytes). A copy built on Mercbot that checks pictures (D-90)
@@ -357,7 +371,8 @@ open General; the palette's section commands and See spending open their section
   too), a report of a Day, a Week, a Month or a Custom range of up to a year with a chart by day and the totals by kind,
   bot and, for owners and admins, person, with Download CSV (`MercbotSpendingReport.vue`, `MercbotSpendingChart.vue`,
   `spendingView.js`), and How spending is counted: the AI providers' cost of the copy's own keys' work, as each reports
-  it or at its list prices, with a bot's computer days and commands counted as use with no cost.
+  it or at its list prices, with a bot's computer days and commands counted as use with no cost. When this month's
+  spending can't be read it says "Your spending couldn't be loaded." with Try again.
 - **About:** the version, which updates itself.
 - Sections a copy built on Mercbot adds (`extensions.js` `settingsSections`, each `{ value, title, icon, component,
   after, visible }`): one whose `value` is one of Mercbot's own sections takes that section's place (Mercbot's own
@@ -373,7 +388,9 @@ it doesn't think unless asked. A Flex call that's refused or waits 2 minutes goe
 - `tests/server/vault.test.js`
 - `tests/server/vault.integration.test.js`
 - `tests/server/mediaCheck.test.js`
+- `tests/server/publicAddresses.test.js`
 - `tests/client/vaultImport.vitest.js`
+- `tests/client/vaultPhotoNote.vitest.js`
 - `tests/e2e/vault.spec.ts`
 - `tests/server/aiKinds.test.js`
 - `tests/server/testPreviewAi.integration.test.js`

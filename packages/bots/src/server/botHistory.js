@@ -17,10 +17,9 @@ const RECENT_MESSAGES_READ = 6;
  * @param {import("@local/account/server/types").Meter} dependencies.meter
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
  * @param {(input: { previous: string, text: string }) => Promise<string>} [dependencies.summarize] replaces the summary's model call
- * @param {import("./types.js").SummaryLimits} [dependencies.compactionLimits] replaces the summary limits
  * @param {(work: Promise<unknown>) => void} dependencies.background runs work that outlives the request (backgroundWork.js)
  */
-export function createBotHistory({ records, systemContext, model, meter, notices, summarize, compactionLimits, runLimits, background }) {
+export function createBotHistory({ records, systemContext, model, meter, notices, summarize, background }) {
   const { messages, chats, directory } = records;
 
   /** Messages as the bots read them, each with its author's name: one read of the people's, one of the home's bots'. */
@@ -69,7 +68,7 @@ export function createBotHistory({ records, systemContext, model, meter, notices
   // One reply per bot in a chat at a time, its steps saved as it goes (D-48, @jskit-ai/agent-runtime runs): the
   // runtime's conversation is the bot's seat in the chat (chat_bots.id), and the run knows its bot and its person, and
   // whether that person may stop it (`stoppable`, D-172: a reply's turn, not a request's step nor a discussion's turn).
-  const runs = records.agent.createRuns(runLimits ? { limits: runLimits } : {});
+  const runs = records.agent.createRuns();
   const claimReply = (seat, { stoppable = false } = {}) =>
     runs.claim(seat.chat_bot_id, { bot_id: seat.id, user_id: seat.user_id, stoppable });
 
@@ -101,7 +100,6 @@ export function createBotHistory({ records, systemContext, model, meter, notices
     model,
     app: "Mercbot",
     summarize,
-    limits: compactionLimits,
     async history(chatId, { after }) {
       const found = await summarised(chatId);
       const from = found ? Math.max(Number(after) || 0, found.before - 1) : 0;

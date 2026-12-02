@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { scriptWrites } from "../../packages/apps/src/shared/listParts.js";
-import { evaluateFormula } from "../../packages/apps/src/shared/formulas.js";
+import { evaluateFormula, useDaySource } from "../../packages/apps/src/shared/formulas.js";
 import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.js";
 import { __testables, templateSummaries } from "../../packages/apps/src/server/templates.js";
 import { CATALOG, needsOf } from "../../packages/apps/src/server/tableCatalog.js";
@@ -18,7 +18,7 @@ const { TEMPLATES } = __testables;
 test("each template is a valid app on its own tables", () => {
   const files = readdirSync(new URL("../../packages/apps/templates/", import.meta.url)).filter((name) => name.endsWith(".json"));
   assert.deepEqual(TEMPLATES.map((template) => template.key).sort(), files.map((name) => name.replace(/\.json$/u, "")).sort(), "one template per file");
-  assert.ok(TEMPLATES.length >= 58, `${TEMPLATES.length} templates`);
+  assert.equal(TEMPLATES.length, 59);
   const AUDIENCES = ["corporate", "business", "family", "personal"];
   for (const template of TEMPLATES) {
     // Each wears a picture that fits it and says which kinds of use it serves, in the filter's order.
@@ -135,9 +135,9 @@ test("each template's summary names the bot it comes with, or none", () => {
 test("each template's summary carries its picture, kinds of use and what its screens do", () => {
   const byKey = Object.fromEntries(templateSummaries().map((entry) => [entry.key, entry]));
   assert.deepEqual([byKey.invoices.icon, byKey.invoices.audiences], ["receipt", ["business"]]);
-  assert.ok(byKey.invoices.abilities.includes("lines"), "invoices add up their lines");
-  assert.ok(byKey.event_signups.abilities.includes("public") && byKey.event_signups.abilities.includes("sends"), "a public page that sends");
-  assert.ok(byKey.staff.abilities.includes("private"), "staff records keep salaries in a table meant to be private");
+  assert.deepEqual(byKey.invoices.abilities, ["lines"], "invoices add up their lines");
+  assert.deepEqual(byKey.event_signups.abilities, ["public", "sends"], "a public page that sends");
+  assert.deepEqual(byKey.staff.abilities, ["private"], "staff records keep salaries in a table meant to be private");
   assert.ok(templateSummaries().every((entry) => entry.icon !== "star" || TEMPLATES.find((template) => template.key === entry.key).glyph === "star"), "no template falls back to the star");
 });
 
@@ -153,9 +153,17 @@ test("the courses brief their bot, and the most-used templates suggest questions
   const lessons = Object.keys(named("learn_to_program").screens).filter((screen) => /^l\d\d$/u.test(screen));
   assert.equal(lessons.length, 14, "Make your own LLM's fourteen lessons, in Learn to program");
   assert.deepEqual(lessons.filter((screen) => !named("learn_to_program").suggestions[screen]), [], "every lesson of Make your own LLM has its questions");
-  for (const key of ["shopping_list", "budget", "subscriptions", "crm", "helpdesk", "recipes", "chores", "workouts"]) {
-    assert.ok(named(key).suggestions?.[named(key).home]?.length, `${key}: questions on its first screen`);
-  }
+  const firstScreens = Object.fromEntries(["shopping_list", "budget", "subscriptions", "crm", "helpdesk", "recipes", "chores", "workouts"].map((key) => [key, named(key).suggestions?.[named(key).home]]));
+  assert.deepEqual(firstScreens, {
+    shopping_list: ["What's running low?", "Plan my shop run", "Add milk and eggs"],
+    budget: ["How much is left for groceries?", "Where did most of our money go this month?"],
+    subscriptions: ["What's due this month?", "What do we spend a month in all?"],
+    crm: ["Who should I follow up with this week?", "What's the pipeline worth?"],
+    helpdesk: ["What's urgent?", "What's assigned to me?"],
+    recipes: ["What can I make in 30 minutes?", "What's a good dessert?"],
+    chores: ["What's left to do today?", "Who has the most points this week?"],
+    workouts: ["How much did I train this week?", "What's my fastest run?"]
+  }, "questions on their first screens");
 });
 
 // Study's bookshelf says where each book is: a book whose file is in but not read yet says so, never that it waits for one.
@@ -277,8 +285,13 @@ test("Shopping's every swipe can be undone, and what can't be undone asks first"
   for (const part of parts.filter((node) => node.swipe)) assert.ok(part.swipe.undo?.length, `${part.rows}'s swipe has an Undo`);
   const forms = parts.filter((node) => node.type === "dialog").flatMap((dialog) => dialog.content).filter((node) => node.type === "form");
   const removing = [...forms.flatMap((form) => form.buttons), ...parts.filter((node) => node.type === "button")].filter((button) => steps(button.do).includes("markObsolete"));
-  assert.ok(removing.length >= 4, `${removing.length} remove buttons`);
-  for (const button of removing) assert.ok(button.confirm, `${button.label} asks first`);
+  assert.deepEqual(removing.map((button) => [button.label, button.confirm]), [
+    ["Remove", "Remove this from where to buy it?"],
+    ["Remove", "Remove this from where to buy it?"],
+    ["Remove", "Remove this unit?"],
+    ["Remove", "Remove this item? It can be brought back from the Data tab."],
+    ["Remove", "Remove this shop? It can be brought back from the Data tab."]
+  ], "each Remove asks first");
 });
 
 test("Shopping's shops are picked by a chip that adds or takes a shop off the run", () => {
@@ -349,7 +362,7 @@ test("Shopping's item and shop pages put Edit and Remove in the bar's actions, R
     assert.deepEqual([remove.label, remove.icon, remove.do[0], remove.do.at(-1)], ["Remove", "close", { markObsolete: { record: `=data.${record}` } }, { go: { screen: back } }], `${key}: Remove puts it away`);
     assert.match(remove.confirm, /^Remove this (item|shop)\? It can be brought back from the Data tab\.$/u);
     assert.deepEqual(screens[key].content.filter((part) => part.type === "row" && part.content.some((inner) => ["Edit", "Remove this item", "Remove this shop"].includes(inner.label))), [], `${key}: no Edit or Remove row`);
-    assert.ok(partsIn(screens[key].content).filter((part) => part.type === "field").length >= 2, `${key}: its record's fields are field parts`);
+    assert.deepEqual(partsIn(screens[key].content).filter((part) => part.type === "field").map((part) => part.label), key === "item" ? ["Unit", "Usually buy", "Notes", "Keeps once open", "Keeps unopened", "Open once bought"] : ["Order", "Notes"], `${key}: its record's fields are field parts`);
   }
 });
 
@@ -423,4 +436,67 @@ test("Habit tracker's and Budget's home screens add their records, so a first us
 
 test("Contact form's inbox, before anyone has written, says what fills it", () => {
   assert.equal(partOf(homeOf("contact_form"), (part) => part.type === "list").empty, "No new enquiries: what people send from the Public form shows here.");
+});
+
+// A calendar's card moves by whole days (boards.js movedValues), its end with its start only when the calendar names
+// the end: a booking dragged to another day without it would end on the day it was first booked.
+test("a calendar of things with a start and an end names both, so moving one moves the whole of it", () => {
+  const ENDS = { starts: "ends", start: "end", from: "to", start_date: "end_date" };
+  const calendars = (node) => (Array.isArray(node) ? node.flatMap(calendars) : node && typeof node === "object"
+    ? [...(node.kind === "calendar" ? [node] : []), ...Object.values(node).flatMap(calendars)]
+    : []);
+  for (const template of TEMPLATES) {
+    for (const calendar of calendars(template.definition)) {
+      const table = template.tables.find((entry) => entry.key === calendar.from) || CATALOG.get(calendar.from);
+      const end = ENDS[calendar.date];
+      if (end && table?.fields.some((field) => field.key === end)) assert.equal(calendar.end, end, `${template.key}: its ${calendar.from} calendar ends at ${end}`);
+    }
+  }
+});
+
+// How far off a date is, said inside a sentence (the templates review, 2 Dec): in lower case where the sentence goes on,
+// and late as overdue or ago, never "Tax due In 12 days." or "It was expected 3 days late."
+test("Car log and Supplier orders say how far off a date is as part of their sentences", (context) => {
+  useDaySource(() => "2026-06-08");
+  context.after(() => useDaySource(() => null));
+  const said = (key, screen, row) => {
+    const { definition } = TEMPLATES.find((template) => template.key === key);
+    const functions = withNamedFormulas(definition.formulas, null);
+    const notices = partOf(definition.screens[screen], (part) => part.notices).notices;
+    return notices
+      .filter((notice) => !notice.showIf || evaluateFormula({ row: "map" }, notice.showIf, { row }, functions))
+      .map((notice) => evaluateFormula({ row: "map" }, notice.text, { row }, functions));
+  };
+  assert.deepEqual(said("car_log", "vehicle", { service_due: "2026-06-05", insurance_renews: "2026-06-09", tax_due: "2026-06-20" }), [
+    "Service 3 days overdue.",
+    "Insurance renewal due tomorrow.",
+    "Tax due in 12 days."
+  ]);
+  assert.deepEqual(said("car_log", "vehicle", { service_due: "2026-06-07", insurance_renews: "2026-06-08", tax_due: "" }), [
+    "Service 1 day overdue.",
+    "Insurance renewal due today."
+  ]);
+  const car = TEMPLATES.find((template) => template.key === "car_log").definition;
+  const next = (service, insurance, tax) => evaluateFormula({}, `=next_thing("${service}", "${insurance}", "${tax}")`, {}, withNamedFormulas(car.formulas, null));
+  assert.deepEqual([next("2027-01-20", "", "2026-06-20"), next("2026-06-05", "2026-06-09", "")], ["Tax due in 12 days", "Service 3 days overdue"]);
+  const late = { status: "Ordered" };
+  assert.deepEqual(
+    [said("supplier_orders", "order", { ...late, expected: "2026-06-05" }), said("supplier_orders", "order", { ...late, expected: "2026-06-07" })],
+    [["It was expected 3 days ago."], ["It was expected yesterday."]]
+  );
+});
+
+// A ready-made app promises only what it does: Appointments sends no email when a booking is confirmed (the client sees
+// it confirmed under My appointments), and Visitor sign-in tells the home's owners and admins, not the host.
+test("Appointments and Visitor sign-in promise only the notices they send", () => {
+  const appointments = TEMPLATES.find((template) => template.key === "appointments");
+  assert.equal(appointments.description, "Clients sign in with their email, book a service on a public page and see their own appointments; you see what's coming up and confirm, and they see it confirmed there.");
+  const request = appointments.definition.screens.book.content.find((node) => node.type === "form").buttons.find((button) => button.label === "Request it");
+  assert.deepEqual(request.do.filter((step) => step.notify).map((step) => step.notify), ["Thanks: your request is in. It shows as confirmed here once we've confirmed the time."]);
+  const visitors = TEMPLATES.find((template) => template.key === "visitor_log");
+  assert.equal(visitors.description, "A sign-in page for the reception tablet: visitors say who they're seeing, and the home's owners and admins are told.");
+  assert.deepEqual(visitors.definition.screens.welcome.content.filter((node) => node.type === "text").map((node) => node.value), [
+    "Thanks, you're signed in.",
+    "We've let the office know you're here. Please take a seat."
+  ]);
 });

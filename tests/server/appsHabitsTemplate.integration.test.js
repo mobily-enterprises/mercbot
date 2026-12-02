@@ -40,6 +40,6 @@ test("an app on the old habits takes the new template and keeps every record whe
   assert.deepEqual(await read(), before, "every record exactly as it was");
   const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
   const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
-  assert.deepEqual((await query("today", "habits_shown")).map((row) => [row.name, row.done_today, row.this_week >= 1]), [["Walk", true, true]]);
+  assert.deepEqual((await query("today", "habits_shown")).map((row) => [row.name, row.done_today, row.this_week]), [["Walk", true, 1]]);
   assert.deepEqual(await shown("habits", "habits_shown", "name"), ["Old habit", "Walk"]);
 });

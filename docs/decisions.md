@@ -867,6 +867,12 @@ These optional dependencies stay, because tests (or a script) put stand-ins ther
 - **`scriptModel`** on `buildAppTools`: required; the bot's turn passes the chat model's script
   writer, tests a stand-in.
 
+*Amended 2026-12-02 (review): only stand-ins stay, never limits or timings a test shortens. The bots take no
+`compactionLimits`, `requestLimits`, `goalLimits` or `memoryLimits`, `createMediaChecks` no `timing`, and `groupReply`
+is gone: tests run the product's own limits and waits, on a clock the test moves or with stored times moved back in the
+database (AGENTS.md, Tests). The bots' model stand-ins are `reply`, `checkClaims`, `activity`, `writeSkill`, `writeTemplate`,
+`writePlan`, `writeNote`, `writeMemory` and `summarize`.*
+
 ## D-55 — Views: live data pages between pages and apps (2026-11-06)
 
 Mercbot is database-powered, so it also makes views: halfway between a page and an app, always
@@ -2342,6 +2348,8 @@ in the chat asks.
   bot does for everyone who uses it, so only the person who made it (`bots.user_id`) and the home's owners and admins
   (`workspace.settings.update`, from the call's own permissions) change them; everyone else reads them. Another home's
   people can't reach the bot at all (404).
+  Changed 2026-11-22 (commit 60ec03d1): renaming is no longer open to everyone. Only the bot's maker and the home's
+  owners and admins rename it, as Team offers it (403 `bots_rename_forbidden`).
 - **Changed from the template's:** a bot added from a template keeps `origin` (Came from); the first change of its
   instructions adds `origin.instructionsChanged`, and the Details panel says they're changed from the template's.
 - **The bot changes them only when asked, and only on a yes:** `change_instructions` is offered only when a person's
@@ -3788,6 +3796,10 @@ talks, and approvals stay with people.
     takes them over. Its person may press **One more round** (unless it was wrapping up, and while rounds are left),
     **Wrap up** or **Stop**, as after a round; only the rest of the interrupted round is lost. A round that was only
     slow, not stopped, finds its card no longer its own at its next heartbeat and stops.
+    *Changed (2026-12-02, review): the lease is written and judged by the database's clock, not the server's, as
+    the runs' heartbeats and the routines' leases are (D-15, D-77): a renewal sets `leaseUntil` from the database's
+    `now()`, and each read of a running card has the database say what's left (`leaseLeftMs`), so two servers whose
+    clocks differ never disagree on whether a round still runs. The page still counts it down on its own clock.*
   - **Metering** (R8): each turn is the person's work with the bot that speaks, on the chat kind of work, so
     **Spending** shows it per bot; the card shows what it has cost so far and in the end.
   - Ended reasons on the card: `passed`, `wrapped`, `stopped`, `cancelled`, `cap`, `paused` (the home was paused) and
@@ -3904,7 +3916,7 @@ Decided:
   query count changes.
 - **Proof:** `tests/server/commonKnowledge.integration.test.js`, `tests/server/roomsMemoryWall.integration.test.js`,
   `tests/server/roomsMemoryReach.integration.test.js`, `tests/server/roomsMemoryRefresh.integration.test.js`,
-  `tests/client/roomsMemory.vitest.js`, `tests/client/mainBotSettings.vitest.js`, `tests/client/botCardFiles.vitest.js`,
+  `tests/client/roomsMemory.vitest.js`, `tests/client/mainBotSettings.vitest.js`, `tests/client/fileBrowser.vitest.js`,
   `tests/client/archiveBots.vitest.js`, `tests/client/settingsSections.vitest.js`,
   `tests/client/commonKnowledgeSettings.vitest.js` (who sees a bin, the empty line, the card's link and where it opens)
   and `tests/client/teamPage.vitest.js` (the card's Files tab and its Home files link).
@@ -4362,6 +4374,8 @@ small and complete; more catalog families and mini apps come in phase 2, and per
   with `""` is a null test.
   Only a `""` written in the formula does: an empty value it reads (a signed-out visitor's email) is compared as it
   is, so a visitor rule `owner == visitor.email` never gives someone signed out every record nobody owns.
+  *Amended by D-205 (2026-12-02): `field != value` finds empty fields too, as formulas read them, unless `value` is
+  what an empty field reads as itself.*
 - **Database files**: a record's file or picture lives in the home's storage at
   `/files/db/tables/<table>/<record>/<field>/<name>` (a taken name gets a number), a fourth folder of every place,
   always read-only, also through a link a bot's command made. People's moves, renames, deletes, uploads and new folders
@@ -5117,6 +5131,10 @@ system part byte for byte across turns while what's on screen differs, a new bri
 ## D-148 — Templates come with their natural bot from the library (2026-11-28)
 
 *Amends D-144: a library bot may be the bot of several templates.*
+
+*Changed by D-162's amendments (2026-11-30): Household bills merged into Subscriptions, now Bills and subscriptions,
+which is Billfold's app; Quotes into Invoices, now Quotes and invoices (Docket's, which Tender names as its app); Bookings
+into Appointments (Slotwise's). With them, 25 templates name a bot.*
 
 The owner: pair every template that has a natural match in the bot library, and the person gets it with the app; apps
 that follow their template get it too, in homes that have them already, with a short note.
@@ -7148,6 +7166,9 @@ computer, chat-computer and media-check tests.
 
 ## D-198 — The Content calendar becomes the Publishing desk (2026-12-02)
 
+*Changed by D-200 (2026-12-02): posts gain `posted_on`, the Queue gains Didn't go out and a To approve pane, Insights
+joins the main screens, and a post's page gains Copy to a channel; the tables, keys and fields stay.*
+
 *The owner: "something that will encompass, nicely, all the features needed by somebody who wants to keep pushing blog
 entries, twitter posts, facebook posts, etc. consistently. Think of it as an app that will be used by different bots --
 the one writing the contents, and one organising the pushing it via a computer or via API. Include newsletter."*
@@ -7249,6 +7270,8 @@ CPUs for an idle browser is insanity.
   for a bare-metal machine.
 
 ## D-200 — The Publishing desk, a showcase (2026-12-02)
+
+*Changes D-198's Publishing desk: what follows adds to its tables and remakes its screens.*
 
 *The owner, on D-198's Publishing desk: "work on it more. Much more. Make it more gorgeous, more powerful, more material
 design WOW masterclass."*
@@ -7440,3 +7463,25 @@ and that's fine too."*
 Proved by `tests/client/appBotChatReply.vitest.js` (a card's answer asks for the reply to the card; the chips go once the
 person writes; both fail without the change) and the bot tests. Seen in Preview: the chips go once the person writes,
 and the reply comes with no setup question.
+
+## D-205 — `!=` in a filter finds empty fields, as formulas read them (2026-12-02)
+
+*Found in review: an app's screens show a record with no status as its first one (New, Pending), yet 27 app templates
+write `status != "…"` (`status != "Resolved"`, `status != "Done"`), most in their screens' lists, and those lists hid
+every record whose status was never set.*
+
+Amends D-130's **Empty values in filters** and sits beside D-159's **An empty yes/no is No in filters**: a filter and the
+same formula worked out on a record (a script's test, a watch) now agree on an empty field.
+
+- **Why.** A formula reads an empty field as `""` (0 for a number, No for a yes/no), so to it an empty status differs
+  from "Resolved". The database holds it as null, and SQL's `<>` drops nulls, so the same `!=` written as a filter left
+  those records out.
+- **The rule.** `field != value` finds the field's empty records too, as `(slot <> value or slot is null)`, unless
+  `value` is what an empty field reads as itself (`""` for text, 0 for a number, No for a yes/no), which it doesn't
+  differ from: `hours != 0.0` and `done != false` stay a plain `<>`, and `status != ""` finds the filled ones (D-130).
+  `!(a == b)` is written as `a != b`, and `!(a != b)` as `a == b`, so a negation keeps the same answer; any other
+  negation stays SQL's `not`. A yes/no compared with true keeps D-159's `(slot is null or slot = false)`.
+- **Where.** `packages/apps/src/server/sqlPlan.js` (`emptyIn`, and the `compare` and `not` plans). Proved by
+  `tests/server/appsFieldTypes.test.js`, "!= finds an empty field as formulas read it: "" or 0 differs from any other
+  value, and not from itself", which checks each filter's SQL against the formula worked out on an empty record, and
+  `tests/server/appsWhere.test.js` for `!(status == "Lost")`.

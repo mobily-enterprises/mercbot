@@ -2,6 +2,8 @@
 // it to settle, see what covers it, tell whether a click did anything, click an element directly, and find a login's
 // fields and type into them.
 
+import { getDomain } from "tldts";
+
 /**
  * Enough of the page to tell whether a click did anything: its address, a hash of all its HTML (a cart's count going
  * from 1 to 2 changes it though not its length, so a click that worked is never clicked again) and what has focus.
@@ -206,14 +208,34 @@ export function hostOf(url) {
 export const siteName = (site) => String(site).trim().toLowerCase().replace(/^https?:\/\//u, "").replace(/^www\./u, "").split(/[/?#]/u)[0];
 
 /**
- * Whether the page is on the site (siteName), one of its subdomains, or a site it's a subdomain of; any page is, for
- * no site.
+ * The domain a site is registered as, by the Public Suffix List with its private suffixes, or null for one that is
+ * only a suffix ("com", "github.io").
+ */
+const registered = (site) => getDomain(String(site).replace(/^\.+|\.$/gu, ""), { allowPrivateDomains: true }) || null;
+
+/**
+ * Whether the page is on the site (siteName), as the vault matches a login to a site (vaultLogins.js): the same host,
+ * or the same host and port for a site named with its port (a router's "192.168.1.1:8080", as the vault keeps it), or
+ * a host registered as the same domain. A bare suffix is no site, and a page with no host (about:blank) is on none;
+ * any page is, for no site.
  * @param {import("puppeteer-core").Page} page
  * @param {string} wanted
  */
 export function isOnSite(page, wanted) {
+  if (!wanted) return true;
   const host = hostOf(page.url());
-  return !wanted || host === wanted || host.endsWith(`.${wanted}`) || wanted.endsWith(`.${host}`);
+  if (!host) return false;
+  const site = registered(wanted);
+  return host === wanted || hostAndPortOf(page.url()) === wanted || (Boolean(site) && site === registered(host));
+}
+
+/** A page address's host with its port, when it names one, without "www.". */
+function hostAndPortOf(url) {
+  try {
+    return new URL(String(url)).host.replace(/^www\./u, "");
+  } catch {
+    return "";
+  }
 }
 
 /**

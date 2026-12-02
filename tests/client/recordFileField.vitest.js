@@ -39,19 +39,18 @@ describe("a file field", () => {
 
   it("once all of it has gone, says it's being saved rather than 100%", async () => {
     const html = await render({ chosen: book, busy: true, progress: 100 });
-    expect(text(html)).toContain("Uploaded; saving it…");
-    expect(text(html)).not.toContain("100%");
+    expect(text(html)).toBe("Book file vet-nursing.pdf Uploaded; saving it… Cancel");
   });
 
   it("before the browser has said how much, shows a moving bar and that it's starting", async () => {
     const html = await render({ chosen: book, busy: true, progress: null });
-    expect(text(html)).toContain("Starting the upload…");
+    expect(text(html)).toBe("Book file vet-nursing.pdf Starting the upload… Cancel");
     expect(html).toContain("v-progress-linear__indeterminate");
   });
 
   it("when its file didn't go up, says why with Try again and Remove", async () => {
     const html = await render({ chosen: book, problem: "Cancelled." });
-    expect(text(html)).toContain("Didn't upload: Cancelled.");
+    expect(text(html)).toBe("Book file vet-nursing.pdf Didn't upload: Cancelled. Try again Remove");
     expect(buttons(html)).toEqual(["Try again", "Remove"]);
   });
 });

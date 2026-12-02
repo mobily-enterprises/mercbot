@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { DESCRIBE, JUST_ME, NO_BOTS, SHOW_TEAMS, WITH_OTHERS } from "../../packages/bots/src/server/onboarding.js";
+import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seedHome, startSurfaces } from "./surfaceKit.mjs";
@@ -102,7 +103,7 @@ test("the script names the bot, asks what the home is for, then whether anyone e
 
   const started = await kit.onboarding.advance(chat.id, "start", anne, asAnna);
   assert.deepEqual(started.messages.map((message) => message.kind), ["text", "choice"]);
-  assert.match(started.messages[0].body.text, /Anna/u);
+  assert.equal(started.messages[0].body.text, "Good to have you here, Anna. From now on I'll be looking after things for you, at work and at home.");
   assert.equal(started.messages[1].body.purpose, "bot-name");
   assert.equal(started.chat.onboardingStep, "ask-name");
   assert.deepEqual((await kit.onboarding.advance(chat.id, "start", anne, asAnna)).messages, [], "a step runs once");
@@ -200,6 +201,8 @@ test("a bot on one of the templates greets with its template's greeting the firs
 
   const greeted = await kit.onboarding.advance(chat.id, "intro-greet", { displayName: "Ben" }, as("ben"));
   assert.equal(greeted.messages.length, 1);
-  assert.match(greeted.messages[0].body.text, /^Hi Ben, I'm Streaky\./u, "its template's greeting, as the bot it now is");
+  // Its template's own words (D-203: who it is, what it does and what to say, asking nothing), as the bot it now is.
+  const words = LIBRARY.get("habit-tracker").greeting.replace("{firstName}", "Ben").replace("I'm Streak.", "I'm Streaky.");
+  assert.equal(greeted.messages[0].body.text, words, "its template's greeting, as the bot it now is");
   assert.equal(greeted.chat.onboardingStep, null, "what its template's bot needs it learns as it works");
 });

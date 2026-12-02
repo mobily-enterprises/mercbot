@@ -64,7 +64,9 @@ and the files routes call it.
   clicked web link) and `open-app` (`<a class="app" data-app data-screen data-…>` or
   `mercbot.openApp`).
 - **Ticks** (`tick`) are saved into the file as the item's `data-done`, written only while the file is as
-  the tick read it: a save landing meanwhile gets the tick, and a page deleted meanwhile stays deleted.
+  the tick read it: a save landing meanwhile gets the tick, and a page deleted meanwhile stays deleted. A tick refused
+  on an older Markdown page (`MercbotMarkdownPage.vue`) unticks and says so in the server's words, else "That tick
+  didn't save. Try again.".
 - **Opened on its own** (`serveOnItsOwn`, `keyOf`), for a feature that opens a page outside its viewer by
   an address it made itself: the page and the files of its folder (`partOf`, no `.js`) without any script
   (`withoutScripts`, and a policy of `script-src 'none'`, `sandbox`, `frame-ancestors 'none'`), only while

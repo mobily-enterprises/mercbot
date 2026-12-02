@@ -39,5 +39,5 @@ test("emptying that fails never fails the reply", async (context) => {
     throw new Error("bucket unreachable");
   });
   await jobEnded(parts, seat);
-  assert.match(console.warn.mock.calls[0].arguments[0], /bucket unreachable/u);
+  assert.deepEqual(console.warn.mock.calls.map((call) => call.arguments), [["Emptying bot 36's working folder in chat 31 failed: bucket unreachable"]]);
 });

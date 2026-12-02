@@ -142,7 +142,7 @@ const IntegrationsFeature = defineFeature({
       activeMemberIds: (homeId, options) => memberships.activeMemberIds(homeId, passedOn(options)),
       namesOf: integrations.namesOf,
       appName: integrations.appName,
-      recordActivity: (entry, options) => apps.activity.record(entry, options),
+      recordActivities: (entries, options) => apps.activity.recordEach(entries, options),
       systemContext
     });
     // JSKIT tells of a home's people changing (workspace.member.remove among them) with the home's id alone.

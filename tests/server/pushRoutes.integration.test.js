@@ -88,7 +88,7 @@ test("the notification routes keep to the signed-in person's own, and refuse wha
   }
   // Outside the home: nothing.
   const outside = await ben("GET", base);
-  assert.ok([403, 404].includes(outside.status), `someone outside the home is refused (${outside.status})`);
+  assert.equal(outside.status, 404, "someone outside the home is refused: it isn't there for them");
 
   // Ann's own: a push address inside the network, or not a push service's, is refused; a real one is kept.
   for (const endpoint of ["https://127.0.0.1:3001/api/health", "https://169.254.169.254/latest", "https://example.test/x"]) {

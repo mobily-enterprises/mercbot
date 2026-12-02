@@ -3,6 +3,7 @@ import test from "node:test";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { appsHome, appsParts, botsOf } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
@@ -63,7 +64,7 @@ test("connected apps for scripts: who, which, only buttons change, never public,
     beforeSave: (...args) => scripts.beforeSave(...args),
     beforeSaveEach: (...args) => scripts.beforeSaveEach(...args)
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, connected: () => connected });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), connected: () => connected });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps });
   cleanup.after(() => scripts.close());
   const actor = { type: "person", id: userId, name: "Pat" };

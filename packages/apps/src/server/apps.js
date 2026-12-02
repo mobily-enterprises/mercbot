@@ -517,24 +517,26 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       const chatIds = await records.chats.changeAppBuilder({ toBotId: String(bot.id) }, passedOn(txOptions));
       // It leads each app's chat now (D-197), with the routines there (changeAppBuilder).
       const text = `${bot.name} is the Builder now, and leads this chat: it uses its computer and runs its routines.`;
-      for (const chatId of chatIds) await records.messages.append(chatId, [{ kind: "event", role: "system", body: { text } }], passedOn(txOptions));
+      // Mercbot's line in each, written together however many apps the home has.
+      await records.messages.appendLines(chatIds.map((chatId) => ({ chatId, kind: "event", body: { text } })), passedOn(txOptions));
       return chatIds;
     });
     await tellChanged(changed, options);
     return builder(options);
   }
 
-  /** The people of each chat given hear its members and messages changed, on any server; a failure only warns. */
+  /** Each chat's people hear its members and messages changed, on any server, in one statement; a failure only warns. */
   async function tellChanged(chatIds, options) {
     if (!chatIds.length) return;
     try {
       const people = await records.chats.peopleOf(chatIds, passedOn(options));
-      for (const chatId of chatIds) {
+      await notices.publishMany("bots", chatIds.flatMap((chatId) => {
         const keys = (people.get(chatId) ?? []).map((person) => person.user_id);
-        if (!keys.length) continue;
-        await notices.publishEach("bots", keys, { type: "chat", chatId, change: "members" });
-        await notices.publishEach("bots", keys, { type: "messages", chatId });
-      }
+        return [
+          { keys, event: { type: "chat", chatId, change: "members" } },
+          { keys, event: { type: "messages", chatId } }
+        ];
+      }));
     } catch (error) {
       console.warn("Telling an app chat's people of the new Builder failed; they see it on their next read.", error);
     }
@@ -644,6 +646,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   /** Making an app public is a person's choice; only its published version is ever public. */
   async function setPublic(actor, slugOrId, on, options) {
     return appRows.withTransaction(options, async (txOptions) => {
+      await holdHome(txOptions);
       const app = await find(slugOrId, txOptions);
       notAView(app, "be public");
       if (on && app.connectedAccess?.length) throw internalOnly(app);

@@ -211,6 +211,6 @@ test("the Activity filter's people and one person's page read by actor, not the 
   // An entry per actor (their latest) and a last step that finds none, and Cy's two entries: the same with 50 or 2,000 entries.
   // Cy, who changed something long ago, is the case a newest-first walk of the home's entries reads all of history for.
   const plan = (read) => JSON.stringify(read.plan);
-  assert.ok(large.list.rowsRead <= 4 * (3 + 1), `the people list read ${large.list.rowsRead} rows of 2,000 (${small.list.rowsRead} of 50): ${plan(large.list)}`);
-  assert.ok(large.filtered.rowsRead <= 4, `Cy's page read ${large.filtered.rowsRead} rows of 2,000 (${small.filtered.rowsRead} of 50): ${plan(large.filtered)}`);
+  assert.equal(large.list.rowsRead, small.list.rowsRead, `the people list read ${large.list.rowsRead} rows of 2,000 (${small.list.rowsRead} of 50): ${plan(large.list)}`);
+  assert.equal(large.filtered.rowsRead, small.filtered.rowsRead, `Cy's page read ${large.filtered.rowsRead} rows of 2,000 (${small.filtered.rowsRead} of 50): ${plan(large.filtered)}`);
 });

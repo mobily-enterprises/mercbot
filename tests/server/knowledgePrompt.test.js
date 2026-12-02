@@ -49,7 +49,8 @@ test("a long piece splits into parts of at most 2,400 characters, at paragraphs,
   assert.deepEqual(parts.flatMap((part) => words(part.text)), words(text), "every word, in order, once");
   assert.deepEqual(splitIntoParts(text), parts, "the same text splits the same way, so a run carries on where the last one got to");
   const long = splitIntoParts(`A paragraph with no breaks. ${"Sentence after sentence. ".repeat(600)}`);
-  assert.ok(long.length > 5 && long.every((part) => part.text.length <= 2400), "a paragraph longer than a part is cut at its sentences");
+  assert.deepEqual(long.map((part) => part.text.length), [2377, 2399, 2399, 2399, 2399, 2399, 649], "a paragraph longer than a part is cut at its sentences");
+  assert.equal(long.every((part) => part.text.endsWith("sentence.")), true);
   assert.deepEqual(splitIntoParts("Short note."), [{ position: 1, heading: "", pages: "", text: "Short note." }], "text with no page breaks names no pages");
   assert.equal(partSource("Staff handbook", { position: 12, pages: "40-41", heading: "Returns" }), "«Staff handbook», part 12, pages 40-41 (Returns)");
   assert.equal(partSource("Notes", { position: 3, pages: "", heading: "" }), "«Notes», part 3");

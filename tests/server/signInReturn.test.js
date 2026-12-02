@@ -22,9 +22,9 @@ test("every provider shows its account chooser, suggesting the account's address
   assert.deepEqual([microsoft.prompt, microsoft.login_hint], ["select_account", "pat@example.com"]);
   const github = await consent("github", "pat");
   assert.deepEqual([github.prompt, github.login], ["select_account", "pat"]);
-  for (const id of ["google", "microsoft", "github"]) {
+  for (const [id, prompt] of [["google", "select_account consent"], ["microsoft", "select_account"], ["github", "select_account"]]) {
     const none = await consent(id, "");
-    assert.equal(none.prompt.includes("select_account"), true, id);
+    assert.equal(none.prompt, prompt, id);
     assert.equal("login_hint" in none || "login" in none, false, `${id}: no address, no suggestion`);
   }
 });

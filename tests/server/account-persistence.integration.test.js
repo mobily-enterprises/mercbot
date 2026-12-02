@@ -121,13 +121,14 @@ test("account data survives server restart and stays scoped to its owner", async
 
   const other = createSession(app);
   await other("GET", "/api/session");
+  const otherName = `other-${randomUUID()}`;
   const otherRegistration = await other("POST", "/api/register", {
-    email: `other-${randomUUID()}@example.test`,
+    email: `${otherName}@example.test`,
     password
   });
   assert.equal(otherRegistration.status, 201, JSON.stringify(otherRegistration.body));
   const otherSettings = await other("GET", "/api/settings");
-  assert.notEqual(otherSettings.body.data.attributes.profile.displayName, "Migration tester");
+  assert.equal(otherSettings.body.data.attributes.profile.displayName, otherName, "its own name, from its email, never the first owner's");
   const otherPatched = await other("PATCH", "/api/settings/profile", {
     data: {
       type: "user-profiles",

@@ -263,8 +263,8 @@ export const LOG_COMPUTER_EVENTS = Object.freeze({
  * @param {{ computerOf: Function, leaderOf: Function, liveChatIds: Function }} dependencies.directory records.directory
  * @param {{ names: Function, people: Function }} dependencies.chats records.chats: who takes over, and who hears of it
  * @param {{ append: Function }} dependencies.messages records.messages: a take-over's line in its chat
- * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env Read when needed, so a change to it shows (tests change
- *   MERCBOT_SERVER_ID).
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env this server's settings: its name among the servers
+ *   (MERCBOT_SERVER_ID) and address (MERCBOT_SERVER_URL), read once it listens, and where its tools are, read when used
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
  * @param {import("@local/files/server/types").Files} dependencies.files
  * @param {import("@local/account/server/types").Meter} dependencies.meter

@@ -41,9 +41,9 @@ test("each part with what it needs passes; what's wrong is named", () => {
   assert.match(errors(app({ ...parts.calendar, date: "crew" })), /is a date or date and time field of jobs/u);
   assert.match(errors(app({ ...parts.calendar, end: "visit" })), /a field of the same type as starts/u);
   assert.match(errors(app({ ...parts.calendar, span: "year" })), /is month or week/u);
-  assert.match(errors(app({ ...parts.timeline, end: undefined })), /timeline.*end|end.*a field of the same type/u);
+  assert.deepEqual(checkApp(app({ ...parts.timeline, end: undefined }), tables), [{ path: "screens.plan.content[0].end", message: "is a field of the same type as starts of jobs." }]);
   assert.match(errors(app({ ...parts.board, title: undefined })), /a card needs a title/u);
-  assert.match(errors(app({ ...parts.board, title: "=row.nope" })), /nope/u);
+  assert.deepEqual(checkApp(app({ ...parts.board, title: "=row.nope" }), tables), [{ path: "screens.plan.content[0].title", message: "jobs has no field \"nope\". Did you mean \"name\"?" }]);
   assert.match(errors(app({ ...parts.board, rows: "=data.byStage" })), /a board shows a list query of a table's records/u);
   assert.match(errors(app({ ...parts.board, move: "yes" })), /is true or false/u);
   assert.match(errors(app({ ...parts.board, color: "red" })), /color.{0,2} isn.t a setting of board/u);

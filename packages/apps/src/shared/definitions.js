@@ -14,6 +14,15 @@ const FORM_EXTRAS = new Set(["valid", "changed", "values"]);
 export const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 /**
+ * A copy of a definition to convert in place, in which no object or list is in two places: a definition made in code
+ * may use one in several (structuredClone keeps them shared), and each place is converted on its own.
+ */
+const ownCopy = (value) => {
+  if (Array.isArray(value)) return value.map(ownCopy);
+  return value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, ownCopy(inner)])) : value;
+};
+
+/**
  * Rewrites field names inside one formula. `scope` maps row/form to a table and names data
  * queries; `bareTable` is the table whose fields appear bare (a query's `where`).
  */
@@ -142,7 +151,7 @@ export function cycleFrom(start, next) {
  */
 function convertDefinition(definition, map) {
   const errors = [];
-  const out = structuredClone(definition || {});
+  const out = ownCopy(definition || {});
   // Definitions come from a model: anything of the wrong shape is walked past, and the save check reports it.
   const listOf = (value) => (Array.isArray(value) ? value : []);
   const entriesOf = (value) => (value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value) : []);
@@ -188,7 +197,6 @@ function convertDefinition(definition, map) {
       if (query.groupBy) grouped.add(queryName);
       // How often (D-164): its date and amount fields.
       if (query.every && typeof query.every === "object") {
-        // A new object: one `every` may be shared by several queries of a definition made in code.
         query.every = Object.fromEntries(Object.entries(query.every).map(([key, value]) =>
           [key, ["date", "amount"].includes(key) && typeof value === "string" ? field(own, value, `${path}.every.${key}`) : value]));
       }
@@ -202,7 +210,8 @@ function convertDefinition(definition, map) {
     if (screen.title !== undefined) screen.title = formula(screen.title, { records }, `${base}.title`);
 
     const steps = (list, scope, path) => {
-      (list || []).forEach((step, index) => {
+      listOf(list).forEach((step, index) => {
+        if (!isObject(step)) return;
         const at = `${path}[${index}]`;
         if (step.go?.params) {
           for (const key of Object.keys(step.go.params)) {
@@ -358,6 +367,7 @@ function convertDefinition(definition, map) {
         item.fields = item.fields.map((entry, index) => {
           const at = `${path}.fields[${index}]`;
           if (typeof entry === "string") return field(inner.form, entry, at);
+          if (!isObject(entry)) return entry;
           const next = { ...entry, field: field(inner.form, entry.field, at) };
           for (const key of ["showIf", "required", "label"]) {
             if (next[key] !== undefined) next[key] = formula(next[key], inner, `${at}.${key}`);
@@ -486,7 +496,7 @@ function suggestField(table, name) {
  */
 export function mapBots(definition, convert) {
   const errors = [];
-  const out = structuredClone(definition || {});
+  const out = ownCopy(definition || {});
   const walk = (value, path) => {
     if (Array.isArray(value)) return value.forEach((item, index) => walk(item, `${path}[${index}]`));
     if (!value || typeof value !== "object") return;
@@ -511,7 +521,7 @@ export function mapBots(definition, convert) {
  * browser's placeholder; a copy stays, without an original.
  */
 export function mapViews(definition, convert) {
-  const out = structuredClone(definition || {});
+  const out = ownCopy(definition || {});
   const walk = (value) => {
     if (Array.isArray(value)) return value.forEach(walk);
     if (!value || typeof value !== "object") return;

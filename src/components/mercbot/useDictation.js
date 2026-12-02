@@ -36,18 +36,27 @@ export function useDictation({ draft, chatId, botId, focusComposer, voiceEnded }
   let written = null;
   let pressedAt = 0;
   let startedByPress = false;
+  // While the microphone is checked before listening: a press then, or a release after holding, stops it, as a press
+  // while listening does, so two presses never start two listenings.
+  let starting = false;
+  let startStopped = false;
 
   async function startDictation() {
     if (!voiceSupported()) {
       micError.value = UNSUPPORTED;
       return;
     }
+    starting = true;
+    startStopped = false;
     try {
       await checkMicrophone(shellPreferences.microphoneId);
     } catch (error) {
-      micError.value = microphoneProblem(error);
+      if (!startStopped) micError.value = microphoneProblem(error);
       return;
+    } finally {
+      starting = false;
     }
+    if (startStopped) return;
     micError.value = null;
     const before = draft.value;
     const join = before && !/\s$/u.test(before) ? " " : "";
@@ -73,11 +82,13 @@ export function useDictation({ draft, chatId, botId, focusComposer, voiceEnded }
   }
 
   function stopDictation() {
+    if (starting) startStopped = true;
     dictation?.stop();
   }
 
   // Ends the listening for good: whatever the recognition still reports is dropped.
   function abandonDictation() {
+    if (starting) startStopped = true;
     if (!dictating.value) return;
     session += 1;
     dictation?.stop();
@@ -87,7 +98,7 @@ export function useDictation({ draft, chatId, botId, focusComposer, voiceEnded }
 
   function dictationPress() {
     pressedAt = Date.now();
-    startedByPress = !dictating.value;
+    startedByPress = !dictating.value && !starting;
     toggleDictation();
   }
 
@@ -97,7 +108,7 @@ export function useDictation({ draft, chatId, botId, focusComposer, voiceEnded }
   }
 
   function toggleDictation() {
-    if (dictating.value) stopDictation();
+    if (dictating.value || starting) stopDictation();
     else startDictation();
   }
 

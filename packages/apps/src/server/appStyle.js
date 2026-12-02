@@ -26,11 +26,18 @@ const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp|avif|svg\+xml)[;,]/iu;
 const FONT_FILES = /^https:\/\/fonts\.gstatic\.com\//u;
 const FORBIDDEN = /(expression\s*\(|javascript:|-moz-binding|behavior\s*:|\bsrc\s*\()/iu;
 
+/** What a value loads: each url(), and each quoted address in an image-set(), which CSS reads as a url(). */
 function urlsIn(value) {
   const urls = [];
   value.replace(/url\(\s*(['"]?)(.*?)\1\s*\)/giu, (_match, _quote, url) => urls.push(url.trim()));
+  value.replace(/image-set\(((?:[^()]|\([^()]*\))*)\)/giu, (_match, inside) =>
+    inside.replace(/url\([^()]*\)/giu, "").replace(/(['"])(.*?)\1/gu, (_string, _quote, url) => urls.push(url.trim())));
   return urls;
 }
+
+/** A value with its quoted texts taken out: an escape there is text, anywhere else it may spell a name (url). */
+const outsideQuotes = (value) => value.replace(/(['"])(?:\\.|(?!\1).)*\1/gu, "");
+const ESCAPED = "is written with an escape (\\), which CSS may read as a name such as url(): write it plainly, escapes only inside quoted text.";
 
 /**
  * The rail on what a style may restyle (D-179): the platform's own parts (its buttons, cards, chips and every other
@@ -71,6 +78,7 @@ export function checkStyle(css, { rails = false } = {}) {
   });
   root.walkDecls((decl) => {
     if (FORBIDDEN.test(decl.value) || FORBIDDEN.test(decl.prop)) fail(decl, `"${decl.prop}: ${decl.value.slice(0, 60)}" isn't allowed.`);
+    if (/\\/u.test(outsideQuotes(decl.value)) || /\\/u.test(decl.prop)) fail(decl, `"${decl.prop}: ${decl.value.slice(0, 60)}" ${ESCAPED}`);
     const inKeyframes = decl.parent?.parent?.type === "atrule" && /keyframes$/iu.test(decl.parent.parent.name);
     if (rails && OWN_COLOUR.test(decl.value) && !inKeyframes) fail(decl, `"${decl.prop}: ${decl.value.slice(0, 60)}" ${THEME_COLOURS}`);
     if (rails && decl.important) fail(decl, `"${decl.prop}: … !important" fights the platform's own styles: leave !important out, and style your own parts.`);

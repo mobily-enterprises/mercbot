@@ -28,9 +28,10 @@ function submit() {
   open.value = false;
 }
 
+// The answer goes before the dialog closes: closing it lets go of the card it answers.
 function close() {
-  open.value = false;
   emit("close");
+  open.value = false;
 }
 </script>
 

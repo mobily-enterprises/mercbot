@@ -12,21 +12,23 @@ import { filesEnv, filesHandles, startFilesServer } from "../../support/filesSer
 import { requestContextOptions } from "../../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../../support/testDatabase.mjs";
 import { seal, unseal } from "../../../packages/account/src/server/vaultCrypto.js";
+import { BEAT_MS, LEASE_SECONDS } from "../../../packages/files/src/server/fileMoves.js";
+import { moduleClock } from "../../support/moduleClock.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // Moving a home's files when it chooses other storage (D-80, fileMoves.js): every file is copied with rclone and the
 // new place made an exact copy, checked, then switched to in one write; meanwhile the files are read-only. The old copy
 // goes to the Drive's bin, or is deleted on Mercbot's own storage. A move a server dies in is carried on by another; a
 // cancelled or failed one leaves the home where it was. Against the disposable test database, the stand-in Drive
-// (tests/support/fakeDrive.mjs, which rclone reaches through its proxy) and the toolbox's rclone; no FUSE mount.
+// (tests/support/fakeDrive.mjs, which rclone reaches through its proxy) and the toolbox's rclone; no FUSE mount. The
+// moves' own waits (the settling, the beat that renews a lease and hears a cancel, the wait for a command, the sweep)
+// pass at their real lengths on a clock the test moves, a beat each time it looks; rclone and the Drive run for real.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const SKIP = toolboxSkip(["rclone"]);
 const VAULT = randomBytes(32).toString("base64");
 const VAULT_KEY = Buffer.from(VAULT, "base64");
 const FOLDER = "application/vnd.google-apps.folder";
-// The moves' waits, short: no settling, a beat and a sweep every 200 ms, a lease of 3 s.
-const FAST = Object.freeze({ settleMs: 0, beatMs: 200, sweepMs: 200, leaseSeconds: 3 });
 
 /** `files` as both trees list them: each file's text, and each folder (ending in "/") with null. */
 function withFolders(files) {
@@ -39,6 +41,7 @@ function withFolders(files) {
   return tree;
 }
 
+const json = (value) => JSON.stringify(value);
 const bytesOf = (files) => Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text ?? ""), 0);
 const countOf = (files) => Object.values(files).filter((text) => text !== null).length;
 /** `count` files in ten folders of the home's shared folder. */
@@ -70,16 +73,18 @@ async function treeOf(dir) {
   return tree;
 }
 
-/** Waits for a background move to get somewhere, for at most `ms`. */
-async function until(check, why, ms = 60000) {
-  const deadline = Date.now() + ms;
-  while (!(await check())) {
-    assert.ok(Date.now() < deadline, `Waited ${ms / 1000} s: ${why}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-}
-
 async function setup(context) {
+  // The moves' timers (fileMoves.js), held until the test moves its clock.
+  const clock = moduleClock(context, "packages/files/src/server/fileMoves.js");
+  /** Waits for a background move to get somewhere, for at most `ms`, the moves' clock a beat on each time it looks. */
+  async function until(check, why, ms = 60000) {
+    const deadline = Date.now() + ms;
+    while (!(await check())) {
+      assert.ok(Date.now() < deadline, `Waited ${ms / 1000} s: ${why}`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await clock.advance(BEAT_MS);
+    }
+  }
   const knex = await connectTestDatabase();
   const drive = await startFakeDrive();
   const filesDir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-moves-"));
@@ -105,8 +110,8 @@ async function setup(context) {
   });
 
   /** One more server, sharing the database, the stand-in Drive and Mercbot's volume. */
-  async function serve(timing = FAST) {
-    const server = await startFilesServer({ handles, env, timing });
+  async function serve() {
+    const server = await startFilesServer({ handles, env });
     servers.push(server);
     return server;
   }
@@ -139,11 +144,11 @@ async function setup(context) {
   // The home's folder on Mercbot's own storage.
   const own = path.join(filesDir, "homes", homeId);
   const uploads = () => drive.requests.filter((call) => call.startsWith("POST /upload/")).length;
-  return { knex, drive, env, pat, kim, homeId, serve, account, as, row, stored, moved, own, uploads };
+  return { knex, drive, env, pat, kim, homeId, serve, account, as, row, stored, moved, own, uploads, until };
 }
 
 test("every switch copies all the home's files and makes the new place an exact copy of them; the old copy goes", { skip: SKIP }, async (context) => {
-  const { knex, drive, pat, kim, homeId, serve, account, as, stored, moved, own } = await setup(context);
+  const { knex, drive, pat, kim, homeId, serve, account, as, stored, moved, own, until } = await setup(context);
   const patDrive = await account(pat, "pat@example.com");
   const homeDrive = await account(kim, "family@example.com");
   // Mercbot's folder in the home's Drive from before, which it remembers: a file that's no longer the home's, and one
@@ -248,25 +253,24 @@ test("a home of 1,000 files moves with Drive calls that follow the files, and no
   assert.deepEqual(await treeOf(own), withFolders(spread(100)));
   const large = await move(1000);
   assert.deepEqual([small.uploads, large.uploads], [100, 1000], "each file is sent once");
-  // One lookup per file, and one per folder made.
-  assert.ok(small.lookups <= 100 + 20 && large.lookups <= 1000 + 20, `${large.lookups} lookups for 1,000 files, ${small.lookups} for 100`);
+  // One lookup per file, and one per folder made: the ten folders and the shared folder they're in.
+  assert.deepEqual([small.lookups, large.lookups], [100 + 11, 1000 + 11], "a lookup per file and per folder made");
   // The rest (listing the ten folders, making them, the checks) is the same for ten times the files.
   assert.ok(large.others <= small.others + 10, `${large.others} other Drive calls for 1,000 files, ${small.others} for 100: ${JSON.stringify(large.kinds)} against ${JSON.stringify(small.kinds)}`);
 });
 
 test("a server killed in the middle of a move: another server carries it on, and the copy is exact", { skip: SKIP }, async (context) => {
-  const { drive, env, pat, homeId, serve, account, row, stored, moved, own, uploads } = await setup(context);
+  const { knex, drive, env, pat, homeId, serve, account, row, stored, moved, own, uploads, until } = await setup(context);
   const patDrive = await account(pat, "pat@example.com");
   const files = spread(200);
   await writeTree(own, files);
   drive.state.uploadDelay = 20;
   // The other server, in a process of its own, starts the move; it and its rclone are killed while it copies.
-  const timing = { ...FAST, leaseSeconds: 2 };
   const childEnv = { ...process.env };
   delete childEnv.NODE_TEST_CONTEXT;
   const other = spawn(process.execPath, [
     path.resolve("tests/support/moveServer.mjs"),
-    JSON.stringify({ env, homeId, userId: pat, choice: { kind: "drive", accountId: patDrive.id }, timing })
+    JSON.stringify({ env, homeId, userId: pat, choice: { kind: "drive", accountId: patDrive.id } })
   ], { detached: true, stdio: ["ignore", "ignore", "inherit"], env: childEnv });
   const exited = new Promise((resolve) => other.once("exit", resolve));
   context.after(() => {
@@ -280,8 +284,10 @@ test("a server killed in the middle of a move: another server carries it on, and
   const killed = await row();
   assert.deepEqual([killed.kind, killed.move_status], ["mercbot", "running"], "the home stays where it was meanwhile");
 
-  // This server's sweep takes the move once the other's lease runs out, and carries it on to the end.
-  const server = await serve(timing);
+  // Its lease runs out: the database's clock passes the lease's whole length since its last renewal.
+  await knex("file_storage").where({ workspace_id: homeId }).update({ move_lease_until: knex.raw("move_lease_until - make_interval(secs => ?)", [LEASE_SECONDS]) });
+  // This server's sweep takes the move, and carries it on to the end.
+  const server = await serve();
   server.moves.startSweeping();
   await moved("done");
   const after = await row();
@@ -295,7 +301,7 @@ test("a server killed in the middle of a move: another server carries it on, and
 });
 
 test("a cancelled or failed move leaves the home where it was, and its copy goes to the Drive's bin", { skip: SKIP }, async (context) => {
-  const { drive, pat, homeId, serve, account, as, stored, moved, own, uploads } = await setup(context);
+  const { drive, pat, homeId, serve, account, as, stored, moved, own, uploads, until } = await setup(context);
   const patDrive = await account(pat, "pat@example.com");
   const server = await serve();
   const files = spread(40);
@@ -312,6 +318,9 @@ test("a cancelled or failed move leaves the home where it was, and its copy goes
   assert.equal((await stored()).kind, "mercbot");
   assert.deepEqual(await treeOf(own), withFolders(files), "the home's files as they were");
   assert.equal(await server.storage.folder(homeId), null, "and writable again");
+  // The move says it's cancelled, then puts its copy away (fileMoves.js end): the copy goes to the bin just after.
+  const binned = (count) => until(() => json(copies().map((copy) => copy.trashed)) === json(Array(count).fill(true)), `${count} copies in the Drive's bin`);
+  await binned(1);
   assert.deepEqual(copies().map((copy) => copy.trashed), [true], "the copy went to the Drive's bin");
   await assert.rejects(server.storage.cancelMove(homeId, as(pat)), { code: "files_storage_move_none" });
   assert.equal((await server.storage.describe(as(pat))).move.status, "cancelled");
@@ -324,11 +333,12 @@ test("a cancelled or failed move leaves the home where it was, and its copy goes
   assert.deepEqual([failed.error, failed.sourceUnreadable], ["There isn't enough space in the new place for this home's files.", false]);
   assert.equal((await stored()).kind, "mercbot");
   assert.deepEqual(await treeOf(own), withFolders(files));
+  await binned(2);
   assert.deepEqual(copies().map((copy) => copy.trashed), [true, true]);
 });
 
 test("a command started before the move is waited for, and a copy that differs is copied again", { skip: SKIP }, async (context) => {
-  const { knex, drive, pat, homeId, serve, account, as, row, stored, moved, own } = await setup(context);
+  const { knex, drive, pat, homeId, serve, account, as, row, stored, moved, own, until } = await setup(context);
   const patDrive = await account(pat, "pat@example.com");
   const server = await serve();
   const files = spread(20);

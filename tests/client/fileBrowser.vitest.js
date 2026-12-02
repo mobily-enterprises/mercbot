@@ -268,6 +268,32 @@ describe("the browser on a wide screen and on a phone", () => {
     expect(open, "a chat that isn't archived says nothing of it").not.toContain("is archived");
   });
 
+  // An archived chat is read-only, as the transfer route treats it: a file in it is opened, downloaded or copied out,
+  // never renamed, moved or deleted, and one dragged out of it is copied.
+  it("in an archived chat, a file's menu offers only Open, Download and Copy to…, and a drag from it copies", async () => {
+    const oldTrip = { id: "21", title: "Old trip", kind: "private", bots: [], people: [], archivedAt: "2026-01-01T00:00:00Z" };
+    let menu = [];
+    let dragged = "";
+    const app = createSSRApp({ render: () => h(FileBrowser, { chat: oldTrip }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280 } }));
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type !== FileBrowser) return;
+        const setup = this.$.setupState;
+        await listed(setup);
+        menu = setup.menuFor({ path: "/files/chat/budget.xlsx", size: 2048 }).map((item) => item.title);
+        const data = { setData() {} };
+        setup.startDrag({ dataTransfer: data }, { path: "/files/chat/budget.xlsx" });
+        const garden = setup.places.find((item) => item.key === "chat:20");
+        setup.dragOver({ preventDefault() {}, ctrlKey: false, altKey: false, dataTransfer: data }, garden);
+        dragged = setup.over?.mode || "";
+      }
+    });
+    await renderToString(app);
+    expect(menu).toEqual(["Open", "Download", "Copy to…"]);
+    expect(dragged).toBe("copy");
+  });
+
   it("in Database files, says they belong to their records, with no New folder or Upload, and lists them to open", async () => {
     const app = createSSRApp({ render: () => h(FileBrowser, {}) });
     app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280 } }));

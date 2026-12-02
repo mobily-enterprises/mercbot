@@ -77,7 +77,8 @@ any bot's memory.
   `bots_knowledge_empty`, `bots_knowledge_too_long` (over 2,000,000 characters), `bots_knowledge_full` (over
   10,000,000 for the bot), `bots_knowledge_too_many` (over 200 pieces), `bots_knowledge_file_place` (not
   `/files/bot/`), `bots_knowledge_file_text` (a file's text changed by hand); 409 `bots_knowledge_not_failed` for a
-  retry of a piece that didn't fail.
+  retry of a piece that didn't fail. The limits are counted with the write under the bot's row lock
+  (`whileBotHeld`, `knowledgeRepository.js`), so two adds at once, here or on another server, can't both pass them.
 - **Modes** (`modesOf`): pieces in `indexing` or `ready`, oldest first, are `mind` while their characters stay within
   40,000 in all, else `searched`. A piece being read or failed has none.
 - **A turn** (`botTurns.js`): `knowledge.forTurn` gives the in-mind pieces whole and the searched ones by name;
@@ -95,7 +96,8 @@ any bot's memory.
   live lease) under a 120 s lease, reads a file's text once with `fileText` and keeps it whole on the piece, splits it
   (`splitIntoParts`: paragraphs up to 2,400 characters, a heading line starting a part, pages from form feeds), and
   writes its parts 200 to a statement with `partsDone`. It carries on from `partsDone` after a lapsed lease; a change
-  or removal meanwhile stops it. A failure sets `failed` with what to do. Changing pasted text deletes its parts and
+  or removal meanwhile stops it. A failure sets `failed` with what to do (a text file over 32 MB: "This file is too big to read (over 32 MB)", to split
+  it or paste its text in parts). Changing pasted text deletes its parts and
   splits it again; a title alone doesn't.
 - **What it costs** (`perMessage`): the in-mind tokens (4 characters a token) plus, with something searched, 2,500
   tokens of parts, priced by the meter's `estimateNano({ workspaceId, kind, provider, cacheHit, cacheMiss })` at the
@@ -135,7 +137,9 @@ any bot's memory.
   message mentions as "@Name", as the turns' chat lines do (`mentions.peopleNamed`, D-114).
 - **Tools** (`roomsMemoryTools.js`, a person's turn): `recall` (`words`, `chat`, `everywhere`; full-text search, any of the
   words, through `ix_messages_recall`; the bot's chats, one chat, or every chat the turn's chat may read; 10 lines,
-  each `[chat · speaker · time · line N]`), `read_chat` (`chat` by name or number, `around` a line, `lines` up to 40),
+  each `[chat · speaker · time · line N]`), `read_chat` (`chat` by name or number, `around` a line, `lines` up to 40; its
+  query counts only lines said in words, a person's or a bot's, never Mercbot's own lines or a bot's one-line lead, so
+  it returns the lines asked for),
   `read_further_back` (a person's turn: the bot's start in a room it joined late moves back, `genesis/program/bots/turns.md`),
   and, in the person's own turn, `share_common_knowledge` (`commonKnowledge.js`, `text`): refused with an email
   address, nine or more digits (a date isn't; `commonKnowledgeRefusal`), or a password (`blankPasswords` and the vault's

@@ -41,6 +41,9 @@ export const ROOMS_MEMORY_LIMITS = Object.freeze({
   lease: Object.freeze({ seconds: 180, heartbeatMs: 30000 })
 });
 
+// How often each serving server's loop looks for due refreshes.
+const REFRESH_EVERY_MS = 60000;
+
 /** How the background model is asked to write a digest (D-113): the same every time, so only the input changes. */
 const DIGEST_RULES = [
   "You keep a bot's memory of the public chats it is in, in one home: notes for the bot itself, read before it answers in any chat.",
@@ -69,10 +72,9 @@ const counted = (count) => (count > 1000 ? "1,000+" : count.toLocaleString("en")
  * @param {{ add: (work: Promise<unknown>) => void }} dependencies.background the service's background work, which a
  *   stopping server waits for
  * @param {(system: string, content: string) => Promise<string>} [dependencies.write] the digest's model call (a test's stand-in)
- * @param {Partial<typeof ROOMS_MEMORY_LIMITS>} [dependencies.limits]
  */
-export function createRoomsMemory({ records, systemContext, workspaces, model, meter, background, write, limits: given = {} }) {
-  const limits = { ...ROOMS_MEMORY_LIMITS, ...given };
+export function createRoomsMemory({ records, systemContext, workspaces, model, meter, background, write }) {
+  const limits = ROOMS_MEMORY_LIMITS;
   const { homeOf } = createCallerReaders();
   const writeDigest = write ?? ((system, content) =>
     generateOnce({ model, system, messages: [{ role: "user", content }], maxOutputTokens: limits.ceiling }));
@@ -381,9 +383,9 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
     }
 
     /** Every serving server runs this loop. */
-    function start({ everyMs = 60000 } = {}) {
+    function start() {
       stopped = false;
-      timer = setInterval(() => runDue(), everyMs);
+      timer = setInterval(() => runDue(), REFRESH_EVERY_MS);
       timer.unref();
       runDue();
       return Object.freeze({ drain });

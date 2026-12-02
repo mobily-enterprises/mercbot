@@ -13,23 +13,30 @@ server with `gate: false` (`server.js`) and leaves this package out.
 - `packages/single-user/src/server/previewIdentity.js`
 - `packages/single-user/package.json`
 - `packages/account/src/server/thisCopy.js`
+- `server/lib/loggerOptions.js`
 - `tools/preview-identity`
 - `vite.config.mjs`
 - `scripts/mercbot`
+- `packages/account/src/server/dataFolder.js`
 
 ## Public contract
 
 Mercbot refuses to start unless `HOST` is `127.0.0.1` or `::1`. Its first start makes the key
-(`<MERCBOT_DATA_DIR>/mercbot.key`, 64 hex characters, mode 600) and the one person, `you@mercbot.localhost`, who
+(`<MERCBOT_DATA_DIR>/mercbot.key`, 64 hex characters, mode 600; the data folder is `.data` in the release without
+`MERCBOT_DATA_DIR`, `dataFolder.js`, and holds everything the copy keeps on its own disk, so an upgrade to a new release
+folder keeps it) and the one person, `you@mercbot.localhost`, who
 runs the copy (`mercbot.copy-runners`, which this package provides); a key file others may read, or one holding no key,
 stops the start. Its HTTP server checks every
 request and websocket upgrade before Fastify or any other listener sees it: a Host other than `localhost`,
 `127.0.0.1` or `[::1]` on the server's port gets 421; the health check, other servers' and the bots' own keyed routes,
-pages' sealed frames (`/api/pages/<signed token>/…`, credentialless) and Connect apps' OAuth callback pass; `/open?key=<key>` signs the person in, sets the HttpOnly, SameSite=Strict
-`mercbot_key` cookie and moves to `/` from its own page; a change or websocket whose Origin isn't
+pages' sealed frames (`/api/pages/<signed token>/…`, credentialless), Connect apps' OAuth callback and the page GitHub
+shows after installing the copy's GitHub App (`/api/connections/github/installed`, which says only that) pass, each
+only when its address still names it after its dots resolve (`/api/pages/x/../../session` doesn't pass); `/open?key=<key>`
+signs the person in, sets the HttpOnly, SameSite=Strict `mercbot_key` cookie and moves to `/` from its own page, and the
+request log writes its address without the key; a change or websocket whose Origin isn't
 `http://<Host>` gets 403; anything else without the key's cookie gets 401 and a page saying "Open Mercbot with
 `mercbot open`"; sign-in, registration, sign-out, passwords, security settings, invitations and members' changes get
-404. A refused websocket its page then resets ends that socket alone, never the server. The person is signed in with JSKIT's own sessions, again whenever the key's cookie comes without one. Their
+404, however their address is escaped (`/api/%6Cogin` is `/api/login`). A refused websocket its page then resets ends that socket alone, never the server. The person is signed in with JSKIT's own sessions, again whenever the key's cookie comes without one. Their
 password is derived from the key, so a restart with a new key changes it and ends every session of the old one. The
 browser has no Sign out, Add another account or Settings → Home; a copy built on Mercbot adds them (`extensions.js`).
 

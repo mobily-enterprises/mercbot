@@ -62,10 +62,21 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `src/components/apps/AppScreenPane.vue`
 - `src/components/apps/AppBarActions.vue`
 - `src/components/apps/AppField.vue`
+- `src/components/apps/AppBotChat.vue`
+- `src/components/apps/appBotChat.js`
+- `src/components/apps/appSnapshot.js`
+- `src/components/apps/AppLife.vue`
+- `src/components/apps/appLife.js`
+- `src/components/apps/appRecordParts.js`
+- `src/components/apps/appColours.js`
+- `src/components/apps/appScroll.js`
+- `src/components/apps/useAppTrail.js`
+- `src/components/apps/useTopAppBar.js`
 - `src/components/apps/AppAskBot.vue`
 - `src/components/apps/AppNeedsAi.vue`
 - `src/components/apps/AppCopyUpdate.vue`
 - `src/components/apps/usePointAndAsk.js`
+- `packages/bots/src/shared/onScreen.js`
 
 ## Public contract
 
@@ -120,19 +131,25 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   app snackbar sits `--app-snackbar-bottom` above Vuetify's own place (80 px over a phone's navigation bar, 72 more over
   a FAB), set on the page's root while the app is open. A wider dialog holding a form is Material 3's basic dialog in
   Mercbot's frame: 16 px corners, 24 px in, a 22 px title, and Cancel then the form's main action as text buttons at its
-  foot (`AppDialog.vue`, offered by `AppForm.vue`); closed, a dialog gives focus back to what opened it. `AppField.vue` is the field part's value-first read view.
+  foot (`AppDialog.vue`, offered by `AppForm.vue`); closed, a dialog gives focus back to what opened it. `AppField.vue` is the field part's value-first read view; long text keeps its line breaks there, so paragraphs read as
+  paragraphs (D-200). A form's link search offers the last search's records, whichever answers last, and the frame shows
+  the app or version it's at even when the one it left answers last.
 - Parts include `chart` (bar, line or pie of a totals query, Chart.js loaded only with a chart)
   and create forms (`form.table`). Steps include `askBot` (see automation.md). Totals grouped by a
   link are named by the linked record's title, the groups' records read in one query.
 - The frame at `/w/<home>/apps/<app>/<screen>/<id>` shows the platform's navigation of the app, chosen by the window,
   never by the definition (D-168, `AppNavigation.vue`, `navigationKind`): Material 3's navigation bar on a phone's main
   screens, its navigation rail wider with Settings pinned to its foot, the current destination in its active indicator
-  (`AppNavDestination.vue`, sizes in docs/ui-style.md section 7); `navigation.style` is accepted and ignored. The
+  (`AppNavDestination.vue`, sizes in docs/ui-style.md section 7), a screen below the top level lighting the destination
+  JSKIT's trail reached it from (`useAppTrail.js`), under Material 3's small top app bar, which takes surface-container
+  once the page scrolls under it (`useTopAppBar.js`); `navigation.style` is accepted and ignored. The
   Settings page, `/apps/<app>/settings` (`AppSettingsPage.vue`, never a definition's screen: the save check refuses
   one named `settings`), lists the Settings screens; on a phone the bar's More menu opens it (`AppMoreMenu.vue`). The
   frame shows the catalog's parts with skeleton loading, values by field type, a draft
   banner ("Practice data: …") with Reset and Publish, Ask Builder, Point and ask, and the details panel. Parts that point at a
-  removed field are skipped and the panel says so. A screen's reads still on their way stop, with those of the views
+  removed field are skipped and the panel says so. A list part with no rows says why (`appRuntime.js` `listProblem`):
+  its table is private, its read failed ("This list couldn't load. Try again in a moment.", never that it uses a
+  removed field), or it uses a removed field. A screen's reads still on their way stop, with those of the views
   on it (`appRuntime.js` `stop()` and `signal`, an aborted fetch), when another screen opens and before Reset or
   Publish, which clear the practice copy they read. Each new screen runtime starts the screen's parts again (after
   Reset, a view copy reads the new practice copy), and Publish that fails reads the draft again.
@@ -211,7 +228,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - **Ready-made pieces (D-177, `shared/library.js`):** a `records` piece shows a table's records in one of nine kinds
   (list, cards, gallery, table, board, calendar, timeline, feed; map refused) from a few settings: its query (or a source
   script's `rows`), what a tap opens (its form's dialog, or a screen), adding (a FAB and form, or quick add; a calendar, board or timeline adds by its FAB too, unless `add` is false), a tick (a
-  yes/no field, or steps with Undo), a life ring, search by title, and empty words. A `record` piece is a record's page:
+  yes/no field, or steps with Undo), a life ring (`AppLife.vue`, coloured by the days left, `appLife.js`), search by title, and empty words. A `record` piece is a record's page:
   its head, one focal value, notices, chips, fields as icon rows, its own `actions` and Edit and Remove in the bar. Both
   are checked by names (each kind's settings and fit rules, refusals at the piece's own settings, a filter that can't run
   in the database at its `where`) and run as the parts they stand for (`expandApp`, `apps.get(..., { running: true })`,
@@ -260,7 +277,10 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - **Live screens (D-144):** an app's running screen, as a view's (D-55), follows the home's change stream
   (`useLiveData`): the queries whose tables changed, roll-up parents included, are read again after a quiet second. An
   edit form read again keeps what the person typed and hasn't saved and shows the rest as it is now (`fieldValues.js`
-  `refreshedDraft`).
+  `refreshedDraft`). A draft's practice copy sends no change notice (D-71), so a step whose answer lists practice
+  `changes` tells the page's other screens (a record open beside its list, D-170) the tables it changed, each once
+  (`appRuntime.js` → `useLiveData.js` `heardOnThisPage`), and they read again as for a live change; a step that
+  changed nothing tells nothing, and a live save leaves it to the server's notice.
 - **A link field's choices (D-144):** a form field `{ field, choices: "=data.<list>" }` names one of the screen's list
   queries over the table the link picks from; `linkChoices` answers that query's records with the page's values and the
   search, through the same access (`check.js` holds it to such a list).
@@ -281,11 +301,14 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   Each message sent there carries what's on screen (`appSnapshot.js` `screenSnapshot`: the app and screen, tab, params,
   the record open, every form's fields with what's typed, saved or not, the screen's words, its lists' first 20 rows and
   the last thing a button said), which the server cleans again (`@local/bots/shared/onScreen` `cleanSnapshot`: 20,000
-  characters a field, 60,000 in all, each cut with a note); a form field marked `"private": true` is left out.
+  characters a field, 60,000 in all, each cut with a note); a form field marked `"private": true` is left out. The chat
+  is offered only on a live app with a bot, never a view (`appBotChat.js` `offersChat`); closed, or moved to another
+  app's chat, while it opens or a message goes, it stops following the chat's news and asking for the reply.
 
 ## Proved by
 
 - `tests/client/appEmbed.vitest.js`
+- `tests/client/practiceChanges.vitest.js`
 - `tests/client/appLayouts.vitest.js`
 
 - `tests/server/appsLibrary.test.js` (pieces, their checks and expansion, the Builder's refusals)

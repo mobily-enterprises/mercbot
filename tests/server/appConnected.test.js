@@ -68,7 +68,10 @@ test("a read reaches only the app the script names, though another app offers th
   const answer = await connectedApps().run(call, { app: "gmail", action: "search_email", input: { query: "urgent" } }, "read");
   assert.equal(answer.mailboxes.length, 1);
   assert.equal(answer.mailboxes[0].emails[0].subject, "Urgent");
-  assert.ok(calls.length && calls.every((line) => line.includes("gmail.googleapis.com")), "Outlook is never asked");
+  assert.deepEqual(calls, [
+    "GET https://gmail.googleapis.com/gmail/v1/users/me/messages?q=urgent&maxResults=10",
+    "GET https://gmail.googleapis.com/gmail/v1/users/me/messages/m1?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date"
+  ], "Outlook is never asked");
 });
 
 test("a change runs only from a pressed button, in the named app's account", async (context) => {
@@ -93,7 +96,7 @@ test("refusals: an app that isn't one, an action it lacks or that lives in a cha
 
 test("the actions a script may call: the allowed, connected apps' own, never the chat's", async () => {
   const listed = await connectedApps(fakeIntegrations({ connected: ["gmail"] })).actions(call, ["gmail", "outlook"]);
-  assert.ok(listed.length > 10);
+  assert.equal(listed.length, 22);
   assert.ok(listed.every((entry) => entry.app === "gmail"), "Outlook isn't connected");
   assert.ok(!listed.some((entry) => ["show_draft", "send_draft"].includes(entry.action)));
   assert.deepEqual(await connectedApps().actions(call, []), [], "nothing allowed, nothing listed");
@@ -151,7 +154,8 @@ test("Sedna sends only as the Sedna user of the person who pressed, whatever the
   assert.equal(fake.sent.length, 0);
   assert.equal((await live({ person: pat, via: "email" }).run(call, send, "button")).status, "done");
   assert.deepEqual(fake.sent.map((entry) => [entry.from, entry.team]), [["201", "11"]], "Pat's own user, never the one named");
-  assert.ok(asked.length && asked.every((options) => options === call), "who they are in Sedna is asked for the pressing person's call");
+  assert.equal(asked.length, 3);
+  assert.ok(asked.every((options) => options === call), "who they are in Sedna is asked for the pressing person's call");
 
   await assert.rejects(live({ person: null, asked: null }).run(call, send, "button"), /isn't matched to a Sedna user/u);
   assert.equal(fake.sent.length, 1, "someone who is no one in Sedna sends nothing");

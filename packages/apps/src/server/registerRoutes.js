@@ -318,9 +318,11 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
     const app = request.query?.app ? String(request.query.app) : null;
     const used = await apps.tablesUsed({}, ctx.options);
     const listed = app ? tables.filter((table) => (used.get(table.id) || []).some((entry) => entry.id === app)) : tables;
-    const counts = await Promise.all(listed.map((table) => (table.obsolete ? null : gate.count(ctx, table.id).catch(() => null))));
+    // Every live table's count in one statement, however many tables the home has.
+    const counted = new Set(listed.filter((table) => !table.obsolete).map((table) => table.id));
+    const counts = await gate.counts(ctx, homeTables.filter((table) => counted.has(table.id)));
     return {
-      tables: listed.map((table, index) => ({ ...table, count: counts[index], usedBy: used.get(table.id) || [] })),
+      tables: listed.map((table) => ({ ...table, count: counts.get(table.id) ?? null, usedBy: used.get(table.id) || [] })),
       people: await homePeople(ctx.options)
     };
   }));
@@ -458,13 +460,29 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads })
     }
   }));
 
-  // Removing a field asks first (impact), then applies everywhere in one save, as the person.
-  router.register("GET", `${data}/fields/:id/impact`, home, handle((request, ctx) => apps.fieldImpact(request.params.id, ctx.options)));
+  // Removing a field asks first (impact), then applies everywhere in one save, as the person. On a private table (D-138)
+  // its impact is for whom may read the table and its removal for whom may change it; a field no table has is apps' 404.
+  const fieldTableReached = async (ctx, fieldId, mode) => {
+    const table = (await registry.loadTables(ctx.options)).find((entry) => entry.fields.some((field) => field.id === fieldId));
+    if (table && !(await gate.canReach(ctx, table, mode))) {
+      throw new GateError(403, `${table.label} is private: you can't ${mode === "change" ? "change" : "see"} it.`, {
+        code: "apps_table_private",
+        params: { table: table.label }
+      });
+    }
+  };
+  router.register("GET", `${data}/fields/:id/impact`, home, handle(async (request, ctx) => {
+    await fieldTableReached(ctx, request.params.id, "read");
+    return apps.fieldImpact(request.params.id, ctx.options);
+  }));
   router.register(
     "POST",
     `${data}/fields/:id/remove`,
     home,
-    handle((request, ctx) => apps.removeField(ctx.actor, request.params.id, ctx.options))
+    handle(async (request, ctx) => {
+      await fieldTableReached(ctx, request.params.id, "change");
+      return apps.removeField(ctx.actor, request.params.id, ctx.options);
+    })
   );
 
   router.register(

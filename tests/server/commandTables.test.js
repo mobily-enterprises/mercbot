@@ -28,6 +28,6 @@ test("a command has the bot's tables only when it asks for them", async () => {
 test("work another bot asked for never reaches the tables", async () => {
   const { run, started } = runCommandOf(true);
   const refused = await run({ why: "load contacts", script: "mercbot-data import contacts c.csv", tables: true });
-  assert.match(refused.error, /another bot asked for/u);
+  assert.deepEqual(refused, { error: "mercbot-data isn't available in work another bot asked for: use your data tools." });
   assert.equal(started.length, 0, "nothing ran");
 });

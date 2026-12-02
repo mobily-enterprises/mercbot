@@ -119,3 +119,18 @@ test("a bot's routines read the same statements across 2 chats as across 12", as
   }
   assert.equal(await count(), few);
 });
+
+test("a bot's card in a chat reads that bot's routines there in the query, never the chat's other bots' or those waiting for a bot", async (context) => {
+  const { kit, homeId, anna, bot, as, chef, kitchenChat, menu } = await kitchen(context);
+  const sous = await bot("Sous");
+  const shared = await seedChat(knex, { homeId, title: "Pass", people: [anna], bots: [chef, sous] });
+  const add = async (chatBotId, name) => String((await knex("bot_routines").insert({
+    workspace_id: homeId, chat_bot_id: chatBotId, name, schedule: "Daily", made_by: anna
+  }).returning("id"))[0].id);
+  const chefs = await add(shared.chatBotIds.get(chef), "Chef's check");
+  await add(shared.chatBotIds.get(sous), "Sous's check");
+  const read = async (chatId, botId) => (await kit.routines.routinesIn(chatId, as("anna"), { botId })).routines.map((routine) => routine.id);
+  assert.deepEqual(await read(shared.id, chef), [chefs]);
+  assert.deepEqual(await read(kitchenChat.id, chef), [menu]);
+  assert.equal((await read(shared.id)).length, 2, "without a bot, the chat's every routine");
+});

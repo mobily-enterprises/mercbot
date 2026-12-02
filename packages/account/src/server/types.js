@@ -24,7 +24,7 @@
  */
 
 /**
- * What a home has spent, for the routes /usage, /spending/bots, /spending and /spending/export, and what each recurring
+ * What a home has spent, for the routes /usage, /spending and /spending/export, and what each recurring
  * task has cost for the home's list of them (`tasks`, D-132): Mercbot's own
  * (spending.js and reports.js, what work cost at its providers), or a copy's (`UsageRecorder.spending`), which answers
  * the same shapes and may add to them.

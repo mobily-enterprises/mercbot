@@ -222,6 +222,7 @@ export async function searchEmail(key, query = "") {
       `/mailFolders/${encodeURIComponent(folder || "inbox")}/messages?$top=10&$orderby=receivedDateTime desc&${select}` +
           (filter ? `&$filter=${encodeURIComponent(filter)}` : "")
     );
+  // Graph refuses $filter beside $search, so a search's 25 results are narrowed by date and unread here.
   return value
     .filter((message) => (!since || new Date(message.receivedDateTime) >= since) && (!unread || !message.isRead))
     .slice(0, 10)
@@ -303,9 +304,32 @@ export async function mailAccount(key) {
   return { address, name: me.displayName || undefined, sendAs: [{ address, default: true }] };
 }
 
+/** How many folders one listing reads, every page and every level of them: beyond it, a list says it stopped. */
+const FOLDER_LIMIT = 1000;
+
+/**
+ * Every folder in the mailbox: each page of the top level (Graph's `@odata.nextLink`), then the folders inside each,
+ * level by level. A folder inside another is named by its path, "Projects/2026", as Gmail names nested labels.
+ */
 export async function mailLabels(key) {
-  const { value = [] } = await call(key, "/mailFolders?$top=100&$select=id,displayName,unreadItemCount,totalItemCount");
-  return value.map((folder) => ({ id: folder.id, name: folder.displayName, unread: folder.unreadItemCount, total: folder.totalItemCount }));
+  const select = "$top=100&$select=id,displayName,unreadItemCount,totalItemCount,childFolderCount";
+  const folders = [];
+  const queue = [{ url: `/mailFolders?${select}`, path: "" }];
+  while (queue.length && folders.length < FOLDER_LIMIT) {
+    const { url, path } = queue.shift();
+    const answer = await call(key, url);
+    for (const folder of answer.value || []) {
+      const name = path ? `${path}/${folder.displayName}` : folder.displayName;
+      folders.push({ id: folder.id, name, unread: folder.unreadItemCount, total: folder.totalItemCount });
+      if (folder.childFolderCount) queue.push({ url: `/mailFolders/${encodeURIComponent(folder.id)}/childFolders?${select}`, path: name });
+    }
+    if (answer["@odata.nextLink"]) queue.unshift({ url: answer["@odata.nextLink"], path });
+  }
+  if (queue.length || folders.length > FOLDER_LIMIT) {
+    folders.length = Math.min(folders.length, FOLDER_LIMIT);
+    folders.push({ id: "", name: `(only the first ${FOLDER_LIMIT} folders are listed)`, incomplete: true });
+  }
+  return folders;
 }
 
 export async function mailFilters() {
@@ -412,7 +436,10 @@ export async function sendDraft(key, id) {
 /** A folder by its name (or id), as the person calls it, or one of Outlook's own by its role. */
 async function folderId(key, name) {
   const wanted = String(name || "").trim().toLowerCase();
-  const found = (await mailLabels(key)).find((folder) => folder.id.toLowerCase() === wanted || folder.name.toLowerCase() === wanted);
+  const folders = (await mailLabels(key)).filter((folder) => folder.id);
+  const found =
+    folders.find((folder) => folder.id.toLowerCase() === wanted || folder.name.toLowerCase() === wanted) ||
+    folders.find((folder) => folder.name.split("/").at(-1).toLowerCase() === wanted);
   if (!found) throw new ConnectedAppError(`There's no folder called ${name} in this mailbox; list_labels shows them.`);
   return found.id;
 }

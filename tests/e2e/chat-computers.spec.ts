@@ -127,8 +127,9 @@ test("Chat details → Computer shows the chat's one computer, run by its leader
 
     // The chat has a line for each, as Mercbot's own.
     const lines = await knex("messages").where({ conversation_id: chatId, kind: "event" }).orderBy("id").select("role", "body");
-    const took = expect.stringMatching(/^.+ took over the chat's computer\.$/u);
-    const gave = expect.stringMatching(/^.+ handed the chat's computer back\.$/u);
+    // Each names the person by the name the take-over answered with (computerControl.js).
+    const took = `${control.name} took over the chat's computer.`;
+    const gave = `${control.name} handed the chat's computer back.`;
     const leads = "Vera leads this chat now: it uses the chat's computer and runs its routines.";
     expect(lines.map((row) => [row.role, String(row.body.text)])).toEqual([
       ["system", took], ["system", gave], ["system", took], ["system", gave], ["system", leads]

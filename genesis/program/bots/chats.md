@@ -48,6 +48,7 @@ opens, the home's everyone chat, and search across the chats a person can open.
 - `src/components/mercbot/MercbotChatDetails.vue`
 - `src/components/mercbot/MercbotChatList.vue`
 - `src/components/mercbot/MercbotChatPanel.vue`
+- `packages/bots/src/server/records/publicRoomRepository.js`
 
 ## Public contract
 
@@ -178,7 +179,9 @@ without a reload):
   who ask for less motion), and dots on the chat's row in the sidebar (`useChatTyping.js`). `PUT …/chat-pins {chatIds}` reorders their pinned chats in one statement (409
   `bots_pins_changed` when the pinned chats aren't exactly those). `POST …/chat-sections {name, chatId?}` makes a
   section (from a chat, directly above it, holding it), `PATCH …/chat-sections/:id {name?, collapsed?}`, `POST
-  …/move {direction}` and `DELETE` (its chats go back to the list's main part). Each answers the list.
+  …/move {direction}` and `DELETE` (its chats go back to the list's main part). Each answers the list. A section is
+  its person's own in its home: another person's, one in another home, or an id that is none is 404
+  `bots_section_not_found` and stays as it was.
 - `POST …/bots/:botId/direct`: the person's direct chat with a bot, Private and readable only from itself (D-117),
   made on first use (one per person and bot: two first uses at once make one), where the bot then introduces itself
   (`genesis/program/bots/onboarding.md`). Every chat with a bot is made this way (`records.chats.direct`): a bot's
@@ -239,7 +242,7 @@ palette). Title "New room". Two choices, Public chosen by default: "Public", "Ev
 bots remember what's said here in their other chats.", and "Private", "Only its members can open it, and nothing in it
 reaches other chats.", with "You can't change this once the room has started." under them (`chatView.js`
 `KIND_MEANS`); then a required "Name" (up to 80 characters, "For example, Kitchen renovation"), with the server's 400
-shown under it, and Cancel and Create ("Creating…"). Create makes the room with only its maker in it and opens it; a
+shown under it, keeping what was typed meanwhile, and Cancel and Create ("Creating…"). Create makes the room with only its maker in it and opens it; a
 Private room then opens Invite. On a phone it fills the screen.
 
 **Invite** (`MercbotInviteDialog.vue`, `chatMenus.js` `inviteChoices`; the room's header, and right after a Private room
@@ -276,6 +279,8 @@ it wakes and sleeps again).
 ## Proved by
 
 - `tests/server/chatMembers.integration.test.js`
+- `tests/server/chatSections.integration.test.js`
+- `tests/server/botsQueryCounts.integration.test.js`
 - `tests/server/sharedTuckedAway.integration.test.js`
 - `tests/server/rooms.integration.test.js`
 - `tests/server/chatVisibility.integration.test.js`

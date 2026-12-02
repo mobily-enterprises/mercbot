@@ -88,8 +88,8 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
     await page.screenshot({ path: info.outputPath("drive-moving.png") });
     await expect(page.getByText(`This home's files are now kept in Google Drive (${ACCOUNT})`)).toBeVisible({ timeout: 60000 });
     await expect(settings.getByText(`In the folder “Mercbot – `)).toContainText(`of ${ACCOUNT}'s Google Drive.`);
-    // The Drive's space, looked at once the move ends, as when the page opens.
-    await expect(settings.getByText(`In the folder “Mercbot – `)).toContainText(/ free of \S+ GB\./u);
+    // The Drive's space, looked at once the move ends, as when the page opens: the stand-in's 15 GiB (fakeDrive.mjs).
+    await expect(settings.getByText(`In the folder “Mercbot – `)).toContainText(/ \d+\.\d GB free of 15\.0 GB\./u);
     await page.screenshot({ path: info.outputPath("drive-chosen.png") });
 
     // Google refused the next renewal (driveStorage.integration.test.js): the account needs signing in again.

@@ -27,10 +27,12 @@ export class IntegrationsError extends AppError {
 /**
  * The search entries plugin_accounts' owns entry adds (IntegrationsFeature.js).
  * - `hasBridgeRef`, `statusNot`: accounts signed in through the hub, and those not in a status.
+ * - `ids`: these accounts (the ones a removal withdrew, deleted in one statement).
  * - `pluginIds`: the accounts of any of these apps (a bot tool's apps: Gmail and Outlook for mail).
  * - `userIdNot`: the accounts someone other than this person added.
  */
 export const ACCOUNT_FILTERS = Object.freeze({
+  ids: { type: "array", actualField: "id", filterOperator: "in", items: { type: "id" } },
   pluginIds: { type: "array", actualField: "pluginId", filterOperator: "in", items: { type: "string" } },
   userIdNot: {
     type: "array",
@@ -160,6 +162,14 @@ export function createAccounts({ pluginAccounts, systemContext }) {
   /** @param {{ id: string }} account a record a scoped read answered */
   function deleteAccount(account, options) {
     return pluginAccounts.delete(account.id, passedOn(options));
+  }
+
+  /**
+   * Several accounts scoped reads answered, in one statement, in the call's own scope.
+   * @param {Array<{ id: string }>} found
+   */
+  async function deleteAccounts(found, options) {
+    if (found.length) await pluginAccounts.deleteWhere({ ids: found.map((account) => account.id) }, passedOn(options));
   }
 
   /** An account of the call's home, added by the call's person. */
@@ -321,6 +331,7 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     patchAccount,
     withLockedAccount,
     deleteAccount,
+    deleteAccounts,
     addAccount,
     addedBy,
     anywhere,

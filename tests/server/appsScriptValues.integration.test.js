@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 
@@ -33,7 +34,7 @@ test("scripts see tags, files, pictures, links and times as they are", async (co
       real: async (homeId, virtualPath) => (await store.existingFile(store.homePlace(homeId), virtualPath)).real
     }
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, homeBots: async () => [] });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());
   const actor = { type: "person", id: userId, name: "Pat" };
   const ctx = home.ctx(actor);
@@ -70,6 +71,6 @@ test("scripts see tags, files, pictures, links and times as they are", async (co
   assert.deepEqual(seen.scan, { name: "scan.png", size: PNG.length, type: "image/png" });
   assert.deepEqual(seen.photo, { name: "photo.png", size: PNG.length, type: "image/png" });
   assert.equal(seen.company, acme.id);
-  assert.match(String(seen.seen), /^2026-11-27T09:30/u);
+  assert.equal(seen.seen, "2026-11-27T09:30:00.000Z");
   assert.ok(!JSON.stringify(seen).includes(dir), "never where a file is stored");
 });

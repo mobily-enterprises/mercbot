@@ -37,7 +37,9 @@ test("LIKE patterns escape the person's own % and _", () => {
 test("comparisons, lists, not, and literals on either side", () => {
   assert.equal(sql('=status in ["New", "Proposal"] && amount >= state.min', { min: 100 }).text, '("records"."status" in ($1, $2)) and ("records"."amount" >= $3)');
   assert.equal(sql("=1000.0 < amount", {}).text, '"records"."amount" > $1');
-  assert.equal(sql('=!(status == "Lost")', {}).text, 'not ("records"."status" = $1)');
+  assert.equal(sql('=!(amount < 5.0)', {}).text, 'not ("records"."amount" < $1)');
+  // Not equal is !=, which keeps a record with no value (appsFieldTypes.test.js).
+  assert.equal(sql('=!(status == "Lost")', {}).text, '("records"."status" <> $1 or "records"."status" is null)');
 });
 
 test("field-free parts fold through the whole formula", () => {

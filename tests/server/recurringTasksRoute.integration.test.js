@@ -101,7 +101,7 @@ test("the recurring tasks route refuses outsiders and keeps a member to their ch
   await anonymous("GET", "/api/session");
   assert.equal((await list({ request: anonymous })).status, 401);
   const outsider = await list(cy);
-  assert.ok([403, 404].includes(outsider.status), `someone outside the home is refused (${outsider.status})`);
+  assert.equal(outsider.status, 404, "someone outside the home is refused, as if it weren't there");
   assert.equal(outsider.body?.tasks, undefined);
 
   // A member: only the chats they can open, and no cost of a task that runs as someone else, whatever they ask for.

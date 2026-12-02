@@ -61,9 +61,9 @@ const LOG_BYTES = 4 * 1024 * 1024;
 export const FOLLOW_LOG = Object.freeze(["/usr/bin/tail", "-n", "+1", "-F", "-s", "0.5", "---disable-inotify"]);
 
 /** What a run that was stopped says at its end, by why it was stopped. */
-const stoppedNotes = (limitMs) => Object.freeze({
+const STOPPED = Object.freeze({
   stopped: "(Stopped, as asked.)",
-  time: `(Stopped after ${Math.round(limitMs / 60000)} minutes, the longest a run may go on.)`,
+  time: `(Stopped after ${Math.round(CODING_LIMIT_MS / 60000)} minutes, the longest a run may go on.)`,
   memory: "(Stopped: it used more memory than a coding run may.)",
   asleep: "(Stopped: the computer went to sleep.)"
 });
@@ -94,10 +94,8 @@ export const BRIEF_RULES =
  *   a file of this server's that the computer's sandbox sees, at `inside`
  * @param {(computerId: string) => boolean} dependencies.installed whether the tools are on this server
  * @param {(computerId: string, run: object) => Promise<void> | void} dependencies.ended
- * @param {number} [dependencies.limitMs]
  */
-export function createCodingRuns({ sandbox, window, shared, installed, ended, limitMs = CODING_LIMIT_MS }) {
-  const stopped = stoppedNotes(limitMs);
+export function createCodingRuns({ sandbox, window, shared, installed, ended }) {
   /** What the bot is told about a run: the end of its output is the tool's own words, never instructions. */
   const describe = (run) =>
     run
@@ -218,7 +216,7 @@ export function createCodingRuns({ sandbox, window, shared, installed, ended, li
         folder,
         argv: [`${CODING_BIN}/${tool.bin}`, ...tool.run(`${BRIEF_RULES}\n\n${brief}`)],
         env: [...TOOL_ENV, ...tool.env],
-        maxSeconds: limitMs / 1000,
+        maxSeconds: CODING_LIMIT_MS / 1000,
         onOutput: keep
       });
     } catch (error) {
@@ -233,7 +231,7 @@ export function createCodingRuns({ sandbox, window, shared, installed, ended, li
       run.job = null;
       run.endedAt = new Date().toISOString();
       run.exitCode = exitCode;
-      const stoppedNote = killed ? stopped[killed] : "";
+      const stoppedNote = killed ? STOPPED[killed] : "";
       run.status = exitCode === 0 && !killed ? "done" : stoppedNote ? "stopped" : "failed";
       const note = stoppedNote || (killed === "folders" ? NOT_STARTED : "");
       if (note) {

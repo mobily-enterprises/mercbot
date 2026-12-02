@@ -78,7 +78,7 @@ async function measure(tool, dirs) {
   const job = await startCodingSandbox({
     runtimeEnv: process.env,
     home: dirs.home,
-    project: { source: dirs.project, destination: "/files/mine/project" },
+    project: { source: dirs.project, destination: "/files/chat/project" },
     argv: ["/bin/bash", "-c", TOOLS[tool]],
     env: ["HOME=/profile/.coding", "XDG_CONFIG_HOME=/profile/.coding/.config", "NO_COLOR=1"],
     maxSeconds: 120,

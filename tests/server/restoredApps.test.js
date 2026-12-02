@@ -122,18 +122,18 @@ test("a server shutting down, as for a Deploy, keeps each awake computer's open 
 });
 
 // Its desktop never had them open again, so what it holds then isn't what the computer had open.
-test("a wake that failed before it opened the apps again keeps the ones it was given", async () => {
+test("a wake that failed before it opened the apps again keeps the ones it was given", async (context) => {
   const { manager, noted } = managerWith({
     kept: [NOTES],
     openNow: () => [],
     puppeteer: { connect: async () => Promise.reject(new Error("A stand-in for Puppeteer that can't connect.")) }
   });
+  context.after(() => manager.shutdown());
 
   await assert.rejects(manager.wake("5"), { message: "A stand-in for Puppeteer that can't connect." });
 
   assert.deepEqual(noted.saved, [{ computerId: "5", apps: [NOTES] }]);
   assert.deepEqual([noted.reopened, noted.reads], [[], 0], "nothing opened again, and the desktop's apps never read");
-  await manager.shutdown();
 });
 
 // "Edit on computer" on a sleeping computer that had the file open: the wake opens it again, and no second window.

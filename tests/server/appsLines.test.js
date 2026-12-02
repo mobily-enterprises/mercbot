@@ -71,12 +71,19 @@ test("a lines part stands for a linked list with Edit and Remove, Add line openi
 
 test("the save check: a valid lines part passes; what it needs is named; never on a public screen", () => {
   assert.deepEqual(checkApp(app(), tables), []);
-  const errors = (definition) => JSON.stringify(checkApp(definition, tables));
-  assert.match(errors(app(lines({ record: "=data.nope" }))), /single-record queries/u);
-  assert.match(errors(app(lines({ link: "item" }))), /link field of invoice_lines pointing at invoices/u);
-  assert.match(errors(app(lines({ fields: ["item", "invoice"] }))), /links each line to the record: it's set by itself/u);
-  assert.match(errors(app(lines({ table: "nope" }))), /needs an existing table/u);
-  assert.match(errors(app(lines(), { public: true })), /a public screen can't have them/u);
+  const errors = (definition) => checkApp(definition, tables).map((error) => [error.path, error.message]);
+  const at = "screens.invoice.content[1]";
+  assert.deepEqual(errors(app(lines({ record: "=data.nope" }))), [
+    [`${at}.record`, 'must be "=data.<query>" naming one of this screen\'s single-record queries, such as one with "id": "=params.id".'],
+    [`${at}.record`, "No such key: nope"]
+  ]);
+  assert.deepEqual(errors(app(lines({ link: "item" }))), [[`${at}.link`, "must be a link field of invoice_lines pointing at invoices, the shown record's table."]]);
+  assert.deepEqual(errors(app(lines({ fields: ["item", "invoice"] }))), [[`${at}.fields[1]`, "invoice links each line to the record: it's set by itself, so leave it out."]]);
+  assert.deepEqual(errors(app(lines({ table: "nope" }))), [
+    [`${at}.table`, 'there is no table "nope".'],
+    [`${at}.table`, "needs an existing table: the one its lines are records of."]
+  ]);
+  assert.deepEqual(errors(app(lines(), { public: true })).filter(([path]) => path === at), [[at, "line items are for the home's people: a public screen can't have them."]]);
 });
 
 test("a lines part's table, link and fields are stored by ids and come back by names", () => {

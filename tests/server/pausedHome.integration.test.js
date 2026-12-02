@@ -136,3 +136,38 @@ test("work refused part-way says what a paused home says: a routine, a person's 
     "the chat gets the paused home's line once, not a bot's apology nor a card from the refused turn");
   assert.ok(!said.some((row) => /couldn't answer/u.test(row.body.text || "")));
 });
+
+test("a one-off routine that comes due in a paused home isn't removed as if it ran, and runs once the home is resumed", async (context) => {
+  const knex = await connectTestDatabase();
+  const userId = (await knex("users").first())?.id;
+  const bot = await testBot(knex, userId, { name: `Paused once ${Date.now().toString(36)}` });
+  const cleanup = cleanupStack(context);
+  cleanup.after(async () => {
+    await knex("bots").where({ id: bot.id }).del();
+    await knex.destroy();
+  });
+  const parts = await startBotParts(knex, cleanup);
+  let paused = PAUSED;
+  const bots = createBotsService(serviceDoubles({
+    knex,
+    ...parts,
+    meter: { pausedMessage: async () => paused, countTaskRun: async () => true },
+    reply: async () => ({ text: "Time to call Rui!", transcript: [{ role: "assistant", content: "Time to call Rui!" }] })
+  }));
+  const [row] = await knex("bot_routines").insert({
+    workspace_id: bot.workspace_id, chat_bot_id: bot.chat_bot_id, made_by: userId, name: "Call Rui", schedule: "Once, at 14:35", instructions: "Remind them to call Rui.",
+    cron: "35 14 25 10 *", timezone: "UTC", next_run_at: knex.fn.now(), once: true
+  }).returning("*");
+  const lines = async () => (await knex("messages").where({ conversation_id: bot.conversation_id }).whereIn("role", ["bot", "system"]).orderBy("id")).map((message) => message.body.text);
+
+  await bots.runRoutine(claimedWork(row));
+  await bots.drain(10000);
+  assert.ok(await knex("bot_routines").where({ id: row.id }).first(), "the one-off is still there");
+  assert.deepEqual(await lines(), [PAUSED], "the chat says why, and never that it ran and was removed");
+
+  paused = null;
+  await bots.runRoutine(claimedWork(row));
+  await bots.drain(10000);
+  assert.equal(await knex("bot_routines").where({ id: row.id }).first(), undefined, "once resumed, it runs and goes");
+  assert.deepEqual((await lines()).slice(-2), ["Time to call Rui!", "Routine finished and removed"]);
+});

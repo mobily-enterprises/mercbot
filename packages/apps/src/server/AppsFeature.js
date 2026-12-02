@@ -131,9 +131,10 @@ const AppsFeature = defineFeature({
         // app_jobs: queued by apps (queueTask), claimed by the bots' app job runner in its system context.
         jobs: createAppJobs({ appJobs: resources.appJobs }),
         // The home's Activity trail, for what other features record there (an unlinked copy, D-31): an
-        // entry `{ actor, via, action, changes }` in the call's home.
+        // entry `{ actor, via, action, changes }` in the call's home; recordEach writes several in one statement.
         activity: Object.freeze({
-          record: (entry, options) => resources.auditEvents.create(entry, { ...passedOn(options), returning: "none" })
+          record: (entry, options) => resources.auditEvents.create(entry, { ...passedOn(options), returning: "none" }),
+          recordEach: (entries, options) => resources.auditEvents.createMany(entries, { ...passedOn(options), returning: "none" })
         }),
         // Reads over every home the call's options reach (a system context's): the apps a person made, with their
         // homes, and how many public apps each home has.

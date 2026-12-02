@@ -261,20 +261,20 @@ test("a gateway writes its home's day once however many connections it opens: on
     }, { matching: DAY_WRITES });
     return { dayWrites, minuteWrites };
   }
-  // A day's first command makes its row (the change finds none to change, then the INSERT).
+  // A day's first command makes its row: the change finds none to change, and writes nothing, then the INSERT.
   const firsts = [await command(other, away, 1), await command(home, bot, 1)];
   const one = await command(home, bot, 1);
   const forty = await command(home, bot, 40);
   assert.equal(one.dayWrites, 1, "a command of one connection: one write as it ends");
   assert.equal(forty.dayWrites, 1, "a command of forty: the same one write");
-  for (const first of firsts) assert.ok(first.dayWrites >= 1 && first.dayWrites <= 2, `a day's first: ${first.dayWrites} writes`);
+  assert.deepEqual(firsts.map((first) => first.dayWrites), [1, 1], "a day's first command: one INSERT");
   const row = await dayRow(home);
   assert.equal(Number(row.bytes_in), 42 * KB);
   assert.equal(Number(row.connections), 42);
   // The bot's minute is taken a few at a time (1, 2, 4, 8, then 16), and what's left goes back once: never once a
   // connection.
   assert.equal(one.minuteWrites, 1);
-  assert.ok(forty.minuteWrites <= 8, `forty connections took the bot's minute in ${forty.minuteWrites} writes`);
+  assert.equal(forty.minuteWrites, 7, "forty connections took the bot's minute in 1, 2, 4, 8, 16 and 16, and gave back the rest once");
   console.log(`internet writes: a day's first command ${firsts.map((first) => first.dayWrites).join(" and ")} day write(s); ` +
     `one connection ${one.dayWrites} day write and ${one.minuteWrites} minute write; ` +
     `forty connections ${forty.dayWrites} day write and ${forty.minuteWrites} minute writes`);

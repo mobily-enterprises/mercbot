@@ -31,6 +31,8 @@ and deleting a bot, the main bot, and a bot's Library of what it made in the cha
 - `src/components/mercbot/MercbotGithubReposSection.vue`
 - `src/components/mercbot/MercbotArchivedBotBanner.vue`
 - `src/components/mercbot/botsApi.js`
+- `packages/bots/src/server/botAdditions.js`
+- `packages/bots/src/server/botPalette.js`
 
 ## Public contract
 
@@ -48,8 +50,9 @@ it (`madeByName`, "you" for the person), who archived it, whether it builds the 
 number of bots. `GET …/bots/:botId` answers one bot the same way (`{ bot }`). Everyone in the home hears a `bot` event
 (`{ botId, change }`) when bots change, on any server.
 
-**Changing a bot** (`botSettings.js`): `PATCH …/bots/:botId {name?, additions?, main?}`: anyone in the home renames it;
-its additions are for its maker and the home's owners and admins (403 `bots_additions_forbidden`); `main: true` makes
+**Changing a bot** (`botSettings.js`): `PATCH …/bots/:botId {name?, additions?, main?}`: its name and its additions are
+for its maker and the home's owners and admins (403 `bots_rename_forbidden` "Only the person who made <Bot> and the
+home's owners and admins can rename it.", 403 `bots_additions_forbidden`); `main: true` makes
 it the home's main bot, only for owners and admins (403 `bots_main_bot_manage_forbidden` "Only the home's owners and
 admins can replace the main bot."). An archived bot is refused (409 `bots_bot_archived` "<Bot> is archived. Unarchive
 it to continue."). `DELETE …/bots/:botId` deletes it for everyone in the home, by its maker and the home's owners and

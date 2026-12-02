@@ -40,8 +40,8 @@ test("a view refuses anything that does something, naming each place", () => {
   assert.deepEqual(refused({ type: "dialog", key: "d", content: [] }), ["content[0]"]);
   assert.deepEqual(refused({ type: "view", view: "other" }), ["content[0]"], "no view inside a view");
   const rows = { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [], onRowClick: [{ notify: "hi" }] }] };
-  assert.ok(paths(checkView(rows, tables)).includes("content[0].onRowClick"));
-  assert.ok(paths(checkView(view({ navigation: { style: "rail", items: [] } }), tables)).includes("navigation"));
+  assert.deepEqual(paths(checkView(rows, tables)), ["content[0].onRowClick"]);
+  assert.deepEqual(paths(checkView(view({ navigation: { style: "rail", items: [] } }), tables)), ["navigation"]);
   assert.deepEqual(paths(checkView({ data: { s: { script: "ranks" } }, content: [{ type: "spacer" }] }, tables)), ["data.s.script"]);
   assert.deepEqual(paths(checkView({ data: {}, content: [] }, tables)), ["content"]);
 });
@@ -79,10 +79,10 @@ test("a view part is checked: known, the right params", () => {
 test("a view part stays out of table rows and public screens", () => {
   const part = { type: "view", view: "deals-by-stage", params: { customer: "=row.id" } };
   const inRow = { home: "main", screens: { main: { data: { all: { from: "deals" } }, content: [{ type: "table", rows: "=data.all", columns: [], rowActions: [part] }] } } };
-  assert.ok(paths(checked(inRow)).includes("screens.main.content[0].rowActions[0]"));
+  assert.deepEqual(checked(inRow).find((error) => error.path === "screens.main.content[0].rowActions[0]")?.message, "a view can't sit in a table row or a form.");
   const open = { type: "view", view: "deals-by-stage", params: { customer: "x" } };
   const onPublic = { home: "main", public: { home: "main" }, screens: { main: { public: true, content: [open] } } };
-  assert.ok(paths(checked(onPublic)).includes("screens.main.content[0]"));
+  assert.deepEqual(checked(onPublic), [{ path: "screens.main.content[0]", message: "a public screen can't show a view yet." }]);
 });
 
 test("a copy becomes the app's own read-only screen, remembering its original", () => {

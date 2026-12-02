@@ -7,10 +7,12 @@ import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { createRuntime } from "../../packages/apps/src/server/runtime.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
+import { nextSlot } from "../../packages/apps/src/server/scriptSchedule.js";
 import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 import { createWatches } from "../../packages/apps/src/server/watches.js";
 import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 
 // Scripts (D-35, owner 2026-10-29: "make it powerful"): saved only with passing tests; buttons,
 // screen data, rules on saving, formula functions, jobs on a timetable or a watch, and outside web
@@ -50,7 +52,7 @@ test("scripts: saving, buttons, data, rules, functions, jobs and the web", async
   // The live copy's web calls (APP_ENV=production, D-69, D-87); a test copy's are checked further down.
   const vaultKey = randomBytes(32).toString("base64");
   const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: vaultKey, APP_ENV: "production" }, insecure: true });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, notices: home.notices, registry, gate, apps, env: process.env, web });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, notices: home.notices, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
   const runtime = createRuntime({ apps, gate, scripts, practices });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps });
   // Before the home's own cleanup (newest first).
@@ -89,7 +91,10 @@ test("scripts: saving, buttons, data, rules, functions, jobs and the web", async
   assert.match(failing.errors[0].message, /1 of 1 tests failed; nothing was saved/u);
   assert.deepEqual(failing.results[0].got, { notify: "Closed Acme" });
   assert.equal(await knex("app_scripts").where({ workspace_id: workspaceId }).count("* as n").first().then((row) => Number(row.n)), 0);
-  assert.match(JSON.stringify((await save({ ...bonus, key: "Bad Key", tests: [] })).errors), /key.*tests/su);
+  assert.deepEqual((await save({ ...bonus, key: "Bad Key", tests: [] })).errors, [
+    { path: "key", message: "use a–z, 0–9 and _, starting with a letter (e.g. score_leads)." },
+    { path: "tests", message: "needs at least one test: { name, input, expect }." }
+  ]);
   const saved = await save(bonus);
   assert.deepEqual(saved.errors, []);
   assert.equal(saved.script.version, 1);
@@ -179,8 +184,8 @@ test("scripts: saving, buttons, data, rules, functions, jobs and the web", async
   const sales = await knex("apps").where({ workspace_id: workspaceId, slug: "sales" }).first("name", "icon", "color", "picture");
   assert.deepEqual(closeDeal.app, { slug: "sales", ...sales });
   // Only one kind when asked (the home's recurring tasks read its jobs, D-132): close_deal is a button's.
-  assert.deepEqual((await scripts.overview({ kind: "job" }, options)).map((script) => script.kind).filter((kind) => kind !== "job"), []);
-  assert.ok((await scripts.overview({ kind: "action" }, options)).some((script) => script.key === "close_deal"));
+  assert.deepEqual((await scripts.overview({ kind: "job" }, options)).map((script) => script.key), []);
+  assert.deepEqual((await scripts.overview({ kind: "action" }, options)).map((script) => script.key), ["close_deal"]);
 
   // A script past its call budget fails in place, with a friendly message.
   const budget = { ...bonus, key: "greedy", code: "async function main() { for (let i = 0; i < 60; i += 1) await records.list('deals'); return {} }", tests: [{ name: "runs", input: {}, records: {}, expect: {} }] };
@@ -240,20 +245,29 @@ test("scripts: saving, buttons, data, rules, functions, jobs and the web", async
   await scripts.setEnabled(actor, "sales", "close_deal", true, options);
 
   // ---- Jobs: on a timetable and on a watch, run once ----
-  assert.deepEqual((await save({
-    key: "nightly", kind: "job", summary: "Counts deals into a note", settings: { every: "day", at: "02:00", timeZone: "Europe/Rome" },
-    code: `async function main(input) { const all = await records.list("deals"); await records.create("notes", { text: "Nightly: " + all.length }); return all.length }`,
-    tests: [{ name: "counts", input: {}, records: { deals: [{ title: "A" }] }, expect: 1 }]
-  })).errors, []);
-  const nightly = await knex("app_scripts").where({ workspace_id: workspaceId, key: "nightly" }).first();
-  assert.ok(new Date(nightly.next_run_at) > new Date(), "scheduled ahead");
-  await knex("app_scripts").where({ id: nightly.id }).update({ next_run_at: new Date(Date.now() - 1000) });
-  await scripts.runDue({ matchChanges: watches.matchChanges });
-  const afterRun = await knex("app_scripts").where({ id: nightly.id }).first();
-  assert.ok(new Date(afterRun.next_run_at) > new Date(), "moved to the next slot");
-  assert.equal((await knex("app_script_runs").where({ script_id: nightly.id })).length, 1);
-  await scripts.runDue({ matchChanges: watches.matchChanges });
-  assert.equal((await knex("app_script_runs").where({ script_id: nightly.id })).length, 1, "not twice");
+  // The clock stands still while the job is scheduled and run, so its next slot is exactly the one after that moment.
+  const settings = { every: "day", at: "02:00", timeZone: "Europe/Rome" };
+  const scheduledAt = Date.now();
+  const slot = nextSlot(settings, new Date(scheduledAt)).toISOString();
+  context.mock.timers.enable({ apis: ["Date"], now: scheduledAt });
+  try {
+    assert.deepEqual((await save({
+      key: "nightly", kind: "job", summary: "Counts deals into a note", settings,
+      code: `async function main(input) { const all = await records.list("deals"); await records.create("notes", { text: "Nightly: " + all.length }); return all.length }`,
+      tests: [{ name: "counts", input: {}, records: { deals: [{ title: "A" }] }, expect: 1 }]
+    })).errors, []);
+    const nightly = await knex("app_scripts").where({ workspace_id: workspaceId, key: "nightly" }).first();
+    assert.equal(new Date(nightly.next_run_at).toISOString(), slot, "scheduled for the next 02:00 in Rome");
+    await knex("app_scripts").where({ id: nightly.id }).update({ next_run_at: new Date(scheduledAt - 1000) });
+    await scripts.runDue({ matchChanges: watches.matchChanges });
+    const afterRun = await knex("app_scripts").where({ id: nightly.id }).first();
+    assert.equal(new Date(afterRun.next_run_at).toISOString(), slot, "moved to the next slot");
+    assert.equal((await knex("app_script_runs").where({ script_id: nightly.id })).length, 1);
+    await scripts.runDue({ matchChanges: watches.matchChanges });
+    assert.equal((await knex("app_script_runs").where({ script_id: nightly.id })).length, 1, "not twice");
+  } finally {
+    context.mock.timers.reset();
+  }
 
   // The watch's cursor starts at the database server's transaction horizon, which a transaction
   // open in another test file's database holds back: once every change so far is past it, the
@@ -358,6 +372,6 @@ test("scripts: saving, buttons, data, rules, functions, jobs and the web", async
   const after = await listed();
   assert.equal(after.answer.scripts.length, before.answer.scripts.length + 10);
   assert.deepEqual(after.answer.scripts.find((script) => script.key === "extra_0").runs.map((run) => [run.ms, run.ok]), [[3, false], [2, true]], "the latest runs, newest first");
-  assert.ok(after.answer.scripts.every((script) => script.runs.length <= 2));
+  assert.deepEqual(after.answer.scripts.filter((script) => script.key.startsWith("extra_")).map((script) => script.runs.length), Array(10).fill(2), "each its 2 latest of 3");
   assert.equal(after.queries, before.queries, `${after.answer.scripts.length} scripts took ${after.queries} queries, ${before.answer.scripts.length} took ${before.queries}`);
 });

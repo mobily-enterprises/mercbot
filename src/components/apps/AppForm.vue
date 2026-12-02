@@ -53,18 +53,22 @@ const pending = reactive({});
 // runtime (a page of 100, or those whose title has what was typed), so a visitor sees only what they may read.
 const links = reactive({ now: {}, choices: {}, loading: {} });
 const searching = {};
+// Each field's searches in order: only the last one's answer shows, whichever answers last.
+const asked = {};
 async function findLinks(key, text = "") {
   clearTimeout(searching[key]);
   searching[key] = setTimeout(async () => {
+    const turn = (asked[key] = (asked[key] || 0) + 1);
     links.loading[key] = true;
     try {
       const items = await runtime.linkChoices(props.path, key, text);
+      if (turn !== asked[key]) return;
       const now = links.now[key];
       links.choices[key] = now && !items.some((item) => item.value === now.value) ? [now, ...items] : items;
     } catch {
-      links.choices[key] = links.now[key] ? [links.now[key]] : [];
+      if (turn === asked[key]) links.choices[key] = links.now[key] ? [links.now[key]] : [];
     } finally {
-      links.loading[key] = false;
+      if (turn === asked[key]) links.loading[key] = false;
     }
   }, text ? 300 : 0);
 }

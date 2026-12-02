@@ -33,7 +33,7 @@ describe("the shared field types in forms", () => {
   it("show a moment in this browser's zone and send the same instant back", () => {
     const stored = "2026-11-24T08:30:00.000Z";
     const local = localDateTime(stored);
-    expect(local).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u);
+    expect(local).toBe("2026-11-24T08:30");
     expect(storedOf(field("datetime"), local)).toBe(stored);
     expect([localDateTime(""), localDateTime("nonsense"), storedOf(field("datetime"), "")]).toEqual(["", "", null]);
   });

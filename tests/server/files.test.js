@@ -107,9 +107,9 @@ test("a coding run's folder is in the home's own storage, and is refused while t
 test("paths stay inside the chat's, the bot's and the shared folder", async () => {
   const { dir, store } = await tempStore();
   try {
-    assert.ok((await store.resolve(at(3, 12, 7), "/files/chat/a/report.docx")).endsWith(path.join("homes", "3", "chats", "12", "a", "report.docx")));
-    assert.ok((await store.resolve(at(3, 12, 7), "/files/bot/b.txt")).endsWith(path.join("homes", "3", "bots", "7", "everyone", "b.txt")));
-    assert.ok((await store.resolve(at(3, 12, 7), "/files/shared/x.xlsx")).endsWith(path.join("homes", "3", "shared", "x.xlsx")));
+    assert.equal(await store.resolve(at(3, 12, 7), "/files/chat/a/report.docx"), path.join(dir, "homes", "3", "chats", "12", "a", "report.docx"));
+    assert.equal(await store.resolve(at(3, 12, 7), "/files/bot/b.txt"), path.join(dir, "homes", "3", "bots", "7", "everyone", "b.txt"));
+    assert.equal(await store.resolve(at(3, 12, 7), "/files/shared/x.xlsx"), path.join(dir, "homes", "3", "shared", "x.xlsx"));
     // Another chat's folder, another home's, the folders themselves, and the old model's /files/mine are none of them.
     for (const outside of ["/files/chat/../13/x", "/files/shared/../../4/shared/x", "/files/chat", "/etc/passwd", "report.docx", "/files/other/x", "/files/mine/x"]) {
       assert.equal(await store.resolve(at(3, 12, 7), outside), null, outside);
@@ -271,7 +271,7 @@ test("a private chat's bot only reads /files/bot and /files/shared; widened, or 
     const open = at(3, 14, 7, "public");
     await store.makeFolder(open, "/files/bot/Invoices");
     await store.move(open, "/files/shared/Team/draft.txt", "/files/bot/Invoices/draft.txt");
-    assert.ok(await store.resolve(open, "/files/shared/new.txt"));
+    assert.equal(await store.resolve(open, "/files/shared/new.txt"), path.join(dir, "homes", "3", "shared", "new.txt"));
     assert.equal((await store.existingFolder(open, "/files/bot")).virtualPath, "/files/bot");
     assert.deepEqual((await store.list(narrow)).bot.map((file) => file.path).sort(), ["/files/bot/Invoices/draft.txt", "/files/bot/kb.txt"]);
   } finally {
@@ -305,13 +305,12 @@ test("a deleted chat's folder and its bots' command outputs are removed, and not
     await store.removeRunsFolder("41");
     for (const bad of ["..", "42/..", null, "x"]) await assert.rejects(store.removeRunsFolder(bad), /needs its chat_bots id/u, String(bad));
     assert.deepEqual((await store.runOutputs()).map(({ chatBotId, name }) => [chatBotId, name]), [["42", "18.log"]]);
-    // A computer's folder likewise: only a chat_bots id names one.
+    // A computer's folder likewise: only its chat's id names one (a chat's computer, D-197).
     await fs.writeFile(path.join(await store.computerFolder(41), "profile.txt"), "x");
     await fs.writeFile(path.join(await store.computerFolder(42), "profile.txt"), "x");
     await store.removeComputerFolder(41);
-    for (const bad of ["..", "42/..", null, "x"]) await assert.rejects(store.removeComputerFolder(bad), /needs its chat_bots id/u, String(bad));
-    const computers = await store.computerIds();
-    assert.deepEqual([computers.includes("41"), computers.includes("42")], [false, true]);
+    for (const bad of ["..", "42/..", null, "x"]) await assert.rejects(store.removeComputerFolder(bad), /needs its chat's id/u, String(bad));
+    assert.deepEqual(await store.computerIds(), ["42"]);
 
     // A home that keeps its files in its own storage (D-26): the chat's folder goes from there, and the removal is
     // sent on.
@@ -450,28 +449,26 @@ test("a listing looks at a folder's files several at a time, never more than 32 
     await fs.mkdir(path.join(shared, "Team"));
     for (let index = 0; index < 80; index += 1) await fs.writeFile(path.join(shared, "Team", `f${index}.txt`), "x");
     await fs.writeFile(path.join(bot, "notes.txt"), "x");
-    // Each look at a file takes a moment, as on the shared volume; count how many are under way at once.
+    // Count, for each folder, how many looks at its files are under way at once: each is begun before any ends.
     const stat = fs.stat;
-    let open = 0;
-    let most = 0;
-    context.mock.method(fs, "stat", async (...args) => {
-      open += 1;
-      most = Math.max(most, open);
+    const open = new Map();
+    const most = new Map();
+    context.mock.method(fs, "stat", async (file, ...rest) => {
+      const folder = path.basename(path.dirname(file));
+      open.set(folder, (open.get(folder) ?? 0) + 1);
+      most.set(folder, Math.max(most.get(folder) ?? 0, open.get(folder)));
       try {
-        // jskit-test: fixed-wait - the time a stat on a slow disk takes, which this stand-in simulates, so reads overlap
-        await new Promise((resolve) => setTimeout(resolve, 2));
-        return await stat(...args);
+        return await stat(file, ...rest);
       } finally {
-        open -= 1;
+        open.set(folder, open.get(folder) - 1);
       }
     });
     const listed = await store.list(place);
     assert.deepEqual([listed.shared.length, listed.bot.length], [80, 1]);
-    assert.ok(most > 1, "one file after another");
-    assert.ok(most <= 32 * 3, `${most} at once`);
-    most = 0;
+    assert.deepEqual(Object.fromEntries(most), { everyone: 1, Team: 32 }, "32 of Team's 80 at once, never one after another nor all of them");
+    most.clear();
     assert.equal((await store.listFolder(place, "/files/shared/Team")).entries.length, 80);
-    assert.ok(most > 1 && most <= 32, `${most} at once in one folder`);
+    assert.deepEqual(Object.fromEntries(most), { Team: 32 }, "in one folder too");
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

@@ -80,9 +80,9 @@ test("a bot's reply records what each AI call cost at its provider, and however 
   const calls = () => knex("usage_events").where({ bot_id: bot.id }).orderBy("id");
 
   const first = await talk(chat, "Hello! Our brand is calm, plain and friendly.");
-  assert.ok(first.some((message) => message.role === "bot" && message.kind === "text"), "the bot replied");
+  assert.deepEqual(first.map((message) => [message.role, message.kind]), [["bot", "text"]], "the bot replied");
   const recorded = await calls();
-  assert.ok(recorded.length > 0, "its AI calls were recorded");
+  assert.equal(recorded.length, 2, "its AI calls were recorded: the stand-in's two steps");
   for (const call of recorded) {
     const used = { cacheHit: Number(call.cache_hit_tokens), cacheMiss: Number(call.cache_miss_tokens), output: Number(call.output_tokens) };
     assert.equal(call.state, "done");
@@ -98,12 +98,13 @@ test("a bot's reply records what each AI call cost at its provider, and however 
   // A home that has used a fortune this month: the next reply comes all the same, and Spending has nothing to act on.
   await knex("usage_monthly").insert({ workspace_id: homeId, month: `${new Date().toISOString().slice(0, 7)}-01`, bot_id: 0, user_id: 0, kind: "premium", calls: 1, cost_nano: 1e15 });
   const next = await talk(chat, "Please make this friendlier: Your order has shipped.");
-  assert.ok(next.some((message) => message.role === "bot" && message.kind === "text"), "the bot replied again");
-  assert.ok((await calls()).length > recorded.length, "and its calls were recorded");
+  assert.deepEqual(next.map((message) => [message.role, message.kind]), [["bot", "text"]], "the bot replied again");
+  assert.equal((await calls()).length, 3, "and its call was recorded");
   const usage = await person.request("GET", `${base}/usage`);
   assert.equal(usage.status, 200);
   assert.deepEqual([usage.body.note, usage.body.attention, usage.body.action], [null, false, null]);
-  assert.ok(usage.body.monthNano >= 1e15);
+  const spent = await knex("usage_events").where({ workspace_id: homeId }).sum({ cost: "cost_nano" }).first();
+  assert.equal(usage.body.monthNano, 1e15 + Number(spent.cost), "the month's fortune and the replies' calls");
 });
 
 test("a bot's reply keeps what it thought at each step, in its chat, outside production (D-178)", async () => {
@@ -113,8 +114,8 @@ test("a bot's reply keeps what it thought at each step, in its chat, outside pro
   const direct = await person.request("POST", `${base}/bots/${added.body.bot.id}/direct`);
   assert.equal(direct.status, 200, JSON.stringify(direct.body));
   const replied = await talk(`${base}/chats/${direct.body.chat.id}`, "Hello! Our brand is warm and short.");
-  assert.ok(replied.some((message) => message.role === "bot" && message.kind === "text"), "the bot replied");
+  assert.deepEqual(replied.map((message) => [message.role, message.kind]), [["bot", "text"]], "the bot replied");
   const kept = await knex("bot_thoughts").where({ bot_id: added.body.bot.id }).orderBy("step");
-  assert.ok(kept.length > 0, "its steps' thoughts were kept");
+  assert.equal(kept.length, 2, "each of its two steps' thoughts was kept");
   assert.deepEqual(kept.map((row) => [Number(row.step), String(row.chat_id), row.text]), kept.map((_, index) => [index + 1, String(direct.body.chat.id), THINKING]));
 });

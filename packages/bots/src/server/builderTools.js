@@ -282,10 +282,6 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
       return failed(error);
     }
   }
-  /**
-   * Keeps a tryout as a test (D-175): it runs first, on practice data of its own, and is saved into the draft, with the
-   * app's other tests, only when it passes. A test with the name of one the draft has takes its place.
-   */
   async function tableCreate(input) {
     // What the shared tables have is never made twice (D-130): the bot uses the shared one and builds on it.
     const shared = apps.catalog.match(input.key) || apps.catalog.match(input.label);

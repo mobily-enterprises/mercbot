@@ -54,32 +54,33 @@ export const isId = (value) => /^[1-9]\d{0,18}$/u.test(String(value ?? ""));
 
 /**
  * A discussion card's body as it stands now (D-115): a round whose lease has lapsed, because the server running it
- * stopped, reads as interrupted, whatever the card last said.
+ * stopped, reads as interrupted, whatever the card last said. The lease is judged by the database's clock, as every
+ * server's lease is: `leaseLeftMs` is what the messages' read found left of it (records/messageRepository.js
+ * withLeases), in whole seconds; a card read without it is as it last said.
  * @param {{ status?: string, leaseUntil?: string } & Record<string, unknown>} body
- * @param {number} [now]
+ * @param {number | null} [leaseLeftMs]
  */
-export function discussionNow(body, now = Date.now()) {
-  return body?.status === "running" && Date.parse(String(body.leaseUntil)) <= now ? { ...body, status: "interrupted" } : body;
+export function discussionNow(body, leaseLeftMs = null) {
+  return body?.status === "running" && leaseLeftMs != null && leaseLeftMs <= 0 ? { ...body, status: "interrupted" } : body;
 }
 
 /**
  * A discussion card as a page reads it: as it stands now, and while a round runs, how much of its lease is left by the
- * server's clock (`leaseLeftMs`), which the page counts down on its own clock, whatever time a browser says it is.
+ * database's clock (`leaseLeftMs`), which the page counts down on its own clock, whatever time a browser says it is.
  * @param {Record<string, unknown>} body
+ * @param {number | null} leaseLeftMs
  */
-function shownDiscussion(body) {
-  const now = Date.now();
+function shownDiscussion(body, leaseLeftMs) {
   // Where a round handed over got to is the server's (discussions.js), not the page's.
   const { handedOver, ...rest } = body;
-  const current = discussionNow(rest, now);
-  const until = Date.parse(String(current.leaseUntil));
-  return current.status === "running" && Number.isFinite(until) ? { ...current, leaseLeftMs: Math.max(0, until - now) } : current;
+  const current = discussionNow(rest, leaseLeftMs);
+  return current.status === "running" && leaseLeftMs != null ? { ...current, leaseLeftMs } : current;
 }
 
 export function toMessage(row) {
   // The model transcript and a routine run's prompt stay on the server; the page only needs what's shown.
   const { transcript, trigger, recording, snapshot, ...kept } = row.body || {};
-  const body = row.kind === "discussion" ? shownDiscussion(kept) : kept;
+  const body = row.kind === "discussion" ? shownDiscussion(kept, row.lease_left_ms ?? null) : kept;
   return {
     id: String(row.id),
     kind: row.kind,

@@ -244,7 +244,8 @@ export class DriveKeyError extends Error {
  * @param {(homeId: string, settings: object, why?: { refused?: string }) => Promise<{ accessToken: string, expiresAt: number | null }>} [dependencies.driveKey]
  *   a key for a home's Google Drive while it's the home's choice, renewed at once when given the key Drive turned
  *   down (storageSettings.js)
- * @param {number} [dependencies.keySeconds] how long a key handed to rclone lasts (tests make it short)
+ * @param {number} [dependencies.keySeconds] how long a key handed to rclone lasts: rclone, a process of its own, asks
+ *   for the next on its own clock, which no test can move, so the toolbox tests hand it a short one
  */
 export function createRemoteMounts({ env, dataDir = dataFolder(env), driveKey, keySeconds = KEY_SECONDS }) {
   // Sockets live in a short private folder of this process.

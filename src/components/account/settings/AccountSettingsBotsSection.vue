@@ -33,7 +33,12 @@ async function run(work) {
   }
 }
 
-onMounted(() => run(() => botsApi.policy()));
+// The settings as they are; a read that failed says so, with Try again.
+function load() {
+  failed.value = false;
+  return run(() => botsApi.policy());
+}
+onMounted(load);
 
 function toggleAutoReview() {
   run(() => botsApi.setAutoReview(!policy.value.autoReview));
@@ -65,7 +70,10 @@ async function saveEdit() {
     </header>
     <div class="pa-4">
       <div v-if="!policy && !failed" class="mb-bots-skeleton" aria-hidden="true" />
-      <p v-else-if="!policy" class="text-error">Your bot settings couldn't load. Reload the page to try again.</p>
+      <v-alert v-else-if="!policy" type="error" variant="tonal" density="compact">
+        Your bot settings couldn't load.
+        <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+      </v-alert>
       <template v-else>
         <div class="mb-bots-row">
           <div>

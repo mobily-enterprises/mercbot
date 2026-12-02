@@ -8,7 +8,7 @@
     "corporate",
     "business"
   ],
-  "description": "A sign-in page for the reception tablet: visitors say who they're seeing, and their host is told.",
+  "description": "A sign-in page for the reception tablet: visitors say who they're seeing, and the home's owners and admins are told.",
   "tables": [
     {
       "key": "office_visits",
@@ -336,7 +336,7 @@
           },
           {
             "type": "text",
-            "value": "We've told your host you're here. Please take a seat.",
+            "value": "We've let the office know you're here. Please take a seat.",
             "size": "body"
           },
           {

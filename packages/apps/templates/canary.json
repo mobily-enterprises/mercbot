@@ -63,7 +63,7 @@
         "every": "hour",
         "at": "00:05"
       },
-      "code": "async function main() {\n  // Unread mail from the last day, from the Gmail accounts this app may use.\n  const found = await connected.run(\"gmail\", \"search_email\", { query: \"is:unread newer_than:1d\" });\n  const emails = (found.mailboxes || []).flatMap((box) => box.emails || []);\n  const known = new Set((await records.list(\"emails\", { limit: 500 })).map((row) => String(row.message_id)));\n  const items = [];\n  for (const email of emails.slice(0, 40)) {\n    const id = String(email.id || \"\");\n    if (!id || known.has(id)) continue;\n    known.add(id);\n    const values = { message_id: id, sender: String(email.from || \"\"), subject: String(email.subject || \"\"), snippet: String(email.snippet || \"\") };\n    if (email.date && !Number.isNaN(Date.parse(email.date))) values.received = new Date(email.date).toISOString();\n    const row = await records.create(\"emails\", values);\n    items.push({ record: { table: \"emails\", id: row.id }, text: \"From: \" + values.sender + \"\\nSubject: \" + values.subject + \"\\n\" + values.snippet });\n  }\n  if (items.length) {\n    await ai.work({ bot: \"default\", task: \"Judge each email for urgency for the person who reads it. Answer exactly URGENT or NOT, then a dash and one short line saying why.\", items, into: \"verdict\" });\n  }\n  return { kept: items.length };\n}",
+      "code": "async function main() {\n  // Unread mail from the last day, from the Gmail accounts this app may use.\n  const found = await connected.run(\"gmail\", \"search_email\", { query: \"is:unread newer_than:1d\" });\n  const emails = (found.mailboxes || []).flatMap((box) => box.emails || []);\n  const fresh = emails.slice(0, 40);\n  // Only the mail it already has of these, found by id: however much it keeps, each email is kept once.\n  const ids = fresh.map((email) => String(email.id || \"\")).filter(Boolean);\n  const kept = ids.length ? await records.list(\"emails\", { where: \"=message_id in params.ids\", params: { ids }, limit: 100 }) : [];\n  const known = new Set(kept.map((row) => String(row.message_id)));\n  const items = [];\n  for (const email of fresh) {\n    const id = String(email.id || \"\");\n    if (!id || known.has(id)) continue;\n    known.add(id);\n    const values = { message_id: id, sender: String(email.from || \"\"), subject: String(email.subject || \"\"), snippet: String(email.snippet || \"\") };\n    if (email.date && !Number.isNaN(Date.parse(email.date))) values.received = new Date(email.date).toISOString();\n    const row = await records.create(\"emails\", values);\n    items.push({ record: { table: \"emails\", id: row.id }, text: \"From: \" + values.sender + \"\\nSubject: \" + values.subject + \"\\n\" + values.snippet });\n  }\n  if (items.length) {\n    await ai.work({ bot: \"default\", task: \"Judge each email for urgency for the person who reads it. Answer exactly URGENT or NOT, then a dash and one short line saying why.\", items, into: \"verdict\" });\n  }\n  return { kept: items.length };\n}",
       "tests": [
         {
           "name": "keeps new mail once",
@@ -90,6 +90,541 @@
           "expect": {
             "kept": 1
           }
+        },
+        {
+          "name": "mail it already has is never kept again, however much it has",
+          "input": {},
+          "records": {
+            "emails": [
+              {
+                "message_id": "old1",
+                "subject": "Older 1",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old2",
+                "subject": "Older 2",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old3",
+                "subject": "Older 3",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old4",
+                "subject": "Older 4",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old5",
+                "subject": "Older 5",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old6",
+                "subject": "Older 6",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old7",
+                "subject": "Older 7",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old8",
+                "subject": "Older 8",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old9",
+                "subject": "Older 9",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old10",
+                "subject": "Older 10",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old11",
+                "subject": "Older 11",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old12",
+                "subject": "Older 12",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old13",
+                "subject": "Older 13",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old14",
+                "subject": "Older 14",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old15",
+                "subject": "Older 15",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old16",
+                "subject": "Older 16",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old17",
+                "subject": "Older 17",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old18",
+                "subject": "Older 18",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old19",
+                "subject": "Older 19",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old20",
+                "subject": "Older 20",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old21",
+                "subject": "Older 21",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old22",
+                "subject": "Older 22",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old23",
+                "subject": "Older 23",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old24",
+                "subject": "Older 24",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old25",
+                "subject": "Older 25",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old26",
+                "subject": "Older 26",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old27",
+                "subject": "Older 27",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old28",
+                "subject": "Older 28",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old29",
+                "subject": "Older 29",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old30",
+                "subject": "Older 30",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old31",
+                "subject": "Older 31",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old32",
+                "subject": "Older 32",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old33",
+                "subject": "Older 33",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old34",
+                "subject": "Older 34",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old35",
+                "subject": "Older 35",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old36",
+                "subject": "Older 36",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old37",
+                "subject": "Older 37",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old38",
+                "subject": "Older 38",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old39",
+                "subject": "Older 39",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old40",
+                "subject": "Older 40",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old41",
+                "subject": "Older 41",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old42",
+                "subject": "Older 42",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old43",
+                "subject": "Older 43",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old44",
+                "subject": "Older 44",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old45",
+                "subject": "Older 45",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old46",
+                "subject": "Older 46",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old47",
+                "subject": "Older 47",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old48",
+                "subject": "Older 48",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old49",
+                "subject": "Older 49",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old50",
+                "subject": "Older 50",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old51",
+                "subject": "Older 51",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old52",
+                "subject": "Older 52",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old53",
+                "subject": "Older 53",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old54",
+                "subject": "Older 54",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old55",
+                "subject": "Older 55",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old56",
+                "subject": "Older 56",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old57",
+                "subject": "Older 57",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old58",
+                "subject": "Older 58",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old59",
+                "subject": "Older 59",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old60",
+                "subject": "Older 60",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old61",
+                "subject": "Older 61",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old62",
+                "subject": "Older 62",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old63",
+                "subject": "Older 63",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old64",
+                "subject": "Older 64",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old65",
+                "subject": "Older 65",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old66",
+                "subject": "Older 66",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old67",
+                "subject": "Older 67",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old68",
+                "subject": "Older 68",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old69",
+                "subject": "Older 69",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old70",
+                "subject": "Older 70",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old71",
+                "subject": "Older 71",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old72",
+                "subject": "Older 72",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old73",
+                "subject": "Older 73",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old74",
+                "subject": "Older 74",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old75",
+                "subject": "Older 75",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old76",
+                "subject": "Older 76",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old77",
+                "subject": "Older 77",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old78",
+                "subject": "Older 78",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old79",
+                "subject": "Older 79",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old80",
+                "subject": "Older 80",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old81",
+                "subject": "Older 81",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old82",
+                "subject": "Older 82",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old83",
+                "subject": "Older 83",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old84",
+                "subject": "Older 84",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old85",
+                "subject": "Older 85",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old86",
+                "subject": "Older 86",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old87",
+                "subject": "Older 87",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old88",
+                "subject": "Older 88",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old89",
+                "subject": "Older 89",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old90",
+                "subject": "Older 90",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old91",
+                "subject": "Older 91",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old92",
+                "subject": "Older 92",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old93",
+                "subject": "Older 93",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old94",
+                "subject": "Older 94",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old95",
+                "subject": "Older 95",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old96",
+                "subject": "Older 96",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old97",
+                "subject": "Older 97",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old98",
+                "subject": "Older 98",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old99",
+                "subject": "Older 99",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old100",
+                "subject": "Older 100",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "m1",
+                "subject": "Server down",
+                "verdict": "URGENT - the shop is offline"
+              }
+            ]
+          },
+          "connected": {
+            "gmail.search_email": {
+              "mailboxes": [
+                {
+                  "emails": [
+                    {
+                      "id": "m1",
+                      "from": "Ana <ana@example.com>",
+                      "subject": "Server down",
+                      "snippet": "The shop is offline"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "ai": {
+            "work": {}
+          },
+          "expect": {
+            "kept": 0
+          }
         }
       ]
     },
@@ -98,7 +633,7 @@
       "kind": "action",
       "summary": "Sends up to 50 emails without a verdict to the main bot to judge.",
       "settings": {},
-      "code": "async function main() {\n  const rows = await records.list(\"emails\", { limit: 200 });\n  const waiting = rows.filter((row) => !row.verdict).slice(0, 50);\n  if (!waiting.length) return { notify: \"Every email already has a verdict.\" };\n  await ai.work({\n    bot: \"default\",\n    task: \"Judge each email for urgency for the person who reads it. Answer exactly URGENT or NOT, then a dash and one short line saying why.\",\n    items: waiting.map((row) => ({ record: { table: \"emails\", id: row.id }, text: \"From: \" + (row.sender || \"\") + \"\\nSubject: \" + (row.subject || \"\") + \"\\n\" + (row.snippet || \"\") })),\n    into: \"verdict\"\n  });\n  return { notify: \"Asked the main bot to judge \" + waiting.length + \" emails.\" };\n}",
+      "code": "async function main() {\n  const waiting = await records.list(\"emails\", { where: '=verdict == \"\"', limit: 50 });\n  if (!waiting.length) return { notify: \"Every email already has a verdict.\" };\n  await ai.work({\n    bot: \"default\",\n    task: \"Judge each email for urgency for the person who reads it. Answer exactly URGENT or NOT, then a dash and one short line saying why.\",\n    items: waiting.map((row) => ({ record: { table: \"emails\", id: row.id }, text: \"From: \" + (row.sender || \"\") + \"\\nSubject: \" + (row.subject || \"\") + \"\\n\" + (row.snippet || \"\") })),\n    into: \"verdict\"\n  });\n  return { notify: \"Asked the main bot to judge \" + waiting.length + (waiting.length === 1 ? \" email.\" : \" emails.\") };\n}",
       "tests": [
         {
           "name": "nothing waiting",
@@ -114,6 +649,524 @@
           },
           "expect": {
             "notify": "Every email already has a verdict."
+          }
+        },
+        {
+          "name": "an email waiting for a verdict is found however many have one",
+          "input": {},
+          "records": {
+            "emails": [
+              {
+                "message_id": "old1",
+                "subject": "Older 1",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old2",
+                "subject": "Older 2",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old3",
+                "subject": "Older 3",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old4",
+                "subject": "Older 4",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old5",
+                "subject": "Older 5",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old6",
+                "subject": "Older 6",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old7",
+                "subject": "Older 7",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old8",
+                "subject": "Older 8",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old9",
+                "subject": "Older 9",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old10",
+                "subject": "Older 10",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old11",
+                "subject": "Older 11",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old12",
+                "subject": "Older 12",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old13",
+                "subject": "Older 13",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old14",
+                "subject": "Older 14",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old15",
+                "subject": "Older 15",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old16",
+                "subject": "Older 16",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old17",
+                "subject": "Older 17",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old18",
+                "subject": "Older 18",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old19",
+                "subject": "Older 19",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old20",
+                "subject": "Older 20",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old21",
+                "subject": "Older 21",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old22",
+                "subject": "Older 22",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old23",
+                "subject": "Older 23",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old24",
+                "subject": "Older 24",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old25",
+                "subject": "Older 25",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old26",
+                "subject": "Older 26",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old27",
+                "subject": "Older 27",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old28",
+                "subject": "Older 28",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old29",
+                "subject": "Older 29",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old30",
+                "subject": "Older 30",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old31",
+                "subject": "Older 31",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old32",
+                "subject": "Older 32",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old33",
+                "subject": "Older 33",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old34",
+                "subject": "Older 34",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old35",
+                "subject": "Older 35",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old36",
+                "subject": "Older 36",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old37",
+                "subject": "Older 37",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old38",
+                "subject": "Older 38",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old39",
+                "subject": "Older 39",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old40",
+                "subject": "Older 40",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old41",
+                "subject": "Older 41",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old42",
+                "subject": "Older 42",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old43",
+                "subject": "Older 43",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old44",
+                "subject": "Older 44",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old45",
+                "subject": "Older 45",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old46",
+                "subject": "Older 46",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old47",
+                "subject": "Older 47",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old48",
+                "subject": "Older 48",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old49",
+                "subject": "Older 49",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old50",
+                "subject": "Older 50",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old51",
+                "subject": "Older 51",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old52",
+                "subject": "Older 52",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old53",
+                "subject": "Older 53",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old54",
+                "subject": "Older 54",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old55",
+                "subject": "Older 55",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old56",
+                "subject": "Older 56",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old57",
+                "subject": "Older 57",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old58",
+                "subject": "Older 58",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old59",
+                "subject": "Older 59",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old60",
+                "subject": "Older 60",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old61",
+                "subject": "Older 61",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old62",
+                "subject": "Older 62",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old63",
+                "subject": "Older 63",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old64",
+                "subject": "Older 64",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old65",
+                "subject": "Older 65",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old66",
+                "subject": "Older 66",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old67",
+                "subject": "Older 67",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old68",
+                "subject": "Older 68",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old69",
+                "subject": "Older 69",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old70",
+                "subject": "Older 70",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old71",
+                "subject": "Older 71",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old72",
+                "subject": "Older 72",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old73",
+                "subject": "Older 73",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old74",
+                "subject": "Older 74",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old75",
+                "subject": "Older 75",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old76",
+                "subject": "Older 76",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old77",
+                "subject": "Older 77",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old78",
+                "subject": "Older 78",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old79",
+                "subject": "Older 79",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old80",
+                "subject": "Older 80",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old81",
+                "subject": "Older 81",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old82",
+                "subject": "Older 82",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old83",
+                "subject": "Older 83",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old84",
+                "subject": "Older 84",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old85",
+                "subject": "Older 85",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old86",
+                "subject": "Older 86",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old87",
+                "subject": "Older 87",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old88",
+                "subject": "Older 88",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old89",
+                "subject": "Older 89",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old90",
+                "subject": "Older 90",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old91",
+                "subject": "Older 91",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old92",
+                "subject": "Older 92",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old93",
+                "subject": "Older 93",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old94",
+                "subject": "Older 94",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old95",
+                "subject": "Older 95",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old96",
+                "subject": "Older 96",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old97",
+                "subject": "Older 97",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old98",
+                "subject": "Older 98",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old99",
+                "subject": "Older 99",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "old100",
+                "subject": "Older 100",
+                "verdict": "NOT - it can wait"
+              },
+              {
+                "message_id": "m1",
+                "subject": "Server down"
+              }
+            ]
+          },
+          "ai": {
+            "work": {}
+          },
+          "expect": {
+            "notify": "Asked the main bot to judge 1 email."
           }
         }
       ]

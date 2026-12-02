@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, shallowRef, watch } from "vue";
+import { onMounted, ref, shallowRef, watch } from "vue";
 import AppTheme from "./AppTheme.vue";
 import AppViewBody from "./AppViewBody.vue";
 import { appsApi } from "./appsApi.js";
@@ -15,17 +15,23 @@ const props = defineProps({
 });
 const emit = defineEmits(["loaded", "missing"]);
 const loaded = shallowRef(null);
+// A view that isn't there (404: retired, D-62) is missing; a read that failed (the server, the connection) only failed,
+// and is read again when it next comes into sight.
+const failed = ref(false);
 
 async function load() {
+  failed.value = false;
   try {
     loaded.value = await appsApi.get(props.slug);
     emit("loaded", loaded.value);
-  } catch {
-    emit("missing");
+  } catch (error) {
+    if (error?.status === 404) emit("missing");
+    else failed.value = true;
   }
 }
 onMounted(() => props.shown && load());
 watch(() => props.shown, (shown) => shown && !loaded.value && load());
+watch(() => props.visible, (visible) => visible && failed.value && load());
 watch(() => props.reloads, load);
 </script>
 
@@ -41,5 +47,6 @@ watch(() => props.reloads, load);
       :visible="visible"
     />
   </AppTheme>
+  <p v-else-if="failed" class="mb-0 text-on-surface-variant" role="alert">This view couldn't load. Try again in a moment.</p>
   <v-skeleton-loader v-else type="table-tbody" />
 </template>

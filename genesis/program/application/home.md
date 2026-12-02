@@ -46,6 +46,10 @@ to account controls.
 - `src/components/mercbot/botsApi.js`
 - `src/placement.js`
 - `src/placementTopology.js`
+- `src/components/mercbot/builderBot.js`
+- `src/components/mercbot/accent.js`
+- `src/components/mercbot/MercbotTimeline.css`
+- `src/components/mercbot/MercbotTimelineCards.css`
 
 ## Public contract
 
@@ -103,7 +107,7 @@ Public room a notice says "This room is public. …" ("… For something only so
 room.") with Got it. While a question card waits for the person looking, the composer's placeholder invites an answer.
 Avatars (D-44) are clouds, never balls, each shape with its own kind of manga
 eyes; the cloud never moves and the eyes never blink: only the irises glance
-around inside them. The home's Builder alone wears a propeller beanie. The
+around inside them. The home's Builder alone wears a propeller beanie (`builderBot.js`, updated when another bot becomes the Builder). The
 favicon, Mercbot's logo, is its own orange cloud.
 
 Add bots (D-109, which was New bot) opens from the sidebar's Bots + ("Add bots"), Ctrl+Alt+N or the search
@@ -114,15 +118,18 @@ D-98), a chosen template shown whole, then a live preview, a name, 28 clouds plu
 fixed-orange cloud and the 11-colour palette (random on open, preferring a
 colour and cloud no bot in the home has; a library template's own to start). One bot joins the home and opens the
 person's direct chat with it, where it has said hello; a ready-made set or Suggested bots join the home, under Bots,
-and make no chats (`useNewBot.js`). Question cards can be multi-select with
-Done; picks take the bot's colour (blue for black bots).
+and make no chats (`useNewBot.js`); a bot the server refuses to make (a template gone, a colour not offered) says why in
+the server's words. Question cards can be multi-select with
+Done; picks take the bot's colour (blue for black bots), mixed darker or lighter in 5% steps until it has 4.5:1
+contrast (`accent.js`).
 
 Voice uses the browser's own speech
 recognition (Chrome, Edge and Safari; they may send audio to the browser's speech
 service) and speech synthesis; there's no server speech service.
 - **Dictation:** clicking the mic, or pressing Ctrl+D, toggles listening. Holding
   either one talks until release. While listening, the mic is red and the heard
-  words appear live in the message box, after any text already there.
+  words appear live in the message box, after any text already there. A second press, or a release after holding,
+  while the microphone is still being checked stops it, so two presses never start two listenings.
 - **Voice conversation (a direct chat only, `useDictation.js` `canCall`):** the call bar appears under the header
   chip. It connects by checking the microphone chosen in Settings, then takes turns:
   - it listens until you stop speaking, then sends what you said as an ordinary
@@ -130,7 +137,8 @@ service) and speech synthesis; there's no server speech service.
   - it shows "thinking" until the reply arrives, then reads the reply aloud (tapping
     the avatar interrupts) and listens again.
 - **Call bar controls:** captions show the words, mute pauses listening, and the gear
-  picks the voice and speed (kept on the device).
+  picks the voice and speed (kept on the device). A call muted while the bot replied waits, Muted, and listens again
+  once unmuted; a call ended while the microphone was still being checked leaves nothing listening.
 - **Ending:** posts a "Voice conversation" event line with the duration
   (`POST /api/w/:workspaceSlug/chats/:chatId/bots/:botId/voice-call`).
 - **Errors:** a missing, refused or unsupported microphone shows a popover saying so.

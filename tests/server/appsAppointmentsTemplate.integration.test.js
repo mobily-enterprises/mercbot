@@ -42,8 +42,8 @@ test("an app on the old Appointments takes the new one, keeps its appointments, 
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
   assert.deepEqual(await read(), before, "every service and appointment exactly as it was");
   const shown = async (screen, query, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query, params })).records.map((row) => row.name);
-  assert.deepEqual((await shown("upcoming", "appointments_shown")).filter((name) => ["Lena", "Sam", "Kim"].includes(name)), ["Lena", "Sam"]);
-  assert.deepEqual((await shown("upcoming", "appointments_shown_2")).filter((name) => ["Lena", "Sam", "Kim"].includes(name)), ["Sam"]);
+  assert.deepEqual(await shown("upcoming", "appointments_shown"), ["Lena", "Sam"]);
+  assert.deepEqual(await shown("upcoming", "appointments_shown_2"), ["Sam"]);
   const page = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "appointment", query: "appointments_record", params: { id: String(lena.id) } })).record;
   assert.deepEqual([page.name, page.email, page.status], ["Lena", "lena@example.com", "Confirmed"]);
   // Visitors: signed in with their email, they read their own appointments and write none of their statuses.

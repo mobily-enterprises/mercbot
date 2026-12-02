@@ -738,11 +738,19 @@
         "today": "2026-06-08",
         "given": [
           {
+            "table": "todo_lists",
+            "values": {
+              "name": "Garden",
+              "colour": "Green"
+            }
+          },
+          {
             "table": "todos",
             "values": {
               "title": "Call Ana",
               "status": "To do",
-              "due": "2026-06-09T09:00:00.000Z"
+              "due": "2026-06-09T09:00:00.000Z",
+              "todo_list": "Garden"
             }
           }
         ],
@@ -762,7 +770,48 @@
                   }
                 }
               ],
+              "notify": "Done: Call Ana",
               "hides": [
+                "Call Ana"
+              ]
+            }
+          },
+          {
+            "screen": "lists",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Garden"
+            },
+            "expect": {
+              "screen": "todo_list",
+              "shows": [
+                "Call Ana"
+              ]
+            }
+          },
+          {
+            "press": "content/8/leading/checkbox/undo",
+            "row": {
+              "title": "Call Ana"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "todos",
+                  "action": "update",
+                  "values": {
+                    "status": "To do",
+                    "done_on": null
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "screen": "todos",
+            "expect": {
+              "shows": [
+                "Tomorrow",
                 "Call Ana"
               ]
             }

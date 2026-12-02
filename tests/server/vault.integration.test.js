@@ -176,7 +176,7 @@ test("the Vault imports a file's items whole or not at all, sealed, and reads co
   assert.deepEqual((await other("GET", `/api/w/${(await homeOf(database, otherEmail)).slug}/vault`)).body.items, []);
   for (const [method, path] of [["GET", vault], ["POST", `${vault}/import`], ["DELETE", `${vault}/${cards.body.items[0].id}`]]) {
     const answer = await other(method, path, method === "POST" ? { json: { kind: "contact", items: [{ data: { fullName: "X" } }] } } : {});
-    assert.ok([403, 404].includes(answer.status), `${method} ${path} by someone of another home: ${answer.status}`);
+    assert.equal(answer.status, 404, `${method} ${path} by someone of another home: ${JSON.stringify(answer.body)}`);
   }
   assert.equal((await items()).length, 2, "nothing of this home's changed");
   const stranger = browser(app);

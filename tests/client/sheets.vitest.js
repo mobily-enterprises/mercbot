@@ -32,7 +32,7 @@ describe("a sheet's cells for the shared tables' types", () => {
     const cell = toCell(field("f2", "datetime"), "2026-11-24T08:30:00.000Z", true);
     expect(cell.value).toEqual(new Date("2026-11-24T08:30:00.000Z"));
     expect(cell.type).toBe(Date);
-    expect(cell.format).toMatch(/hh:mm/u);
+    expect(cell.format).toBe("yyyy-mm-dd hh:mm");
     expect(toCell(field("f2", "datetime"), "2026-11-24T08:30:00.000Z", false)).toBe("2026-11-24T08:30:00.000Z");
   });
 

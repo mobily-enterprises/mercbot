@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { __testables as anyapiTestables } from "../../packages/apps/src/server/anyapi.js";
 import { createRuntime } from "../../packages/apps/src/server/runtime.js";
@@ -67,7 +68,7 @@ test("a script's rows, and scripts reading records by id with their links' title
     trustMs: Infinity,
     beforeSave: (...args) => scripts.beforeSave(...args)
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, homeBots: async () => [] });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());
   const runtime = createRuntime({ apps, gate, scripts, practices });
   const owner = { type: "person", id: String(userId), name: "Pat" };

@@ -56,10 +56,14 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/server/tableGuard.js`
 - `packages/apps/src/server/homeZone.js`
 - `packages/apps/src/server/periodTotals.js`
+- `packages/apps/src/server/calculatedTotals.js`
 - `packages/apps/src/shared/fieldChecks.js`
 - `packages/apps/src/shared/tableAccess.js`
 - `migrations/20261204120000_app_settings_time_zone.cjs`
 - `migrations/20261205150000_app_tables_access.cjs`
+- `packages/apps/src/server/platformTables.js`
+- `packages/apps/src/shared/index.js`
+- `src/components/apps/UploadCard.vue`
 
 ## Public contract
 
@@ -86,7 +90,11 @@ home, with every change audited and nothing ever deleted (D-35).
   (only for a list field: `"x" in` a text is no database query), and an empty field, `""` to formulas and null in
   the database, is found by a `== ""` written in the formula (null or empty text; a date and time's, a number's and
   a yes/no's slot is only ever null). An empty yes/no is No, as formulas read it: `== false` and `!= true` find it too
-  (null or false, D-159). An empty value the formula
+  (null or false, D-159). `!=` finds an empty field too, as formulas read it (D-205): `status != "Resolved"` keeps a
+  record with no status, as `(slot <> value or slot is null)`, unless the field is compared with what an empty field
+  reads as itself (`""` for text, `0` for a number, No for a yes/no: `sqlPlan.js` `emptyIn`), which it doesn't differ
+  from. `!(a == b)` is written as `a != b` and `!(a != b)` as `a == b`, so they agree with SQL too; other negations
+  stay a SQL `not`. An empty value the formula
   reads (a signed-out visitor's email, a missing `params.id`, `me.id` for a bot) is compared as it is,
   so `owner == visitor.email` never reaches every record nobody owns.
 - Each table has a fixed number of AnyAPI slots for each kind of value (`schema.js`'s `SLOTS`: 10 for tags, files
@@ -125,7 +133,9 @@ home, with every change audited and nothing ever deleted (D-35).
 - Every write goes through the data gate (`create`, `update`, `markObsolete`, `restore`): values
   are checked by type, links must point to existing records, removed fields are refused, and an
   `audit_events` row (actor, via, field old → new) is written in the same transaction. A write
-  whose audit fails doesn't happen. There is no delete. A draft's preview writes to its practice
+  whose audit fails doesn't happen. A save given a transaction (a script's run, a template update's tests, a button's
+  grouped steps, an import's or bulk change's rows) reads, checks its links and runs its rules in it, so they see what
+  earlier steps wrote (D-200, `dataGate.js` `joined`). There is no delete. A draft's preview writes to its practice
   copy instead, unaudited (practice.md).
 - Import (`importRecords`) adds a spreadsheet's rows, up to 500 per call, in one transaction:
   every row is checked, and one failing row (or a dry run) writes nothing; errors name the file's
@@ -179,7 +189,10 @@ home, with every change audited and nothing ever deleted (D-35).
   `trx`). The soonest due first, then by key, at most `EVERY_GROUPS` (100), `capped` when there were more.
 - The Data tab's record form picks a link from the target table's first 100 records, or those whose
   text has what the person types, searched on the server (`src/components/apps/linkPickers.js`); the
-  record a field links to now is always offered, under its label.
+  record a field links to now is always offered, under its label. A newer read wins in the Data tab and in Activity: an
+  answer for a table, page, search or filter left meanwhile is never shown over the next one's, and another table opens
+  at its first page in its own order. Activity's failed read says "The changes couldn't load. Try again." with Try
+  again, never "No changes yet".
 - Calculated fields (D-78): a field whose `options.formula` is a CEL formula over the same record's
   other fields, stored by field ids (`=f_… * f_…`) and handed to browsers and bots by names
   (`fieldByNames`). Types text, number, money (rounded to whole cents), date or yesno; never
@@ -194,15 +207,18 @@ home, with every change audited and nothing ever deleted (D-35).
   isn't one or a text past 10,000 characters (`TEXT_MAX`) is null. Writes and imports never set one (`apps_field_calculated`; an
   import skips its column). Filters, sorts and groups run in SQL, so they use stored fields only
   (`storedFieldIds`): the gate drops a calculated sort and refuses a calculated group; a sum or
-  average of one is worked out from the matching records, read a page at a time, up to 5,000; past
-  that it is refused after a count, unread (`apps_calculated_totals_too_many`). The owner keeps these limits
+  average of one is worked out from the matching records, read a page at a time, up to 5,000
+  (`calculatedTotals.js`), grouped by a stored field, or by a date's day, week, month or year folded as stored fields'
+  totals are (`periodStart`, the newest 100 periods, `newestPeriods`); past that it is refused after a count, unread
+  (`apps_calculated_totals_too_many`). The owner keeps these limits
   (2026-11-12), said up front: the Data tab's table names under its search box the calculated fields search and
   sorting leave out, and its Fields says why they can't be filtered, sorted or grouped by (`AppsTable.vue`).
   Removing a field lists the calculated fields worked out from it (`fieldImpact`'s `calculated`).
 - Several servers stay in sync: AnyAPI's `onSchemaChanged` and the registry publish notices, and
   json-rest-api's version check catches missed ones.
 - Routes under `/api/w/:workspaceSlug/` (sign-in, CSRF, home membership): `app-data/tables`
-  (with record counts and the apps using each; `app=<id>` keeps and counts only the tables that app
+  (with record counts and the apps using each: every listed table's live records, a personal table's the caller's own,
+  in one statement however many tables, `gate.counts` over `anyapi.liveCounts`; `app=<id>` keeps and counts only the tables that app
   uses, for its details, and `brief=true` answers the tables alone, for pickers and filters), `app-data/tables/:key/records` (search, sort,
   pages, show obsolete; create; `PATCH :id`; `:id/obsolete`; `:id/restore`; `:id/history`), `app-data/tables/:key/import`
   (`{rows, dryRun, firstRow, file}`, rows keyed by field id),
@@ -231,7 +247,8 @@ home, with every change audited and nothing ever deleted (D-35).
   names `whose` on what it adds, else 400. Visitors, a bot's watch, a roll-up onto a shared table and removing `whose` are
   refused; Activity shows a personal table's values only to who made the change. `data_tables` and the Data tab say so.
 - **Private tables (D-138):** `app_tables.access` { read, change, people } (null is everyone), set by owners and admins
-  (`registry.chooseAccess`, `PUT /app-data/tables/:key/access`, 403 for others; change never wider than read,
+  (`registry.chooseAccess`, `PUT /app-data/tables/:key/access`, 403 `apps_table_access_forbidden` for others, before
+  anything is read; change never wider than read,
   `apps_table_access_wider_change`; `apps_table_access_people_missing`; audited). `tableGuard.js` reads who a ctx is
   once (a member's or a bot's person from the call, a job's runs-as person, none once they left) and every gate read,
   get, totals, count, history, related, create, change, import and file goes through `tableAs` (403
@@ -256,6 +273,7 @@ home, with every change audited and nothing ever deleted (D-35).
 ## Proved by
 
 - `tests/server/appsPersonalTables.integration.test.js`
+- `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/appsBulkData.integration.test.js`
 - `tests/server/appsUpgrades.integration.test.js`
 

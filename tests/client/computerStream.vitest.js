@@ -77,3 +77,25 @@ describe("a screenshot's address", () => {
     expect(screenshotUrl("9", "shot 1.png")).toBe("/api/w/rossi/chats/9/computer/screenshots/shot%201.png");
   });
 });
+
+describe("a computer's live stream named another chat", () => {
+  it("starts as asleep, not as the last chat's computer was, until the new one says", async () => {
+    const streams = [];
+    vi.stubGlobal("EventSource", class {
+      constructor(url) { this.url = url; this.heard = {}; streams.push(this); }
+      addEventListener(kind, listener) { this.heard[kind] = listener; }
+      close() { this.closed = true; }
+    });
+    const chatId = ref("12");
+    const scope = effectScope();
+    const stream = scope.run(() => useComputerStream(chatId, ref(true)));
+    streams[0].heard.state({ data: JSON.stringify({ state: "awake", url: "/vnc/12", error: "" }) });
+    expect([stream.state.value, stream.url.value]).toEqual(["awake", "/vnc/12"]);
+    chatId.value = "13";
+    await nextTick();
+    expect([stream.state.value, stream.url.value, stream.error.value]).toEqual(["asleep", "", ""]);
+    streams[1].heard.state({ data: JSON.stringify({ state: "waking" }) });
+    expect([stream.state.value, stream.url.value]).toEqual(["waking", ""]);
+    scope.stop();
+  });
+});

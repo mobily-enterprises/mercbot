@@ -131,8 +131,10 @@ export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
   });
 
   async function togglePin(item) {
+    const botId = bot().id;
     try {
-      libraryItems.value = (await botsApi.pinItem(bot().id, item, !item.pinned)).items;
+      const { items } = await botsApi.pinItem(botId, item, !item.pinned);
+      if (bot().id === botId) libraryItems.value = items;
     } catch (error) {
       onFailure(error);
     }

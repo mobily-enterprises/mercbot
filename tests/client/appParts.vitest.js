@@ -281,12 +281,12 @@ describe("an app's touch targets", () => {
     expect(rule(styleOf("AppChips.vue"), ".app-chips__row")).toEqual({ display: "flex", "flex-wrap": "wrap", "column-gap": "8px", "row-gap": "16px" });
   });
 
-  it("make the chat's suggested questions 32dp chips (48dp targets), apart by their targets", () => {
+  it("make the chat's suggested questions 32dp chips (48dp targets) in one row that slides sideways (D-204)", () => {
     const chat = readFileSync(new URL("../../src/components/apps/AppBotChat.vue", import.meta.url), "utf8");
     const chip = /<v-chip v-for="question in chips"[^>]*>/u.exec(chat)?.[0];
     expect(chip).toBeTruthy();
     expect(chip).not.toContain("size=");
-    expect(rule(styleOf("AppBotChat.vue"), ".app-bot-chat__chips")).toMatchObject({ "column-gap": "8px", "row-gap": "16px" });
+    expect(rule(styleOf("AppBotChat.vue"), ".app-bot-chat__chips")).toMatchObject({ "column-gap": "8px", "flex-wrap": "nowrap", "overflow-x": "auto" });
   });
 });
 

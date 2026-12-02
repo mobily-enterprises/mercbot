@@ -4,6 +4,7 @@ import { baseDomain, buildSignInCodeTools, namesSite, SIGN_IN_CODE_ACTIONS, sign
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 
 // Sign-in codes a site emails the person, which the bot fetches itself from an inbox it can read, against
 // stand-ins for Gmail's and Graph's APIs.
@@ -52,6 +53,23 @@ function fakeMail(context, routes) {
 
 const header = (name, value) => ({ name, value });
 const now = Date.now();
+
+/**
+ * What `work` answers once the inbox has been looked at as the tool looks at it: again every 5 seconds while no code
+ * has come, on signInCodes.js's own clock, which the test moves; with how many pauses it took.
+ */
+async function lookedFor(context, work) {
+  const clock = moduleClock(context, "bots/src/server/signInCodes.js");
+  let settled = false;
+  const answer = work().finally(() => {
+    settled = true;
+  });
+  for (let turns = 0; !settled && turns < 10_000; turns += 1) {
+    if (clock.timeouts()) await clock.advance(5000);
+    else await new Promise((resolve) => setImmediate(resolve));
+  }
+  return { answer: await answer, pauses: clock.made.length };
+}
 
 /**
  * Pat's turn in a chat (D14: any chat), with the Gmail Pat connected and the Outlook someone else in the home connected,
@@ -128,8 +146,7 @@ function signInTool({
     after,
     askFirst: (card) => after.push({ kind: "choice", role: "bot", body: { purpose: "approval", ...card } }),
     screenshots: [],
-    untrusted: (text) => text,
-    wait: { minutes: 10, tries: 1, everyMs: 0 }
+    untrusted: (text) => text
   });
   // The approved card's action runs for the person who answered it, on the same computer (botCards.answerChoice).
   const approve = (args) => SIGN_IN_CODE_ACTIONS.fill_sign_in_code.run({ integrations, call, computer, computerId: "11" }, args);
@@ -137,6 +154,7 @@ function signInTool({
 }
 
 test("a code the site emailed is typed into its page from the person's own inbox, never shown, and only the site's own mail counts", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now });
   const calls = fakeMail(context, {
     "/messages?q=after": { messages: [{ id: "m-phish" }, { id: "m-code" }, { id: "m-old" }] },
     "/messages/m-phish?format=metadata": {
@@ -169,8 +187,7 @@ test("a code the site emailed is typed into its page from the person's own inbox
   assert.deepEqual(read, ["1"], "only the mailbox the person connected is opened, never one someone else connected");
   assert.deepEqual(signIns, [{ label: "example.com", kind: "site" }], "the chat is told its computer is signed in (D14)");
   assert.ok(!calls.some((call) => call.url.includes("m-phish?format=full")), "mail from another domain isn't read");
-  const after = Number(/after%3A(\d+)/u.exec(calls[0].url)?.[1]);
-  assert.ok(Math.abs(after - (now - 10 * 60_000) / 1000) < 30, "only the last few minutes' mail");
+  assert.equal(Number(/after%3A(\d+)/u.exec(calls[0].url)?.[1]), Math.floor((now - 10 * 60_000) / 1000), "only the last ten minutes' mail");
 });
 
 test("a page on another site gets no code, and with nothing found the bot uses the secure form", async (context) => {
@@ -182,9 +199,12 @@ test("a page on another site gets no code, and with nothing found the bot uses t
   assert.deepEqual(elsewhere.typed, []);
 
   const empty = signInTool();
-  const none = await empty.tool.execute({ site: "example.com" });
+  const { answer: none, pauses } = await lookedFor(context, () => empty.tool.execute({ site: "example.com" }));
   assert.equal(none.status, "no code found");
-  assert.match(none.note, /ask_for_login with kind code/u);
+  assert.equal(none.note,
+    "No email with a code from example.com came in the last 10 minutes to Gmail: Pat · pat@example.org. If the site sends it by text or to another address, " +
+      "use ask_for_login with kind code; don't search their mail for it.");
+  assert.deepEqual([calls.length, pauses], [12, 11], "looked for a minute: twelve times, five seconds apart");
   assert.deepEqual(empty.typed, []);
 
   const noInbox = signInTool({ accounts: [{ id: "2", pluginId: "outlook", label: "office@example.org", userId: "8" }] });
@@ -205,7 +225,7 @@ test("the code is typed only into a page of the site that sent it, whatever site
   });
   // A page on a site registered beside the bank's, under the same public suffix, gets none of its codes.
   const beside = signInTool({ url: "https://attacker.ltd.uk/verify" });
-  assert.equal((await beside.tool.execute({ site: "attacker.ltd.uk" })).status, "no code found");
+  assert.equal((await lookedFor(context, () => beside.tool.execute({ site: "attacker.ltd.uk" }))).answer.status, "no code found");
   assert.ok(!calls.some((call) => call.url.includes("m-bank?format=full")), "the bank's mail isn't opened for it");
   // Naming a suffix, or a site the page isn't registered as, gets nothing either.
   for (const site of ["ltd.uk", "uk", "bank.ltd.uk"]) {

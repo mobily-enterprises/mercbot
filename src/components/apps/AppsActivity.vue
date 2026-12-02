@@ -28,15 +28,23 @@ const actors = ref([]);
 const tableById = computed(() => new Map(tables.value.map((table) => [table.id, table])));
 const appById = computed(() => new Map(apps.value.map((app) => [app.id, app])));
 
+// A read that failed says so; a newer read wins, so an earlier filter's answer never shows over the last one's.
+const problem = ref("");
+let reads = 0;
 async function load(before = null) {
+  const turn = ++reads;
   loading.value = true;
+  problem.value = "";
   try {
     const { events: page, actors: people } = await appsApi.activity({ table: filterTable.value, app: filterApp.value, actor: filterActor.value, from: filterFrom.value, to: filterTo.value, before });
+    if (turn !== reads) return;
     if (people) actors.value = people.map((person) => ({ ...person, title: actorName(person) }));
     events.value = before ? [...events.value, ...page] : page;
     more.value = page.length === 50;
+  } catch {
+    if (turn === reads) problem.value = "The changes couldn't load. Try again.";
   } finally {
-    loading.value = false;
+    if (turn === reads) loading.value = false;
   }
 }
 
@@ -128,10 +136,14 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
       <v-text-field v-model="filterFrom" type="date" label="From" density="compact" variant="outlined" hide-details class="activity-date" />
       <v-text-field v-model="filterTo" type="date" label="To" density="compact" variant="outlined" hide-details class="activity-date" />
     </div>
+    <v-alert v-if="problem" type="error" variant="tonal" density="compact">
+      {{ problem }}
+      <template #append><v-btn variant="text" size="small" @click="load()">Try again</v-btn></template>
+    </v-alert>
     <template v-if="loading && !events.length">
       <v-skeleton-loader v-for="index in 4" :key="index" type="list-item-two-line" />
     </template>
-    <div v-else-if="!events.length" class="text-on-surface-variant">No changes yet.</div>
+    <div v-else-if="!events.length && !problem" class="text-on-surface-variant">No changes yet.</div>
     <v-card v-for="event in events" :key="event.id" flat class="pa-3">
       <div>
         <strong>{{ who(event) }}</strong> {{ summary(event) }}

@@ -143,7 +143,7 @@ test("matching a home's people costs Sedna the pages of its users, not a request
   }
   context.diagnostic(`Sedna requests for a home of 6 and of 41 people, 150 Sedna users: ${JSON.stringify(counts)}`);
   assert.deepEqual(counts[40], counts[5], "the same requests whatever the home's size");
-  assert.ok(counts[40].people <= 2, `People reads Sedna's 150 users in two pages (${counts[40].people} requests)`);
+  assert.equal(counts[40].people, 2, "People reads Sedna's 150 users in two pages");
 });
 
 test("an account that never chose a pace is Gentle: its turns are spaced by a tenth of Sedna's own limit", async (context) => {

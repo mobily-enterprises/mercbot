@@ -120,6 +120,18 @@ export function previewNotice(result) {
   return unsent.length ? `Practice data: nothing was sent. Once published, this would ${unsent.join(" and ")}.` : "";
 }
 
+/**
+ * Why a list part shows no rows, from its query's `attention`: its table is private (D-138), its read failed, or it uses
+ * a removed field; null when none of these.
+ * @param {boolean | "private" | "failed" | undefined} attention
+ */
+export function listProblem(attention) {
+  if (attention === "private") return { icon: "$lock", text: "This list isn't available to you: its table is private." };
+  if (attention === "failed") return { icon: "$warning", text: "This list couldn't load. Try again in a moment." };
+  if (attention) return { icon: "$warning", text: "This list needs attention: it uses a field that has been removed. Ask the Builder to tidy it." };
+  return null;
+}
+
 // When something happened, and who did it ("Otto (bot)"), as the Apps screens show them.
 export const whenText = (at) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
 export const actorName = (actor, fallback = "Someone") => (actor?.type === "bot" ? `${actor.name} (bot)` : actor?.name || fallback);
@@ -267,8 +279,9 @@ export function createScreenRuntime({
       grandTotals[name] = result.grandTotal || null;
     } catch (error) {
       if (!quiet && !reading.signal.aborted && latest[name] === turn) {
-        // A private table's records (D-138) aren't the person's to see: the list says so, rather than "needs attention".
-        attention[name] = error?.status === 403 ? "private" : true;
+        // A private table's records (D-138) aren't the person's to see: the list says so, rather than "needs attention";
+        // a read that failed (the server, the connection) says it couldn't load.
+        attention[name] = error?.status === 403 ? "private" : "failed";
         data[name] = screen.data[name]?.record ? null : [];
       }
     } finally {

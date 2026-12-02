@@ -55,9 +55,11 @@ test("common knowledge is written only from the card its person said yes to, nev
   const entries = () => f.kit.knex("common_knowledge").where({ workspace_id: f.homeId }).orderBy("id");
 
   // The tool refuses before any card: an email address, nine or more digits, a password.
-  for (const text of ["Write to Anna at anna@example.com", "The card is 4111 1111 1111 1111", "The wifi password is hunter2plus"]) {
+  const contact = "That has contact or card details, which never go in the home's common knowledge. Leave them out.";
+  const password = "That has a password in it, which never goes in the home's common knowledge. Leave it out.";
+  for (const [text, refusal] of [["Write to Anna at anna@example.com", contact], ["The card is 4111 1111 1111 1111", contact], ["The wifi password is hunter2plus", password]]) {
     const turn = await f.ask(f.anna, f.family.id, text);
-    assert.match(turn.told.error, /never go(es)? in the home's common knowledge/u, `refused: ${text}`);
+    assert.equal(turn.told.error, refusal, `refused: ${text}`);
   }
   assert.equal(await f.cardIn(f.family.id), undefined, "no card was made");
   // A date with its dashes isn't a long number.
@@ -90,7 +92,7 @@ test("common knowledge is written only from the card its person said yes to, nev
   const blank = await card({ chosen: "Go ahead", action: { id: "share_common_knowledge", args: { text: "   " } } });
   assert.deepEqual(await records.addFromCard(String(blank), commonKnowledgeRefusal, f.as(f.anna)), { refused: "There's nothing to add." });
   const email = await card({ chosen: "Go ahead", action: { id: "share_common_knowledge", args: { text: "Mail ben@example.com" } } });
-  assert.match((await records.addFromCard(String(email), commonKnowledgeRefusal, f.as(f.anna))).refused, /contact or card details/u);
+  assert.deepEqual(await records.addFromCard(String(email), commonKnowledgeRefusal, f.as(f.anna)), { refused: contact });
   assert.deepEqual(await entries(), [], "none of those wrote an entry");
 
   // Said yes on its own card: one entry, as its person, through its bot, and once however often the card is read.

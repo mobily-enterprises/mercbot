@@ -49,7 +49,14 @@ export function createNotices({ knex, newClient = (config) => new pg.Client(conf
       if (notice.key === self && notice.event?.token === waitingFor) heard();
       return;
     }
-    for (const listener of listeners.get(slot(notice.topic, notice.key)) || []) listener(notice.event);
+    // One listener that throws mustn't stop the others hearing it, or the connection hearing the next notice.
+    for (const listener of listeners.get(slot(notice.topic, notice.key)) || []) {
+      try {
+        listener(notice.event);
+      } catch (error) {
+        console.warn(`A listener of ${notice.topic} notices failed; the others still hear it.`, error);
+      }
+    }
   }
 
   /** The check came back, or no longer matters (its connection went): nothing waits for it. */
@@ -142,6 +149,21 @@ export function createNotices({ knex, newClient = (config) => new pg.Client(conf
     );
   }
 
+  /**
+   * Several pieces of news, each for its own keys, in one statement: a line in each of many chats tells each chat's
+   * people of their own chat (chatSeats.js tellEach), and one statement a chat would grow with the chats.
+   * @param {string} topic
+   * @param {Array<{ keys: Array<string | number>, event: object }>} news
+   */
+  async function publishMany(topic, news) {
+    const sent = news.flatMap(({ keys, event }) => keys.map((key) => [String(key), JSON.stringify(event)]));
+    if (!sent.length) return;
+    await knex.raw(
+      "select pg_notify(?, json_build_object('topic', ?::text, 'key', n.key, 'event', n.event::json)::text) from unnest(?::text[], ?::text[]) as n(key, event)",
+      [CHANNEL, topic, sent.map(([key]) => key), sent.map(([, event]) => event)]
+    );
+  }
+
   function subscribe(topic, key, listener) {
     const name = slot(topic, String(key));
     if (!listeners.has(name)) listeners.set(name, new Set());
@@ -200,6 +222,7 @@ export function createNotices({ knex, newClient = (config) => new pg.Client(conf
   return Object.freeze({
     publish,
     publishEach,
+    publishMany,
     subscribe,
     onMissed,
     close

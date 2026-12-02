@@ -125,7 +125,7 @@ test("the Canary app: new mail read as the job's person, judged by the main bot 
   });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
   const homeBots = async () => [{ id: ottoId, name: "Otto", main: true, archived: false }];
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, connected: () => layer, homeBots });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), connected: () => layer, homeBots });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps });
   cleanup.after(() => scripts.close());
 
@@ -195,7 +195,7 @@ test("the Canary app: new mail read as the job's person, judged by the main bot 
     return knex("app_script_runs").where({ script_id: job.id }).orderBy("id", "desc").first();
   };
   assert.equal((await runJob()).ok, true);
-  assert.ok(asked.includes("gmail"), "Gmail was read");
+  assert.deepEqual(asked, ["gmail", "gmail", "gmail", "gmail"], "Gmail's search, then each of its three emails");
   const [batch] = await knex("app_jobs").where({ app_id: appId });
   assert.deepEqual([batch.kind, String(batch.user_id), String(batch.bot_id), batch.steps.length], ["ai_batch", userId, ottoId, 3]);
 
@@ -221,7 +221,7 @@ test("the Canary app: new mail read as the job's person, judged by the main bot 
   assert.equal(drawn.length, 2);
   const record = await gate.get(home.ctx(actor), "emails", serverDown.id);
   const drawing = Object.values(record).find((value) => value?.type === "image/png");
-  assert.ok(drawing?.path, "the picture is the record's file");
+  assert.deepEqual(drawing, { path: `/files/db/tables/emails/${serverDown.id}/drawing/a-small-yellow-canary-guarding-server-down.png`, name: "a-small-yellow-canary-guarding-server-down.png", size: PICTURE.length, type: "image/png" }, "the picture is the record's file");
   const failed = await knex("app_jobs").where({ app_id: appId, status: "failed" });
   assert.deepEqual(failed.map((row) => row.error), []);
 });

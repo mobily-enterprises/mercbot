@@ -309,5 +309,35 @@ test("closing leaves no timer and never connects again, even when its connection
   assert.equal(clock.pending.size, 0, "no timer after closing with a reconnect waiting");
   await clock.advance(HEARTBEAT_MS + RECONNECT_MS);
   assert.deepEqual([quiet.clients.length, dropped.clients.length], [1, 1], "nothing connected again");
-  assert.ok(clock.made.length >= 4 && clock.made.every((timer) => !timer.hasRef()), "every timer lets the process end");
+  assert.deepEqual(clock.made.map((timer) => timer.hasRef()), [false, false, false, false],
+    "each one's heartbeat and the one timer each waited on, and every timer lets the process end");
+});
+
+test("a listener that throws doesn't stop the others hearing the notice, or the next one", async (context) => {
+  const knex = await connectTestDatabase();
+  const sender = createNotices({ knex });
+  const elsewhere = createNotices({ knex });
+  context.after(async () => {
+    await sender.close();
+    await elsewhere.close();
+    await knex.destroy();
+  });
+  let ready = false;
+  elsewhere.subscribe("bots", "ready", () => (ready = true));
+  for (const deadline = Date.now() + 10_000; !ready;) {
+    if (Date.now() > deadline) throw new Error("the listening connection never heard");
+    await sender.publish("bots", "ready", {});
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const heard = [];
+  const warn = context.mock.method(console, "warn", () => {});
+  elsewhere.subscribe("bots", "pat", () => {
+    throw new Error("a page's listener broke");
+  });
+  elsewhere.subscribe("bots", "pat", (event) => heard.push(event.n));
+  await sender.publish("bots", "pat", { n: 1 });
+  await sender.publish("bots", "pat", { n: 2 });
+  await hearing(heard, 2);
+  assert.deepEqual(heard, [1, 2]);
+  assert.equal(warn.mock.calls.length, 2, "each broken delivery is said");
 });

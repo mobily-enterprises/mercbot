@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import knexLib from "knex";
@@ -17,8 +18,9 @@ import {
 
 // The people the database tests expect: they use the first few as the person, a colleague and an outsider.
 const TEST_USERS = 3;
-// PostgreSQL names are at most 63 bytes; a run's copies add "_r<pid>_<part>" to the stem.
-const STEM_LENGTH = 45;
+// PostgreSQL names are at most 63 bytes; a run's copies add "_<host>r<pid>_<part>" to the stem (a host's
+// six characters, a pid of up to 7 digits, a part of up to 9): 25 at most.
+const STEM_LENGTH = 38;
 
 /**
  * The installed packages' migration directories. A test run finds them once (prepareTestTemplate) and
@@ -116,9 +118,43 @@ export function testTemplateName(environment = process.env) {
   return `${stemOf(environment)}_tpl`;
 }
 
-/** The name of the copy that the run whose process is `run` makes for its part `part` (letters and digits). */
-export function testCopyName(run, part, environment = process.env) {
-  return `${stemOf(environment)}_r${run}_${part}`;
+/**
+ * The machine's mark in its copies' names: six hex characters of its host name. Machines whose runs share a test
+ * server (and so a TEST_DB_NAME) each see only their own processes, so each tells its own copies by this.
+ * @param {string} [hostname]
+ */
+export function hostMark(hostname = os.hostname()) {
+  return createHash("sha256").update(hostname).digest("hex").slice(0, 6);
+}
+
+/** The name of the copy that the run whose process is `run`, on the machine `host`, makes for its part `part` (letters and digits). */
+export function testCopyName(run, part, environment = process.env, host = hostMark()) {
+  return `${stemOf(environment)}_${host}r${run}_${part}`;
+}
+
+/**
+ * Whether the run `run` drops the database `name`: a copy this machine (`host`) made, by `run` itself or by an earlier
+ * run of this machine whose process has gone (killed before it could drop its own). Another machine's copies are never
+ * this run's to judge: their processes can't be seen from here.
+ * @param {string} name
+ * @param {number | string} run
+ * @param {{ environment?: Record<string, unknown>, host?: string, running?: (pid: number) => boolean }} [options]
+ */
+export function copyToDrop(name, run, { environment = process.env, host = hostMark(), running: alive = running } = {}) {
+  const prefix = `${stemOf(environment)}_`;
+  if (!name.startsWith(prefix)) return false;
+  const [, mark, pid] = /^([0-9a-f]{6})r(\d+)_[a-z0-9]+$/u.exec(name.slice(prefix.length)) ?? [];
+  if (mark !== host) return false;
+  return Number(pid) === Number(run) || !alive(Number(pid));
+}
+
+/**
+ * Whether CREATE DATABASE failed only because the database is there: made before this run asked (42P04), or by another
+ * run at the same moment, whose CREATE committed first (23505, pg_database's unique name).
+ * @param {{ code?: string }} error
+ */
+export function databaseMadeAlready(error) {
+  return ["42P04", "23505"].includes(error?.code);
 }
 
 /** A Knex instance on one database of the test server, holding one connection (for session locks). */
@@ -142,7 +178,7 @@ async function adminConnection(environment) {
     const { rows } = await server.raw("SELECT 1 FROM pg_database WHERE datname = ?", [name]);
     if (!rows.length) {
       await server.raw("CREATE DATABASE ??", [name]).catch((error) => {
-        if (error?.code !== "42P04") throw error;
+        if (!databaseMadeAlready(error)) throw error;
       });
     }
   } finally {
@@ -260,8 +296,8 @@ function running(pid) {
 }
 
 /**
- * Drops the copies made by the run `run`, and those of earlier runs whose process has gone (runs
- * killed before they could drop their own).
+ * Drops the copies made by the run `run`, and those of this machine's earlier runs whose process has gone (runs
+ * killed before they could drop their own): copyToDrop.
  */
 export async function dropTestCopies(run, environment = process.env) {
   const prefix = `${stemOf(environment)}_`;
@@ -269,8 +305,7 @@ export async function dropTestCopies(run, environment = process.env) {
   try {
     const { rows } = await admin.raw("SELECT datname FROM pg_database WHERE starts_with(datname, ?)", [prefix]);
     for (const { datname: name } of rows) {
-      const owner = Number(/^r(\d+)_[a-z0-9]+$/u.exec(name.slice(prefix.length))?.[1]);
-      if (owner && (owner === Number(run) || !running(owner))) await dropDatabase(admin, name);
+      if (copyToDrop(name, run, { environment })) await dropDatabase(admin, name);
     }
   } finally {
     await admin.destroy();

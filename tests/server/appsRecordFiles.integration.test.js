@@ -44,7 +44,7 @@ async function setup(context) {
 }
 
 test("a picture lands at its record's place in Database files; replaced or cleared, the old one goes; obsolete, it stays", async (context) => {
-  const { home, gate, ctx, sourceFile, exists, idOf } = await setup(context);
+  const { gate, ctx, sourceFile, exists, idOf } = await setup(context);
   const poster = await gate.create(ctx, "graphics", { title: "Poster" });
   const set = await gate.attachFile(ctx, "graphics", poster.id, "picture", await sourceFile("poster.png", PNG));
   const first = set[idOf("picture")];
@@ -63,7 +63,6 @@ test("a picture lands at its record's place in Database files; replaced or clear
   assert.ok(await exists(second.path), "an obsolete record keeps its files");
   await gate.restore(ctx, "graphics", poster.id);
   assert.equal((await gate.get(ctx, "graphics", poster.id))[idOf("picture")].path, second.path);
-  assert.ok(home.workspaceId);
 });
 
 test("a file or picture field can't be required: its file goes on once the record exists", async (context) => {
@@ -77,7 +76,7 @@ test("a file or picture field can't be required: its file goes on once the recor
 });
 
 test("a picture field takes only pictures, nobody sets a file by sending a path, and a failed change leaves no file", async (context) => {
-  const { home, gate, ctx, sourceFile, exists } = await setup(context);
+  const { gate, ctx, sourceFile, exists } = await setup(context);
   const poster = await gate.create(ctx, "graphics", { title: "Poster" });
   await assert.rejects(gate.attachFile(ctx, "graphics", poster.id, "picture", await sourceFile("fake.png", "<svg onload=alert(1)>")), { code: "apps_image_not_picture" });
   await assert.rejects(gate.attachFile(ctx, "graphics", poster.id, "title", await sourceFile("a.png", PNG)), { code: "apps_record_field_unknown" });
@@ -86,8 +85,7 @@ test("a picture field takes only pictures, nobody sets a file by sending a path,
   await assert.rejects(gate.attachFile(ctx, "graphics", "999999999", "picture", await sourceFile("ghost.png", PNG)), { code: "apps_record_not_found" });
   assert.equal(await exists("/files/db/tables/graphics/999999999/picture/ghost.png"), false, "no file left by the failed change");
   await assert.rejects(gate.attachFile({ ...ctx, practice: { id: "p1", changes: [] } }, "graphics", poster.id, "picture", await sourceFile("p.png", PNG)), { code: "apps_files_not_in_practice" });
-  await assert.rejects(gate.attachFile({ ...ctx, visitor: { signedIn: false }, access: {} }, "graphics", poster.id, "picture", await sourceFile("v.png", PNG)), (error) => error.statusCode >= 400);
-  assert.ok(home.workspaceId);
+  await assert.rejects(gate.attachFile({ ...ctx, visitor: { signedIn: false }, access: {} }, "graphics", poster.id, "picture", await sourceFile("v.png", PNG)), { statusCode: 403, code: "apps_visitor_forbidden", message: "Visitors can't do that." });
 });
 
 /** A bot's turn in the test's home, as botTools gives buildAppTools. */
@@ -125,9 +123,9 @@ test("a bot puts one of its files on a record as the record's own copy, and read
   assert.equal(attached.record.picture, `/files/db/tables/graphics/${poster.id}/picture/logo.png`);
   assert.ok(await exists(shared), "the bot's own file stays");
   assert.ok(await exists(attached.record.picture));
-  assert.match((await tools.dataAttachFile.execute({ table: "graphics", id: poster.id, field: "picture", path: "/files/shared/none.png" }, {})).error, /./u);
+  assert.deepEqual((await tools.dataAttachFile.execute({ table: "graphics", id: poster.id, field: "picture", path: "/files/shared/none.png" }, {})), { error: "That file isn't there any more." });
   const sneaky = await tools.dataUpdate.execute({ table: "graphics", id: poster.id, values: { picture: { path: shared } } }, {});
-  assert.match(sneaky.error, /upload|file/iu, "a file value in values is refused");
+  assert.deepEqual(sneaky, { error: "Picture: add a file by uploading it, or a bot passing one it has." }, "a file value in values is refused");
 
   // In a private chat, its own folder's files stay in it (D13): a record's files are the whole home's.
   const privately = buildAppTools({ ...turnOf(home, { registry, gate, watches, views }, store, place), privateChat: true });
@@ -166,7 +164,7 @@ test("a visitor gets a record's picture only by its record, from a record and fi
   await assert.rejects(gate.recordFile(visitorCtx, "graphics", shown.id, "source"), { code: "apps_record_file_missing" }, "a field the app doesn't let them read");
   await assert.rejects(gate.recordFile(visitorCtx, "graphics", hidden.id, "picture"), { code: "apps_record_not_found" }, "a record outside its rows");
   await assert.rejects(gate.recordFile(visitorCtx, "graphics", shown.id, "title"), { code: "apps_record_file_missing" }, "not a file field");
-  await assert.rejects(gate.recordFile({ ...visitorCtx, access: undefined }, "graphics", shown.id, "picture"), (error) => error.statusCode === 403);
+  await assert.rejects(gate.recordFile({ ...visitorCtx, access: undefined }, "graphics", shown.id, "picture"), { statusCode: 403, code: "apps_visitor_forbidden", message: "Visitors can't reach this app's records." });
   assert.equal((await gate.recordFile(ctx, "graphics", hidden.id, "source")).name, "p.psd", "a member gets any record's file");
 });
 
@@ -177,7 +175,7 @@ test("a visitor's file goes only on the record their submission made, into a fie
   const definition = { public: { tables: { graphics: { can: ["create"], read: ["title"], write: ["title", "picture"] } } } };
   const visitorCtx = { workspaceId: home.workspaceId, actor: { type: "visitor", id: null, name: "Entries" }, via: { kind: "public" }, visitor, access: compile(definition, tables, visitor), options: home.options };
   const entry = await gate.create(visitorCtx, "graphics", { title: "My entry", picture: null });
-  await assert.rejects(gate.attachFile(visitorCtx, "graphics", entry.id, "picture", await sourceFile("e.png", PNG)), (error) => error.statusCode === 403, "not vouched for");
+  await assert.rejects(gate.attachFile(visitorCtx, "graphics", entry.id, "picture", await sourceFile("e.png", PNG)), { statusCode: 403, code: "apps_visitor_forbidden", message: "Visitors can't do that." }, "not vouched for");
   await assert.rejects(
     gate.attachFile(visitorCtx, "graphics", entry.id, "source", await sourceFile("e.psd", "layers"), { made: true }),
     { code: "apps_public_forbidden" },
@@ -185,7 +183,7 @@ test("a visitor's file goes only on the record their submission made, into a fie
   );
   await assert.rejects(
     gate.attachFile({ ...visitorCtx, access: compile({ public: { tables: { graphics: { can: ["list"], read: ["title"] } } } }, tables, visitor) }, "graphics", entry.id, "picture", await sourceFile("e.png", PNG), { made: true }),
-    (error) => error.statusCode === 403,
+    { statusCode: 403, code: "apps_visitor_forbidden", message: "Visitors can't add to Graphics." },
     "visitors who can't add records"
   );
   await assert.rejects(gate.attachFile(visitorCtx, "graphics", entry.id, "picture", await sourceFile("e.txt", "text"), { made: true }), { code: "apps_image_not_picture" });

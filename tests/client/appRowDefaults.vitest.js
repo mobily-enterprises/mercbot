@@ -87,8 +87,7 @@ describe("a table's cells", () => {
     const table = { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }, { label: "Due", value: "=row.qty" }] };
     const html = await render(AppNode, { node: table, path: "content/0" }, null, [{ id: "1", name: "Milk", qty: "2026-12-03" }, { id: "2", name: "Bread", qty: "2 loaves" }]);
     spy.mockRestore();
-    expect(text(html)).toContain("Milk 3 Dec 2026");
-    expect(text(html)).toContain("Bread 2 loaves");
+    expect(text(html)).toBe("Item Due Milk 3 Dec 2026 Bread 2 loaves");
   });
 });
 
@@ -99,8 +98,8 @@ describe("a list's checkbox tick", () => {
 
   it("offers Undo when its steps can be undone: its own undo, or setting back the field it set", async () => {
     const ticked = (node) => render(AppList, { node, path: "content/0" }, (setup) => setup.tick(ROWS[0]));
-    expect(text(snackbarOf(await ticked(withUndo)))).toContain("Undo");
-    expect(text(snackbarOf(await ticked(setsDone)))).toContain("Undo");
+    expect(text(snackbarOf(await ticked(withUndo)))).toBe("Ticked: Milk Undo");
+    expect(text(snackbarOf(await ticked(setsDone)))).toBe("Ticked: Milk Undo");
     expect(snackbarOf(await ticked(runsAScript))).toBe("");
   });
 

@@ -80,9 +80,9 @@ describe("a month's spending", () => {
     expect(daysKeptFrom(now)).toBe("2025-11-01");
     expect(rangeProblem("2026-01-01", "2026-01-01", now)).toBe("");
     expect(rangeProblem("2025-11-01", "2026-10-31", now)).toBe("");
-    expect(rangeProblem("2026-01-02", "2026-01-01", now)).toMatch(/before the first/u);
-    expect(rangeProblem("2025-11-01", "2026-11-02", now)).toMatch(/at most a year/u);
-    expect(rangeProblem("2025-10-31", "2025-11-30", now)).toMatch(/kept 13 months.*choose Month/u);
-    expect(rangeProblem("", "2026-01-01", now)).toMatch(/Choose/u);
+    expect(rangeProblem("2026-01-02", "2026-01-01", now)).toBe("The last day comes before the first.");
+    expect(rangeProblem("2025-11-01", "2026-11-02", now)).toBe("A report covers at most a year and a day.");
+    expect(rangeProblem("2025-10-31", "2025-11-30", now)).toBe("Day-by-day totals are kept 13 months: for an older month, choose Month.");
+    expect(rangeProblem("", "2026-01-01", now)).toBe("Choose the first and last day.");
   });
 });

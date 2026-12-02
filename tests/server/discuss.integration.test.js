@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { RUN_LIMITS } from "@jskit-ai/agent-runtime/server";
 import { createMeter, createMeteredFetch, currentWork } from "../../packages/account/src/server/meter.js";
 import { WORK } from "../../packages/account/src/server/providers/index.js";
 import { DISCUSSION_LIMITS, discussionTokens } from "../../packages/bots/src/server/discussions.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { FREE_RECORDER, botsOf, homeOfPeople, sharedNotices, startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 
 // Discuss (D-115), against the disposable test database, each test in a home of its own: a card in a chat with two or
 // more bots, proposed with what it may cost (the meter's estimate), started only by its person's press; each round one
@@ -34,9 +36,9 @@ const seatsOf = async (knex, chatId) => (await knex("chat_bots").where({ convers
  * A home of Pat (its owner), Kim and Lee, with Pat's bots Ada, Bo and Cy, and the turns, whose replies follow
  * `script(bot, prompt, options)` (a text, PASS, or a promise of either) and make one model call costing
  * `cost(bot, prompt)` nanodollars, which the recorder adds up per person and bot (the meter's spentSince, which a
- * discussion must not count by). Every turn is kept in `turns`. `discussionLimits` replaces the discussion's.
+ * discussion must not count by). Every turn is kept in `turns`.
  */
-async function setup(context, { discussionLimits, notices } = {}) {
+async function setup(context, { notices } = {}) {
   const spent = new Map();
   const estimates = [];
   const meter = {
@@ -52,7 +54,6 @@ async function setup(context, { discussionLimits, notices } = {}) {
   const steer = { script: (bot) => `${bot.name}: a point.`, cost: () => 1000 };
   // A server of the test's; with `notices`, a second one ("B") shares the database and the notices.
   const serve = (server) => startChatTurns(context, {
-    ...(discussionLimits ? { discussionLimits } : {}),
     ...(notices ? { notices } : {}),
     meter,
     reply: async (bot, _timeline, tools, _state, prompt, options) => {
@@ -119,7 +120,10 @@ test("a discussion needs two bots, the chat's person and a question, and is prop
   const cost = (tokens) => tokens.input * PER_INPUT + tokens.output * PER_OUTPUT;
   assert.deepEqual(body.choices, expected.map((choice) => ({ rounds: choice.rounds, upToNano: cost(choice.all), turnNano: cost(choice.turn), wrapNano: cost(choice.wrap) })));
   assert.ok(body.choices[0].upToNano < body.choices[1].upToNano && body.choices[1].upToNano < body.choices[2].upToNano);
-  assert.ok(estimates.length >= 2 && estimates.every((input) => input.workspaceId === homeId && input.kind === WORK.chat.kind), "the home's chat AI prices");
+  assert.deepEqual(estimates.map(({ provider: _provider, ...input }) => input), [
+    { workspaceId: homeId, kind: WORK.chat.kind, cacheMiss: 1e6 },
+    { workspaceId: homeId, kind: WORK.chat.kind, output: 1e6 }
+  ], "the home's chat AI prices, a million tokens in and a million out");
   assert.equal(turns.length, 0, "nothing runs before its Start");
 });
 
@@ -211,6 +215,7 @@ test("the server's cap stops it mid-round, before a turn that could pass it", as
   const body = await cardOf(card.id);
   assert.deepEqual([body.status, body.ended], ["ended", "cap"]);
   assert.deepEqual(turns.map((turn) => turn.bot), ["Ada"], "stopped mid-round: Bo and Cy never spoke");
+  assert.equal(body.spentNano, Math.round(cap - choices[0].turnNano / 2), "Ada's turn, and nothing more");
   assert.ok(body.spentNano <= body.capNano, "and it never spent past the cap");
 });
 
@@ -306,7 +311,7 @@ test("a discussion counts only its own turns: the person's other work with its b
   assert.equal(body.spentNano, 2000);
 });
 
-test("a round whose server stopped reads as interrupted once its lease lapses, and its person carries on on the runs it left", async (context) => {
+test("a round whose server stopped reads as interrupted once its lease lapses by the database's clock, whatever the server's says, and its person carries on on the runs it left", async (context) => {
   const { knex, kim, lee, ada, bo, turns, chatOf, propose, cardOf, press, shown } = await setup(context);
   const kitchen = await chatOf([ada, bo], [kim, lee]);
   const card = await propose(kitchen, kim, "Tiles or wood?");
@@ -316,16 +321,26 @@ test("a round whose server stopped reads as interrupted once its lease lapses, a
   await knex("agent_runs").insert(seats.map((seat) => ({
     conversation_id: seat.id, bot_id: seat.botId, user_id: kim, heartbeat_at: knex.raw("now() - interval '5 minutes'")
   })));
+  // Its lease ends `seconds` from now by the database's clock, as every server's lease is kept.
   const leased = (seconds) => knex("messages").where({ id: card.id }).update({
-    body: knex.raw("body || ?::jsonb", [JSON.stringify({ status: "running", run: "a-stopped-server", round: 2, leaseUntil: new Date(Date.now() + seconds * 1000).toISOString() })])
+    body: knex.raw("body || ?::jsonb || jsonb_build_object('leaseUntil', now() + make_interval(secs => ?))", [
+      JSON.stringify({ status: "running", run: "a-stopped-server", round: 2 }), seconds
+    ])
   });
+  // This server's clock is ten minutes off the database's, ahead and then behind: it decides nothing about a lease.
+  const serverClock = (offMs) => {
+    context.mock.timers.reset();
+    context.mock.timers.enable({ apis: ["Date"], now: Date.now() + offMs });
+  };
 
+  serverClock(10 * 60_000);
   await leased(60);
   const holding = await shown(kitchen, card.id, lee);
   assert.equal(holding.status, "running", "while its lease holds, it runs");
-  assert.ok(holding.leaseLeftMs > 50000 && holding.leaseLeftMs <= 60000, "and the page is told what's left of it by the server's clock");
+  assert.equal(holding.leaseLeftMs, 60000, "and the page is told what's left of it, in whole seconds");
   await assert.rejects(press("round", kitchen, card.id, kim), { statusCode: 409, code: "bots_discussion_not_waiting" });
 
+  serverClock(-10 * 60_000);
   await leased(-1);
   assert.equal((await shown(kitchen, card.id, lee)).status, "interrupted", "lapsed, it never reads as running");
   assert.equal((await shown(kitchen, card.id, kim)).status, "interrupted");
@@ -338,23 +353,33 @@ test("a round whose server stopped reads as interrupted once its lease lapses, a
   assert.equal(await knex("agent_runs").whereIn("conversation_id", seats.map((seat) => seat.id)).first(), undefined, "and let them go");
 });
 
-/** How long the stopped turn would talk: Stop must end it long before. */
+/** How long the stopped turn would talk, in real time: a turn Stop never reaches still ends, and the test fails. */
 const TALKS_FOR_MS = 60_000;
+// A round's heartbeat is its runs' own (agent-runtime's, every 15 s), and its card's lease a heartbeat past the time
+// those runs go stale, on the database's clock. The heartbeat passes at its real length on a clock the test moves (the
+// timer discussions.js sets, moduleClock); each renewal writes the lease that long from the database's now.
+const DISCUSSIONS = "bots/src/server/discussions.js";
+const HEARTBEAT_MS = RUN_LIMITS.heartbeatMs;
+const LEASE_MS = RUN_LIMITS.staleSeconds * 1000 + RUN_LIMITS.heartbeatMs;
 
-// The round renews its card's lease at each heartbeat (every 100 ms), and the test counts those renewals by the lease's
-// end moving on, rather than reading the card some time later: a lease short enough to lapse within the test lapses
-// under a stall of this process or its database on a busy host, which ends a round for good (a 300 ms lease, then a
-// 1 s one read 2 s on, both read 'interrupted' in whole runs on loaded hosts). So the lease is as long as the turn would
-// talk, which no stall lapses, and a round that renews nothing fails when Ada has talked out.
 test("Stop during a turn ends it at the round's next heartbeat, which renews the card's lease while the round runs", async (context) => {
-  const { knex, kim, lee, ada, bo, turns, steer, as, chatOf, chat, propose, cardOf, drain, said, shown } = await setup(context, {
-    discussionLimits: { heartbeatMs: 100, leaseMs: TALKS_FOR_MS }
-  });
+  const { knex, kim, lee, ada, bo, turns, steer, as, chatOf, chat, propose, cardOf, drain, said, shown } = await setup(context);
   const kitchen = await chatOf([ada, bo], [kim, lee]);
   const card = await propose(kitchen, kim, "Tiles or wood?");
-  // Ada's turn talks until it's stopped, or for a minute at most: far past any heartbeat, however busy the machine, and
-  // an end that still comes (the test fails, never hangs) if Stop doesn't reach the turn. Once a turn has talked out,
-  // the round's next turn answers at once, so the test fails at about a minute, by its name, not at its file's bound.
+  const clock = moduleClock(context, DISCUSSIONS);
+  /** One heartbeat of the round's. */
+  const beat = () => clock.advance(HEARTBEAT_MS);
+  /** Waits until the card's lease ends somewhere other than `before`, as a heartbeat's renewal writes it. */
+  const renewedFrom = async (before) => {
+    for (let tries = 0; tries < 1000; tries += 1) {
+      const end = (await cardOf(card.id)).leaseUntil;
+      if (end !== before) return end;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.fail(`the lease ending at ${before} was never renewed`);
+  };
+  // Ada's turn talks until it's stopped, or for a minute of real time at most, so a Stop that never reaches it fails
+  // the test by its name rather than hanging it.
   let talkedOut = false;
   steer.script = (bot, _prompt, options) => talkedOut ? Promise.resolve(`${bot.name}: briefly.`) : new Promise((resolve, reject) => {
     const late = setTimeout(() => {
@@ -368,23 +393,27 @@ test("Stop during a turn ends it at the round's next heartbeat, which renews the
   });
   await chat.startDiscussion(kitchen, card.id, { rounds: 1 }, as(kim));
   while (!turns.length) await new Promise((resolve) => setImmediate(resolve));
-  // Three heartbeats while Ada talks: each moves the lease's end on.
+
+  // Three heartbeats while Ada talks: each renews the lease, a whole lease from the database's now.
   const ends = [(await cardOf(card.id)).leaseUntil];
-  while (ends.length < 4 && !talkedOut) {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const end = (await cardOf(card.id)).leaseUntil;
-    if (end !== ends.at(-1)) ends.push(end);
+  const left = [(await shown(kitchen, card.id, lee)).leaseLeftMs];
+  for (let renewal = 0; renewal < 3; renewal += 1) {
+    await beat();
+    ends.push(await renewedFrom(ends.at(-1)));
+    left.push((await shown(kitchen, card.id, lee)).leaseLeftMs);
   }
-  assert.equal(talkedOut, false, `Ada talked out before three renewals of the lease (its ends: ${ends.join(", ")})`);
-  const movedOn = ends.every((end, index) => index === 0 || Date.parse(end) > Date.parse(ends[index - 1]));
-  assert.ok(movedOn, `each renewal moves it on: ${ends.join(", ")}`);
+  assert.deepEqual(ends.map((end, index) => index === 0 || Date.parse(end) > Date.parse(ends[index - 1])), [true, true, true, true],
+    "each heartbeat moves the lease's end on");
+  assert.deepEqual(left, [LEASE_MS, LEASE_MS, LEASE_MS, LEASE_MS], "a whole lease from the round's start, and again at each heartbeat");
   assert.equal((await shown(kitchen, card.id, lee)).status, "running", "renewed at each heartbeat, it runs");
 
-  const stoppedAt = Date.now();
+  // Stop ends the card at once; the turn in progress ends at the round's next heartbeat, not before.
   await chat.stopDiscussion(kitchen, card.id, as(kim));
+  assert.equal(turns[0].options.signal.aborted, false, "Ada's turn runs on until the next heartbeat");
+  await beat();
   await drain();
-  assert.ok(Date.now() - stoppedAt < TALKS_FOR_MS / 2, `the turn stopped at a heartbeat, not when it would have ended (${Date.now() - stoppedAt} ms)`);
-  assert.equal(turns[0].options.signal.aborted, true, "Ada's turn was stopped");
+  assert.equal(talkedOut, false, "Ada never talked out");
+  assert.equal(turns[0].options.signal.aborted, true, "Ada's turn was stopped at that heartbeat");
   const body = await cardOf(card.id);
   assert.deepEqual([body.status, body.ended], ["ended", "stopped"]);
   assert.deepEqual(turns.map((turn) => turn.bot), ["Ada"], "Bo's turn never ran");

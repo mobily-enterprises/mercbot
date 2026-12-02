@@ -22,8 +22,8 @@ function gate() {
 }
 
 /** A home with Anna, Ben, Chef, and Garden, a public chat of theirs with Chef; `write` stands in for the digest's writer. */
-async function gardenHome(context, write, memoryLimits = {}) {
-  const kit = await startChatTurns(context, { writeMemory: (...args) => write(...args), memoryLimits });
+async function gardenHome(context, write) {
+  const kit = await startChatTurns(context, { writeMemory: (...args) => write(...args) });
   const { homeId, people: [anna, ben] } = await homeOfPeople(kit, ["Anna", "Ben"]);
   const [chef] = await botsOf(kit, homeId, anna, ["Chef"]);
   const garden = await seedChat(kit.knex, { homeId, title: "Garden", people: [anna, ben], bots: [chef], madeBy: anna });
@@ -39,16 +39,20 @@ async function gardenHome(context, write, memoryLimits = {}) {
   return { kit, homeId, anna, ben, chef, garden, home, row, dueIn, digest, due };
 }
 
+// A message whose words alone pass a refresh's threshold (ROOMS_MEMORY_LIMITS.threshold tokens of four characters).
+const PAST_THRESHOLD = "We agreed: the tomatoes go in on the fourteenth, the beans a week later, and Ben brings the stakes. "
+  .repeat(Math.ceil((ROOMS_MEMORY_LIMITS.threshold * 4) / 100));
+
 test("a public chat's words ask for a refresh: soon past the threshold, else a day after the last", async (context) => {
-  const f = await gardenHome(context, async () => "## Garden\n- [Garden · Anna] tomatoes", { threshold: 20 });
+  const f = await gardenHome(context, async () => "## Garden\n- [Garden · Anna] tomatoes");
   const say = (text) => seedMessage(f.kit.knex, { homeId: f.homeId, chatId: f.garden.id, userId: f.anna, body: { text, authorName: "Anna" } });
   const near = (minutes, expected, what) => assert.ok(Math.abs(minutes - expected) < 2, `${what}: due in ${minutes} minutes, not ${expected}`);
 
-  // No digest yet: a few words wait a day; words past the threshold (20 tokens, about 80 characters) are due now.
+  // No digest yet: a few words wait a day; words past the threshold (4,000 tokens, about 16,000 characters) are due now.
   await say("Tomatoes on the fourteenth");
   await f.kit.roomsMemory.noticed(f.homeId, f.garden.id);
   near(await f.dueIn(), ROOMS_MEMORY_LIMITS.dailyMinutes, "a few words");
-  await say("We agreed: the tomatoes go in on the fourteenth, the beans a week later, and Ben brings the stakes on Saturday");
+  await say(PAST_THRESHOLD);
   await f.kit.roomsMemory.noticed(f.homeId, f.garden.id);
   near(await f.dueIn(), 0, "past the threshold, with no digest");
   assert.equal((await f.row()).asks, 2, "each ask counts");
@@ -62,7 +66,7 @@ test("a public chat's words ask for a refresh: soon past the threshold, else a d
   await say("And the basil");
   await f.kit.roomsMemory.noticed(f.homeId, f.garden.id);
   near(await f.dueIn(), ROOMS_MEMORY_LIMITS.dailyMinutes, "a few words after a refresh");
-  await say("Then the courgettes, which Anna wants by the fence this year, and the peppers by the wall where it's warm");
+  await say(`Then the courgettes. ${PAST_THRESHOLD}`);
   await f.kit.roomsMemory.noticed(f.homeId, f.garden.id);
   near(await f.dueIn(), ROOMS_MEMORY_LIMITS.spacingMinutes, "past the threshold, just after a refresh");
 
@@ -133,7 +137,9 @@ test("a deleted public chat is gone from the digest at once, and from the one ma
 
 test("on a serving server, a refresh asked for now runs at once, not at its loop's next turn", async (context) => {
   const f = await gardenHome(context, async (_system, content) => content.split("\n").filter((line) => line.startsWith("[")).join("\n"));
-  const loop = f.kit.roomsMemory.runner.start({ everyMs: 60 * 60 * 1000 });
+  // The loop's own interval runs on a clock the test never moves: only the asked-for refresh can make the digest.
+  moduleClock(context, "bots/src/server/roomsMemory.js");
+  const loop = f.kit.roomsMemory.runner.start();
   try {
     await f.kit.roomsMemory.runner.runDue();
     const shed = await seedChat(f.kit.knex, { homeId: f.homeId, title: "Shed", people: [f.anna], bots: [f.chef], madeBy: f.anna });
@@ -141,7 +147,7 @@ test("on a serving server, a refresh asked for now runs at once, not at its loop
     await f.kit.chats.remove(shed.id, f.kit.as(f.anna, f.homeId));
     await f.kit.drain();
     const remade = await f.digest();
-    assert.match(remade.text, /Tomatoes/u, "made again now, an hour before the loop's next turn");
+    assert.match(remade.text, /Tomatoes/u, "made again now, before the loop's next turn");
     assert.deepEqual(Object.keys(remade.covers), [String(f.garden.id)]);
   } finally {
     await loop.drain(10000);
@@ -149,35 +155,36 @@ test("on a serving server, a refresh asked for now runs at once, not at its loop
 });
 
 test("a slow write keeps its lease, renewed past its first end, so no other server takes it over", async (context) => {
-  const lease = { seconds: 2, heartbeatMs: 200 };
-  // The server's beats and its own steady clock (runLease.js) move with this test, a beat at a time once the last
-  // renewal has reached the database, so a busy machine's slow queries never make it give the run up; the lease itself
-  // ends on the database's clock, in real time.
+  const { lease } = ROOMS_MEMORY_LIMITS;
+  // The lease and its renewals pass at their real length on clocks the test moves: the server's beats and its own steady
+  // clock (runLease.js, moduleClock), and the database's for this refresh's lease, whose end (claimed_until, read
+  // against now()) moves back by each beat's time, as if that time had passed. Each beat comes once the last renewal
+  // has reached the database, so a busy machine's slow queries never make the server give the run up.
   const clock = moduleClock(context, "bots/src/server/runLease.js");
   let checked = null;
   const f = await gardenHome(context, async () => {
-    // Waits, renewing, until the lease it was first given has run out by the database's clock.
-    const { rows: [first] } = await f.kit.knex.raw("select claimed_until from rooms_memory_queue where bot_id = ?", [f.chef]);
-    let renewedTo = first.claimed_until;
-    let landed = true;
-    const deadline = Date.now() + 15000;
-    for (;;) {
-      if (landed) {
-        await clock.advance(lease.heartbeatMs);
-        landed = false;
-      }
-      const { rows: [now] } = await f.kit.knex.raw("select now() > ?::timestamptz as past, claimed_until > now() as held, claimed_until from rooms_memory_queue where bot_id = ?", [first.claimed_until, f.chef]);
+    const { knex } = f.kit;
+    const queued = () => knex("rooms_memory_queue").where({ bot_id: f.chef });
+    const { claimed_until: firstEnd } = await queued().first("claimed_until");
+    // Writes on, renewing, until the lease it was first given has run out by the moved clock.
+    for (let moved = 0; ;) {
+      // A beat's time passes: the lease's end, and the first one's, come a beat nearer.
+      moved += lease.heartbeatMs;
+      await queued().update({ claimed_until: knex.raw("claimed_until - make_interval(secs => ?)", [lease.heartbeatMs / 1000]) });
+      const { rows: [now] } = await knex.raw("select now() > ?::timestamptz - make_interval(secs => ?) as past", [firstEnd, moved / 1000]);
       if (now.past) {
-        checked = { held: now.held, other: await f.kit.records.roomsMemory.claim("another server", 60, { context: f.kit.systemContext("memory refresh test") }) };
+        const { held } = await queued().first(knex.raw("claimed_until > now() as held"));
+        checked = { held, other: await f.kit.records.roomsMemory.claim("another server", 60, { context: f.kit.systemContext("memory refresh test") }) };
         break;
       }
-      // A renewal moves the lease's end on: the next beat comes once it has.
-      if (now.claimed_until > renewedTo) [renewedTo, landed] = [now.claimed_until, true];
-      assert.ok(Date.now() < deadline, "the first lease ends within the test's time");
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // The beat: its renewal moves the lease's end to a whole lease from now, further than a beat's time ago left it.
+      await clock.advance(lease.heartbeatMs);
+      const renewed = () => queued().where("claimed_until", ">", knex.raw("now() + make_interval(secs => ?)", [lease.seconds - lease.heartbeatMs / 1000])).first();
+      for (let tries = 0; tries < 500 && !(await renewed()); tries += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.ok(await renewed(), `the beat at ${moved / 1000} s renewed the lease`);
     }
     return "## Garden\n- slow";
-  }, { lease });
+  });
   await seedMessage(f.kit.knex, { homeId: f.homeId, chatId: f.garden.id, userId: f.anna, body: { text: "Tomatoes on the fourteenth", authorName: "Anna" } });
   await f.due();
   assert.equal(await f.kit.roomsMemory.runner.runOne(), true);

@@ -445,39 +445,40 @@ export async function compareWithTemplate({ registry, apps, scripts, gate }, opt
 
 /**
  * What an update would do to an app's records (compareWithTemplate's `data`, D-169), in counts: each read as the person,
- * so a private table they can't read shows no count (`count: null`).
+ * so a private table they can't read shows no count (`count: null`). Every table's count in one statement, however many
+ * tables the app uses.
  */
 async function dataAfter({ gate, options, now, template, tables, newTables, newFields }) {
   const ctx = { options, actor: null, via: { kind: "template" } };
-  const counted = new Map();
-  const count = async (key) => {
-    const unread = (error) => (error?.statusCode === 403 ? null : Promise.reject(error));
-    if (!counted.has(key)) counted.set(key, await gate.count(ctx, key).catch(unread));
-    return counted.get(key);
-  };
-  const pending = pendingUpgrades(template, now.app.templateUpgrades);
-  const fills = (step, table, field) =>
-    (step.fill?.table === table && step.fill.field === field) || (step.copy?.to === table && Object.hasOwn(step.copy.values, field));
-  const filledBy = (table, field) => pending.find((upgrade) => upgrade.steps.some((step) => fills(step, table, field)))?.id ?? null;
-  const emptyFields = [];
-  for (const entry of newFields) {
-    const records = await count(entry.table);
-    if (!records) continue;
-    for (const field of entry.fields) {
-      const label = field.label ?? field.key;
-      emptyFields.push({ table: entry.table, field: field.key, label, records, filledBy: filledBy(entry.table, field.key) });
-    }
-  }
-  // Tables the app uses now (its screens, draft or live) that the new version doesn't, and that hold records.
+  // Tables the app uses now (its screens, draft or live) that the new version doesn't.
   const kept = new Set([
     ...template.tables.map((table) => table.key),
     ...(template.uses || []),
     ...newTables,
     ...tablesNamed(template.definition, tables)
   ]);
+  const left = tablesNamed(now.definition, tables).filter((key) => !kept.has(key));
+  const keys = new Set([...newFields.map((entry) => entry.table), ...left]);
+  const live = tables.filter((table) => !table.obsolete && keys.has(table.key));
+  const counts = live.length ? await gate.counts(ctx, live) : new Map();
+  const count = (key) => counts.get(live.find((table) => table.key === key)?.id) ?? null;
+  const pending = pendingUpgrades(template, now.app.templateUpgrades);
+  const fills = (step, table, field) =>
+    (step.fill?.table === table && step.fill.field === field) || (step.copy?.to === table && Object.hasOwn(step.copy.values, field));
+  const filledBy = (table, field) => pending.find((upgrade) => upgrade.steps.some((step) => fills(step, table, field)))?.id ?? null;
+  const emptyFields = [];
+  for (const entry of newFields) {
+    const records = count(entry.table);
+    if (!records) continue;
+    for (const field of entry.fields) {
+      const label = field.label ?? field.key;
+      emptyFields.push({ table: entry.table, field: field.key, label, records, filledBy: filledBy(entry.table, field.key) });
+    }
+  }
+  // Those left behind that hold records.
   const unused = [];
-  for (const key of tablesNamed(now.definition, tables).filter((key) => !kept.has(key))) {
-    const records = await count(key);
+  for (const key of left) {
+    const records = count(key);
     const movedBy = pending.find((upgrade) => upgrade.steps.some((step) => step.copy?.from === key))?.id ?? null;
     if (records !== 0) unused.push({ table: key, records, movedBy });
   }

@@ -53,8 +53,8 @@ describe("the recurring tasks' words", () => {
     const now = new Date("2026-11-24T10:00:00");
     expect(whenWords("2026-11-24T10:20:00", now)).toBe("in 20 min");
     expect(whenWords("2026-11-24T07:00:00", now)).toBe("3 h ago");
-    expect(whenWords(new Date("2026-11-25T07:00:00").toISOString(), now)).toMatch(/^tomorrow /u);
-    expect(whenWords(new Date("2026-11-23T07:00:00").toISOString(), now)).toMatch(/^yesterday /u);
+    expect(whenWords(new Date("2026-11-25T07:00:00").toISOString(), now)).toBe("tomorrow 07:00 AM");
+    expect(whenWords(new Date("2026-11-23T07:00:00").toISOString(), now)).toBe("yesterday 07:00 AM");
     expect(whenWords(null, now)).toBe("");
   });
 

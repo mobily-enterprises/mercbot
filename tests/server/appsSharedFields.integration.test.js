@@ -58,7 +58,7 @@ test("a person field holds someone in the home now, and reads back with their na
   const read = async () => new Map((await gate.read(ctx, "tasks")).records.map((record) => [record.id, record[assignee]]));
   const before = await read();
   assert.equal(before.get(mine.id).id, userId);
-  assert.ok(before.get(theirs.id).label && before.get(theirs.id).label !== "Former member");
+  assert.deepEqual(before.get(theirs.id), { id: String(leaver.id), label: leaver.display_name || leaver.username }, "by their name while they're in the home");
   await knex("workspace_memberships").where({ workspace_id: workspaceId, user_id: leaver.id }).update({ status: "removed" });
   assert.deepEqual((await read()).get(theirs.id), { id: String(leaver.id), label: "Former member" }, "the id is kept");
   assert.deepEqual((await gate.get(ctx, "tasks", theirs.id))[assignee], { id: String(leaver.id), label: "Former member" });
@@ -114,7 +114,7 @@ test("an import into a one-to-one extension takes one row per target, in a fixed
 
   const taken = await gate.importRecords(ctx, "pipeline", [row("Ana", "Again"), row("Ben", "New")]);
   assert.deepEqual(taken.errors.map((error) => error.row), [2], "Ana has one already");
-  assert.match(taken.errors[0].message, /can have only one/u);
+  assert.equal(taken.errors[0].message, "Contact: that record already has one, and it can have only one.");
   const twice = await gate.importRecords(ctx, "pipeline", [row("Ben", "One"), row(ben.id, "Two")], { dryRun: true });
   assert.deepEqual(twice.errors.map((error) => error.row), [3], "Ben twice in one sheet");
   assert.deepEqual(await stages(), ["Lead"], "nothing written");
@@ -159,7 +159,7 @@ test("tags are filtered with \"x\" in tags; a date and time is one instant; a pe
   assert.deepEqual(imported.errors, []);
   assert.equal(imported.imported, 2);
   const bad = await gate.importRecords(ctx, "tasks", [row("Nobody", "No Such Person")]);
-  assert.match(bad.errors[0].message, /must be someone in this home/u);
+  assert.equal(bad.errors[0].message, "Assignee: must be someone in this home.");
   const dueOf = (await gate.read(ctx, "tasks", { page: { size: 100 } })).records.find((record) => record[idOf(tasks, "title")] === "By name")[idOf(tasks, "due")];
   assert.equal(new Date(dueOf).toISOString(), "2026-12-01T10:00:00.000Z", "a sheet's time without a zone is UTC");
 });
@@ -193,15 +193,16 @@ test("a table refuses a tags, file or picture field past the ones its storage ho
 });
 
 test("an app and the Data tab's tables come with who is using them and the home's people, by name", async (context) => {
-  const { home, userId, other, leaver, options } = await setup(context);
+  const { home, knex, userId, other, leaver, options } = await setup(context);
   const actor = { type: "person", id: userId, name: "Tester" };
   const app = await home.apps.apps.createApp(actor, { name: "Tasks app" }, options);
   const call = home.browser({ member: { userId, workspace: home.workspace } });
   const opened = await call("GET", `/api/w/${home.workspace.slug}/apps/${app.slug}`);
   assert.equal(opened.status, 200);
   assert.equal(opened.body.me.id, userId);
-  assert.deepEqual(opened.body.people.map((person) => person.id).sort(), [userId, String(other.id), String(leaver.id)].sort());
-  assert.ok(opened.body.people.every((person) => typeof person.name === "string" && person.name));
+  const users = await knex("users").whereIn("id", [userId, other.id, leaver.id]).select("id", "display_name", "username");
+  const byName = users.map((user) => [String(user.id), user.display_name || user.username]).sort();
+  assert.deepEqual(opened.body.people.map((person) => [person.id, person.name]).sort(), byName, "each by their name");
   const tables = await call("GET", `/api/w/${home.workspace.slug}/app-data/tables?brief=true`);
   assert.deepEqual(tables.body.people.map((person) => person.id).sort(), [userId, String(other.id), String(leaver.id)].sort());
 });

@@ -59,7 +59,8 @@ function pausedHome({ records, say, tell }) {
    * is refused part-way (meter.js refuseWork), and for a task that can't run now (respond's `stopped`, D-134). A run ends
    * there unfailed, and a goal's rounds stop, as after any error; the person asks to carry on once it's resumed.
    */
-  async function pausedTurn(seat, text, { human = false, goalTurn = false, checkpoint = null, call }) {
+  async function pausedTurn(seat, text, { human = false, goalTurn = false, checkpoint = null, onPaused = () => {}, call }) {
+    onPaused();
     if (checkpoint) await records.chats.withTransaction(call, (txOptions) => checkpoint.settle(txOptions, { failed: false }));
     const line = await pausedLine(seat, text, { human, call });
     if (goalTurn) throw new Error(text);

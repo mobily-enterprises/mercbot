@@ -26,7 +26,8 @@ async function load() {
 }
 
 // While the person approves on the hub, check every few seconds for up to 15 minutes, one check at a time: a tick while
-// the hub is still answering the last one is skipped, so two answers never both say it's linked.
+// the hub is still answering the last one is skipped, so two answers never both say it's linked. After 15 minutes it
+// stops and says so.
 function waitForApproval() {
   clearInterval(poll);
   const started = Date.now();
@@ -35,6 +36,8 @@ function waitForApproval() {
     if (checking) return;
     if (Date.now() - started > 15 * 60000) {
       clearInterval(poll);
+      // The link still waits on the hub's side, so the row keeps Start again for a new one.
+      problem.value = "The link wasn't approved in time. Start again.";
       return;
     }
     checking = true;

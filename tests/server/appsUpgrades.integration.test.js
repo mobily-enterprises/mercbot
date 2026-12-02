@@ -255,6 +255,34 @@ test("the compare says what happens to the records: new fields left empty, table
   });
 });
 
+test("the compare counts the records of 1 table and of 5 in the same statements", async (context) => {
+  // A new field in each of `extended` (left empty in their records), and the old tables, which the live version showed,
+  // left behind by the new version.
+  const compared = async (slug, extended, old) => {
+    const lab = await labHome(context, slug);
+    for (const [table, values] of [["lab_old_groups", { name: "Dairy" }], ["lab_old_items", { title: "Jam" }], ["lab_groups", { name: "Fridge" }], ["lab_things", { name: "Milk" }], ["lab_codes", { code: "M1" }]]) {
+      await lab.add(table, values);
+    }
+    const screen = { home: "main", screens: { main: { data: Object.fromEntries(old.map((table) => [table, { from: table }])), content: old.map((table) => ({ type: "table", rows: `=data.${table}`, columns: [{ field: "id", label: "Id" }], empty: "Nothing here yet." })) } } };
+    assert.deepEqual((await lab.capability.apps.saveDraft(lab.ctx.actor, lab.app.slug, screen, "Old", lab.options, { fromTemplate: true })).errors, []);
+    lab.template.tables = lab.template.tables
+      .filter((table) => !table.key.startsWith("lab_old"))
+      .map((table) => (extended.includes(table.key) ? { ...table, fields: [...table.fields, { key: "note", type: "text", label: "Note" }] } : table));
+    let data = null;
+    const statements = await queriesDuring(lab.knex, async () => ({ data } = await lab.capability.compareWithTemplate(lab.options, lab.app.slug)), { matching: /\bcount\(/iu });
+    return { statements, data };
+  };
+  const few = await compared("upg-counts-few", ["lab_things"], []);
+  const many = await compared("upg-counts-many", ["lab_groups", "lab_things", "lab_codes"], ["lab_old_groups", "lab_old_items"]);
+  assert.deepEqual(few.data.emptyFields, [{ table: "lab_things", field: "note", label: "Note", records: 1, filledBy: null }]);
+  assert.deepEqual([many.data.emptyFields, many.data.unusedTables], [
+    ["lab_groups", "lab_things", "lab_codes"].map((table) => ({ table, field: "note", label: "Note", records: 1, filledBy: null })),
+    // In the order the stored draft names them.
+    [{ table: "lab_old_items", records: 1, movedBy: null }, { table: "lab_old_groups", records: 1, movedBy: null }]
+  ]);
+  assert.equal(many.statements, few.statements, `5 tables took ${many.statements} counts, 1 took ${few.statements}`);
+});
+
 test("an upgrade's queries are as many for 500 records as for 5", async (context) => {
   const counted = async (slug, count) => {
     const lab = await labHome(context, slug);

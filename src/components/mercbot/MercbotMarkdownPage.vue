@@ -1,5 +1,7 @@
 <script setup>
 import { onMounted, ref } from "vue";
+import { useShellWebErrorRuntime } from "@jskit-ai/shell-web/client/error";
+import { saidByServer } from "./accountApi.js";
 import { checkPageItem, previewUrl } from "./filesApi.js";
 import { renderRichText } from "./richText.js";
 
@@ -13,6 +15,7 @@ const props = defineProps({
 });
 const html = ref("");
 const problem = ref("");
+const errorRuntime = useShellWebErrorRuntime();
 
 async function load() {
   try {
@@ -35,8 +38,11 @@ async function toggle(event) {
   if (!(box instanceof HTMLInputElement) || !box.dataset.line) return;
   try {
     await checkPageItem(props.botId, props.path, Number(box.dataset.line), box.checked, props.chatId);
-  } catch {
+  } catch (error) {
+    // The box goes back as it was, and the person hears why through the action feedback, which doesn't move the page.
     box.checked = !box.checked;
+    const message = saidByServer(error, "That tick didn't save. Try again.");
+    errorRuntime.report({ source: "mercbot.page", message, cause: error, intent: "action-feedback", severity: "error" });
   }
 }
 

@@ -246,7 +246,7 @@ test("on a phone, the composer is as tall as Continue with others' note needs", 
     const newRoom = page.getByRole("dialog", { name: "New room" });
     await newRoom.getByRole("textbox", { name: "Name" }).fill(`Dinner ${home.stamp}`);
     await newRoom.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(shell.composer(page)).toHaveValue(/^Continuing from my chat with Chef:/u);
+    await expect(shell.composer(page)).toHaveValue("Continuing from my chat with Chef: we were on \"Dinner for six on Saturday\". Can you all help from here?");
     // On a wide window the box is as tall as the note needs there.
     await expect.poll(() => composerFits(page)).toBe(true);
     const wide = await shell.composer(page).evaluate((field: HTMLTextAreaElement) => field.offsetHeight);

@@ -91,18 +91,27 @@ export function createRecordChecks({ people, homeOf }) {
    * New records' one-to-one links (an import's rows): each target at most once among them, and none a live record links
    * to already. Answers each row that can't go in, by its index, with its refusal: one read per one-to-one link field
    * and PAGE_MAX targets, whatever the rows. Given the write's transaction, under the field's lock, which keeps out every
-   * single write of the field (checkUnique shares it) until the import is in.
+   * single write of the field (checkUnique shares it) until the import is in. Rows changing records (a bulk change)
+   * give them as stored in `before`, by index: a record among them isn't another record taking a target, and of two rows
+   * giving one value, the one whose record holds it already keeps it.
    */
-  async function uniqueTakenIn(ctx, api, table, rows, txOptions = null) {
+  async function uniqueTakenIn(ctx, api, table, rows, txOptions = null, { before = [] } = {}) {
     const refused = [];
+    const own = new Set(before.map((record) => String(record.id)));
     for (const field of uniqueFields(table)) {
       const firstRow = new Map();
       const written = new Map();
+      const holds = (index, target) => {
+        const held = before[index]?.[field.id];
+        return held !== null && held !== undefined && held !== "" && String(uniqueKey(field, held)) === target;
+      };
       for (const [index, row] of rows.entries()) {
         if (row[field.id] === null || row[field.id] === undefined || row[field.id] === "") continue;
         const target = String(uniqueKey(field, row[field.id]));
         if (firstRow.has(target)) {
-          refused.push({ index, error: taken(field) });
+          const keeps = holds(index, target);
+          refused.push({ index: keeps ? firstRow.get(target) : index, error: taken(field) });
+          if (keeps) firstRow.set(target, index);
         } else {
           firstRow.set(target, index);
           written.set(target, row[field.id]);
@@ -118,7 +127,7 @@ export function createRecordChecks({ people, homeOf }) {
         const where = { plan: { kind: "in", field: { name: field.id, lower: CASELESS_TYPES.has(field.type) }, value: "targets" }, variables: { targets: "dyn" }, values: { targets: values } };
         const params = { queryParams: { page: { size: batch.length } }, ...(txOptions ? { transaction: txOptions.trx } : {}) };
         const found = await api.resources[table.id].query(params, { where });
-        for (const record of found.data) {
+        for (const record of found.data.filter((entry) => !own.has(String(entry.id)))) {
           refused.push({ index: firstRow.get(String(uniqueKey(field, record[field.id]))), error: taken(field) });
         }
       }

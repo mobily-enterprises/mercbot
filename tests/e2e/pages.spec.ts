@@ -26,6 +26,16 @@ test.describe.configure({ mode: "serial" });
 
 type PageBot = { id: string; name: string; chatId: string };
 
+/** The bots this file's tests made, deleted after each (their chats, pages and versions with them). */
+const made: string[] = [];
+test.afterEach(async ({ page }) => {
+  if (!made.length) return;
+  // Left first, so the page doesn't go on reading a bot once it's gone (the API guard would see that).
+  await page.goto("about:blank");
+  const api = await homeApi(page);
+  for (const id of made.splice(0)) await api.del(`/bots/${id}`);
+});
+
 /**
  * A new bot of the home, with the probe page in its folder's Pages and its card (and a link to it) in the person's
  * direct chat with it, past the chat's first greeting; `versions` are the page's saves, oldest first.
@@ -33,6 +43,7 @@ type PageBot = { id: string; name: string; chatId: string };
 async function botWithPage(page: Page, versions: string[] = []): Promise<PageBot> {
   const api = await homeApi(page);
   const { bot } = await api.post("/bots", { name: `Paige ${Date.now().toString(36)}`, color: "#1E86FC" });
+  made.push(String(bot.id));
   const chat = await directChat(page, String(bot.id));
   // Into the bot's own folder (?bot= alone: its folder and the home's), as the file browser's upload puts it there.
   const upload = await page.request.post(`/api${HOME}/files/upload?folder=${encodeURIComponent("/files/bot/Pages")}&bot=${bot.id}`, {

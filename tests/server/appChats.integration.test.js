@@ -4,6 +4,7 @@ import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js
 import { appsHome } from "../support/appsHome.mjs";
 import { startBotRecords } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { statementsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Ask Builder (D-41): an app has one chat with the home's Builder, made the first time anyone asks, Public, named after
@@ -140,4 +141,44 @@ test("a home with no bots gets its main bot as its Builder the first time one is
   assert.deepEqual(bots.map((bot) => [bot.name, bot.is_main]), [["Mercbot", true]], "one main bot, made once");
   assert.deepEqual([first.id, second.id], [String(bots[0].id), String(bots[0].id)]);
   assert.deepEqual((await knex("chat_bots").where({ conversation_id: chat.id }).pluck("bot_id")).map(String), [String(bots[0].id)], "the app's Builder chat has it");
+});
+
+test("a new Builder's line goes into 2 apps' chats and 12 apps' with the same statements, its notices included, one line in each", async (context) => {
+  const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const records = await startBotRecords(knex, cleanup);
+  const home = await appsHome(cleanup, { slug: "apps-builder-lines", knex, records });
+  const { workspaceId, userId, options, apps: { apps } } = home;
+  const person = { type: "person", id: userId, name: "Pat" };
+  const builders = [];
+  for (const name of ["Bea", "Cleo", "Dot"]) {
+    const [bot] = await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name, color: "#1E86FC" }).returning("id");
+    builders.push(String(bot.id ?? bot));
+  }
+  await apps.setBuilder(person, builders[0], options);
+  const chats = [];
+  const addChats = async (from, to) => {
+    for (let index = from; index < to; index += 1) {
+      const app = await apps.createApp(person, { name: `App ${index}` }, options);
+      chats.push(String((await apps.appChat(app.slug, options)).id));
+    }
+  };
+  // The work's own writes: the lines and the chats' activity; and the notices telling each chat's people (the "bots"
+  // topic's, not the notices connection's own checks).
+  const writes = /^\s*(insert into "messages"|update "conversations"|select pg_notify)/iu;
+  const changing = async (builderId) => {
+    const sent = await statementsDuring(knex, () => apps.setBuilder(person, builderId, options), writes);
+    const notices = sent.filter(({ sql, bindings }) => /pg_notify/u.test(sql) && bindings[1] === "bots");
+    return { writes: sent.length - sent.filter(({ sql }) => /pg_notify/u.test(sql)).length, notices: notices.length };
+  };
+  await addChats(0, 2);
+  const few = await changing(builders[1]);
+  await addChats(2, 12);
+  const many = await changing(builders[2]);
+  assert.deepEqual(many, few, `12 chats took ${JSON.stringify(many)}, 2 took ${JSON.stringify(few)}`);
+  assert.equal(few.notices, 1, "every chat's people are told in one statement");
+  const lines = await knex("messages").whereIn("conversation_id", chats).where({ role: "system" }).select("conversation_id", "body");
+  const dot = "Dot is the Builder now, and leads this chat: it uses its computer and runs its routines.";
+  assert.deepEqual(chats.map((chat) => lines.filter((line) => String(line.conversation_id) === chat && line.body.text === dot).length), Array(12).fill(1));
 });

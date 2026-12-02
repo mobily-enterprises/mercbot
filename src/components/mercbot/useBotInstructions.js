@@ -54,8 +54,12 @@ export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
     additionsProblem.value = "";
     try {
       const { bot: changed } = await botsApi.update(botId, { additions: additionsDraft.value });
-      instructions.value = await botsApi.instructions(botId);
-      editingAdditions.value = false;
+      const read = await botsApi.instructions(botId);
+      // Switched to another bot meanwhile: its card keeps its own; the bot saved is still told of.
+      if (bot().id === botId) {
+        instructions.value = read;
+        editingAdditions.value = false;
+      }
       onSaved(changed);
     } catch (error) {
       additionsProblem.value = error?.message || "That didn't save. Try again.";

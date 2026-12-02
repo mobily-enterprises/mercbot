@@ -13,8 +13,8 @@ import { ATTACH_MAX } from "./mailTools.js";
 // no cards. A change is tried only when the person pressed the app's button (`mode: "button"`, the press is their asking
 // for it), and then goes through their approval rules as a bot's does (approvals.decide): one the rules would ask about
 // isn't made, but waits (`outcome.waiting`) for the person to confirm the question it asks, and runConfirmed makes it
-// then. A job or a screen only reads (`mode: "read"`). The answers are the tools' own: data, with text from outside
-// marked as information only.
+// then. A job or a screen only reads (`mode: "read"`). The answers are the tools' own data, the words from outside
+// as the app sent them: a script keeps them in records, and its AI work marks them as information only (appAiWork.js).
 
 /** What a script's connected-app call refused, in words for the app's people, with a code for the script. */
 export class AppConnectedError extends Error {
@@ -177,7 +177,10 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
         attempted,
         postLead: quiet,
         inTime,
+        // A script's data is what the app sent, as the app's records keep it; its AI work marks it as information only
+        // (appAiWork.js), as a bot's turn marks it.
         untrusted: (text) => text,
+        untrustedMail: (text) => text,
         before: [],
         after: []
       }),

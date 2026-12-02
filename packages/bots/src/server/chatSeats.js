@@ -74,6 +74,16 @@ export function createChatSeats({ records, systemContext, notices }) {
     }
   }
 
+  /** As tell, for several chats: their people in one read, then in one statement each chat's people hear of their own. */
+  async function tellEach(chatIds, event, options) {
+    try {
+      const peopleOf = await records.chats.peopleOf(chatIds.map(String), options);
+      await notices.publishMany("bots", [...peopleOf].map(([chatId, people]) => ({ keys: people.map((person) => person.user_id), event: { ...event, chatId } })));
+    } catch (error) {
+      console.warn("Telling chats' people failed; they see it on their next read.", error);
+    }
+  }
+
   const working = (seat, isWorking, status, options) =>
     tell(seat.chat_id, { type: "working", botId: seat.id, forUserId: String(seat.user_id), working: isWorking, ...(status ? { status } : {}) }, options);
 
@@ -108,6 +118,7 @@ export function createChatSeats({ records, systemContext, notices }) {
     seatIn,
     say,
     tell,
+    tellEach,
     working,
     doing,
     backgroundSeat

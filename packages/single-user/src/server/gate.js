@@ -6,17 +6,19 @@ import { keyMatches } from "./key.js";
 // included, passes these checks before anything else in Mercbot sees it.
 //   1. The Host is localhost, 127.0.0.1 or [::1] on the server's own port, so another site's name that resolves to this
 //      computer (DNS rebinding) gets nothing.
-//   2. Routes that prove themselves pass: the health check, which says only that the server is up; another server's
-//      work, the bots' browsers and Google Drive mounts, each with its own key; a page's sealed frame (D-74), whose
-//      address carries its own signed token, since the frame is credentialless and sends no cookie; the
-//      providers' return from a connection, which its OAuth state proves; and the page GitHub shows after installing
-//      the copy's GitHub App (D-128), which says only that, and comes from github.com without the key's cookie.
+//   2. Routes that prove themselves pass, their address read as given and as a URL resolves it: the health check, which
+//      says only that the server is up; another server's work, the bots' browsers and Google Drive mounts, each with its
+//      own key; a page's sealed frame (D-74), whose address carries its own signed token, since the frame is
+//      credentialless and sends no cookie; the providers' return from a connection, which its OAuth state proves; and
+//      the page GitHub shows after installing the copy's GitHub App (D-128), which says only that, and comes from
+//      github.com without the key's cookie.
 //   3. /open?key=<the key> opens Mercbot (SingleUserFeature).
 //   4. Anything that changes something, and every websocket, comes from Mercbot's own page (its Origin), beside JSKIT's
 //      CSRF token.
 //   5. Everything else carries the key's cookie (KEY_COOKIE), or gets a plain page saying to open Mercbot with
 //      `mercbot open`.
-//   6. There's no sign-in, registration, sign-out, password, members or invitations to reach.
+//   6. There's no sign-in, registration, sign-out, password, members or invitations to reach, however their address is
+//      escaped.
 export const KEY_COOKIE = "mercbot_key";
 
 const OWN_PROOF = [
@@ -63,7 +65,7 @@ export function refusalOf({ key, port }, request, upgrade) {
   const [, name, given] = /^(localhost|127\.0\.0\.1|\[::1\])(?::(\d+))?$/u.exec(host) || [];
   if (!name || Number(given || 80) !== port) return REFUSALS.host;
   const url = String(request.url || "/");
-  if (OWN_PROOF.some((route) => route.test(url))) return null;
+  if (OWN_PROOF.some((route) => route.test(url) && route.test(resolved(url)))) return null;
   if (/^\/open(?:\?|$)/u.test(url) && !upgrade) {
     return keyMatches(key, new URL(url, "http://copy").searchParams.get("key")) ? null : REFUSALS.key;
   }
@@ -71,7 +73,30 @@ export function refusalOf({ key, port }, request, upgrade) {
     return REFUSALS.origin;
   }
   if (!keyMatches(key, cookieOf(request, KEY_COOKIE))) return REFUSALS.key;
-  return NOT_ON_ONE_COMPUTER.some((route) => route.test(url)) ? REFUSALS.absent : null;
+  // Matched as the router finds the route, which decodes the address's escapes first (/api/%6Cogin is /api/login).
+  return NOT_ON_ONE_COMPUTER.some((route) => route.test(url) || route.test(decoded(url))) ? REFUSALS.absent : null;
+}
+
+/**
+ * An address as a URL reads it, dots and backslashes resolved (/api/pages/x/../../session is /api/session), as a
+ * websocket's listener may read it (vncBridge.js); "" for one that isn't an address.
+ */
+function resolved(url) {
+  try {
+    const { pathname, search } = new URL(url, "http://copy");
+    return `${pathname}${search}`;
+  } catch {
+    return "";
+  }
+}
+
+/** An address with its escapes decoded, or as it is when one is malformed (the router refuses it then). */
+function decoded(url) {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
 }
 
 /** A refusal as a plain page, never cached. */

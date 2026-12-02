@@ -10,6 +10,10 @@ import { refuseWork } from "../../packages/account/src/server/meter.js";
 
 // What a bot says in place of the work its copy refused before it started (meter.js refuseWork).
 const PAUSED_NOTICE = "(My home's work is paused, so I didn't do this.)";
+// What a routine's bot says when a run fails (backgroundRuns.js), and when the fifth in a row pauses it (runLease.js).
+const FAILED_RUN = "I couldn't finish my routine \"Morning news\" this time, because something went wrong on my side. I'll try again at the next scheduled time.";
+const PAUSED_ROUTINE = "I've paused my routine \"Morning news\", because its last 5 runs failed in a row. It won't run again until you resume it: " +
+  "switch it back on under Routines in this chat's details (only the person who set it up can), or ask me to resume it. A run that works starts the count again.";
 const refusal = () => refuseWork("This home's work is paused.", { code: "work_paused", notice: PAUSED_NOTICE });
 
 // Routines that keep failing pause (docs/usage-tracking-design.md, question 4), and runs whose server
@@ -81,15 +85,12 @@ test("a routine pauses after five failed runs in a row, says how to resume it, a
   for (let run = 1; run <= 4; run += 1) await bots.runRoutine(await claimedRun(knex, routine.id));
   let stored = await knex("bot_routines").where({ id: routine.id }).first();
   assert.deepEqual([stored.failures, stored.enabled, stored.run_id], [4, true, null], "four failures in a row; each run ended");
-  assert.equal((await botTexts(knex, bot)).filter((text) => text.startsWith("I couldn't finish my routine")).length, 4);
+  assert.deepEqual(await botTexts(knex, bot), Array(4).fill(FAILED_RUN));
 
   await bots.runRoutine(await claimedRun(knex, routine.id));
   stored = await knex("bot_routines").where({ id: routine.id }).first();
   assert.deepEqual([stored.failures, stored.enabled, stored.next_run_at], [5, false, null], "the fifth pauses it");
-  const texts = await botTexts(knex, bot);
-  assert.equal(texts.filter((text) => text.startsWith("I couldn't finish my routine")).length, 4, "the fifth says it paused instead");
-  assert.match(texts.at(-1), /^I've paused my routine "Morning news", because its last 5 runs failed in a row\./u);
-  assert.match(texts.at(-1), /switch it back on under Routines in this chat's details \(only the person who set it up can\), or ask me to resume it/u);
+  assert.deepEqual(await botTexts(knex, bot), [...Array(4).fill(FAILED_RUN), PAUSED_ROUTINE], "the fifth says it paused instead");
   const event = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "event" }).orderBy("id", "desc").first();
   assert.deepEqual([event.body.text, event.body.name], ["Paused routine", "Morning news"]);
 
@@ -197,7 +198,7 @@ test("a stopped run its routine no longer wants ends unrun, and one tried three 
   assert.equal(replies.length, 0, "it isn't run a fourth time");
   const stored = await knex("bot_routines").where({ id: routine.id }).first();
   assert.deepEqual([stored.run_id, stored.failures], [null, 1]);
-  assert.match((await botTexts(knex, bot)).at(-1), /^I couldn't finish my routine "Morning news" this time/u);
+  assert.deepEqual(await botTexts(knex, bot), [FAILED_RUN]);
 });
 
 test("a run that loses its lease stops at its next step: it posts nothing, and its run, a one-off's too, is left to the server holding it", async (context) => {

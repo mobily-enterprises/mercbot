@@ -79,7 +79,7 @@ test("the toolbox is made of links into the store, from the programs on PATH the
   assert.equal(desktopSandboxAvailable(env), true, "computers can start with it");
   // The command line is offered only with everything bots are told it has.
   assert.equal(made.commandLine, false);
-  assert.ok(made.missing.commandLine.includes("ffmpeg") && made.missing.commandLine.includes("pandoc"), made.missing.commandLine.join(" "));
+  assert.deepEqual(made.missing.commandLine, ["tail", "ffmpeg", "ffprobe", "convert", "tesseract", "pdftotext", "pdftoppm", "qpdf", "gs", "pandoc", "node", "npm", "sqlite3", "jq", "git", "gh", "curl", "pip"]);
   assert.equal(existsSync(path.join(box, "etc/mercbot-toolbox")), false);
   assert.equal(shellAvailable(env), false);
 });
@@ -167,7 +167,8 @@ test("the start stops, saying so, when the store lacks what computers need, and 
   const { env } = place(context);
   const made = run(env);
   assert.equal(made.status, 0, made.stderr);
-  assert.match(made.stdout, /^Toolbox made from the store: \d+ programs, 1 font folders, 0 libraries, in .+\.\nBots have no command line on this server: the store lacks tail, ffmpeg, /u);
+  assert.equal(made.stdout.split("\n").slice(0, 2).join("\n"), `Toolbox made from the store: 5 programs, 1 font folders, 0 libraries, in ${env.MERCBOT_TOOLBOX_DIR}.\n` +
+    "Bots have no command line on this server: the store lacks tail, ffmpeg, ffprobe, convert, tesseract, pdftotext, pdftoppm, qpdf, gs, pandoc, node, npm, sqlite3, jq, git, gh, curl, pip.");
   assert.match(made.stdout, /\nBots' commands can't check the certificates of https sites: MERCBOT_TOOLBOX_CERTIFICATES names no root certificates in the store \(nixpkgs' cacert\)\.\n/u);
   assert.match(made.stdout, /\nThe office apps, voice memos and coding tools can't start in this toolbox, as they're made for an ordinary Linux system: the store lacks nix-ld and ld\.so on PATH\.\n$/u);
   const loaded = run(place(context, { loader: true }).env);

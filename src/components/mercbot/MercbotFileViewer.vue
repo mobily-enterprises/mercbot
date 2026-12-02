@@ -1,15 +1,16 @@
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { PAPER } from "@/theme/palettes.js";
 import { EDITABLE, fileKind, fileUrl, openOnComputer, previewUrl } from "./filesApi.js";
 import { useEscapeToClose } from "./useEscapeToClose.js";
+import { useViewerFocus } from "./useViewerFocus.js";
 import { renderRichText } from "./richText.js";
 
 // A file the bot saved, shown large (D-20): an .xlsx or .csv as a table per sheet, with its sheets as tabs; Markdown
 // formatted, tables included, with Source to read it as written; documents, other spreadsheets, slides and PDFs as
 // pictures of their pages; pictures and text as they are. Anything else offers the download instead. A file is in a chat's
 // folder, a bot's or the home's (D-112 R6): `chatId` and `botId` name where, and neither is the home's own folder (its
-// Files page).
+// Files page). Given another file while open, it shows that one.
 const props = defineProps({
   // The bot whose folder it's reached through, or null.
   botId: { type: String, default: null },
@@ -24,8 +25,8 @@ const problem = ref("");
 const loading = ref(true);
 // Edit on computer opens it on the chat's computer (D-197), which reaches the chat's folder and the home's, not a
 // bot's own: a file seen outside a chat, or in a bot's folder, isn't offered it.
-const editable = Boolean(props.chatId) && !String(props.file.path).startsWith("/files/bot/") &&
-  EDITABLE.has(props.file.name.split(".").pop().toLowerCase());
+const editable = computed(() => Boolean(props.chatId) && !String(props.file.path).startsWith("/files/bot/") &&
+  EDITABLE.has(props.file.name.split(".").pop().toLowerCase()));
 const opening = ref(false);
 // Why Edit on computer didn't work, said beside it; the file stays shown.
 const editProblem = ref("");
@@ -45,10 +46,10 @@ async function edit() {
 }
 
 // Markdown shows formatted unless the person asks for its source.
-const markdown = /\.(?:md|markdown)$/iu.test(props.file.name);
+const markdown = computed(() => /\.(?:md|markdown)$/iu.test(props.file.name));
 const source = ref(false);
 // Task items ("- [x] Done") show as ticked or empty boxes, read-only here.
-const rendered = computed(() => (markdown && preview.value?.kind === "text"
+const rendered = computed(() => (markdown.value && preview.value?.kind === "text"
   ? renderRichText(preview.value.text).replace(/<li>\[( |x|X)\] /gu, (_item, mark) =>
     `<li class="mb-viewer__task"><input type="checkbox" disabled${mark.trim() ? " checked" : ""} aria-label="${mark.trim() ? "Done" : "Not done"}"> `)
   : ""));
@@ -61,28 +62,38 @@ const columnName = (index) => {
   return name;
 };
 
+// The file's preview; only the latest read's answer shows, so a file given meanwhile never shows the one before.
+let reading = 0;
 async function load() {
+  const read = ++reading;
+  preview.value = null;
+  problem.value = "";
+  editProblem.value = "";
+  loading.value = true;
+  source.value = false;
+  sheetIndex.value = 0;
   try {
     const response = await fetch(previewUrl(props.botId, props.file.path, props.chatId), { credentials: "include" });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      problem.value = body.error || "This file can't be shown.";
-      return;
-    }
-    preview.value = await response.json();
+    const body = response.ok ? await response.json() : await response.json().catch(() => ({}));
+    if (read !== reading) return;
+    if (response.ok) preview.value = body;
+    else problem.value = body.error || "This file can't be shown.";
   } catch {
-    problem.value = "This file can't be shown right now.";
+    if (read === reading) problem.value = "This file can't be shown right now.";
   } finally {
-    loading.value = false;
+    if (read === reading) loading.value = false;
   }
 }
 
+const root = ref(null);
 useEscapeToClose(() => emit("close"));
+useViewerFocus(root);
 onMounted(load);
+watch(() => [props.botId, props.chatId, props.file.path], load);
 </script>
 
 <template>
-  <v-theme-provider theme="dark" with-background class="mb-viewer" role="dialog" :aria-label="file.name" @click.self="emit('close')">
+  <v-theme-provider ref="root" theme="dark" with-background class="mb-viewer" role="dialog" aria-modal="true" :aria-label="file.name" @click.self="emit('close')">
     <div class="mb-viewer__bar">
       <v-icon :icon="fileKind(file.name).icon" size="20" />
       <span class="mb-viewer__name">{{ file.name }}</span>

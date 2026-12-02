@@ -9,6 +9,7 @@ import { BRIEF_RULES, FOLLOW_LOG, createCodingRuns } from "../../packages/comput
 import { __testables as computersTestables } from "../../packages/computer/src/server/computers.js";
 import { buildCodingTools } from "../../packages/bots/src/server/codingTools.js";
 import { codingFollowUp, codingReport } from "../../packages/bots/src/server/botLoops.js";
+import { moduleClock } from "../support/moduleClock.mjs";
 
 // Coding hand-off: a coding tool on the bot's computer, signed in
 // with the person's own account, works on the bot's brief in a folder of its files, in a gVisor
@@ -33,7 +34,7 @@ async function signIn(computer, credentials) {
  * Coding runs whose sandbox is a stand-in: `script` runs in node, its output goes where the
  * sandbox's would, and what was asked for is kept. `log` is the file the run's window follows.
  */
-function standIn(script, { window = () => null, log = null, planted = () => {}, ended: whenEnded = async () => {}, limitMs } = {}) {
+function standIn(script, { window = () => null, log = null, planted = () => {}, ended: whenEnded = async () => {} } = {}) {
   const asked = [];
   const ended = [];
   let finished;
@@ -48,7 +49,7 @@ function standIn(script, { window = () => null, log = null, planted = () => {}, 
         killed ??= reason;
         child.kill("SIGKILL");
       };
-      // Like the real sandbox, it ends the tool at its time limit.
+      // Like the real sandbox, it ends the tool at its time limit (on the test's clock, which a test may move).
       const timer = setTimeout(() => kill("time"), request.maxSeconds * 1000);
       for (const stream of [child.stdout, child.stderr]) stream.setEncoding("utf8").on("data", (text) => request.onOutput?.(text));
       const done = new Promise((resolve) => child.on("close", (code) => {
@@ -68,8 +69,7 @@ function standIn(script, { window = () => null, log = null, planted = () => {}, 
       await whenEnded();
       ended.push({ computerId, run });
       finished();
-    },
-    ...(limitMs ? { limitMs } : {})
+    }
   });
   return { runs, asked, ended, done };
 }
@@ -173,12 +173,17 @@ test("a run that fails, is stopped, runs out of time or can't start says so, and
   assert.equal((await asked.runs.handle(computer, { action: "stop" })).run.status, "stopped", "the bot's stop, when the person asks");
   assert.match(asked.ended[0].run.output, /\(Stopped, as asked\.\)$/u);
 
-  const late = standIn("setTimeout(() => {}, 60000);", { limitMs: 50 });
+  // The two hours pass on a clock the test moves: the stand-in sandbox's own timer, as the real one's.
+  const clock = moduleClock(context, "codingHandoff.test.js");
+  const late = standIn("setTimeout(() => {}, 60000);");
   await late.runs.start(computer, { tool: "codex", folder: "/files/chat/app", brief: "Take all day, please." });
-  assert.equal(late.asked[0].maxSeconds, 0.05, "the sandbox ends the run at its limit");
+  assert.equal(late.asked[0].maxSeconds, 2 * 60 * 60, "the sandbox ends the run at its limit");
+  await clock.advance(2 * 60 * 60 * 1000 - 1);
+  assert.equal(late.ended.length, 0, "still going a moment before");
+  await clock.advance(1);
   await late.done;
   assert.equal(late.ended[0].run.status, "stopped");
-  assert.match(late.ended[0].run.output, /\(Stopped after 0 minutes, the longest a run may go on\.\)$/u);
+  assert.match(late.ended[0].run.output, /\(Stopped after 120 minutes, the longest a run may go on\.\)$/u);
 
   const missing = standIn("");
   await assert.rejects(missing.runs.start(computer, { tool: "codex", folder: "/files/chat/missing", brief: "Nothing to see here." }), /no folder/u);

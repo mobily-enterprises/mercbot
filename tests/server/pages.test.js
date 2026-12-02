@@ -24,9 +24,10 @@ import { __testables as pagesTestables } from "../../packages/files/src/server/p
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 
 const { partOf } = pagesTestables;
-const { fetchOutside } = pageFilesTestables;
+const { fetchOutside, LIMITS } = pageFilesTestables;
 
 // Rich HTML pages (D-74): what a page is saved as, what is taken out of it, the headers that seal it,
 // the addresses its token reaches, and the files copied in from outside, against a local web server.
@@ -176,7 +177,7 @@ test("saving copies what a page loads from outside into its folder, and takes ou
   assert.match(html, /srcset="party.files\/[0-9a-f]{12}-cake.png 1x"/u);
   assert.match(html, /<script src="party.files\/[0-9a-f]{12}-chart.js"><\/script>/u);
   const kept = await readdir(await store.resolve(place, "/files/bot/Pages/party.files"));
-  assert.ok(kept.some((name) => name.endsWith("-invite.png")) && kept.some((name) => name.endsWith("-font.woff2")), kept.join(", "));
+  assert.deepEqual(kept.map((name) => name.replace(/^[0-9a-f]{12}-/u, "")).sort(), ["cake.png", "chart.js", "font.woff2", "invite.png", "look.css", "moved.png", "paper.png"]);
 });
 
 test("saving never fetches from a private address, by name or by number", async (context) => {
@@ -188,15 +189,25 @@ test("saving never fetches from a private address, by name or by number", async 
     `<img src="http://[::ffff:127.0.0.1]:${port}/cake.png"><img src="http://10.0.0.1/cake.png">`);
   const { copied, removed } = await files.bringIn(document, { place, pagePath: "/files/bot/Pages/party.html" });
   assert.equal(copied, 0);
-  assert.equal(removed.length, 5);
-  for (const entry of removed) assert.match(entry.why, /private|refused|not allowed|address/iu, `${entry.address}: ${entry.why}`);
+  const privateAddress = "it's a private network address";
+  assert.deepEqual(removed.map((entry) => [entry.address, entry.why]), [
+    [`${site}/cake.png`, privateAddress],
+    [`http://[::1]:${port}/cake.png`, privateAddress],
+    [`http://[::ffff:127.0.0.1]:${port}/cake.png`, privateAddress],
+    [`http://localhost:${port}/cake.png`, "localhost is a private network address"],
+    ["http://10.0.0.1/cake.png", privateAddress]
+  ]);
   assert.doesNotMatch(writePage(document), /<img/u);
 });
 
 test("a site that sends slowly is given up on in time, however steadily it trickles", async (context) => {
-  // One byte every 50 ms: never idle long enough for an idle timeout, so only a deadline stops it.
+  // One byte every 50 ms: never idle long enough for an idle timeout, so only a deadline stops it. The deadline passes
+  // on a clock the test moves, at its real length.
+  let sending = () => {};
+  const sent = new Promise((resolve) => (sending = resolve));
   const server = http.createServer((request, response) => {
     response.writeHead(200, { "content-type": "image/png" });
+    response.write("x", sending);
     const drip = setInterval(() => response.write("x"), 50);
     response.on("close", () => clearInterval(drip));
   });
@@ -205,11 +216,16 @@ test("a site that sends slowly is given up on in time, however steadily it trick
     server.closeAllConnections();
     return new Promise((resolve) => server.close(resolve));
   });
-  const began = Date.now();
-  const error = await fetchOutside(`http://127.0.0.1:${server.address().port}/slow.png`, { insecure: true, maxBytes: 1024 * 1024, until: Date.now() + 400 })
-    .then(() => null, (caught) => caught);
-  assert.match(String(error?.message), /didn't arrive within/u);
-  assert.ok(Date.now() - began < 2000, `gave up after ${Date.now() - began} ms`);
+  const clock = moduleClock(context, "files/src/server/pageFiles.js");
+  let settled = null;
+  const fetched = fetchOutside(`http://127.0.0.1:${server.address().port}/slow.png`, { insecure: true, maxBytes: 1024 * 1024, until: Date.now() + LIMITS.seconds * 1000 })
+    .then(() => (settled = "fetched"), (caught) => (settled = caught.message));
+  await sent;
+  await clock.advance(LIMITS.seconds * 1000 - 50);
+  assert.equal(settled, null, "still fetching just before its deadline");
+  await clock.advance(50);
+  await fetched;
+  assert.equal(settled, "it didn't arrive within 10 seconds");
 });
 
 test("a site's redirects are checked as its first address is: at most three, and only to web addresses", async (context) => {
@@ -251,8 +267,9 @@ test("the request log names a page's address without its token", () => {
   }
 });
 
-test("a page the bot moves with move_file takes its versions along", async () => {
+test("a page the bot moves with move_file takes its versions along", async (context) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-move-"));
+  context.after(() => rm(dir, { recursive: true, force: true }));
   const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
   const place = store.placeFor({ homeId: "1", chatId: "4", chatKind: "public", botId: "2" });
   const real = await store.resolve(place, "/files/bot/Pages/party.html");
@@ -264,5 +281,4 @@ test("a page the bot moves with move_file takes its versions along", async () =>
     seat: { id: "2", workspace_id: "1", user_id: "3", chat_id: "4", chat_bot_id: "9", chat: { id: "4", kind: "public" } } }));
   assert.equal((await run.tools.moveFile.execute({ from: "/files/bot/Pages/party.html", to: "/files/bot/Pages/fiesta.html" })).status, "moved");
   assert.deepEqual(changes, [{ homeId: "1", botId: "2", from: "/files/bot/Pages/party.html", to: "/files/bot/Pages/fiesta.html" }]);
-  await rm(dir, { recursive: true, force: true });
 });

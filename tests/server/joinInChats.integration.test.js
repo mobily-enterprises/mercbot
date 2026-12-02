@@ -317,7 +317,7 @@ test("on, people chatting: every bot reads it and passes, nothing is posted or s
   assert.deepEqual(first.who, { userId: kim, botId: studio, workspaceId: homeId, work: "chat" });
   assert.deepEqual(second.who, { userId: kim, botId: chorus, workspaceId: homeId, work: "chat" });
   assert.deepEqual(first.tools, []);
-  assert.ok(first.maxOutputTokens <= 10, "a word out");
+  assert.equal(first.maxOutputTokens, 10, "a word out");
   assert.equal(first.providerOptions?.deepseek?.thinking?.type, "disabled", "without reasoning");
   assert.match(first.system, /^You decide whether you reply to a message in a chat that several people share\.\nYou are Studio, one of the bots in it\. Your job: An all-round helper/u);
   assert.match(first.system, /Above all, reply when the message answers a question you asked/u);
@@ -585,16 +585,23 @@ test("only the chat's maker and the home's owners and admins switch it, true or 
   assert.equal((await chats.get(chat, as(lee))).chat.botsJoinIn, false, "everyone in it reads the setting");
 });
 
-// Last: the migration changes every chat in this file's own copy of the test database.
-test("a new chat starts on, and the migration turns it on for every chat made before (D-129)", async (context) => {
-  const { knex, chats, pat, kim, studio, as, chatOf } = await setup(context);
+test("a new chat starts on, as the app makes one and by the column's own default (D-129)", async (context) => {
+  const { knex, chats, homeId, pat, kim, studio, as } = await setup(context);
+  const joinIn = async (chatId) => (await knex("conversations").where({ id: chatId }).first()).bots_join_in;
+  const { chat: made } = await chats.create({ title: "Artwork", people: [kim], bots: [studio] }, as(pat));
+  assert.equal(made.botsJoinIn, true, "a room made as the app makes one starts on");
+  assert.equal(await joinIn(made.id), true);
+  const [row] = await knex("conversations").insert({ workspace_id: homeId, kind: "public", title: "Written elsewhere", made_by: pat }).returning("id");
+  assert.equal(await joinIn(String(row.id ?? row)), true, "a chat that names no setting starts on");
+});
+
+// Last: the migration changes every chat in this file's own copy of the test database. The one test that migrates: its
+// change to chats made before D-129 can't be seen any other way (review 2026-12-02 asks whether to keep it).
+test("the migration turns on every chat made before it (D-129)", async (context) => {
+  const { knex, pat, kim, chatOf } = await setup(context);
   const room = await chatOf([pat, kim], { botsJoinIn: false });
   const alone = await chatOf([pat], { botsJoinIn: false });
   await require(MIGRATION).up(knex);
   const joinIn = async (chatId) => (await knex("conversations").where({ id: chatId }).first()).bots_join_in;
   assert.deepEqual([await joinIn(room), await joinIn(alone)], [true, true], "every chat made before is on");
-
-  const { chat: made } = await chats.create({ title: "Artwork", people: [kim], bots: [studio] }, as(pat));
-  assert.equal(made.botsJoinIn, true, "a room made as the app makes one starts on");
-  assert.equal(await joinIn(made.id), true);
 });

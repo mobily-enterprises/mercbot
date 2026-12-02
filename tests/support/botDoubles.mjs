@@ -18,12 +18,19 @@ import { isPagePath } from "../../packages/files/src/server/pageDocument.js";
 import { memberOptions, startBotParts } from "./botRecords.mjs";
 import { cleanupStack } from "./cleanupStack.mjs";
 import { connectTestDatabase } from "./testDatabase.mjs";
+import { testServerEnv } from "./testEnv.mjs";
 
 /**
  * The turns' environment: the test process's own, read as it is when they read it (a test may change a setting for a
  * while), as a test copy (APP_ENV=test) whatever the shell running the tests says.
  */
 const TEST_ENV = new Proxy(process.env, { get: (env, key) => (key === "APP_ENV" ? "test" : env[key]) });
+
+/**
+ * The chat model as BotsFeature makes it, from a test server's environment (testServerEnv): no kind of AI is set up, so
+ * a call that reaches it, rather than the test's stand-in reply, fails here instead of reaching a provider.
+ */
+const testModel = () => createChatModel(testServerEnv());
 
 /** A recorder that records nothing and refuses nothing. */
 export const FREE_RECORDER = Object.freeze({
@@ -53,7 +60,7 @@ const neutral = {
     countTaskRun: async () => true,
     taskCosts: async () => []
   }),
-  notices: () => ({ publish: async () => {}, publishEach: async () => {}, subscribe: () => () => {}, onMissed: () => () => {} }),
+  notices: () => ({ publish: async () => {}, publishEach: async () => {}, publishMany: async () => {}, subscribe: () => () => {}, onMissed: () => () => {} }),
   // The chats' computers, keyed by the bot's seat in a chat (chat_bots.id, D-112).
   computer: () => ({
     hold: async () => {},
@@ -219,8 +226,8 @@ function complete(name, given) {
  * @param {object} options
  */
 export function serviceDoubles(options) {
-  // The process's own env, the live object (tests change it), and the chat model made from it, as the feature passes them.
-  const filled = { env: TEST_ENV, model: createChatModel(process.env), templateLinks: NO_TEMPLATE_LINKS, ...options };
+  // The process's own env, the live object (tests change it), and the chat model, as the feature passes them.
+  const filled = { env: TEST_ENV, model: testModel(), templateLinks: NO_TEMPLATE_LINKS, ...options };
   for (const name of SERVICE) filled[name] = complete(name, options[name]);
   // Without startBotParts (tests/support/botRecords.mjs): nobody's name, no home's name, and no background work.
   for (const [name, make] of Object.entries(serviceNeutral)) if (options[name] === undefined || options[name] === null) filled[name] = make();
@@ -249,7 +256,7 @@ export function startBotsService(cleanup, options) {
  */
 export function turnDoubles(options) {
   // The bot leads its chat, so it has the chat's computer (D-197), unless the test says it doesn't.
-  const filled = { env: TEST_ENV, model: createChatModel(process.env), leadsChat: true, ...options };
+  const filled = { env: TEST_ENV, model: testModel(), leadsChat: true, ...options };
   for (const name of ["computer", "integrations", "files", "apps"]) filled[name] = complete(name, options[name]);
   for (const [name, make] of Object.entries({ ...turnNeutral, ...TURN })) if (options[name] === undefined || options[name] === null) filled[name] = make();
   return filled;
@@ -275,6 +282,7 @@ export function sharedNotices() {
   return {
     publish: async (topic, key, event) => tell(topic, String(key), event),
     publishEach: async (topic, keys, event) => keys.forEach((key) => tell(topic, String(key), event)),
+    publishMany: async (topic, news) => news.forEach(({ keys, event }) => keys.forEach((key) => tell(topic, String(key), event))),
     subscribe: (topic, key, listener) => {
       const name = `${topic}:${key}`;
       if (!listeners.has(name)) listeners.set(name, new Set());
@@ -292,7 +300,7 @@ export function sharedNotices() {
  * `cleanup` after this, so they go before the connection closes. Drain the background work before reading what the
  * bots said: a reply that outlives its request goes on in it.
  * The bots' rooms memory (roomsMemory.js, D-113) is the real one on the test's records: `writeMemory` stands in for a
- * digest's model call (none is made without it), and `memoryLimits` replaces its limits; `roomsMemory` (the turns' and
+ * digest's model call (none is made without it); `roomsMemory` (the turns' and
  * the chats') is answered for the test to refresh and forget with, and `commonKnowledge` (the home's, which the turns
  * read) for it to list and remove with.
  * @param {import("node:test").TestContext} context
@@ -304,8 +312,23 @@ export async function startChatTurns(context, options = {}) {
   const knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
   const parts = await startBotParts(knex, cleanup);
-  const filled = { env: TEST_ENV, model: createChatModel(process.env), ...parts, ...options };
+  const filled = { env: TEST_ENV, model: testModel(), ...parts, ...options };
   filled.records = options.records ? options.records(parts.records) : parts.records;
+  // A recurring task's run is counted without the run waiting for it (backgroundRuns.js): each count under way is kept
+  // here, for `taskRunsCounted` to wait on.
+  const counting = new Set();
+  const countTaskRun = filled.meter?.countTaskRun;
+  if (typeof countTaskRun === "function") {
+    filled.meter = {
+      ...filled.meter,
+      countTaskRun: (...args) => {
+        const count = Promise.resolve(countTaskRun(...args));
+        counting.add(count);
+        count.then(() => counting.delete(count), () => counting.delete(count));
+        return count;
+      }
+    };
+  }
   for (const name of ["notices", "computer", "integrations", "files", "apps"]) filled[name] = complete(name, options[name]);
   for (const [name, make] of Object.entries(turnsNeutral)) filled[name] = options[name] ? { ...make(), ...options[name] } : make();
   const background = createBackgroundWork();
@@ -318,8 +341,7 @@ export async function startChatTurns(context, options = {}) {
     model: filled.model,
     meter: filled.meter,
     background,
-    write: options.writeMemory ?? (async () => { throw new Error("There's no model in this test: pass writeMemory."); }),
-    limits: options.memoryLimits
+    write: options.writeMemory ?? (async () => { throw new Error("There's no model in this test: pass writeMemory."); })
   });
   // Archiving a chat pauses its work with the turns' pauseWork, and deleting a public chat forgets it, as the bots
   // service wires them.
@@ -344,6 +366,8 @@ export async function startChatTurns(context, options = {}) {
     meter: filled.meter,
     systemContext: filled.systemContext,
     drain: (ms = 10000) => background.drain(ms),
+    /** Waits for the counts of recurring tasks' runs under way (meter.countTaskRun), each settled. */
+    taskRunsCounted: () => Promise.allSettled([...counting]),
     /** A member's request in a home, as the chat routes make it. */
     as: (userId, homeId) => memberOptions({ userId, homeId })
   };

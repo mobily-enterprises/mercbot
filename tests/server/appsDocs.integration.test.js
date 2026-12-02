@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
@@ -46,7 +47,7 @@ test("a button's script makes an invoice's PDF from it and its lines, into its f
       }
     }
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, homeBots: async () => [] });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(home.userId), name: "Pat" };
   const ctx = home.ctx(owner);
@@ -75,10 +76,9 @@ test("a button's script makes an invoice's PDF from it and its lines, into its f
   const stored = (await gate.get(ctx, "invoices", invoice.id))[documentId];
   assert.deepEqual([stored.name, stored.type], ["Invoice INV-1.pdf", "application/pdf"]);
   assert.match(await readFile((await gate.recordFile(ctx, "invoices", invoice.id, "document")).real, "utf8"), /^%PDF-1\.4/u);
-  const [page] = pages;
-  assert.match(page, /<h1>Invoice INV-1<\/h1><p>1,250.50<\/p>/u);
-  assert.match(page, /<td>Desk<\/td><td>1,200.00<\/td>.*<td>Lamp &#60;LED&#62;<\/td>/u, "its own lines, escaped");
-  assert.ok(!page.includes("Chair"), "never another invoice's line");
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].slice(pages[0].indexOf("<body>")), "<body><h1>Invoice INV-1</h1><p>1,250.50</p><table><thead><tr><th>Item</th><th>Price</th></tr></thead><tbody>" +
+    "<tr><td>Desk</td><td>1,200.00</td></tr><tr><td>Lamp &#60;LED&#62;</td><td>50.50</td></tr></tbody></table></body></html>", "its own lines, escaped, never another invoice's");
 
   await assert.rejects(press({ id: invoice.id, number: "INV-1", into: "logo" }), /must be a picture/u, "a picture field takes no PDF");
   installed = false;
@@ -110,7 +110,7 @@ test("a button's script reads a record's file as text: plain text as it is, a PD
       text: async (_homeId, virtualPath) => (virtualPath.endsWith(".pdf") ? `Chapter 1. Seeds, from ${path.basename(virtualPath)}` : null)
     }
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, homeBots: async () => [] });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(home.userId), name: "Pat" };
   const ctx = home.ctx(owner);

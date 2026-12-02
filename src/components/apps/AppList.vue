@@ -9,7 +9,7 @@ import AppEmpty from "./AppEmpty.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { groupRows } from "./appLists.js";
 import { bleedsToKeyline, initialOf, itemTap, keepsLeadingSlot, lineCount, listEntries, opensScreen, rowMoves, tickPlace, tickSnackbar, undoWords } from "./appListItems.js";
-import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, listProblem, showValue } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 import { APP_PANE_KEY, NO_APP_PANE } from "./appPanes.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
@@ -199,8 +199,7 @@ function undoLast() {
   runtime.run(`${props.path}/${undo.place}`, { row: undo.row });
 }
 const empty = computed(() => {
-  if (runtime.attention[queryName.value] === "private") return { icon: "$lock", text: "This list isn't available to you: its table is private." };
-  if (runtime.attention[queryName.value]) return { icon: "$warning", text: "This list needs attention: it uses a field that has been removed. Ask the Builder to tidy it." };
+  if (listProblem(runtime.attention[queryName.value])) return listProblem(runtime.attention[queryName.value]);
   return { icon: "$inbox", text: props.node.empty || "Nothing here yet." };
 });
 </script>

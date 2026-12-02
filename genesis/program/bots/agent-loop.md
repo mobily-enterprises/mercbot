@@ -17,6 +17,8 @@ evaluations is `docs/agent-loop.md`.
 - `package.json`
 - `migrations/20261113120000_baseline.cjs`
 - `migrations/20261122120000_chats_core.cjs`
+- `packages/bots/src/server/records/thoughtRepository.js`
+- `migrations/20261213120000_bot_thoughts.cjs`
 
 ## Public contract
 
@@ -30,8 +32,10 @@ evaluations is `docs/agent-loop.md`.
   It returns `{ text, transcript, unfinished?, account? }`; a reply that stopped early ends with the
   model's own account of where it got to (`account`), saying it carries on by itself when `carriesOn`,
   and the stopped-short check leaves that account alone.
-- `chatModel({ apiKey, model, baseURL, anthropicURL, fetch })`: DeepSeek's Flash model in the Anthropic
-  format when `anthropicURL` is set (DeepSeek's own API), else the OpenAI style (Together AI).
+- `chatModel({ apiKey, model, baseURL, anthropicURL, fetch })`: the model named, in the Anthropic format when
+  `anthropicURL` is set, else the OpenAI style. Mercbot's bots (`model.js` `createChatModel`) use the model of the kind
+  of AI each piece of work runs on (D-72: `WORK` and `modelSettings`, each kind's provider layer naming its model and
+  address), in the OpenAI style: no kind selects DeepSeek's own API any more.
   `generateOnce` is one call without tools. Failed calls are retried 6 times (2, 4, 8… s).
 - `createTool({ id, description, inputSchema, execute })` defines a tool; the model is offered it by
   its key, with the schema rewritten by `toolSchema` as DeepSeek models were always shown it (string,

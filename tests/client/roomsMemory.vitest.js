@@ -52,7 +52,7 @@ describe("who reads a chat, and which bots remember it", () => {
 
 describe("a bot's Rooms memory on its card, and the home's common knowledge in Settings", () => {
   it("says when a memory was made and who asked for an entry", () => {
-    expect(madeLine("2026-11-22T14:05:00.000Z")).toMatch(/^22 Nov, \d\d:05$/u);
+    expect(madeLine("2026-11-22T14:05:00.000Z")).toBe("22 Nov, 14:05");
     expect(madeLine("not a time")).toBe("");
     expect(entryLine({ by: { id: "2", name: "Ben" }, viaBot: { id: "7", name: "Chef" } })).toBe("Ben, via Chef");
     expect(entryLine({ by: null, viaBot: null })).toBe("Someone");

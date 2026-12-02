@@ -62,7 +62,7 @@ test("the figures are right with messy records: blanks, obsolete ones, and many 
   assert.equal(by.grandTotal.total, 1051, "an obsolete record isn't counted");
   assert.equal(by.grandTotal.count, 4, "a record with no stage is");
   assert.equal(by.totals.reduce((sum, item) => sum + (item.total ?? 0), 0), 1051, "the groups add up to the total");
-  assert.ok(by.totals.some((item) => item.key === null), "blanks have their own group");
+  assert.deepEqual(by.totals.map((item) => [item.key, item.total ?? null, item.count]), [["Open", 1001, 2], ["Won", 50, 1], [null, null, 1]], "blanks have their own group");
 
   const first = await ask(f, view.key, "all");
   assert.equal(first.records.length, 4);
@@ -364,7 +364,7 @@ test("other homes see nothing, whichever way they ask; everyone in the home sees
   }
   const foreign = await f.apps.createApp(f.ctx.actor, { name: "Foreign" }, there);
   const embed = await f.apps.saveDraft(f.ctx.actor, foreign.slug, { home: "home", screens: { home: { content: [{ type: "view", view: ours.key }] } } }, "", there);
-  assert.match(embed.errors[0].message, /no view/u, "another home's view can't be embedded");
+  assert.equal(embed.errors[0].message, `there is no view "${ours.key}". Views: none.`, "another home's view can't be embedded");
   assert.deepEqual(await f.views.list(there), []);
 
   // Another member's bot and the Library's search find every view of the home, whoever's chat made it (D-66).

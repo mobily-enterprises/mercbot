@@ -13,12 +13,12 @@ test("a repeated identical call is told to change course", async () => {
   const calls = [];
   for (let n = 0; n < 8; n += 1) calls.push(await tool.execute(n % 2 ? { path: "x", from: 1 } : { from: 1, path: "x" }));
   assert.deepEqual(calls.map((result) => Boolean(result.reminder)), [false, false, true, false, true, false, false, true]);
-  assert.match(calls[2].reminder, /exact same tool call/u);
-  assert.match(calls[4].reminder, /call number 5/u);
+  const same = "You are repeating the exact same tool call with identical arguments. Carefully look at the previous result before calling again: if the task isn't done, try a different approach or different arguments instead of repeating the call.";
+  const inARow = (n) => `This is call number ${n} in a row of read_file with these exact arguments, and it isn't making progress. Don't call it with these arguments again: look at the latest result and choose a different action or different arguments, or finish if you already have enough.`;
+  assert.deepEqual([calls[2].reminder, calls[4].reminder, calls[7].reminder], [same, inARow(5), inARow(8)]);
   assert.equal(calls[2].text, "x", "the result itself is kept");
   assert.equal((await other.execute({})).reminder, undefined, "another call starts again");
   const wrapped = [await tool.execute({ path: "x" }), await tool.execute({ path: "x" }), await other.execute({}), await other.execute({}), await other.execute({})];
   assert.equal(wrapped[1].reminder, undefined);
-  assert.deepEqual(wrapped[4], { result: ["a"], reminder: wrapped[4].reminder }, "a list result is wrapped");
-  assert.ok(wrapped[4].reminder);
+  assert.deepEqual(wrapped[4], { result: ["a"], reminder: same }, "a list result is wrapped");
 });

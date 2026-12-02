@@ -1,3 +1,4 @@
+import { getDomain } from "tldts";
 import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 
 /**
@@ -7,7 +8,21 @@ import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 const siteOf = (value) => String(value || "").trim().toLowerCase()
   .replace(/^https?:\/\//u, "").replace(/^www\./u, "").split(/[/?#]/u)[0];
 
-const sameSite = (a, b) => Boolean(a && b) && (a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`));
+/**
+ * The domain a site is registered as, by the Public Suffix List with its private suffixes (as sign-in codes match a
+ * site, signInCodes.js), or null for one that is only a suffix ("com", "github.io").
+ */
+const registered = (site) => getDomain(String(site).replace(/^\.+|\.$/gu, ""), { allowPrivateDomains: true }) || null;
+
+/**
+ * Whether two sites are one: the same host (a router at its address, an intranet name), or registered as the same
+ * domain. A bare suffix is no site, so it never matches every login under it.
+ */
+const sameSite = (a, b) => {
+  if (!a || !b) return false;
+  const site = registered(a);
+  return a === b || (Boolean(site) && site === registered(b));
+};
 
 /**
  * The person's saved login for a site, with its password, or null. The person is the call's.

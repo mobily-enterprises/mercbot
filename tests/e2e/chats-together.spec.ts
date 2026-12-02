@@ -73,7 +73,7 @@ async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () 
   if (size) await page.setViewportSize(size);
 }
 
-/** How many messages a bot wrote in a chat (its words, cards or files: the stand-in may play a setup interview). */
+/** How many messages a bot wrote in a chat (its words, cards or files). */
 const botMessages = async (knex: Knex, chatId: string, botId: string) =>
   Number((await knex("messages").where({ conversation_id: chatId, author_bot_id: botId }).whereNot({ kind: "event" }).count({ count: "*" }))[0].count);
 

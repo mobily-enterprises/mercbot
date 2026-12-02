@@ -59,7 +59,10 @@ test("an upgrade whose values don't fit their fields is refused", () => {
   const linked = one({ copy: { from: "list_items", to: "pantry_notes", values: { text: "title", thing: "id" } } });
   assert.deepEqual(upgradesProblems(linked), ['Template "pantry", upgrade "one", step 1: thing: "id" is the source record, for a link to List items.']);
   const missing = one({ copy: { from: "list_items", to: "pantry_notes", values: { thing: "id" } } });
-  assert.match(upgradesProblems(missing).join(" "), /pantry_notes's text is required, so the copy sets it\./u);
+  assert.deepEqual(upgradesProblems(missing), [
+    'Template "pantry", upgrade "one", step 1: thing: "id" is the source record, for a link to List items.',
+    'Template "pantry", upgrade "one", step 1: pantry_notes\'s text is required, so the copy sets it.'
+  ]);
   const word = one({ copy: { from: "list_items", to: "pantry_things", values: { name: "Milk" } } });
   assert.deepEqual(upgradesProblems(word), ['Template "pantry", upgrade "one", step 1: List items has no stored field "Milk": a word written as it is goes in { "value": "Milk" }.']);
 });

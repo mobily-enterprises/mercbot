@@ -37,11 +37,11 @@ test("asked for a database, a bot that isn't the Builder proposes a private room
   const [[tool, args]] = called(first);
   assert.equal(tool, "start_room");
   assert.deepEqual([args.title, args.kind, args.bots], ["Cats database", "private", ["Mercbot"]]);
-  assert.match(args.brief, /^Mercbot, please build a database of cats/u);
+  assert.equal(args.brief, "Mercbot, please build a database of cats: the person asked me \"Make a database of my cats.\". Ask them which fields to keep.");
   const asked = [{ role: "assistant", content: "", tool_calls: first.tool_calls }, { role: "tool", tool_call_id: first.tool_calls[0].id, content: "{\"status\":\"waiting_for_approval\"}" }];
   const then = await step("Make a database of my cats.", "- This home's Builder: Mercbot.", asked);
   assert.deepEqual(called(then), []);
-  assert.match(then.content, /Mercbot, this home's Builder, makes databases and apps\. .*waiting for your OK on the card below/u);
+  assert.equal(then.content, "Mercbot, this home's Builder, makes databases and apps. I've proposed a private room with you, me and Mercbot: it's waiting for your OK on the card below.");
 });
 
 test("the Builder itself would build it, and the home's main bot, its Builder by default, is named as any Builder is", async () => {
@@ -50,13 +50,13 @@ test("the Builder itself would build it, and the home's main bot, its Builder by
   assert.ok(!/no Builder/u.test(main.content ?? ""), "never a home without one");
   const builder = await step("Make a database of my cats.", "- You are this home's Builder.");
   assert.deepEqual(called(builder), []);
-  assert.match(builder.content, /I'm this home's Builder/u);
+  assert.equal(builder.content, "I'm this home's Builder, so I'd build it as an app here. This copy runs on a stand-in model, so I can't build it for real.");
 });
 
 test("in the new room, the bot the brief is for answers it by itself", async () => {
   const answer = await step(askedByBotPrompt({ brief: true, botAsked: { name: "Whiskers" } }), "- You are this home's Builder.");
   assert.deepEqual(called(answer), []);
-  assert.match(answer.content, /^Thanks, Whiskers\. I'm on it here\. Which fields should each record keep/u);
+  assert.equal(answer.content, "Thanks, Whiskers. I'm on it here. Which fields should each record keep, beyond its name? This copy runs on a stand-in model, so it can't build it for real.");
 });
 
 test("a request that names a spreadsheet gets a spreadsheet, and no room", async () => {
@@ -65,7 +65,7 @@ test("a request that names a spreadsheet gets a spreadsheet, and no room", async
   const helped = [{ role: "assistant", content: "", tool_calls: first.tool_calls }, { role: "tool", tool_call_id: first.tool_calls[0].id, content: "{\"help\":\"\"}" }];
   const then = await step("Put my cats in a spreadsheet.", "- This home's Builder: Mercbot.", helped);
   assert.deepEqual(called(then), []);
-  assert.match(then.content, /spreadsheet, as you asked/u);
+  assert.equal(then.content, "I'm making it as a spreadsheet, as you asked.");
 });
 
 test("asked whether a bot replies to a message it isn't called in (D-129), the stand-in replies to an unanswered question and passes otherwise", async () => {

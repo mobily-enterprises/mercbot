@@ -34,7 +34,8 @@ export async function startSurfaces(knex, context, {
   const builder = { id: null };
   const notices = {
     publish: async (topic, key, event) => { calls.told.push({ topic, keys: [String(key)], event }); },
-    publishEach: async (topic, keys, event) => { calls.told.push({ topic, keys: keys.map(String), event }); }
+    publishEach: async (topic, keys, event) => { calls.told.push({ topic, keys: keys.map(String), event }); },
+    publishMany: async (topic, news) => { for (const { keys, event } of news) calls.told.push({ topic, keys: keys.map(String), event }); }
   };
   const computer = {
     sleepHome: async (homeId, chatBotIds) => { calls.sleeps.push({ homeId: String(homeId), chatBotIds: [...chatBotIds].map(String) }); },

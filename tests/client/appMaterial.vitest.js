@@ -174,7 +174,7 @@ describe("a list's items", () => {
 
   it("sit under a heading for each value of groupBy, in the order of their first rows", async () => {
     const html = await render(AppList, { node: { type: "list", rows: "=data.all", title: "=row.name", groupBy: "=row.aisle" }, path: "content/0" });
-    expect(html.match(/v-list-subheader/gu).length).toBeGreaterThan(0);
+    expect(html.match(/<div class="v-list-subheader\b/gu)).toHaveLength(2);
     expect(text(html)).toBe("Dairy Milk Cheese Bakery Bread");
   });
 

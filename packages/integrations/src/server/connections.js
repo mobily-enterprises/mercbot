@@ -20,6 +20,8 @@ const CONNECTOR = "connector";
 
 const token = () => randomBytes(32).toString("base64url");
 const olderThan = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+/** Whether a sign-in in progress started more than SIGN_IN_MINUTES ago (or when isn't known): it can't be finished. */
+const tooOld = (row) => !(new Date(row.createdAt).getTime() >= Date.now() - SIGN_IN_MINUTES * 60000);
 
 /** Two accounts' addresses are the same one, whatever their letters' case. */
 const sameAddress = (one, other) => String(one).trim().toLowerCase() === String(other).trim().toLowerCase();
@@ -370,6 +372,16 @@ export function createConnections({
    */
   async function withdraw(account, options) {
     await connectorAccounts.withdraw(account, options);
+    // Signed in with this copy's own app: its long-lived permission withdrawn where the provider offers that (Google).
+    const provider = providers[pluginOf(account.pluginId)?.oauth?.provider];
+    if (!account.bridgeRef && account.tokens && provider?.server.revocation_endpoint) {
+      try {
+        const tokens = opened(account.tokens);
+        await oauthClient.revoke(provider, tokens.refresh || tokens.access);
+      } catch (error) {
+        console.warn(`Withdrawing the ${provider.name} sign-in failed; the account is removed here anyway.`, error?.message || error);
+      }
+    }
     if (account.bridgeRef) {
       await (await linkedHub(options))
         ?.disconnect(account.bridgeRef)
@@ -427,7 +439,7 @@ export function createConnections({
   async function finish(row, query, options) {
     // Taken once: of two callbacks with the same state, only the one whose delete removed it goes on.
     const taken = row ? await oauthStates.delete(row.id, { ...passedOn(options), missing: "skip" }) : null;
-    if (!row || taken == null || new Date(row.createdAt) < olderThan(SIGN_IN_MINUTES)) {
+    if (!row || taken == null || tooOld(row)) {
       throw linkExpired();
     }
     try {
@@ -620,7 +632,7 @@ export function createConnections({
    */
   async function beginLentSignIn(state, options) {
     const row = await signInRow(state, options);
-    if (!row?.lentTo || new Date(row.createdAt) < olderThan(SIGN_IN_MINUTES)) throw linkExpired();
+    if (!row?.lentTo || tooOld(row)) throw linkExpired();
     if (String(row.lentTo) !== String(resolveActorId(options.context) ?? "")) {
       throw new ConnectionError(
         403,

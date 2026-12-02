@@ -24,10 +24,12 @@ const answering = (chat) => {
  *   reportFailure: import("../../types.js").ReportFailure,
  *   notify: (message: string) => void,
  *   openAddBots: (screen: "describe" | "teams") => void,
- *   me: () => string
- * }} options `openAddBots` opens Add bots on Describe what you need or its ready-made sets (D-105, D-109); `me` is the person
+ *   me: () => string,
+ *   drafts?: import("vue").Ref<Record<string, string>>
+ * }} options `openAddBots` opens Add bots on Describe what you need or its ready-made sets (D-105, D-109); `me` is the person;
+ *   `drafts` the shell's unsent messages by chat (useDrafts.js)
  */
-export function useChatActions({ currentChat, store, work, reportFailure, notify, openAddBots, me }) {
+export function useChatActions({ currentChat, store, work, reportFailure, notify, openAddBots, me, drafts = null }) {
   const { messagesByChat, updateChat, appendMessages, replaceMessage, removeMessage } = store;
   const { playMood, requestReply, describeWork } = work;
 
@@ -92,7 +94,8 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
 
   // Question cards: the picks are the answer, then the bots reply.
   async function answerChoice({ message, selected, repository = null }) {
-    const chatId = currentChat.value.id;
+    const chat = currentChat.value;
+    const chatId = chat.id;
     try {
       const result = await chatsApi.answer(chatId, message.id, selected, repository);
       appendMessages(chatId, result.messages);
@@ -103,7 +106,8 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
         if (result.addBots) openAddBots(result.addBots);
         return;
       }
-      if (currentChat.value?.onboardingStep) return;
+      // The chat the card was in, as it is now while it's still open: another may have opened meanwhile.
+      if ((currentChat.value?.id === chatId ? currentChat.value : chat).onboardingStep) return;
     } catch (error) {
       reportFailure("That answer didn't go through. Try again.", error);
       return;
@@ -153,11 +157,16 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
   }
 
   // Discuss (D-115): the composer's words become a discussion card for the chat's bots, which says what it may cost and
-  // waits for the person's Start; the composer is cleared once it's there (`onDone`).
+  // waits for the person's Start; once it's there, the question leaves the composer of the chat it was asked in (the
+  // shell's `drafts`, useDrafts.js), whichever chat is open by then, and `onDone` clears the open composer if it's that one.
   async function discuss({ question, onDone }) {
     const chatId = currentChat.value.id;
     try {
       appendMessages(chatId, (await chatsApi.discuss(chatId, question)).messages);
+      if (drafts && chatId in drafts.value) {
+        const { [chatId]: _asked, ...others } = drafts.value;
+        drafts.value = others;
+      }
       onDone();
     } catch (error) {
       reportFailure(error?.message || "That discussion didn't start. Try again.", error);

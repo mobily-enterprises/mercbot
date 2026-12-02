@@ -60,6 +60,10 @@ export function checkNavigationShape(definition, { report, screens = {}, icons =
     }
   }
   items.forEach((item, index) => {
+    if (!isObject(item)) {
+      report(`navigation.items[${index}]`, 'is a destination of the navigation: { "screen": "<a screen>", "label": "<its name>", "icon": "<an icon>" }.');
+      return;
+    }
     if (!screens[item.screen]) report(`navigation.items[${index}].screen`, `screen "${item.screen}" doesn't exist.`);
     if (screens[item.screen]?.copiedFrom) report(`navigation.items[${index}].screen`, "a copy of a view shows inside a screen, not on its own.");
     if (typeof item.label !== "string" || !item.label.trim()) report(`navigation.items[${index}].label`, "needs a label.");
@@ -160,9 +164,10 @@ function buttonsIn(nodes, path, found = []) {
  * the save check read (the shell's Up follows where the screen was opened from, else the app's first screen), and
  * whose params this screen has. A button below the top level whose
  * one step goes to its parent, or to a screen nearer the top level that opens it, is what the back arrow does (an edit
- * screen's Save going back to its record opens the record too, yet the record's Edit is no way back).
+ * screen's Save going back to its record opens the record too, yet the record's Edit is no way back). `definition` is
+ * the app as it runs, its records pieces expanded; `placeOf(node, path)` names a part a piece made where the piece wrote it.
  */
-export function checkScreenPlaces(definition, { report, icons = [], readOnly = false }) {
+export function checkScreenPlaces(definition, { report, icons = [], readOnly = false, placeOf = (_node, path) => path }) {
   // An action's icon never means a destination too (Material 3).
   checkActionIcons(definition, { report });
   const screens = isObject(definition?.screens) ? definition.screens : {};
@@ -173,7 +178,7 @@ export function checkScreenPlaces(definition, { report, icons = [], readOnly = f
     if (!isObject(screen)) continue;
     const base = `screens.${key}`;
     // Its supporting pane and bar actions (D-170), in its own content; a view's copy has neither.
-    if (!screen.copiedFrom) checkPanes(base, screen, { report, icons });
+    if (!screen.copiedFrom) checkPanes(base, screen, { report, icons, placeOf });
     // The bar names the screen (D-173): a heading as its first part repeats or replaces its title. A public screen is
     // shown without the app's bar, and a view inside a screen, so their own headings stay.
     const [first] = Array.isArray(screen.content) ? screen.content : [];
@@ -273,12 +278,15 @@ const PANE_PARTS = {
   actions: "is the screen's actions in its top app bar: put it in the screen's own content, not inside another part."
 };
 
-/** The save check of a screen's `actions` part's buttons: icon buttons named by their labels, a destructive one asking first. */
-function checkBarButtons(path, buttons, { report, icons }) {
+/**
+ * The save check of a screen's `actions` part's buttons: icon buttons named by their labels, a destructive one asking
+ * first. `placeOf` names a button a records piece made at what the piece wrote for it.
+ */
+function checkBarButtons(path, buttons, { report, icons, placeOf }) {
   if (!Array.isArray(buttons) || !buttons.length) return report(`${path}.content`, 'is the bar\'s buttons, e.g. [{ "type": "button", "label": "Edit", "icon": "edit", "do": [{ "openDialog": "edit" }] }].');
   if (buttons.length > MOST_BAR_ACTIONS) report(`${path}.content`, `a top app bar holds at most ${MOST_BAR_ACTIONS} actions: two show as icons, the rest in its overflow menu.`);
   buttons.forEach((button, index) => {
-    const at = `${path}.content[${index}]`;
+    const at = placeOf(button, `${path}.content[${index}]`);
     if (button?.type !== "button") return report(at, "the bar's actions are buttons only.");
     if (typeof button.label !== "string" || !/^[^=\s].{0,39}$/su.test(button.label)) report(`${at}.label`, 'is the action\'s name in plain words, 1 to 40 characters, such as "Edit": its icon\'s name and tooltip.');
     if (button.emphasis !== undefined) report(`${at}.emphasis`, "the bar's actions are icon buttons: leave emphasis out (the screen's one main action is its FAB).");
@@ -294,7 +302,7 @@ function checkBarButtons(path, buttons, { report, icons }) {
  * The save check of a screen's supporting pane and bar actions (D-170): each in the screen's own content only, at most one
  * a screen, never on a public screen (shown without the app's bar and panes); the pane holds parts, the bar buttons.
  */
-export function checkPanes(base, screen, { report, icons }) {
+export function checkPanes(base, screen, { report, icons, placeOf = (_node, path) => path }) {
   const seen = { supporting: 0, actions: 0 };
   const walk = (nodes, path, top) => (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
     if (!isObject(node)) return;
@@ -303,7 +311,7 @@ export function checkPanes(base, screen, { report, icons }) {
       if (!top) report(at, PANE_PARTS[node.type]);
       else if (screen.public === true) report(at, "a public screen is shown without the app's bar and panes: put these parts in its own content.");
       else if ((seen[node.type] += 1) > 1) report(at, node.type === "supporting" ? "a screen has one supporting pane: put all its secondary content in it." : "a screen has one set of bar actions: put them all in it.");
-      if (node.type === "actions") checkBarButtons(at, node.content, { report, icons });
+      if (node.type === "actions") checkBarButtons(at, node.content, { report, icons, placeOf });
       else if (!Array.isArray(node.content) || !node.content.length) report(`${at}.content`, "is the pane's parts, such as a heading and a list.");
       if (node.type === "supporting" && node.narrow !== undefined && !SUPPORTING_NARROW.includes(node.narrow)) {
         report(`${at}.narrow`, 'is where the pane goes on a compact or medium window: "below" the screen\'s content, or "hidden" (the default, for a pane that repeats what the screen shows).');

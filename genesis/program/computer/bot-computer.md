@@ -39,6 +39,9 @@ and take over (docs/architecture.md §3.5, decisions D-11 to D-14; D-112's D14 a
 - `packages/computer/assets/browser.svg`
 - `packages/computer/src/server/vncBridge.js`
 - `src/components/mercbot/MercbotVncScreen.vue`
+- `src/components/mercbot/screenTouch.js`
+- `src/components/mercbot/useViewerFocus.js`
+- `src/browser.js`
 - `packages/computer/package.json`
 - `src/components/mercbot/MercbotHandoverCard.vue`
 - `src/components/mercbot/MercbotLightbox.vue`
@@ -48,6 +51,13 @@ and take over (docs/architecture.md §3.5, decisions D-11 to D-14; D-112's D14 a
 - `scripts/measure-coding-sandbox.mjs`
 - `scripts/coding-tools/package.json`
 - `scripts/coding-tools/package-lock.json`
+- `packages/computer/src/server/computerFreezing.js`
+- `packages/computer/src/server/computerHolds.js`
+- `packages/computer/src/server/wakeLimits.js`
+- `packages/computer/src/server/computerSnapshots.js`
+- `packages/computer/src/server/helperProcess.js`
+- `packages/computer/src/server/standInDesktops.js`
+- `packages/computer/src/server/tableResources.js`
 
 ## Public contract
 
@@ -72,8 +82,11 @@ for anyone who can open the chat; a chat they can't open is 404 `computer_not_fo
 …/computer/reset` starts the chat's computer afresh, its saved browser and sign-ins gone, by the person who started the
 chat or the home's owners and admins. `POST /api/w/:workspaceSlug/computers/reset` (Settings → Computer → Reset) resets
 the computers there are (one that has run or has a saved browser, `computers.existing`) of the chats whose only person
-is the caller; a chat with other people keeps its computer, which is
-theirs too (their chat list a page of 100 at a time, as `GET …/chats` reads it, then three reads). A paused home's wake
+is the caller; a chat with other people keeps its computer, which is theirs too, and an archived chat's is read-only
+(D-101). The chats the caller is alone in are one query however many chats they have (`chats.aloneIn`), then one
+read of which have a computer; those start fresh three at a time (`RESETS_AT_ONCE`), the next three once those are
+done, so a person alone in dozens of chats never starts dozens of computers' work at once. A computer that fails
+doesn't stop the rest: the answer is `{ reset }` (how many), or 502 "<n> of <m> computers couldn't be reset. Try again." A paused home's wake
 answers 402.
 
 **Taking over and handing back** (D16, `computerControl.js`): anyone who can open the chat takes its computer over,
@@ -92,7 +105,8 @@ chat's members can watch it and use what's signed in on it."), its state ("Aslee
 have control" or " · <Name> has control"), "Signed in on it" (each sign-in, coding ones as "<label> (coding)", or
 "Nothing yet."), Watch and Take over, Hand back while anyone has control, and Reset for whoever may reset it (asking
 first, "Reset this chat's computer?"); while someone else has it, "<Name> has control of this chat's computer. You can
-still take it over, or hand it back to <Leader>." Its status not loaded says "Its status didn't load." with Try again.
+still take it over, or hand it back to <Leader>." Its status not loaded says "Its status didn't load." with Try again. Only the newest status read shows, and Reset's
+answer wins over a read asked before it.
 In an archived chat (read-only, D-101) it says "This chat is archived, so its computer can only be watched." and offers
 Watch, and Hand back while someone has it, never Take over or Reset, which the server refuses. A chat with no bots says
 "No bots in this chat, so its computer isn't used." A direct chat's bot card shows the same entry, under "<Bot> leads this chat and uses its computer."; a bot's card
@@ -107,7 +121,16 @@ opening the one open brings it back full size. Minimise (beside the close) shrin
 card at the chat's top right, below its header and left of the apps' panel and details (320 × 236, 208 × 166 on a
 phone): the screen scaled down, "This chat's computer", "Watching" or "You have control", Restore and Close. The screen
 takes no keys or clicks there (control waits), a click on it restores, and the shell's keys and Escape are the chats'
-again.
+again. Opened on another chat, the screen starts asleep until that computer's stream says otherwise, never as the last
+chat's computer was.
+
+On a phone (D-201: a touch screen whose shorter side is under 600 px, `src/browser.js` `isPhone`) the live view fills
+the display with no title, Minimise and Close on a small surface at the top and the control pill at the foot; where
+the browser can, it goes full screen and locks the screen sideways (`enterLandscapeFullScreen`), given back on minimise
+or close, and held upright a card asks to turn the phone. Fingers (`screenTouch.js`, on `MercbotVncScreen.vue`'s
+viewport, never seen by noVNC): with control one finger is the mouse (a tap clicks, a drag drags, a long press
+right-clicks); two fingers pinch the view in and out, up to four times, around the point between them, and move it;
+watching, one finger moves a zoomed view. Once zoomed, Fit in the control pill brings the whole screen back.
 
 **A chat deleted** (`chatRemoved({ homeId, chatId, chatBotIds })`): its computer goes to sleep wherever it runs (a
 notice every server hears) and its folder, its computer's folder and its bots' command outputs go from where the
@@ -307,7 +330,9 @@ While the files aren't available there are no screenshots and nothing is saved.
   chat. With a copy
   built on Mercbot that checks pictures (D-90), only the ones a reply shows people are queued in `media_checks`, by
   that reply once its turn is over (bots' `botTools.js`), and checked within minutes; a blocked one is removed and
-  then answers as missing. `storeScreenshot` queues none, so every other screenshot is kept unchecked.
+  then answers as missing. `storeScreenshot` queues none, so every other screenshot is kept unchecked. A screenshot
+  opens large in a lightbox (`MercbotLightbox.vue`) that takes the keyboard's focus, keeps Tab inside it and gives
+  focus back as it closes (`useViewerFocus.js`).
 - **Lifetime:** a computer's folder goes with its chat. Each server looks, at most hourly
   (`sweepFiles`), for folders whose chat is gone, whatever way it went.
 
@@ -449,7 +474,8 @@ password or card fields) and Enter presses, Chrome reports page changes, and the
 computer stays awake; recordings stop counting after 10 minutes and hold at most
 400 events. The live view's teach banner offers Start recording; while
 recording it shows a counting timer chip that stops it, a red outline, and an ×
-that throws the recording away and removes the banner. The waking screen shows a
+that throws the recording away and removes the banner; a live view closed while recording starts throws it away too,
+leaving nothing running. The waking screen shows a
 dot cluster and "Starting the desktop…". The page gives a ticket request 8 seconds
 and a VNC handshake 15; after three failed tries it shows "Couldn't reach the
 screen" with Try again. It counts as connected only once a first non-blank frame
@@ -462,7 +488,7 @@ one-time ticket valid for 30 seconds; the page opens
 `/api/computer-vnc?ticket=…` as a WebSocket, which the server relays to that
 bot's x11vnc socket. A page that gives up while its ticket is checked, or once it was refused, ends its own socket only, never the server, and leaves no socket to another server open behind it. Watching is view-only; Take over sends mouse and keys through
 the same connection. `GET …/computer/stream` sends state and address as server-sent events, ending with its page. The bot's own browsing uses Stagehand
-(DeepSeek through our client-model adapter) and the page; a screenshot-and-click
+(the premium kind of AI, D-72, through our client-model adapter) and the page; a screenshot-and-click
 mode can be added beside it later.
 
 **The page in front and sign-in chains (D-77, `signInChain.js`).** A popup a page opens ("Sign in
@@ -489,7 +515,11 @@ nothing, or a page that stops answering, is an error that says so. What `browse`
 document answered with, from Navigation Timing (`responseStatus`) after any redirects: a missing
 page's 404, a redirected address's page's own 200, the same when the open page is read again
 without reloading, and null when the browser doesn't say. The stand-in computers' pages answer 200.
-`signInPage` says whether the page in front is in the open chain and where it started. `fill` with
+`signInPage` says whether the page in front is in the open chain and where it started. `fill` (`fillOnPage`) types a
+login or code only while the page in front is on its site (`isOnSite`): the same host, the same host and port for a
+site named with its port (a router's "192.168.1.1:8080", as the vault keeps it), or a host registered as the
+same domain by the Public Suffix List through `tldts` with private suffixes, never a page under a bare suffix, another
+owner's private suffix or with no host (about:blank); otherwise it says the page isn't on the site. `fill` with
 `inChain` types a code only while that holds, checked just before typing (otherwise
 `{outsideChain: true}` and nothing typed), and with `onlyAt` only while the page in front is still
 at that address. The manager's `startBrowser`, `libraries` and `clock` let
@@ -499,6 +529,8 @@ for Stagehand's AI.
 ## Proved by
 
 - `tests/server/signInChain.test.js`
+- `tests/server/onSite.test.js`
+- `tests/server/computerQueryCounts.integration.test.js`
 - `tests/e2e/sign-in-chain.spec.ts`
 - `tests/e2e/page-status.spec.ts`
 - `tests/server/computers.integration.test.js`

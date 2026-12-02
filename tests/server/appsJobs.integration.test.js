@@ -10,8 +10,8 @@ import { withPlatformSearch } from "../../packages/apps/src/server/platformTable
 import { appJobResource } from "../../packages/apps/src/server/tableResources.js";
 import { startAppJobRunner } from "../../packages/bots/src/server/appJobRunner.js";
 
-// Bot tasks from Apps (D-35, D-15): two servers' runners share the queue and each task runs once;
-// a failing task is marked failed; draining waits for tasks in progress.
+// Bot tasks from Apps (D-35, D-15): two servers' runners share the queue and each task runs once, each end claiming the
+// next at once (their timers are the product's own, which never tick here); a failing task is marked failed.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -44,7 +44,6 @@ test("each queued task runs once across servers", async (context) => {
     await knex("workspaces").where({ id: workspaceId }).del();
     await Promise.all([knex.destroy(), other.destroy()]);
   });
-  await knex("app_jobs").where({ status: "queued" }).update({ status: "failed" }); // leftovers of earlier runs
   const rows = Array.from({ length: 12 }, (_, index) => ({ workspace_id: workspaceId, kind: "handoff", bot_id: bot.id ?? bot, user_id: userId, title: `Task ${index}`, prompt: index === 5 ? "fail" : "ok" }));
   const ids = (await knex("app_jobs").insert(rows).returning("id")).map((row) => String(row.id ?? row));
 
@@ -56,13 +55,13 @@ test("each queued task runs once across servers", async (context) => {
     if (job.prompt === "fail") throw new Error("boom");
   };
   const notices = { publish: async () => {}, subscribe: () => () => {} };
-  const one = startAppJobRunner({ ...(await serverOn(knex, cleanup)), notices, run, everyMs: 50, concurrency: 3 });
-  const two = startAppJobRunner({ ...(await serverOn(other, cleanup)), notices, run, everyMs: 50, concurrency: 3 });
+  const one = startAppJobRunner({ ...(await serverOn(knex, cleanup)), notices, run });
+  const two = startAppJobRunner({ ...(await serverOn(other, cleanup)), notices, run });
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline && Number((await knex("app_jobs").whereIn("id", ids).whereIn("status", ["queued", "running"]).count("* as n").first()).n) > 0) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  await Promise.all([one.drain(2000), two.drain(2000)]);
+  await Promise.all([one.drain(), two.drain()]);
 
   assert.deepEqual([...ran].sort(), [...ids].sort(), "every task ran exactly once");
   const statuses = Object.fromEntries((await knex("app_jobs").whereIn("id", ids).select("id", "status", "finished_at")).map((row) => [String(row.id), row]));

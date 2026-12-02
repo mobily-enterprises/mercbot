@@ -103,6 +103,8 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
       let appended;
       // Whether this server still held the run when it ended; one another server took over is left to it.
       let mine = true;
+      // Whether it only said why it can't run (a paused home, or work refused, D-73): that isn't a run, so a one-off stays.
+      let paused = false;
       try {
         if (held?.givenUp) throw new Error(`its server stopped ${RUN_LEASE.attempts} times while it ran`);
         appended = await respond(seat, {
@@ -111,6 +113,9 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
           routineRun: true,
           routine,
           checkpoint: held,
+          onPaused: () => {
+            paused = true;
+          },
           call
         });
         // A run that posted ended with its post; one with nothing new ends here.
@@ -146,8 +151,8 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
           });
         }
       }
-      // A one-off reminder or check ends itself after its run, with an event line.
-      if (routine.once && mine) {
+      // A one-off reminder or check ends itself after its run, with an event line; one that only said why it can't stays.
+      if (routine.once && mine && !paused) {
         await records.work.deleteRoutine(routine.id, routine.chatBotId, call);
         appended.push(
           ...(await seats.say(seat, [

@@ -40,7 +40,7 @@ export const KNOWLEDGE_PART_SEARCH = Object.freeze({
  * only while it still holds it, so a piece changed, removed or taken over meanwhile is never written by the run before.
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} resources the records' handles
  */
-export function createKnowledgeRepository({ botKnowledge: pieces, botKnowledgeParts: parts }) {
+export function createKnowledgeRepository({ bots, botKnowledge: pieces, botKnowledgeParts: parts }) {
   const secondsFromNow = (seconds) => pieces.raw("now() + make_interval(secs => ?)", [Number(seconds)]);
   const asPiece = (record) => (record ? { ...record, id: String(record.id), botId: String(record.botId) } : null);
   /** Writes of one run: only while the piece is still its own. @param {{ id: string, leaseBy: string }} run */
@@ -81,6 +81,20 @@ export function createKnowledgeRepository({ botKnowledge: pieces, botKnowledgePa
     const byId = new Map(found.map((record) => [String(record.id), record]));
     return ids.map((id) => byId.get(String(id))).filter(Boolean)
       .map((record) => ({ id: String(record.id), title: record.title, text: record.text }));
+  }
+
+  /**
+   * `work(txOptions)` in a transaction holding the bot's row, so the changes to its knowledge made under it are counted
+   * one after the other: two adds at once (here or on another server) can't both pass its limits.
+   * @param {string} botId
+   * @param {CallOptions} options
+   * @param {(txOptions: CallOptions) => Promise<any>} work
+   */
+  function whileBotHeld(botId, options, work) {
+    return pieces.withTransaction(passedOn(options), async (txOptions) => {
+      await bots.lock(String(botId), { ...passedOn(txOptions), lockMode: "noKeyUpdate", fields: ["id"] });
+      return work(txOptions);
+    });
   }
 
   /**
@@ -263,6 +277,7 @@ export function createKnowledgeRepository({ botKnowledge: pieces, botKnowledgePa
     piece,
     texts,
     add,
+    whileBotHeld,
     change,
     retry,
     remove,

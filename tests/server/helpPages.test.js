@@ -25,13 +25,13 @@ const linksOf = (text) => [...text.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/gu)].map(([
 const APP_PATHS = new Set(["/templates"]);
 
 test("every page help/index.json lists is in help/ under its title, once, and every page in help/ is listed", () => {
-  assert.ok(listed.length >= 25, "the index is read");
   assert.equal(new Set(listed.map((page) => page.slug)).size, listed.length, "no page is listed twice");
   for (const page of listed) {
     assert.equal(pages.get(page.slug).split("\n")[0], `# ${page.title}`, `help/${page.slug}.md starts with its title`);
   }
   const files = readdirSync(HELP).filter((name) => name.endsWith(".md") && name !== "WRITING.md");
   for (const file of files) assert.ok(pages.has(file.slice(0, -".md".length)), `help/${file} is listed in help/index.json`);
+  assert.equal(listed.length, files.length, "the index lists exactly the pages in help/");
 });
 
 test("every link between help pages reaches a listed page, and a heading on it when it names one", () => {

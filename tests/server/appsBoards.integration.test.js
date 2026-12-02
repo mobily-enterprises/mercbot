@@ -60,7 +60,7 @@ test("cards move their records through the gate and its rules; a part that doesn
 
   assert.deepEqual(await move("content/0", acme.id, "Won"), { moved: true });
   assert.equal((await deal(acme.id)).stage, "Won", "the board's card took the column's choice");
-  await assert.rejects(move("content/0", bolt.id, "Won"), { message: /A won deal needs its amount/u }, "the table's rule refuses, with its reason");
+  await assert.rejects(move("content/0", bolt.id, "Won"), { message: "A won deal needs its amount.", code: "apps_rule_refused" }, "the table's rule refuses, with its reason");
   assert.equal((await deal(bolt.id)).stage, "Open", "and the card stays where it was");
   await assert.rejects(move("content/0", bolt.id, "Gone"), { code: "apps_move_invalid" });
 

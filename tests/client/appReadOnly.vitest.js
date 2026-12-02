@@ -43,7 +43,7 @@ describe("a table the person may only read", () => {
     // What the screens offer someone who may change it.
     expect(walk(definition.screens.people.content).find((node) => node.type === "list" && node.rows?.includes("family")).leading?.checkbox).toBeTruthy();
     expect(labels(definition.screens.people, "fab")).toEqual(["Add a person", "Add a person"]);
-    expect(labels(definition.screens.person, "button").filter((label) => /Edit|Remove/u.test(label)).length).toBeGreaterThan(0);
+    expect(labels(definition.screens.person, "button").filter((label) => /Edit|Remove/u.test(label))).toEqual(["Edit", "Remove"]);
     const seen = forWhatTheyMayChange(definition, [{ key: "family", canChange: false }, { key: "notes", canChange: true }]);
     const people = seen.screens.people;
     const list = walk(people.content).find((node) => node.type === "list" && node.rows?.includes("family"));

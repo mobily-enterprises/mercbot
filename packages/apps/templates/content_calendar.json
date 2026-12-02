@@ -469,7 +469,7 @@
           "update"
         ]
       },
-      "code": "// A post as it's saved. Its brand, kind, family and character limit come from its channel, so lists, filters and bots\n// read them on the post; a post without a headline takes its first words; a new one with no status is Queued (a person\n// adding one approves it; a bot adds Drafts). A post can't be queued too long for its channel, without a picture where\n// the channel needs one, or with one where it takes words only. A post that goes out is dated (its day for the charts),\n// and one taken back from Posted loses its dates.\nconst HEADLINE_WORDS = 8;\n\nasync function main(input) {\n  const post = input.record || {};\n  const text = String(post.text || \"\").trim();\n  const title = String(post.title || \"\").trim();\n  if (!title && !text) return { refuse: \"Give the post a headline or some words.\" };\n  const set = {};\n  if (!title) {\n    const words = text.split(/\\s+/);\n    set.title = words.slice(0, HEADLINE_WORDS).join(\" \") + (words.length > HEADLINE_WORDS ? \"…\" : \"\");\n  }\n  const status = post.status || \"Queued\";\n  if (!post.status) set.status = status;\n  const channel = post.channel ? await records.get(\"publishing_channels\", String(post.channel)) : null;\n  const kind = channel && channel.kind ? await records.get(\"publishing_kinds\", String(channel.kind)) : null;\n  set.brand = channel && channel.brand ? String(channel.brand) : null;\n  set.kind = kind ? String(kind.name || \"\") : \"\";\n  set.family = kind ? String(kind.family || \"\") : \"\";\n  const limit = kind && Number(kind.max_characters) > 0 ? Number(kind.max_characters) : null;\n  set.limit = limit;\n  if (status === \"Queued\" || status === \"Typed in\") {\n    const length = [...String(post.text || \"\")].length;\n    if (limit && length > limit) {\n      return { refuse: `Too long for ${kind.name}: ${length} characters, and it takes ${limit}. Shorten it, or keep it as a draft.` };\n    }\n    if (kind && kind.pictures === \"Required\" && !post.picture) return { refuse: `${kind.name} needs a picture: add one before it's queued.` };\n    if (kind && kind.pictures === \"None\" && post.picture) return { refuse: `${kind.name} takes words only: take the picture off before it's queued.` };\n  }\n  if (status === \"Posted\") {\n    if (!post.posted_at) set.posted_at = new Date().toISOString();\n    if (!post.posted_on) set.posted_on = post.posted_at ? String(post.posted_at).slice(0, 10) : today();\n  } else if (input.previous && input.previous.status === \"Posted\") {\n    set.posted_at = null;\n    set.posted_on = null;\n  }\n  return { set };\n}",
+      "code": "// A post as it's saved. Its brand, kind, family and character limit come from its channel, so lists, filters and bots\n// read them on the post; a post without a headline takes its first words; a new one with no status is Queued (a person\n// adding one approves it; a bot adds Drafts). A post can't be queued too long for its channel, without a picture where\n// the channel needs one, or with one where it takes words only. A post that goes out is dated (its day for the charts),\n// dated again when its time is corrected, and one taken back from Posted loses its dates.\nconst HEADLINE_WORDS = 8;\n\nasync function main(input) {\n  const post = input.record || {};\n  const text = String(post.text || \"\").trim();\n  const title = String(post.title || \"\").trim();\n  if (!title && !text) return { refuse: \"Give the post a headline or some words.\" };\n  const set = {};\n  if (!title) {\n    const words = text.split(/\\s+/);\n    set.title = words.slice(0, HEADLINE_WORDS).join(\" \") + (words.length > HEADLINE_WORDS ? \"…\" : \"\");\n  }\n  const status = post.status || \"Queued\";\n  if (!post.status) set.status = status;\n  const channel = post.channel ? await records.get(\"publishing_channels\", String(post.channel)) : null;\n  const kind = channel && channel.kind ? await records.get(\"publishing_kinds\", String(channel.kind)) : null;\n  set.brand = channel && channel.brand ? String(channel.brand) : null;\n  set.kind = kind ? String(kind.name || \"\") : \"\";\n  set.family = kind ? String(kind.family || \"\") : \"\";\n  const limit = kind && Number(kind.max_characters) > 0 ? Number(kind.max_characters) : null;\n  set.limit = limit;\n  if (status === \"Queued\" || status === \"Typed in\") {\n    const length = [...String(post.text || \"\")].length;\n    if (limit && length > limit) {\n      return { refuse: `Too long for ${kind.name}: ${length} characters, and it takes ${limit}. Shorten it, or keep it as a draft.` };\n    }\n    if (kind && kind.pictures === \"Required\" && !post.picture) return { refuse: `${kind.name} needs a picture: add one before it's queued.` };\n    if (kind && kind.pictures === \"None\" && post.picture) return { refuse: `${kind.name} takes words only: take the picture off before it's queued.` };\n  }\n  if (status === \"Posted\") {\n    // A time corrected after it went out moves its day with it.\n    const retimed = Boolean(post.posted_at && input.previous && input.previous.status === \"Posted\" && input.previous.posted_at !== post.posted_at);\n    if (!post.posted_at) set.posted_at = new Date().toISOString();\n    if (!post.posted_on || retimed) set.posted_on = post.posted_at ? String(post.posted_at).slice(0, 10) : today();\n  } else if (input.previous && input.previous.status === \"Posted\") {\n    set.posted_at = null;\n    set.posted_on = null;\n  }\n  return { set };\n}",
       "tests": [
         {
           "name": "a queued post takes its brand, kind and limit from its channel",
@@ -1297,6 +1297,84 @@
               "limit": 280,
               "posted_at": null,
               "posted_on": null
+            }
+          }
+        },
+        {
+          "name": "a posted post whose time is corrected takes its day from the new time",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Out",
+              "text": "Out now.",
+              "channel": "1",
+              "status": "Posted",
+              "posted_at": "2026-06-12T09:00:00.000Z",
+              "posted_on": "2026-06-08"
+            },
+            "previous": {
+              "status": "Posted",
+              "posted_at": "2026-06-08T09:00:00.000Z",
+              "posted_on": "2026-06-08"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "per_week": 3,
+                "handle": "@lanterncoffee",
+                "posted_by": "A bot, by API",
+                "how": "X's API"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21",
+                "per_week": 2
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22",
+                "per_week": 1
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "brand": "10",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280,
+              "posted_on": "2026-06-12"
             }
           }
         }
@@ -4358,7 +4436,11 @@
                 "Winter blend is here",
                 "Lantern on X",
                 "Queued",
-                "25/280"
+                "25/280",
+                "Half-written idea"
+              ],
+              "hides": [
+                "Draft"
               ]
             }
           }
@@ -5044,6 +5126,15 @@
               "shows": [
                 "Copy for another channel"
               ]
+            }
+          },
+          {
+            "press": "Copy",
+            "values": {
+              "ideal_at": "2026-06-12T09:00:00.000Z"
+            },
+            "expect": {
+              "notify": "Pick the channel to copy it to."
             }
           }
         ]

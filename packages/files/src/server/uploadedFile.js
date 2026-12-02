@@ -54,14 +54,20 @@ async function opened(stream) {
  * comes, as it is without a checker. A file over the limit is refused (413) before it's checked; one written as it came
  * is the caller's to refuse once its stream is `truncated`. One that stops partway (its connection lost, or the person
  * pressed Cancel) leaves nothing: what was written of it goes (the person, 28 Nov: a cancelled upload stayed, cut short).
+ * It's written only where nothing is: a name taken meanwhile, by a file or a link, is refused (409 files_destination_taken).
  * @param {import("node:stream").Readable & { truncated?: boolean }} stream the multipart reader's file stream
  * @param {{ target: string, media: { on: boolean, check: Function }, item: Omit<import("@local/account/server/types").MediaItem, "bytes" | "mime"> }} where
  */
 export async function writeUpload(stream, { target, media, item }) {
   const write = async (from) => {
     await fs.promises.mkdir(path.dirname(target), { recursive: true });
+    // Only where nothing is: a link a bot's command made at the name is never followed, nor anything there replaced.
+    const file = await fs.promises.open(target, "wx").catch((error) => {
+      if (error?.code !== "EEXIST") throw error;
+      throw new FilesError(409, "A file of that name arrived there at the same moment. Try again.", { code: "files_destination_taken" });
+    });
     try {
-      await pipeline(from, fs.createWriteStream(target));
+      await pipeline(from, file.createWriteStream());
     } catch (error) {
       await fs.promises.rm(target, { force: true });
       throw error;

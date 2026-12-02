@@ -73,3 +73,19 @@ test("a drafted template keeps its records in the home's tables, never a sheet",
   const tables = { ...body, skills: [{ ...body.skills[0], instructions: "1. Ask what pieces are due.\n2. Add each piece to the home's tables." }] };
   assert.deepEqual(readDraft(JSON.stringify(tables), taken).problems, []);
 });
+
+// A home's templates are written as Mercbot's own are since D-203: a greeting that asks nothing, Getting started first,
+// no interview, a must-know fact asked just before the task that needs it, and a routine offered once, after a first
+// good result.
+test("the drafting call is told to write a bot that introduces itself and gets to work, with no interview", () => {
+  const system = draftSystem(new Set(LIBRARY_TAGS));
+  for (const rule of [
+    "who it is and what it does in a sentence or two, then two or three quoted examples of what to say to it. It asks nothing.",
+    "The first is named \"Getting started\": what the bot needs to know and when it asks, since it never interviews a new person",
+    "the bot starts with whatever the person asks, straight away, and learns as it goes; Getting started begins \"There is no interview.\"",
+    "a fact it must know before acting (an allergy, a spending limit) asked just before the task that needs it",
+    "one question at a time, only when the task can't go on without it",
+    "each routine offered once, after a first piece of work the person is happy with, and made only on their yes"
+  ]) assert.ok(system.includes(rule), rule);
+  assert.doesNotMatch(system, /setup interview|Setup interview|created paused/u);
+});

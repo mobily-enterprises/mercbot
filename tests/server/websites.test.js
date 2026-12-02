@@ -166,7 +166,7 @@ test("a website not set up by someone who runs the copy is read back only on the
     : publicFetch()(address, init));
   for (const url of [here, `http://localhost:${port}/party/`, "http://10.20.30.40/party/", "http://169.254.169.254/latest/meta-data/",
     `http://[::1]:${port}/party/`, redirecting(here), redirecting(`http://localhost:${port}/party/`), redirecting("http://169.254.169.254/latest/")]) {
-    const answer = await checkAnswer(url, "stamp-3", { guarded: true, get: internet, seconds: 2 });
+    const answer = await checkAnswer(url, "stamp-3", { guarded: true, get: internet });
     assert.deepEqual([answer.ok, answer.code], [false, "websites_check_private"], url);
     assert.match(answer.message, /^The page was uploaded, but \S+ leads to a private network address, which Mercbot reads only for a website set up by someone who runs this copy\./u);
   }

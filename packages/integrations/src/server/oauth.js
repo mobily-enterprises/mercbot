@@ -12,7 +12,9 @@ export const PROVIDERS = Object.freeze({
     server: {
       issuer: "https://accounts.google.com",
       authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth",
-      token_endpoint: "https://oauth2.googleapis.com/token"
+      token_endpoint: "https://oauth2.googleapis.com/token",
+      // Where a removed account's permission is withdrawn (connections.withdraw).
+      revocation_endpoint: "https://oauth2.googleapis.com/revoke"
     },
     scopes: ["https://www.googleapis.com/auth/userinfo.email"],
     // A long-lived permission, and the consent screen every time so Google always sends one. The account chooser comes

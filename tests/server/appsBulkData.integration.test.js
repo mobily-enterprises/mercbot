@@ -93,7 +93,7 @@ test("bots export, import and change many records through CSV files", async (con
     assert.deepEqual(rows.map((row) => row.slice(1)).sort(), [["Acme", "Active", "1250.5"], ["Bolt", "Paused", "10"], ["Cog", "Active", ""]]);
     const filtered = await run(tools.dataExport, { table: "suppliers", where: 'status == "Active"', path: "/files/chat/active.csv" });
     assert.equal(filtered.rows, 2);
-    assert.match((await run(tools.dataExport, { table: "suppliers", where: 'stauts == "x"' })).error, /field/u);
+    assert.deepEqual(await run(tools.dataExport, { table: "suppliers", where: 'stauts == "x"' }), { error: "The formula uses a field that doesn't exist." });
 
     // Bolt becomes Active and keeps its spend (an empty cell changes nothing); Cog is marked obsolete.
     const byName = Object.fromEntries(rows.map((row) => [row[1], row[0]]));
@@ -132,14 +132,14 @@ test("bots export, import and change many records through CSV files", async (con
     const imported = await run(kids.dataImport, { table: "family", path: "/files/chat/family.csv" });
     assert.match(imported.error, /may read family but not change it/u, "no import into a table they only read");
     assert.match((await run(kids.dataChangeMany, { table: "family", path: "/files/chat/family.csv" })).error, /may read family but not change it/u, "no changes either");
-    assert.ok((await run(kids.dataExport, { table: "secrets" })).error, "nor an export of a table they can't read");
+    assert.deepEqual(await run(kids.dataExport, { table: "secrets" }), { error: "Secrets is private: only owners and admins can see its records." }, "nor an export of a table they can't read");
   });
 
   await test("a command's mercbot-data reaches the same actions, and no more rows than a command may write", async () => {
     const bulk = createBulkData({ apps, ctx: botGateCtx({ directory: records.directory, call, botId }).ctx, call });
     const handle = commandDataHandler(bulk);
     const listed = await handle({ method: "GET", path: "/tables" });
-    assert.ok(listed.json.tables.some((table) => table.table === "suppliers"), JSON.stringify(listed));
+    assert.deepEqual(listed.json.tables.map((table) => table.table), ["suppliers", "family", "secrets"], JSON.stringify(listed));
     const exported = await handle({ method: "GET", path: "/tables/suppliers/export", query: { where: 'status == "Active"' } });
     assert.equal(exported.status, 200);
     assert.equal(parse(exported.text).length, 3, "a header and the two Active suppliers");
@@ -163,18 +163,22 @@ test("bots export, import and change many records through CSV files", async (con
     await registry.createTable(owner, { key: "contacts", fields: [{ key: "name", type: "text", required: true }] }, call);
     await put("many.csv", [["name"], ...Array.from({ length: 1200 }, (_value, index) => [`Person ${index}`])]);
     assert.equal((await run(tools.dataImport, { table: "contacts", path: "/files/chat/many.csv" })).imported, 1200);
-    await registry.createTable(owner, { key: "few", fields: [{ key: "name", type: "text", required: true }] }, call);
-    await put("few.csv", [["name"], ...Array.from({ length: 100 }, (_value, index) => [`Person ${index}`])]);
-    await run(tools.dataImport, { table: "few", path: "/files/chat/few.csv" });
-    // 100 records are one page of 200, 1,200 are six: each page past the first costs no more than the whole small export.
+    for (const [key, count] of [["few", 100], ["pair", 200]]) {
+      await registry.createTable(owner, { key, fields: [{ key: "name", type: "text", required: true }] }, call);
+      await put(`${key}.csv`, [["name"], ...Array.from({ length: count }, (_value, index) => [`Person ${index}`])]);
+      await run(tools.dataImport, { table: key, path: `/files/chat/${key}.csv` });
+    }
+    // Pages of 200, read until one comes short: 100 records take one read, 200 two (the second empty), 1,200 seven. Each
+    // read past the first costs what the second did, however many records the table holds.
     const small = await queriesDuring(knex, () => run(tools.dataExport, { table: "few", path: "/files/chat/few-out.csv" }));
+    const two = await queriesDuring(knex, () => run(tools.dataExport, { table: "pair", path: "/files/chat/pair-out.csv" }));
     let big = null;
     const many = await queriesDuring(knex, async () => (big = await run(tools.dataExport, { table: "contacts", path: "/files/chat/many-out.csv" })));
     assert.equal(big.rows, 1200);
-    assert.ok(many <= small * 6, `${many} statements for 1,200 records, ${small} for 100`);
+    assert.equal(many - small, 6 * (two - small), `${many} statements for 1,200 records, ${two} for 200, ${small} for 100`);
 
-    // A change writes each record it names, so its statements follow those rows: the same few for each, whatever the
-    // table holds (1,200 here), with the pages' checks and the table's links read once a page, never per row.
+    // A change reads the records it names, their links and checks once, and writes them together: the same statements
+    // for 1 changed row as for 100, whatever the table holds (1,200 here).
     const rows = (await sheet("/files/chat/many-out.csv")).slice(1);
     const changeOf = async (count, name) => {
       await put(name, [["id", "name"], ...rows.slice(0, count).map(([id], index) => [id, `Changed ${name} ${index}`])]);
@@ -183,8 +187,9 @@ test("bots export, import and change many records through CSV files", async (con
       assert.equal(result.changed, count, JSON.stringify(result));
       return statements;
     };
+    const one = await changeOf(1, "one.csv");
     const ten = await changeOf(10, "ten.csv");
     const hundred = await changeOf(100, "hundred.csv");
-    assert.ok(hundred <= ten * 10 + 20, `${hundred} statements for 100 changed rows, ${ten} for 10: no more for each row as more go`);
+    assert.deepEqual([ten, hundred], [one, one], `${hundred} statements for 100 changed rows, ${ten} for 10, ${one} for 1`);
   });
 });

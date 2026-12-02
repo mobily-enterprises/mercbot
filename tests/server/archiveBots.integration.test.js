@@ -30,7 +30,9 @@ test("a bot is archived for everyone and unarchived as it was, by its maker and 
   assert.ok(archived.archivedAt, "Ben made Pulse, so he archives it");
   assert.equal(archived.archivedBy, "you");
   const seenByAnna = (await kit.botList.listBots(as("anna"))).bots.find((entry) => entry.id === pulse);
-  assert.ok(seenByAnna.archivedBy && seenByAnna.archivedBy !== "you", "Anna sees who archived it");
+  const bensName = (await kit.records.chats.names([ben], as("anna"))).get(ben);
+  assert.ok(bensName, "the test database's second user has a name");
+  assert.equal(seenByAnna.archivedBy, bensName, "Anna sees who archived it");
   assert.equal(seenByAnna.canArchive, true, "and, an owner, may unarchive it");
   assert.equal((await kit.botList.listBots(as("ben"))).bots.find((entry) => entry.id === chef).canArchive, false);
   await assert.rejects(kit.settings.updateBot(pulse, { name: "Renamed" }, as("ben")), { statusCode: 409, code: "bots_bot_archived" });
@@ -53,8 +55,14 @@ test("the home's main bot and its Builder aren't archived, each saying what to d
   const main = await bot("Mercbot", { is_main: true });
   const builder = await bot("Builder");
   kit.builder.id = builder;
-  await assert.rejects(kit.archive.archiveBot(main, as("anna")), { statusCode: 409, code: "bots_archive_main", message: /Make another bot the main bot in Settings first/u });
-  await assert.rejects(kit.archive.archiveBot(builder, as("anna")), { statusCode: 409, code: "bots_archive_builder", message: /Make another bot the Builder in Settings first\./u });
+  await assert.rejects(kit.archive.archiveBot(main, as("anna")), {
+    statusCode: 409, code: "bots_archive_main",
+    message: "Mercbot is this home's main bot, so it can't be archived. Make another bot the main bot in Settings first."
+  });
+  await assert.rejects(kit.archive.archiveBot(builder, as("anna")), {
+    statusCode: 409, code: "bots_archive_builder",
+    message: "Builder builds this home's apps, so it can't be archived. Make another bot the Builder in Settings first."
+  });
   assert.equal((await kit.botList.listedBot(builder, as("anna"))).isBuilder, true);
 });
 
@@ -133,6 +141,7 @@ test("a bot archived or deleted where it leads passes the lead to the next bot, 
 test("the Team list reads the same statements however many bots are archived", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { ben, as, bot } = await seedHome(knex, context);
+  const bensName = (await kit.records.chats.names([ben], as("anna"))).get(ben);
   const archive = async (count) => {
     for (let index = 0; index < count; index++) await bot(`Old ${index}`, { archived_at: new Date(), archived_by: ben });
   };
@@ -143,7 +152,7 @@ test("the Team list reads the same statements however many bots are archived", a
   assert.equal(await count(), few);
   const listed = (await kit.botList.listBots(as("anna"))).bots;
   assert.equal(listed.filter((entry) => entry.archivedAt).length, 12);
-  assert.ok(listed.every((entry) => entry.archivedBy && entry.archivedBy !== "you"));
+  assert.deepEqual([...new Set(listed.map((entry) => entry.archivedBy))], [bensName], "each says Ben archived it");
 });
 
 test("a deleted bot that was a room's only bot leaves its routines there waiting, paused, for the next bot (D-197)", async (context) => {

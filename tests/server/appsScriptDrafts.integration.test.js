@@ -67,7 +67,7 @@ test("scripts are the draft's until it's published; a version's scripts come bac
   const draftId = (await apps.find("notes", options)).draftVersionId;
   const practice = await practices.of(app, draftId, options);
   const previewCtx = { ...ctx, via: { kind: "screen", appId: app.id }, practice };
-  await assert.rejects(gate.create(previewCtx, "notes", { text: "gold" }), /No gold here/u, "the preview keeps the draft's rule");
+  await assert.rejects(gate.create(previewCtx, "notes", { text: "gold" }), { message: "No gold here.", code: "apps_rule_refused" }, "the preview keeps the draft's rule");
   await apps.publish(owner, "notes", {}, options);
-  await assert.rejects(gate.create(ctx, "notes", { text: "gold" }), /No gold here/u, "published, every save keeps it");
+  await assert.rejects(gate.create(ctx, "notes", { text: "gold" }), { message: "No gold here.", code: "apps_rule_refused" }, "published, every save keeps it");
 });

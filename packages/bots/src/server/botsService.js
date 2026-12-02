@@ -58,11 +58,7 @@ import { createBotTeaching } from "./botTeaching.js";
  * @param {(system: string, messages: Array<{ role: string, content: string }>) => Promise<string>} [dependencies.writeNote]
  *   the model's answer to the one call writing a hand-over note, for Continue with others (D-114)
  * @param {(system: string, content: string) => Promise<string>} [dependencies.writeMemory] replaces a digest's model call (D-113)
- * @param {Partial<typeof import("./roomsMemory.js").ROOMS_MEMORY_LIMITS>} [dependencies.memoryLimits] limits over the rooms memory's own
  * @param {(input: { previous: string, text: string }) => Promise<string>} [dependencies.summarize] replaces the summary's model call
- * @param {import("./types.js").SummaryLimits} [dependencies.compactionLimits] replaces the summary limits
- * @param {Partial<typeof import("./botRequests.js").REQUEST_LIMITS>} [dependencies.requestLimits] limits over the requests' own
- * @param {Partial<typeof import("@jskit-ai/agent-runtime/server").GOAL_LIMITS>} [dependencies.goalLimits] limits over the goals' own
  */
 export function createBotsService({
   records,
@@ -88,11 +84,7 @@ export function createBotsService({
   writePlan = writeWith(model),
   writeNote = writeNoteWith(model),
   writeMemory,
-  memoryLimits,
-  summarize,
-  compactionLimits,
-  requestLimits,
-  goalLimits
+  summarize
 }) {
   // One queue of work left running after a request answers (summaries, teaching, indexing): drain waits for all of it.
   const background = createBackgroundWork();
@@ -105,8 +97,7 @@ export function createBotsService({
     model,
     meter,
     background,
-    write: writeMemory,
-    limits: memoryLimits
+    write: writeMemory
   });
   // Chats and their members (D-112, R2): the chat routes' service, and every chat a turn answers with.
   // Archiving a chat pauses its work with the turns' pauseWork; the turns are made after, as they answer with these chats.
@@ -151,10 +142,7 @@ export function createBotsService({
     reply,
     checkClaims,
     activity,
-    summarize,
-    compactionLimits,
-    requestLimits,
-    goalLimits
+    summarize
   });
   // A sign-in finishing on this server marks the connect follow-ups it reaches, as it is saved, and starts them here.
   integrations.connections.whenConnected(turns.connectFollowUps.connected);

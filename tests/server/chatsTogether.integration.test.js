@@ -172,8 +172,9 @@ test("a message that mentions people and a bot calls only that bot, marks only t
 
   await chat.reply(family, { afterMessageId: sent.id }, undefined, as(anna));
   await drain();
-  assert.deepEqual(deciding.calls.map((call) => call.bot), ["Pulse"], "Chef was called; Pulse, which wasn't, read it and decided");
-  assert.deepEqual(turns.map((turn) => turn.bot), ["Chef"], "only Chef answers; Pulse passed");
+  // A message that calls a bot is for that bot alone (D-193, amending D-129): Pulse, which joins in, stays out of it.
+  assert.deepEqual(deciding.calls.map((call) => call.bot), [], "Chef was called, so Pulse doesn't even decide");
+  assert.deepEqual(turns.map((turn) => turn.bot), ["Chef"], "only Chef answers");
 });
 
 test("a person's mention reads as \"@Name\" in everything the memory reads: since then, recall, read_chat and the digest", async (context) => {

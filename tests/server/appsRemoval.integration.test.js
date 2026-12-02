@@ -43,12 +43,12 @@ test("removing a field asks, then removes it everywhere in one save", async (con
   // The data is kept; writes to the field are refused by the gate and by storage itself.
   const kept = await gate.get(ctx, "deals", won.id);
   assert.equal(kept[status.id], "Won");
-  await assert.rejects(gate.update(ctx, "deals", won.id, { [status.id]: "Lost" }), /removed/u);
+  await assert.rejects(gate.update(ctx, "deals", won.id, { [status.id]: "Lost" }), { message: "Status has been removed and can't be changed.", code: "apps_field_removed" });
   const api = await anyapi.instanceFor(workspaceId);
-  await assert.rejects(api.resources[deals.id].patch({ id: won.id, data: { [status.id]: "Lost" } }), /retired|validation/iu);
-  await assert.rejects(apps.removeField(person, status.id, options), /already been removed/u);
+  await assert.rejects(api.resources[deals.id].patch({ id: won.id, data: { [status.id]: "Lost" } }), { message: `Field '${status.id}' is retired and accepts no new values`, code: "REST_API_VALIDATION" });
+  await assert.rejects(apps.removeField(person, status.id, options), { message: "Status has already been removed.", code: "apps_field_already_removed" });
 
   const audit = await knex("audit_events").where({ workspace_id: workspaceId, action: "schema" }).orderBy("id", "desc").first();
   assert.equal(audit.changes.removedField.label, "Status");
-  assert.equal(audit.changes.affected.length, 2);
+  assert.deepEqual(audit.changes.affected, [{ app: "Sales", changes: 2, version: 2, widened: 1 }, { app: "Sales", changes: 2, version: "draft", widened: 1 }]);
 });

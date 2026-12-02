@@ -15,16 +15,22 @@ import { nextTick, ref } from "vue";
  *   openSettings: (section?: string) => void,
  *   setTheme: (theme: string) => void,
  *   showDetails: () => void,
- *   actions: Record<string, () => void>
- * }} options
+ *   actions: Record<string, () => void>,
+ *   reportFailure: import("../../types.js").ReportFailure
+ * }} options `reportFailure` says when a found message's pages didn't come
  */
-export function usePaletteRunner({ selectChat, openDirect, openMember, showPage, store, chatPanel, openApp, openSettings, setTheme, showDetails, actions }) {
+export function usePaletteRunner({ selectChat, openDirect, openMember, showPage, store, chatPanel, openApp, openSettings, setTheme, showDetails, actions, reportFailure }) {
   const foundFile = ref(null);
 
   async function openMessage({ chatId, id }) {
     selectChat(String(chatId));
     // A chat opens on its newest page; a message further back brings the pages down to it.
-    await store.loadThrough(String(chatId), id);
+    try {
+      await store.loadThrough(String(chatId), id);
+    } catch (error) {
+      reportFailure("Older messages didn't load.", error);
+      return;
+    }
     await nextTick();
     chatPanel.value?.showMessage(id);
   }

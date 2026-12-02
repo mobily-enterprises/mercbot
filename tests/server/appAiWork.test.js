@@ -139,10 +139,50 @@ test("a picture is checked, made and saved into the record's files field; refusa
   const notAllowed = parts({ env: IMAGES, checks: { prompt: { verdict: "block", notice: "not that" } } });
   await notAllowed.work.run(job);
   assert.equal(notAllowed.seen.attached.length, 0);
-  assert.match(notAllowed.seen.failed[0], /^Otto couldn't make the picture: /u);
+  // What the app's Logic tab shows the person: the checker's own sentence, in place of Mercbot's.
+  assert.deepEqual(notAllowed.seen.failed, ["Otto couldn't make the picture: not that"]);
 
   const notSetUp = parts({ env: { AI_IMAGES_PROVIDER: "", AI_IMAGES_API_KEY: "" } });
   await notSetUp.work.run(job);
-  assert.equal(notSetUp.seen.failed.length, 1);
+  assert.deepEqual(notSetUp.seen.failed, ["Otto couldn't make the picture: Pictures aren't set up on this copy of Mercbot."]);
   assert.equal(notSetUp.seen.attached.length, 0);
+});
+
+// Each refusal of a picture job is for the person who reads it in the app's Logic tab: what happened, after the same
+// "<Bot> couldn't make the picture:", never what the bot is told to say.
+test("a picture job's every refusal says plainly, to the person, why its bot couldn't make the picture", async (context) => {
+  const original = globalThis.fetch;
+  let answer = null;
+  globalThis.fetch = async () => answer();
+  context.after(() => {
+    globalThis.fetch = original;
+  });
+  const job = { id: "72", kind: "ai_picture", workspaceId: "11", userId: "12", botId: "5", appId: "a1", prompt: "A red kite", steps: [{ table: "emails", id: "1", into: "drawing", done: false }] };
+  const failed = async (options) => {
+    const made = parts({ env: IMAGES, ...options });
+    await made.work.run(job);
+    assert.equal(made.seen.attached.length, 0);
+    return made.seen.failed;
+  };
+  const drawn = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PICTURE.toString("base64") } }] } }] }), { status: 200 });
+  answer = drawn;
+  assert.deepEqual(await failed({ checks: { prompt: { verdict: "block", notice: null } } }), [
+    "Otto couldn't make the picture: That picture can't be made from this description, so none was made."
+  ]);
+  assert.deepEqual(await failed({ checks: { prompt: { verdict: "unavailable", notice: null } } }), [
+    "Otto couldn't make the picture: Pictures can't be checked right now, so none was made. Try again in a few minutes."
+  ]);
+  assert.deepEqual(await failed({ checks: { picture: { verdict: "block", notice: null } } }), [
+    "Otto couldn't make the picture: The picture that was made can't be shown, so it wasn't kept."
+  ]);
+  assert.deepEqual(await failed({ checks: { picture: { verdict: "unavailable", notice: null } } }), [
+    "Otto couldn't make the picture: The picture can't be checked right now, so it wasn't kept or shown. Try again in a few minutes."
+  ]);
+  assert.deepEqual(await failed({ checks: { picture: { verdict: "block", notice: "Not on this copy." } } }), ["Otto couldn't make the picture: Not on this copy."]);
+  answer = () => new Response(JSON.stringify({ error: { message: "Quota exceeded, limit: 0" } }), { status: 429 });
+  assert.deepEqual(await failed({}), [
+    "Otto couldn't make the picture: Making pictures isn't switched on for this copy of Mercbot yet: the picture service's billing isn't set up."
+  ]);
+  answer = drawn;
+  assert.deepEqual(await failed({ refuse: "This home's credit has run out." }), ["Otto couldn't make the picture: This home's credit has run out."]);
 });

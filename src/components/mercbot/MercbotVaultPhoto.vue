@@ -107,7 +107,7 @@ async function chooseFile(event) {
     </div>
     <p v-if="reading" class="mb-photo__note" role="status">Reading the photo…</p>
     <p v-else-if="error" class="mb-photo__error" role="alert">{{ error }}</p>
-    <p v-else class="mb-photo__note">A photo of a business card, a letter or another document. Google's Gemini reads it; Mercbot doesn't keep the photo.</p>
+    <p v-else class="mb-photo__note">A photo of a business card, a letter or another document. The pictures AI reads it; Mercbot doesn't keep the photo.</p>
   </div>
 </template>
 

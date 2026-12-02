@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { RUN_LIMITS } from "@jskit-ai/agent-runtime/server";
 import { RunTakenOver } from "../../packages/bots/src/server/runLease.js";
+import { moduleClock } from "../support/moduleClock.mjs";
 import { sharedNotices, startChatTurns } from "../support/botDoubles.mjs";
 import { testBot } from "./testHome.js";
 import { memberOptions } from "../support/botRecords.mjs";
@@ -178,6 +180,8 @@ test("a reply's run gives up its steps as the reply is posted, so a server that 
   await knex("agent_runs").where({ conversation_id: seatId }).del();
 });
 
+const RUN_LEASE_FILE = "bots/src/server/runLease.js";
+
 /** Waits for `ready()`, a few milliseconds at a time, failing after `most` tries. */
 async function until(ready, what, most = 400) {
   for (let tries = 0; tries < most; tries += 1) {
@@ -221,24 +225,23 @@ test("a reply whose run another server took over, once its own server stalled pa
     await second;
     return { text: "The answer of the server that took it over.", transcript: [] };
   };
-  // This server beats every 300 ms, so its heartbeat finds the run taken over within a beat.
-  const { knex, as, userId, bot, service, drain, seatId } = await setup(context, reply, { runLimits: { staleSeconds: 60, heartbeatMs: 300 } });
+  const { knex, as, userId, bot, service, drain, seatId } = await setup(context, reply);
   const other = await startChatTurns(context, { reply });
+  // Each reply's heartbeat (its lease, runLease.js) beats only when the test moves its clock, at its real length.
+  const clock = moduleClock(context, RUN_LEASE_FILE);
   mine = bot.id;
   const sent = await service.chat.sendMessage(bot.conversation_id, { text: "What files do I have?", clientId: `t-${Date.now()}` }, as(userId));
   const replying = service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
   await until(() => passes.length === 1, "the first server's reply started");
   const claimed = await knex("agent_runs").where({ conversation_id: seatId }).first();
   const startOf = (run) => (run ? new Date(run.started_at).getTime() : null);
-  // This server stalls past the staleness: to the other its heartbeat looks old, and between this one's beats the other
-  // takes the run over and carries the reply on.
-  await until(async () => {
-    if (startOf(await knex("agent_runs").where({ conversation_id: seatId }).first()) === startOf(claimed)) {
-      await knex("agent_runs").where({ conversation_id: seatId }).update({ heartbeat_at: knex.raw("now() - interval '5 minutes'") });
-      await other.turns.resumeStalled();
-    }
-    return passes.length === 2;
-  }, "the other server took the run over");
+  // This server stalls past the staleness (its heartbeat doesn't beat): to the other its run looks stale, and the other
+  // takes it over and carries the reply on.
+  await knex("agent_runs").where({ conversation_id: seatId }).update({ heartbeat_at: knex.raw("now() - interval '5 minutes'") });
+  await other.turns.resumeStalled();
+  await until(() => passes.length === 2, "the other server took the run over");
+  // This server's next heartbeat finds its run taken over.
+  await clock.advance(RUN_LIMITS.heartbeatMs);
   await first;
   const afterFirst = await knex("agent_runs").where({ conversation_id: seatId }).first();
   answerSecond();

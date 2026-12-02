@@ -233,3 +233,43 @@ test("a command's computation is opened a block at a time: refused, none starts,
   await assert.rejects(shell.start({ place, workspaceId, botId, userId, why: "test", script: "echo nowhere" }), /chatBotId is needed/u);
   assert.equal(await knex("shell_runs").where({ workspace_id: workspaceId, script: "echo nowhere" }).first(), undefined);
 });
+
+test("a command waiting for a turn when its server shuts down never starts, and is told why", { skip: SKIP }, async (context) => {
+  const knex = await connectTestDatabase();
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-shell-drain-"));
+  const userId = String((await knex("users").first())?.id);
+  const [home] = await knex("workspaces").insert({ slug: `shell-drain-${Date.now()}`, name: "Shell drain", owner_user_id: userId, is_personal: false }).returning("id");
+  const workspaceId = String(home.id ?? home);
+  const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: workspaceId, name: "Shelly", color: "#1E86FC" }).returning("id");
+  const botId = String(bot.id ?? bot);
+  // The bot in two chats: two seats, whose commands don't wait for each other, only for this server's one turn.
+  const [first, second] = [await seedChat(knex, { homeId: workspaceId, kind: "public", people: [userId], bots: [botId] }), await seedChat(knex, { homeId: workspaceId, kind: "public", people: [userId], bots: [botId] })];
+  context.after(async () => {
+    await knex("workspaces").where({ id: workspaceId }).del();
+    await knex.destroy();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const { shell } = await startShell(knex, context, { store, limits: { ...LIMITS, perServer: 1 } });
+  const go = (chat, script) => shell.start({
+    place: store.placeFor({ homeId: workspaceId, chatId: chat.id, chatKind: "public", botId }),
+    workspaceId, botId, chatBotId: chat.chatBotIds.get(botId), userId, why: "test", script, foregroundSeconds: 60, maxSeconds: 60
+  });
+
+  const running = go(first, "touch /files/chat/started; sleep 30");
+  const started = path.join((await store.prepare(store.placeFor({ homeId: workspaceId, chatId: first.id, chatKind: "public", botId }))).chat, "started");
+  while (!(await fs.access(started).then(() => true, () => false))) await new Promise((resolve) => setImmediate(resolve));
+  const waiting = go(second, "echo started > /files/chat/second.txt");
+  // Its record is written before it waits for the turn.
+  while (!(await knex("shell_runs").where({ workspace_id: workspaceId, script: "echo started > /files/chat/second.txt" }).first())) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  await shell.drain();
+  const [ran, queued] = await Promise.all([running, waiting]);
+  assert.deepEqual([ran.status, ran.stopped], ["stopped", "It was stopped because its server shut down."]);
+  assert.deepEqual([queued.status, queued.stopped, queued.output, queued.changed], ["stopped", "It was stopped because its server shut down.", "", []]);
+  const secondFolder = (await store.prepare(store.placeFor({ homeId: workspaceId, chatId: second.id, chatKind: "public", botId }))).chat;
+  assert.deepEqual(await fs.readdir(secondFolder), [], "it never ran");
+  const record = await knex("shell_runs").where({ id: queued.run }).first();
+  assert.equal(record.status, "stopped", "its record says so");
+});

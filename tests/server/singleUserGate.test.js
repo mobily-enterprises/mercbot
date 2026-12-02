@@ -4,8 +4,10 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { Writable } from "node:stream";
 import test from "node:test";
 import Fastify from "fastify";
+import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
 import { checkSingleUserHost, cookieOf, refusalOf, singleUserServer } from "../../packages/single-user/src/server/gate.js";
 import { keyFile, keyMatches, loadKey } from "../../packages/single-user/src/server/key.js";
 
@@ -111,6 +113,53 @@ test("there's no sign-in, registration, sign-out, password, members or invitatio
   for (const url of ["/api/w/home/members", "/api/w/home/members?limit=100", "/api/w/home/members?limit=100&cursor=c2", "/api/w/home/roles", "/api/session", "/api/settings"]) {
     assert.equal(refused({ url }), null, url);
   }
+});
+
+// The screen's websocket reads its address as a URL (vncBridge.js), which resolves dots and backslashes, so a route that
+// proves itself can't stand in front of one that doesn't.
+test("an address that leaves a route that proves itself once its dots are resolved needs the key", () => {
+  const own = `http://${OWN}`;
+  for (const [url, upgrade] of [
+    [`/api/computer-cdp/${key}/../../computer-vnc?ticket=t`, true], ["/api/computer-cdp\\..\\computer-vnc?ticket=t", true], ["/api/computer-cdp/%2e%2e/computer-vnc?ticket=t", true],
+    ["/api/pages/x/../../w/home/vault", false], ["/api/health/../w/home/vault", false], ["/api/pages/./../session", false]
+  ]) {
+    assert.equal(refused({ url, cookie: "", origin: own }, upgrade), 401, url);
+  }
+  // Dots inside a name are no step up.
+  assert.equal(refused({ url: "/api/pages/frame-token/plan..v2.html", cookie: "" }), null);
+});
+
+// Fastify's router decodes an address's escapes before it finds the route, so /api/%6Cogin reaches /api/login.
+test("a route that isn't there stays unreachable with its address's letters escaped", () => {
+  const own = `http://${OWN}`;
+  for (const [method, url] of [
+    ["POST", "/api/%6Cogin"], ["POST", "/api/%72egister"], ["GET", "/api/w/home/%69nvites"], ["DELETE", "/api/w/home/%6Dembers/5"],
+    ["POST", "/api/settings/%73ecurity/change-password"], ["GET", "/api/workspace/%69nvitations/pending"]
+  ]) {
+    assert.equal(refused({ method, url, origin: own }), 404, `${method} ${url}`);
+  }
+  // A malformed escape is left to the router, which refuses it.
+  assert.equal(refused({ url: "/api/w/home/%zz" }), null);
+});
+
+test("the request log never holds the key /open takes", async (context) => {
+  const lines = [];
+  const stream = new Writable({
+    write(chunk, _encoding, done) {
+      lines.push(String(chunk));
+      done();
+    }
+  });
+  const app = Fastify({ logger: { ...buildLoggerOptions({}), stream } });
+  app.get("/open", async () => "opened");
+  context.after(() => app.close());
+  for (const url of [`/open?key=${key}`, `/open?x=1&key=${key}`, `/open?key=${key}&x=1`]) {
+    assert.equal((await app.inject({ method: "GET", url })).statusCode, 200);
+  }
+  assert.ok(lines.some((line) => line.includes('"url":"/open?key=…"')), lines.join(""));
+  assert.ok(lines.some((line) => line.includes('"url":"/open?x=1&key=…"')), lines.join(""));
+  assert.ok(lines.some((line) => line.includes('"url":"/open?key=…&x=1"')), lines.join(""));
+  assert.equal(lines.filter((line) => line.includes(key)).length, 0, lines.join(""));
 });
 
 test("the key is 32 random bytes in a file only the person can read, compared exactly", () => {

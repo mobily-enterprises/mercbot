@@ -80,12 +80,18 @@ export function createChatRoutines({ records }) {
     });
   }
 
-  /** A chat's routines, its bots' and those waiting there with no bot, for anyone who can open it (404 otherwise). */
-  async function routinesIn(chatId, options) {
+  /**
+   * A chat's routines, its bots' and those waiting there with no bot, for anyone who can open it (404 otherwise). With
+   * `botId`, that bot's routines there alone, as its card in the chat shows them.
+   */
+  async function routinesIn(chatId, options, { botId = null } = {}) {
     const chat = await chats.get(chatId, options);
-    const seats = await directory.botsInChat(chat.id, options);
+    const seats = (await directory.botsInChat(chat.id, options)).filter((seat) => botId == null || String(seat.botId) === String(botId));
     const byId = new Map(seats.map((seat) => [seat.id, { botId: seat.botId, chatId: String(chat.id) }]));
-    const [ofBots, waiting] = await Promise.all([work.routinesIn([...byId.keys()], options), work.waitingIn(chat.id, options)]);
+    const [ofBots, waiting] = await Promise.all([
+      work.routinesIn([...byId.keys()], options),
+      botId == null ? work.waitingIn(chat.id, options) : []
+    ]);
     return { routines: await shown([...ofBots, ...waiting], byId, options) };
   }
 

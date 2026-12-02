@@ -36,7 +36,10 @@ test("an app on the old home maintenance takes the new template and keeps every 
 
   const result = await home.apps.takeTemplateUpdate(app.slug, ctx.actor, home.options);
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
-  assert.deepEqual(await read(), before, "every record exactly as it was");
+  // Each job exactly as it was, with the dates a tick keeps for its Undo new and empty.
+  const jobs = (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "home_jobs");
+  const kept = Object.fromEntries(["done_before", "due_before"].map((key) => [jobs.fields.find((field) => field.key === key).id, null]));
+  assert.deepEqual(await read(), { home_jobs: before.home_jobs.map((record) => ({ ...record, ...kept })) }, "every record exactly as it was");
   const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
   const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
   assert.deepEqual(await shown("jobs", "home_jobs_shown", "task"), ["Alarms", "Boiler"]);

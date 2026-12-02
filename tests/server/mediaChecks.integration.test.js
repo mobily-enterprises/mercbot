@@ -73,7 +73,7 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     },
     checkText: async () => ({ verdict: "allow" })
   };
-  const server = (timing = {}) => createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: resources.mediaChecks, systemContext, store, timing });
+  const server = () => createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: resources.mediaChecks, systemContext, store });
   const checks = server();
   const cat = await save("cat.png", PICTURE);
   const dog = await save("dog.mp4", MP4);
@@ -101,7 +101,7 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
       ["saved_file", "/files/chat/dog.mp4", "52", userId, "5", 0]
     ]);
     assert.deepEqual(queued[0].place, place);
-    assert.ok(queued.every((row) => row.wait <= 0), "each may be taken at once");
+    assert.deepEqual(queued.map((row) => row.wait), [0, 0], "each may be taken at once");
   });
 
   let twoRowSweep = null;
@@ -120,7 +120,7 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     ]);
     for (const item of asked) assert.deepEqual(item.place, place, "each with the place its row kept");
     assert.deepEqual(asked.find((item) => item.path === "/files/chat/cat.png").bytes, PICTURE);
-    assert.match(said.mock.calls[0].arguments[0], /^A file \/files\/chat\/cat\.png \(home \d+\) was removed: its check blocked it \(check-1\)\.$/u);
+    assert.equal(said.mock.calls[0].arguments[0], `A file /files/chat/cat.png (home ${home}) was removed: its check blocked it (check-1).`);
   });
 
   await context.test("a blocked file in a private chat's wider folders goes too, though its bot only reads there", async (t) => {
@@ -294,12 +294,13 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     assert.equal(await checks.sweep(), 1);
     assert.equal(existsSync(huge), false);
     assert.equal(asked.length, before, "it isn't read whole or sent");
-    assert.match(warned.mock.calls[0].arguments[0], /huge\.png .* was removed: at 101 MB it's too big to check\.$/u);
+    assert.equal(warned.mock.calls[0].arguments[0], `A file /files/chat/huge.png (home ${home}) was removed: at 101 MB it's too big to check.`);
     assert.deepEqual(await rows(), []);
   });
 
   await context.test("servers take different rows, a batch each, and hold them while they check", async () => {
-    const names = Array.from({ length: 5 }, (_, at) => `shared-${at}.png`);
+    // Two batches of 25 and two more: two servers take a batch each, and a third the two left.
+    const names = Array.from({ length: 52 }, (_, at) => `shared-${at}.png`);
     for (const name of names) await save(name, PICTURE);
     await checks.filesLater(turn(names));
     const started = [];
@@ -307,13 +308,13 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     let release;
     const held = new Promise((resolve) => (release = resolve));
     let allStarted;
-    const fiveStarted = new Promise((resolve) => (allStarted = resolve));
-    let fourStarted;
-    const four = new Promise((resolve) => (fourStarted = resolve));
+    const eightStarted = new Promise((resolve) => (allStarted = resolve));
+    let sixStarted;
+    const six = new Promise((resolve) => (sixStarted = resolve));
     pause = async (item) => {
       started.push(item.path);
-      if (started.length === 4) fourStarted();
-      if (started.length === 5) allStarted();
+      if (started.length === 6) sixStarted();
+      if (started.length === 8) allStarted();
       const [row] = await knex("media_checks").where({ workspace_id: home, path: item.path })
         .select(knex.raw("round(extract(epoch from check_after - now()))::int as wait"));
       leases.push(row?.wait ?? null);
@@ -328,17 +329,19 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
         clearTimeout(timer);
       }
     };
-    const first = Promise.all([server({ batch: 2 }).sweep(), server({ batch: 2 }).sweep()]);
-    await within(four, "four checks starting");
-    // While the first two servers hold four rows, a third takes only the one left.
-    const third = server({ batch: 2 }).sweep();
-    await within(fiveStarted, "the fifth check starting");
+    // Each server checks three of its batch at a time: six checks start while the first two hold theirs.
+    const first = Promise.all([server().sweep(), server().sweep()]);
+    await within(six, "six checks starting");
+    // While the first two servers hold fifty rows, a third takes only the two left.
+    const third = server().sweep();
+    await within(eightStarted, "the eighth check starting");
+    assert.equal(started.length, 8, "no server checks more than three at once");
     release();
-    assert.deepEqual(await first, [2, 2]);
-    assert.equal(await third, 1);
+    assert.deepEqual(await first, [25, 25]);
+    assert.equal(await third, 2);
     pause = null;
     assert.deepEqual([...started].sort(), names.map((name) => `/files/chat/${name}`).sort(), "each row was checked once");
-    assert.ok(leases.every((wait) => wait > 290 && wait <= 300), `each taken row is held for its lease: ${leases}`);
+    assert.deepEqual(leases, names.map(() => 300), "each taken row is held for its lease");
     assert.deepEqual(await rows(), []);
   });
 });

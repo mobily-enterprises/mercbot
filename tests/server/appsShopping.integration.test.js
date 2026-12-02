@@ -27,8 +27,13 @@ const pathIn = (nodes, found, at) => {
   }
   return null;
 };
-// A template's screens as they run: its records pieces as the parts they stand for (D-177).
-const contentAt = (key, screen, found) => pathIn(expandApp(__testables.TEMPLATES.find((template) => template.key === key).definition, [...CATALOG.values()]).screens[screen].content, found, "content");
+// A template's screens as they run: its records pieces as the parts they stand for (D-177), its own tables beside the
+// shared ones, as the home has them once it's installed.
+const contentAt = (key, screen, found) => {
+  const template = __testables.TEMPLATES.find((entry) => entry.key === key);
+  const tables = [...CATALOG.values(), ...(template.tables || []).filter((table) => !CATALOG.has(table.key))];
+  return pathIn(expandApp(template.definition, tables).screens[screen].content, found, "content");
+};
 const LIST_ADD = contentAt("shopping_list", "list", (part) => part.type === "input");
 const LIST_WANTS = contentAt("shopping_list", "list", (part) => part.rows === "=data.wants");
 const LIST_HOW_MANY = contentAt("shopping_list", "list", (part) => part.key === "how_many");
@@ -176,7 +181,8 @@ test("Shopping, from one typed line to a shop's way round, and Pantry saying the
     const route = (await query("shop", "route", { params: { id: coles.id } })).records;
     const walk = route.filter((row) => row.why !== "Got today");
     assert.deepEqual(walk.map(({ wantId, ...row }) => (row.why === "On the list" ? row : { ...row, wantId })), routeRows());
-    assert.ok(route[0].wantId, "the thing on the list says which");
+    const milkWant = (await query("list", "wants")).records.find((row) => row.name === "Milk");
+    assert.equal(route[0].wantId, milkWant.id, "the thing on the list says which");
     // Batteries, ticked on the list and sold only here, was got here today: it ends the way round, ticked.
     assert.deepEqual(route.filter((row) => row.why === "Got today").map(({ wantId, ...row }) => row), [
       { step: null, area: "Got here today", item: "Batteries", amount: null, unit: "", why: "Got today", note: "", itemId: batteries.id }

@@ -74,7 +74,8 @@ test("a person's notification settings and devices are their own, and what's wro
 
   const fresh = await push.mine(anna);
   assert.equal(fresh.enabled, true);
-  assert.match(fresh.publicKey, /^[\w-]{80,}$/u);
+  // The VAPID key made from the server's secret: a P-256 public key (65 bytes), base64url.
+  assert.match(fresh.publicKey, /^[\w-]{87}$/u);
   assert.deepEqual(fresh.devices, []);
   assert.deepEqual(fresh.settings, { results: true, waiting: true, messages: true, showText: true, quietFrom: null, quietTo: null, timeZone: null });
 
@@ -112,9 +113,7 @@ test("a person's notification settings and devices are their own, and what's wro
   // A person keeps their 20 newest devices.
   for (let index = 0; index < 22; index += 1) await push.addDevice(anna, subscription(`Device ${index}`));
   const kept = (await push.mine(anna)).devices.map((entry) => entry.label);
-  assert.equal(kept.length, 20);
-  assert.equal(kept[0], "Device 21");
-  assert.ok(!kept.includes("Device 0") && !kept.includes("Device 1"), "the oldest go");
+  assert.deepEqual(kept, Array.from({ length: 20 }, (_, index) => `Device ${21 - index}`), "newest first; the oldest two go");
 
   // Without the server's secret, push is off.
   const off = await startPush(context, { MERCBOT_PUSH_SECRET: "" });
@@ -289,11 +288,14 @@ test("a chat's new message notifies the people it concerns after 15 seconds, if 
   assert.deepEqual(sent.splice(0).map((note) => [note.userId, note.payload.title]).sort(), [[anna, "Ben"], [ben, "Anna"]].sort());
   await records.chats.markRead(pair.id, null, asBen);
   await records.chats.markRead(pair.id, null, asAnna);
+  // Its time is taken when the message is posted (the server's clock), 15 seconds on.
+  const postedFrom = Date.now();
   const [first] = await say("Oak or pine, @Ben?");
+  const postedBy = Date.now();
   const [waiting] = await queued();
   assert.deepEqual([String(waiting.user_id), waiting.kind, String(waiting.message_id)], [ben, "messages", first.id]);
-  const delay = new Date(waiting.send_after).getTime() - Date.now();
-  assert.ok(delay > 10_000 && delay <= 15_000, `it waits about 15 seconds (${delay} ms)`);
+  const sendAfter = new Date(waiting.send_after).getTime();
+  assert.ok(sendAfter >= postedFrom + 15_000 && sendAfter <= postedBy + 15_000, `it waits 15 seconds from the post (${sendAfter - postedBy} ms after the post's end)`);
   const [second] = await say("Pine, @Ben?");
   assert.deepEqual((await queued()).map((row) => String(row.message_id)), [first.id, second.id], "queueing is one insert a message");
 
@@ -337,7 +339,7 @@ test("a chat's new message notifies the people it concerns after 15 seconds, if 
   await push.saveSettings(ben, { messages: true, showText: false });
   await say("Secret, @Ben");
   await due();
-  await sweep.sweepOnce();
+  assert.equal(await sweep.sweepOnce(), 1);
   assert.equal(sent.splice(0)[0].payload.body, "New message", "the text stays off the lock screen");
   await records.chats.updatePlace(plans.id, { muted: true }, asBen);
   await say("Muted, @Ben");
@@ -441,9 +443,10 @@ test("a sweep reads the homes it names once, and sends the same few statements f
   const manyStatements = await queriesDuring(knex, () => live.send(many));
   assert.equal(manyStatements, fewStatements, `30 devices take the statements 3 do (${fewStatements})`);
   const kept = await knex("push_devices").whereIn("user_id", people).select("endpoint", "failures", "last_sent_at");
-  assert.equal(kept.filter((device) => device.endpoint.endsWith("-gone")).length, 0, "a gone device is forgotten");
-  assert.ok(kept.filter((device) => device.endpoint.endsWith("-flaky")).every((device) => Number(device.failures) === 1));
-  assert.ok(kept.filter((device) => device.endpoint.endsWith("-fine")).every((device) => device.last_sent_at));
+  const ending = (kind) => kept.filter((device) => device.endpoint.endsWith(`-${kind}`));
+  assert.equal(ending("gone").length, 0, "a gone device is forgotten");
+  assert.deepEqual(ending("flaky").map((device) => Number(device.failures)), Array(10).fill(1), "each flaky one has its one failure");
+  assert.deepEqual(ending("fine").map((device) => Boolean(device.last_sent_at)), Array(10).fill(true), "each fine one, its send");
 });
 
 test("a sweep sends everything due, however much: 250 due notifications go in one sweep, in batches", async (context) => {
@@ -518,7 +521,7 @@ test("the database refuses what the notification tables must never hold", async 
   const device = { user_id: anna, endpoint: "https://fcm.googleapis.com/fcm/send/constraints", p256dh: `B${"x".repeat(86)}`, auth: "abcdefghijklmnop" };
   const queued = { workspace_id: homeId, user_id: anna, chat_id: chat.id, kind: "messages", message_id: message, send_after: new Date() };
   const refused = async (table, row, constraint) => {
-    await assert.rejects(knex(table).insert(row), (error) => error.constraint === constraint || error.code === "23502", `${table}: ${constraint}`);
+    await assert.rejects(knex(table).insert(row), (error) => error.constraint === constraint, `${table}: ${constraint}`);
   };
   await knex("push_devices").insert(device);
   await refused("push_devices", device, "ux_push_devices_endpoint");

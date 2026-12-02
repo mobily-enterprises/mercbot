@@ -61,6 +61,27 @@ test("every app that reaches a service declares the service's limit, and where t
   }
 });
 
+// What a limit says is what Connect apps shows; the number it keeps to is `requests`, so the words name that number.
+test("every app's limit names, in its words, the number of requests it keeps to", async () => {
+  for (const plugin of await connectable()) {
+    const { requests, seconds, says } = plugin.limits;
+    const number = requests === seconds ? "one request a second" : requests.toLocaleString("en-US");
+    assert.match(says, new RegExp(`(?<![\\d,])${number}(?![\\d,])`, "u"), `${plugin.id}: "${says}" names ${number}`);
+  }
+});
+
+// An app's skill.md (D-34) is the skill Connect apps lists among what the app brings, by its name and description.
+test("every app with a skill.md lists that skill, by its name and description", async () => {
+  for (const plugin of await connectable()) {
+    const text = await readFile(new URL(`${plugin.id}/skill.md`, PLUGINS), "utf8").catch(() => null);
+    if (text === null) continue;
+    const head = text.split(/^---$/mu)[0];
+    const name = /^name: (.+)$/mu.exec(head)?.[1];
+    const description = /^description: (.+)$/mu.exec(head)?.[1];
+    assert.deepEqual(plugin.skills, [{ name, description }], `${plugin.id}: its skills list ${name}`);
+  }
+});
+
 test("a connection that never chose a pace is Gentle", () => {
   assert.equal(DEFAULT_PACE, "gentle");
   for (const account of [undefined, null, {}, { pace: null }, { pace: "" }, { pace: "turbo" }, { pace: "toString" }]) {
@@ -93,7 +114,9 @@ test("each pace keeps every app under its share of the service's own limit, in a
   }
 });
 
-test("busy answers, by each service's own signal", async () => {
+test("busy answers, by each service's own signal", async (context) => {
+  // A date the app names, and a reset time, are read against now: here the test's own, on a whole second.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 2, 12, 0, 0) });
   const cases = [
     [new Response("", { status: 429, headers: { "retry-after": "7" } }), 7],
     [new Response("", { status: 429, headers: { "retry-after": new Date(Date.now() + 30000).toUTCString() } }), 30],
@@ -114,7 +137,7 @@ test("busy answers, by each service's own signal", async () => {
   for (const [response, seconds] of cases) {
     const found = await busyFor(response);
     if (seconds === null) assert.equal(found, null, `${response.status} ${JSON.stringify([...response.headers])}`);
-    else assert.ok(Math.abs(found - seconds) <= 1, `${response.status}: ${found}, not ${seconds}`);
+    else assert.equal(found, seconds, `${response.status} ${JSON.stringify([...response.headers])}`);
   }
 });
 
@@ -123,7 +146,7 @@ test("a short busy answer is waited out once, in turn; a second one, or a long o
   const brief = onClock(() => answers.shift()());
   assert.equal((await brief.fetch("https://app.example/")).status, 200);
   assert.equal(brief.sent.length, 2);
-  assert.ok(brief.sent[1] - brief.sent[0] >= 3000, "the second waited what the app asked");
+  assert.equal(brief.sent[1] - brief.sent[0], 3000, "the second waited what the app asked");
 
   answers = [busy(429, { "retry-after": "2" }), busy(429, { "retry-after": "8" })];
   const twice = onClock(() => answers.shift()());
@@ -138,7 +161,7 @@ test("a short busy answer is waited out once, in turn; a second one, or a long o
   await assert.rejects(long.fetch("https://app.example/"), { code: "integrations_app_busy", seconds: 120 });
   assert.equal(long.sent.length, 1, "a long wait is reported at once");
   long.clock.now += 1000;
-  await assert.rejects(long.fetch("https://app.example/"), (error) => error.seconds >= 118 && error.seconds <= 120);
+  await assert.rejects(long.fetch("https://app.example/"), { code: "integrations_app_busy", seconds: 119 });
   assert.equal(long.sent.length, 1, "while the app asked to wait, nothing is sent to it");
   long.clock.now += 120000;
   await assert.rejects(long.fetch("https://app.example/"), { code: "integrations_app_busy" });

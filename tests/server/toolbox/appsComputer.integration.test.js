@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { appsHome, appsParts } from "../../support/appsHome.mjs";
 import { cleanupStack } from "../../support/cleanupStack.mjs";
+import { testServerEnv } from "../../support/testEnv.mjs";
 import { startShell } from "../../support/ownedHandles.mjs";
 import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
 import { createScripts } from "../../../packages/apps/src/server/scripts.js";
@@ -52,7 +53,7 @@ async function runner(context, { computer = undefined, programs = "real", slug =
   const real = sandbox;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
   scripts = createScripts({
-    roleOf, resources, repository, systemContext, registry, gate, apps, env: process.env, homeBots: async () => BOTS,
+    roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => BOTS,
     computer: () => (programs === "real" ? real : programs)
   });
   cleanup.after(() => scripts.close());

@@ -98,6 +98,34 @@ test("navigation.style is refused, saying the platform picks the navigation by t
   }
 });
 
+// Definitions come from a model: a navigation item that isn't one is reported where it is, never a crash of the check.
+test("a navigation item that isn't an object is refused at its place, saying what an item is", () => {
+  for (const item of [null, "sales", 3]) {
+    const definition = app();
+    definition.navigation.items = [definition.navigation.items[0], item];
+    assert.deepEqual(checkApp(definition, tables), [{
+      path: "navigation.items[1]",
+      message: 'is a destination of the navigation: { "screen": "<a screen>", "label": "<its name>", "icon": "<an icon>" }.'
+    }], String(item));
+  }
+});
+
+// The same for a screen, a step, a form's field or a record page's chip that isn't one: reported at its place.
+test("a screen, step, form field or chip of the wrong shape is refused at its place, never a crash of the check", () => {
+  const one = (screen) => ({ home: "a", screens: { a: screen } });
+  const cases = [
+    [{ home: "list", screens: { ...app().screens, broken: null } }, "screens.broken", 'is a screen: an object with its parts, such as { "content": [ … ] }.'],
+    [one({ content: [{ type: "button", label: "Go", do: [null] }] }), "screens.a.content[0].do[0]", "must be one of: go, create, update, markObsolete, notify, celebrate, openDialog, closeDialog, askBot, runScript, set, if."],
+    [one({ content: [{ type: "form", table: "deals", fields: [null], buttons: [] }] }), "screens.a.content[0].fields[0]", 'is a field\'s name, or { "field": "<name>", … }.'],
+    [one({ content: [{ type: "form", table: "deals", fields: "title", buttons: [] }] }), "screens.a.content[0].fields", 'is a list of the fields the form shows, each a field\'s name or { "field": "<name>", … }.'],
+    [one({ params: { id: { type: "string" } }, content: [{ type: "record", from: "deals", name: "deal", chips: [null] }] }), "screens.a.content[0].chips", 'is a list, each { "value", "tone"?, "showIf"? }.']
+  ];
+  for (const [definition, path, message] of cases) {
+    const { navigation: _navigation, ...withoutNavigation } = definition;
+    assert.deepEqual(checkApp(withoutNavigation, tables), [{ path, message }], path);
+  }
+});
+
 test("mistakes are reported where they are, with suggestions", () => {
   const broken = app();
   broken.home = "start";
@@ -109,24 +137,26 @@ test("mistakes are reported where they are, with suggestions", () => {
   broken.screens.edit.content[1].fields.push("phone");
   broken.screens.sales.data.won.from = "deal";
   broken.screens.list.data.long = { from: "users", where: "=name.size() > 3" };
-  const errors = checkApp(broken, tables);
-  const find = (path) => errors.filter((error) => error.path === path).map((error) => error.message).join(" | ");
-  assert.match(find("home"), /must name one of the screens: list, edit, sales/u);
-  assert.match(find("screens.list.data.people.where"), /users has no field "stauts"\. Did you mean "status"\?/u);
-  assert.match(find("screens.list.data.people.sort"), /no field "nmae"\. Did you mean "name"\?/u);
-  assert.match(find("screens.list.content[1].columns[0].value"), /no such overload/u);
-  assert.match(find("screens.list.content[1].onRowClick[0].go.params"), /needs "id"/u);
-  assert.match(find("screens.edit.content[2]"), /"marquee" isn't a known part/u);
-  assert.match(find("screens.edit.content[3].style"), /"style" isn't a setting of text/u);
-  assert.match(find("screens.edit.content[1].fields[4]"), /no field "phone"/u);
-  assert.match(find("screens.sales.data.won.from"), /no table "deal"\. Did you mean "deals"\?/u);
-  assert.match(find("screens.list.data.long.where"), /can't be turned into a database query/u);
+  const parts = "row, grid, text, chip, spacer, button, input, table, list, chips, fab, field, form, totals, chart, progress, tabs, dialog, view, " +
+    "lines, cards, gallery, feed, header, focus, notice, board, calendar, timeline, supporting, actions";
+  assert.deepEqual(checkApp(broken, tables), [
+    { path: "home", message: '"start" must name one of the screens: list, edit, sales.' },
+    { path: "screens.list.data.people.where", message: 'users has no field "stauts". Did you mean "status"?' },
+    { path: "screens.list.data.people.sort", message: 'users has no field "nmae". Did you mean "name"?' },
+    { path: "screens.edit.content[1].fields[4]", message: 'users has no field "phone".' },
+    { path: "screens.sales.data.won.from", message: 'there is no table "deal". Did you mean "deals"?' },
+    { path: "screens.list.data.long.where", message: '"name.size() > 3" can\'t be turned into a database query' },
+    { path: "screens.list.content[1].columns[0].value", message: "no such overload: string + int" },
+    { path: "screens.list.content[1].onRowClick[0].go.params", message: 'screen "edit" needs "id".' },
+    { path: "screens.edit.content[2]", message: `"marquee" isn't a known part. Parts: records (a ready-made piece showing a table's records), ${parts}.` },
+    { path: "screens.edit.content[3].style", message: '"style" isn\'t a setting of text.' }
+  ]);
 });
 
 test("removed fields can't be used", () => {
   const broken = app();
   broken.screens.list.content[1].columns.push({ label: "Fax", value: "=row.fax" });
-  assert.match(checkApp(broken, tables).map((error) => error.message).join(), /no field "fax"/u);
+  assert.deepEqual(checkApp(broken, tables), [{ path: "screens.list.content[1].columns[3].value", message: 'users has no field "fax".' }]);
 });
 
 test("names become ids everywhere, inside formulas too, and come back", () => {
@@ -168,11 +198,12 @@ test("charts draw only totals, and a total needs a summed or averaged query", ()
     { type: "chart", rows: "=data.won", colour: "red" }
   );
   broken.screens.list.content.push({ type: "chart", rows: "=data.people" });
-  const messages = checkApp(broken, tables).map((error) => `${error.path}: ${error.message}`);
-  assert.ok(messages.some((message) => /content\[1\]\.measure: total needs a query with sum or avg/u.test(message)), messages.join("\n"));
-  assert.ok(messages.some((message) => /kind: must be one of: bar, line, pie/u.test(message)));
-  assert.ok(messages.some((message) => /colour" isn't a setting of chart/u.test(message)));
-  assert.ok(messages.some((message) => /screens\.list\.content\[2\]\.rows: must name a query with groupBy/u.test(message)));
+  assert.deepEqual(checkApp(broken, tables).map((error) => `${error.path}: ${error.message}`), [
+    "screens.list.content[2].rows: must name a query with groupBy or a script.",
+    "screens.sales.content[1].measure: total needs a query with sum or avg; use count otherwise.",
+    "screens.sales.content[2].kind: must be one of: bar, line, pie.",
+    'screens.sales.content[3].colour: "colour" isn\'t a setting of chart.'
+  ]);
 });
 
 test("public screens stay public, never wake a bot, and save exactly what their forms show", () => {

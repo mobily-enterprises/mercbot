@@ -171,3 +171,21 @@ test("someone who can't open a private chat reaches its files by no route", asyn
   const own = await call("GET", "/content", { homeId, userId: anna, query: { chat: kitchen.id, path: picked } });
   assert.deepEqual([own.status, String(own.body)], [200, NOTE.toString()], "while Anna, who's in it, opens it");
 });
+
+test("an upload never writes through a link a bot's command left in the folder: the link's name counts as taken", async (context) => {
+  const { call, store } = await filesRoutes(context);
+  const { homeId, anna } = await rossiHome(context);
+  const talk = await seedChat(knex, { homeId, kind: "public", title: "Talk", people: [anna] });
+  // A link a command made (`ln -s`), to a file outside the home's folders that isn't there yet.
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-upload-outside-"));
+  context.after(() => fs.rm(outside, { recursive: true, force: true }));
+  const uploads = await store.resolve(store.placeFor({ homeId, chatId: talk.id, chatKind: "public" }), "/files/chat/Uploads");
+  await fs.mkdir(uploads, { recursive: true });
+  await fs.symlink(path.join(outside, "planted.md"), path.join(uploads, "note.md"));
+
+  const sent = await call("POST", "/upload", { homeId, userId: anna, query: { chat: talk.id }, upload: { name: "note.md", type: "text/markdown", bytes: NOTE } });
+  assert.deepEqual([sent.status, sent.body.path], [200, "/files/chat/Uploads/note (2).md"]);
+  assert.deepEqual(await fs.readdir(outside), [], "nothing was written where the link leads");
+  assert.equal(await fs.readFile(path.join(uploads, "note (2).md"), "utf8"), NOTE.toString());
+  assert.equal(await fs.readlink(path.join(uploads, "note.md")), path.join(outside, "planted.md"), "the link is as the command left it");
+});

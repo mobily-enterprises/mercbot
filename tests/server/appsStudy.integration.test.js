@@ -181,7 +181,7 @@ test("Study: a book read in parts, a course planned from it, a quiz taken, the c
     [2, "Good soil", "Part 2 explains it simply."],
     [3, "Leaves make food", "Part 3 explains it simply."]
   ]);
-  assert.ok(parts[0].text.startsWith("Chapter 1. Seeds wake up.") && parts[0].text.endsWith("fact 75 is worth knowing."), "a part is a chapter, cut where a paragraph ends");
+  assert.deepEqual(parts.map((part) => part.text), BOOK.split("\n\n"), "a part is a chapter, cut where a paragraph ends");
   const shelf = await record("book", "books_record", { id: book.id });
   assert.deepEqual([shelf.contents_status, shelf.parts, shelf.parts_read], ["Reading", 3, 3]);
 
@@ -526,4 +526,89 @@ test("Study: two people on one course each see only their own answers and progre
   await earlierTransactionsEnded(knex);
   await scripts.runDue({ matchChanges: watches.matchChanges });
   assert.deepEqual([await progressOf(P), await progressOf(S)], [[], []]);
+});
+
+// A batch of changes is one job run (the templates review, 2 Dec): two books given their files, or two courses asked for,
+// before the job runs are each taken, not only the first, which left the others waiting for good. Without AI, each
+// says why on itself.
+test("Study: every book and course of one batch is taken, not only the first", async (context) => {
+  const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const home = await homeWithBot(cleanup, knex, "apps-study-batch");
+  const { userId, options } = home;
+  const { gate, apps, scripts, watches } = home.apps;
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-study-batch-"));
+  cleanup.after(() => rm(dir, { recursive: true, force: true }));
+  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  home.apps.useRecordFiles({
+    write: store.writeRecordFile,
+    remove: store.removeRecordFile,
+    real: async (homeId, virtualPath) => (await store.existingFile(store.homePlace(homeId), virtualPath)).real
+  });
+  const actor = { type: "person", id: userId, name: "Pat" };
+  const ctx = home.ctx(actor);
+  const { app, errors } = await home.apps.installTemplate(ctx, "study", {});
+  assert.deepEqual(errors, []);
+  await earlierTransactionsEnded(knex);
+  await apps.publish(actor, app.slug, {}, options);
+  const source = path.join(dir, "vet.txt");
+  await writeFile(source, "Caring for animals starts with watching them closely.");
+  const books = [];
+  for (const title of ["Vet Nursing", "Animal Care"]) {
+    const book = await gate.create(ctx, "books", { title });
+    await gate.attachFile(ctx, "books", book.id, "file", { source, name: "vet.txt", type: "text/plain" });
+    books.push(book);
+  }
+  const courses = [];
+  for (const goal of ["Plants", "Knitting"]) courses.push(await gate.create(ctx, "study_courses", { goal, status: "Planning" }));
+  await earlierTransactionsEnded(knex);
+  await scripts.runDue({ matchChanges: watches.matchChanges });
+  const tables = await home.apps.registry.loadTables(options);
+  const valuesOf = async (key, id, fields) => {
+    const table = tables.find((entry) => entry.key === key);
+    const record = await gate.get(ctx, key, id);
+    return fields.map((field) => record[table.fields.find((entry) => entry.key === field).id]);
+  };
+  const noAi = "this app may not use bots and pictures: the home's owners and admins allow them in the app's Logic tab";
+  assert.deepEqual(
+    await Promise.all(books.map((book) => valuesOf("books", book.id, ["contents_status", "contents_note"]))),
+    [["Problem", `I couldn't finish reading this book: ${noAi}`], ["Problem", `I couldn't finish reading this book: ${noAi}`]]
+  );
+  assert.deepEqual(
+    await Promise.all(courses.map((course) => valuesOf("study_courses", course.id, ["status", "note"]))),
+    [["Problem", `I couldn't plan this course: ${noAi}`], ["Problem", `I couldn't plan this course: ${noAi}`]]
+  );
+});
+
+// A course whose lessons couldn't be written is in Problem with them still waiting (the templates review, 2 Dec): planned
+// again, a lesson it keeps that's still waiting for its text is sent to be written again, where it used to be waited for
+// for good, the course writing with Plan again turned off.
+test("Study: planned again after its lessons couldn't be written, a lesson still waiting is written again", async (context) => {
+  const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const home = await homeWithBot(cleanup, knex, "apps-study-rewrite");
+  const { userId, options } = home;
+  const { gate, apps, scripts, watches } = home.apps;
+  const actor = { type: "person", id: userId, name: "Pat" };
+  const ctx = home.ctx(actor);
+  const { app, errors } = await home.apps.installTemplate(ctx, "study", { allowAi: true });
+  assert.deepEqual(errors, []);
+  // As a failed writing left it: given before the app was published, so no job takes it until it's planned again.
+  const course = await gate.create(ctx, "study_courses", { goal: "Plants", status: "Problem", note: "I couldn't write its lessons: no credit" });
+  const unit = await gate.create(ctx, "study_units", { course: course.id, title: "Seeds", position: 1 });
+  const water = await gate.create(ctx, "study_lessons", { course: course.id, unit: unit.id, title: "Water", position: 101, status: "Writing" });
+  await earlierTransactionsEnded(knex);
+  await apps.publish(actor, app.slug, {}, options);
+  // The bot's new plan, which keeps the lesson.
+  await gate.update({ ...ctx, actor: { type: "bot", id: "1", name: "Learner" } }, "study_courses", course.id, {
+    plan: "COURSE: Plants\nUNIT: Seeds | How seeds start\nLESSON: Water | Why seeds need water | "
+  });
+  for (let run = 0; run < 2; run += 1) {
+    await earlierTransactionsEnded(knex);
+    await scripts.runDue({ matchChanges: watches.matchChanges });
+  }
+  const batches = await knex("app_jobs").where({ app_id: app.id, kind: "ai_batch" }).orderBy("id");
+  assert.deepEqual(batches.map((batch) => batch.steps.map((step) => [step.table, step.id, step.into])), [[["study_lessons", String(water.id), "material"]]]);
 });

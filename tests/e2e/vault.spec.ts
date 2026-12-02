@@ -127,7 +127,7 @@ test("contact details read from a photo or the camera fill the form, to be check
   await openVault(page);
   await newItem(page, "Contact info");
   const form = page.locator("form.mb-item");
-  await expect(form.getByText("Google's Gemini reads it; Mercbot doesn't keep the photo.")).toBeVisible();
+  await expect(form.getByText("The pictures AI reads it; Mercbot doesn't keep the photo.")).toBeVisible();
 
   const chooser = page.waitForEvent("filechooser");
   await form.getByRole("button", { name: "Upload a photo" }).click();

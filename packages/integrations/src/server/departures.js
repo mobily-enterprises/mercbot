@@ -24,10 +24,11 @@ function departedEntry(account, app, person) {
  * @param {(homeId: string, options: object) => Promise<Array<string | number>>} dependencies.activeMemberIds
  * @param {(userIds: string[], options: object) => Promise<Map<string, string>>} dependencies.namesOf
  * @param {(pluginId: string) => string} dependencies.appName
- * @param {(entry: object, options: object) => Promise<void>} dependencies.recordActivity the home's Activity trail
+ * @param {(entries: object[], options: object) => Promise<void>} dependencies.recordActivities entries of the home's Activity
+ *   trail, in one write
  * @param {(reason: string) => object} dependencies.systemContext
  */
-export function createDepartures({ accounts, connections, activeMemberIds, namesOf, appName, recordActivity, systemContext }) {
+export function createDepartures({ accounts, connections, activeMemberIds, namesOf, appName, recordActivities, systemContext }) {
   /**
    * Withdraws and removes every account of the home that someone no longer in it added. Run whenever the home's people
    * change, it reads the home as it is, so a removal, a leave, or anything else that ends a membership is the same.
@@ -40,11 +41,10 @@ export function createDepartures({ accounts, connections, activeMemberIds, names
     const gone = await accounts.reachable(options, { filters: { userIdNot: active }, tokens: true });
     if (!gone.length) return [];
     const names = await namesOf([...new Set(gone.map((account) => account.userId))], options);
-    for (const account of gone) {
-      await connections.withdraw(account, options);
-      await accounts.deleteAccount(account, options);
-      await recordActivity(departedEntry(account, appName(account.pluginId), names.get(account.userId) || "Someone"), options);
-    }
+    // Each sign-in is its own to withdraw at its app; the accounts then go, and the Activity says so, in a statement each.
+    for (const account of gone) await connections.withdraw(account, options);
+    await accounts.deleteAccounts(gone, options);
+    await recordActivities(gone.map((account) => departedEntry(account, appName(account.pluginId), names.get(account.userId) || "Someone")), options);
     return gone.map((account) => account.id);
   }
 

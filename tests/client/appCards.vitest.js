@@ -120,8 +120,7 @@ describe("a gallery", () => {
   it("shows each record's title and supporting words on its tile", async () => {
     const { html } = await drawn(node);
     expect(count(html, /class="[^"]*\bapp-gallery__tile\b/gu)).toBe(3);
-    expect(words(html)).toContain("Fern Likes shade");
-    expect(words(html)).toContain("Aloe Water rarely");
+    expect(words(html)).toBe("Fern Likes shade A Aloe Water rarely B Basil Pinch the tops");
   });
 
   it("leaves out the second line when the part has no supporting setting", async () => {

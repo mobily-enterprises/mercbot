@@ -137,10 +137,14 @@ test("a refusal is 422 media_blocked or 503 media_check_unavailable, in the chec
   assert.equal(mediaRefusal({ verdict: "block", notice: "Not here." }).message, "Not here.");
   assert.equal(mediaRefusal({ verdict: "allow" }), null);
   // What make_picture tells the bot: its own sentence, or the checker's to say.
-  assert.match(pictureRefusal("prompt", { verdict: "block", notice: null }), /^That picture can't be made from this description, so none was made\./u);
-  assert.match(pictureRefusal("prompt", { verdict: "unavailable", notice: null }), /can't be checked right now.*try again in a few minutes/u);
-  assert.match(pictureRefusal("picture", { verdict: "block", notice: "Not on this copy." }), /can't be shown, so it wasn't kept.*"Not on this copy\."/u);
-  assert.match(pictureRefusal("picture", { verdict: "unavailable", notice: null }), /wasn't kept or shown.*try again in a few minutes/u);
+  assert.equal(pictureRefusal("prompt", { verdict: "block", notice: null }),
+    "That picture can't be made from this description, so none was made. Tell the person that plainly, in one line, and don't try again with the same description.");
+  assert.equal(pictureRefusal("prompt", { verdict: "unavailable", notice: null }),
+    "Pictures can't be checked right now, so none was made. Tell the person that plainly, in one line: they can try again in a few minutes.");
+  assert.equal(pictureRefusal("picture", { verdict: "block", notice: "Not on this copy." }),
+    "The picture that was made can't be shown, so it wasn't kept. Tell the person that plainly, in one line. Say it in these words: \"Not on this copy.\"");
+  assert.equal(pictureRefusal("picture", { verdict: "unavailable", notice: null }),
+    "The picture can't be checked right now, so it wasn't kept or shown. Tell the person that plainly, in one line: they can try again in a few minutes.");
 });
 
 test("a check that can't be made is tried again after a minute, twice as long each time, up to half an hour", () => {
@@ -228,7 +232,7 @@ test("a copy's private folder is beside the store's own, for this server's user 
   assert.equal(folder, path.join(dir, "kept-records"));
   assert.equal((await fs.stat(folder)).mode & 0o777, 0o700);
   assert.equal(await store.privateFolder("kept-records"), folder, "asking again answers the same folder");
-  for (const name of ["homes", "runs", "rooms", "profile-pictures", "usage-archive", "ab", "Kept", "../kept", "kept/records", "-kept", `k${"e".repeat(41)}`]) {
+  for (const name of ["homes", "runs", "rooms", "work", "profile-pictures", "usage-archive", "ab", "Kept", "../kept", "kept/records", "-kept", `k${"e".repeat(41)}`]) {
     await assert.rejects(store.privateFolder(name), /can't be a private folder's name/u, name);
   }
   await fs.rm(path.join(dir, ".mercbot-files"));

@@ -72,6 +72,16 @@
         {
           "key": "receipt",
           "type": "file"
+        },
+        {
+          "key": "done_before",
+          "type": "date",
+          "label": "Done before"
+        },
+        {
+          "key": "due_before",
+          "type": "date",
+          "label": "Due before"
         }
       ]
     }
@@ -122,7 +132,9 @@
                     "record": "=row",
                     "set": {
                       "last_done": "=today()",
-                      "next_due": "=next_after(row.every_months, row.next_due)"
+                      "next_due": "=next_after(row.every_months, row.next_due)",
+                      "done_before": "=row.last_done",
+                      "due_before": "=row.next_due"
                     }
                   }
                 },
@@ -135,8 +147,8 @@
                   "update": {
                     "record": "=row",
                     "set": {
-                      "last_done": "=row.last_done",
-                      "next_due": "=row.next_due"
+                      "last_done": "=row.done_before",
+                      "next_due": "=row.due_before"
                     }
                   }
                 }
@@ -442,6 +454,60 @@
               ],
               "shows": [
                 "In 30 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unticking a job done puts its dates back",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "home_jobs",
+            "values": {
+              "task": "Test the smoke alarms",
+              "area": "Safety",
+              "every_months": 1,
+              "last_done": "2026-05-08",
+              "next_due": "2026-06-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/leading/checkbox/do",
+            "row": {
+              "task": "Test the smoke alarms"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "home_jobs",
+                  "action": "update",
+                  "values": {
+                    "last_done": "2026-06-08",
+                    "next_due": "2026-07-08"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "press": "content/1/leading/checkbox/undo",
+            "row": {
+              "task": "Test the smoke alarms"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "home_jobs",
+                  "action": "update",
+                  "values": {
+                    "last_done": "2026-05-08",
+                    "next_due": "2026-06-08"
+                  }
+                }
               ]
             }
           }

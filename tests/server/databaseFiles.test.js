@@ -65,13 +65,8 @@ test("nobody moves, renames, deletes, writes or makes folders in Database files,
     await assert.rejects(files.remove(place, picture), protectedRefusal, "delete");
     await assert.rejects(files.resolve(place, `${DB}/tables/contacts/3/photo/new.png`), protectedRefusal, "write");
     await assert.rejects(files.makeFolder(place, `${DB}/tables/extra`), protectedRefusal, "make a folder");
-    await assert.rejects(files.transfer({ from: { place, path: "/files/shared/x.txt" }, to: { place, folder: `${DB}/tables` } }).catch(async (error) => {
-      if (error.code === "files_file_gone") {
-        await writeFile(path.join((await files.prepare(place)).shared, "x.txt"), "x");
-        return files.transfer({ from: { place, path: "/files/shared/x.txt" }, to: { place, folder: `${DB}/tables` } });
-      }
-      throw error;
-    }), protectedRefusal, "copy in");
+    await writeFile(path.join((await files.prepare(place)).shared, "x.txt"), "x");
+    await assert.rejects(files.transfer({ from: { place, path: "/files/shared/x.txt" }, to: { place, folder: `${DB}/tables` } }), protectedRefusal, "copy in");
   }
   const copied = await files.transfer({ from: { place: chat, path: picture }, to: { place: chat, folder: "/files/chat" } });
   assert.equal(copied.path, "/files/chat/ana.png");
@@ -116,12 +111,11 @@ test("a record file's name is one a disk takes and a person can see: short enoug
   const long = `${"報告".repeat(100)}.pdf`;
   const first = await files.writeRecordFile("7", at, source, long);
   const second = await files.writeRecordFile("7", at, source, long);
-  for (const written of [first, second]) {
-    assert.ok(Buffer.byteLength(written.name) <= 200, `${Buffer.byteLength(written.name)} bytes`);
-    assert.match(written.name, /\.pdf$/u, "the extension is kept");
-  }
-  assert.match(second.name, / \(2\)\.pdf$/u);
-  assert.equal((await files.writeRecordFile("7", at, source, `${"x".repeat(300)}.${"y".repeat(300)}`)).name.length <= 200, true);
+  // Cut to whole characters within the bytes a disk takes, with room for a number, the extension kept.
+  const cut = `${"報告".repeat(30)}報`;
+  assert.deepEqual([first.name, second.name], [`${cut}.pdf`, `${cut} (2).pdf`]);
+  assert.deepEqual([Buffer.byteLength(first.name), Buffer.byteLength(second.name)], [187, 191]);
+  assert.equal((await files.writeRecordFile("7", at, source, `${"x".repeat(300)}.${"y".repeat(300)}`)).name, "x".repeat(188), "an extension too long to be one isn't kept");
   assert.equal((await files.writeRecordFile("7", at, source, "..")).name, "file");
   assert.equal((await files.writeRecordFile("7", at, source, ".bashrc")).name, "bashrc", "never hidden from the file browser");
   assert.equal((await files.writeRecordFile("7", at, source, "invoice‮fdp.exe")).name, "invoicefdp.exe", "no reversed text to pass an .exe off as a .pdf");

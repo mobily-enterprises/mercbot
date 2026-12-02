@@ -86,7 +86,7 @@ test("an archived bot never leads, a bot not in the chat can't be chosen, and on
   assert.equal((await chats.get(secret.id, asAnna)).chat.leaderBotId, pulse);
   await assert.rejects(chats.chooseLeader(secret.id, chef, asAnna), { statusCode: 409, code: "bots_bot_archived" });
   await assert.rejects(chats.chooseLeader(secret.id, otto, asAnna), { statusCode: 404, code: "bots_not_in_chat" });
-  await assert.rejects(chats.chooseLeader(secret.id, pulse, asCarla), (error) => error.statusCode >= 403 && error.statusCode <= 404, "Carla isn't in the private chat");
+  await assert.rejects(chats.chooseLeader(secret.id, pulse, asCarla), { statusCode: 404, code: "bots_chat_not_found" }, "Carla isn't in the private chat");
 
   // A person's direct chat with a bot has that bot alone: no one chooses another there, nor through it.
   const withPulse = await parts.records.chats.direct(pulse, asAnna);

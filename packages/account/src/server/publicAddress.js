@@ -2,6 +2,7 @@ import { lookup as dnsLookup } from "node:dns";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
+import { networkInterfaces } from "node:os";
 import { Readable } from "node:stream";
 
 // What Mercbot's own outside requests may reach: public internet addresses only, never the private
@@ -10,7 +11,8 @@ import { Readable } from "node:stream";
 // apps (integrations connector.js, through `publicFetch`) and the websites people set up who don't run
 // the copy (websites s3Site.js and answerCheck.js) check the address actually connected to, through
 // `publicLookup`, so a name can't be switched to a private address after a check. A refusal's error has
-// the code PRIVATE_ADDRESS.
+// the code PRIVATE_ADDRESS. It refuses what the bots' commands' gateway refuses (files gateway.js, D-126): the private,
+// reserved and documentation ranges, and this machine's own addresses.
 
 /** The refusal of an address that isn't on the public internet. */
 const refusal = (host) => Object.assign(new Error(`${host} is a private network address`), { code: "PRIVATE_ADDRESS" });
@@ -23,20 +25,28 @@ for (const [address, prefix] of [
   ["169.254.0.0", 16],
   ["172.16.0.0", 12],
   ["192.0.0.0", 24],
+  ["192.0.2.0", 24],
   ["192.168.0.0", 16],
   ["198.18.0.0", 15],
+  ["198.51.100.0", 24],
+  ["203.0.113.0", 24],
   ["224.0.0.0", 3]
 ]) {
   PRIVATE.addSubnet(address, prefix, "ipv4");
 }
 for (const [address, prefix] of [
   ["::", 127],
+  ["100::", 64],
+  ["2001:db8::", 32],
   ["fc00::", 7],
   ["fe80::", 10],
   ["ff00::", 8],
   ["64:ff9b::", 96]
 ]) {
   PRIVATE.addSubnet(address, prefix, "ipv6");
+}
+for (const entry of Object.values(networkInterfaces()).flat()) {
+  if (entry?.address) PRIVATE.addAddress(entry.address.replace(/%.*$/u, ""), entry.family === "IPv6" ? "ipv6" : "ipv4");
 }
 
 /**

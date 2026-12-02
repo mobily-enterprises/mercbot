@@ -66,7 +66,10 @@ test("bots are off, saying which settings to add, until the premium and economy 
     botsAiOff({}),
     "Bots can't work on this copy of Mercbot yet: its AI isn't set up. Whoever runs it sets AI_PREMIUM_PROVIDER, AI_PREMIUM_API_KEY, AI_ECONOMY_PROVIDER and AI_ECONOMY_API_KEY, then starts it again."
   );
-  assert.match(botsAiOff({ ...ALL, AI_ECONOMY_API_KEY: "" }), /Whoever runs it sets AI_ECONOMY_API_KEY, then starts it again\.$/u);
+  assert.equal(
+    botsAiOff({ ...ALL, AI_ECONOMY_API_KEY: "" }),
+    "Bots can't work on this copy of Mercbot yet: its AI isn't set up. Whoever runs it sets AI_ECONOMY_API_KEY, then starts it again."
+  );
   const { AI_IMAGES_PROVIDER: _type, AI_IMAGES_API_KEY: _key, ...twoKinds } = ALL;
   assert.equal(botsAiOff(twoKinds), "", "images isn't needed for bots to work");
   assert.equal(botsAiOff({ AI_PREMIUM_PROVIDER: "together", AI_ECONOMY_PROVIDER: "deepinfra", MERCBOT_TEST_AI_URL: "http://127.0.0.1:4999", APP_ENV: "test" }), "", "the stand-in needs no key");
@@ -76,7 +79,10 @@ test("bots are off, saying which settings to add, until the premium and economy 
   assert.equal(botsMeter(meter, ALL), meter);
   const off = botsMeter(meter, { AI_PREMIUM_PROVIDER: "together", AI_PREMIUM_API_KEY: "premium-secret" });
   assert.equal(await off.pausedMessage("7"), botsAiOff({ AI_PREMIUM_PROVIDER: "together", AI_PREMIUM_API_KEY: "premium-secret" }));
-  assert.match(await off.pausedMessage("7"), /sets AI_ECONOMY_PROVIDER and AI_ECONOMY_API_KEY, then/u);
+  assert.equal(
+    await off.pausedMessage("7"),
+    "Bots can't work on this copy of Mercbot yet: its AI isn't set up. Whoever runs it sets AI_ECONOMY_PROVIDER and AI_ECONOMY_API_KEY, then starts it again."
+  );
   assert.equal(off.track, meter.track);
 
   // A kind with its type and no key sends nothing, and says which setting is missing.
@@ -214,13 +220,19 @@ test("pictures are drawn by the images kind's layer, and a refusal says why in t
     answer = { status, body };
     return makePicture(ALL, "A cake").then(() => "made", (error) => error.message);
   };
-  assert.match(await refusal(429, { error: { message: "Quota exceeded, limit: 0" } }), /billing isn't set up/u);
-  assert.match(await refusal(429, { error: { message: "Slow down" } }), /at its limit right now/u);
+  assert.equal(
+    await refusal(429, { error: { message: "Quota exceeded, limit: 0" } }),
+    "Making pictures isn't switched on for this copy of Mercbot yet (the picture service's billing isn't set up), so say you can't make pictures right now."
+  );
+  assert.equal(await refusal(429, { error: { message: "Slow down" } }), "The picture service is at its limit right now; try again later.");
   assert.equal(await refusal(400, { error: { message: "Bad image" } }), "Bad image");
-  assert.match(await refusal(200, { candidates: [{ finishReason: "IMAGE_SAFETY" }] }), /couldn't be made \(IMAGE_SAFETY\)/u);
-  assert.match(await refusal(200, { promptFeedback: { blockReason: "SAFETY" } }), /couldn't be made \(SAFETY\)/u);
+  assert.equal(await refusal(200, { candidates: [{ finishReason: "IMAGE_SAFETY" }] }), "The picture couldn't be made (IMAGE_SAFETY). Try describing it differently.");
+  assert.equal(await refusal(200, { promptFeedback: { blockReason: "SAFETY" } }), "The picture couldn't be made (SAFETY). Try describing it differently.");
   const { AI_IMAGES_API_KEY: _key, ...withoutImages } = ALL;
-  assert.match(await makePicture(withoutImages, "A cake").then(() => "made", (error) => error.message), /^Pictures aren't set up on this copy/u);
+  assert.equal(
+    await makePicture(withoutImages, "A cake").then(() => "made", (error) => error.message),
+    "Pictures aren't set up on this copy of Mercbot. Tell the person that plainly, in one line: you can't make or edit pictures here."
+  );
 });
 
 test("a test copy with a stand-in model sends every kind there, needs no key, and never reaches a provider; staging and production ignore it", async () => {

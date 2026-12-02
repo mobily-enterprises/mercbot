@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SUMMARY_LIMITS as LIMITS } from "@jskit-ai/agent/server";
+import { HISTORY_MAX_TOKENS, SUMMARY_LIMITS as LIMITS } from "@jskit-ai/agent/server";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 
@@ -8,11 +8,19 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 // one server summarises all but its latest turns, folding in the previous summary; replies read the summary plus every
 // message after it word for word, transcripts included; messages that arrive while it runs stay as they are; failures
 // wait and try again. A chat's only bot reads it alone, so its tool calls are kept; with several bots, each one's words
-// are under its name and no bot's tool calls are in it (R5).
+// are under its name and no bot's tool calls are in it (R5). Every size is JSKIT's own (SUMMARY_LIMITS): a few long
+// messages, written straight to the database, take a chat past them.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-const limits = { ...LIMITS, compactAt: 500, keepTurns: 2, keepTokens: 400, minTokens: 50 };
+/**
+ * A message's words of `tokens` tokens (four characters each, as the summaries count them), after `label`: a few such
+ * messages are a chat past the summaries' real sizes.
+ */
+const long = (label, tokens) => `${label} ${"More detail. ".repeat(Math.ceil((tokens * 4) / 13))}`;
+// Two of these are past compactAt (450,000), and still within summariseNowAt (550,000); each is past keepTokens (125,000),
+// so a summary keeps only the turns after them word for word.
+const HALF_PAST = LIMITS.compactAt / 2 + 10000;
 
 /** Pat's home, with Pat's bots of `names` and a chat of Pat and them. */
 async function chatOf(kit, names) {
@@ -30,7 +38,6 @@ test("long chats are summarised in the background and replies read the summary",
     return `SUMMARY ${summaries.length}`;
   };
   const kit = await startChatTurns(context, {
-    compactionLimits: limits,
     summarize: (input) => summarizer(input),
     reply: async (_bot, timeline, _tools, _state, _prompt, options = {}) => {
       seen.push({ timeline, summary: options.summary });
@@ -55,11 +62,17 @@ test("long chats are summarised in the background and replies read the summary",
     await kit.drain(5000);
   };
   const queued = () => knex("agent_summary_queue").where({ conversation_id: chat }).first();
+  /** Two long messages of Pat's, together past compactAt. */
+  const sayAtLength = async (first, second) => {
+    await seedMessage(knex, { homeId, chatId: chat, userId: pat, body: { text: long(first, HALF_PAST) } });
+    await seedMessage(knex, { homeId, chatId: chat, userId: pat, body: { text: long(second, HALF_PAST) } });
+  };
 
   // Below the size nothing is queued; past it, the conversation is.
   await say("My name is Ada and my budget is 4,200 euros. " + "Some detail. ".repeat(20));
   assert.equal(await queued(), undefined);
-  for (let index = 2; index <= 6; index += 1) await say(`Message ${index}. ` + "More detail. ".repeat(30));
+  await sayAtLength("Message 2.", "Message 3.");
+  await say("Message 4.");
   assert.ok(await queued(), "queued once the chat grew past the limit");
   assert.equal(seen.at(-1).summary, "", "no summary yet: the reply read everything");
   assert.ok(seen.at(-1).timeline.some((message) => Array.isArray(message.body.transcript)), "replies are read with their transcripts");
@@ -99,7 +112,8 @@ test("long chats are summarised in the background and replies read the summary",
   assert.ok(!last.timeline.some((message) => /My name is Ada/u.test(message.body.text || "")), "summarised messages aren't read again");
 
   // A failure waits and tries again later; the chat goes on as it was.
-  for (let index = 0; index < 6; index += 1) await say(`Later ${index}. ` + "Even more. ".repeat(30));
+  await sayAtLength("Later 0.", "Later 1.");
+  await say("Later 2.");
   assert.ok(await queued());
   summarizer = async () => {
     throw new Error("model unavailable");
@@ -130,7 +144,6 @@ test("long chats are summarised in the background and replies read the summary",
 test("a chat with several bots is summarised with who said what, and none of their tool calls", async (context) => {
   const captured = [];
   const kit = await startChatTurns(context, {
-    compactionLimits: { ...limits, minTokens: 1 },
     summarize: async ({ text }) => {
       captured.push(text);
       return "GROUP SUMMARY";
@@ -142,8 +155,10 @@ test("a chat with several bots is summarised with who said what, and none of the
     { role: "assistant", content: [{ type: "tool-call", toolCallId: "c1", toolName: "searchMail", input: { q: "venues" } }] },
     { role: "tool", content: [{ type: "tool-result", toolCallId: "c1", toolName: "searchMail", output: { type: "text", value: "Kim's mail" } }] }
   ];
+  // The first step's details are a chat's first summary's least (minTokens): too little, and nothing is summarised.
+  const details = "\n" + "The venue, the date and the guests. ".repeat(Math.ceil((LIMITS.minTokens * 4) / 36));
   for (let index = 0; index < 3; index += 1) {
-    await seedMessage(kit.knex, { homeId, chatId: chat, userId: pat, body: { text: `Plan step ${index}?` } });
+    await seedMessage(kit.knex, { homeId, chatId: chat, userId: pat, body: { text: `Plan step ${index}?${index ? "" : details}` } });
     await seedMessage(kit.knex, { homeId, chatId: chat, botId: ana, body: { text: `Ana's idea ${index}`, transcript: [...looked, { role: "assistant", content: [{ type: "text", text: `Ana's idea ${index}` }] }] } });
     await seedMessage(kit.knex, { homeId, chatId: chat, botId: ben, body: { text: `Ben's idea ${index}` } });
   }
@@ -159,7 +174,6 @@ test("a reply summarises first, rather than dropping messages unseen, when summa
   const summaries = [];
   const seen = [];
   const kit = await startChatTurns(context, {
-    compactionLimits: { ...LIMITS, compactAt: 1000000, summariseNowAt: 1500, keepTurns: 2, keepTokens: 400, minTokens: 50 },
     summarize: async ({ text }) => {
       summaries.push(text);
       return `SUMMARY: ${/Lucia's birthday is 14 March/u.test(text) ? "Lucia's birthday is 14 March." : "nothing"}`;
@@ -170,17 +184,22 @@ test("a reply summarises first, rather than dropping messages unseen, when summa
     }
   });
   const { homeId, pat, bots: [catchup], chat } = await chatOf(kit, ["Catchup"]);
-  // A long chat no background summary has caught up with (none queued, none run).
-  const filler = "We talked about the garden, the weather and the week ahead. ".repeat(14);
-  for (let n = 0; n < 12; n += 1) {
-    await seedMessage(kit.knex, { homeId, chatId: chat, userId: pat, body: { text: `${n === 0 ? "My sister Lucia's birthday is 14 March. " : ""}${filler}` } });
-    await seedMessage(kit.knex, { homeId, chatId: chat, botId: catchup, body: { text: `Noted. ${filler}` } });
+  // A long chat no background summary has caught up with (none queued, none run): three days' turns, together past
+  // the most a reply reads (HISTORY_MAX_TOKENS), so without a summary its first day, Lucia's birthday, would be dropped.
+  const day = Math.ceil(HISTORY_MAX_TOKENS / 3) + 5000;
+  const turns = [];
+  for (let n = 0; n < 3; n += 1) {
+    turns.push(await seedMessage(kit.knex, { homeId, chatId: chat, userId: pat, body: { text: long(`Day ${n}.${n === 0 ? " My sister Lucia's birthday is 14 March." : ""}`, day) } }));
+    turns.push(await seedMessage(kit.knex, { homeId, chatId: chat, botId: catchup, body: { text: "Noted." } }));
   }
   const sent = await kit.turns.chat.sendMessage(chat, { text: "When is Lucia's birthday?", clientId: `c-${Date.now()}` }, kit.as(pat, homeId));
   await kit.turns.chat.reply(chat, { afterMessageId: sent.messages[0].id }, undefined, kit.as(pat, homeId));
   await kit.drain(10000);
-  assert.ok(summaries.length >= 1, "it summarised before the reply");
+  assert.equal(summaries.length, 1, "it summarised once, before the reply");
+  // A summary reads at most readTokens (500,000) at once: the first two days; the third is within summariseNowAt.
+  assert.deepEqual(["Day 0.", "Day 1.", "Day 2."].map((label) => summaries[0].includes(`Pat: ${label}`)), [true, true, false]);
   assert.match(seen[0].summary, /Lucia's birthday is 14 March/u, "and the reply read the summary, so the oldest fact isn't lost");
-  assert.ok(seen[0].timeline.length < 25, "while reading fewer messages word for word");
+  assert.deepEqual(seen[0].timeline.map((message) => message.id), [...turns.slice(4), String(sent.messages[0].id)],
+    "while reading word for word only what came after it: the third day and the question");
   assert.equal(seen[0].timeline.at(-1).body.text, "When is Lucia's birthday?");
 });

@@ -221,12 +221,18 @@ test("a list's row formulas and steps, and a screen's title, are stored by field
 });
 
 test("a public screen can't have a list or chips yet", () => {
-  const visible = app();
-  visible.public = { home: "list", tables: { items: { can: ["list", "get"], read: ["name", "aisle", "done", "qty"] } } };
-  visible.screens.list.public = true;
-  visible.screens.item.public = true;
-  assert.deepEqual(messages(visible).filter((message) => message.includes("public screen can't")), [
+  const visible = (content) => {
+    const definition = app(content);
+    definition.public = { home: "list", tables: { items: { can: ["list", "get"], rows: "all", read: ["name", "aisle", "done", "qty"] } } };
+    definition.screens.list.public = true;
+    definition.screens.item.public = true;
+    return definition;
+  };
+  assert.deepEqual(messages(visible([list()])), [
     "screens.list.content[0]: a list part is for the home's people: a public screen can't have one yet; use a table."
+  ]);
+  assert.deepEqual(messages(visible([{ type: "chips", rows: "=data.all", label: "=row.name", selected: "=row.done", do: [{ notify: "Picked" }] }])), [
+    "screens.list.content[0]: a chips part is for the home's people: a public screen can't have one yet; use a table."
   ]);
 });
 

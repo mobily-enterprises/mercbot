@@ -170,7 +170,6 @@ const WAITING = new Set(["handover", "secure_form", "choice", "connect"]);
  * @param {{ name: string, caption: string }[]} shared.screenshots
  * @param {(text: string) => string} shared.untrusted
  * @param {(signIn: { label: string, kind: string }) => Promise<void>} shared.signedIn D14's line and the computer's note
- * @param {typeof CODE_MAIL} [shared.wait]
  */
 export function buildSignInCodeTools({
   appFor,
@@ -186,8 +185,7 @@ export function buildSignInCodeTools({
   after,
   askFirst,
   screenshots,
-  untrusted,
-  wait = CODE_MAIL
+  untrusted
 }) {
   // Whether this turn worked on a sign-in, so its chain ends with the turn (finished).
   let signingIn = false;
@@ -258,12 +256,12 @@ export function buildSignInCodeTools({
         note: "None of the person's own mailboxes can be read. Use ask_for_login with kind code, so they type it into the secure form."
       };
     }
-    const found = await newestCode(mailboxes, (email) => fromSite(email, pageSite), wait);
+    const found = await newestCode(mailboxes, (email) => fromSite(email, pageSite), CODE_MAIL);
     if (!found) {
       return {
         status: "no code found",
         note:
-          `No email with a code from ${domain} came in the last ${wait.minutes} minutes to ` +
+          `No email with a code from ${domain} came in the last ${CODE_MAIL.minutes} minutes to ` +
           `${mailboxes.map((entry) => entry.account).join("; ")}. If the site sends it by text or to another address, ` +
           "use ask_for_login with kind code; don't search their mail for it."
       };

@@ -240,11 +240,16 @@ function pythonHas(python3) {
 
 /**
  * Makes the sandboxes' mount points (TOOLBOX_MOUNT_POINTS) in the toolbox at `root`: in one made from a store here,
- * and in one scripts/build-toolbox.sh builds or already has (scripts/toolbox-mount-points.mjs).
+ * and in one scripts/build-toolbox.sh builds or already has (scripts/toolbox-mount-points.mjs). /files holds nothing but
+ * the sandboxes' folders, so one a sandbox no longer mounts (/files/mine before D-112), which a toolbox kept from before
+ * still has, goes: every bot would see it there.
  * @param {string} root
  */
 export function makeMountPoints(root) {
   for (const point of TOOLBOX_MOUNT_POINTS) mkdirSync(path.join(root, point), { recursive: true });
+  for (const name of readdirSync(path.join(root, "files"))) {
+    if (!TOOLBOX_MOUNT_POINTS.includes(`/files/${name}`)) rmSync(path.join(root, "files", name), { recursive: true, force: true });
+  }
 }
 
 /**

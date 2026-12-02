@@ -161,21 +161,27 @@ test("two requests at once make one reply, and a failed reply still posts a mess
   const { knex, parts, as, userId, bot, cleanup } = await setup(context);
   let replies = 0;
   let failure = null;
+  // The first reply runs until the other request has been answered: the second request comes while it runs.
+  let release;
+  const running = new Promise((resolve) => (release = resolve));
   const bots = startBotsService(cleanup, {
     knex,
     ...parts,
     approvals: { decide: async () => "allow" },
     reply: async () => {
       replies += 1;
-      // jskit-test: fixed-wait - the time a reply takes, which this stand-in simulates, so the second request comes while it runs
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      if (replies === 1) await running;
       if (failure) throw failure;
       return { text: `Answer ${replies}`, transcript: [] };
     }
   });
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Hello", clientId: "pending-a" }, as(userId));
   const after = sent.messages[0].id;
-  const [one, two] = await Promise.all([bots.chat.reply(bot.conversation_id, { afterMessageId: after }, undefined, as(userId)), bots.chat.reply(bot.conversation_id, { afterMessageId: after }, undefined, as(userId))]);
+  const asked = [bots.chat.reply(bot.conversation_id, { afterMessageId: after }, undefined, as(userId)), bots.chat.reply(bot.conversation_id, { afterMessageId: after }, undefined, as(userId))];
+  // The request that isn't replying answers first (a second reply, had one run, isn't held, and is counted below).
+  await Promise.race(asked);
+  release();
+  const [one, two] = await Promise.all(asked);
   assert.equal(replies, 1, "only one reply ran");
   assert.equal([one, two].filter((result) => result.pending).length, 1, "the second request was told it's pending");
   assert.equal(await knex("agent_runs").where({ conversation_id: bot.chat_bot_id }).first(), undefined, "the claim is released");
@@ -346,6 +352,60 @@ test("a secure form fills the bot's page, can save to the vault, and closing it 
   const closed = await bots.chat.settleSecureForm(bot.conversation_id, second.id, { action: "close" }, as(userId));
   assert.equal(closed.messages[0].body.status, "closed");
   assert.equal(filled.length, 1, "closing fills nothing");
+});
+
+test("a secure form pressed twice at once is filled once: the second press is refused", async (context) => {
+  const { knex, as, userId, bot, cleanup } = await setup(context);
+  let release;
+  let bothFilling;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const second = new Promise((resolve) => { bothFilling = resolve; });
+  const filled = [];
+  const computer = {
+    fill: async (_botId, values) => {
+      if (filled.push(values) === 2) bothFilling();
+      await gate;
+      return { filled: ["username", "password"], url: "", screenshot: "s" };
+    }
+  };
+  const { records, account } = await startBotRecordsWithAccount(knex, cleanup);
+  const bots = startBotsService(cleanup, { knex, records, account, computer, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
+  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "secure_form", role: "bot", body: { site: "practice.example", form: "login", status: "pending" } }).returning("*");
+  const press = () => bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "tester", password: "s3cret!" }, as(userId));
+  const first = press();
+  // The second press is refused at once, or (unclaimed) reaches the page too while the first is still typing.
+  const refused = await Promise.race([press().then(() => null, (error) => error), second.then(() => null)]);
+  release();
+  assert.equal((await first).messages[0].body.status, "submitted");
+  assert.match(refused?.message || "", /already been dealt/u);
+  assert.equal(filled.length, 1, "typed into the page once");
+});
+
+test("a secure form whose fill fails is open again for another try", async (context) => {
+  const { knex, as, userId, bot, cleanup } = await setup(context);
+  let fails = true;
+  const computer = { fill: async () => { if (fails) throw new Error("the page went away"); return { filled: ["code"], url: "", screenshot: "s" }; } };
+  const { records, account } = await startBotRecordsWithAccount(knex, cleanup);
+  const bots = startBotsService(cleanup, { knex, records, account, computer, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
+  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "secure_form", role: "bot", body: { site: "practice.example", form: "code", status: "pending" } }).returning("*");
+  await assert.rejects(bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", code: "123456" }, as(userId)), /It couldn't be filled in: the page went away/u);
+  assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending");
+  fails = false;
+  assert.equal((await bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", code: "123456" }, as(userId))).messages[0].body.status, "submitted");
+});
+
+test("a draft card's Send and Discard pressed at once: only one settles it, the other is refused", async (context) => {
+  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const bots = startBotsService(cleanup, { knex, ...parts, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
+  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "draft", role: "bot", body: { to: "Team", via: "Slack", text: "Hello", status: "pending" } }).returning("*");
+  const presses = await Promise.allSettled([
+    bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "Hello all" }, as(userId)),
+    bots.chat.settleDraft(bot.conversation_id, card.id, { action: "discard" }, as(userId))
+  ]);
+  const won = presses.filter((press) => press.status === "fulfilled");
+  assert.equal(won.length, 1, "one press settles the card");
+  assert.match(presses.find((press) => press.status === "rejected").reason.message, /already been dealt/u);
+  assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, won[0].value.messages[0].body.status);
 });
 
 test("the Library lists what the bot made, newest version once, and keeps pins; search finds files", async (context) => {

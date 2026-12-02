@@ -152,7 +152,8 @@ bot's message never carries a conversation on: bots answer each other by mention
 
 **Discuss (D-115, `discussions.js`, `MercbotDiscussionCard.vue`).** In a chat with two or more live bots, `POST
 …/chats/:chatId/discussions {question}` (one of its people; at most 500 characters) writes a `discussion` card by
-that person, whose body only the server changes, under the card's lock: the question (its mentions as "@Name"), its
+that person (once it's there, the question leaves the unsent text of the chat it was asked in, whichever chat is open
+by then; another chat's stays), whose body only the server changes, under the card's lock: the question (its mentions as "@Name"), its
 bots, 1–3 rounds (2 first)
 with what each may cost from `meter.estimateNano` (every turn reading the chat, a 24,000-token prefix and all said
 before it, writing at most 1,200 tokens; the wrap-up 2,000), and later the cap, rounds run, spending (`spentNano`,
@@ -170,10 +171,13 @@ spending is the discussion's own turns' AI calls only, heard through `meter.coun
 `meter.estimateNano` on the call's figures, never the person's other work with those bots. A round where every bot
 passes ends it (`passed`); Stop ends the card at once and the round sees it at its next heartbeat or turn. A running
 card is leased (`leaseUntil`, renewed at each heartbeat while the card says that round runs, a heartbeat past the
-runs' stale time): once it lapses, every read (`botRows.js` `discussionNow`, through `toMessage`) and every press
-takes it as `interrupted`; a page's read of a running card says what's left of the lease by the server's clock
-(`leaseLeftMs`), which the card counts on the page's own clock (`chatView.js` `discussionState`), never against the
-server's time. An interrupted card waits for One more round (not after a wrap-up was interrupted), Wrap up or Stop
+runs' stale time). The lease is kept on the database's clock, as every server's lease is: a renewal writes
+`leaseUntil` as the lease's length from the database's `now()` (`records.messages.setBody` with `leaseMs`), and every
+read of a running card has the database say what's left of it (`records.messages` `withLeases`, `lease_left_ms`, one
+read for all the running cards in it), so servers whose clocks differ agree on it. Once it lapses, every read
+(`botRows.js` `discussionNow`, through `toMessage`) and every press takes it as `interrupted`; a page's read of a
+running card says what's left (`leaseLeftMs`), which the card counts on the page's own clock (`chatView.js`
+`discussionState`), never against the server's time. An interrupted card waits for One more round (not after a wrap-up was interrupted), Wrap up or Stop
 like a finished round, on runs that are stale by then. A server that stops gracefully hands its rounds over instead
 (`discussions.js` `handOver`): the turn in progress stops, the card keeps running with where the round got to
 (`handedOver`, never shown to a page), the runs are let go, and the `discussions` notice has another server
@@ -232,11 +236,14 @@ of the chat's computer: under the working line while it works and its computer i
 the other open cards folded to their row, `liveScreens.js`),
 `…/secure-forms/:messageId {action: "submit", username, password | code, save} | {action: "close"}` fills the bot's
 page (reopening the card's sign-in page if the computer moved on), seals the login into the home's Vault when `save`
-is set and marks the card `submitted`, or `closed`, which the model reads as a no; `…/connect-cards/:messageId
+is set and marks the card `submitted`, or `closed`, which the model reads as a no (closing the form's dialog sends that answer, so the bot isn't left
+waiting); `…/connect-cards/:messageId
 {timeZone, language}` marks a Connect card `connecting` (409 `bots_connect_card_closed` once settled);
 `…/drafts/:messageId {action: "send", text, subject?} | {action: "discard"}` keeps the person's edits and sends exactly
 that text (from a connected mailbox, or Sedna as the person's own user, D-94; else by the bot on its computer) or
-marks it `discarded`. The page then asks for the card's bot's reply (`afterCard`). The composer invites an answer
+marks it `discarded`. A secure form is claimed before it's filled (`filling`, opened again when the fill fails) and a
+draft as it's sent or discarded, so of two presses at once, or on two servers, one acts and the other is refused (409
+`bots_form_closed`, `bots_draft_closed`). The page then asks for the card's bot's reply (`afterCard`). The composer invites an answer
 while the latest choice card waits for the person looking (`composerPlaceholder.js`).
 
 **Asking first** (architecture §3.7): an action (routines, final steps on a web page, mail, drive, GitHub, Sedna and
@@ -254,7 +261,9 @@ task:
 - **Goals:** a multi-step job opens a goal (`create_goal`, `get_goal`, `update_goal`, `agent_goals` under the seat);
   while one is active each finished turn queues another round, claimed with a lease, until it's complete, blocked (not
   before round 3), at 24 rounds, or when the job's model spend since the goal began reaches `AGENT_JOB_COST_USD` (5
-  dollars by default; 0 for no limit), which a "Stopped working on the goal" line reports. A reply that runs out of
+  dollars by default; 0 for no limit), which a "Stopped working on the goal" line reports ("<why>: <objective>. Ask to
+  carry on to continue.", the full stop added only when the objective doesn't end in one, `.`, `!` or `?`: a JSKIT
+  patch, `patches/@jskit-ai+agent-runtime+0.1.60.patch`). A reply that runs out of
   steps or time opens a goal for the request and carries on in rounds by itself. Only the person's own turn opens one.
 - **Stopping short:** a reply under 600 characters that ends by announcing its next step, with no result, carries on
   once from its own steps; with a goal active, the goal's next round does instead.
@@ -329,10 +338,13 @@ notice. A server that stops hands its step in progress over at once: its turn st
 due again with its turns, attempts and reply as they were, and `bots-requests` has another server carry it on from the
 steps it kept. Request turns are `viaBot`: anything needing approval asks the person, and the answer resumes the request.
 Limits: passed on at most twice, no bot already in the chain, one open request per pair and person, 3 questions, 8
-turns; three failed attempts fail it. `POST /api/w/:workspaceSlug/bot-requests/:requestId/cancel` is the person's it's for (404
+turns; three failed attempts fail it. A request whose asked bot was archived or deleted after it was asked ends as
+Couldn't finish, and the asking bot hears so, while the asking chat is still open. `POST /api/w/:workspaceSlug/bot-requests/:requestId/cancel` is the person's it's for (404
 `bots_request_not_found` otherwise); a step still running stops with it, mid model call too, so nothing more of it
 runs, calls a tool or is posted: at once on the server running it, at the step's next heartbeat from another server
-(`RequestCancelled`).
+(`RequestCancelled`). A Cancel and the asked bot's answer each change the request only while it's still open, so the one
+that lands second changes nothing: a Cancel answers the request as it now is, and a late answer is told the request was
+cancelled or already finished.
 
 **A held computer's warning** (D-153, `holdWarning.js`, from the computers' `onHoldEnding`, registered in `botLoops.js`;
 its prompt in `replyPrompts.js`): a hand-over holds its computer awake for an hour at most

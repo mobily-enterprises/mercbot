@@ -7,7 +7,7 @@
   "audiences": [
     "business"
   ],
-  "description": "Clients sign in with their email, book a service on a public page and see their own appointments; you see what's coming up, confirm, and they get an email.",
+  "description": "Clients sign in with their email, book a service on a public page and see their own appointments; you see what's coming up and confirm, and they see it confirmed there.",
   "bot": "appointment-bookings",
   "tables": [
     {
@@ -465,7 +465,7 @@
                     }
                   },
                   {
-                    "notify": "Thanks: your request is in, and we'll email you to confirm the time."
+                    "notify": "Thanks: your request is in. It shows as confirmed here once we've confirmed the time."
                   },
                   {
                     "go": {
@@ -661,7 +661,7 @@
         ]
       },
       {
-        "name": "Confirming a request emails the client",
+        "name": "Confirming a request marks it confirmed",
         "today": "2026-06-08",
         "given": [
           {
@@ -709,6 +709,13 @@
                     "status": "Confirmed"
                   }
                 }
+              ],
+              "notify": "Confirmed.",
+              "shows": [
+                "Confirmed"
+              ],
+              "hides": [
+                "Waiting for you to confirm."
               ]
             }
           }

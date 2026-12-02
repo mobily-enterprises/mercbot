@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { templateOf } from "../../packages/bots/src/server/botTemplate.js";
+import { GALLERY, LIBRARY } from "../../packages/bots/src/server/templates.js";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -35,15 +36,16 @@ async function directOf(person, botId) {
 test("the gallery lists Mercbot's own templates, and a template's page shows all it gives a bot", async (context) => {
   const kit = await startSurfaces(knex, context, { integrations });
   const gallery = kit.templates.templateGallery();
-  assert.ok(gallery.templates.length >= 1);
+  assert.deepEqual(gallery.templates.map((entry) => entry.slug), GALLERY.map((template) => template.slug), "every one of Mercbot's own, in its order");
   assert.ok(gallery.templates.every((entry) => entry.creator === "the Mercbot team" && entry.team === true), "curated: the team's only");
   assert.equal(gallery.templates.some((entry) => "instructions" in entry), false, "the list carries summaries only");
   const planner = await kit.templates.templateDetails("weekly-meal-planner", visitor);
   assert.equal(planner.name, "Pantry");
-  assert.match(planner.instructions, /allerg/u);
-  assert.ok(planner.skills.every((skill) => skill.steps.length > 20), "every skill's full steps (D-43)");
+  const meals = LIBRARY.get("weekly-meal-planner");
+  assert.equal(planner.instructions, meals.instructions, "its instructions, whole");
+  assert.deepEqual(planner.skills, meals.skills.map(({ name, description, instructions }) => ({ name, description, steps: instructions })), "every skill's full steps (D-43)");
   assert.deepEqual(planner.apps, [{ id: "google-calendar", name: "Google Calendar" }, { id: "outlook", name: "Outlook", logoImage: "/api/plugins/outlook/logo.png" }]);
-  await assert.rejects(kit.templates.templateDetails("no-such-template", visitor), /no bot template/u);
+  await assert.rejects(kit.templates.templateDetails("no-such-template", visitor), { statusCode: 404, code: "bots_template_not_found", message: "There's no bot template at that link." });
 });
 
 test("adding from a template makes a member of the home pointing at it, greeting its maker in their direct chat", async (context) => {
@@ -57,7 +59,7 @@ test("adding from a template makes a member of the home pointing at it, greeting
   const row = await knex("bots").where({ id: bot.id }).first();
   assert.deepEqual([row.library_template, row.home_template_id, row.additions], ["weekly-meal-planner", null, ""], "it points at the template; nothing is copied");
   assert.ok(row.template_since);
-  assert.ok((await templateOf(row, kit.records.homeTemplates, as("anna"))).skills.length >= 2);
+  assert.deepEqual((await templateOf(row, kit.records.homeTemplates, as("anna"))).skills.map((skill) => skill.name), LIBRARY.get("weekly-meal-planner").skills.map((skill) => skill.name));
 
   const { chat, messages } = await directOf(anna, bot.id);
   assert.deepEqual([chat.kind, chat.onboarding_step, String(chat.workspace_id)], ["private", null, homeId], "its direct chat: Private, no generic script");
@@ -226,18 +228,19 @@ test("adding, making, changing to or adding a team of templates asks for the tab
   const kit = await startSurfaces(knex, context, { integrations });
   const { as, anna: annaId } = await seedHome(knex, context);
   await kit.templates.addFromTemplate("household-bills-tracker", "Anna", as("anna"));
-  assert.deepEqual(kit.calls.tables.splice(0), ["organisations", "bills"]);
+  // Billfold keeps its records in the tables of the app it comes with, Bills and subscriptions (D-148).
+  assert.deepEqual(kit.calls.tables.splice(0), ["organisations", "bills", "subscriptions"]);
   // As the person adding the bot, by name, as the Activity shows who made each change.
   const { display_name: annaName } = await knex("users").where({ id: annaId }).first("display_name");
   assert.ok(annaName, "the test database's first user has a name");
-  assert.deepEqual(kit.calls.tableActors.splice(0), [1, 2].map(() => ({ type: "person", id: annaId, name: annaName })));
+  assert.deepEqual(kit.calls.tableActors.splice(0), [1, 2, 3].map(() => ({ type: "person", id: annaId, name: annaName })));
   await kit.templates.addFromTemplate("weekly-meal-planner", "Anna", as("anna"));
   assert.deepEqual(kit.calls.tables.splice(0), [], "none declared, none asked for");
   const made = await kit.templates.createBot({ name: "Chase", shape: "cloud", color: "#14C16F", template: { library: "customer-follow-up" } }, as("anna"));
   assert.deepEqual(kit.calls.tables.splice(0), ["contacts", "organisations", "crm_contacts", "deals"]);
   await kit.templates.changeTemplate(made.id, { library: "household-bills-tracker" }, "Anna", as("anna"));
-  assert.deepEqual(kit.calls.tables.splice(0), ["organisations", "bills"]);
+  assert.deepEqual(kit.calls.tables.splice(0), ["organisations", "bills", "subscriptions"]);
   await kit.teams.addTeam("front-desk", ["customer-follow-up", "quote-writer"], as("ben"));
-  const quotes = (await import("../../packages/bots/src/server/templates.js")).LIBRARY.get("quote-writer").tables.map((table) => (typeof table === "string" ? table : table.key));
+  const quotes = LIBRARY.get("quote-writer").tables.map((table) => (typeof table === "string" ? table : table.key));
   assert.deepEqual(kit.calls.tables.splice(0), [...quotes, "contacts", "organisations", "crm_contacts", "deals"], "each template's, in the team's order");
 });

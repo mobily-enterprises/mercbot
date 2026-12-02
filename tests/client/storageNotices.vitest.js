@@ -18,7 +18,7 @@ describe("a home's Google Drive", () => {
     expect(keys(drive())).toEqual([]);
     const [bin] = driveNotices(drive({ folderState: "bin" }), "settings");
     expect(bin.text).toBe("Mercbot's folder “Mercbot – Home” is in the bin of pat@example.com's Google Drive, and what the bots save goes to the bin with it. Google deletes what's in the bin after 30 days. Take the folder out of the bin in Google Drive, or choose again.");
-    expect(driveNotices(drive({ folderState: "bin" }), "files")[0].text).toMatch(/or an owner or admin can choose again in Settings → Files\.$/u);
+    expect(driveNotices(drive({ folderState: "bin" }), "files")[0].text).toBe("Mercbot's folder “Mercbot – Home” is in the bin of pat@example.com's Google Drive, and what the bots save goes to the bin with it. Google deletes what's in the bin after 30 days. Take the folder out of the bin in Google Drive, or an owner or admin can choose again in Settings → Files.");
     expect(driveNotices(drive({ folderState: "missing" }), "settings")[0].text).toBe("Mercbot's folder “Mercbot – Home” was deleted from pat@example.com's Google Drive, with the files in it. To keep files there again, choose again: Mercbot makes a new folder.");
   });
 
@@ -26,7 +26,7 @@ describe("a home's Google Drive", () => {
     expect(keys(drive({ space: { used: 14 * GB, limit: 15 * GB, free: GB, nearlyFull: false } }))).toEqual([]);
     const [nearly] = driveNotices(drive({ space: { used: 14.5 * GB, limit: 15 * GB, free: 0.5 * GB, nearlyFull: true } }), "files");
     expect(nearly.text).toBe("pat@example.com's Google Drive is nearly full: 512.0 MB free. Once it's full, the bots can't save files there. Free some space in Google Drive, or get more from Google.");
-    expect(driveNotices(drive({ space: { used: 15 * GB, limit: 15 * GB, free: 0, nearlyFull: true } }), "files")[0].text).toMatch(/^pat@example\.com's Google Drive is full, so the bots can't save files there\./u);
+    expect(driveNotices(drive({ space: { used: 15 * GB, limit: 15 * GB, free: 0, nearlyFull: true } }), "files")[0].text).toBe("pat@example.com's Google Drive is full, so the bots can't save files there. Free some space in Google Drive, or get more from Google.");
     expect(keys(drive({ folderState: "bin", space: { used: 15 * GB, limit: 15 * GB, free: 0, nearlyFull: true } }))).toEqual(["bin", "space"]);
   });
 

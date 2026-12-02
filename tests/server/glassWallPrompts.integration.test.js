@@ -73,7 +73,6 @@ test("every model input a chat's turns make holds only what D12 grants that chat
   // The chat being summarised: only the test's own compact() below summarises, as no chat outgrows a reply here.
   let summarising = null;
   const kit = await startChatTurns(context, {
-    compactionLimits: { ...SUMMARY_LIMITS, compactAt: 1_000_000, keepTurns: 1, keepTokens: 50, minTokens: 1 },
     summarize: async ({ previous, text }) => {
       inputs.push({ path: "summary", chatId: summarising, text: JSON.stringify({ previous, text }) });
       return "A summary.";
@@ -101,15 +100,20 @@ test("every model input a chat's turns make holds only what D12 grants that chat
     await kit.turns.runRoutine(claimedWork(await kit.knex("bot_routines").where({ id: chats[name].routine.id }).first()));
     await kit.drain();
   }
-  // The chat's summary, which every bot in it reads from then on.
-  for (let index = 0; index < 4; index += 1) await seedMessage(kit.knex, { homeId, chatId: chats.plans.id, userId: ben, body: { text: `Ben's line ${index}` } });
+  // The chat's summary, which every bot in it reads from then on. Ben's third line is past what a summary keeps word for
+  // word (SUMMARY_LIMITS.keepTokens, four characters a token), so it folds in everything before his last line.
+  const longer = " The week's plans, day by day.".repeat(Math.ceil((SUMMARY_LIMITS.keepTokens * 4) / 30) + 100);
+  for (let index = 0; index < 4; index += 1) {
+    await seedMessage(kit.knex, { homeId, chatId: chats.plans.id, userId: ben, body: { text: `Ben's line ${index}${index === 2 ? longer : ""}` } });
+  }
   summarising = chats.plans.id;
   await kit.turns.compaction.compact(chats.plans.id);
 
   const paths = inputs.map((input) => `${input.path} ${Object.keys(chats).find((name) => chats[name].id === input.chatId)}`);
-  for (const path of ["reply family", "reply plans", "reply diary", "routine plans", "routine family", "summary plans"]) {
-    assert.ok(paths.includes(path), `the ${path} path ran (${paths.join(", ")})`);
-  }
+  // Chef answers where it's named in a chat of several people; in Diary, Anna's alone, every bot in it answers (D-112).
+  assert.deepEqual(paths, ["reply family", "reply plans", "reply diary", "reply diary", "routine plans", "routine family", "summary plans"], "each path ran");
+  const summary = inputs.find((input) => input.path === "summary");
+  assert.deepEqual([0, 1, 2, 3].map((index) => summary.text.includes(`Ben's line ${index}`)), [true, true, true, false], "the summary folds in all but Ben's last line");
   // A reply and a summary read the chat's messages; a routine's run, its own instructions and its last runs (D-57).
   const ownCarrier = { reply: "message", summary: "message", routine: "instructions" };
   for (const input of inputs) {

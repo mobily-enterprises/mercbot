@@ -42,7 +42,28 @@ test("the gateway refuses internal targets and mail ports before connecting", as
   assert.match(await ask("CONNECT localhost:443 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403/u);
   assert.match(await ask("CONNECT smtp.example.com:25 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403[^]*port 25/u);
   assert.match(await ask("GET /relative HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 400/u);
-  assert.ok(gateway.stats.refused >= 4);
+  assert.equal(gateway.stats.refused, 4);
+});
+
+test("a CONNECT to a port no address has is refused as a bad target, and the gateway goes on serving", async (context) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-gateway-"));
+  let gateway = null;
+  context.after(async () => {
+    await gateway?.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const socketPath = path.join(dir, "gateway.sock");
+  gateway = await startGateway({ socketPath });
+  // A public address by number, so nothing is looked up; the refusal comes before any connection.
+  for (const port of [0, 65536, 99999]) {
+    assert.equal(
+      await askAt(socketPath, `CONNECT 8.8.8.8:${port} HTTP/1.1\r\n\r\n`),
+      "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: 19\r\n\r\nBad CONNECT target.",
+      String(port)
+    );
+  }
+  assert.deepEqual([gateway.stats.connections, gateway.notes()], [0, ["Bad CONNECT target."]]);
+  assert.match(await askAt(socketPath, "CONNECT 127.0.0.1:5432 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403[^]*not a public address/u, "it still answers");
 });
 
 /** Sends `request` to a gateway's socket and resolves to all it answers. */

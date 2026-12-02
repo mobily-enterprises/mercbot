@@ -16,8 +16,9 @@ const { tenantOf } = anyapiTestables;
 // runs (a system context for that home).
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
-const forbidden = (pattern) => (error) => error.statusCode === 403 && (!pattern || pattern.test(error.message));
-const missing = (error) => error.statusCode === 400 && /doesn't exist/u.test(error.message);
+const forbidden = (message) => ({ statusCode: 403, code: "apps_visitor_forbidden", message });
+const notFound = { statusCode: 404, code: "apps_record_not_found", message: "That record doesn't exist." };
+const missing = { statusCode: 400, code: "apps_link_value_missing", message: "Team: that Teams doesn't exist." };
 
 test("a visitor's context reaches only what a public app lists, on every method of the gate", async (context) => {
   const knex = await connectTestDatabase();
@@ -130,15 +131,15 @@ test("a visitor's context reaches only what a public app lists, on every method 
       signedIn
     );
     const annCtx = { workspaceId, actor: { type: "visitor", id: "1", name: "ann@example.test via Directory" }, via: { kind: "public" }, visitor: signedIn, access: own, options: visitorOptions };
-    await assert.rejects(gate.get(annCtx, "people", bob.id), (error) => error.statusCode === 404);
-    await assert.rejects(gate.update(annCtx, "people", bob.id, { name: "Hijacked" }), (error) => error.statusCode === 404);
-    await assert.rejects(gate.markObsolete(annCtx, "people", bob.id), (error) => error.statusCode === 404);
+    await assert.rejects(gate.get(annCtx, "people", bob.id), notFound);
+    await assert.rejects(gate.update(annCtx, "people", bob.id, { name: "Hijacked" }), notFound);
+    await assert.rejects(gate.markObsolete(annCtx, "people", bob.id), notFound);
     const changed = await gate.update(annCtx, "people", ann.id, { name: "Ann B", email: "eve@example.test" });
     assert.deepEqual(Object.keys(changed).sort(), ["id", "obsolete", idOf("name")].sort(), "an update gives back only what they may read");
     const stored = await gate.get(ctx, "people", ann.id);
     assert.deepEqual([stored[idOf("name")], stored[idOf("email")]], ["Ann B", "ann@example.test"], "the owner can't be changed");
     assert.deepEqual(Object.keys(await gate.get(annCtx, "people", ann.id)).sort(), ["id", "obsolete", idOf("name")].sort());
-    await assert.rejects(gate.restore(annCtx, "people", ann.id), forbidden());
+    await assert.rejects(gate.restore(annCtx, "people", ann.id), forbidden("Visitors can't do that."));
     await gate.update(ctx, "people", ann.id, { name: "Ann" });
   });
 
@@ -147,8 +148,8 @@ test("a visitor's context reaches only what a public app lists, on every method 
     const mine = compile({ public: { tables: { people: { can: ["list", "get", "update"], rows: "=email == visitor.email", read: ["name"], write: ["name"] } } } }, tables, visitor);
     const outCtx = { workspaceId, actor: { type: "visitor", id: null, name: "Directory (public form)" }, via: { kind: "public" }, visitor, access: mine, options: visitorOptions };
     assert.deepEqual((await gate.read(outCtx, "people", {})).records, [], "a list of nobody's records");
-    await assert.rejects(gate.get(outCtx, "people", cy.id), (error) => error.statusCode === 404);
-    await assert.rejects(gate.update(outCtx, "people", cy.id, { name: "Hijacked" }), (error) => error.statusCode === 404);
+    await assert.rejects(gate.get(outCtx, "people", cy.id), notFound);
+    await assert.rejects(gate.update(outCtx, "people", cy.id, { name: "Hijacked" }), notFound);
     await gate.markObsolete(ctx, "people", cy.id);
   });
 
@@ -166,28 +167,32 @@ test("a visitor's context reaches only what a public app lists, on every method 
     await assert.rejects(gate.create(linkedCtx, "people", { name: "Gil", team: blue.id }), missing, "a link to a record outside the rows");
     await assert.rejects(gate.create(linkedCtx, "people", { name: "Gil", team: "999999" }), missing, "reads the same as a missing one");
     const gil = await gate.create(linkedCtx, "people", { name: "Gil", team: red.id });
+    // The saving rule ran as the home: it counted Ann, Bob and Dan, though the visitor reaches only Ann and Dan.
+    assert.equal((await gate.get(ctx, "people", gil.id))[idOf("badge")], "P-3", "the rule numbered Gil as the home");
     await gate.markObsolete(ctx, "people", gil.id);
     await gate.markObsolete(ctx, "people", dan.id);
   });
 
   await context.test("a visitor's ctx without access reaches nothing, on every method of the gate", async () => {
     const bare = { workspaceId, actor: { type: "visitor", id: null, name: "No access" }, via: { kind: "public" }, visitor, options: visitorOptions };
-    for (const [name, call] of Object.entries({
-      read: () => gate.read(bare, "people"),
-      get: () => gate.get(bare, "people", ann.id),
-      getMany: () => gate.getMany(bare, "people", [ann.id]),
-      create: () => gate.create(bare, "people", { name: "Gus" }),
-      update: () => gate.update(bare, "people", ann.id, { name: "Gus" }),
-      markObsolete: () => gate.markObsolete(bare, "people", ann.id),
-      restore: () => gate.restore(bare, "people", ann.id),
-      history: () => gate.history(bare, "people", ann.id),
-      totals: () => gate.totals(bare, "people", { groupBy: idOf("name") }),
-      grandTotal: () => gate.grandTotal(bare, "people"),
-      count: () => gate.count(bare, "people"),
-      activity: () => gate.activity(bare),
-      actors: () => gate.actors(bare),
-      importRecords: () => gate.importRecords(bare, "people", [{ name: "Gus" }])
-    })) await assert.rejects(call(), forbidden(), name);
+    const reach = "Visitors can't reach this app's records.";
+    const doThat = "Visitors can't do that.";
+    for (const [name, call, message] of [
+      ["read", () => gate.read(bare, "people"), reach],
+      ["get", () => gate.get(bare, "people", ann.id), reach],
+      ["getMany", () => gate.getMany(bare, "people", [ann.id]), reach],
+      ["create", () => gate.create(bare, "people", { name: "Gus" }), reach],
+      ["update", () => gate.update(bare, "people", ann.id, { name: "Gus" }), reach],
+      ["markObsolete", () => gate.markObsolete(bare, "people", ann.id), reach],
+      ["restore", () => gate.restore(bare, "people", ann.id), doThat],
+      ["history", () => gate.history(bare, "people", ann.id), doThat],
+      ["totals", () => gate.totals(bare, "people", { groupBy: idOf("name") }), reach],
+      ["grandTotal", () => gate.grandTotal(bare, "people"), reach],
+      ["count", () => gate.count(bare, "people"), doThat],
+      ["activity", () => gate.activity(bare), doThat],
+      ["actors", () => gate.actors(bare), doThat],
+      ["importRecords", () => gate.importRecords(bare, "people", [{ name: "Gus" }]), doThat]
+    ]) await assert.rejects(call(), forbidden(message), name);
   });
 
 });

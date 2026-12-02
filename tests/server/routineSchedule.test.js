@@ -6,10 +6,10 @@ import { describeRun, nextRunAt, scheduleProblem } from "../../packages/bots/src
 test("valid schedules pass and invalid ones say why", () => {
   assert.equal(scheduleProblem("*/10 8-21 * * *", "Europe/Rome"), "");
   assert.equal(scheduleProblem("0 9 * * 1", "UTC"), "");
-  assert.match(scheduleProblem("*/5 * * * *", "UTC"), /every 10 minutes/u);
-  assert.match(scheduleProblem("0 0 9 * * 1", "UTC"), /five fields/u);
-  assert.match(scheduleProblem("0 9 * * 1", "Mars/Base"), /time zone/u);
-  assert.match(scheduleProblem("99 9 * * 1", "UTC"), /doesn't work/u);
+  assert.equal(scheduleProblem("*/5 * * * *", "UTC"), "Routines can run at most every 10 minutes.");
+  assert.equal(scheduleProblem("0 0 9 * * 1", "UTC"), "The cron pattern needs exactly five fields: minute hour day month weekday.");
+  assert.equal(scheduleProblem("0 9 * * 1", "Mars/Base"), "\"Mars/Base\" isn't a time zone name like Europe/London or UTC.");
+  assert.equal(scheduleProblem("99 9 * * 1", "UTC"), "That cron pattern doesn't work: CronPattern: Invalid value for minute: 99");
 });
 
 test("the next run is counted from now in the routine's time zone", () => {

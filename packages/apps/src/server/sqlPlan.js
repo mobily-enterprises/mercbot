@@ -42,6 +42,37 @@ const BLANKS = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u200
 const MAX_IDS = 100;
 const isRecordId = (value) => /^[1-9]\d{0,17}$/u.test(String(value ?? "")) && ["string", "number"].includes(typeof value);
 
+// What an empty field reads as in formulas (formulaValue), by its slot's kind.
+const emptyIn = (slot) => (/(?:^|\.)number_\d+$/u.test(String(slot)) ? 0 : /(?:^|\.)boolean_\d+$/u.test(String(slot)) ? false : "");
+
+/**
+ * The slot of a plan part's field when a record whose field is empty doesn't match the part as formulas read it (so its
+ * negation keeps the record), else null: an `in` list without the empty value, a contains, starts or ends with
+ * something, a tag, or an order comparison the empty value fails. A record's id is never empty; arithmetic over fields
+ * (compareExpr) matches an empty one neither way.
+ */
+function emptyKept(item, value, column) {
+  if (!item.field || item.field.name === "id" || item.field.trim) return null;
+  const slot = column(item.field.name);
+  const empty = emptyIn(slot);
+  if (item.kind === "has") return slot;
+  if (item.kind === "like") return String(value(item.value) ?? "") === "" ? null : slot;
+  if (item.kind === "in") {
+    const list = value(item.value);
+    return Array.isArray(list) && list.length && !list.includes(empty) ? slot : null;
+  }
+  if (item.kind !== "compare" || !ORDER[item.op]) return null;
+  const operand = value(item.value);
+  return typeof operand === typeof empty && !ORDER[item.op](empty, operand) ? slot : null;
+}
+
+const ORDER = Object.freeze({
+  "<": (a, b) => a < b,
+  "<=": (a, b) => a <= b,
+  ">": (a, b) => a > b,
+  ">=": (a, b) => a >= b
+});
+
 const TRUE = { kind: "true" };
 const FALSE = { kind: "false" };
 
@@ -87,9 +118,30 @@ function build(builder, plan, value, column, knex) {
         for (const item of plan.items) outer.orWhere((inner) => build(inner, item, value, column, knex));
       });
       return;
-    case "not":
-      builder.whereNot((inner) => build(inner, plan.item, value, column, knex));
+    case "not": {
+      const { item } = plan;
+      // A negated and or or is each part negated (and a double negation none), so each part finds an empty field as
+      // formulas read it, which SQL's NOT of a part that is null for it would hide.
+      if (item.kind === "not") return build(builder, item.item, value, column, knex);
+      if (item.kind === "and" || item.kind === "or") {
+        const items = item.items.map((part) => ({ kind: "not", item: part }));
+        return build(builder, { kind: item.kind === "and" ? "or" : "and", items }, value, column, knex);
+      }
+      // Not equal, as != is: an empty field reads as "" in formulas, which SQL's NOT of a null comparison would hide.
+      if (item.kind === "compare" && ["=", "<>"].includes(item.op)) {
+        build(builder, { ...item, op: item.op === "=" ? "<>" : "=" }, value, column, knex);
+        return;
+      }
+      // Any other part: a field whose empty value ("", 0, no tags) the part doesn't match is kept by its negation, as
+      // in formulas (`!(status in ["New"])`, `!status.contains("x")`, `!(hours > 5.0)`), though its slot holds null.
+      const slot = emptyKept(item, value, column);
+      if (slot) {
+        builder.where((negated) => negated.whereNot((inner) => build(inner, item, value, column, knex)).orWhereNull(slot));
+        return;
+      }
+      builder.whereNot((inner) => build(inner, item, value, column, knex));
       return;
+    }
     case "compare": {
       const operand = value(plan.value);
       // A record's own id (D-166, scripts' reads): a whole number, so any other value matches no record.
@@ -133,7 +185,14 @@ function build(builder, plan, value, column, knex) {
         return;
       }
       // Text without case is folded by the database on both sides, so it matches whatever the database's locale folds.
-      builder.where(target(plan.field), plan.op, plan.field.lower && typeof operand === "string" ? knex.raw("lower(?)", [operand]) : operand);
+      const given = plan.field.lower && typeof operand === "string" ? knex.raw("lower(?)", [operand]) : operand;
+      // An empty field reads as "" in formulas (0 for a number, No for a yes/no), so it differs from any other value:
+      // `status != "Resolved"` keeps a record with no status, whose slot holds null.
+      if (plan.op === "<>" && operand !== emptyIn(column(plan.field.name))) {
+        builder.where((differs) => differs.where(target(plan.field), "<>", given).orWhereNull(target(plan.field)));
+        return;
+      }
+      builder.where(target(plan.field), plan.op, given);
       return;
     }
     case "compareExpr": {

@@ -102,7 +102,7 @@ test("calculated fields are worked out on every read, and named formulas run eve
   assert.deepEqual(totalField, { name: "total", label: "Total", type: "money", calculated: "=price * quantity" });
   assert.equal((await run(builder.dataQuery, { table: "orders", where: "total > 20000.0" })).total, 1, "only the desk is worth over $200");
   assert.match((await run(builder.dataQuery, { table: "orders", sort: "-total" })).records, /Desk.*Mug/su, "the desk first");
-  assert.match((await run(builder.dataQuery, { table: "orders", where: "big" })).error ?? "", /"big" is calculated, so it can't be filtered on|can't be turned into a database query/u, "a yes/no worked out still can't");
+  assert.deepEqual(await run(builder.dataQuery, { table: "orders", where: "big" }), { error: "\"big\" can't be turned into a database query" }, "a yes/no worked out still can't");
 
   // A changed formula shows at once; a cycle or a stored field is refused.
   assert.equal((await run(builder.fieldFormula, { table: "orders", field: "total", formula: "=price * quantity * 1.1" })).status, "changed");
@@ -124,7 +124,7 @@ test("calculated fields are worked out on every read, and named formulas run eve
   assert.equal(totals.grandTotal, "375.00");
   const added = await run(builder.appTry, { slug: "orders", press: "Add", values: { item: "Lamp", price: 3000, quantity: 2, total: 1 } });
   assert.equal(added.error, undefined, JSON.stringify(added));
-  assert.ok(added.shown.parts[0].rows.some((row) => row.cells[0] === "Lamp" && row.cells[1] === "60.00"), JSON.stringify(added.shown.parts[0]));
+  assert.deepEqual(added.shown.parts[0].rows.map((row) => row.cells), [["Desk", "250.00", "Desk: 30000 with VAT"], ["Lamp", "60.00", "Lamp: 7200 with VAT"], ["Mug", "125.00", "Mug: 15000 with VAT"]], "the Lamp at 2 × 30.00, never the total the form sent");
   await apps.apps.publish(person, "orders", {}, call);
   const ctx = { options: call, actor: person };
   const live = await runtime.query(ctx, { slug: "orders", screen: "list", query: "orders_shown" }); // the records piece's own query
@@ -147,6 +147,39 @@ test("calculated fields are worked out on every read, and named formulas run eve
   assert.deepEqual([after[id("total")], after[id("big")], after[id("net")]], [null, null, null]);
   const attention = (await run(builder.dataTables, {})).tables.find((table) => table.table === "orders").fields.find((field) => field.name === "total");
   assert.match(attention.needsAttention, /uses a field that was removed/u);
+});
+
+test("a calculated field's totals by week or month of a date fold into periods, as a stored field's do", async (context) => {
+  const home = await appsHome(context, { slug: "apps-calc-periods" });
+  const { registry, gate } = appsParts(home, { trustMs: Infinity });
+  const person = { type: "person", id: String(home.userId), name: "Tester" };
+  const ctx = home.ctx(person, { kind: "data" });
+  const sales = await registry.createTable(person, {
+    key: "sales",
+    fields: [
+      { key: "item", type: "text" },
+      { key: "sold_on", type: "date" },
+      { key: "price", type: "money" },
+      { key: "quantity", type: "number" },
+      { key: "total", type: "money", formula: "=price * quantity" },
+      { key: "paid", type: "money" }
+    ]
+  }, home.options);
+  const id = (key) => sales.fields.find((field) => field.key === key).id;
+  // Monday 5 and Wednesday 7 January are one week, Wednesday 14 the next; 2 February another month. `paid` is stored
+  // as each sale's total.
+  for (const [day, price, quantity] of [["2026-01-05", 100, 2], ["2026-01-07", 300, 1], ["2026-01-14", 50, 4], ["2026-02-02", 1000, 1]]) {
+    await gate.create(ctx, "sales", { item: day, sold_on: day, price, quantity, paid: price * quantity });
+  }
+  const by = async (period, measure, field) => (await gate.totals(ctx, "sales", { groupBy: id("sold_on"), by: period, measure, field: id(field) }))
+    .map((row) => [row.key, row.count, row.total]);
+
+  assert.deepEqual(await by("month", "sum", "total"), [["2026-01-01", 3, 700], ["2026-02-01", 1, 1000]]);
+  assert.deepEqual(await by("week", "sum", "total"), [["2026-01-05", 2, 500], ["2026-01-12", 1, 200], ["2026-02-02", 1, 1000]]);
+  assert.deepEqual(await by("month", "avg", "total"), [["2026-01-01", 3, 700 / 3], ["2026-02-01", 1, 1000]]);
+  for (const [period, measure] of [["month", "sum"], ["week", "sum"], ["month", "avg"], ["year", "sum"]]) {
+    assert.deepEqual(await by(period, measure, "total"), await by(period, measure, "paid"), `${measure} by ${period}`);
+  }
 });
 
 test("a calculated sum past its bound is refused unread, and two formula changes at once can't make a loop", async (context) => {

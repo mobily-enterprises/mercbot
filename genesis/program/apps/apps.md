@@ -34,6 +34,9 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `packages/apps/src/server/appBots.js`
 - `packages/apps/src/shared/appGuide.js`
 - `packages/apps/src/shared/botBrief.js`
+- `packages/apps/src/server/appBuilder.js`
+- `packages/apps/src/server/tableResources.js`
+- `src/components/apps/AppRenameDialog.vue`
 
 ## Public contract
 
@@ -41,7 +44,11 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   stored by ids and handed out by names, so a renamed field shows its new name in every version.
 - `saveDraft` runs the save check (catalog parts and settings, screens and navigation, typed CEL
   formulas, filters that can become SQL, limits) and returns errors with their place and a
-  suggestion, or stores the draft. `publish` and `restore` are people's actions: the draft (or an
+  suggestion, or stores the draft; a null or wrongly shaped navigation item, screen, step, form field or chip is such an
+  error at its place, never a crash. Each mistake is said once, where the Builder wrote it: a filter on a calculated
+  text field in one message saying why (not also the compiler's), a record piece's own action at that action
+  (`placeOf`, `screenShape.js` `checkScreenPlaces`), and an object a definition made in code uses in two places checked
+  in each as it is (`definitions.js` `ownCopy`). `publish` and `restore` are people's actions: the draft (or an
   old version) becomes the next numbered live version, and publishing clears the draft's practice
   copy in the same transaction (practice.md). Creation and publishing are audited.
 - An app's own tests (D-175; `packages/apps/src/shared/appTests.js` and `server/appTests.js`) are `tests` in its definition,
@@ -56,7 +63,8 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   the Builder. Its first tile, "Create an app" (`appsIntro.js` `showsCreateTile`), opens a dialog saying so, with
   examples, and Talk to <Builder> opens the person's direct chat with the Builder (an owner or admin picks one when
   the home has none). Once the dialog is read on the device (`shellPreferences.appsIntroSeen`) the tile goes, unless
-  the home has no apps, where it is the way in.
+  the home has no apps, where it is the way in. When the apps or the tables can't be read, App Center says so ("The
+  apps couldn't load.", "The tables couldn't load.") with Try again, never an empty home.
 - One Builder bot per home (`app_settings.builder_bot_id`), else its main bot, the home's first (`apps.builder`, D-122); each
   person pins up to 8 apps.
   The home's owners and admins choose it in Settings → Main bot and Builder (`MercbotSettingsMainBot.vue`, D-119);
@@ -102,7 +110,8 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   to draw one) opens from the app's details and each tile's menu; on a tile with a bot's picture no set picture is
   chosen, so changing only the colour keeps it (`appIconChoices.js` `startingLook`, `lookToSave`).
 - Where an app keeps its data (D-141): its details' Data tab lists the tables it uses (`GET app-data/tables?app=`, each
-  with `usedBy`, every app that uses it) with their stored names, and says in words (`appDataPlace.js` `dataPlace`)
+  with `usedBy`, every app that uses it, and its count of live records, every table's counted in one statement) with
+  their stored names, and says in words (`appDataPlace.js` `dataPlace`)
   whether the app has its own data, a fresh copy's ("its tables end in “copy 2”"), or shares it, and with which apps
   (`otherApps`, by address when two share a name).
 
@@ -129,6 +138,7 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 ## Proved by
 
 - `tests/server/appsRename.integration.test.js`
+- `tests/server/appsCheckOnce.test.js`
 - `tests/client/appRenameDialog.vitest.js`
 - `tests/server/appsPublishLimits.integration.test.js`
 - `tests/server/appsRules.test.js`

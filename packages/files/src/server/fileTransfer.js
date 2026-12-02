@@ -1,5 +1,5 @@
 import path from "node:path";
-import { BOT, CHAT, FilesError, SHARED } from "./fileStore.js";
+import { BOT, CHAT, DB, FilesError, SHARED } from "./fileStore.js";
 
 // Copy to… and Move to… between any two places a person can open in a home (D-120): the home's files, a bot's files and
 // a chat's. Each place is named as `{ kind: "home" } | { kind: "bot", botId } | { kind: "chat", chatId }`, and its
@@ -178,7 +178,8 @@ export function createFileTransfer({ files, records }) {
     if (mode !== "copy" && mode !== "move") throw invalid("Say whether to copy or move it.");
     const caller = { homeId: String(homeId), userId: String(userId) };
     const [source, destination] = await Promise.all([resolve(from?.place, caller, options), resolve(to?.place, caller, options)]);
-    const fromPath = underRoot(from?.path, source.root);
+    // Database files are in every place, to copy out of; the store refuses moving them (D-130).
+    const fromPath = underRoot(from?.path, source.root) ?? underRoot(from?.path, DB);
     const folder = underRoot(to?.folder, destination.root, { folder: true });
     if (!fromPath) throw new FilesError(400, `Name a file or folder in ${source.root}.`, { code: "files_path_outside" });
     if (!folder) throw new FilesError(400, `Name a folder in ${destination.root}.`, { code: "files_path_outside" });

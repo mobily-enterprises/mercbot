@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from "vue";
 import AppTile from "../apps/AppTile.vue";
-import { useAppFrames } from "../apps/useAppFrames.js";
+import { frameKey, useAppFrames } from "../apps/useAppFrames.js";
 import MercbotTooltip from "./MercbotTooltip.vue";
 import { pressMoved } from "./appDrag.js";
 
@@ -112,7 +112,7 @@ const besideLabel = (app) => `${app.name}${app.slug === props.beside ? ", beside
     <iframe
       v-for="app in framed"
       v-show="app.slug === active"
-      :key="app.slug"
+      :key="frameKey(app)"
       :ref="keepFrame(app.slug)"
       :src="sources[app.slug]"
       :title="app.name"

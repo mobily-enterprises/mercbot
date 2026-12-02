@@ -11,8 +11,8 @@ import { firstNeeds } from "./useBotPlan.js";
 
 // Add bots' Suggested bots (D-109): the plan for what the person described, before anything is added. Mercbot's
 // library bots first, each with why, View (everything it's told) and, for someone who may set up apps, the app it works
-// with; then the home's own templates; then new bots, written for this home, each with its job, why and the first
-// questions it asks, Read it all and Edit (the draft screen, MercbotTemplateDraft.vue) once its template is written,
+// with; then the home's own templates; then new bots, written for this home, each with its job, why and what it learns
+// as it works (D-203), Read it all and Edit (the draft screen, MercbotTemplateDraft.vue) once its template is written,
 // "Writing its template…" until then, and "Couldn't write this one" with Try again and Remove. A library bot already
 // in the home is shown unticked, and the home's bots that already do a job are listed with why. "Not quite right?"
 // plans again with what to change; Add N bots adds the bots ticked to the team.
@@ -52,7 +52,8 @@ async function view(bot) {
   }
   viewing.value = { ...viewing.value, [bot.key]: "loading" };
   const read = await templatesApi.template(bot.library).catch(() => "failed");
-  viewing.value = { ...viewing.value, [bot.key]: read };
+  // Hidden again while it loaded: it stays hidden.
+  if (viewing.value[bot.key] === "loading") viewing.value = { ...viewing.value, [bot.key]: read };
 }
 
 // A new bot's whole template shown (Read it all), and the one on the draft screen (Edit).

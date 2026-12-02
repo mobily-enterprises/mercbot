@@ -33,10 +33,15 @@ const resetting = ref(false);
 const canReset = computed(() => (props.chat.directBotId
   ? props.manages || (props.chat.people || []).some((person) => Boolean(props.me) && String(person.userId) === String(props.me))
   : chatRights(props.chat, { me: props.me, manages: props.manages }).removeMembers));
+// Only the newest read shows: one asked before it (an older news count, another chat) that answers after it is dropped.
+let asked = 0;
 async function read() {
+  const ask = ++asked;
   try {
-    status.value = await computerApi.status(chatId.value);
+    const answer = await computerApi.status(chatId.value);
+    if (ask === asked) status.value = answer;
   } catch (error) {
+    if (ask !== asked) return;
     status.value = "failed";
     emit("failure", error);
   }
@@ -63,10 +68,13 @@ async function handBack() {
     handingBack.value = false;
   }
 }
+// Reset's answer is the computer as it is now: a read asked before it, answering after it, is dropped, as an older read is.
 async function reset() {
+  const ask = ++asked;
   resetting.value = true;
   try {
-    status.value = await computerApi.reset(chatId.value);
+    const answer = await computerApi.reset(chatId.value);
+    if (ask === asked) status.value = answer;
   } catch (error) {
     shellChat.reportFailure(saidByServer(error, "That computer didn't reset. Try again."), error);
   } finally {

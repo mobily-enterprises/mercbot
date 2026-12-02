@@ -171,6 +171,23 @@ test("files copy and move between the home's, a bot's and a chat's files, every 
   }
 });
 
+test("a record's Database file copies out to another place, as the file browser's Database files name it, and never moves", async (context) => {
+  const f = await transferHome(context);
+  // Only the records write Database files (D-130): the file is put where a record's write puts it.
+  const { db } = await f.store.prepare(f.places.home, { reading: true });
+  await fs.mkdir(path.join(db, "tables", "invoices", "7", "scan"), { recursive: true });
+  await fs.writeFile(path.join(db, "tables", "invoices", "7", "scan", "bill.txt"), "bill");
+  const from = { place: { kind: "home" }, path: "/files/db/tables/invoices/7/scan/bill.txt" };
+
+  const copied = await f.transfer({ mode: "copy", from, to: { place: { kind: "bot", botId: f.tripbot }, folder: "/files/bot" } });
+  assert.deepEqual([copied.status, copied.body], [200, { path: "/files/bot/bill.txt" }]);
+  assert.equal(await f.read(f.places.bot(f.tripbot), "/files/bot/bill.txt"), "bill");
+  const moved = await f.transfer({ mode: "move", from, to: { place: { kind: "home" }, folder: "/files/shared" } });
+  assert.deepEqual(said(moved), [403, "files_db_protected"]);
+  assert.equal(await f.read(f.places.home, "/files/db/tables/invoices/7/scan/bill.txt"), "bill", "a record's file stays where its record names it");
+  assert.equal(await f.read(f.places.home, "/files/shared/bill.txt"), null);
+});
+
 test("a private chat's file goes wider only with a yes, and every other refusal says why", async (context) => {
   const f = await transferHome(context);
   const plans = { kind: "chat", chatId: f.plans.id };
@@ -393,8 +410,8 @@ test("the places a person can open, read in the same few statements at 3 chats a
     [f.plans.id, "Plans", true, null, false],
     [f.family.id, "Family", false, null, false]
   ], "every chat Anna can open, newest first, as she sees it; never Ben's own room");
-  assert.ok(!chats(await places(f.ben)).some(([chatId]) => [f.plans.id, withBot.id].includes(chatId)), "nor Anna's private ones for Ben");
-  assert.ok(chats(await places(f.ben)).some(([chatId]) => chatId === bens.id));
+  assert.deepEqual(chats(await places(f.ben)).map(([chatId]) => chatId), [bens.id, old.id, lobby.id, String(pair.id), f.duo.id, f.family.id],
+    "Ben's own room, and never Anna's private ones");
 
   const small = await queriesDuring(f.knex, () => places());
   const rooms = Array.from({ length: 300 }, (_, index) => ({ workspace_id: f.homeId, kind: "public", title: `Room ${index}`, made_by: f.anna }));

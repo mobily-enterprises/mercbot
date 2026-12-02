@@ -65,12 +65,21 @@ render across compact, medium, and expanded layouts.
 - `src/browser.js`
 - `src/types.js`
 - `packages/main/src/client/providers/MainClientProvider.js`
+- `src/components/apps/usePinnedApps.js`
+- `src/components/mercbot/MercbotShortcutsDialog.vue`
+- `src/components/mercbot/drawerSwipe.js`
+- `src/components/mercbot/pointerDrag.js`
+- `src/components/mercbot/MercbotTooltip.vue`
+- `src/components/mercbot/MercbotShell.css`
+- `src/views/NotFound.vue`
+- `src/error.js`
 
 ## Public contract
 
 **Phones** (below 600 px):
 - The chat fills the screen. The chat list is a drawer, opened from the menu button at the top
-  left (a dot marks news in another chat); choosing a chat closes it.
+  left (a dot marks news in another chat); choosing a chat closes it, and so does a swipe past a third of its width or a
+  quick flick (`drawerSwipe.js`); anything less springs back.
 - Chat details, or a member's card, cover the chat.
 - Settings and Connect apps fill the screen. Settings shows one section with **All settings**
   to the list; Connect apps shows one column of apps.
@@ -83,12 +92,15 @@ render across compact, medium, and expanded layouts.
   background in light or dark, by the device's setting or the theme saved on the device. Reload page, a link to the
   page shown as a text button, shows only after 10 seconds (a CSS timer), or at once when the script can't be
   downloaded or initialization fails, which then says "Mercbot could not open". Successful mounting replaces it.
+- An address that is no page shows "Page not found" with Go home (`NotFound.vue`). Failures reach the person through
+  JSKIT's error runtime (`src/error.js`): an action's in a snackbar, a recoverable one in a banner, a blocking one in a
+  dialog, and a resource that didn't load silently, for its own place to say.
 - The page's title, which a browser tab, a bookmark and a phone's home-screen shortcut show, is `Mercbot` from the
   initial document on; the help centre sets its own page's title while it is open and gives it back.
 - The `home` surface uses the app-owned Mercbot shell: sidebar or compact
   rail, chat panel and the details panel (`MercbotDetailsPanel.vue`: Chat details for a room, or a member's card for a
   direct chat's bot or other person and for a member opened beside the chat), with per-device layout choices (compact,
-  widths, details open, accent, each home's folded sections). Other surfaces keep the JSKIT shell.
+  widths, dragged with the pointer, `pointerDrag.js`, details open, accent, each home's folded sections). Other surfaces keep the JSKIT shell.
 - The account menu offers Settings (the account page); a copy built on Mercbot adds its own entries, such as Sign
   out (`extensions.js` `accountMenu`).
 - The sidebar footer shows the account's name and square Skills (a book) and
@@ -102,7 +114,8 @@ render across compact, medium, and expanded layouts.
   fallback there, a Gravatar address, doesn't count), which JSKIT reads again
   as the person comes back from their settings, so a changed or removed
   picture shows with no reload; one that doesn't load shows the initials.
-- Global shortcuts are listed in the shortcuts sheet; where the browser keeps a
+- Global shortcuts are listed in the shortcuts sheet (Ctrl+/, `MercbotShortcutsDialog.vue`, the keys that really work
+  here, filling the screen on a phone); tooltips (`MercbotTooltip.vue`) never show on a device without hover; where the browser keeps a
   key for itself, Mercbot uses its own replacement (D-2). Back and forward are the
   browser's own (D-64): Mercbot binds no key for them. Ctrl+[ is the Up
   arrow's key: on Apps, an app, a table and Files the home layout
@@ -168,7 +181,8 @@ render across compact, medium, and expanded layouts.
   one, the main bot and any unread or mentioning the person always show. A bot's added date is when it was made
   (`createdAt` on the bots' list); JSKIT's members list carries no join date, so past seven a person is judged by
   their direct chat alone. A folded section shows only its rows that are unread, mention the person or are open, with
-  how many it hides. Rows (`MercbotSidebarRow.vue`) are one line: a 24 px face (a room its members', a person their
+  how many it hides. A section of the person's own folds at once, and goes back as it was, saying so, when the server
+  refuses the fold (`useSidebarCommands.js`). Rows (`MercbotSidebarRow.vue`) are one line: a 24 px face (a room its members', a person their
   initials, a bot its live face), the name, and marks for a draft, "Waiting for you", "@" or unread, and a room's globe
   (Public) or lock (Private); the latest message, the draft or the task waiting is the row's tooltip. A bot's row shows
   its template's tag after its name (the template chip's source, D-98), smaller and in `on-surface-variant`, shrinking
@@ -194,7 +208,8 @@ render across compact, medium, and expanded layouts.
   (choosing the one already shown names it in place, adding no history entry), and `&member=bot:<id>` or
   `person:<id>` a member's card beside it. Links from elsewhere name a bot: `?bot=<id>` opens the person's direct chat
   with it (made on first use), and `?bot=<id>&files=1` that chat with the bot's card at Files. An old `?team=1` is
-  ignored. A chat the person can't open is a 404 and the first chat opens; with none named, the chat opens on the first
+  ignored. A chat the person can't open is a 404 and the first chat opens, unless the address names another chat by the time the
+  refusal comes (`useShellAddress.js` `followUnlistedChat`); with none named, the chat opens on the first
   chat in the list's order and keeps it while news reorders the list. A Public room the person isn't in opens with the
   composer as usual: their first message puts them in it, and its row stops being faded.
 - The chat's header (`MercbotChatPanel.vue`) shows its title and, for a room, "Public" or "Private" with its members,
@@ -230,8 +245,11 @@ render across compact, medium, and expanded layouts.
   can change them. They're read again as the bot's activity changes, so an
   approved change card shows there too. An approval card that carries a
   `change` shows it as Before and After.
-- A bot's routines sit as rows in one bordered box on its card's Details tab, each naming its chat,
-  with an on/off switch (`genesis/program/bots/routines.md`). A click only highlights a row; right-click offers Pause
+- A bot's routines sit as rows in one bordered box on its card's Details tab, with an on/off switch. On a card opened
+  in a chat they are that bot's routines in that chat alone (`?bot=`), so no row names its chat; on one opened outside
+  a chat (the sidebar's Bots) they are its routines in every chat the person can open, each row naming its chat. A late
+  answer for the bot before a quick switch never shows on the bot now open, nor do its instructions or Library
+  (`genesis/program/bots/routines.md`). A click only highlights a row; right-click offers Pause
   or Resume, Edit (puts `Edit your routine "<name>": ` in the composer and
   focuses it) and Delete (after a confirmation). Right-click menus and delete
   confirmations share one menu and one dialog component with the chat list.
@@ -242,7 +260,8 @@ render across compact, medium, and expanded layouts.
   if it was the one shown); after a reconnect
   the list and every loaded chat catch up the same way. A chat opens on its
   newest 100 messages; scrolling within 600 px of the top reads the page before
-  and puts it above, keeping the reader on the message they were reading. A
+  and puts it above, keeping the reader on the message they were reading, one read at a time per chat (another
+  chat's, still going after a switch, doesn't hold this one back). A
   chat's read that arrives late (a message was sent while the chat loaded) keeps
   what the page added meanwhile after the messages it read: the message, its
   reply, or "Couldn't get a reply." with Try again. A
@@ -265,7 +284,9 @@ render across compact, medium, and expanded layouts.
   `GET …/search` (each in its chat: "In <chat> · <when>"; opens the chat with the message at the top, ringed;
   `genesis/program/bots/chats.md`). Contiguous
   runs are bold; five placeholder rows show while only messages are pending, then
-  results or "No results". Up and Down stop at the ends.
+  results or "No results"; a search of messages and files that failed says "Messages and files couldn't be searched
+  just now. Try again.", never No results, and a found message whose older pages didn't load says "Older messages
+  didn't load.". Up and Down stop at the ends.
 
 
 Composer skill picker: in a chat with one bot, "/" at the start of the composer opens
@@ -285,14 +306,18 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 - **Apps kept open** (D-185, D-202). The home's open apps on this device (`useOpenApps.js`, localStorage
   `mercbot.openApps.<home>`): in the order they were opened, at most 8 (the one used longest ago goes), the one on show
   on its own screen (`active`), on a computer the one kept beside the chats (`beside`), and each one's last screen; the
-  4 used last keep their page loaded in a frame, the rest reopen at their last screen. Each open app is in one place:
+  4 used last keep their page loaded in a frame, the rest reopen at their last screen. An app opened at a screen named
+  (a draft card's Preview, a page's doorway) goes there, loaded or not: its frame is made again (`asked`, `useAppFrames.js`
+  `frameKey`); one that leaves for the other place (back to the bar from beside the chats, or the other way) is forgotten
+  and comes back at its last screen. Each open app is in one place:
   on show, beside the chats, or only in the bar. Each runs as its own app page in a frame (`?in=panel`, `appEmbed.js`,
   `useAppFrames.js`), which tells the shell its screen and name and closes through it; a place outside the app it goes
   to (Ask Builder's chat) opens in the chats, which come back on show (`useAppDock.js` `go`).
   - **One way to open an app** (`useOpenApps.js` `useOpenApp`): the sidebar's rows, App Center's tiles and a draft's
     Preview there, Get apps' Open and a template's install, a chat's draft card, a view's Open, a page's doorway and
     Settings' recurring task each open it on show at a screen (a draft's `?version=draft`, the doorway's screen) or its
-    last one, and bring up the home's page when it isn't the page. An app's address visited (a bookmark, a reload) is
+    last one, and bring up the home's page when it isn't the page. A view's Open in the full-screen viewer closes the
+    viewer as the view goes on show (`ViewActions.vue` `opened`, `MercbotViewViewer.vue`). An app's address visited (a bookmark, a reload) is
     still its page (that's also what each frame loads). A template's install leaves its note for the draft's first load
     in the tab's session storage (`leaveNotice`, `takeNotice`).
   - **The bar** (`MercbotAppSwitcher.vue`), on a phone and a computer alike, the last row of the shell's column right of
@@ -300,7 +325,8 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
     Chats first (with the dot for another chat's news), then each open app's picture, the one on show in Material 3's
     active indicator, the one beside the chats with a small panel mark. A tap shows it on its own screen, a layer over
     the row (`?in=panel&on=layer`), leaving the panel beside the chats in view; its own close says "Back to chats" and
-    keeps it open. Press and hold (500 ms) or a right click offers "Close app", and on a computer "Keep beside the
+    keeps it open. Press and hold (500 ms; a finger's tremble keeps the hold, a real move along the bar ends it, and
+    the bar scrolls under a finger, `appDrag.js` `pressMoved`) or a right click offers "Close app", and on a computer "Keep beside the
     chats"; a computer also closes it from a × on hover or Delete on the focused one (`aria-keyshortcuts`), and its
     tooltip names it. An app put on show closes the drawer.
   - **Beside the chats, a computer's** (`MercbotAppDock.vue`): dragging an app's icon from the bar (a mouse or pen,
@@ -332,6 +358,9 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 - `tests/client/mercbotShell.vitest.js`
 - `tests/client/openApps.vitest.js`
 - `tests/client/appDock.vitest.js`
+- `tests/client/appDrag.vitest.js`
+- `tests/client/viewOpen.vitest.js`
+- `tests/e2e/apps-kept-open.spec.ts`
 - `tests/client/sidebarApps.vitest.js`
 - `tests/client/shellParts.vitest.js`
 - `tests/client/shellChat.vitest.js`

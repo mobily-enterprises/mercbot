@@ -45,24 +45,31 @@ export function registerRoutes(http, { files, records, uploads }) {
   const home = Object.freeze({ auth: "required", contextPolicy: "required", visibility: checkRouteVisibility("workspace_user") });
   const base = "/api/w/:workspaceSlug/files";
 
-  /** The place the query names (see above), read as the caller: what they can't open is a 404. */
-  async function placeOf(request) {
+  /**
+   * The place the query names (see above), read as the caller: what they can't open is a 404. With `writing`, an
+   * archived chat's is refused (409 bots_chat_archived): its files are still read, downloaded and copied out, as
+   * fileTransfer.js lets them, but nothing goes in, moves or goes.
+   */
+  async function placeOf(request, { writing = false } = {}) {
     const options = await request.callOptions();
     const homeId = String(request.workspace.id);
     const given = (name) => (request.query?.[name] == null || request.query[name] === "" ? null : String(request.query[name]));
     const chatId = given("chat");
     const botId = given("bot");
     const notFound = () => new FilesError(404, "That chat or bot isn't here.", { code: "files_place_not_found" });
+    const archived = () => new FilesError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
     if ([chatId, botId].some((id) => id !== null && !/^\d+$/u.test(id))) throw notFound();
     if (chatId && botId) {
       const seat = await records.directory.chatBotOf(botId, chatId, options);
       const found = seat && await records.directory.seatPlaceOf(seat.id, options);
       if (!found) throw notFound();
+      if (writing && (await records.chats.find(chatId, options))?.archived_at) throw archived();
       return store.widened(store.placeFor({ homeId, chatId, chatKind: found.chatKind, botId }));
     }
     if (chatId) {
       const chat = await records.chats.find(chatId, options);
       if (!chat) throw notFound();
+      if (writing && chat.archived_at) throw archived();
       return store.widened(store.placeFor({ homeId, chatId, chatKind: chat.kind }));
     }
     if (botId) {
@@ -144,7 +151,7 @@ export function registerRoutes(http, { files, records, uploads }) {
   // home's Files page, the home's); the file browser names the folder (?folder=/files/bot/Invoices). A name already
   // taken gets a number. A copy that checks pictures and videos checks one before it's kept (D-90).
   router.register("POST", `${base}/upload`, home, served(async function uploadFile(request, reply) {
-    const place = await placeOf(request);
+    const place = await placeOf(request, { writing: true });
     const dirs = await store.prepare(place);
     const uploadsFolder = `${dirs.chat ? CHAT : dirs.bot ? BOT : SHARED}/Uploads`;
     const virtualFolder = String(request.query?.folder || uploadsFolder).replace(/\/+$/u, "");
@@ -168,7 +175,9 @@ export function registerRoutes(http, { files, records, uploads }) {
       .slice(-120) || "file";
     const { name: stem, ext } = path.parse(clean);
     let name = clean;
-    for (let count = 2; fs.existsSync(path.join(folder, name)); count += 1) name = `${stem} (${count})${ext}`;
+    // A name a link holds is taken too, where the link leads or not: a bot's command may have made it (`ln -s`).
+    const taken = (candidate) => fs.promises.lstat(path.join(folder, candidate)).then(() => true, () => false);
+    for (let count = 2; await taken(name); count += 1) name = `${stem} (${count})${ext}`;
     const target = path.join(folder, name);
     await writeUpload(part.stream, {
       target,
@@ -203,7 +212,7 @@ export function registerRoutes(http, { files, records, uploads }) {
     reply.send(await store.folderTree(await placeOf(request)));
   }));
   router.register("POST", `${base}/move`, home, served(async function moveFile(request, reply) {
-    const place = await placeOf(request);
+    const place = await placeOf(request, { writing: true });
     const from = String(request.body?.from || "");
     await store.move(place, from, String(request.body?.to || ""));
     await store.settle(place.homeId);
@@ -228,13 +237,13 @@ export function registerRoutes(http, { files, records, uploads }) {
     }, await request.callOptions()));
   }));
   router.register("POST", `${base}/folder`, home, served(async function makeFolder(request, reply) {
-    const place = await placeOf(request);
+    const place = await placeOf(request, { writing: true });
     await store.makeFolder(place, String(request.body?.path || ""));
     await store.settle(place.homeId);
     reply.send({ path: String(request.body?.path) });
   }));
   router.register("DELETE", base, home, served(async function removeFile(request, reply) {
-    const place = await placeOf(request);
+    const place = await placeOf(request, { writing: true });
     const removed = String(request.query?.path || "");
     await store.remove(place, removed);
     await store.settle(place.homeId);
@@ -245,7 +254,7 @@ export function registerRoutes(http, { files, records, uploads }) {
 
   // Ticking a checklist item on a page: the page's Markdown line changes.
   router.register("POST", `${base}/check`, home, served(async function checkItem(request, reply) {
-    const place = await placeOf(request);
+    const place = await placeOf(request, { writing: true });
     const virtualPath = String(request.body?.path || "");
     if (!virtualPath.endsWith(".md")) throw new FilesError(400, "Only pages have checklists.", { code: "files_checklist_not_page" });
     const file = await store.existingFile(place, virtualPath, { writing: true });

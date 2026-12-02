@@ -67,19 +67,28 @@ function listen() {
   });
 }
 
+// Closed (or moved to another app's chat) while it was opening, it follows nothing: a newer start, or none, wins.
+let closed = false;
+let starts = 0;
 async function start() {
+  const turn = ++starts;
+  const current = () => !closed && turn === starts;
   problem.value = "";
   try {
     const { chat: made } = await appsApi.botChat(props.slug);
-    chat.value = (await chatsApi.get(made.id)).chat;
+    if (!current()) return;
+    const opened = (await chatsApi.get(made.id)).chat;
+    if (!current()) return;
+    chat.value = opened;
     const page = await chatsApi.messages(chat.value.id);
+    if (!current()) return;
     cursor = page.cursor ?? null;
     hasOlder.value = Boolean(page.more);
     merge(page.messages);
     markRead();
     listen();
   } catch (error) {
-    problem.value = errorText(error, "The chat couldn't open. Try again.");
+    if (current()) problem.value = errorText(error, "The chat couldn't open. Try again.");
   }
 }
 start();
@@ -96,7 +105,9 @@ onMounted(() => {
   seesTimer = setInterval(readSees, SEES_EVERY_MS);
 });
 onBeforeUnmount(() => {
+  closed = true;
   stopNews?.();
+  stopNews = null;
   clearInterval(seesTimer);
 });
 
@@ -114,8 +125,10 @@ async function reply(afterMessageId, { afterCard = false } = {}) {
   try {
     let result = await chatsApi.reply(chat.value.id, afterMessageId, { afterCard });
     const giveUpAt = Date.now() + REPLY_GIVE_UP_MS;
+    // Closed meanwhile, it asks no more: the reply is in the chat when it opens again.
     while (result.pending && Date.now() < giveUpAt) {
       await sleep(REPLY_POLL_MS);
+      if (closed) return;
       result = await chatsApi.reply(chat.value.id, afterMessageId, { afterCard });
     }
     merge(result.messages || []);
@@ -167,6 +180,7 @@ const chips = computed(() => (wrote.value ? [] : chipsFor(draft.value, props.sug
 watch(draft, readSees);
 watch(() => props.slug, () => {
   stopNews?.();
+  stopNews = null;
   chat.value = null;
   messages.value = [];
   cursor = null;
@@ -282,8 +296,8 @@ watch(() => props.slug, () => {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* The suggested questions are 32dp chips with 48dp targets (material-web): rows 16px apart, where the targets meet. */
-/* One row that slides sideways, so the box keeps its place above the conversation (D-204). */
+/* The suggested questions are 32dp chips with 48dp targets (material-web), in one row that slides sideways, so the box
+   keeps its place above the conversation (D-204). */
 .app-bot-chat__chips {
   display: flex;
   flex-wrap: nowrap;

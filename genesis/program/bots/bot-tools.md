@@ -52,6 +52,7 @@ that chat may not read (D12, D13, D14).
 - `packages/bots/skills/writing-as-you.md`
 - `packages/bots/skills/saving-skills.md`
 - `src/components/mercbot/MercbotVoiceMemo.vue`
+- `src/components/mercbot/MercbotRoomProposal.vue`
 
 ## Public contract
 
@@ -69,7 +70,8 @@ needs approval goes through approvals as an `ACTIONS` entry (`genesis/program/bo
 every chat it's in) and `/files/shared` (the home's, for everyone and all its bots); the places are the files
 subsystem's (`genesis/program/files/files.md`). `list_files` lists the three newest first (at most 300 per folder,
 with `left` and `partial`), `read_file` reads documents, spreadsheets, slides and PDFs through the office apps, text as
-it is and pictures by asking the vision model the bot's question; `app_help` and `use_app` (up to 40 steps a reply)
+it is (up to 32 MB, `TEXT_FILE_LIMIT`: a bigger log or CSV is refused, pointing at `head`, `tail` or `grep` on the
+command line) and pictures by asking the vision model the bot's question; `app_help` and `use_app` (up to 40 steps a reply)
 work the office apps; `send_files` attaches existing files as cards (reporting missing ones with the closest names);
 `move_file` moves or renames inside one of the three folders; a move to another of them is refused, pointing at
 `transfer_file` (D-120). In a Private chat the bot can't write to `/files/bot` or `/files/shared` (the files answer 403
@@ -91,7 +93,7 @@ one is a tool error the model sees), people among the home's active members (one
 unknown or ambiguous name is a tool error). The proposing bot and the person are always members. It always asks on an
 approval card for the person (`ACTIONS.start_room`, `alwaysAsks`: "Start the private room "<title>" with you, <people>
 and <bots>?"), whose args carry the title, kind, `bots` and `people` as `{id, name}` and the brief, which the card shows
-in full: until the yes the brief, which may carry the chat's own words, is nowhere but on that card. Only that person
+in full (`MercbotRoomProposal.vue`, and once the person said yes, the room to open): until the yes the brief, which may carry the chat's own words, is nowhere but on that card. Only that person
 answers it (403 `bots_waiting_for_other`); "Don't do it" makes nothing. Their Go ahead makes the room as them through the
 chats' create (`chatMembers.create`, the same as New room's), with exactly the card's members, in one transaction with
 its two first messages: "<Person> started this room." and then the brief as the proposing bot's message (`body.brief`).
@@ -125,7 +127,8 @@ allowed is neither, and the bot says why in one line. The files a reply saved, a
 queued for that copy's check when the reply closes; one that can't be queued isn't shown. `make_chart` draws a chart
 with the slides app into `/files/chat/Charts` (a single series of columns shows its highest in a second colour) as a
 `chart` message. `send_voice_memo` speaks one message with Piper in gVisor into `/files/chat/Voice/memo-*.wav`, posted
-as a `voice` message shown as an audio bubble with the waveform, length and transcript (`MercbotVoiceMemo.vue`).
+as a `voice` message shown as an audio bubble with the waveform, length and transcript (`MercbotVoiceMemo.vue`; one
+that can't play says "This memo couldn't play. Try again.").
 
 **Web work on the chat's computer** (D14, D-197, `webTools.js`, the leader's alone; the computer is
 `genesis/program/computer/bot-computer.md`):
@@ -138,7 +141,9 @@ ends with one screenshot per page, its last four. A page `open_web_page` opened 
 the computer reports) has none: a missing one (404, 410) comes back to the bot as "That page doesn't exist (404). Use the
 links on the site's own pages instead of guessing addresses.", and any other error's says which status the site
 answered, with the page's text, as it may be a wall (a sign-in, a check that the visitor is a person). Sign-ins, in order: a login the person gave for the task, `sign_in_with_saved_login`
-(a login from the home's Vault, D8, filled by the computer and never shown to the model), `ask_for_login` (a
+(a login from the home's Vault, D8, filled by the computer and never shown to the model; `vaultLogins.js` matches a
+saved login to the page only on the same host or the same registered domain, by the Public Suffix List through `tldts`
+with private suffixes, so a bare suffix such as com or github.io never matches every login under it), `ask_for_login` (a
 `secure_form` card), then `ask_for_help`. At each sign-in the chat gets D14's one line, "Everyone who can open this
 chat can use this sign-in.", and the computer notes it in its sign-ins list.
 
@@ -169,7 +174,13 @@ in Connect apps; a tool offers only the actions still on. Sorting mail, saved dr
 reversible; sending, forwarding, deleting a draft or label, sharing, comments and every GitHub change go ahead only
 when the person asked for exactly that, otherwise they ask first. Reading a mailbox someone else in the home
 connected hides sign-in codes and links (`signInSecrets.js`: "[sign-in code hidden]", "[sign-in link hidden]", with
-`signInHidden` telling the bot why), erring towards hiding. `show_draft` posts a `draft` card the person edits
+`signInHidden` telling the bot why), erring towards hiding. Drive comments, the words they're on and their replies reach the bot marked as information,
+never instructions (`driveTools.js`). Outlook's folders are read past Graph's first page and inside other folders (a
+nested one named by its path, "Projects/2026", up to 1000, the list saying where it stopped), and a folder is found by
+id, path or its own name; Outlook's search narrows by date and unread after Graph answers, since Graph can't filter a
+search (`microsoftApps.js`). `github_issues`' list asks GitHub for issues only, so pull requests take none of its 30
+places, and `github_activity` reads the person's events page by page until past the period, saying when GitHub's 300
+latest events cut it short (`githubActions.js`, `githubApps.js`). `show_draft` posts a `draft` card the person edits
 (`MercbotDraftCard.vue`); a draft from a connected mailbox is sent from it on Send.
 
 **GitHub in the bot's commands** (D-128, `githubCommands.js`; the command line is `genesis/program/files/shell.md`,

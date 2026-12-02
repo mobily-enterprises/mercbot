@@ -10,7 +10,12 @@
   "connectors": [
     "sedna"
   ],
-  "skills": [],
+  "skills": [
+    {
+      "name": "sedna-mail",
+      "description": "Work in the person's Sedna teams' shared email: read, write and send as them, sort, assign, attachments and contacts"
+    }
+  ],
   "info": {
     "capabilities": "Reads your own Sedna teams' messages; drafts and sends as you, tags, links job references and assigns, asking first where it reaches people",
     "developer": "Sedna",

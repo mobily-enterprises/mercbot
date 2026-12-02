@@ -115,7 +115,7 @@ test("a computers server answers its health and the work other servers pass it, 
       headers: { "content-type": "application/x-www-form-urlencoded" },
       payload: "grant_type=refresh_token&refresh_token=none"
     });
-    assert.notEqual(drive.statusCode, 404, drive.body);
+    assert.equal(drive.statusCode, 400, drive.body);
     for (const [method, url] of [
       ["GET", "/api/session"],
       ["POST", "/api/login"],

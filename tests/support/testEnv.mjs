@@ -20,7 +20,9 @@ const KEPT = new Set([
   "MERCBOT_TOOLBOX_STORE",
   "MERCBOT_TOOLBOX_MESA",
   "MERCBOT_TOOLBOX_LIBRARIES",
-  "MERCBOT_TOOLBOX_CERTIFICATES"
+  "MERCBOT_TOOLBOX_CERTIFICATES",
+  // JSKIT's test database guard: the databases this process may open (withoutDatabases), which a server it starts keeps.
+  "JSKIT_TEST_DATABASE_GUARD"
 ]);
 
 // What the node suites take from .env: the test database's connection, where the copy runs and its own session secret.
@@ -62,4 +64,19 @@ export function withoutOutsideSettings(env, file) {
   }
   withoutCredentials(env);
   for (const name of Object.keys(env)) if (TEST_MODE_PAYMENT_KEY.test(String(env[name] ?? "").trim())) env[name] = "";
+}
+
+/**
+ * Gives a node suite without databases (npm test) none to open: .env's DB_NAME, the development database's, stays in
+ * its files' processes with the rest of the connection, so JSKIT's test database guard (JSKIT_TEST_DATABASE_GUARD,
+ * which @jskit-ai/database-runtime's createDatabase() and createKnexMigrationConfig() read) names none, and refuses
+ * every database before anything connects, in those processes and the servers they start on testServerEnv().
+ * @param {Record<string, string | undefined>} env
+ */
+export function withoutDatabases(env) {
+  env.JSKIT_TEST_DATABASE_GUARD = JSON.stringify({
+    databases: [],
+    given: "the unit suite gave its test files",
+    fix: "A test that opens a database is named <name>.integration.test.js: npm run test:database runs it on its own copy of the test template."
+  });
 }

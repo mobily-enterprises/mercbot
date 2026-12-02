@@ -88,6 +88,11 @@ async function startRecording() {
     emit("failure", error);
     return;
   }
+  // The view closed while the server was starting it: nothing would ever stop it, so it's thrown away now.
+  if (!active.value) {
+    chatsApi.teachStop(props.chatId, props.bot.id, true).catch(() => {});
+    return;
+  }
   teachState.value = "recording";
   startedAt = Date.now();
   elapsed.value = 0;

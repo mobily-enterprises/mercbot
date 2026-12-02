@@ -346,9 +346,39 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     };
   }
 
+  /**
+   * How many live records each of `tables` holds in `api` (a home's instance), each within its own `where` from `wheres`
+   * (by table id: a personal table's, the acting person's), in one statement however many tables: each table's count
+   * reads its own index range (its home and table). A Map of table id → count.
+   * @param {object} api
+   * @param {{ id: string, label: string }[]} tables
+   * @param {Map<string, object | null>} [wheres]
+   */
+  async function liveCounts(api, tables, wheres = new Map()) {
+    if (!tables.length) return new Map();
+    const counts = tables.map((table) => {
+      const adapter = api.knex.helpers.getStorageAdapter(table.id);
+      if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be read here.`);
+      const slot = (fieldId) => {
+        if (fieldId === "id") return adapter.getIdColumn();
+        const column = adapter.translateColumn(fieldId);
+        if (!column || column === fieldId) throw new Error(`${table.label} has no stored field "${fieldId}".`);
+        return column;
+      };
+      const count = adapter.buildBaseQuery({}).select(knex.raw("?::text as table_id, count(*)::int as count", [table.id])).whereNull(slot(OBSOLETE));
+      const where = wheres.get(table.id);
+      if (where) count.where((builder) => applyPlan(builder, where.plan, where, slot, knex));
+      return count;
+    });
+    const [first, ...rest] = counts;
+    const rows = await (api.trx ?? knex).from((rest.length ? first.unionAll(rest, true) : first).as("c")).select("table_id", "count");
+    return new Map(rows.map((row) => [row.table_id, Number(row.count)]));
+  }
+
   return Object.freeze({
     origin,
     everyGroups,
+    liveCounts,
     instanceFor,
     practiceFor,
     newestRecords,

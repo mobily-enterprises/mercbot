@@ -54,7 +54,7 @@ test("the app's proof is a JWT signed with its key, issued by its id, good for u
   assert.deepEqual(proof.head, { alg: "RS256", typ: "JWT" });
   assert.equal(proof.body.iss, 1234567);
   assert.equal(proof.body.iat, now / 1000 - 60, "a minute early, for clocks that differ");
-  assert.ok(proof.body.exp - proof.body.iat <= 600, "GitHub refuses one good for more than ten minutes");
+  assert.equal(proof.body.exp, now / 1000 + 480, "nine minutes from its issue: GitHub refuses one good for more than ten");
   assert.throws(() => appProof({ id: "1", privateKey: "not a key" }), { code: "integrations_github_app_key_invalid" });
 });
 

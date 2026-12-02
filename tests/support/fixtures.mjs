@@ -4,6 +4,7 @@ import { startApps } from "./appsFeatures.mjs";
 import { botsOf } from "./appsHome.mjs";
 import { testPreviewHome, testPreviewOwner } from "./testPreviewExtensions.mjs";
 import { seedChat, seedMessage } from "./chatFixtures.mjs";
+import { testServerEnv } from "./testEnv.mjs";
 
 const { tenantOf } = anyapiTestables;
 
@@ -50,9 +51,10 @@ try {
     }
   });
 
-  // The apps features as the server starts them, on the test database. The person's calls are their request's, in
-  // their home, and the home's bots are the ones made below.
-  started = await startApps({ knex, env: process.env, records: botsOf(knex) });
+  // The apps features as the server starts them, on the test database, in a test copy with nothing of this process's
+  // environment but its database connection (testServerEnv). The person's calls are their request's, in their home, and
+  // the home's bots are the ones made below.
+  started = await startApps({ knex, env: testServerEnv({ APP_ENV: "test" }), records: botsOf(knex) });
   const { registry, gate, apps, scripts, views } = started.apps;
   const options = started.memberOptions(user.id, { id: workspaceId, slug: home.slug });
   const person = { type: "person", id: String(user.id), name: user.display_name || user.username };

@@ -37,7 +37,7 @@ test("link pickers in forms: members, visitors, search, and a public preset from
   await registry.createTable(person, { key: "events", fields: [{ key: "title", type: "text", required: true }] }, member);
   await registry.createTable(person, { key: "attendees", fields: [{ key: "name", type: "text", required: true }, { key: "event", type: "link", target: "events" }] }, member);
   const party = await gate.create(ctx, "events", { title: "Summer party" });
-  const quiz = await gate.create(ctx, "events", { title: "Quiz night" });
+  await gate.create(ctx, "events", { title: "Quiz night" });
   const closed = await gate.create(ctx, "events", { title: "Closed board meeting" });
 
   const join = (preset) => ({
@@ -96,8 +96,7 @@ test("link pickers in forms: members, visitors, search, and a public preset from
   const attendees = (await gate.read(ctx, "attendees", { page: { size: 10, number: 1 } })).records;
   const eventField = tables.find((table) => table.key === "attendees").fields.find((field) => field.key === "event").id;
   assert.deepEqual(attendees.map((row) => String(row[eventField]?.id ?? row[eventField])), [String(party.id)], "linked to the page's event");
-  await assert.rejects(submit(closed.id), /doesn't exist/u, "a closed event isn't one the visitor can reach");
-  assert.ok(quiz.id);
+  await assert.rejects(submit(closed.id), { statusCode: 400, code: "apps_link_value_missing", message: "Event: that Events doesn't exist." }, "a closed event isn't one the visitor can reach");
 });
 
 // A form's link field may take its choices from one of the screen's list queries of the linked table (D-144): the

@@ -110,6 +110,40 @@ test("Outlook: Gmail's in: words search Outlook's own folders, or one of the per
   assert.match(decodeURIComponent(calls.at(-1).url), /\/mailFolders\/F42\/messages\?\$search="from:shop"/u);
 });
 
+test("Outlook: folders past Graph's first page and folders inside folders are listed and found by name", async (context) => {
+  const GRAPH = "https://graph.microsoft.com/v1.0/me";
+  const pages = {
+    [`${GRAPH}/mailFolders?`]: {
+      value: [{ id: "IN", displayName: "Inbox", childFolderCount: 0 }, { id: "P", displayName: "Projects", childFolderCount: 1 }],
+      "@odata.nextLink": `${GRAPH}/mailFolders?$skip=100`
+    },
+    [`${GRAPH}/mailFolders?$skip=100`]: { value: [{ id: "R", displayName: "Receipts", childFolderCount: 0 }] },
+    [`${GRAPH}/mailFolders/P/childFolders?`]: { value: [{ id: "P26", displayName: "2026", childFolderCount: 0 }] }
+  };
+  const moved = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === "POST") {
+      moved.push(JSON.parse(options.body).destinationId);
+      return new Response(JSON.stringify({ id: "m-moved" }), { status: 200 });
+    }
+    const page = Object.entries(pages).find(([start]) => String(url) === start || (start.endsWith("?") && String(url).startsWith(start) && !String(url).includes("$skip")));
+    return new Response(JSON.stringify(page ? page[1] : { error: { message: "not found" } }), { status: page ? 200 : 404 });
+  };
+  context.after(() => { globalThis.fetch = original; });
+
+  assert.deepEqual((await microsoft.mailLabels(KEY)).map((folder) => [folder.id, folder.name]), [
+    ["IN", "Inbox"],
+    ["P", "Projects"],
+    ["R", "Receipts"],
+    ["P26", "Projects/2026"]
+  ]);
+  await microsoft.organiseEmail(KEY, "m1", { action: "move", label: "Receipts" });
+  await microsoft.organiseEmail(KEY, "m1", { action: "move", label: "Projects/2026" });
+  await microsoft.organiseEmail(KEY, "m1", { action: "move", label: "2026" });
+  assert.deepEqual(moved, ["R", "P26", "P26"]);
+});
+
 test("each mail action is its own switch: one switched off everywhere leaves the tool, all off removes it", () => {
   const shared = { appFor: () => ({}), attempt: async () => ({}), failed: (error) => ({ error: error.message }), account: () => undefined, statusLine: undefined, personAsked: undefined };
   const all = buildMailTools({ ...shared, removed: [] });

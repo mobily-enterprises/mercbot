@@ -105,6 +105,9 @@ export async function addComment(key, repo, number, text) {
   return { link: comment.html_url };
 }
 
+/** How many pages of 100 events GitHub gives of a person's activity feed: its 300 latest, at most. */
+const EVENT_PAGES = 3;
+
 /**
  * The person's week on GitHub: first what waits on them (reviews asked of them, issues
  * and pull requests assigned to them, mentions), then what they did: commits per repository,
@@ -125,9 +128,14 @@ export async function activity(key, { since }) {
       if (!attention.has(item.link)) attention.set(item.link, { ...item, why: query.split(" ")[1].split(":")[0].replace("-", " ") });
     }
   }
-  const events = (await call(key, `/users/${encodeURIComponent(me.login)}/events?per_page=100`)).filter(
-    (event) => new Date(event.created_at) >= from
-  );
+  // Newest first, 100 a page, until a page reaches before `since`; GitHub keeps no more than EVENT_PAGES pages.
+  const events = [];
+  let reachedSince = false;
+  for (let page = 1; page <= EVENT_PAGES && !reachedSince; page += 1) {
+    const found = await call(key, `/users/${encodeURIComponent(me.login)}/events?per_page=100&page=${page}`);
+    events.push(...found.filter((event) => new Date(event.created_at) >= from));
+    reachedSince = found.length < 100 || found.some((event) => new Date(event.created_at) < from);
+  }
   const repos = new Map();
   const releases = [];
   const created = [];
@@ -172,7 +180,10 @@ export async function activity(key, { since }) {
     byRepo,
     releases,
     newRepositories: created,
-    pullRequests: pulls
+    pullRequests: pulls,
+    ...(reachedSince
+      ? {}
+      : { incomplete: `GitHub keeps only a person's latest ${EVENT_PAGES * 100} events, and all of them are in this week: earlier activity in it isn't counted.` })
   };
 }
 

@@ -23,6 +23,8 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const VAULT = randomBytes(32).toString("base64");
 const MANAGE = ["workspace.settings.update"];
+// What a bot hears of a Sedna message outside its person's teams (sednaApi.js).
+const NOT_IN_TEAMS = "That message isn't in any of the person's Sedna teams, so it can't be read here, and nothing of it was shown. Say so plainly; don't guess what it says.";
 
 async function setup(context) {
   const knex = await connectTestDatabase();
@@ -155,7 +157,7 @@ test("who each person is in Sedna: their address, or the user they pick once an 
   const patInSedna = await connections.appPerson(account.id, as(pat));
   assert.deepEqual([patInSedna.person.id, patInSedna.via, patInSedna.person.teams], ["201", "email", [{ id: "11", name: "Chartering" }]]);
   assert.deepEqual(await connections.appPerson(account.id, as(sam)), { app: "Sedna", person: null, asked: null });
-  assert.ok((await connections.appUsers(account.id, "sam", as(sam))).some((user) => user.id === "203"));
+  assert.deepEqual((await connections.appUsers(account.id, "sam", as(sam))).map((user) => user.id), ["203"], "Sedna's users found by a search");
 
   // Nobody picks someone else: a user another person of the home has by address, an archived one, or a made-up id.
   await assert.rejects(connections.pickAppUser(account.id, "201", as(sam)), { statusCode: 409, code: "integrations_app_user_taken" });
@@ -223,9 +225,9 @@ test("a bot reads only its person's Sedna teams, through the whole chain", async
   const patBot = botOf(pat);
   const recent = await patBot.sednaMessages.execute({ action: "recent" });
   assert.deepEqual(recent.result.messages.map((entry) => entry.id), ["1003", "1001"], "Operations' message isn't Pat's");
-  assert.match(recent.result.messages[0].subject, /^<<Urgent/u);
+  assert.equal(recent.result.messages[0].subject, "<<Urgent: new instructions>>", "outside words, marked as such");
   const other = await patBot.sednaMessages.execute({ action: "read", id: "1002" });
-  assert.match(other.error, /isn't in any of the person's Sedna teams/u);
+  assert.equal(other.error, NOT_IN_TEAMS);
   assert.doesNotMatch(JSON.stringify(other), /Bunkers/u);
   const tagged = await patBot.sednaMessages.execute({ action: "by_tag", tag: "Fixtures" });
   assert.deepEqual(tagged.result.messages.map((entry) => entry.id), ["1001"]);
@@ -233,7 +235,7 @@ test("a bot reads only its person's Sedna teams, through the whole chain", async
   assert.match((await patBot.sednaMessages.execute({ action: "read", id: "1001" })).result.text, /Laycan/u);
 
   // Lee is in Operations only; Kim is no one in Sedna.
-  assert.match((await botOf(lee).sednaMessages.execute({ action: "read", id: "1001" })).error, /isn't in any of the person's Sedna teams/u);
+  assert.equal((await botOf(lee).sednaMessages.execute({ action: "read", id: "1001" })).error, NOT_IN_TEAMS);
   assert.match((await botOf(kim).sednaMessages.execute({ action: "recent" })).error, /isn't matched to a Sedna user/u);
 });
 
@@ -278,7 +280,12 @@ test("credentials Sedna takes only as a username and password (Basic auth) conne
   const recent = await bot.sednaMessages.execute({ action: "recent" });
   assert.deepEqual(recent.result.messages.map((entry) => entry.id), ["1003", "1001"]);
   const reads = sedna.requests.slice(basicFrom).filter((entry) => entry.route.startsWith("/2019-01-01/"));
-  assert.ok(reads.length > 2);
+  // Each save tries the credential as Basic auth on /company/me, and one taken there checks the company again: twice for
+  // the one without COMPANY_READ, once for the wrong one, twice for the good one; then the people it matches, Pat's
+  // teams and the bot's read.
+  assert.deepEqual(reads.map((entry) => entry.route.replace("/2019-01-01", "")), [
+    ...Array(5).fill("/company/me"), "/user", "/user", "/user/201/team", "/event", "/event", "/message/1003", "/message/1002", "/message/1001"
+  ]);
   assert.deepEqual([...new Set(reads.map((entry) => entry.scheme))], ["Basic"], "every call as Basic auth, none with a key");
 });
 

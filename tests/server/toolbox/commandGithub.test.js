@@ -189,10 +189,11 @@ env | grep -cE 'PRIVATE KEY|GITHUB_APP' || true
     assert.equal(shown.includes(KEY), false, "nowhere in what was recorded either");
     assert.equal(shown.includes(BASIC), false);
   }
-  // The branch is at GitHub's stand-in, and git asked with the key only after it was refused without it.
+  // The branch is at GitHub's stand-in, and git asked with the key only after it was refused without it: the clone's
+  // and the push's first request each refused, then each one's two (the refs, then the pack) signed in with the key.
   const pushed = await run("git", ["-C", world.bare, "log", "-1", "--format=%s|%an", "mercbot/fix"]);
   assert.equal(pushed.stdout.trim(), "Fix the page|Ada");
-  assert.ok(world.seen.signedIn >= 2 && world.seen.other === 0, JSON.stringify(world.seen));
+  assert.deepEqual(world.seen, { refused: 2, signedIn: 4, other: 0 });
   assert.equal(withdrawn, 1, "the key was withdrawn once the command ended");
 
   // Without a key, the same repository is out of reach.

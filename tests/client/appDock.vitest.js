@@ -1,11 +1,13 @@
-import { createSSRApp, h } from "vue";
+import { createSSRApp, effectScope, h, nextTick, reactive } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import MercbotAppDock from "../../src/components/mercbot/MercbotAppDock.vue";
 import MercbotAppSwitcher from "../../src/components/mercbot/MercbotAppSwitcher.vue";
+import { useAppFrames } from "../../src/components/apps/useAppFrames.js";
+import { backToBar, besideChats, noApps, opened, told } from "../../src/components/apps/useOpenApps.js";
 
 // The open apps (D-185, D-202): a bar at the foot of the page on a phone and a computer alike, the chats first, with the
 // app on show above it on its own screen; on a computer one app kept beside the chats in a panel of its own. A frame for
@@ -80,5 +82,51 @@ describe("the app beside the chats (a computer's)", () => {
     expect(html).toContain('aria-label="Pet care, beside the chats"');
     expect(html).toMatch(/aria-label="Back to the bar"/u);
     expect(html).not.toContain('role="tab"');
+  });
+});
+
+// The frames hear their apps' messages on the page's window, which the client tests don't have.
+const page = () => ({ location: { origin: "https://mercbot.test" }, addEventListener() {}, removeEventListener() {} });
+
+describe("the open apps' frames", () => {
+  beforeEach(() => vi.stubGlobal("window", page()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The layer's frames, as the bar gives them: every open app but the one beside the chats.
+  const layer = (state) => useAppFrames({
+    get apps() { return state.value.apps.filter((app) => app.slug !== state.value.beside); },
+    live: ["crm"],
+    homeBase: "/w/home"
+  }, { on: "layer", emit: () => {} });
+
+  it("reopen an app back in the bar from beside the chats at its last screen", async () => {
+    const state = reactive({ value: opened(noApps(), { slug: "crm", name: "CRM" }, 1) });
+    const scope = effectScope();
+    const { sources } = scope.run(() => layer(state));
+    expect(sources.crm).toBe("/w/home/apps/crm?in=panel&on=layer");
+    state.value = besideChats(state.value, "crm");
+    await nextTick();
+    state.value = told(state.value, "crm", { path: "/apps/crm/deal/7" });
+    await nextTick();
+    state.value = backToBar(state.value);
+    await nextTick();
+    expect(sources.crm).toBe("/w/home/apps/crm/deal/7?in=panel&on=layer");
+    scope.stop();
+  });
+
+  it("show the screen an open app is opened again at (a draft's Preview, a page's doorway)", async () => {
+    const state = reactive({ value: opened(noApps(), { slug: "crm", name: "CRM" }, 1) });
+    const scope = effectScope();
+    const { sources } = scope.run(() => layer(state));
+    state.value = told(state.value, "crm", { path: "/apps/crm/deal/7" });
+    await nextTick();
+    expect(sources.crm).toBe("/w/home/apps/crm?in=panel&on=layer", "the app moves itself on: its frame isn't loaded again");
+    state.value = opened(state.value, { slug: "crm" }, 2, "/apps/crm?version=draft");
+    await nextTick();
+    expect(sources.crm).toBe("/w/home/apps/crm?version=draft&in=panel&on=layer");
+    state.value = opened(state.value, { slug: "crm" }, 3);
+    await nextTick();
+    expect(sources.crm).toBe("/w/home/apps/crm?version=draft&in=panel&on=layer", "opened again with no screen named, it stays where it is");
+    scope.stop();
   });
 });

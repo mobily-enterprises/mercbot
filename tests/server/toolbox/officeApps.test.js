@@ -34,12 +34,25 @@ test("the office apps, in gVisor, save only into the bot's folders", { skip: too
     assert.match(await apps.textOf(at(3, 12, 7), "/files/chat/hello.docx"), /Hello/u);
     await apps.chartImage(at(3, 12, 7), { title: "Sales", categories: ["A", "B"], series: [{ name: "Sales", values: [3, 5] }] }, "/files/chat/chart.png");
     assert.equal((await fs.readFile(path.join(dir, "homes/3/chats/12/chart.png"))).subarray(1, 4).toString(), "PNG");
-    if (existsSync(path.join(toolsDir(process.env), "piper", "piper"))) {
-      const memo = await apps.voiceMemo(at(3, 12, 7), "Hello from the sandbox.", "/files/chat/Voice/memo.wav");
-      assert.ok(memo.seconds > 0.5, JSON.stringify(memo));
-    }
   } finally {
     session.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+// The voice memos' speech (piper, which scripts/install-tools.sh installs with the toolbox): where this machine lacks it,
+// the test says so rather than passing over its memo.
+const PIPER = existsSync(path.join(toolsDir(process.env), "piper", "piper")) ? false : `piper isn't installed (${path.join(toolsDir(process.env), "piper")}): npm run tools:install`;
+
+test("a voice memo is spoken in gVisor into the bot's folder", { skip: toolboxSkip(["gvisor"]) || PIPER }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-memo-test-"));
+  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const apps = createOfficeApps({ store, env: process.env });
+  try {
+    const memo = await apps.voiceMemo(at(3, 12, 7), "Hello from the sandbox.", "/files/chat/Voice/memo.wav");
+    assert.ok(memo.seconds > 0.5, JSON.stringify(memo));
+    assert.equal((await fs.readFile(path.join(dir, "homes/3/chats/12/Voice/memo.wav"))).subarray(0, 4).toString(), "RIFF");
+  } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });

@@ -40,11 +40,11 @@ test("an app on the old Gift ideas takes the new one, keeps every gift, and gain
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
   assert.deepEqual((await gate.read(ctx, "gifts")).records, before, "every gift exactly as it was");
   const shown = async (screen, query) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query })).records.map((row) => row.idea ?? row.title);
-  assert.deepEqual((await shown("gifts", "gifts_shown")).filter((idea) => ["Scarf", "Book", "Flowers"].includes(idea)), ["Book", "Scarf"]);
-  assert.deepEqual((await shown("gifts", "gifts_shown_2")).filter((idea) => ["Scarf", "Book", "Flowers"].includes(idea)), ["Flowers"]);
+  assert.deepEqual(await shown("gifts", "gifts_shown"), ["Book", "Scarf"]);
+  assert.deepEqual(await shown("gifts", "gifts_shown_2"), ["Flowers"]);
   await gate.create(ctx, "list_items", { kind: "wishes", done: false, title: "Kite" });
   await gate.create(ctx, "list_items", { kind: "shopping", done: false, title: "Milk" });
   await gate.create(ctx, "list_items", { kind: "wishes", done: true, title: "Puzzle" });
-  assert.deepEqual((await shown("wishes", "list_items_shown")).filter((title) => ["Kite", "Milk", "Puzzle"].includes(title)), ["Kite"]);
-  assert.deepEqual((await shown("wishes", "list_items_shown_2")).filter((title) => ["Kite", "Milk", "Puzzle"].includes(title)), ["Puzzle"]);
+  assert.deepEqual(await shown("wishes", "list_items_shown"), ["Kite"]);
+  assert.deepEqual(await shown("wishes", "list_items_shown_2"), ["Puzzle"]);
 });

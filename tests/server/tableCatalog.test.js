@@ -21,17 +21,22 @@ test("the catalog is sound: nineteen shared tables, links that resolve, one exte
 
 test("each kind of broken catalog file is named, table by table", () => {
   const base = { key: "things", label: "Things", description: "Things.", fields: [{ key: "name", type: "text" }] };
-  const problems = (...entries) => catalogProblems(entries).join("\n");
-  assert.match(problems({ ...base, fields: [{ key: "name", type: "texty" }] }), /"things": field "name" has an unknown type "texty"/u);
-  assert.match(problems({ ...base, fields: [...base.fields, { key: "owner", type: "link", target: "nobody" }] }), /links to "nobody", which isn't in the catalog/u);
-  assert.match(problems(base, { ...base, key: "thing_details", label: "Thing details", extends: "things", fields: [{ key: "thing", type: "link", target: "things" }] }), /extends "things", so it needs a required, one-to-one link/u);
-  assert.match(problems(
+  const problems = (...entries) => catalogProblems(entries);
+  assert.deepEqual(problems({ ...base, fields: [{ key: "name", type: "texty" }] }), [
+    'Catalog table "things": field "name" has an unknown type "texty".',
+    'Catalog table "things": it needs a text or link field.'
+  ]);
+  assert.deepEqual(problems({ ...base, fields: [...base.fields, { key: "owner", type: "link", target: "nobody" }] }), ['Catalog table "things": field "owner" links to "nobody", which isn\'t in the catalog.']);
+  assert.deepEqual(problems(base, { ...base, key: "thing_details", label: "Thing details", extends: "things", fields: [{ key: "thing", type: "link", target: "things" }] }), [
+    'Catalog table "thing_details": it extends "things", so it needs a required, one-to-one link field to that catalog table.'
+  ]);
+  assert.deepEqual(problems(
     { ...base, key: "eggs", label: "Eggs", fields: [{ key: "hen", type: "link", target: "hens" }] },
     { ...base, key: "hens", label: "Hens", fields: [{ key: "egg", type: "link", target: "eggs" }] }
-  ), /in a circle: eggs → hens → eggs/u);
-  assert.match(problems(base, { ...base, key: "items", label: "Items", aliases: ["things"] }), /"items": the name "things" is also "things"'s/u);
-  assert.match(problems({ ...base, seed: [{ colour: "red" }] }), /a seed row names field "colour"/u);
-  assert.match(problems({ ...base, fields: [{ key: "name", type: "text" }, { key: "name", type: "text" }] }), /field "name" appears twice/u);
+  ), ["Catalog tables need each other in a circle: eggs → hens → eggs."]);
+  assert.deepEqual(problems(base, { ...base, key: "items", label: "Items", aliases: ["things"] }), ['Catalog table "items": the name "things" is also "things"\'s.']);
+  assert.deepEqual(problems({ ...base, seed: [{ colour: "red" }] }), ['Catalog table "things": a seed row names field "colour", which it lacks.']);
+  assert.deepEqual(problems({ ...base, fields: [{ key: "name", type: "text" }, { key: "name", type: "text" }] }), ['Catalog table "things": field "name" appears twice.']);
 });
 
 test("a name finds its shared table by key, label or alias, singular or plural, and nothing else", () => {

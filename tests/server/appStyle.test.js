@@ -25,14 +25,29 @@ test("an app's CSS is checked and fenced to its own area", () => {
   assert.match(scoped, /font-family: "aa_123-Brand"; src: url\(https:\/\/fonts\.gstatic\.com/u);
 
   const refused = (text) => checkStyle(text).errors.map((error) => error.message).join(" | ");
-  assert.match(refused('@import url("https://evil.example/x.css");'), /@import isn't allowed/u);
-  assert.match(refused('input[value^="a"] { background: url(https://evil.example/a) }'), /can't be loaded/u);
-  assert.match(refused("@font-face { font-family: X; src: url(https://evil.example/f.woff2) }"), /can't be loaded/u);
-  assert.match(refused(".a { width: expression(alert(1)) }"), /isn't allowed/u);
-  assert.match(refused("> .v-btn { color: red }"), /starts with a combinator/u);
-  assert.match(refused(".a { color: red"), /doesn't parse|Unclosed/u);
+  const loaded = "can't be loaded: use a data:image URL (an SVG works well), or a font file from https://fonts.gstatic.com in @font-face.";
+  assert.equal(refused('@import url("https://evil.example/x.css");'), "@import isn't allowed in an app's style: nothing is loaded from outside; for fonts, use @font-face with fonts.gstatic.com.");
+  assert.equal(refused('input[value^="a"] { background: url(https://evil.example/a) }'), `url(https://evil.example/a) ${loaded}`);
+  assert.equal(refused("@font-face { font-family: X; src: url(https://evil.example/f.woff2) }"), `url(https://evil.example/f.woff2) ${loaded}`);
+  assert.equal(refused(".a { width: expression(alert(1)) }"), '"width: expression(alert(1))" isn\'t allowed.');
+  assert.equal(refused("> .v-btn { color: red }"), '"> .v-btn" starts with a combinator; start from a part of the app.');
+  assert.equal(refused(".a { color: red"), "CSS doesn't parse (line 1): Unclosed block");
   assert.deepEqual(checkStyle("").errors, []);
   assert.equal(scopeStyle("a_1", ""), "");
+});
+
+// The same fence for the other ways CSS names a file: image-set's bare addresses, and url() written with escapes, which
+// browsers read as url() all the same. A data:image stays allowed in image-set, and an escape inside quoted text too.
+test("an app's CSS loads nothing through image-set's addresses or an escaped url(), naming what it refuses", () => {
+  const messages = (text) => checkStyle(text).errors.map((error) => error.message);
+  const imageSet = 'can\'t be loaded: use a data:image URL (an SVG works well), or a font file from https://fonts.gstatic.com in @font-face.';
+  const escape = "is written with an escape (\\), which CSS may read as a name such as url(): write it plainly, escapes only inside quoted text.";
+  assert.deepEqual(messages('input[value^="a"] { background: image-set("https://evil.example/a.png" 1x) }'), [`url(https://evil.example/a.png) ${imageSet}`]);
+  assert.deepEqual(messages('.x-a { background: -webkit-image-set("//evil.example/a.png" 1x) }'), [`url(//evil.example/a.png) ${imageSet}`]);
+  assert.deepEqual(messages(".x-a { background: \\75 rl(https://evil.example/a.png) }"), [`"background: \\75 rl(https://evil.example/a.png)" ${escape}`]);
+  assert.deepEqual(messages(".x-a { background: u\\72l(https://evil.example/a.png) }"), [`"background: u\\72l(https://evil.example/a.png)" ${escape}`]);
+  assert.deepEqual(messages('.x-a { background: image-set("data:image/png;base64,AAAA" 1x) }'), []);
+  assert.deepEqual(messages('.x-a::before { content: "\\2014" }'), []);
 });
 
 test("any part can carry class names for the app's CSS", () => {

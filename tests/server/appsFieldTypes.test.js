@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import knexLib from "knex";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
-import { celSchema, formulaValue, showValue } from "../../packages/apps/src/shared/formulas.js";
+import { celSchema, evaluateFormula, formulaValue, showValue } from "../../packages/apps/src/shared/formulas.js";
 import { compileWhere } from "../../packages/apps/src/shared/where.js";
 import { applyPlan } from "../../packages/apps/src/server/sqlPlan.js";
 import { cleanRecord, TAG_MAX, TAGS_MAX } from "../../packages/apps/src/server/validate.js";
@@ -59,13 +59,12 @@ test("tags are filtered with CEL's own list test, which becomes one jsonb_exists
     const query = knex("records").where((builder) => applyPlan(builder, plan, { variables: { state: variables.state, params: {} }, values: { state, params: {} } }, (field) => `records.${field}`, knex));
     return query.toSQL().toNative();
   };
-  const one = sql('="urgent" in tags', {});
-  assert.match(one.sql, /jsonb_exists\("records"\."tags"::jsonb, \$1\)/u);
-  assert.deepEqual(one.bindings, ["urgent"]);
-  const any = sql('="a" in tags || state.tag in tags', { tag: "b" });
-  assert.deepEqual(any.bindings, ["a", "b"]);
-  assert.match(any.sql, / or /u);
-  assert.match(sql('=state.tag in tags', { tag: "" }).sql, /false/u, "no tag chosen matches nothing");
+  assert.deepEqual(sql('="urgent" in tags', {}), { sql: 'select * from "records" where (jsonb_exists("records"."tags"::jsonb, $1))', bindings: ["urgent"] });
+  assert.deepEqual(sql('="a" in tags || state.tag in tags', { tag: "b" }), {
+    sql: 'select * from "records" where (((jsonb_exists("records"."tags"::jsonb, $1)) or (jsonb_exists("records"."tags"::jsonb, $2))))',
+    bindings: ["a", "b"]
+  });
+  assert.deepEqual(sql('=state.tag in tags', { tag: "" }), { sql: 'select * from "records" where (false)', bindings: [] }, "no tag chosen matches nothing");
 });
 
 test("an empty field is \"\" in formulas: == \"\" finds no value, != \"\" a value, and a date and time's is only ever null", () => {
@@ -101,6 +100,92 @@ test("a filter asks only what its field's slot can answer: a number's or a yes/n
   assert.match(sql('="urgent" in tags').sql, /jsonb_exists/u);
 });
 
+test("!= finds an empty field as formulas read it: \"\" or 0 differs from any other value, and not from itself", () => {
+  const knex = knexLib({ client: "pg" });
+  const variables = { status: "string", hours: "double", done: "bool", state: { pick: "string" }, params: {} };
+  const slots = { status: "string_1", hours: "number_2", done: "boolean_1" };
+  const types = { status: "text", hours: "number", done: "yesno" };
+  const values = { state: { pick: "" }, params: {} };
+  const sql = (where) => knex("records")
+    .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables, values }, (field) => `records.${slots[field]}`, knex))
+    .toSQL().toNative();
+  // What the same formula says of a record with every field empty, as scripts' tests and watches work it out.
+  const empty = Object.fromEntries(Object.entries(types).map(([key, type]) => [key, formulaValue({ type }, null)]));
+  const ofEmpty = (where) => evaluateFormula(variables, where, { ...values, ...empty });
+
+  // A record with no status shows as New or Pending: `status != "Resolved"` keeps it, as the formula does.
+  assert.deepEqual(sql('=status != "Resolved"'), { sql: 'select * from "records" where (("records"."string_1" <> $1 or "records"."string_1" is null))', bindings: ["Resolved"] });
+  assert.equal(ofEmpty('=status != "Resolved"'), true);
+  assert.deepEqual(sql('=status.lowerAscii() != "resolved"').sql, 'select * from "records" where ((lower("records"."string_1") <> lower($1) or lower("records"."string_1") is null))');
+  assert.deepEqual(sql('="Resolved" != status').sql, 'select * from "records" where (("records"."string_1" <> $1 or "records"."string_1" is null))');
+  assert.deepEqual(sql("=hours != 3.0"), { sql: 'select * from "records" where (("records"."number_2" <> $1 or "records"."number_2" is null))', bindings: [3] });
+  assert.equal(ofEmpty("=hours != 3.0"), true);
+  // An empty field reads as the empty value itself ("" read from a value, 0, No), which it doesn't differ from.
+  assert.deepEqual(sql("=status != state.pick"), { sql: 'select * from "records" where ("records"."string_1" <> $1)', bindings: [""] });
+  assert.equal(ofEmpty("=status != state.pick"), false);
+  assert.deepEqual(sql("=hours != 0.0"), { sql: 'select * from "records" where ("records"."number_2" <> $1)', bindings: [0] });
+  assert.equal(ofEmpty("=hours != 0.0"), false);
+  assert.deepEqual(sql("=done != false"), { sql: 'select * from "records" where ("records"."boolean_1" <> $1)', bindings: [false] });
+  assert.equal(ofEmpty("=done != false"), false);
+  // Written as not equal, the same.
+  assert.deepEqual(sql('=!(status == "Resolved")'), sql('=status != "Resolved"'));
+  assert.equal(ofEmpty('=!(status == "Resolved")'), true);
+  assert.deepEqual(sql('=!(status != "Resolved")').sql, 'select * from "records" where ("records"."string_1" = $1)');
+  assert.equal(ofEmpty('=!(status != "Resolved")'), false);
+});
+
+test("a negated in, contains, comparison or tag finds an empty field as formulas read it", () => {
+  const knex = knexLib({ client: "pg" });
+  const variables = { status: "string", hours: "double", due: "string", tags: "list<string>", params: {} };
+  const slots = { status: "string_1", hours: "number_2", due: "date_1", tags: "json_1" };
+  const types = { status: "text", hours: "number", due: "date", tags: "tags" };
+  const sql = (where) => knex("records")
+    .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables, values: { params: {} } }, (field) => `records.${slots[field]}`, knex))
+    .toSQL().toNative().sql;
+  // What the same formula says of a record with every field empty ("", 0, no tags), as scripts' tests and watches work it out.
+  const empty = Object.fromEntries(Object.entries(types).map(([key, type]) => [key, formulaValue({ type }, null)]));
+  const ofEmpty = (where) => evaluateFormula(variables, where, { params: {}, ...empty });
+  const where = (text) => `select * from "records" where ${text}`;
+
+  // "" isn't in the list, and contains no "x", so the formula keeps the empty record: so does the query.
+  assert.equal(ofEmpty('=!(status in ["New", "Open"])'), true);
+  assert.equal(sql('=!(status in ["New", "Open"])'), where('((not ("records"."string_1" in ($1, $2)) or "records"."string_1" is null))'));
+  assert.equal(ofEmpty("=!(hours in [1.0, 2.0])"), true);
+  assert.equal(sql("=!(hours in [1.0, 2.0])"), where('((not ("records"."number_2" in ($1, $2)) or "records"."number_2" is null))'));
+  assert.equal(ofEmpty('=!status.contains("x")'), true);
+  assert.equal(sql('=!status.contains("x")'), where('((not ("records"."string_1" like $1) or "records"."string_1" is null))'));
+  assert.equal(ofEmpty('=!status.startsWith("x")'), true);
+  assert.equal(sql('=!status.startsWith("x")'), where('((not ("records"."string_1" like $1) or "records"."string_1" is null))'));
+  assert.equal(ofEmpty('=!("urgent" in tags)'), true);
+  assert.equal(sql('=!("urgent" in tags)'), where('((not (jsonb_exists("records"."json_1"::jsonb, $1)) or "records"."json_1" is null))'));
+  // 0 isn't more than 5, and "" comes before every date.
+  assert.equal(ofEmpty("=!(hours > 5.0)"), true);
+  assert.equal(sql("=!(hours > 5.0)"), where('((not ("records"."number_2" > $1) or "records"."number_2" is null))'));
+  assert.equal(ofEmpty("=!(hours <= -1.0)"), true);
+  assert.equal(sql("=!(hours <= -1.0)"), where('((not ("records"."number_2" <= $1) or "records"."number_2" is null))'));
+  assert.equal(ofEmpty('=!(due >= "2026-12-01")'), true);
+  assert.equal(sql('=!(due >= "2026-12-01")'), where('((not ("records"."date_1" >= $1) or "records"."date_1" is null))'));
+  // Where the empty value itself matches ("" in the list, contains "", 0 under 5, "" before a date), the formula drops it,
+  // and so does the query.
+  assert.equal(ofEmpty('=!(status in ["", "Open"])'), false);
+  assert.equal(sql('=!(status in ["", "Open"])'), where('(not ("records"."string_1" in ($1, $2)))'));
+  assert.equal(ofEmpty("=!(hours in [0.0, 2.0])"), false);
+  assert.equal(sql("=!(hours in [0.0, 2.0])"), where('(not ("records"."number_2" in ($1, $2)))'));
+  assert.equal(ofEmpty('=!status.contains("")'), false);
+  assert.equal(sql('=!status.contains("")'), where('(not ("records"."string_1" like $1))'));
+  assert.equal(ofEmpty("=!(hours < 5.0)"), false);
+  assert.equal(sql("=!(hours < 5.0)"), where('(not ("records"."number_2" < $1))'));
+  assert.equal(ofEmpty('=!(due < "2026-12-01")'), false);
+  assert.equal(sql('=!(due < "2026-12-01")'), where('(not ("records"."date_1" < $1))'));
+  // A negated and or or is each part negated, so each finds the empty field as the formula does.
+  assert.equal(ofEmpty('=!(status == "A" || hours > 3.0)'), true);
+  assert.equal(sql('=!(status == "A" || hours > 3.0)'), where('((("records"."string_1" <> $1 or "records"."string_1" is null)) and ((not ("records"."number_2" > $2) or "records"."number_2" is null)))'));
+  assert.equal(ofEmpty('=!(status in ["", "A"] && hours < 3.0)'), false);
+  assert.equal(sql('=!(status in ["", "A"] && hours < 3.0)'), where('(((not ("records"."string_1" in ($1, $2))) or (not ("records"."number_2" < $3))))'));
+  assert.equal(ofEmpty('=!!(status == "A")'), false);
+  assert.equal(sql('=!!(status == "A")'), sql('=status == "A"'));
+});
+
 test("only a \"\" written in the formula finds empty fields: an empty value it reads (a visitor not signed in) finds none", () => {
   const knex = knexLib({ client: "pg" });
   const variables = { owner: "string", visitor: { signedIn: "bool", email: "string" }, me: { id: "string", name: "string" }, params: { id: "string" } };
@@ -131,7 +216,10 @@ test("a member's screens read who they are as me; a public screen reads its visi
     }
   });
   assert.deepEqual(checkApp(definition(false), tables), [], "a member's screen may read me");
-  assert.ok(checkApp(definition(true), tables).some((error) => /me/u.test(error.message)), "a public screen has no me");
+  assert.deepEqual(checkApp(definition(true), tables).filter((error) => /\bme\b/u.test(error.message)), [
+    { path: "screens.list.data.mine.where", message: "Unknown variable: me" },
+    { path: "screens.list.content[0].value", message: "Unknown variable: me" }
+  ], "a public screen has no me");
 });
 
 test("formulas see a person as their id and tags as a list; screens show names, tags and times", () => {

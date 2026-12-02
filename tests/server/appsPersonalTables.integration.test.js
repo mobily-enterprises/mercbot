@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
@@ -25,7 +26,7 @@ async function twoPeople(context, slug, knex = null) {
   ]);
   let scripts = null;
   const parts = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
-  scripts = createScripts({ roleOf: parts.roleOf, resources: parts.resources, repository: parts.repository, systemContext: parts.systemContext, registry: parts.registry, gate: parts.gate, apps: parts.apps, env: process.env, homeBots: async () => [] });
+  scripts = createScripts({ roleOf: parts.roleOf, resources: parts.resources, repository: parts.repository, systemContext: parts.systemContext, registry: parts.registry, gate: parts.gate, apps: parts.apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());
   const person = (id, name) => ({ type: "person", id, name });
   const ann = { options: home.options, actor: person(home.userId, "Ann"), via: { kind: "data" } };

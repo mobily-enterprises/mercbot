@@ -19,6 +19,7 @@ test("the owner enters Sedna's API credentials in Connect apps, then picks who t
   };
   try {
     await clear();
+    const homeName = String((await knex("workspaces").where({ slug: HOME.split("/").pop() }).first()).name);
     await openShell(page);
     await page.keyboard.press("Control+Shift+m");
     const modal = page.locator(".mb-apps-modal");
@@ -66,10 +67,10 @@ test("the owner enters Sedna's API credentials in Connect apps, then picks who t
 
     // Its bin (D-110), after one more question in the line, forgets the credentials and who each person is in Sedna.
     const row = modal.getByTestId("account-line").filter({ hasText: "Acme Shipping" });
-    await expect(row).toContainText(/Everyone in .+, and their bots, can use Acme Shipping\. Added by you\./u);
+    await expect(row).toContainText(`Everyone in ${homeName}, and their bots, can use Acme Shipping. Added by you.`);
     await expect(row.getByRole("button", { name: "Change credentials" })).toBeVisible();
     await row.getByRole("button", { name: "Remove Acme Shipping" }).click();
-    await expect(row).toContainText("Remove it for everyone in");
+    await expect(row).toContainText(`Remove it for everyone in ${homeName}? Their bots stop using it.`);
     await row.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(modal.getByTestId("account-line")).toHaveCount(0);
     expect(await knex("plugin_accounts").where({ id: accountId }).first()).toBeUndefined();
@@ -79,7 +80,7 @@ test("the owner enters Sedna's API credentials in Connect apps, then picks who t
     // Added again with the Add account step: the home's, and its credentials come next.
     await modal.getByRole("button", { name: "+ Add account" }).click();
     const step = modal.locator(".mb-add-account");
-    await expect(step).toContainText(/Everyone in .+, and their bots, can use the account you connect\./u);
+    await expect(step).toContainText(`Everyone in ${homeName}, and their bots, can use the account you connect.`);
     await expect(step).not.toContainText("Who can use it");
     await expect(step).toContainText("You enter Sedna's API credentials next.");
     await expect(step.getByRole("radio")).toHaveCount(0);

@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from "vue";
 import AppTile from "../apps/AppTile.vue";
-import { useAppFrames } from "../apps/useAppFrames.js";
+import { frameKey, useAppFrames } from "../apps/useAppFrames.js";
 import MercbotTooltip from "./MercbotTooltip.vue";
 import { movedEnough } from "./appDrag.js";
 import { emitResizeDrag } from "./pointerDrag.js";
@@ -83,7 +83,7 @@ function cancel() {
     <div class="mb-dock__body">
       <iframe
         v-for="each in framed"
-        :key="each.slug"
+        :key="frameKey(each)"
         :ref="keepFrame(each.slug)"
         :src="sources[each.slug]"
         :title="each.name"

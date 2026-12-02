@@ -23,6 +23,9 @@ export const REQUEST_LIMITS = {
   nextTurnMs: 1000 // Before the asked bot's next turn, when a turn ended without an answer.
 };
 
+// How often each serving server's loop looks for due steps, besides the notices that wake it.
+const LOOP_EVERY_MS = 5000;
+
 const isOpen = (request) => OPEN_REQUESTS.includes(request.status);
 
 /** What the step of a request the person cancelled stops with (cancel), told apart from a hand-over (RunTakenOver). */
@@ -163,12 +166,15 @@ export function createBotRequests({
     const request = await work.request(requestId, options, { userId: resolveActorId(options.context) });
     if (!request) return null;
     if (!isOpen(request)) return request;
+    // Only while it's still open: an answer that landed meanwhile (here or on another server) stands.
     const updated = await change(
       request,
       { status: "cancelled", nextStep: request.kind === "ask" ? "asker_turn" : null, runAfter: work.now() },
       { status: "cancelled" },
-      options
+      options,
+      { statuses: [...OPEN_REQUESTS] }
     );
+    if (!updated) return work.request(requestId, options);
     if (steppingId === String(request.id)) stepping?.abort(new RequestCancelled(String(request.id)));
     background(runDue());
     return updated;
@@ -181,7 +187,15 @@ export function createBotRequests({
       return { status: "closed", note: "That request was cancelled or already finished; don't answer it again." };
     }
     const finished = { status: "done", answer: text, question: null };
-    await change(fresh, { ...finished, nextStep: fresh.kind === "ask" ? "asker_turn" : null, runAfter: work.now() }, finished, options);
+    // Only while it's still open: a Cancel that landed meanwhile (here or on another server) stands.
+    const answered = await change(
+      fresh,
+      { ...finished, nextStep: fresh.kind === "ask" ? "asker_turn" : null, runAfter: work.now() },
+      finished,
+      options,
+      { statuses: [...OPEN_REQUESTS] }
+    );
+    if (!answered) return { status: "closed", note: "That request was cancelled or already finished; don't answer it again." };
     const asker = await records.chats.chatBot(fresh.fromChatBotId, options);
     return {
       status: "answered",
@@ -306,6 +320,19 @@ export function createBotRequests({
     const seat = target
       ? await seats.seatIn(request.conversationId, request.toBotId, request.userId, options)
       : asking && await seats.seatIn(request.conversationId, asking.bot_id, request.userId, options);
+    // Couldn't finish: its card says so, and the asking bot hears so.
+    const unfinished = () => change(
+      request,
+      { status: "failed", nextStep: request.kind === "ask" ? "asker_turn" : null, leaseUntil: null, runAfter: work.now() },
+      { status: "failed" },
+      options
+    );
+    // The asked bot archived or deleted since it was asked (D-108: an archived bot takes no requests), while the asking
+    // chat and its bot are still there to hear it.
+    if (target && asking && (!seat || seat.archived_at)) {
+      const chat = seat?.chat ?? (await records.chats.find(String(request.conversationId), options));
+      if (chat && !chat.archived_at) return unfinished();
+    }
     // The asking chat, or a bot, gone or archived, or a person who can no longer open the chat: the request stops.
     if (!seat || !asking || seat.chat.archived_at || seat.archived_at) return failed();
     const fromBot = await directory.findBot(asking.bot_id, options);
@@ -314,12 +341,7 @@ export function createBotRequests({
     const person = await personName(request.userId, options);
     // A request past its time stops, and the asking bot hears so.
     if (target && (new Date(request.deadlineAt) < new Date() || request.turns >= limits.turns)) {
-      await change(
-        request,
-        { status: "failed", nextStep: request.kind === "ask" ? "asker_turn" : null, leaseUntil: null, runAfter: work.now() },
-        { status: "failed" },
-        options
-      );
+      await unfinished();
       return;
     }
     if (target && !isOpen(request)) {
@@ -497,12 +519,12 @@ export function createBotRequests({
   }
 
   /** Every serving server runs this loop; a notice wakes it as soon as something is due. */
-  function start({ everyMs = 5000 } = {}) {
+  function start() {
     let stopped = false;
     const tick = () => {
       if (!stopped) background(runDue());
     };
-    const timer = setInterval(tick, everyMs);
+    const timer = setInterval(tick, LOOP_EVERY_MS);
     timer.unref();
     const unsubscribe = notices.subscribe("bots-requests", "all", () => tick());
     tick();

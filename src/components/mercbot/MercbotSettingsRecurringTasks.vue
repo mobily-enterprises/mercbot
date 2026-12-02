@@ -29,12 +29,18 @@ const busy = ref(new Set());
 const deleting = ref(null);
 const now = ref(new Date());
 
+// Reads can overlap (the page opening, a change, the home's news): only the latest one's answer counts.
+let reads = 0;
 async function load() {
+  const read = (reads += 1);
   failed.value = "";
   try {
-    list.value = await botsApi.recurringTasks();
+    const answer = await botsApi.recurringTasks();
+    if (read !== reads) return;
+    list.value = answer;
     now.value = new Date();
   } catch (error) {
+    if (read !== reads) return;
     failed.value = saidByServer(error, "Try again in a moment.");
     // A list already on screen stays; only then is the failure told apart from it.
     if (list.value) emit("failure", error);

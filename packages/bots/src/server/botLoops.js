@@ -67,7 +67,11 @@ export function codingFollowUp(apps, systemContext) {
  * @param {{ findById: Function }} dependencies.workspaces the homes, for the links notifications open
  */
 export function createBotLoops({ records, systemContext, notices, files, apps, computer, bots, push, workspaces }) {
-  /** @type {{ drain: (ms: number) => Promise<void> }[]} */
+  /**
+   * Each loop's drain: up to `ms` for the work a loop waits for; the routine and Apps runners hand theirs over at once,
+   * and take no time.
+   * @type {{ drain: (ms?: number) => Promise<void> }[]}
+   */
   let loops = [];
 
   /** Starts every loop, once the server is listening. */

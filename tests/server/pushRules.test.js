@@ -63,7 +63,5 @@ test("a notification's words are the message's, on one line and short", () => {
   assert.equal(noteText({ body: { question: "Which one?" } }), "Which one?");
   assert.equal(noteText({ body: {} }), "");
   assert.equal(noteText({ body: null }), "");
-  const long = noteText({ body: { text: "word ".repeat(100) } });
-  assert.equal(long.length, 160);
-  assert.ok(long.endsWith("…"));
+  assert.equal(noteText({ body: { text: "word ".repeat(100) } }), `${"word ".repeat(32).trim()}…`, "cut at a word, within 160 characters");
 });

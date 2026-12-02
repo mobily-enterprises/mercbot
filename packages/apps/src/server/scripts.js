@@ -673,7 +673,9 @@ export function createScripts({
         condition: watch.condition,
         skip: (event) => event.via?.scriptId === row.id,
         keep: 100,
-        everyone: true
+        everyone: true,
+        // Its changes are read as its person, as its run is (D-138): none once they left reaches only open tables.
+        person: row.runsAsUserId ?? null
       });
       return count ? { row, input: { changes: matches, more: count - matches.length } } : { row: null };
     });

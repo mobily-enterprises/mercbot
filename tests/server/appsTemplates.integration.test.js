@@ -25,7 +25,7 @@ test("templates install as drafts on reused or new tables", async (context) => {
   // shared deals, and each contact's pipeline is a one-to-one extension of them.
   const contactKeys = (await tables()).contacts;
   assert.deepEqual(contactKeys.slice(0, 3), ["name", "birthday", "stage"], "kept its fields");
-  assert.ok(["organisation", "email", "phone", "tags", "owner"].every((key) => contactKeys.includes(key)), "gained the shared table's");
+  assert.deepEqual(contactKeys.slice(3), ["first_name", "last_name", "photo", "organisation", "role", "email", "phone", "mobile", "address", "website", "tags", "owner", "last_contacted", "notes"], "gained the shared table's");
   assert.deepEqual((await tables()).deals, ["title", "contact", "organisation", "amount", "stage", "closes", "owner"]);
   assert.deepEqual((await tables()).crm_contacts, ["contact", "stage", "source", "value", "next_step", "next_step_date"]);
   const draft = await apps.get("crm", { version: "draft" }, options);
@@ -52,7 +52,7 @@ test("templates install as drafts on reused or new tables", async (context) => {
   await install("invoices");
   const fresh = await install("invoices", { again: true, fresh: true });
   assert.deepEqual([fresh.app.name, fresh.errors], ["Quotes and invoices copy 2", []]);
-  assert.ok((await tables()).invoice_lines_copy_2, "its own lines table");
+  assert.deepEqual((await tables()).invoice_lines_copy_2, ["invoice", "item", "quantity", "unit_price", "amount"], "its own lines table");
   const updated = await capability.updateFromTemplate(ctx, fresh.app.slug);
   assert.deepEqual(updated.errors, []);
   // An app's definition comes back by names.
@@ -75,8 +75,15 @@ test("templates install as drafts on reused or new tables", async (context) => {
   // A clash (an existing field of another type) is reported, not forced.
   await registry.createTable(ctx.actor, { key: "items", fields: [{ key: "name", type: "text", required: true }, { key: "quantity", type: "text" }] }, options);
   const stock = await install("stock");
-  assert.ok(stock.errors.length > 0, "the draft didn't pass");
-  assert.match(JSON.stringify(stock.errors), /quantity/u);
+  // Its quantity stays text, so every formula and total that counts with it doesn't pass the draft's check.
+  assert.deepEqual(stock.errors, [
+    { path: "screens.items.content[1].content[0].where", message: "no such overload: string <= double" },
+    { path: "screens.where.data.byPlace.sum", message: '"quantity" must be a number or money field.' },
+    { path: "screens.item.content[0].notices[0].showIf", message: "no such overload: string <= double" },
+    { path: "screens.item.content[0].actions[0].showIf", message: "no such overload: string > double" },
+    { path: "screens.item.content[0].actions[0].do[0].update.set.quantity", message: "no such overload: string - double" },
+    { path: "screens.item.content[0].actions[1].do[0].update.set.quantity", message: "no such overload: string + double" }
+  ], "the draft didn't pass");
   await assert.rejects(install("nope"), /no template "nope"/u);
 });
 
@@ -99,7 +106,7 @@ test("Contacts and To-dos install on the shared tables, and their screens find w
   const contacts = (await registry.loadTables(options)).find((table) => table.key === "contacts");
   const keys = contacts.fields.filter((field) => !field.obsolete).map((field) => field.key);
   assert.deepEqual(keys.slice(0, 3), ["name", "company", "stage"], "kept as they were");
-  assert.ok(["organisation", "photo", "tags", "owner"].every((key) => keys.includes(key)));
+  assert.deepEqual(keys.slice(3), ["first_name", "last_name", "photo", "organisation", "role", "email", "phone", "mobile", "address", "website", "birthday", "tags", "owner", "last_contacted", "notes"], "and gained the shared table's");
   const general = (await gate.read(ctx, "todo_lists")).records[0];
 
   await gate.update(ctx, "contacts", ann.id, { tags: ["vip"], owner: String(userId) });
@@ -127,13 +134,19 @@ test("Contacts and To-dos install on the shared tables, and their screens find w
   assert.deepEqual(await query("to-dos", "todo_list", "todos_shown_2", { params: { id: general.id } }), ["Book a room"], "and what's done");
   assert.deepEqual(await query("to-dos", "task", "todos_shown", { params: { id: call.id } }), ["Find her number"]);
 
-  // Its quick status: Done, with when.
-  await runtime.action(ctx, { slug: "to-dos", screen: "task", path: "content/5/content/1/do", params: { id: call.id } });
+  // Its quick status: Done, with when: the moment it was pressed, on a clock that stands still.
+  const pressedAt = Date.now();
+  context.mock.timers.enable({ apis: ["Date"], now: pressedAt });
+  try {
+    await runtime.action(ctx, { slug: "to-dos", screen: "task", path: "content/5/content/1/do", params: { id: call.id } });
+  } finally {
+    context.mock.timers.reset();
+  }
   const done = await gate.get(ctx, "todos", call.id);
   const todos = (await registry.loadTables(options)).find((table) => table.key === "todos");
   const valueOf = (key) => done[todos.fields.find((field) => field.key === key).id];
   assert.equal(valueOf("status"), "Done");
-  assert.ok(Date.now() - Date.parse(valueOf("done_on")) < 60_000);
+  assert.equal(Date.parse(valueOf("done_on")), pressedAt);
   assert.deepEqual(await query("to-dos", "todos", "todos_shown_2"), []);
 });
 
@@ -452,7 +465,7 @@ test("list apps share their tables, each seeing its own list", async (context) =
     (await runtime.query(ctx, { slug: live[key], version: "live", screen, query })).records.map((record) => record[field]).sort();
   const shopping = await names("shopping_list", "list", "wants", "name");
   assert.deepEqual(await names("meal_planner", "shopping", "toGet", "name"), shopping, "one shopping list for both apps");
-  assert.ok(shopping.includes("Pasta") && shopping.includes("Lasagne sheets"), "each app's things are on it");
+  assert.deepEqual(shopping, ["Apples", "Bread", "Courgettes", "Fish fillets", "Lasagne sheets", "Maple syrup", "Pasta", "Ricotta", "Taco shells", "Washing-up liquid"], "each app's things are on it");
   assert.deepEqual(await names("gift_ideas", "wishes", "list_items_shown", "title"), ["Bike helmet", "Board game night", "Watercolour set"], "wishes keep their own");
 });
 

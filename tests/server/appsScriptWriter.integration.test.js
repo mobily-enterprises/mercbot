@@ -67,7 +67,7 @@ test("the coding loop fixes failures, gives up after five rounds, and respects i
   const garbled = await writeScript({ ...base, key: "garbled", model: async () => {
     throw new SyntaxError("Unexpected token");
   } });
-  assert.equal(garbled.status, "not saved");
+  assert.deepEqual([garbled.status, garbled.rounds, garbled.failures], ["not saved", 5, [{ error: "the model's answer wasn't usable JSON: Unexpected token" }]]);
 
   // Past 90 seconds it stops between rounds.
   let clock = 0;
@@ -77,5 +77,5 @@ test("the coding loop fixes failures, gives up after five rounds, and respects i
   };
   const capped = await writeScript({ ...base, key: "slow", model: slow, now: () => clock });
   assert.equal(capped.rounds, 2);
-  assert.match(JSON.stringify(capped.failures), /90-second limit/u);
+  assert.deepEqual(capped.failures.at(-1), { error: "stopped: the 90-second limit for writing a script was reached" });
 });

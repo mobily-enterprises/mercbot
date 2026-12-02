@@ -140,6 +140,7 @@
             "from": "room_bookings",
             "where": "=ends >= addDays(today(), -7)",
             "date": "starts",
+            "end": "ends",
             "name": "booking",
             "title": "=row.room + \" · \" + formatDate(row.starts, \"HH:mm\")",
             "open": "booking",

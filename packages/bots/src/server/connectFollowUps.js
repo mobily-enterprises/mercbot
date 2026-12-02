@@ -226,13 +226,12 @@ export function createConnectFollowUps({
   }
 
   /**
-   * Sweeps every `everyMs` until drained, and at once when another server says it handed follow-ups over. Draining
+   * Sweeps every SWEEP_MS until drained, and at once when another server says it handed follow-ups over. Draining
    * starts nothing more and, once a sweep in progress has started what it claimed, hands the follow-ups in progress
    * over at once (handOverRuns), waiting for none to finish, then tells the other servers: the server that takes one
    * over posts its result instead of this one.
-   * @param {{ everyMs?: number }} [options]
    */
-  function startSweeping({ everyMs = SWEEP_MS } = {}) {
+  function startSweeping() {
     let sweeping = null;
     // A sweep asked for while one runs (another server's notice): it sweeps again once that one ends.
     let again = false;
@@ -252,7 +251,7 @@ export function createConnectFollowUps({
           }
         });
     };
-    const timer = setInterval(tick, everyMs);
+    const timer = setInterval(tick, SWEEP_MS);
     timer.unref();
     const unsubscribe = notices.subscribe(FOLLOW_UPS_HANDED_OVER, "all", () => tick());
     tick();

@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import iconUrl from "../../../favicon.svg";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
@@ -13,19 +13,28 @@ const route = useRoute();
 const template = ref(null);
 const failed = ref("");
 
-onMounted(async () => {
+// A bot that isn't there says so; any other failure says it couldn't be loaded, with Try again.
+const MISSING = "There's no bot at this link. It may have been removed.";
+const retryable = computed(() => Boolean(failed.value) && failed.value !== MISSING);
+async function load() {
+  failed.value = "";
   try {
     template.value = await templatesApi.template(String(route.params.slug || ""));
   } catch (error) {
-    failed.value = error?.status === 404 ? "There's no bot at this link. It may have been removed." : "This bot couldn't be loaded. Try again in a moment.";
+    failed.value = error?.status === 404 ? MISSING : "This bot couldn't be loaded.";
   }
-});
+}
+onMounted(load);
 </script>
 
 <template>
   <div class="mb-share">
     <router-link :to="paths.page('/', { surface: 'start' })" class="mb-share__brand"><img :src="iconUrl" alt="" width="36" height="36"> Mercbot</router-link>
-    <p v-if="failed" class="mb-share__note">{{ failed }}</p>
+    <v-alert v-if="retryable" class="mb-share__problem" type="error" variant="tonal" density="compact">
+      {{ failed }}
+      <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+    </v-alert>
+    <p v-else-if="failed" class="mb-share__note">{{ failed }}</p>
     <p v-else-if="!template" class="mb-share__note">Loading…</p>
     <section v-else class="mb-share__card">
       <div class="mb-share__cover" :style="{ background: `linear-gradient(160deg, ${template.color}33, ${template.color}0d)` }">
@@ -126,6 +135,10 @@ onMounted(async () => {
 }
 
 .mb-share__new,
+.mb-share__problem {
+  margin-top: 18px;
+}
+
 .mb-share__note {
   margin-top: 18px;
   font-size: 13px;

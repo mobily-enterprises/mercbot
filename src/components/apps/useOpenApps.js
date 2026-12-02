@@ -24,6 +24,8 @@ export function opened(state, app, now, path = "") {
     color: app.color || known?.color || "",
     picture: app.picture || known?.picture || "",
     path: path || known?.path || `/apps/${app.slug}`,
+    // When it was last opened at a screen named (a draft's Preview, a page's doorway): its frame goes there, loaded or not.
+    asked: path ? now : known?.asked || 0,
     usedAt: now
   };
   let apps = known ? state.apps.map((each) => (each.slug === app.slug ? entry : each)) : [...state.apps, entry];

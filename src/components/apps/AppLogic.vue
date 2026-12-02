@@ -64,12 +64,16 @@ async function load() {
   }
 }
 // What its jobs and public forms send by themselves (D-137): notices to members, email from a chosen mailbox, a daily limit.
+// A read that failed says so in the section's place, with Try again.
 const sending = ref(null);
+const sendingProblem = ref("");
 async function loadSending() {
+  sendingProblem.value = "";
   try {
     sending.value = await appsApi.sending(props.slug);
   } catch {
     sending.value = null;
+    sendingProblem.value = "What it sends by itself couldn't load.";
   }
 }
 async function setSending(change) {
@@ -205,6 +209,13 @@ onMounted(() => {
                 : "Scripts use them as the person using the app, or the person who turned a job on."
         }}
       </p>
+    </section>
+    <section v-if="sendingProblem" class="app-logic__connected">
+      <h3 class="mb-set-group app-logic__group">What it sends by itself</h3>
+      <v-alert type="error" variant="tonal" density="compact">
+        {{ sendingProblem }}
+        <template #append><v-btn variant="text" size="small" @click="loadSending">Try again</v-btn></template>
+      </v-alert>
     </section>
     <section v-if="sending" class="app-logic__connected" data-testid="app-sending">
       <h3 class="mb-set-group app-logic__group">What it sends by itself</h3>

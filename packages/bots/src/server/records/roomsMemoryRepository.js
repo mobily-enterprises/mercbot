@@ -504,20 +504,20 @@ export function createRoomsMemoryRepository(resources) {
   }
 
   /**
-   * A window of one chat's lines: up to `before` lines up to `around` (a line's id) and `after` lines past it, or the
-   * chat's newest `before` lines without one, oldest first. Two reads at most, through the caller's options.
+   * A window of one chat's lines (words only, as the memory reads every line): up to `before` lines up to `around` (a
+   * line's id) and `after` lines past it, or the chat's newest `before` lines without one, oldest first. Two reads at
+   * most, through the caller's options, each of only the lines it keeps.
    * @param {string} chatId
    * @param {{ around?: string | null, before: number, after: number }} window
    * @param {CallOptions} options
    */
   async function window(chatId, { around = null, before, after }, options) {
     const page = async (filters, sort, size) => (size > 0
-      ? (await messages.query({ filters: { conversationId: String(chatId), kinds: ["text"], ...filters }, sort, page: { size }, fields: ["conversationId", "role", "body", "createdAt"] }, passedOn(options))).records
+      ? (await messages.query({ filters: { conversationId: String(chatId), kinds: ["text"], spoken: true, ...filters }, sort, page: { size }, fields: ["conversationId", "role", "body", "createdAt"] }, passedOn(options))).records
       : []);
     const upTo = await page(around ? { atMostId: String(around) } : {}, ["-id"], Number(before));
     const past = around ? await page({ afterId: String(around) }, ["id"], Number(after)) : [];
     return [...upTo.reverse(), ...past]
-      .filter((record) => record.role !== "system" && String(record.body?.text || "") && !record.body?.lead)
       .map((record) => asLine({
         id: record.id,
         chat_id: record.conversationId,

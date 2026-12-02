@@ -44,7 +44,7 @@ async function makeDuringARebuild(home, { tools, run }, input) {
     const making = run(tools.tableCreate, input);
     await untilWaitingOnALock(home.knex);
     const refused = await run(tools.tableCreate, { key: "trip_notes", fields: [{ key: "trip", type: "link" }] });
-    assert.match(refused.error, /needs an existing table/u);
+    assert.deepEqual(refused, { error: "A link field needs an existing table to point to (got \"\")." });
     assert.equal((await run(tools.dataQuery, { table: "trip_units" })).total, 0);
     await holder.rollback();
     return await making;

@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { appsApi } from "../apps/appsApi.js";
+import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 
 /**
@@ -40,7 +41,10 @@ export function useNewBot({ team, openDirect, notify }) {
     }
   }
 
-  /** One bot: it joins the team, and the person's direct chat with it opens on its greeting. */
+  /**
+   * One bot: it joins the team, and the person's direct chat with it opens on its greeting. A refusal (a template gone,
+   * a colour not offered) says why in the server's words; anything else, to try again.
+   */
   async function createBot({ link = "", app = null, ...input }) {
     creating.value = true;
     createError.value = "";
@@ -49,8 +53,9 @@ export function useNewBot({ team, openDirect, notify }) {
       ({ bot: made } = await (link ? botsApi.fromTemplate(link) : botsApi.create(input)));
       team.updateBot(made);
       newBotOpen.value = false;
-    } catch {
-      createError.value = "Your bot couldn't be created. Try again.";
+    } catch (error) {
+      const fallback = "Your bot couldn't be created. Try again.";
+      createError.value = error?.status < 500 ? saidByServer(error, fallback) : fallback;
     } finally {
       creating.value = false;
     }

@@ -35,8 +35,6 @@ describe("Invite's options and chips", () => {
     app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
     const html = await renderToString(app);
     const rows = [...html.matchAll(/<div class="row"[^>]*>([\s\S]*?)<\/div><div class="chip"/gu)].map((row) => row[1].replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim());
-    expect(rows).toEqual([expect.stringContaining("Ben Rossi"), expect.stringContaining("Chef")]);
-    expect(rows[0]).toContain("Person");
-    expect(rows[1]).toContain("Bot");
+    expect(rows).toEqual(["BR Ben Rossi Person", "Chef Bot"]);
   });
 });

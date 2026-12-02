@@ -61,10 +61,12 @@ function stopAll() {
   speech = null;
 }
 
+// The person's turn: muted, it waits (Muted) until they unmute.
 function startListening() {
-  if (ended || muted.value) return;
+  if (ended) return;
   phase.value = "listening";
   caption.value = "";
+  if (muted.value) return;
   session = listen({
     lang,
     continuous: false,
@@ -148,6 +150,8 @@ onMounted(async () => {
     fail(microphoneProblem(error));
     return;
   }
+  // Ended while the microphone was checked: the bar is gone, so it holds nothing of the page's.
+  if (ended) return;
   refreshVoices();
   synthesis?.addEventListener("voiceschanged", refreshVoices);
   startListening();

@@ -215,9 +215,16 @@ test("a template update whose new tests fail changes nothing, warns the person a
   const result = await lab.apps.takeTemplateUpdate(lab.app.slug, lab.ctx.actor, lab.options);
   assert.equal(result.updated, false);
   assert.equal(result.failed, true);
-  assert.match(result.warning, /^Lab tests-update-fails's update doesn't fit this home as it is, so nothing changed: Lab tests-update-fails and its records are as they were\. What didn't fit: its tests don't pass in this home: Test "A note is shouted", step 1: expected the screen main to show "CALL ANA!"; it shows "Note", "Call Ana"\./u);
+  assert.equal(result.warning, "Lab tests-update-fails's update doesn't fit this home as it is, so nothing changed: Lab tests-update-fails and its records are as they were. " +
+    'What didn\'t fit: its tests don\'t pass in this home: Test "A note is shouted", step 1: expected the screen main to show "CALL ANA!"; it shows "Note", "Call Ana". ' +
+    "Mercbot, your Builder, is taking over in its chat for Lab tests-update-fails: it explains what went wrong and finishes the update with you, " +
+    "changing nothing until you say yes. That's AI work, counted in Spending.");
   assert.equal(lab.turns.length, 1, "the Builder was handed the update");
-  assert.match(lab.turns[0].text, /its template's new version doesn't fit this home as it is, so nothing changed[\s\S]*What didn't fit: its tests don't pass in this home: Test "A note is shouted"/u);
+  assert.equal(lab.turns[0].text, [
+    "I pressed Update on Lab tests-update-fails, and its template's new version doesn't fit this home as it is, so nothing changed: Lab tests-update-fails is as it was, with its records, and still follows its template.",
+    'What didn\'t fit: its tests don\'t pass in this home: Test "A note is shouted", step 1: expected the screen main to show "CALL ANA!"; it shows "Note", "Call Ana".',
+    "Please explain what went wrong, in plain words. Then finish the update by hand: template_compare first, then, when I say yes, template_update, fixing what doesn't fit in its draft. Change nothing until I say yes."
+  ].join("\n\n"));
   const after = await lab.appRow();
   assert.deepEqual([after.live_version_id, after.draft_version_id, after.template_version, after.forked_at], [before.live_version_id, null, before.template_version, null], "the app is as it was");
   assert.equal((await lab.apps.apps.get(lab.app.slug, {}, lab.options)).definition.tests, undefined);

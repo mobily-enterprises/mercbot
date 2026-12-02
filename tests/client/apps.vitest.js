@@ -1,7 +1,7 @@
 import { effectScope } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { calculate, withNamedFormulas } from "@local/apps/shared";
-import { chartData, createScreenRuntime, formulaRecord, previewNotice, refersToRemovedField, showValue } from "../../src/components/apps/appRuntime.js";
+import { chartData, createScreenRuntime, formulaRecord, listProblem, previewNotice, refersToRemovedField, showValue } from "../../src/components/apps/appRuntime.js";
 import { appScrollBehavior, followAppScreens, screenShown } from "../../src/components/apps/appScroll.js";
 import { matchColumns } from "../../src/components/apps/sheets.js";
 import { toYaml } from "../../src/components/apps/yaml.js";
@@ -257,6 +257,19 @@ describe("a view's running screen", () => {
     expect(runtime.data.notes).toEqual([{ id: "1" }]);
     expect(runtime.attention.notes).toBe(false);
   });
+
+  it("says a list whose read failed couldn't load, never that it uses a removed field", async () => {
+    const { runtime } = running((query) => {
+      if (query === "deals") throw Object.assign(new Error("Server error"), { status: 500 });
+      throw Object.assign(new Error("Private"), { status: 403 });
+    });
+    await runtime.loadAll();
+    expect([runtime.attention.deals, runtime.attention.notes]).toEqual(["failed", "private"]);
+    expect(listProblem(runtime.attention.deals)).toEqual({ icon: "$warning", text: "This list couldn't load. Try again in a moment." });
+    expect(listProblem(runtime.attention.notes)).toEqual({ icon: "$lock", text: "This list isn't available to you: its table is private." });
+    expect(listProblem(true)).toEqual({ icon: "$warning", text: "This list needs attention: it uses a field that has been removed. Ask the Builder to tidy it." });
+    expect(listProblem(false)).toBeNull();
+  });
 });
 
 // A button and the screen it's on (D-161): a button that opens another screen leaves this one as it is, reading
@@ -386,13 +399,21 @@ describe("a screen value's change", () => {
     },
     content: []
   };
+  // `held.promise`, while set, holds every answer, as a slow server's.
   function running() {
     const asked = [];
+    const held = { promise: null };
     const runtime = createScreenRuntime({
       slug: "shopping", version: "live", tables: [shops], screen, screenKey: "run", params: {}, onEffects: () => {}, onError: () => {},
-      api: { query: async (_slug, { query }) => (asked.push(query), query === "picked" ? { record: { id: "4", name: "Aldi" } } : { records: [] }) }
+      api: {
+        query: async (_slug, { query }) => {
+          asked.push(query);
+          await held.promise;
+          return query === "picked" ? { record: { id: "4", name: "Aldi" } } : { records: [] };
+        }
+      }
     });
-    return { asked, runtime };
+    return { asked, runtime, held };
   }
 
   it("reads again, quietly and after a pause, only the lists whose queries read the value that changed", async () => {
@@ -404,7 +425,7 @@ describe("a screen value's change", () => {
       asked.length = 0;
       runtime.state.chosen = "4";
       await vi.advanceTimersByTimeAsync(0);
-      expect([...runtime.loading]).toEqual([]);
+      expect([asked, [...runtime.loading]], "nothing read before the pause").toEqual([[], []]);
       await vi.advanceTimersByTimeAsync(300);
       expect(asked).toEqual(["run"]);
       expect([...runtime.loading]).toEqual([]);
@@ -482,17 +503,18 @@ describe("a screen value's change", () => {
   it("shows the record a screen value picks as loading at once, and reads it without a pause", async () => {
     vi.useFakeTimers();
     try {
-      const { asked, runtime } = running();
+      const { asked, runtime, held } = running();
       await runtime.loadAll();
       const stop = runtime.followState();
       asked.length = 0;
+      let answer;
+      held.promise = new Promise((resolve) => { answer = resolve; });
       runtime.state.picked = "4";
       await vi.advanceTimersByTimeAsync(0);
-      expect(asked).toContain("picked");
-      expect(asked).not.toContain("shops");
+      expect([asked, runtime.loading.has("picked")]).toEqual([["picked"], true]);
+      answer();
       await vi.advanceTimersByTimeAsync(300);
-      expect(runtime.data.picked).toEqual({ id: "4", name: "Aldi" });
-      expect(asked).not.toContain("shops");
+      expect([asked, runtime.loading.has("picked"), runtime.data.picked]).toEqual([["picked"], false, { id: "4", name: "Aldi" }]);
       stop();
     } finally {
       vi.useRealTimers();

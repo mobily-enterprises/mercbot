@@ -145,6 +145,18 @@ describe("what a new bot needs to know", () => {
     expect(firstNeeds(draft)).toEqual(["Opening hours", "Who works when", "How far ahead to plan"]);
   });
 
+  // The library's own way of writing a fact, which the drafting call is shown (templateDrafts.js): "Fact. Must know
+  // before acting: …", and a fact with no colon at all ("The voice. Until told, …").
+  it("is each fact up to its first full stop or colon, as the library writes them", () => {
+    const draft = {
+      skills: [{
+        name: "Getting started",
+        instructions: "There is no interview.\n\nWhat to know:\n- What the business does. Must know before acting: ask before the first draft.\n- The voice. Until told, write warm and plain.\n- The blog's address, so you can avoid repeats: never asked up front."
+      }]
+    };
+    expect(firstNeeds(draft)).toEqual(["What the business does", "The voice", "The blog's address, so you can avoid repeats"]);
+  });
+
   it("is a setup interview's first three steps, each its first clause, without Ask, for a template written before", () => {
     const draft = {
       skills: [

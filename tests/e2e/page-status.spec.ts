@@ -11,6 +11,7 @@ import { turnDoubles } from "../support/botDoubles.mjs";
 // its "NOT FOUND" page. A reply's tools then open them as the bot does: the missing page is an error, with no
 // screenshot under the reply. No Test Preview is needed, so this uses Playwright's test directly rather than harness.ts.
 
+// The bot leads its chat, so the chat's computer, by the chat's id (D-197), is the one its tools and these tests use.
 const SEAT = Object.freeze({ id: "13", workspace_id: "11", user_id: "12", chat_id: "14", chat_bot_id: "9", chat: { id: "14", kind: "private" } });
 
 const page = (title: string, body: string) =>
@@ -79,7 +80,7 @@ test.beforeAll(async () => {
       puppeteer
     })
   });
-  await manager.wake(SEAT.chat_bot_id);
+  await manager.wake(SEAT.chat_id);
 });
 
 test.afterAll(async () => {
@@ -90,19 +91,19 @@ test.afterAll(async () => {
 });
 
 test("a missing page reports its 404", async () => {
-  const missing = await manager!.browse(SEAT.chat_bot_id, `${site}/tickets`);
+  const missing = await manager!.browse(SEAT.chat_id, `${site}/tickets`);
   expect([missing.url, missing.title, missing.status]).toEqual([`${site}/tickets`, "Page not found", 404]);
 });
 
 test("a redirected page reports the 200 of the page the redirect led to", async () => {
-  const redirected = await manager!.browse(SEAT.chat_bot_id, `${site}/programme`);
+  const redirected = await manager!.browse(SEAT.chat_id, `${site}/programme`);
   expect([redirected.url, redirected.title, redirected.status]).toEqual([`${site}/programme/`, "Programme", 200]);
 });
 
 test("a page that answers at once reports its 200, also when it's read again without reloading", async () => {
-  const direct = await manager!.browse(SEAT.chat_bot_id, `${site}/about/`);
+  const direct = await manager!.browse(SEAT.chat_id, `${site}/about/`);
   expect([direct.url, direct.title, direct.status]).toEqual([`${site}/about/`, "About", 200]);
-  expect((await manager!.browse(SEAT.chat_bot_id, `${site}/about/`)).status).toBe(200);
+  expect((await manager!.browse(SEAT.chat_id, `${site}/about/`)).status).toBe(200);
 });
 
 test("a reply that opened a missing page tells the bot to use the site's links, and shows only the pages that exist", async () => {
@@ -124,7 +125,7 @@ test("a reply that opened a missing page tells the bot to use the site's links, 
 // every page queued behind it on the computer.
 test("a page that never fires its load event comes back quickly, with what it shows", async () => {
   const started = Date.now();
-  const opened = await manager!.browse(SEAT.chat_bot_id, `${site}/never-loads/`);
+  const opened = await manager!.browse(SEAT.chat_id, `${site}/never-loads/`);
   const took = Date.now() - started;
   expect([opened.url, opened.title, opened.status, opened.text]).toEqual([
     `${site}/never-loads/`, "Business accounts", 200, "Your business accounts\nTwo pages are linked."
@@ -135,7 +136,7 @@ test("a page that never fires its load event comes back quickly, with what it sh
 
 test("a page whose scripts never let it finish is read as far as it came, quickly", async () => {
   const started = Date.now();
-  const opened = await manager!.browse(SEAT.chat_bot_id, `${site}/never-parsed/`);
+  const opened = await manager!.browse(SEAT.chat_id, `${site}/never-parsed/`);
   const took = Date.now() - started;
   expect([opened.url, opened.title, opened.text]).toEqual([`${site}/never-parsed/`, "Half a page", "The part that came"]);
   expect(took, `took ${took} ms`).toBeLessThan(10000);

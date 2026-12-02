@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { RUN_LIMITS } from "@jskit-ai/agent-runtime/server";
 import { createTestResourceRuntime } from "@jskit-ai/resource-runtime/test";
 import { claimedWork } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 import { createAppJobs } from "../../packages/apps/src/server/appJobs.js";
 import { withPlatformSearch } from "../../packages/apps/src/server/platformTables.js";
 import { appJobResource } from "../../packages/apps/src/server/tableResources.js";
@@ -21,12 +23,12 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const STREAMS_FOR_MS = 20_000;
-// The runs' heartbeat on the server running the work, as runLimits sets it, so a Stop from another server lands in
-// time: the turns' look for a Stop keeps to it.
-const BEATING = { staleSeconds: 60, heartbeatMs: 200 };
+// The turns' look for a Stop that reached another server keeps to the runs' heartbeat (agent-runtime's, every 15 s),
+// which passes at its real length on a clock the test moves: the look workStops.js sets itself (moduleClock).
+const WORK_STOPS = "bots/src/server/workStops.js";
 
 /**
- * Pat and Kim's room with Pat's bot Chef, the turns of the server running its work (with `more`: runLimits, apps), and
+ * Pat and Kim's room with Pat's bot Chef, the turns of the server running its work (with `more`: apps), and
  * what Chef's model call saw. `before(tools, prompt)` runs at the start of each of Chef's calls; one it answers (a
  * reply) ends the call there, without streaming.
  */
@@ -57,6 +59,8 @@ async function setup(context, { before = async () => null, ...more } = {}) {
     return { text: "Made the app anyway.", transcript: [] };
   };
   const kit = await startChatTurns(context, { reply, integrations, ...more });
+  // This server's look for a Stop: the next heartbeat comes when the test moves it on (heartbeat).
+  const clock = moduleClock(context, WORK_STOPS);
   const { homeId, people: [pat, kim] } = await homeOfPeople(kit, ["Pat", "Kim"]);
   const [chef] = await botsOf(kit, homeId, pat, ["Chef"]);
   mine.add(chef);
@@ -82,6 +86,8 @@ async function setup(context, { before = async () => null, ...more } = {}) {
       seen.stopAt = performance.now();
       return turns.chat.stopWork(chat, kit.as(person, homeId));
     },
+    /** The next heartbeat of the server running Chef's work, at its real length. */
+    heartbeat: () => clock.advance(RUN_LIMITS.heartbeatMs),
     /** Waits for Chef's model call to be under way. */
     async streaming() {
       for (let waited = 0; !seen.started && waited < 5000; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
@@ -146,10 +152,12 @@ test("a Stop ends the person's whole turn in the chat: a bot they asked after th
 });
 
 test("a Stop on another server ends Chef's reply at its next heartbeat, mid model call", async (context) => {
-  const f = await setup(context, { runLimits: BEATING });
+  const f = await setup(context);
   const replying = patAsks(f);
   await f.streaming();
   assert.deepEqual(await f.stop(f.pat, await f.otherServer()), { stopped: 1 });
+  assert.equal(f.seen.stoppedBy, null, "the reply runs on until its server's next heartbeat");
+  await f.heartbeat();
   await replying;
   await f.drain();
   await assertStopped(f);
@@ -182,7 +190,7 @@ test("a stopped reply whose server went away is ended by the server that takes i
 });
 
 test("only the person a bot works for stops it: Kim's Stop of Chef's reply for Pat is refused and marks nothing, and Pat's own ends it", async (context) => {
-  const f = await setup(context, { runLimits: BEATING });
+  const f = await setup(context);
   const replying = patAsks(f);
   await f.streaming();
   await assert.rejects(f.stop(f.kim), { statusCode: 403, code: "bots_stop_not_yours", message: "Only the person a bot is working for can stop it." });
@@ -197,7 +205,6 @@ test("only the person a bot works for stops it: Kim's Stop of Chef's reply for P
 
 test("a Stop ends Chef's goal round mid model call: the tool never runs, the goal pauses, and no round follows", async (context) => {
   const f = await setup(context, {
-    goalLimits: { retryMs: 200 },
     // Pat's reply opens the goal and answers; its round streams.
     before: async (tools, prompt) => {
       if (prompt) return null;
@@ -218,7 +225,7 @@ test("a Stop ends Chef's goal round mid model call: the tool never runs, the goa
 });
 
 test("a Stop on another server ends a routine's run at its next heartbeat: the tool never runs, and the routine stays on, its run ended unfailed", async (context) => {
-  const f = await setup(context, { runLimits: BEATING });
+  const f = await setup(context);
   const [row] = await f.knex("bot_routines").insert({
     workspace_id: f.homeId,
     chat_bot_id: f.seat,
@@ -236,6 +243,8 @@ test("a Stop on another server ends a routine's run at its next heartbeat: the t
   const running = f.turns.runRoutine(claimedWork(row));
   await f.streaming();
   assert.deepEqual(await f.stop(f.pat, await f.otherServer()), { stopped: 1 });
+  assert.equal(f.seen.stoppedBy, null, "the run goes on until its server's next heartbeat");
+  await f.heartbeat();
   await running;
   await assertStopped(f);
   assert.deepEqual(await botTexts(f), [], "no result, and no failure said");
@@ -248,7 +257,7 @@ test("a Stop on another server ends a watch's run at its next heartbeat: the too
   // they reach them through a stand-in that forwards each call.
   let jobs = null;
   const forwarded = new Proxy({}, { get: (_target, name) => (name === "then" ? undefined : (...args) => jobs[name](...args)) });
-  const f = await setup(context, { runLimits: BEATING, apps: { jobs: forwarded } });
+  const f = await setup(context, { apps: { jobs: forwarded } });
   const runtime = await createTestResourceRuntime({ knex: f.knex });
   const { appJobs } = await runtime.own("mercbot.apps", withPlatformSearch([appJobResource]), { requires: { records: f.records } });
   jobs = createAppJobs({ appJobs });
@@ -279,6 +288,8 @@ test("a Stop on another server ends a watch's run at its next heartbeat: the too
   const running = f.turns.runAppTask(claimedWork(row));
   await f.streaming();
   assert.deepEqual(await f.stop(f.pat, await f.otherServer({ apps: { jobs: forwarded } })), { stopped: 1 });
+  assert.equal(f.seen.stoppedBy, null, "the run goes on until its server's next heartbeat");
+  await f.heartbeat();
   await running;
   await assertStopped(f);
   assert.deepEqual(await botTexts(f), [], "no result, and no failure said");

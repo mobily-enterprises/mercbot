@@ -88,8 +88,13 @@ test("a top app bar holds at most six actions", () => {
 });
 
 test("a public screen has no supporting pane or bar actions", () => {
-  const refused = messages(app({ publicItem: true, item: [{ type: "actions", content: [edit] }] }));
-  assert.ok(refused.includes("screens.item.content[2]: a public screen is shown without the app's bar and panes: put these parts in its own content."), refused.join("\n"));
+  assert.deepEqual(messages(app({ publicItem: true, item: [{ type: "actions", content: [edit] }] })), [
+    // The visitor rules this bare public screen lacks are refused as well (appsCheck.test.js).
+    'screens.item.data.item: visitors can\'t open records of items: add "get" to public.tables.items.can.',
+    'screens.item.title: visitors can\'t read items.name: add "name" to public.tables.items.read.',
+    'screens.item.content[0].value: visitors can\'t read items.unit: add "unit" to public.tables.items.read.',
+    "screens.item.content[2]: a public screen is shown without the app's bar and panes: put these parts in its own content."
+  ]);
 });
 
 test("a view has no supporting pane or bar actions", () => {

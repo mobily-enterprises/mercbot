@@ -9,7 +9,7 @@ import AppNavigation from "../../src/components/apps/AppNavigation.vue";
 import AppSettingsPage from "../../src/components/apps/AppSettingsPage.vue";
 import AppMoreMenu from "../../src/components/apps/AppMoreMenu.vue";
 import AppDialog from "../../src/components/apps/AppDialog.vue";
-import { platformEntries } from "../../src/components/apps/appPanes.js";
+import { listPaneOf, platformEntries } from "../../src/components/apps/appPanes.js";
 import { SETTINGS, belowTop, destinationOf } from "../../src/components/apps/appNavigation.js";
 
 // An app's navigation is the platform's, chosen by the window (D-168): Material 3's navigation bar on a phone, on the
@@ -127,6 +127,17 @@ describe("where the person is, on the rail", () => {
     // An older step from another app, or none, says nothing; a screen with no parent then belongs nowhere.
     expect(destinationOf(DEFINITION, "wanted", ["list", null])).toBe(null);
     expect(destinationOf(DEFINITION, "wanted", [])).toBe(null);
+  });
+
+  // Staff records' private details are opened from Private and their Save goes back there: opened afresh (no trail),
+  // the rail still says Private, and a wide window shows Private's list beside them.
+  it("on Staff's private details opened afresh, is Private, its list beside them on a wide window", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const { expandApp } = await import("../../packages/apps/src/shared/library.js");
+    const template = JSON.parse(await readFile(new URL("../../packages/apps/templates/staff.json", import.meta.url), "utf8"));
+    const definition = expandApp(template.definition, []);
+    expect(destinationOf(definition, "private_details", [])).toBe("private");
+    expect(listPaneOf(definition, "private_details", { expanded: true })).toBe("private");
   });
 });
 

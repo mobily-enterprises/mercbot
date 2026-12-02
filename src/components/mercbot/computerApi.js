@@ -54,6 +54,8 @@ export function useComputerStream(chatIdRef, activeRef) {
   const url = ref("");
   const error = ref("");
   let source = null;
+  // The computer the state is of: another chat's starts asleep until its stream says, never as the last one was.
+  let shown = "";
 
   function close() {
     source?.close();
@@ -62,6 +64,12 @@ export function useComputerStream(chatIdRef, activeRef) {
 
   function open(chatId) {
     close();
+    if (chatId !== shown) {
+      shown = chatId;
+      state.value = "asleep";
+      url.value = "";
+      error.value = "";
+    }
     source = new EventSource(at(chatId, "/stream"));
     source.addEventListener("state", (event) => {
       const data = JSON.parse(event.data);

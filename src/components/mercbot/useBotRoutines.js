@@ -42,14 +42,21 @@ export function useBotRoutines({ bot, chat, tab, onEdit, onFailure }) {
     const botId = String(bot().id);
     const chatId = chat()?.id ?? null;
     if (!chatId) return (await chatsApi.routinesOf(botId)).routines;
-    return (await chatsApi.routinesIn(chatId)).routines.filter((routine) => String(routine.botId) === botId);
+    return (await chatsApi.routinesIn(chatId, botId)).routines;
   }
 
+  // Where the card is: its bot, and the open chat or none. An answer for where it was before a quick switch is dropped.
+  const whereNow = () => `${bot().id}:${chat()?.id ?? ""}`;
+
   async function loadRoutines() {
+    const where = whereNow();
     routinesLoaded.value = false;
     try {
-      routines.value = await read();
+      const listed = await read();
+      if (where !== whereNow()) return;
+      routines.value = listed;
     } catch (error) {
+      if (where !== whereNow()) return;
       routines.value = [];
       onFailure(error);
     }
@@ -100,8 +107,10 @@ export function useBotRoutines({ bot, chat, tab, onEdit, onFailure }) {
   }
 
   async function refreshRoutines() {
+    const where = whereNow();
     try {
-      routines.value = await read();
+      const listed = await read();
+      if (where === whereNow()) routines.value = listed;
     } catch {
       // The list stays as it was.
     }
@@ -109,8 +118,8 @@ export function useBotRoutines({ bot, chat, tab, onEdit, onFailure }) {
 
   // Read when Details shows them, again when the bot or chat changes; a card with no bot (a person's) reads nothing.
   let readFor = null;
-  watch([() => bot().id, () => chat()?.id ?? null, tab], ([botId, chatId]) => {
-    const where = `${botId}:${chatId ?? ""}`;
+  watch([() => bot().id, () => chat()?.id ?? null, tab], ([botId]) => {
+    const where = whereNow();
     if (where === readFor || !botId || tab.value !== "details") return;
     readFor = where;
     highlightedRoutineId.value = "";

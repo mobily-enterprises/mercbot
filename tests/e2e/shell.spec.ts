@@ -556,7 +556,8 @@ test("signing in from a connect card marks it for the bot to carry on, and a con
   let added = "";
   try {
     const homeId = await homeOf(knex, String(made.id));
-    const card = (status: string, task: string) => seedMessage(knex, {
+    const homeName = String((await knex("workspaces").where({ id: homeId }).first()).name);
+    const card =(status: string, task: string) => seedMessage(knex, {
       homeId,
       chatId: String(made.id),
       kind: "connect",
@@ -583,7 +584,7 @@ test("signing in from a connect card marks it for the bot to carry on, and a con
     await cards.nth(1).getByRole("button", { name: "Authorize" }).click();
     const step = page.locator(".mb-explainer .mb-add-account");
     await expect(step).toContainText("A Google window opens so you can pick the account.");
-    await expect(step).toContainText(/Everyone in .+, and their bots, can use the account you connect\./u);
+    await expect(step).toContainText(`Everyone in ${homeName}, and their bots, can use the account you connect.`);
     await expect(step.getByRole("radio")).toHaveCount(0);
     await expect(step.getByRole("button", { name: "Sign in with Google" })).toBeEnabled();
     await step.getByRole("textbox", { name: "Label for the new account (optional)" }).fill("Card");

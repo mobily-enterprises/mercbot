@@ -130,7 +130,10 @@ test("a watch fired every 5 seconds for 10 minutes runs at most 30 times in the 
   const worked = hot.filter((task) => task.worked);
   assert.ok(pausedAt, "the runaway watch paused itself");
   assert.equal(hot.length, 31, "its firings until the one over its limit: 30 counted, runs and waiting tasks, and that one");
-  assert.ok(worked.length <= 30, `at most 30 runs in the hour: ${worked.length}`);
+  // At most 30 in the hour: the runner, a run every 15 seconds, got to 10 of them before the 31st firing paused the watch,
+  // and the 21 others never ran the bot.
+  assert.equal(worked.length, 10, `the runs before the watch paused itself: ${worked.length}`);
+  assert.equal(hot.length - worked.length, 21, "the rest end with its line");
   assert.deepEqual(counted.filter((run) => run.workspaceId === spam.home.workspaceId).length, worked.length, "each counted once, as it worked");
   const line = "The watch \"New posts\" fired more than 30 times in an hour, so Mercbot paused it. Changes made while it's paused aren't handled, even once it's resumed.";
   assert.deepEqual([...new Set(hot.filter((task) => !task.worked).map((task) => task.line))], [line], "the rest ended with its line, without the bot");

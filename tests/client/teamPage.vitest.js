@@ -227,8 +227,7 @@ describe("a bot's card", () => {
     calls.length = 0;
     await card({ chat: kitchen });
     await settled();
-    expect(calls).toContainEqual(["GET", "/api/w/casa/chats/55/routines"]);
-    expect(calls).not.toContainEqual(["GET", "/api/w/casa/bots/7/routines"]);
+    expect(calls.filter(([, url]) => url.includes("/routines"))).toEqual([["GET", "/api/w/casa/chats/55/routines?bot=7"]]);
   });
 
   it("has no [Message] in its own direct chat, or once it has left", async () => {
@@ -298,16 +297,19 @@ describe("a bot's routines on its card", () => {
     expect(titles(routine("1", { canResume: true, madeBy: "2" }))).toEqual(["Pause", "Edit", "Delete"]);
   });
 
+  // In a chat the server answers only the bot's routines there (?bot=, chatRoutines.integration.test.js), never the
+  // chat's every routine for the page to filter.
   it("are the bot's in every chat beside another chat, and only this bot's in a chat", async () => {
     answers.byUrl.set("GET /api/w/casa/bots/7/routines", { routines: [routine("1"), routine("2", { chatId: "56", chatTitle: "Saturday party" })] });
-    answers.byUrl.set("GET /api/w/casa/chats/55/routines", { routines: [routine("1"), routine("3", { botId: "8" })] });
+    answers.byUrl.set("GET /api/w/casa/chats/55/routines?bot=7", { routines: [routine("1")] });
     const failures = [];
     const options = (chat) => ({ bot: () => chef, chat: () => chat, tab: computed(() => "details"), onEdit: () => {}, onFailure: (error) => failures.push(error) });
     const onTeam = useBotRoutines(options(null));
     const inChat = useBotRoutines(options(kitchen));
     await settled();
     expect(onTeam.routines.value.map((entry) => entry.chatTitle)).toEqual(["Kitchen reno", "Saturday party"]);
-    expect(inChat.routines.value.map((entry) => entry.id), "Shopper's is left out").toEqual(["1"]);
+    expect(calls.filter(([, url]) => url.includes("/routines"))).toEqual([["GET", "/api/w/casa/bots/7/routines"], ["GET", "/api/w/casa/chats/55/routines?bot=7"]]);
+    expect(inChat.routines.value.map((entry) => entry.id)).toEqual(["1"]);
     expect(failures).toEqual([]);
   });
 });

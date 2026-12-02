@@ -127,6 +127,7 @@
             "from": "shifts",
             "where": "=ends >= addDays(today(), -7)",
             "date": "starts",
+            "end": "ends",
             "name": "shift",
             "title": "=row.who + \" · \" + formatDate(row.starts, \"HH:mm\")",
             "open": "shift",

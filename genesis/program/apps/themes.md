@@ -18,11 +18,13 @@ Mercbot's own look), and each app's own CSS on top, with complete freedom (owner
 - A home's theme (`app_themes`): colour, mode (light, dark, system), font, corners, spacing and a
   logo (PNG, JPEG or WebP data URL up to 200 KB); an app may override colour and spacing
   (`apps.theme`). A colour under 3:1 contrast against the page it's used on is refused.
-- `GET/PUT /api/w/:slug/apps-theme` and `PUT /api/w/:slug/apps/:app/theme` (owners and admins).
+- `GET/PUT /api/w/:slug/apps-theme` and `PUT /api/w/:slug/apps/:app/theme` (owners and admins; anyone else 403
+  `apps_style_manage_forbidden`, nothing changed).
   App and public pages get the effective theme and draw it through a Vuetify theme and defaults.
 - An app's own CSS (owner, 2026-10-30): the definition's `style`, checked when a draft is saved
   (`checkStyle`: parses; only @media, @supports, @container, @keyframes, @font-face, @layer; no
-  url() except data:image and fonts.gstatic.com font files; no expression/javascript:/behavior;
+  url() except data:image and fonts.gstatic.com font files, and each quoted address in an image-set() counts as a
+  url(); no escape (`\`) outside quoted text, which could spell url(); no expression/javascript:/behavior;
   no selector starting with a combinator; at most 60,000 characters) and served fenced
   (`scopeStyle`: every selector under `[data-app-style="<app id>"]`, `:root`/`html`/`body` meaning
   that area, which gets `contain: paint`; animation and font names prefixed with the app's id).
@@ -38,4 +40,5 @@ Mercbot's own look), and each app's own CSS on top, with complete freedom (owner
 ## Proved by
 
 - `tests/server/appsTheme.test.js`
+- `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/appStyle.test.js`

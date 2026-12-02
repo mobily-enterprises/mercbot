@@ -3,9 +3,9 @@ import { currentWork } from "@local/account/meter";
 import { botsAiOff, modelSettings } from "@local/account/model";
 
 /**
- * The chat model every bot call uses (D-45, D-48, D-59, D-72): DeepSeek's Flash model, metered to the person and bot
- * the work is for, on the kind of AI the work in progress runs on (providers/index.js, WORK). The bots feature makes
- * the one it passes around, so nothing that calls it needs to know.
+ * The chat model every bot call uses (D-45, D-48, D-59, D-72): the model of the kind of AI the work in progress runs on
+ * (providers/index.js, WORK), as that kind's provider layer names it (modelSettings), metered to the person and bot the
+ * work is for. The bots feature makes the one it passes around, so nothing that calls it needs to know.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  */
 export function createChatModel(env) {

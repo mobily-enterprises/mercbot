@@ -26,10 +26,11 @@ test("a reply leaving a few results isn't sent back", () => {
 test("a reply leaving more is sent back once, naming the files and where in-between ones go", () => {
   const [check, ...more] = checks(files(13));
   assert.deepEqual(more, [], "one check");
-  assert.match(check, /^\(Check from Mercbot: your reply leaves 13 files in the person's folders: \/files\/chat\/vcf-work\/part-1\.csv, /u);
-  assert.match(check, /part-10\.csv and 3 more\./u, "at most ten named");
-  assert.match(check, /If they are the results the person asked for, keep them and say what each is\./u);
-  assert.match(check, /move the in-between ones to \/work, which is emptied when your job is done, or delete them/u);
+  assert.equal(check,
+    `(Check from Mercbot: your reply leaves 13 files in the person's folders: ${files(10).join(", ")} and 3 more. ` +
+      "If they are the results the person asked for, keep them and say what each is. " +
+      "Otherwise move the in-between ones to /work, which is emptied when your job is done, or delete them, so only the results stay.)",
+    "at most ten named");
 });
 
 test("only the person's folders count: a page's or the working folder's paths never do", () => {

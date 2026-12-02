@@ -106,6 +106,13 @@ export function createWatches({ resources, repository, systemContext, registry, 
     const [seat] = await records.directory.seats([String(chatBotId)], options);
     if (!seat) throw new GateError(404, "That bot isn't in a chat you can open.", { code: "apps_watch_chat_not_found" });
     const { table } = await gate.tableFor(input.table, options, { forWrite: true });
+    // It reads the table's records as whoever made it (D-138): a private table they may not read is refused here.
+    if (!(await gate.canReach({ options, person: createdBy == null ? null : String(createdBy) }, table, "read"))) {
+      throw new GateError(403, `${table.label} is private: a watch can't follow records you can't see.`, {
+        code: "apps_table_private",
+        params: { table: table.label }
+      });
+    }
     // A watch tells its bot about every change to a table: a personal table's are each person's own (D-145).
     if (isPersonal(table)) {
       throw new GateError(400, `${table.label} is each person's own, so a watch can't follow it: an app's job can.`, {
@@ -244,15 +251,22 @@ export function createWatches({ resources, repository, systemContext, registry, 
   /**
    * The events that match a condition (null matches every event), as { action, by, changed,
    * record }; `skip` leaves out events a watcher caused itself. The changed records are read
-   * together, so the claimed watch's row stays locked only briefly.
-   * @param {{ table: object, events: object[], condition: string | null, skip: (event: object) => boolean }} input
+   * together, so the claimed watch's row stays locked only briefly, as `person` (D-138: a private table's only when
+   * they may read it; none, once they left the home, reaches only tables open to everyone).
+   * @param {{ table: object, events: object[], condition: string | null, skip: (event: object) => boolean,
+   *   person: string | number | null }} input
    * @param {object} options the home's call options
    */
-  async function matchEvents({ table, events, condition, skip, everyone = false }, options) {
+  async function matchEvents({ table, events, condition, skip, everyone = false, person = null }, options) {
     const keyOf = new Map(table.fields.map((field) => [field.id, field.key]));
     const wanted = events.filter((event) => !skip(event));
     // An app's job reads everyone's records of a personal table, as its run does (D-145); a bot's watch never has one.
-    const reader = { options: { context: options.context }, actor: { type: "system", name: "Watch" }, ...(everyone ? { everyone: true } : {}) };
+    const reader = {
+      options: { context: options.context },
+      actor: { type: "system", name: "Watch" },
+      person: person == null ? null : String(person),
+      ...(everyone ? { everyone: true } : {})
+    };
     const records = wanted.length
       ? await gate
         .getMany(reader, table.id, wanted.map((event) => event.recordId))
@@ -285,10 +299,11 @@ export function createWatches({ resources, repository, systemContext, registry, 
    * Shared with scripts that watch a table.
    * @param {object} options the home's call options, in the claim's transaction
    * @param {{ table: object, on: string, cursor: string, horizon: string,
-   *   condition: string | null, skip: (event: object) => boolean, keep: number, everyone?: boolean }} input `everyone`:
-   *   an app's job, which reads every person's records of a personal table (D-145)
+   *   condition: string | null, skip: (event: object) => boolean, keep: number, everyone?: boolean,
+   *   person: string | number | null }} input `everyone`: an app's job, which reads every person's records of a personal
+   *   table (D-145); `person`: whom the records are read as (D-138), the watch's maker or the job's person
    */
-  async function matchChanges(options, { table, on, cursor, horizon, condition, skip, keep, everyone = false }) {
+  async function matchChanges(options, { table, on, cursor, horizon, condition, skip, keep, everyone = false, person = null }) {
     const kept = [];
     let count = 0;
     for (let after = 0; ; ) {
@@ -297,7 +312,7 @@ export function createWatches({ resources, repository, systemContext, registry, 
         options
       );
       if (!events.length) return { matches: kept, count };
-      const matches = await matchEvents({ table, events, condition, skip, everyone }, options);
+      const matches = await matchEvents({ table, events, condition, skip, everyone, person }, options);
       count += matches.length;
       kept.push(...matches.slice(0, Math.max(0, keep - kept.length)));
       after = events.at(-1).id;
@@ -341,7 +356,9 @@ export function createWatches({ resources, repository, systemContext, registry, 
         horizon,
         condition: watch.condition,
         skip: (event) => event.via?.kind === "watch" && String(event.via.watchId) === String(watch.id),
-        keep: SHOWN
+        keep: SHOWN,
+        // Its run is as the person who made it (R4), and so are the records it reads (D-138).
+        person: watch.createdBy
       });
       if (!count) {
         await appWatches.patch(watch.id, advance, { ...home, returning: "none" });

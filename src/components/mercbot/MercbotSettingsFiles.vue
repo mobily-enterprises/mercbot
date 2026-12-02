@@ -27,13 +27,15 @@ const problem = ref("");
 const withoutFiles = ref(null);
 const { manages: manager, load } = useHomes();
 
-// While the home's files move, this rereads where they are every 2 seconds, until the move ends, and says how it ended.
+// While the home's files move, this rereads where they are every 2 seconds, until the move ends or the page closes, and
+// says how it ended.
 const move = computed(() => current.value?.move || null);
 const moving = computed(() => moveGoing(current.value));
 let following = null;
+let closed = false;
 function follow() {
   clearTimeout(following);
-  if (!moving.value) return;
+  if (!moving.value || closed) return;
   following = setTimeout(async () => {
     try {
       show(await storageApi.get());
@@ -48,7 +50,10 @@ function follow() {
     follow();
   }, 2000);
 }
-onBeforeUnmount(() => clearTimeout(following));
+onBeforeUnmount(() => {
+  closed = true;
+  clearTimeout(following);
+});
 
 const savedDrive = computed(() => (current.value?.kind === "drive" ? current.value : null));
 const notices = computed(() => driveNotices(savedDrive.value, "settings"));

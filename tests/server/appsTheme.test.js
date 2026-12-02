@@ -11,15 +11,15 @@ test("a theme is fixed choices with a colour that seeds a scheme readable in lig
   // The scheme's tones, not the colour itself, are drawn, so a pale or a dark colour works in either mode.
   assert.deepEqual(checkTheme({ ...DEFAULT_THEME, color: "#FFEE58", mode: "light" }), []);
   assert.deepEqual(checkTheme({ ...DEFAULT_THEME, color: "#1C1C1C", mode: "dark" }), []);
-  assert.match(checkTheme({ ...DEFAULT_THEME, font: "comic" }).join(" "), /font must be one of: system, classic, serif, rounded/u);
-  assert.match(checkTheme({ ...DEFAULT_THEME, css: "body{}" }).join(" "), /"css" isn't a theme setting/u);
-  assert.match(checkTheme({ ...DEFAULT_THEME, color: "blue" }).join(" "), /must look like #1E86FC/u);
-  assert.match(checkTheme({ ...DEFAULT_THEME, logo: "data:image/svg+xml;base64,PHN2Zz4=" }).join(" "), /PNG, JPEG or WebP/u, "no SVG (it could carry script)");
-  assert.match(checkTheme({ ...DEFAULT_THEME, logo: `data:image/png;base64,${"A".repeat(300000)}` }).join(" "), /200 KB or smaller/u);
+  assert.deepEqual(checkTheme({ ...DEFAULT_THEME, font: "comic" }), ["font must be one of: system, classic, serif, rounded."]);
+  assert.deepEqual(checkTheme({ ...DEFAULT_THEME, css: "body{}" }), ['"css" isn\'t a theme setting.']);
+  assert.deepEqual(checkTheme({ ...DEFAULT_THEME, color: "blue" }), ["The colour must look like #1E86FC."]);
+  assert.deepEqual(checkTheme({ ...DEFAULT_THEME, logo: "data:image/svg+xml;base64,PHN2Zz4=" }), ["The logo must be a PNG, JPEG or WebP picture."], "no SVG (it could carry script)");
+  assert.deepEqual(checkTheme({ ...DEFAULT_THEME, logo: `data:image/png;base64,${"A".repeat(300000)}` }), ["The logo must be 200 KB or smaller."]);
   assert.deepEqual(checkTheme({ density: "compact" }, { partial: true }), [], "an app's override is partial");
   assert.equal(onColor("#1C1C1C"), "#FFFFFF");
   assert.equal(onColor("#FFEE58"), "#000000");
-  assert.ok(Math.abs(contrast("#FFFFFF", "#000000") - 21) < 0.01);
+  assert.equal(contrast("#FFFFFF", "#000000"), 21);
   assert.deepEqual(effectiveTheme({ ...DEFAULT_THEME, corners: "round" }, { color: "#0B7A5B" }), { ...DEFAULT_THEME, corners: "round", color: "#0B7A5B" });
 });
 

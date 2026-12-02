@@ -21,14 +21,18 @@ for one person with no chat, and the runner that does the AI work scripts queue.
   switched-off actions, pacing, test copies logging changes). Chat-only actions and those that use a bot's files are not
   for apps (`apps_connected_no_action`). In `"button"` mode a change goes through the person's approval rules
   (`approvals.decide`): made, or kept in `outcome.waiting` with its question; `"read"` refuses any change
-  (`apps_connected_write_refused`).
+  (`apps_connected_write_refused`). Answers are the tools' own data with words from outside (a mail's sender, subject,
+  snippet and text) plain, as the app's records keep them; a bot's turn gets the same words marked as information only.
 - `runAppAiWork` (the app job runner's `run` for `apps.jobs.isAiWork`): an `ai_batch` is one session in the bot's own
   voice (its name, template and additions), the task once and each item a turn, the last 3 turns kept; item text is
   wrapped as information only; each answer (at most 4,000 characters) goes into its record's field through the gate as
   the job's person as it comes, its steps saved, so a server that takes it over goes on from the first unanswered item;
   the items' texts are dropped once done. An `ai_picture` is checked (prompt, then picture), made with the home's picture
   model and attached to the record's field. Both run inside the meter as the person; what can't go on fails the job with
-  why (`apps.jobs.fail`).
+  why (`apps.jobs.fail`), in words for the person who reads it in the Logic tab: a picture's every refusal is "<Bot>
+  couldn't make the picture: <why>", the why the checker's own sentence when it gives one (D-90), else Mercbot's ("That
+  picture can't be made from this description, so none was made.", "Pictures aren't set up on this copy of Mercbot.";
+  `pictureMaker.js` `pictureRefused`, `PictureError.forPerson`), never the instructions a bot is given.
 - The Builder's script guide names the `connected` and `ai` calls, and each prompt says which connected apps the app may
   use (with each action's inputs) and whether it may use bots and pictures.
 

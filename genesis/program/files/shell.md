@@ -29,6 +29,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 - `packages/bots/src/server/githubCommands.js`
 - `packages/bots/src/server/botLoops.js`
 - `packages/bots/skills/command-line.md`
+- `packages/files/src/server/shellRuns.js`
+- `src/components/mercbot/MercbotInternetToday.vue`
 
 ## Public contract
 
@@ -49,7 +51,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 - **Mount points:** every toolbox has the folders sandboxes are given folders at (`TOOLBOX_MOUNT_POINTS`,
   `gvisor.js`: `/files/chat`, `/files/bot`, `/files/shared`, `/files/db`, `/runs`, `/gateway` and the rest) from when
   it's made: `makeStoreToolbox` makes them, and `build-toolbox.sh` runs `scripts/toolbox-mount-points.mjs`
-  (`makeMountPoints`, `storeToolbox.js`) on a toolbox it builds and on one it already has. gVisor makes a missing mount
+  (`makeMountPoints`, `storeToolbox.js`) on a toolbox it builds and on one it already has; either removes a folder in
+  `/files` no sandbox mounts any more (`/files/mine` before D-112), which every bot would otherwise see. gVisor makes a missing mount
   point in the toolbox itself, which only the user running runsc can do where it may write; a toolbox made by root for
   a host's servers to share starts no sandbox given a folder at a point it lacks (`cannot create sandbox`), so no
   mount point is left to gVisor or made by hand (`tests/server/storeToolbox.test.js`). And just before each sandbox
@@ -74,7 +77,7 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
   It is made beside the old one and replaces it whole. Its stamp, which offers bots the
   command line, is written only when every tool they're told of is there (`bash`, `tmux`, `tail`, `ffmpeg`,
   `ffprobe`, `convert`, `tesseract`, `pdftotext`, `pdftoppm`, `qpdf`, `gs`, `pandoc`, `python3` with pandas, numpy,
-  matplotlib, openpyxl, python-docx and python-pptx, `node`, `npm`, `sqlite3`, `jq`, `git`, `curl`, `pip`); otherwise the start says
+  matplotlib, openpyxl, python-docx and python-pptx, `node`, `npm`, `sqlite3`, `jq`, `git`, `gh`, `curl`, `pip`); otherwise the start says
   which are missing and bots have no command line. Without a browser, `python3` or `sh` there, the start stops,
   saying so. Programs made for an ordinary Linux system (the office apps, Piper, Claude Code; D-89) get their loader
   when `nix-ld` and `ld.so` are on `PATH`: `lib64/ld-linux-x86-64.so.2` leads to nix-ld, and
@@ -167,7 +170,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     after the forwarder (`START_FORWARDER`) listens at 127.0.0.1:3128 (at most 5 s), as a bash of its own
     (`WITH_GATEWAY`), and the gateway closes when the run ends. The gateway connects only to public addresses: never
     loopback, private, link-local (cloud metadata), CGNAT, reserved or multicast ones, the server's own, or the mail
-    ports 25, 465, 587 and 2525; through CONNECT, any other port of a public address. The environment adds
+    ports 25, 465, 587 and 2525; through CONNECT, any other port of a public address (a target that isn't `host:port`
+    with a port from 1 to 65535 is refused, 400 "Bad CONNECT target."). The environment adds
     `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and their lower-case spellings, `NO_PROXY`/`no_proxy`
     (`localhost,127.0.0.1,::1`: the sandbox's own loopback), `NODE_USE_ENV_PROXY=1` (Node's own fetch and http),
     `NPM_CONFIG_PREFIX=/tmp/home/.local` and `PIP_BREAK_SYSTEM_PACKAGES=1` with `/tmp/home/.local/bin` on `PATH` (global
@@ -190,7 +194,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     logged and never refuses. Whatever the gateway refused or ended, and why, is a note (the private addresses and
     mail ports too), at most ten and then a count: the run's output, and its whole output when kept, end with them,
     after a blank line (`withNotes`). `files.internet.today(options, homeId)` is the home's day for Settings →
-    Spending (`GET /api/w/:home/files/internet`, everyone in the home), and the hourly sweep removes days older than
+    Spending (`GET /api/w/:home/files/internet`, everyone in the home: `MercbotInternetToday.vue` shows the day's use of
+    its most, and each command's and bot's own limits), and the hourly sweep removes days older than
     two weeks (`internet.removeOld`).
   - **Limits:** each process gets `RLIMIT_AS` 2 GB, 128 processes, 1024 open files and 4 GB per
     file. A watchdog kills the sandbox above 3 GB in all. Output keeps the first and last 8 KB;
@@ -208,9 +213,11 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     `workDays` (7), asking the run records once for all of them which seats still run a command (`runs.runningAmong`,
     `shell_runs`' `runningIn` filter), so its statements don't grow with the folders.
   - **Concurrency:** at most `MERCBOT_SHELL_RUNS` (2) at once per server; one per bot in a chat,
-    else `{status: "busy"}`.
+    else `{status: "busy"}`. A command still waiting for its turn when its server begins shutting down never starts: it
+    ends `stopped`, saying "It was stopped because its server shut down."
   - **Answer:** `{status: done|failed|stopped, run, exitCode, output, truncated, seconds, stopped?,
-    changed}` (files changed in the folders), the status its record has (`stopped` when the server's
+    changed}` (files changed in the folders: the newest 50 across the chat's, bot's and home's folders together, newest
+    first), the status its record has (`stopped` when the server's
     shutdown stopped it, or its home's work was paused: the meter refused its next block, which Mercbot's own recorder
     never does; `stopped?` says why for every stop). A run still going after `foregroundSeconds` (120)
     answers `{status: "running", run}` and carries on up to `maxSeconds` (1800).
@@ -292,6 +299,7 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 ## Proved by
 
 - `tests/server/toolbox/shell.integration.test.js`
+- `tests/server/filesQueryCounts.integration.test.js`
 - `tests/server/toolbox/appsComputer.integration.test.js`
 - `tests/server/toolbox/commandInternet.test.js`
 - `tests/server/toolbox/commandGithub.test.js`

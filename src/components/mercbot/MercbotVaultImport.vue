@@ -38,6 +38,8 @@ async function choose(value) {
   if (!chosen) return;
   try {
     const [names = [], ...rest] = await readCsvFile(chosen);
+    // Another file chosen while this one was read: its rows are the ones shown.
+    if (file.value !== chosen) return;
     if (!rest.length) throw new Error("That file has no rows under its first one, which should name the columns.");
     if (rest.length > ROW_LIMIT) throw new Error(`That file has more than ${ROW_LIMIT.toLocaleString()} rows. Split it into smaller files.`);
     header.value = names.map((name, index) => String(name ?? "").trim() || `Column ${index + 1}`);
@@ -45,7 +47,7 @@ async function choose(value) {
     kind.value = guessKind(header.value);
     columns.value = matchColumns(kind.value, header.value);
   } catch (error) {
-    problem.value = error?.message || "That file couldn't be read.";
+    if (file.value === chosen) problem.value = error?.message || "That file couldn't be read.";
   }
 }
 

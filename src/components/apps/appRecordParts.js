@@ -1,7 +1,7 @@
 import { computed, inject, reactive } from "vue";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
 import { groupRows } from "./appLists.js";
-import { FIELD_REFERENCE, dayText, isDay, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, dayText, isDay, listProblem, showValue } from "./appRuntime.js";
 import { initialOf } from "./appListItems.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
@@ -85,8 +85,7 @@ export function useRecordPart(props) {
   const tapItem = (record) => (opens.value ? run("onOpen", record) : undefined);
 
   const empty = computed(() => {
-    if (runtime.attention[queryName.value] === "private") return { icon: "$lock", text: "This list isn't available to you: its table is private." };
-    if (runtime.attention[queryName.value]) return { icon: "$warning", text: "This list needs attention: it uses a field that has been removed. Ask the Builder to tidy it." };
+    if (listProblem(runtime.attention[queryName.value])) return listProblem(runtime.attention[queryName.value]);
     return { icon: "$inbox", text: props.node.empty || "Nothing here yet." };
   });
 

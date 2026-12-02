@@ -128,7 +128,7 @@ const ComputerFeature = defineFeature({
       noteSignIn: computers.noteSignIn,
       wake: computers.wake,
       sleep: computers.sleep,
-      // An archived bot's computers go to sleep (D-108).
+      // A move of a home's files puts its awake computers to sleep first (D-80).
       sleepHome: computers.sleepHome,
       reset: computers.reset,
       browse: computers.browse,

@@ -56,7 +56,7 @@ import { useNewBot } from "./useNewBot.js";
 import { useOnboarding } from "./useOnboarding.js";
 import { useOpenPage } from "./useOpenPage.js";
 import { usePaletteRunner } from "./usePaletteRunner.js";
-import { useShellAddress } from "./useShellAddress.js";
+import { followUnlistedChat, useShellAddress } from "./useShellAddress.js";
 import { useShellDialogs } from "./useShellDialogs.js";
 import { useShellKeys } from "./useShellKeys.js";
 import { useShellLayout } from "./useShellLayout.js";
@@ -208,17 +208,19 @@ followOpenChat(currentChatId);
 
 // A chat the address names that's not on the list (a public room the person isn't in, from Rooms, search or a link):
 // read once, and shown. One the person can't open is a 404 (a private chat they're not in), and the first chat opens.
-watch(addressedChatId, async (chatId) => {
-  if (!chatId || openable(chatId)) return;
-  try {
+followUnlistedChat({
+  addressedChatId,
+  listed: (chatId) => Boolean(openable(chatId)),
+  readChat: async (chatId) => {
     const [sentAt, { chat }] = [performance.now(), await chatsApi.get(chatId)];
     store.updateChat(chat);
     work.chatFromServer([chat], { sentAt });
-  } catch (error) {
+  },
+  unreadable: (error) => {
     reportFailure(error?.status === 404 ? "That chat isn't there, or it's private." : "That chat didn't open. Try again.", error);
     router.replace({ query: firstChatQuery() });
   }
-}, { immediate: true });
+});
 
 // Opening a faded public room joins it, so its news reaches the person live.
 useRoomJoin({ currentChat, store, reportFailure });
@@ -399,7 +401,7 @@ provide(MERCBOT_CHAT_KEY, Object.freeze({
 // The welcome chat's "what is this home for?" opens Add bots on Describe what you need ("start") or on its teams.
 const openAddBots = (screen) => (screen === "teams" ? openTeams() : openNewBot("", "start"));
 const { send, retry, react, answerChoice, settleDraft, answerSecureForm, endVoiceConversation, discuss, stopWork, cancelRequest, copyToClipboard, copyMessage, copyPicture } =
-  useChatActions({ currentChat, store, work, reportFailure, notify, openAddBots, me: () => me.value });
+  useChatActions({ currentChat, store, work, reportFailure, notify, openAddBots, me: () => me.value, drafts });
 
 // Cards a change in a card rewrote, such as a page deleted from a bot's Library, in their chat.
 function showChanged({ chatId, messages }) {
@@ -523,7 +525,7 @@ const ACTIONS = {
 
 const { foundFile, runPaletteEntry } = usePaletteRunner({
   selectChat, openDirect, openMember, showPage, store, chatPanel, openApp, openSettings, setTheme, showDetails,
-  actions: ACTIONS
+  actions: ACTIONS, reportFailure
 });
 
 const overlays = [shortcutsOpen, settingsOpen, aboutOpen, paletteOpen, newBotOpen, appsOpen, explainerOpen, liveFull, newChat, inviteOpen];

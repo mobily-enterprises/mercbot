@@ -32,5 +32,11 @@
     "google-calendar",
     "outlook"
   ],
-  "appTemplate": "meal_planner"
+  "appTemplate": "meal_planner",
+  "changes": [
+    {
+      "date": "2026-12-02",
+      "text": "Introduces itself and gets to work on what you ask: no setup questions first. It asks only what it must know, when it needs it, and offers its routine once it has done a first piece of work you like."
+    }
+  ]
 }

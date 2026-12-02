@@ -121,11 +121,11 @@ test("every view is the home's from the start, and anyone in it retires one or b
   await f.views.retire(other, view.key, other.options);
   await assert.rejects(f.apps.find(view.key, f.options), { code: "apps_app_not_found" });
   await assert.rejects(f.views.retire(maker, view.key, maker.options), { code: "apps_view_not_found" });
-  assert.ok(!(await f.views.list(f.options)).some((entry) => entry.view === view.key));
+  assert.deepEqual(await f.views.list(f.options), [], "gone from the bots' list");
   assert.deepEqual((await f.apps.list({}, maker.options)).pins, [], "it leaves the pins");
   const kept = await f.knex("apps").where({ workspace_id: f.workspaceId, slug: view.key }).first();
   assert.ok(kept.retired_at, "the row stays");
-  assert.ok((await f.knex("app_versions").where({ app_id: kept.id }).count("* as n").first()).n > 0, "and its versions");
+  assert.equal(Number((await f.knex("app_versions").where({ app_id: kept.id }).count("* as n").first()).n), 2, "and its versions: its maker's and the other member's");
   const again = await f.views.save(f.ctx, { title: view.title, definition: definition() }, { userId: f.maker });
   assert.notEqual(again.view.key, view.key, "its key is never given to another view");
 
@@ -183,9 +183,9 @@ test("an app shares a view: the view's change shows, and the view is protected w
   assert.equal((await f.apps.get(crm.slug, { version: "draft" }, f.options)).definition.screens.main.content[0].view, view.key);
 
   const notBuilder = await f.views.save(f.ctx, { view: view.key, title: "Mine now", definition: { ...definition(), params: { stage: {} } } }, { userId: f.maker });
-  assert.match(notBuilder.errors[0].message, /Only the Builder/u);
+  assert.deepEqual(notBuilder.errors, [{ path: "view", message: "Only the Builder can change this view, because CRM shows it. Ask the Builder, or make a new view." }]);
   const newParams = await f.views.save(f.ctx, { view: view.key, title: "Deals", definition: definition() }, { userId: f.maker, isBuilder: true });
-  assert.match(newParams.errors[0].message, /parameters can't change/u);
+  assert.deepEqual(newParams.errors, [{ path: "params", message: "CRM shows this view, so its parameters can't change. Make a new view instead." }]);
   await assert.rejects(f.views.retire(maker, view.key, maker.options), { code: "apps_view_in_use" });
 });
 
@@ -199,8 +199,7 @@ test("two apps sharing a view both get its change, and a refusal names them both
     await f.apps.publish(f.ctx.actor, app.slug, {}, f.options);
   }
   const refused = await f.views.save(f.ctx, { view: view.key, title: "Deals", definition: definition("pie") }, { userId: f.maker });
-  assert.match(refused.errors[0].message, /CRM/u);
-  assert.match(refused.errors[0].message, /Sales desk/u);
+  assert.deepEqual(refused.errors, [{ path: "view", message: "Only the Builder can change this view, because CRM, Sales desk shows it. Ask the Builder, or make a new view." }]);
 
   const changed = await f.views.save(f.ctx, { view: view.key, title: "Deals", definition: definition("pie") }, { userId: f.maker, isBuilder: true });
   assert.equal(changed.view.version, 2);
@@ -318,8 +317,7 @@ test("a view a bot makes in a person's own chat is the home's at once, so an app
   });
   const saved = await tools.viewSave.execute({ title: "Deals", summary: "Open deals", definition: definition() });
   assert.equal(saved.status, "saved");
-  assert.doesNotMatch(saved.note || "", /private/u);
-  assert.match(saved.note, /everyone in the home/u);
+  assert.equal(saved.note, "The person has a card showing it live, and everyone in the home can open it. Say in one line what it shows.");
   const crm = await f.apps.createApp(f.ctx.actor, { name: "CRM" }, f.options);
   const screen = { home: "main", screens: { main: { content: [{ type: "view", view: saved.view }] } } };
   assert.deepEqual((await f.apps.saveDraft(f.ctx.actor, crm.slug, screen, "", f.options)).errors, []);
@@ -342,8 +340,7 @@ test("a bot makes a view with one card per reply; a refusal says where; no tool 
 
   const refused = await tools.viewSave.execute({ title: "Nope", summary: "", definition: { data: { all: { from: "deels" } }, content: [{ type: "spacer" }] } });
   assert.equal(refused.status, "not saved");
-  assert.equal(refused.errors[0].path, "data.all.from");
-  assert.match(refused.errors[0].message, /Did you mean "deals"/u);
+  assert.deepEqual(refused.errors, [{ path: "data.all.from", message: 'there is no table "deels". Did you mean "deals"?' }]);
   assert.deepEqual(after, [], "a refused view posts no card");
 
   // A model often sends the whole definition as a string: that's taken, and only real nonsense refused.
@@ -358,7 +355,7 @@ test("a bot makes a view with one card per reply; a refusal says where; no tool 
 
   const saved = await tools.viewSave.execute({ title: "Deals", summary: "Open deals", definition: definition() });
   assert.equal(saved.status, "saved");
-  assert.match(saved.note, /everyone in the home can open it/u);
+  assert.equal(saved.note, "The person has a card showing it live, and everyone in the home can open it. Say in one line what it shows.");
   assert.deepEqual(after.map((message) => [message.kind, message.body.path, message.body.title]), [["view", saved.view, "Deals"]]);
 
   const again = await tools.viewSave.execute({ view: saved.view, title: "Deals again", summary: "As a pie", definition: definition("pie") });
@@ -367,7 +364,7 @@ test("a bot makes a view with one card per reply; a refusal says where; no tool 
 
   assert.deepEqual((await tools.viewList.execute({})).views.map((view) => view.view), [saved.view]);
   assert.equal((await tools.viewGet.execute({ view: saved.view })).definition.content[0].kind, "pie");
-  assert.match((await tools.viewGet.execute({ view: "nope" })).error, /No view/u);
+  assert.deepEqual(await tools.viewGet.execute({ view: "nope" }), { error: 'No view "nope".' });
 
   // Its data is checked as it would show: a query that can't run comes back to be fixed.
   const failing = await tools.viewSave.execute({

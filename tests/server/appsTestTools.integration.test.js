@@ -99,10 +99,16 @@ test("the Builder keeps a tryout as a test only when it passes, runs them, and e
   const refused = await run(builder.appSaveDraft, { slug: "pantry", definition: relabelled, summary: "Renamed the box" });
   assert.equal(refused.status, "not saved");
   assert.equal(refused.errors[0].message, 'no button "Add (Enter)" on the screen list. Buttons: "Put on the list (Enter)". If a button was renamed, change the test\'s press to match.');
-  assert.match(broken.note, /^A test fails: fix the app, or the test with app_test_save, and save again; the person can't publish while one fails\./u);
+  assert.equal(broken.note, "A test fails: fix the app, or the test with app_test_save, and save again; the person can't publish while one fails. " +
+    "Now try it with app_try: each screen, and every button or form that saves, with realistic values, then check the record shows where it should. " +
+    "Fix what fails and save again. Once a tryout works, keep it as a test with app_test_save. Then tell the person in one or two lines what you tried " +
+    "and that it worked, and remind them to press Publish on the draft card to start using it.");
   // "tests": [] clears them.
   const cleared = await run(builder.appSaveDraft, { slug: "pantry", definition: { ...renamed, tests: [] }, summary: "No tests" });
   assert.equal(cleared.tests, undefined);
   assert.deepEqual((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests, []);
-  assert.ok(attempted.includes("app_test_save"), "keeping a test notes that the Builder changed the draft");
+  assert.deepEqual(attempted, [
+    "table_create", "app_create", "app_test_save", "app_save_draft", "app_test_save", "app_test_save", "app_test_save", "app_test_save", "app_test_save",
+    "app_test_save", "app_save_draft", "app_save_draft", "app_save_draft", "app_save_draft"
+  ], "every call of a changing tool is noted for the reply check, refused ones too");
 });

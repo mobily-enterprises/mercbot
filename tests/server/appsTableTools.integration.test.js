@@ -53,21 +53,20 @@ test("a bot adds a shared table with what it links to, in one line and no card, 
   const added = await run(tess.tools.tableEnsure, { table: "tasks" });
   assert.equal(added.status, "added", JSON.stringify(added));
   assert.deepEqual(added.made, ["departments", "todo_lists", "organisations", "contacts", "todos"]);
-  assert.equal(tess.notes.length, 1);
-  assert.match(tess.notes[0], /^Added the shared To-dos table, linked to (To-do lists|Departments|Organisations|Contacts)(, | and )/u);
+  assert.deepEqual(tess.notes, ["Added the shared To-dos table, linked to Departments, To-do lists, Organisations and Contacts."]);
   assert.deepEqual(tess.asked, [], "no card");
 
   const max = botTools("2", "Max");
   const reused = await run(max.tools.tableEnsure, { table: "to-do list" });
   assert.deepEqual([reused.status, reused.made, max.notes], ["already here", [], []]);
-  assert.match((await run(max.tools.tableEnsure, { table: "plants" })).error, /isn't a shared table\. The shared tables are: .*contacts/u);
+  const shared = apps.catalog.entries().map((entry) => entry.key);
+  assert.equal((await run(max.tools.tableEnsure, { table: "plants" })).error, `"plants" isn't a shared table. The shared tables are: ${shared.join(", ")}. A table of the home's own is the Builder's to make.`);
   const tables = (await apps.registry.loadTables(call)).filter((table) => !table.obsolete);
   assert.equal(tables.filter((table) => table.key === "todos").length, 1);
 
-  // Only the tables it links to, when the shared table is a home's own already.
-  const shared = await run(max.tools.tableEnsure, { table: "graphics" });
-  assert.match(max.notes[0], /^Added the shared Graphics table, linked to /u);
-  assert.ok(shared.made.includes("events") && shared.made.includes("places"));
+  // One that links on through others (Graphics to Events to Places to Place categories): each is made with it, first.
+  const graphics = await run(max.tools.tableEnsure, { table: "graphics" });
+  assert.deepEqual([graphics.made, max.notes], [["place_categories", "places", "events", "graphics"], ["Added the shared Graphics table, linked to Place categories, Places and Events."]]);
 });
 
 test("fields and one-to-one extensions wait for the person's yes, then are made as the bot that asked", async (context) => {
@@ -103,7 +102,7 @@ test("fields and one-to-one extensions wait for the person's yes, then are made 
 });
 
 test("the Builder can't make a second table for a shared one, and data_tables shows every link and what's left to add", async (context) => {
-  const { home, apps, call, botTools, run } = await setup(context);
+  const { apps, call, botTools, run } = await setup(context);
   const builder = buildBuilderTools({
     apps,
     call,
@@ -113,9 +112,11 @@ test("the Builder can't make a second table for a shared one, and data_tables sh
     after: [],
     scriptModel: async () => ({})
   });
-  for (const [key, label] of [["clients", undefined], ["my_jobs", "Tasks"], ["venue", undefined]]) {
+  const useInstead = (name, label, key) => `"${name}" is what the shared ${label} table ("${key}") is for: add it with table_ensure, then add any fields it lacks ` +
+    "with table_field_add, or a one-to-one extension with table_extend. Never make a second table for it.";
+  for (const [key, label, said] of [["clients", undefined, useInstead("clients", "Contacts", "contacts")], ["my_jobs", "Tasks", useInstead("Tasks", "To-dos", "todos")], ["venue", undefined, useInstead("venue", "Places", "places")]]) {
     const refused = await run(builder.tableCreate, { key, label, fields: [{ key: "name", type: "text" }] });
-    assert.match(refused.error ?? "", /is what the shared .* table .* is for: add it with table_ensure/u, key);
+    assert.equal(refused.error, said, key);
   }
   assert.equal((await run(builder.tableCreate, { key: "bills", fields: [{ key: "title", type: "text" }] })).status, "created");
 
@@ -128,8 +129,7 @@ test("the Builder can't make a second table for a shared one, and data_tables sh
   assert.deepEqual(of("contacts").linkedFrom, ["deals"]);
   assert.deepEqual(of("contacts").extendedBy, ["crm_contacts"]);
   assert.deepEqual(of("organisations").linkedFrom.sort(), ["contacts", "deals"]);
-  const left = listed.sharedTablesToAdd.map((entry) => entry.table);
-  assert.ok(left.includes("todos") && !left.includes("contacts") && !left.includes("deals"));
-  assert.ok(listed.sharedTablesToAdd.find((entry) => entry.table === "todos").alsoCalled.includes("tasks"));
-  assert.ok(home.workspaceId);
+  const inHome = new Set(listed.tables.map((table) => table.table));
+  assert.deepEqual(listed.sharedTablesToAdd.map((entry) => entry.table), apps.catalog.entries().map((entry) => entry.key).filter((key) => !inHome.has(key)));
+  assert.deepEqual(listed.sharedTablesToAdd.find((entry) => entry.table === "todos").alsoCalled, ["tasks", "actions", "jobs", "to-do list", "todo list", "action items"]);
 });

@@ -43,6 +43,8 @@ const added = (place) => extensions.accountMenu.filter((item) => item.place === 
 
 const menuOpen = ref(false);
 const usage = ref(null);
+// The month's spending couldn't be read: the row says so, and opening the menu again asks again.
+const usageFailed = ref(false);
 const named = computed(() => props.expandable && (menuOpen.value || !props.collapsed));
 // A picture that doesn't load (its storage is unavailable, say) gives way to the initials until the picture changes.
 const brokenPicture = ref("");
@@ -52,7 +54,8 @@ function setMenuOpen(value) {
   menuOpen.value = value;
   if (!value) return;
   askVisible();
-  accountApi.usage().then((result) => { usage.value = result; }).catch(() => {});
+  usageFailed.value = false;
+  accountApi.usage().then((result) => { usage.value = result; }).catch(() => { usageFailed.value = true; });
 }
 
 // The row shows this month's spending (D-73), the whole home's for its owners and admins and a member's own. Its
@@ -61,7 +64,7 @@ function setMenuOpen(value) {
 // `action` when a copy names one.
 const useText = () => (usage.value ? nanoMoney(usage.value.monthNano) : "");
 function noteText() {
-  if (!usage.value) return "Checking your spending…";
+  if (!usage.value) return usageFailed.value ? "Spending couldn't be read just now. Open this menu again to retry." : "Checking your spending…";
   if (usage.value.note) return usage.value.note;
   return usage.value.scope === "home" ? "Everyone in this home" : "Your bots' work for you";
 }

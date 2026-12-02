@@ -402,6 +402,7 @@
             "type": "string"
           }
         },
+        "parent": "private",
         "data": {
           "item": {
             "record": "staff_private",

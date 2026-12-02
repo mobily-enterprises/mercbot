@@ -2,6 +2,8 @@ import { publicFetch } from "@local/account/public-address";
 
 // How many redirects a guarded read-back follows, each checked like the address itself.
 const REDIRECTS = 5;
+// How long the read-back waits for the website's answer.
+const SECONDS = 10;
 
 /**
  * The answer at `url`. A website someone who runs the copy set up is read as fetch reads it, redirects followed. Anyone
@@ -29,15 +31,15 @@ async function answerAt(url, { guarded, get, signal }) {
  * someone who runs the copy is read only at public internet addresses (`guarded`).
  * @param {string} url
  * @param {string} stamp
- * @param {{ seconds?: number, guarded?: boolean, get?: typeof fetch }} [options] `get`: how a guarded read reaches each
- *   address (tests: a stand-in for the internet that hands the rest to publicFetch)
+ * @param {{ guarded?: boolean, get?: typeof fetch }} [options] `get`: how a guarded read reaches each address
+ *   (tests: a stand-in for websites on the internet, which hands the rest to publicFetch)
  * @returns {Promise<{ ok: true } | { ok: false, code: string, message: string, status?: number }>}
  */
-export async function checkAnswer(url, stamp, { seconds = 10, guarded = false, get = publicFetch() } = {}) {
+export async function checkAnswer(url, stamp, { guarded = false, get = publicFetch() } = {}) {
   const advice = "Check that the website's address in Settings → Website is where its web server serves the place pages are uploaded to.";
   let response;
   try {
-    response = await answerAt(url, { guarded, get, signal: AbortSignal.timeout(seconds * 1000) });
+    response = await answerAt(url, { guarded, get, signal: AbortSignal.timeout(SECONDS * 1000) });
   } catch (error) {
     if (error?.code === "PRIVATE_ADDRESS") {
       return {

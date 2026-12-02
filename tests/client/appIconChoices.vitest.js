@@ -11,8 +11,8 @@ describe("the picture picker's search", () => {
     expect(iconGroups("").map((entry) => entry.group)).toEqual(["Work", "Money", "Things", "Time", "People", "Home", "Health", "Leisure"]);
     const found = iconGroups("receipt");
     expect(found.map((entry) => entry.group)).toEqual(["Money"]);
-    expect(found[0].names).toEqual(expect.arrayContaining(["receipt", "receiptLong"]));
-    expect(iconGroups("home").find((entry) => entry.group === "Home").names.length).toBeGreaterThan(5);
+    expect(found[0].names).toEqual(["receipt", "receiptLong"]);
+    expect(iconGroups("home").find((entry) => entry.group === "Home").names).toEqual(iconGroups("").find((entry) => entry.group === "Home").names);
     expect(iconGroups("zzzz")).toEqual([]);
   });
 });

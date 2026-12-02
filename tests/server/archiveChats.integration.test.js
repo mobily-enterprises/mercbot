@@ -214,7 +214,7 @@ test("each refusal: a member's archive of a chat she didn't start, the everyone 
   await assert.rejects(bots.chats.archive(String(theirs), as(pat)), refused(404, "bots_chat_not_found"));
   await bots.chats.archive(String(theirs), as(pat, otherHome));
   await assert.rejects(bots.chats.unarchive(String(theirs), as(pat)), refused(404, "bots_chat_not_found"));
-  await assert.rejects(bots.chats.archive("not-a-chat", as(pat)), (error) => error.statusCode === 404);
+  await assert.rejects(bots.chats.archive("not-a-chat", as(pat)), refused(404, "bots_chat_not_found"));
 });
 
 test("archiving pauses a chat's routines and watches with a line, nothing runs there, and they stay paused after unarchiving", async (context) => {
@@ -233,7 +233,7 @@ test("archiving pauses a chat's routines and watches with a line, nothing runs t
   assert.deepEqual(watchCalls, [{ chatBotIds: [await seatIn(plans)] }], "its watches pause");
   const line = await knex("messages").where({ conversation_id: plans, kind: "event" }).orderBy("id", "desc").first();
   assert.equal(line?.body.text, "Paused while archived");
-  assert.match(line.body.detail, /routine "Morning brief", watch "New deals" paused\. They stay paused when it's unarchived: resume them here\./u);
+  assert.equal(line.body.detail, "This chat was archived, so its routine \"Morning brief\", watch \"New deals\" paused. They stay paused when it's unarchived: resume them here.");
 
   // A claimed run there ends unrun: the model isn't asked and nothing is posted.
   const asked = turns.length;

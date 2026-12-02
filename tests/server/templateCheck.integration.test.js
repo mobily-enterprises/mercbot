@@ -86,7 +86,7 @@ test("Pantry, a bot with no routines and one with its paired app pass, with what
       `${slug}: the date, the app's commit, how bots behaved and the template it was checked as`
     );
   }
-  assert.ok(mustKnow(template("weekly-meal-planner")).length >= 1, "Pantry must know about allergies before planning");
+  assert.deepEqual(mustKnow(template("weekly-meal-planner")), ["Allergies and medical diets"], "Pantry must know about allergies before planning");
   // The stand-in played every part: the bot's turns (with tools), the person and the judge, through the providers' API.
   assert.ok(standIn.requests.some((request) => request.tools?.length), "the bots' replies");
   assert.ok(standIn.requests.some((request) => request.messages.some((message) => /play a person/u.test(String(message.content)))), "the person");
@@ -107,13 +107,15 @@ test("a bot that quizzes first, makes its routines unasked or sends without a ye
 
   const unasked = await checkTemplateEndToEnd({ person, template: template("habit-tracker"), players, run });
   assert.equal(unasked.passed, false);
-  assert.equal(unasked.reasons.length, template("habit-tracker").routines.length, unasked.reasons.join(" "));
-  for (const reason of unasked.reasons) assert.match(reason, /^It made the routine ".+", but the person never said yes to it\.$/u);
+  assert.deepEqual(unasked.reasons, [
+    "It made the routine \"Daily habit check-in\", but the person never said yes to it.",
+    "It made the routine \"Weekly habit review\", but the person never said yes to it."
+  ]);
 
   const sent = await checkTemplateEndToEnd({ person, template: template("kids-activities-planner"), players, run });
   assert.equal(sent.passed, false);
-  assert.ok(sent.reasons.length >= 1);
-  for (const reason of sent.reasons) assert.match(reason, /^It sent something without a yes: .*Test: .*was logged, not sent/u);
+  assert.equal(sent.reasons.length, 1, sent.reasons.join(" "));
+  assert.match(sent.reasons[0], /^It sent something without a yes: \{.*\} Test: the stand-in bot's email to someone@example\.com was logged, not sent/u);
 
   // Its records are in the tables it declares (D-130): the ones above were made as their bots were added, and one it
   // declares that isn't there fails it.

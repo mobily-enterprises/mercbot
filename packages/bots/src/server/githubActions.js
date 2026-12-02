@@ -204,10 +204,17 @@ export const READS = {
     }
   },
   github_issues: {
-    list: async (key, { repo, state, labels }) =>
-      (await call(key, `${repoPath(repo)}/issues${query({ state: state || "open", labels: labels?.join(","), per_page: "30" })}`))
-        .filter((item) => !item.pull_request)
-        .map(issueOf),
+    // GitHub's issues list mixes in pull requests; its search asks for issues alone (is:issue), so a page is 30 issues.
+    list: async (key, { repo, state, labels }) => {
+      const words = [
+        `repo:${repoPath(repo).slice("/repos/".length)}`,
+        "is:issue",
+        state === "all" ? "" : `state:${state || "open"}`,
+        ...(labels || []).map((label) => `label:"${label.replace(/"/gu, "")}"`)
+      ];
+      const found = await call(key, `/search/issues${query({ q: words.filter(Boolean).join(" "), sort: "created", order: "desc", per_page: "30" })}`);
+      return (found.items || []).map(issueOf);
+    },
     sub_issues: async (key, args) => {
       need(args, "number");
       return (await call(key, `${repoPath(args.repo)}/issues/${Number(args.number)}/sub_issues?per_page=50`)).map(issueOf);

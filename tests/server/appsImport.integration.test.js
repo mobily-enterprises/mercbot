@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
@@ -41,9 +42,7 @@ test("an import adds every row or none", async (context) => {
   const bad = await gate.importRecords(ctx, "deals", [row("One", "1,250.50", "2026-10-01", "Yes", "ana"), row("", "3", "", "", ""), row("Three", "x", "2026-02-30", "maybe", "Nobody"), row("Four", "", "", "", "twin")], { firstRow: 2 });
   assert.equal(bad.imported, 0);
   assert.deepEqual(bad.errors.map((error) => error.row), [3, 4, 5]);
-  assert.match(bad.errors[0].message, /Title is required/u);
-  assert.match(bad.errors[1].message, /Amount: must be an amount like 12\.50/u);
-  assert.match(bad.errors[2].message, /2 records are called "twin"/u);
+  assert.deepEqual(bad.errors.map((error) => error.message), ["Title is required.", "Amount: must be an amount like 12.50.", 'Contact: 2 records are called "twin".']);
   assert.equal(await dealCount(), 0, "nothing was written");
 
   // A dry run checks only; a clean file is written with its values converted.
@@ -197,8 +196,7 @@ test("an import reads only the linked records its sheet names, however many the 
   const failed = await gate.importRecords(ctx, "deals", [{ [id("title")]: "Five", [id("contact")]: "Ana" }, { [id("title")]: "Six", [id("contact")]: "Nobody" }]);
   assert.equal(failed.imported, 0);
   assert.deepEqual(failed.errors.map((error) => error.row), [2, 3]);
-  assert.match(failed.errors[0].message, /2 records are called "Ana"/u);
-  assert.match(failed.errors[1].message, /that .* doesn't exist/u);
+  assert.deepEqual(failed.errors.map((error) => error.message), ['Contact: 2 records are called "Ana".', "Contact: that Contacts doesn't exist."]);
 });
 
 test("an import records its rules' runs, one row per run, in one insert", async (context) => {
@@ -212,7 +210,7 @@ test("an import records its rules' runs, one row per run, in one insert", async 
     beforeSaveEach: (...args) => scripts.beforeSaveEach(...args)
   });
   const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") } });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, notices, registry, gate, apps, env: process.env, web });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, notices, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
   // Registered after appsHome's, so it runs before the home and its features go.
   context.after(async () => {
     await scripts.close();

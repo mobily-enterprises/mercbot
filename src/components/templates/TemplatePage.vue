@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useAuthStore } from "@jskit-ai/auth-web/client";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
@@ -30,13 +30,18 @@ watch(() => template.value?.team && auth.authenticated && template.value.slug, a
   parts.value = extensions.templateParts.filter((_part, at) => answers[at]);
 });
 
-onMounted(async () => {
+// A template that isn't there says so; any other failure says it couldn't be loaded, with Try again.
+const MISSING = "There's no bot template here.";
+const retryable = computed(() => Boolean(failed.value) && failed.value !== MISSING);
+async function load() {
+  failed.value = "";
   try {
     template.value = await templatesApi.template(String(route.params.slug || ""));
   } catch (error) {
-    failed.value = error?.status === 404 ? "There's no bot template here." : "This template couldn't be loaded. Try again in a moment.";
+    failed.value = error?.status === 404 ? MISSING : "This template couldn't be loaded.";
   }
-});
+}
+onMounted(load);
 </script>
 
 <template>
@@ -46,7 +51,11 @@ onMounted(async () => {
       <router-link :to="paths.page('/', { surface: 'start' })" class="mb-tpage__brand"><img :src="iconUrl" alt="" width="28" height="28"> Mercbot</router-link>
     </header>
     <main class="mb-tpage__main">
-      <p v-if="failed" class="mb-tpage__note">{{ failed }}</p>
+      <v-alert v-if="retryable" class="mb-tpage__problem" type="error" variant="tonal" density="compact">
+        {{ failed }}
+        <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+      </v-alert>
+      <p v-else-if="failed" class="mb-tpage__note">{{ failed }}</p>
       <p v-else-if="!template" class="mb-tpage__note">Loading…</p>
       <template v-else>
         <section class="mb-tpage__head">
@@ -149,6 +158,10 @@ onMounted(async () => {
 
 .mb-tpage__tested {
   margin: 12px 0 0;
+}
+
+.mb-tpage__problem {
+  margin-top: 12px;
 }
 
 .mb-tpage__note {

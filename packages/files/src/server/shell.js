@@ -373,6 +373,15 @@ function backgroundNote(foregroundSeconds, maxSeconds) {
     "You'll be woken in this chat when it ends; check_command shows its progress.";
 }
 
+/** The paths of a place's listing changed since `since`: the newest `limit` across its folders, newest first. */
+function changedIn({ chat = [], bot = [], shared = [] }, since, limit) {
+  return [...chat, ...bot, ...shared]
+    .filter((file) => Date.parse(file.modified) >= since - 10)
+    .sort((a, b) => Date.parse(b.modified) - Date.parse(a.modified) || a.path.localeCompare(b.path))
+    .map((file) => file.path)
+    .slice(0, limit);
+}
+
 /**
  * The bots' command line (D-21, D-49): runs in gVisor sandboxes on a chat's folders, one after
  * another per bot in a chat (its chat_bots id), with the shell_runs rows any server can read.
@@ -428,11 +437,7 @@ export function createShell({
   }
 
   async function changedSince(place, since) {
-    const { chat = [], bot = [], shared = [] } = await store.list(place).catch(() => ({}));
-    return [...chat, ...bot, ...shared]
-      .filter((file) => Date.parse(file.modified) >= since - 10)
-      .map((file) => file.path)
-      .slice(0, limits.changed);
+    return changedIn(await store.list(place).catch(() => ({})), since, limits.changed);
   }
 
   async function ended(row) {
@@ -503,6 +508,16 @@ export function createShell({
     mine.run = String(row.id);
     const startedAt = Date.now();
     await slot();
+    // The server began shutting down while it waited for its turn (D-19): it never starts, and its record says so.
+    if (stopping) {
+      release();
+      busy.delete(key);
+      settle();
+      await hold.settle(0).catch(() => {});
+      await withdraw();
+      await runs.finish(row, { status: "stopped", exitCode: null, output: "", changed: [] });
+      return { status: "stopped", run: mine.run, exitCode: null, output: "", truncated: false, seconds: 0, stopped: STOPPED.shutdown, changed: [] };
+    }
     // While the bot's computer in the chat is awake its commands run in its session, where the
     // Terminal shows them; one with more read-only folders, signed in to GitHub (D-128) or with the bot's tables (D-183)
     // keeps to a fresh sandbox.
@@ -799,4 +814,4 @@ export function createShell({
 }
 /** What an app's program shares with a command (programs.js, D-146); then what the tests reach directly (rule 64). */
 export const commandParts = Object.freeze({ LIMITS, STOPPED, bundle, outputBuffer, withNotes });
-export const __testables = Object.freeze({ LIMITS, IN_SESSION });
+export const __testables = Object.freeze({ LIMITS, IN_SESSION, changedIn });

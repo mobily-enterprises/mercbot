@@ -1,0 +1,37 @@
+import { describe, expect, it, vi } from "vitest";
+import { bareMount } from "./bareMount.js";
+
+// The Logic tab's "What it sends by itself" (D-137): a read of those settings that fails says so, with Try again, in
+// place of the section quietly not being there; Try again reads them again. The app routes are stand-ins.
+const server = vi.hoisted(() => ({ fails: 0, reads: 0 }));
+vi.mock("../../src/components/apps/appsApi.js", () => ({
+  appsApi: {
+    scripts: async () => ({ scripts: [], rounds: [], canManage: true, connected: null, aiWork: [] }),
+    sending: async () => {
+      server.reads += 1;
+      if (server.fails > 0) {
+        server.fails -= 1;
+        throw new Error("Request failed with status 503.");
+      }
+      return { sending: { notify: false, email: false, account: null, limit: 20 }, today: { notices: 0, emails: 0 }, mailboxes: [], canManage: true };
+    }
+  },
+  errorText: (_error, fallback) => fallback
+}));
+vi.mock("@jskit-ai/http-web/client/components/SelectField", () => ({ default: { render: () => null } }));
+vi.mock("../../src/components/mercbot/MercbotSwitch.vue", () => ({ default: { render: () => null } }));
+const { default: AppLogic } = await import("../../src/components/apps/AppLogic.vue");
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("what an app sends by itself", () => {
+  it("says its settings couldn't load, and shows them after Try again", async () => {
+    server.fails = 1;
+    server.reads = 0;
+    const logic = bareMount(AppLogic, { slug: "trips" });
+    await settle();
+    expect([logic.setup.sending, logic.setup.sendingProblem]).toEqual([null, "What it sends by itself couldn't load."]);
+    await logic.setup.loadSending();
+    expect([server.reads, logic.setup.sendingProblem, logic.setup.sending?.sending.notify]).toEqual([2, "", false]);
+    logic.unmount();
+  });
+});

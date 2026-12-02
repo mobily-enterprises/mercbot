@@ -50,7 +50,11 @@ test("every use of the field leaves the app; everything else stays", () => {
   assert.deepEqual(rest.map((node) => node.type), ["form", "text"], "the totals part and the chip go");
   assert.deepEqual(rest[0].fields, ["f_title000000000000"]);
   assert.ok(!JSON.stringify(definition).includes(F), "no trace of the field");
-  assert.ok(changes.length >= 8);
+  assert.deepEqual(changes.map((change) => [change.kind, change.label]), [
+    ["filter", "open"], ["sort", "open"], ["totals", "byStatus"], ["filter", "all"], ["total", "totals"], ["column", "Status"],
+    ["part", "totals at content/1"], ["part", "chip at content/2"], ["form field", ""], ["form field", "f_left00000000000000"]
+  ], "each change named, the field itself in a form unnamed");
+  assert.equal(changes.every((change) => change.screen === "list"), true);
 });
 
 test("a chart goes with the totals query it draws", () => {

@@ -17,12 +17,21 @@ The `mercbot.notices` capability gives `publish(topic, key, event)` and
 `subscribe(topic, key, listener)`, which returns an unsubscribe function. A
 notice goes out with PostgreSQL `pg_notify` on the `mercbot_notices` channel;
 each server keeps one connection listening on it and hands each notice to its
-own listeners for that topic and key. Notices only say what changed, such as a
+own listeners for that topic and key; a listener that throws is logged, and the others still hear the notice and the
+connection the next one. Notices only say what changed, such as a
 bot starting a routine run (`bots`, keyed by person), a computer changing state
 (`computer`, keyed by bot) or a home's tables changing (`apps-data`, keyed by
 home); listeners read the state itself from the database.
 `publishIn(transaction, topic, key, event)` sends one as part of a transaction,
 so it goes out only if that commits.
+
+Telling many keys costs one statement however many there are, so its cost never
+grows with a home: `publishEach(topic, keys, event)` sends the same event to
+each key (a reply in a chat telling each of its people), and
+`publishMany(topic, [{ keys, event }])` sends each event to its own keys (a
+line in each of many chats, such as work paused when a person leaves a home, tells each chat's
+people of their own chat: the bots' `chatSeats.js` `tellEach`). Both are one
+`pg_notify` over `unnest`, and send nothing for no keys.
 
 ## Keeping the connection listening
 

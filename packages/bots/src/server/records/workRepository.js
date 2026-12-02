@@ -409,18 +409,6 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
   }
 
   /**
-   * A routine of a bot in a chat by id, or null.
-   * @param {string} routineId
-   * @param {string} chatBotId
-   * @param {CallOptions} options
-   */
-  async function routineOf(routineId, chatBotId, options) {
-    const filters = { id: String(routineId), chatBotId: String(chatBotId) };
-    const [found = null] = await botRoutines.queryAll({ filters }, options);
-    return found;
-  }
-
-  /**
    * @param {object} fields
    * @param {CallOptions} options
    */
@@ -548,7 +536,6 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
     routineIdsOfHome,
     routine,
     routineNamed,
-    routineOf,
     createRoutine,
     changeRoutine,
     pauseRoutinesIn,

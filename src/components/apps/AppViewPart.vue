@@ -5,7 +5,8 @@ import { appsApi } from "./appsApi.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // A view shown inside an app's screen (D-55): shared, it's the view's current version through its
-// own routes; a copy, it's a screen of this app. Its parameters are worked out on the screen around it.
+// own routes; a copy, it's a screen of this app. Its parameters are worked out on the screen around it. A view that isn't
+// there says it isn't available here; a read that failed otherwise says so, with Try again.
 const props = defineProps({
   node: { type: Object, required: true },
   path: { type: String, required: true },
@@ -15,7 +16,8 @@ const props = defineProps({
 /** @type {import("../../types.js").ScreenRuntime} */
 const host = inject(APP_SCREEN_KEY);
 const shared = shallowRef(null);
-const gone = shallowRef(false);
+// Why the shared view isn't shown: "missing" (a 404) or "failed" (any other failure); "" while it loads or once shown.
+const failure = shallowRef("");
 
 const params = computed(() =>
   Object.fromEntries(Object.entries(props.node.params || {}).map(([name, value]) => [name, String(host.evaluate(value, props.scope) ?? "")])));
@@ -24,20 +26,33 @@ const copy = computed(() => {
   return screen ? { slug: host.slug, version: host.version, screenKey: props.node.screen, screen, tables: host.tables } : null;
 });
 const source = computed(() => copy.value || shared.value);
+const problem = computed(() => {
+  if (failure.value === "missing" || (props.node.screen && !copy.value)) return "This view isn't available here.";
+  return failure.value === "failed" ? "This view couldn't load." : "";
+});
+const retryable = computed(() => failure.value === "failed");
 
-onMounted(async () => {
-  if (props.node.screen) return;
+async function load() {
+  failure.value = "";
   try {
     const { app, screen, tables, style } = await appsApi.viewPart(props.node.view);
     shared.value = { slug: app.slug, screen, tables, area: app.id, css: style || "" };
-  } catch {
-    gone.value = true;
+  } catch (error) {
+    failure.value = error?.status === 404 ? "missing" : "failed";
   }
+}
+
+onMounted(() => {
+  if (!props.node.screen) load();
 });
 </script>
 
 <template>
-  <v-card v-if="gone || (node.screen && !copy)" flat class="pa-4 text-on-surface-variant">This view isn't available here.</v-card>
+  <v-alert v-if="retryable" type="error" variant="tonal" density="compact">
+    {{ problem }}
+    <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+  </v-alert>
+  <v-card v-else-if="problem" flat class="pa-4 text-on-surface-variant">{{ problem }}</v-card>
   <AppViewBody v-else-if="source" :key="JSON.stringify(params)" v-bind="source" :params="params" :path="`${path}/view/`" />
   <v-skeleton-loader v-else type="table-tbody" />
 </template>

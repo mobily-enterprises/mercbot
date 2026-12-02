@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, truncate, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -7,9 +7,11 @@ import { aiKind } from "../../packages/account/src/server/providers/index.js";
 import { listPrices } from "../../packages/account/src/server/cost.js";
 import { instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { KNOWLEDGE_LIMITS, createBotKnowledge, splitIntoParts } from "../../packages/bots/src/server/botKnowledge.js";
+import { TEXT_FILE_LIMIT } from "../../packages/bots/src/server/fileTools.js";
 import { memberOptions, startBotParts } from "../support/botRecords.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { testBot, testHome } from "./testHome.js";
 
 // What a bot knows (D-107), on the test database: who may change it, what a turn keeps in mind and searches, a book
@@ -78,7 +80,7 @@ async function setup(context) {
     records: parts.records,
     files: filesIn(dir),
     meter: parts.meter,
-    env: process.env,
+    env: testServerEnv(),
     systemContext: parts.systemContext
   });
   const as = (userId, { home = homeId, manages = false } = {}) =>
@@ -232,7 +234,7 @@ test("Knowledge: a change splits it again, a title alone doesn't; what's added t
   const listed = await knowledge.list(bot.id, as(pat));
   assert.deepEqual(listed.pieces.map((piece) => piece.mode), ["mind", "searched"]);
   // The chat AI's list prices, $ a million tokens (a nanodollar a token at $1 a million is 1,000).
-  const prices = listPrices(aiKind(process.env, "premium")?.layer.id || "");
+  const prices = listPrices(aiKind(testServerEnv(), "premium")?.layer.id || "");
   const [hit, miss] = [prices.cacheHit ?? prices.input, prices.cacheMiss ?? prices.input];
   assert.ok(hit > 0 && miss > 0);
   assert.deepEqual(listed.perMessage, {
@@ -274,4 +276,27 @@ test("Knowledge: a file is read in the background; one that can't be says what t
   assert.deepEqual((await stored()).find((row) => row.title === "Moved.txt").state, "ready");
   await assert.rejects(knowledge.retry(bot.id, prices.id, as(pat)), refused(409, "bots_knowledge_not_failed"), "only a failed piece is tried again");
   await assert.rejects(knowledge.change(bot.id, prices.id, { text: "Bread: $6" }, as(pat)), refused(400, "bots_knowledge_file_text"), "a file's text comes from the file");
+});
+
+test("Knowledge: two adds at once can't both pass what a bot may know in all: the second is counted after the first", async (context) => {
+  const { knex, knowledge, as, stored, pat, bot } = await setup(context);
+  // Nearly full: 100 characters left of what a bot may know.
+  await knex("bot_knowledge").insert({
+    workspace_id: bot.workspace_id, bot_id: bot.id, title: "Book", kind: "text", text: "A book.", chars: KNOWLEDGE_LIMITS.bot - 100, state: "ready"
+  });
+  const sixty = "y".repeat(60);
+  const adds = await Promise.allSettled([knowledge.add(bot.id, { text: sixty }, as(pat)), knowledge.add(bot.id, { text: sixty }, as(pat))]);
+  assert.deepEqual(adds.map((add) => add.status).sort(), ["fulfilled", "rejected"]);
+  assert.equal(adds.find((add) => add.status === "rejected").reason.code, "bots_knowledge_full");
+  assert.deepEqual((await stored()).map((row) => row.chars), [KNOWLEDGE_LIMITS.bot - 100, 60]);
+});
+
+test("Knowledge: a text file too big to read says so, not that its kind can't be read", async (context) => {
+  const { knowledge, as, stored, dir, pat, bot } = await setup(context);
+  await writeFile(path.join(dir, "Huge.txt"), "");
+  await truncate(path.join(dir, "Huge.txt"), TEXT_FILE_LIMIT + 1);
+  await knowledge.add(bot.id, { file: "/files/bot/Knowledge/Huge.txt" }, as(pat));
+  await knowledge.indexer.runDue();
+  const [huge] = await stored();
+  assert.deepEqual([huge.state, huge.problem], ["failed", "This file is too big to read (over 32 MB). Split it into smaller files, or paste its text in parts."]);
 });

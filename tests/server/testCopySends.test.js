@@ -377,11 +377,13 @@ test("every Sedna change is made only from the live copy; a test copy checks it,
   // A test copy still refuses what the live one would: another team's message.
   await assert.rejects(SEDNA_ACTIONS["sedna_sort.tag"].run(sednaContext(TEST_COPY), { id: "1002", tag: "Fixtures" }), /isn't in any of the person's Sedna teams/u);
 
+  const made = {};
   for (const [id, args] of Object.entries(asked)) {
     const before = changes();
     const live = await logged(context, () => SEDNA_ACTIONS[id].run(sednaContext(LIVE), args));
     assert.deepEqual(live.lines, [], id);
-    assert.ok(changes() > before, `${id} changed Sedna`);
+    made[id] = changes() - before;
   }
+  assert.deepEqual(made, Object.fromEntries(Object.keys(asked).map((id) => [id, 1])), "each made its one change in Sedna");
   assert.deepEqual(fake.sent.map((entry) => entry.subject), ["Laycan", "Laycan question"]);
 });

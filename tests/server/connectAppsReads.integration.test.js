@@ -128,12 +128,13 @@ test("an app's card and the connect card read the catalogue, and at most the hom
   assert.deepEqual([shown.card.body.app, shown.card.body.button, shown.card.body.plugin.logo], ["Gmail", "Connect", "gmail"]);
   // The home's connected Gmail accounts and nothing else (JSKIT reads their hidden home column in a second statement).
   const sql = shown.reads.map((read) => read.sql);
-  assert.ok(sql.length >= 1 && sql.length <= 2 && sql.every((text) => /"plugin_accounts"/u.test(text)), `only the home's Gmail accounts are read:\n${sql.join("\n")}`);
+  assert.equal(sql.length, 2, `the accounts and their home column:\n${sql.join("\n")}`);
+  assert.ok(sql.every((text) => /"plugin_accounts"/u.test(text)), `only the home's Gmail accounts are read:\n${sql.join("\n")}`);
   assert.match(sql[0], /"plugin_id" = .*"status" = /u);
 
   await knex("plugin_accounts").where({ id: gmail }).update({ label: "lee@example.com" });
   shown = await suggest("Gmail", "read your mail");
-  assert.match(shown.result.error, /Gmail is already connected/u);
+  assert.equal(shown.result.error, "Gmail is already connected; use its tools.");
   assert.equal(shown.card, undefined);
 
   // Named by part of its name, and one Mercbot can't sign in to yet.
@@ -142,7 +143,7 @@ test("an app's card and the connect card read the catalogue, and at most the hom
   shown = await suggest("Todoist", "add buy milk");
   assert.deepEqual([shown.result.status, shown.card.body.button, shown.card.body.soon], ["card shown, not connectable yet", "Ask for it", true]);
   shown = await suggest("Basecamp", "list my projects");
-  assert.match(shown.result.error, /isn't one of the apps Mercbot connects to/u);
+  assert.equal(shown.result.error, "Basecamp isn't one of the apps Mercbot connects to; use its website in your browser if it has one.");
   assert.equal(shown.reads.length, 0, "an app that isn't in the catalogue reads nothing");
 });
 
@@ -228,7 +229,7 @@ test("a turn and the \"/\" picker list the person's skills without their instruc
   let offered = null;
   const pickerReads = await statementsDuring(knex, async () => { offered = await bots.skillsFor(alone, as); }, /user_skills/u);
   const own = offered.skills.filter((skill) => skill.own).map((skill) => skill.name);
-  assert.ok(own.includes("Skill 01") && own.includes("Skill 35"), "the picker offers every skill of theirs");
+  assert.deepEqual(own, Array.from({ length: 35 }, (_, index) => `Skill ${String(index + 1).padStart(2, "0")}`), "the picker offers every skill of theirs");
   const elsewhere = await bots.chat.sendMessage(kitchen, { text: `Please <@skill:u-${skills[0].id}>` }, as);
   assert.deepEqual(elsewhere.messages.at(-1).body.skills, [], "not kept in a Public chat");
   const picked = String(skills[2].id);

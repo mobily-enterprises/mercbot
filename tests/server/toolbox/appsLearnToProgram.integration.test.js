@@ -210,7 +210,9 @@ const RUNS = {
     testCode: ["from solution import *", "", "def test_doubles_three():", "    assert double(3) == 6, \"double(3) should be 6\""].join("\n"),
     right: "def double(n):\n    return n * 2",
     wrong: "def double(n):\n    return n",
-    unreadable: "def double(n)\n    return n * 2"
+    failed: "double(3) should be 6",
+    unreadable: "def double(n)\n    return n * 2",
+    unread: "expected ':' (line 1)."
   },
   JavaScript: {
     command: "cd lesson && node ../harness/run.js",
@@ -219,7 +221,9 @@ const RUNS = {
     testCode: "test(\"doubles three\", () => { expect(double(3)).toBe(6); });",
     right: "function double(n) { return n * 2; }",
     wrong: "function double(n) { return n; }",
-    unreadable: "function double(n) { return n * 2;"
+    failed: "expected 6, got 3",
+    unreadable: "function double(n) { return n * 2;",
+    unread: "Unexpected end of input."
   }
 };
 for (const [language, run] of Object.entries(RUNS)) {
@@ -236,14 +240,12 @@ for (const [language, run] of Object.entries(RUNS)) {
       readOnlyFiles: HARNESS,
       seconds: 30
     });
-    const right = await checked(run.right);
-    assert.equal(right.exitCode, 0, right.output);
-    assert.match(right.output, /doubles three/u);
-    const wrong = await checked(run.wrong);
-    assert.notEqual(wrong.exitCode, 0);
-    assert.match(wrong.output, /doubles three/u);
-    const unreadable = await checked(run.unreadable);
-    assert.notEqual(unreadable.exitCode, 0);
-    assert.match(unreadable.output, new RegExp(`${language} can't read the code`, "u"));
+    const said = async (code) => {
+      const { exitCode, output } = await checked(code);
+      return { exitCode, output };
+    };
+    assert.deepEqual(await said(run.right), { exitCode: 0, output: "✅ doubles three\n\n🎉 1 of 1 tests passed.\n" });
+    assert.deepEqual(await said(run.wrong), { exitCode: 1, output: `❌ doubles three: ${run.failed}\n\n0 of 1 tests passed.\n` });
+    assert.deepEqual(await said(run.unreadable), { exitCode: 1, output: `❌ ${language} can't read the code: ${run.unread}\n` });
   });
 }

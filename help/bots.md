@@ -192,7 +192,7 @@ The gallery at [/templates](/templates) is public, so you can browse it without 
 - a search box to **Search by bot, tag or creator**;
 - a few featured templates, then a section for each job area: Home and family, Personal, Small business, Sales, Marketing, Hiring and people, Operations and finance, Engineering and product, and Design and writing. **View all** shows a whole area.
 
-The gallery is curated: only the Mercbot team adds templates to it. Every template there starts by asking about you, and asks before it sends anything.
+The gallery is curated: only the Mercbot team adds templates to it. Every template there says what it does, starts on what you ask, and asks before it sends anything.
 
 ### Tested or not tested yet
 

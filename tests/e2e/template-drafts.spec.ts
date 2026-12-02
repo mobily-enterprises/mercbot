@@ -70,7 +70,10 @@ test("Add bots: Describe the bot you need, then Edit its template: Ask for chang
     const instructions = dialog.getByRole("textbox", { name: "Instructions" });
     await expect(dialog.getByRole("textbox", { name: "Tag" })).toHaveValue(first.tag);
     await expect(instructions).toHaveValue(first.instructions);
-    await expect(dialog.getByRole("textbox", { name: "Setup questions" })).toHaveValue(first.skills[0].instructions);
+    // Its Getting started skill (D-203): what the bot needs to know, learned as it works, never asked in an interview.
+    await expect(dialog.getByRole("heading", { name: "Getting started", exact: true })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "What it needs to know" })).toHaveValue(first.skills[0].instructions);
+    expect(first.skills[0].name).toBe("Getting started");
 
     // One call with the whole draft and the request; what changed is highlighted, word by word in the instructions.
     await dialog.getByRole("textbox", { name: "What should change?" }).fill("Feed the fish on Fridays too.");
@@ -160,7 +163,7 @@ test("Settings → Templates: Edit saves after its warning and records the chang
     description: "Keeps the pond clean.",
     greeting: "Hi {firstName}, I keep your pond clean.",
     instructions: "You keep the pond clean.",
-    skills: [{ name: "Setup interview", description: "What to ask first.", instructions: "1. Ask how big the pond is." }]
+    skills: [{ name: "Getting started", description: "What the bot needs to know and when it asks.", instructions: "There is no interview.\n\n- How big the pond is: ask once, just before the first plan that needs it." }]
   };
   const bot = await makeBot(page, `Pond ${stamp()}`, { draft: body });
   const botIds = [bot.id];

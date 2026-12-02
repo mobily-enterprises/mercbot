@@ -448,3 +448,25 @@ test("a watch's run is its bot's in its chat, as the person who made it", async 
     [["watch", "Watch: New deals", h.botId, h.chatBotId, robinId]]
   );
 });
+
+test("a watch on a private table reads its changes as the person who made it, who must be able to read them", async (context) => {
+  const h = await watchedHome(context, "apps-watch-private-table");
+  const robinId = await anotherPerson(h.knex);
+  // Only the home's owners and admins see deals (D-138); Pat owns the home, Robin isn't one of them.
+  await h.knex("workspace_memberships").insert({ workspace_id: h.workspaceId, user_id: h.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  await h.apps.registry.chooseAccess(h.person, "deals", { read: "managers", change: "managers" }, h.options);
+  await assert.rejects(
+    h.watches.create({ chatBotId: h.chatBotId, createdBy: robinId }, { name: "Robin's", ...NEW_DEALS }, h.memberOptions(robinId, h.workspace)),
+    (error) => error.statusCode === 403 && error.code === "apps_table_private"
+  );
+  await earlierTransactionsEnded(h.knex);
+  await h.watches.create({ chatBotId: h.chatBotId, createdBy: Number(h.userId) }, { name: "Pat's", ...NEW_DEALS }, h.options);
+  await h.apps.gate.create(h.ctx(h.person), "deals", { title: "A big one" });
+  await earlierTransactionsEnded(h.knex);
+  while (await h.watches.evaluateOnce());
+
+  const jobs = await h.knex("app_jobs").where({ workspace_id: h.workspaceId }).select("title", "prompt");
+  assert.deepEqual(jobs.map((job) => job.title), ["Watch: Pat's"]);
+  assert.match(jobs[0].prompt, /fired for 1 change\b/u);
+  assert.match(jobs[0].prompt, /A big one/u);
+});

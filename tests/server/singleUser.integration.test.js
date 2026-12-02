@@ -179,7 +179,7 @@ test("a person's own copy opens with its key, and refuses whatever breaks a rule
   assert.match(keyCookie, /Path=\//u);
   let cookies = cookiesOf(opened);
   assert.equal(cookies.mercbot_key, key);
-  assert.ok(Object.keys(cookies).length > 1, "JSKIT's session cookies come with it");
+  assert.deepEqual(Object.keys(cookies).sort(), ["jskit_local_access_token", "jskit_local_refresh_token", "mercbot_key"], "JSKIT's session cookies come with it");
   const session = await send(port, { url: "/api/session", headers: { cookie: cookieHeader(cookies) } });
   assert.equal(session.status, 200);
   const signedIn = JSON.parse(session.body);
@@ -239,7 +239,7 @@ test("a person's own copy opens with its key, and refuses whatever breaks a rule
   // A session that ran out: the key's cookie alone signs the person in again, for this very request.
   const again = await send(port, { url: "/api/session", headers: { cookie: `mercbot_key=${key}` } });
   assert.equal(JSON.parse(again.body).authenticated, true);
-  assert.ok(Object.keys(cookiesOf(again)).some((name) => name !== "mercbot_key"), "with new session cookies");
+  assert.deepEqual(Object.keys(cookiesOf(again)).sort(), ["_csrf", "jskit_local_access_token", "jskit_local_refresh_token"], "with new session cookies and CSRF secret");
 
   // Vibe64's Preview opens the copy with its key too (tools/preview-identity, given the copy's data folder), as its one
   // person, and closes it again.

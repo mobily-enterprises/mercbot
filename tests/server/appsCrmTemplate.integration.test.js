@@ -40,7 +40,7 @@ test("an app on the old the CRM takes the new template and keeps every record wh
   assert.deepEqual(await read(), before, "every record exactly as it was");
   const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
   const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
-  assert.equal((await query("pipeline", "crm_contacts_shown")).length >= 1, true);
-  assert.deepEqual((await shown("deals", "deals_shown", "title")).filter((title) => title === "Refresh"), ["Refresh"]);
+  assert.deepEqual((await query("pipeline", "crm_contacts_shown")).map((row) => [row.contact?.label, row.stage, row.value]), [["Ana", "Qualified", 1000]]);
+  assert.deepEqual(await shown("deals", "deals_shown", "title"), ["Refresh"]);
   assert.deepEqual(await shown("contact", "deals_shown", "title", { id: String(ana.id) }), ["Refresh"]);
 });
