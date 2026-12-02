@@ -7906,3 +7906,15 @@ calendars, an all-day event, a calendar since unlinked, a refused channel asked 
   never reads a repository, even one its configuration names, so tests never reach GitHub
   (`appsCatalogue.integration.test.js`). The apps in `packages/apps/templates/` stay the fallback; a change to an app
   is made in the repository, and copied back here now and then.
+
+## D-219 — The Calendar app's sync reads a page's links at once, and two syncs of one calendar never meet (2026-12-02)
+*Amends D-217, from the Data pass.*
+
+- **One read a page.** `syncOne` reads a page's links in one call (`external_id in params.ids`, at most 50) and finds
+  each event's by its Google id, so an event costs two record calls at most, not three; the room a page needs is
+  `calls + 2 * pageSize + 3`. `sync_calendars` answers `{ changed, recordCalls }`: its template test holds a 50-event
+  page to 105 record calls (failing with the per-event lookup).
+- **One sync of a calendar at a time.** A button's or job's run is one transaction (D-140). `syncOne` first writes the
+  calendar's row (`sync_started`, a new time each run, so the write is never skipped) and reads it again, so a second
+  sync of the same calendar, on another server, waits on that row until the first run ends and then reads its links
+  and tokens: the same events are never made twice.
