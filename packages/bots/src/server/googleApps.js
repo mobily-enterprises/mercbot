@@ -123,6 +123,7 @@ export async function listCalendars(key) {
     ...(calendar.primary ? { primary: true } : {}),
     timeZone: calendar.timeZone,
     access: calendar.accessRole,
+    ...(calendar.backgroundColor ? { colour: calendar.backgroundColor } : {}),
     ...(calendar.selected === false ? { hidden: true } : {})
   }));
 }

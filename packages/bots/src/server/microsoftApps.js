@@ -36,10 +36,13 @@ async function call(key, url, options = {}) {
       }
     );
   }
-  // An answer with no words of its own is said plainly, never as its bare status code.
+  // An answer with no words of its own is said plainly, never as its bare status code; the status stays on the error
+  // for a caller that reads it (a delta link Graph forgot is 410).
   if (!response.ok) {
-    throw new ConnectedAppError(body.error?.message ||
+    const refused = new ConnectedAppError(body.error?.message ||
       (response.status >= 500 ? "Microsoft had a problem just now. Try again in a few minutes." : "Microsoft refused this without saying why."));
+    refused.status = response.status;
+    throw refused;
   }
   return body;
 }
@@ -114,14 +117,92 @@ export async function calendarEvents(key, { from, to, timeZone }) {
 
 /** The calendars the person has, with whose they are and whether they may change them (D-42). */
 export async function listCalendars(key) {
-  const { value = [] } = await call(key, "/calendars?$select=id,name,isDefaultCalendar,canEdit,owner");
+  const { value = [] } = await call(key, "/calendars?$select=id,name,isDefaultCalendar,canEdit,owner,hexColor");
   return value.map((calendar) => ({
     id: calendar.id,
     name: calendar.name,
     ...(calendar.isDefaultCalendar ? { primary: true } : {}),
     owner: calendar.owner?.address,
-    access: calendar.canEdit ? "writer" : "reader"
+    access: calendar.canEdit ? "writer" : "reader",
+    ...(calendar.hexColor ? { colour: calendar.hexColor } : {})
   }));
+}
+
+// Graph's subscriptions are the account's, not under /me.
+const SUBSCRIPTIONS = "https://graph.microsoft.com/v1.0/subscriptions";
+// Graph keeps a calendar's subscription at most 4230 minutes; asked for a little less, renewed before it ends.
+const SUBSCRIPTION_MINUTES = 4200;
+// The stretch a delta read follows (Graph's calendarView delta needs one): a month back, two years ahead.
+const DELTA_BACK_DAYS = 30;
+const DELTA_AHEAD_DAYS = 730;
+/** An Outlook time (UTC, no offset, as `IN_UTC` asks) as an app keeps it: the day for an all-day event, else the moment. */
+const syncedTime = (time, allDay) => (allDay ? String(time?.dateTime || "").slice(0, 10) : time?.dateTime ? `${time.dateTime.slice(0, 19)}Z` : "");
+/** One Outlook event as an app keeps it in sync (D-246), in the shape Google's `calendarChanges` gives. */
+const synced = (event) => (event["@removed"]
+  ? { id: event.id, etag: "", cancelled: true, title: "", start: "", end: "", location: "", description: "" }
+  : {
+      id: event.id,
+      etag: event["@odata.etag"] || event.changeKey || "",
+      cancelled: event.isCancelled === true,
+      title: event.subject || "",
+      start: syncedTime(event.start, event.isAllDay),
+      end: syncedTime(event.end, event.isAllDay),
+      location: event.location?.displayName || "",
+      description: event.bodyPreview || ""
+    });
+
+/**
+ * One page of what changed in an Outlook calendar (D-246), as Google's `calendarChanges` answers: with no token, its events
+ * from a month back to two years ahead (Graph's calendarView delta); `pageToken` is the page Graph named next
+ * (`@odata.nextLink`), `syncToken` the link to ask from next time (`@odata.deltaLink`). `expired` when Graph forgot it
+ * (410): the app reads it all again.
+ */
+export async function calendarChanges(key, { calendarId, syncToken = "", pageToken = "", pageSize = 50 }) {
+  const size = Math.min(Math.max(Number(pageSize) || 50, 1), 250);
+  const now = Date.now();
+  const window = new URLSearchParams({
+    startDateTime: new Date(now - DELTA_BACK_DAYS * 86400000).toISOString(),
+    endDateTime: new Date(now + DELTA_AHEAD_DAYS * 86400000).toISOString()
+  });
+  const url = pageToken || syncToken || `/calendars/${encodeURIComponent(calendarId)}/calendarView/delta?${window}`;
+  let answer;
+  try {
+    answer = await call(key, url, { headers: { prefer: `odata.maxpagesize=${size}, ${IN_UTC.prefer}` } });
+  } catch (error) {
+    if (error?.status === 410) return { expired: true, events: [], nextPageToken: "", syncToken: "" };
+    throw error;
+  }
+  return {
+    expired: false,
+    events: (answer.value || []).map(synced),
+    nextPageToken: answer["@odata.nextLink"] || "",
+    syncToken: answer["@odata.nextLink"] ? "" : answer["@odata.deltaLink"] || ""
+  };
+}
+
+/**
+ * Asks Graph to tell `address` when an Outlook calendar's events change (D-246): a subscription whose `clientState` is
+ * the token each notice must carry, for up to SUBSCRIPTION_MINUTES. Graph first checks the address answers its
+ * validation token. Answers as Google's `watchCalendar`: the subscription's id, what it watches and when it ends.
+ */
+export async function watchCalendar(key, { calendarId, address, channelToken }) {
+  const answer = await call(key, SUBSCRIPTIONS, {
+    method: "POST",
+    body: JSON.stringify({
+      changeType: "created,updated,deleted",
+      notificationUrl: address,
+      resource: `/me/calendars/${calendarId}/events`,
+      expirationDateTime: new Date(Date.now() + SUBSCRIPTION_MINUTES * 60000).toISOString(),
+      clientState: channelToken
+    })
+  });
+  return { channelId: answer.id, resourceId: answer.resource || "", ends: answer.expirationDateTime ? new Date(answer.expirationDateTime).toISOString() : "" };
+}
+
+/** Ends a subscription watchCalendar made. */
+export async function stopWatching(key, { channelId }) {
+  await call(key, `${SUBSCRIPTIONS}/${encodeURIComponent(channelId)}`, { method: "DELETE" });
+  return { stopped: true };
 }
 
 /** The occurrences of a repeating event between two local times, in the person's zone. */

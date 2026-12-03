@@ -455,3 +455,63 @@ test("a connected app's refusals give the person their own words: switched off, 
   assert.equal(await said(connectedKey(app(), ["gmail"], "Gmail")),
     "Several Gmail accounts are connected, and this didn't say which one to use. Ask the bot again, naming the account.");
 });
+
+// The calendar layer (D-246): an Outlook calendar kept in sync as a Google one is, in the same shapes, so an app treats
+// both alike. Graph's calendarView delta reads a window a page at a time (`@odata.nextLink`), ends with the
+// `@odata.deltaLink` to ask from next time, marks a removed event `@removed`, and answers 410 when it forgot the link.
+test("an Outlook calendar's changes come a page at a time from its delta link, as a Google calendar's do", async (context) => {
+  const next = "https://graph.microsoft.com/v1.0/me/calendars/cal-1/calendarView/delta?$skiptoken=p2";
+  const delta = "https://graph.microsoft.com/v1.0/me/calendars/cal-1/calendarView/delta?$deltatoken=t1";
+  const calls = fakeGoogle(context, {
+    "$deltatoken=old": [410, { error: { code: "SyncStateNotFound", message: "The sync state was not found." } }],
+    "$skiptoken=p2": [200, { value: [{ id: "o2", "@removed": { reason: "deleted" } }], "@odata.deltaLink": delta }],
+    "$deltatoken=t1": [200, { value: [], "@odata.deltaLink": delta }],
+    "/calendars/cal-1/calendarView/delta?startDateTime": [200, {
+      value: [
+        { id: "o0", "@odata.etag": "W/\"0\"", subject: "Fair", isAllDay: true, start: { dateTime: "2030-03-01T00:00:00.0000000" }, end: { dateTime: "2030-03-02T00:00:00.0000000" }, location: { displayName: "Park" }, bodyPreview: "Bring hats" },
+        { id: "o1", "@odata.etag": "W/\"1\"", subject: "Dentist", start: { dateTime: "2030-03-04T15:00:00.0000000" }, end: { dateTime: "2030-03-04T15:30:00.0000000" }, isCancelled: false }
+      ],
+      "@odata.nextLink": next
+    }]
+  });
+  const first = await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", pageSize: 20 });
+  assert.deepEqual(first, {
+    expired: false,
+    nextPageToken: next,
+    syncToken: "",
+    events: [
+      { id: "o0", etag: "W/\"0\"", cancelled: false, title: "Fair", start: "2030-03-01", end: "2030-03-02", location: "Park", description: "Bring hats" },
+      { id: "o1", etag: "W/\"1\"", cancelled: false, title: "Dentist", start: "2030-03-04T15:00:00Z", end: "2030-03-04T15:30:00Z", location: "", description: "" }
+    ]
+  });
+  assert.match(calls[0].url, /startDateTime=.+&endDateTime=/u, "a window, as Graph's delta asks");
+  const last = await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", pageToken: next });
+  assert.deepEqual([last.nextPageToken, last.syncToken, last.events.map((event) => [event.id, event.cancelled])], ["", delta, [["o2", true]]]);
+  assert.deepEqual((await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: delta })).events, []);
+  assert.deepEqual(await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: delta.replace("t1", "old") }), { expired: true, events: [], nextPageToken: "", syncToken: "" });
+  assert.ok(calls.every((entry) => entry.auth === "Bearer key-1"));
+});
+
+test("an app asks Outlook for a calendar's notices at its webhook, and stops them", async (context) => {
+  const calls = fakeGoogle(context, {
+    "/v1.0/subscriptions/sub-1": [200, {}],
+    "/v1.0/subscriptions": [201, { id: "sub-1", resource: "/me/calendars/cal-1/events", expirationDateTime: "2030-03-04T00:00:00Z" }]
+  });
+  const watch = await microsoft.watchCalendar(appKey("key-1"), { calendarId: "cal-1", address: "https://copy.test/api/hooks/1.x", channelId: "ch-1", channelToken: "secret-1" });
+  assert.deepEqual(watch, { channelId: "sub-1", resourceId: "/me/calendars/cal-1/events", ends: "2030-03-04T00:00:00.000Z" });
+  assert.equal(calls[0].url, "https://graph.microsoft.com/v1.0/subscriptions");
+  const { expirationDateTime, ...asked } = calls[0].body;
+  assert.deepEqual(asked, { changeType: "created,updated,deleted", notificationUrl: "https://copy.test/api/hooks/1.x", resource: "/me/calendars/cal-1/events", clientState: "secret-1" });
+  assert.ok(Date.parse(expirationDateTime) - Date.now() <= 4230 * 60000, "within Graph's most for calendar events");
+  assert.deepEqual(await microsoft.stopWatching(appKey("key-1"), { channelId: "sub-1", resourceId: "/me/calendars/cal-1/events" }), { stopped: true });
+  assert.deepEqual([calls[1].method, calls[1].url], ["DELETE", "https://graph.microsoft.com/v1.0/subscriptions/sub-1"]);
+});
+
+test("each provider's calendars come with their own colour, for the picker", async (context) => {
+  fakeGoogle(context, {
+    "googleapis.com/calendar/v3/users/me/calendarList": [200, { items: [{ id: "a@x", summary: "Family", backgroundColor: "#9fe1e7", accessRole: "owner", timeZone: "Australia/Perth" }] }],
+    "graph.microsoft.com/v1.0/me/calendars": [200, { value: [{ id: "cal-1", name: "Work", hexColor: "#e74856", isDefaultCalendar: true, canEdit: true, owner: { address: "ana@example.com" } }] }]
+  });
+  assert.equal((await google.listCalendars(appKey("g")))[0].colour, "#9fe1e7");
+  assert.equal((await microsoft.listCalendars(appKey("m")))[0].colour, "#e74856");
+});

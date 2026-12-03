@@ -180,6 +180,34 @@ test("calendar_info's sync calls reach the named Google account, and say what a 
     "/calendar/v3/channels/stop"
   ]);
 });
+// The calendar layer (D-246): the same sync calls reach an Outlook account, through Graph, in the same shapes.
+test("calendar_info's sync calls reach a named Outlook account as they reach a Google one", async (context) => {
+  const calls = fakeApi(context, {
+    "/calendarView/delta": [200, { value: [{ id: "o1", "@odata.etag": "W/\"1\"", subject: "Swim", start: { dateTime: "2030-03-05T07:00:00.0000000" }, end: { dateTime: "2030-03-05T08:00:00.0000000" } }], "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/delta-next" }],
+    "/v1.0/subscriptions/sub-1": [200, {}],
+    "/v1.0/subscriptions": [201, { id: "sub-1", resource: "/me/calendars/cal-9/events", expirationDateTime: "2030-03-12T00:00:00Z" }]
+  });
+  const integrations = {
+    reachableAccounts: async () => [
+      { id: "1", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" },
+      { id: "2", pluginId: "outlook", name: "", label: "pat@work.example", status: "connected" }
+    ],
+    connections: { accessToken: async () => accessOf("k") }
+  };
+  const { tools } = buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT }));
+  const info = (input) => tools.calendarInfo.execute({ account: "pat@work.example", calendarId: "cal-9", timezone: "UTC", ...input });
+  assert.deepEqual(await info({ action: "changes" }), {
+    account: "pat@work.example",
+    expired: false,
+    events: [{ id: "o1", etag: "W/\"1\"", cancelled: false, title: "Swim", start: "2030-03-05T07:00:00Z", end: "2030-03-05T08:00:00Z", location: "", description: "" }],
+    nextPageToken: "",
+    syncToken: "https://graph.microsoft.com/v1.0/me/delta-next"
+  });
+  assert.deepEqual(await info({ action: "watch", address: "https://copy.test/api/hooks/1.x", channelId: "ch-1", channelToken: "secret" }), { account: "pat@work.example", channelId: "sub-1", resourceId: "/me/calendars/cal-9/events", ends: "2030-03-12T00:00:00.000Z" });
+  assert.deepEqual(await info({ action: "stop", channelId: "sub-1", resourceId: "/me/calendars/cal-9/events" }), { account: "pat@work.example", stopped: true });
+  assert.ok(calls.filter((url) => !url.includes("/calendarList")).every((url) => url.startsWith("https://graph.microsoft.com/")), "no Google calendar was read or watched");
+});
+
 // An app keeping a Google calendar in sync (D-215) opens and stops Google's notices from its scripts; a bot never does,
 // so no chat can point a calendar's notices at an address of its choosing or stop the app's own.
 test("a bot's calendar tool has no watch or stop: those are an app's scripts' alone", () => {

@@ -114,8 +114,8 @@ export function buildCalendarTools({
   // The rest of reading calendars (D-42): the calendars themselves, one event, the occurrences of
   // a repeating one, the person's busy and free times, and events found by words. Each action is
   // its own switch in Connect apps ("calendar_info.availability").
-  // And, for an app keeping a Google calendar in sync (D-214): what changed since a sync token, and starting or stopping
-  // the notices Google sends the app's webhook (D-213); none changes the calendar's events.
+  // And, for an app keeping a Google or Outlook calendar in sync (D-214, D-246): what changed since a sync token, and
+  // starting or stopping the notices the provider sends the app's webhook (D-213); none changes the calendar's events.
   // `watch` and `stop` are an app's scripts' alone (built with no chat): a bot never points a calendar's notices at an
   // address of its choosing, nor stops the app's own.
   const scriptsOnly = conversationId === null ? [] : ["watch", "stop"];
@@ -216,9 +216,10 @@ export function buildCalendarTools({
         return failed(error);
       }
     }
-    // A Google calendar's sync calls (D-214), for an app's scripts: one Google account, by its address.
+    // A calendar's sync calls (D-214, D-246), for an app's scripts: one Google or Outlook account, by its address, each
+    // provider answering in the same shapes, so an app keeps either in sync alike.
     async function syncCall(app, action, { calendarId, wanted, syncToken, pageToken, address, channelId, channelToken, resourceId }) {
-      const entry = await connectedKey(app, ["google-calendar"], "calendar", wanted);
+      const entry = await connectedKey(app, Object.keys(CALENDARS), "calendar", wanted);
       const calendar = CALENDARS[entry.pluginId];
       if (action === "changes") return calendar.calendarChanges(entry.key, { calendarId, syncToken, pageToken });
       if (action === "watch") {
