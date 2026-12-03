@@ -156,9 +156,11 @@ export function createAppCatalogue({
   now = Date.now
 }) {
   const named = () => (env.APP_ENV === "test" ? null : repositoryOf(config));
-  // When each app was last read, and the list; the reads in progress, so one app is read once at a time.
+  // When each app was last read, and the list; the reads in progress, so one app is read once at a time; the apps whose
+  // read has finished at least once, whatever came of it.
   const readAt = new Map();
   const reading = new Map();
+  const settled = new Set();
 
   async function read(url, as = "json") {
     const headers = { accept: as === "json" ? "application/vnd.github+json" : "*/*", "user-agent": "mercbot" };
@@ -194,7 +196,10 @@ export function createAppCatalogue({
         readAt.set(key, now());
         reading.set(key, readApp(repository, key)
           .catch((error) => warn(`The ready-made app ${key} couldn't be read`, { error: String(error.message || error) }))
-          .finally(() => reading.delete(key)));
+          .finally(() => {
+            reading.delete(key);
+            settled.add(key);
+          }));
       }
       return reading.get(key);
     }));
@@ -222,9 +227,17 @@ export function createAppCatalogue({
     scriptChecks.close();
   }
 
+  /**
+   * Whether this server knows the version of `key` it should offer (Has updates): its read from the repository has
+   * finished, or none is named. Until then the version here may be only the one Mercbot shipped with, older than the
+   * repository's that an app already has (D-221); a failed read leaves the shipped one, which is then the one to offer.
+   */
+  const known = (key) => !named() || settled.has(key);
+
   return Object.freeze({
     freshen,
     freshenGallery,
+    known,
     close
   });
 }

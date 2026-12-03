@@ -246,7 +246,7 @@ Templates improve over time, but an app you installed never changes by itself: y
 - **An app you haven't changed:** press **Has updates!**, then **Update**. It moves to the new version for everyone in the home, keeping all its records, and it uses no AI. If the update can't go through (its records can't come along, or it doesn't fit your home as it is), nothing changes: you're told why, the Builder takes over in its chat for the app, and **Has updates!** stays, so you can press **Update** again once it's sorted out.
 - **An app you've changed (a fork):** the update has to be merged with your changes, in two steps. **Explore the differences** opens your chat with the Builder, which compares your app with the new version and explains what would change and how, changing nothing. If you want it, say so: the Builder applies it as a draft, keeping your changes, and your app keeps working as it is until you preview the draft and press **Publish**. Both steps are AI work, counted in **Spending**, applying more than exploring.
 
-**Update all**, at the top of **My BotApps**, updates every app you haven't changed at once, and names any that couldn't be updated: open its **Has updates!** to see why. Apps you've changed keep their own **Has updates!**.
+**Update all**, at the top of **My BotApps** for owners and admins whenever an app has an update, updates every app you haven't changed at once, and names any that couldn't be updated: open its **Has updates!** to see why. Apps you've changed keep their own **Has updates!**.
 
 You can also ask the Builder at any time, for example "Is my CRM up to date with its template?".
 

@@ -118,6 +118,22 @@ test("the gallery reads the repository's list: an app new there joins the ready-
   assert.equal(reads.filter((url) => url.includes("/contents/")).length, 1, "the list is kept a few minutes too");
 });
 
+// Whether this server can tell an app is behind (registerRoutes' Has updates): once its read from the repository has
+// finished, whatever came of it (a failed read leaves the apps Mercbot shipped with, D-221); with no repository, always.
+test("an app is known once this server's read of it has finished, a failed read too, and always with no repository", async () => {
+  restore();
+  const { catalogue } = catalogueOf({ files: { todos: bundled("todos") } });
+  const down = catalogueOf({ files: {}, down: true });
+  const none = catalogueOf({ files: {} }, { config: {} });
+  const reading = catalogue.freshen(["todos"]);
+  const whileReading = catalogue.known("todos");
+  await Promise.all([reading, down.catalogue.freshen(["contacts"])]);
+  assert.deepEqual(
+    [whileReading, catalogue.known("todos"), catalogue.known("contacts"), down.catalogue.known("contacts"), none.catalogue.known("todos")],
+    [false, true, false, true, true]
+  );
+});
+
 test("with no repository, or on a test copy, nothing is ever read", async () => {
   restore();
   const none = catalogueOf({ files: {} }, { config: {} });

@@ -87,7 +87,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   address only), `appCatalogue.js` reads an app's `templates/<key>.json` (raw, 512 KB at most) when an app made from it
   is opened or the apps list is read, and the repository's list when the gallery is. An app whose version differs and
   passes every check the bundled apps pass takes that one app's place (`useTemplate`, in place); a failing or
-  unreachable file changes nothing and is logged. Reads are kept 5 minutes per server; a test copy never reads. Unset,
+  unreachable file changes nothing and is logged. Has updates (`templateUpdate`) is offered only once this server's read
+  of the app has finished (`known`), so a server just started never offers an app an update back to the shipped one. Reads are kept 5 minutes per server; a test copy never reads. Unset,
   `BUNDLED_TEMPLATES` are the apps. (`app_catalogues` and `app_catalogue_claims` are unused, to be dropped.)
 - **Update all (D-221):** `POST /api/w/:home/apps/template-update-all`, owners and admins: each app with an update that
   isn't a fork takes it (`takeTemplateUpdate`); the answer lists each app, updated or with its problem. It and the

@@ -11,10 +11,15 @@ import { UpdateDoesntFit, templateVersionNow, updateFromTemplate } from "./templ
 // update (the owner, 30 Nov: "Why am I not getting the ability to just update?"). The home's Builder steps in by itself:
 // the person is told, and the Builder's chat for the app gets the failure, to explain it and finish by hand.
 
-/** An app as the home sees it, with whether its template has improved since it was made or last updated (`templateUpdate`). */
-export function withTemplateState(app) {
+/**
+ * An app as the home sees it, with whether its template has improved since it was made or last updated (`templateUpdate`):
+ * only once `known` says this server has the template's version to offer (appCatalogue.js known, D-221).
+ * @param {object} app
+ * @param {(templateKey: string) => boolean} [known]
+ */
+export function withTemplateState(app, known = () => true) {
   const version = app.templateKey ? templateVersionNow(app.templateKey) : null;
-  return { ...app, templateUpdate: Boolean(version && version !== app.templateVersion) };
+  return { ...app, templateUpdate: Boolean(version && version !== app.templateVersion && known(app.templateKey)) };
 }
 
 /**

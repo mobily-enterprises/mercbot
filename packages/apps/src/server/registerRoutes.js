@@ -128,7 +128,7 @@ async function updateEveryApp({ apps, takeTemplateUpdate, catalogue }, ctx, trie
   const tried = new Set([triedSlugs].flat().filter((slug) => typeof slug === "string"));
   const following = (await apps.list({}, ctx.options)).apps.filter((app) => app.templateKey && !app.forked && !tried.has(app.slug));
   await catalogue.freshen(following.map((app) => app.templateKey));
-  const due = following.map(withTemplateState).filter((app) => app.templateUpdate);
+  const due = following.map((app) => withTemplateState(app, catalogue.known)).filter((app) => app.templateUpdate);
   const results = [];
   const started = Date.now();
   for (const app of due) {
@@ -173,6 +173,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     return shown.map((entry, index) => ({ ...entry, canChange: changes[index] }));
   };
   const body = (request) => request.body || {};
+  // Has updates shows once this server has read the app's template from the BotApps repository (D-221).
+  const templateState = (app) => withTemplateState(app, catalogue.known);
   // What a screen asks of its app: never the app itself (`loaded`) or a saved test's row (`testRow`), which only the server's
   // own callers hand on, so a browser can't send a definition, tables or settings (an email switch, D-137) of its own making.
   const screenAsk = (request) => {
@@ -188,7 +190,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     // Each app made from a template is read from the BotApps repository (D-221): an update shows once read.
     void catalogue.freshen(listed.apps.map((app) => app.templateKey).filter(Boolean));
     const builder = await apps.builder(ctx.options, seen);
-    return { ...listed, apps: listed.apps.map(withTemplateState), builder, canManage: ctx.canManage };
+    return { ...listed, apps: listed.apps.map(templateState), builder, canManage: ctx.canManage };
   }));
   const builderNow = async (_request, ctx) => ({ builder: await apps.builder(ctx.options), canManage: ctx.canManage });
   router.register("GET", `${base}/builder`, home, handle(builderNow));
@@ -232,7 +234,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     const [theme, changeable, functions, copyUpdates, people, timeZone, bot, botChat, details] =
       await openReads(appsRuntime, withCanChange, request, ctx, { app, definition, tables });
     return {
-      app: withTemplateState(app),
+      app: templateState(app),
       version,
       // An app's own files for its programs (D-146) stay on the server: the screens show their names only.
       definition: definition?.computer?.files

@@ -4,7 +4,7 @@ import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js
 import { WEBHOOK_BODY_LIMIT, WebhookError } from "../../packages/apps/src/server/appWebhooks.js";
 import { BUNDLED_TEMPLATES, __testables, templateVersionOf, useTemplate } from "../../packages/apps/src/server/templates.js";
 // The BotApps repository's reads (D-216): none here.
-const QUIET_CATALOGUE = Object.freeze({ freshen: async () => {}, freshenGallery: async () => {} });
+const QUIET_CATALOGUE = Object.freeze({ freshen: async () => {}, freshenGallery: async () => {}, known: () => true });
 
 // Every member sees every app and view and changes every table (D-66): the routes that chose who may
 // are gone, so their addresses answer 404 like any address with no route. Every apps route needs
@@ -185,7 +185,7 @@ test("a screen's query, button, move and link choices never take an app the brow
 // Has updates does for one. Only owners and admins; a fork is left out, and an update that fails says why while the
 // others go on. Opening the apps list asks the BotApps repository about each app made from a template, never waiting;
 // updating waits for it (`read`, the repository's answer, a stand-in).
-function updateAllRoutes(listed, take, read = () => {}) {
+function updateAllRoutes(listed, take, read = () => {}, known = () => true) {
   const taken = [];
   const asked = [];
   const freshened = [];
@@ -194,7 +194,7 @@ function updateAllRoutes(listed, take, read = () => {}) {
     starterApps: { ensure: async () => {} },
     apps: { list: async () => ({ apps: listed }), find: async (slug) => listed.find((app) => app.slug === slug), builder: async () => null }
   };
-  const catalogue = { freshen: async (keys) => { freshened.push(...keys); read(keys); }, freshenGallery: async () => {} };
+  const catalogue = { freshen: async (keys) => { freshened.push(...keys); read(keys); }, freshenGallery: async () => {}, known };
   const handlers = new Map();
   registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), catalogue });
   async function call(key, permissions, params = {}, sent = undefined) {
@@ -257,6 +257,17 @@ test("opening the apps list asks the repository about each app made from a templ
   const { call, taken, freshened } = updateAllRoutes([APP("study", "study"), APP("own", null)], () => ({ updated: true }));
   await call("GET /api/w/:workspaceSlug/apps", ["workspace.settings.update"]);
   assert.deepEqual([freshened, taken], [["study"], []]);
+});
+
+// Until this server has read an app's version from the repository, it can't tell whether the app is behind: an app
+// already on the repository's newer version would show Has updates back to the version this server shipped with.
+test("the apps list offers an app's update only once this server has read the app from the repository", async () => {
+  let read = false;
+  const { call } = updateAllRoutes([APP("study", "study")], () => ({ updated: true }), () => {}, (key) => key === "study" && read);
+  const before = await call("GET /api/w/:workspaceSlug/apps", ["workspace.settings.update"]);
+  read = true;
+  const after = await call("GET /api/w/:workspaceSlug/apps", ["workspace.settings.update"]);
+  assert.deepEqual([before.body.apps[0].templateUpdate, after.body.apps[0].templateUpdate], [false, true]);
 });
 
 // A server just started has only the apps it shipped with until it reads the repository: an app already on the

@@ -8169,6 +8169,11 @@ launched", and "update all — but work the right way".*
   already on the repository's version showed Has updates back to the shipped one, and Update all moved it back. Update
   and Update all now read the repository's version of each app and wait for it before deciding. Only when the
   repository can't be read at that moment does a server go by the apps it shipped with.
+- **Has updates waits for the repository too** (review of D-221, 3 Dec 2026). The apps list and an app's page don't wait
+  for the read they start, so a server just started still offered an app already on the repository's version an
+  update back to the shipped one. Each server now offers an app's update only once its read of that app has finished
+  (`appCatalogue.js known`; a failed read counts, and leaves the shipped version), so the update shows from the next
+  read of the list. Proved by `appsCatalogue.test.js` and `appsMemberRoutes.test.js`.
 - **Update all works in rounds** (review, 3 Dec 2026). Pressed on a home with 50 apps to update, it took more than a
   minute in one request, longer than a proxy waits, so the page said it failed while it worked. Each request now starts
   updates for about 20 seconds and answers how many are `remaining`; the page asks again, sending the slugs it has
