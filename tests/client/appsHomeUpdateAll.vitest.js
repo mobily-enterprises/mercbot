@@ -4,7 +4,7 @@ import { bareMount } from "./bareMount.js";
 
 // Update all (D-221): owners and admins update every app with an update at once; a forked app keeps its own Has
 // updates, and one that couldn't be updated is named. The apps routes are stand-ins.
-const calls = vi.hoisted(() => ({ canManage: true, updates: 0, results: [], rounds: null, tried: [] }));
+const calls = vi.hoisted(() => ({ canManage: true, updates: 0, results: [], rounds: null, tried: [], lists: 0 }));
 vi.mock("vue-router", () => ({ useRoute: () => ({ params: { workspaceSlug: "home" }, query: {} }), useRouter: () => ({ replace: () => {}, push: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));
@@ -19,7 +19,7 @@ vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", () => ({ defaul
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (error, fallback) => error?.message || fallback,
   appsApi: {
-    list: async () => ({
+    list: async () => (calls.lists += 1, {
       apps: [
         { id: "1", slug: "study", name: "Study", templateUpdate: true },
         { id: "2", slug: "mine", name: "Mine", templateUpdate: true, forked: true },
@@ -78,11 +78,43 @@ describe("Update all", () => {
     page.unmount();
   });
 
+  // The server answers `{ updated: false }` alone for an app another update was taking at that moment (templateFollow.js
+  // claim): it isn't one that failed.
+  it("names only the apps whose update failed, not one another update was already taking", async () => {
+    const page = bareMount(AppsHome);
+    await settle();
+    calls.results = [{ slug: "a", name: "A", updated: true }, { slug: "b", name: "B", updated: false, forked: false }];
+    await page.setup.updateAll();
+    expect([page.setup.snackbar.text, page.setup.snackbar.color, page.setup.snackbarTimeout]).toEqual(["1 app is on its new version.", undefined, 3000]);
+    page.unmount();
+  });
+
+  it("says no app could be updated when each one failed, naming them", async () => {
+    const page = bareMount(AppsHome);
+    await settle();
+    calls.results = [{ slug: "a", name: "A", updated: false, failed: true }, { slug: "b", name: "B", updated: false, problem: "It has its own changes." }];
+    await page.setup.updateAll();
+    expect([page.setup.snackbar.text, page.setup.snackbar.color]).toEqual(["No app could be updated: A, B. Open each one's Has updates to see why.", "error"]);
+    // Names to read, and to go and open: it stays 10 seconds, where a confirmation goes after 3.
+    expect(page.setup.snackbarTimeout).toBe(10000);
+    page.unmount();
+  });
+
+  it("says every app is already on its newest version when none was left, and reads the list again", async () => {
+    const page = bareMount(AppsHome);
+    await settle();
+    const lists = calls.lists;
+    calls.results = [];
+    await page.setup.updateAll();
+    expect([page.setup.snackbar.text, calls.lists - lists]).toEqual(["Every app is already on its newest version.", 1]);
+    page.unmount();
+  });
+
   it("asks again while apps are left, telling the server which it has tried, then says what happened to all of them", async () => {
     const page = bareMount(AppsHome);
     await settle();
     Object.assign(calls, { tried: [], rounds: [
-      { results: [{ slug: "a", name: "A", updated: true }, { slug: "b", name: "B", updated: false }], remaining: 1 },
+      { results: [{ slug: "a", name: "A", updated: true }, { slug: "b", name: "B", updated: false, failed: true }], remaining: 1 },
       { results: [{ slug: "c", name: "C", updated: true }], remaining: 0 }
     ] });
     await page.setup.updateAll();

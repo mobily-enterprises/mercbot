@@ -55,6 +55,8 @@ const tab = computed({
 // A list that couldn't be read says so (`problem`, `tablesProblem`), with Try again, never an empty home.
 const state = reactive({ loading: true, problem: "", apps: [], pins: [], builder: null, tables: [], tablesLoading: true, tablesProblem: "", retired: [] });
 const { snackbar, notify } = useSnackbar();
+// A confirmation goes after 3 seconds; what went wrong, often naming apps to go and open, stays 10 (Material 3's longest).
+const snackbarTimeout = computed(() => (snackbar.color === "error" ? 10000 : 3000));
 const pinned = computed(() => new Set(state.pins));
 const liveTables = computed(() => state.tables.filter((table) => !table.obsolete));
 // Views (D-55) sit with the apps, and can be picked out once there are any.
@@ -171,10 +173,14 @@ async function updateAll() {
       results.push(...round.results);
       if (!round.remaining || !round.results.length) break;
     }
+    // An app answered `{ updated: false }` alone was already on its version, or another update had it at that moment:
+    // only one that failed (`failed`, or refused with a `problem`) is named.
     const done = results.filter((result) => result.updated).length;
-    const stuck = results.filter((result) => !result.updated).map((result) => result.name);
+    const stuck = results.filter((result) => result.failed || result.problem).map((result) => result.name);
     const said = done === 1 ? "1 app is on its new version." : `${done} apps are on their new versions.`;
-    notify(stuck.length ? `${said} Not updated: ${stuck.join(", ")}. Open each one's Has updates to see why.` : said, stuck.length ? "error" : undefined);
+    const why = "Open each one's Has updates to see why.";
+    if (stuck.length) notify(done ? `${said} Not updated: ${stuck.join(", ")}. ${why}` : `No app could be updated: ${stuck.join(", ")}. ${why}`, "error");
+    else notify(done ? said : "Every app is already on its newest version.");
   } catch (error) {
     // A later round that failed: the server's words, then what the earlier rounds did, which stays done.
     const said = errorText(error, "The apps couldn't be updated. Try again.");
@@ -184,10 +190,10 @@ async function updateAll() {
   } finally {
     updatingAll.value = false;
   }
-  if (results.length) {
-    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
-    await load();
-  }
+  if (results.length) window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+  // The list again, also when nothing was left to update (another person's Update all): its Has updates and this button
+  // show what is true now.
+  await load();
 }
 
 // An app's name, changed from its tile's menu by owners and admins; its address stays.
@@ -416,7 +422,7 @@ async function newApp() {
       @confirm="removeApp"
     />
 
-    <v-snackbar v-model="snackbar.open" :color="snackbar.color" timeout="3000">{{ snackbar.text }}</v-snackbar>
+    <v-snackbar v-model="snackbar.open" :color="snackbar.color" :timeout="snackbarTimeout">{{ snackbar.text }}</v-snackbar>
   </div>
 </template>
 
