@@ -155,6 +155,26 @@ test("an app over 512 KB, or a repository that doesn't answer, changes nothing a
   ]);
 });
 
+// Checking an app runs its scripts' tests, seconds of work: a version the checks refused is refused again without them
+// when it is read again, its few minutes later, until the repository has another version of it.
+test("a version the checks refused is never checked again, nor said again, until the repository changes it", async () => {
+  restore();
+  const broken = bundled("contacts");
+  broken.definition.brief = 42;
+  const state = { files: { contacts: broken } };
+  const { catalogue, reads, warned, later } = catalogueOf(state);
+  await catalogue.freshen(["contacts"]);
+  later(5 * 60_000);
+  await catalogue.freshen(["contacts"]);
+  assert.deepEqual([reads.length, warned.length], [2, 1]);
+  const fixed = { ...bundled("contacts"), name: "Contacts, fixed" };
+  fixed.definition = { ...fixed.definition, brief: "The home's contacts, fixed." };
+  state.files.contacts = fixed;
+  later(5 * 60_000);
+  await catalogue.freshen(["contacts"]);
+  assert.equal(templateVersionNow("contacts"), templateVersionOf(fixed), "its next version is checked and taken");
+});
+
 test("an app read is kept a few minutes: opening it again reads nothing, and two opens at once read it once", async () => {
   restore();
   const { catalogue, reads, later } = catalogueOf({ files: { todos: bundled("todos") } });

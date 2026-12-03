@@ -186,6 +186,9 @@ export function createAppCatalogue({
   const readAt = new Map();
   const reading = new Map();
   const settled = new Set();
+  // The version of each app the checks last refused: read again, it is refused without them (its scripts' tests take
+  // seconds), until the repository has another.
+  const refused = new Map();
 
   async function read(url, as = "json") {
     const headers = { accept: as === "json" ? "application/vnd.github+json" : "*/*", "user-agent": "mercbot" };
@@ -202,9 +205,11 @@ export function createAppCatalogue({
     if (text === TOO_LARGE) throw new Error(`templates/${key}.json is larger than ${MOST_FILE_BYTES / 1024} KB`);
     const template = JSON.parse(text);
     if (template?.key !== key) throw new Error(`templates/${key}.json names the app "${template?.key}"`);
-    if (templateVersionOf(template) === templateVersionNow(key)) return;
+    const version = templateVersionOf(template);
+    if (version === templateVersionNow(key) || refused.get(key) === version) return;
     const problems = await catalogueProblems([template], scriptChecks);
     if (problems.length) {
+      refused.set(key, version);
       warn(`The ready-made app ${key} in the repository wasn't taken in`, { problems: problems.slice(0, 20) });
       return;
     }

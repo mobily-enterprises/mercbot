@@ -282,6 +282,16 @@ test("Update all works in rounds of about 20 seconds, each leaving out the apps 
   assert.deepEqual(taken, ["a", "b", "c", "d"], "each app tried once, the failed one too");
 });
 
+// On a server just started after the repository changed many apps, reading and checking them can take half a minute:
+// that wait is part of the round's 20 seconds, so one answer stays well inside what a proxy waits for.
+test("Update all's 20 seconds include waiting for the repository", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"] });
+  const listed = ["a", "b", "c", "d"].map((slug) => APP(slug, "study"));
+  const { call } = updateAllRoutes(listed, () => (context.mock.timers.tick(8000), { updated: true }), () => context.mock.timers.tick(15_000));
+  const first = await call(UPDATE_ALL, ["workspace.settings.update"]);
+  assert.deepEqual([first.body.results.map((result) => result.slug), first.body.remaining], [["a"], 3]);
+});
+
 test("opening the apps list asks the repository about each app made from a template, and updates none", async () => {
   const { call, taken, freshened } = updateAllRoutes([APP("study", "study"), APP("own", null)], () => ({ updated: true }));
   await call("GET /api/w/:workspaceSlug/apps", ["workspace.settings.update"]);

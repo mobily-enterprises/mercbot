@@ -8177,6 +8177,12 @@ launched", and "update all — but work the right way".*
 - **A file is read only up to its 512 KB** (security pass, 3 Dec 2026). It was read whole before its size was
   checked, and the gallery reads up to 200 at once: a repository sending large files could fill a server's memory. The
   read now stops at the limit (`textUpTo`). Proved by `appsCatalogue.test.js`.
+- **What checking costs** (speed pass, 3 Dec 2026). Checking all 60 apps after the repository changed them takes about
+  31 s on one server, the scripts' tests in their workers (the server's own thread waits at most 41 ms meanwhile). A
+  version the checks refused was checked again each 5 minutes on every server; it is now refused again without them
+  until the repository has another version, and said once. An Update all round's 20 seconds start with the request, so
+  the wait for the repository is part of them and one answer stays well inside a proxy's wait. Proved by
+  `appsCatalogue.test.js` and `appsMemberRoutes.test.js`.
 - **Update all works in rounds** (review, 3 Dec 2026). Pressed on a home with 50 apps to update, it took more than a
   minute in one request, longer than a proxy waits, so the page said it failed while it worked. Each request now starts
   updates for about 20 seconds and answers how many are `remaining`; the page asks again, sending the slugs it has
